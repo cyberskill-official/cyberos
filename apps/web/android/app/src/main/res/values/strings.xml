@@ -1,7 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<resources>
-    <string name="app_name">CyberOS</string>
-    <string name="title_activity_main">CyberOS</string>
-    <string name="package_name">os.cyberskill.world</string>
-    <string name="custom_url_scheme">os.cyberskill.world</string>
-</resources>
