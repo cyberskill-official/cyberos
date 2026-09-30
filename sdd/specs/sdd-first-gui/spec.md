@@ -266,7 +266,9 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 
 ## 16. Open inputs (U) referenced by this specification
 
-Pilot roster and project approver; peer reviewer(s); custodian delegate (default Stephen); pilot languages; Supabase/Vercel regions and data-location policy (P02-3 remainder); recovery interpretation for late-detected logical corruption (P02-1); spend authorizations (P02-4); operators and drill cadence (P02-5); candidate local models and any cloud candidate (P03-1); evaluation thresholds (P03-2); minimum assurance tier (P03-3); workstation log/cache retention (P03-4); cap amount/currency/reset and evaluation budget (P03-5); default profile (P03-6); re-evaluation cadence (P03-7); the named regeneration slice and its exit conditions (plan proposes; Gate 1 approves).
+Resolved since the first draft (see `sdd/records/decisions.md`): roster — approver Stephen Cheng, reviewer Demo (DEC-013); recovery interpretation P02-1 (DEC-011); regions P02-3 (DEC-014); new Supabase project P02-7 (DEC-016, DEC-022); spend P02-4 (DEC-017, PITR line withdrawn by DEC-027); operators and cadence P02-5 (DEC-018); PITR permanently off with 30-minute exports P02-8 (DEC-027); candidate set P03-1 (DEC-031); assurance tier P03-3 (DEC-019); workstation logs P03-4 (DEC-020); cap and budget P03-5 (DEC-021); specification language English (DEC-030).
+
+Still open: evaluation threshold values (P03-2); default profile (P03-6); re-evaluation cadence (P03-7); the named regeneration slice and its exit conditions (proposed in `sdd/plan/architecture.md` §8; Gate 1 approves); custodian delegate (default Stephen); export runner selection (T-PLAN02-06).
 
 ## 17. Traceability summary
 
