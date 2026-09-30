@@ -159,7 +159,7 @@ Dry run on 2 fixtures → freeze and hash contract → inventory and attest work
 OpenAI API: abuse-monitoring logs up to 30 days, no training by default, ZDR by approval excluding stateful endpoints, stored objects retained until deleted → capture organization/project data-control settings. Anthropic API: retained data never used for training without permission; ZDR per organization via sales; flagged content may be retained up to 2 years; some models require 30-day retention → capture organization setting and assess exceptions under D-022. Google Gemini API: paid services not used to improve products and logged "for a limited period" for abuse detection; unpaid services used for improvement with human review → confirm paid tier and obtain the exact retention period. Ollama cloud models: "we do not use them to train models", retention period not documented in pages checked; ineligible for any local-only profile regardless.
 
 ### 4.12 Open items (U)
-P03-1 candidate local models (cloud candidates out of scope by DEC-021) · P03-2 threshold values · P03-3 **resolved (DEC-019)** · P03-4 **resolved (DEC-020)** · P03-5 **resolved (DEC-021: USD 0 cap, no evaluation budget)** · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
+P03-1 **resolved (DEC-031)** · P03-2 threshold values · P03-3 **resolved (DEC-019)** · P03-4 **resolved (DEC-020)** · P03-5 **resolved (DEC-021: USD 0 cap, no evaluation budget)** · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
 
 ## 5. Regeneration proof slice — candidate (P; Gate 1 approves)
 

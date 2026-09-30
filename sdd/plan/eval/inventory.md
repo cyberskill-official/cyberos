@@ -16,5 +16,13 @@ Declared by owners; nothing here was inspected. Model identity and file digests 
 
 Observations
 - Only one device class (DC-A, > 32 GB) is represented; per-class thresholds apply to DC-A only; results for other classes stay unverified.
-- Only the **LM Studio** route is available. AC-27 (accepted) requires validating the selected **LM Studio and Ollama** workstation routes and two evaluated backends; an Ollama host is needed (P03-1).
+- Only the **LM Studio** route was declared. AC-27 requires validating the **LM Studio and Ollama** routes; per DEC-031, Ollama is installed on Stephen's machine with candidate `gemma4:e4b` (proposed; verified in the Ollama library 2026-09-30; not a `:cloud` tag).
 - The DC-B VRAM box was ticked on both forms; ignored as not applicable to DC-A.
+
+## Evaluation candidate set (P03-1 = A, DEC-031)
+
+| Route | Host | Candidate | Identity to capture at attestation |
+|---|---|---|---|
+| LM Studio (loopback) | Stephen, DC-A | `gemma-4-e4b-uncensored-hauhaucs-aggressive` | LM Studio model key, file hash, quantization, source repository, licence |
+| LM Studio (loopback) | Demo, DC-A | `Ternary-Bonsai-2-27B` | same |
+| Ollama (loopback) | Stephen, DC-A | `gemma4:e4b` (proposed) | `ollama show` digest, size, licence text |

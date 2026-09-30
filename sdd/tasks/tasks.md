@@ -71,8 +71,8 @@ owner: Stephen Cheng
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-PLAN03-01 | Declare the workstation inventory — **received (DEC-030, `sdd/plan/eval/inventory.md`)**; decide the P03-1 local candidate set incl. an Ollama host for AC-27 (**manual decision**; cloud candidates out of scope by DEC-021) | plan §4 | Inventory; DEC entry | S |
-| T-PLAN03-02 | Author synthetic fixtures FX-01…FX-10 and gold keys; second-judge review; hash — **drafted in `sdd/plan/eval/fixtures.md` (FX-04 full excerpt and FX-08 variants still to author; not frozen)** | plan §4.2 | Fixture set hash | A |
+| T-PLAN03-01 | Workstation inventory received (DEC-030) and candidate set decided — **done: P03-1 = A, DEC-031** (two LM Studio candidates + Ollama `gemma4:e4b` proposed on Stephen's machine). **Manual follow-up: install Ollama and pull `gemma4:e4b` before the evaluation runs** | plan §4 | Inventory; DEC entry | S |
+| T-PLAN03-02 | Author synthetic fixtures FX-01…FX-10 and gold keys; second-judge review; hash — **drafted in `sdd/plan/eval/fixtures.md` — FX-04 excerpt complete, FX-08 padding procedure specified, FX-09 not needed (English only); second-judge gold-key review and freeze pending** | plan §4.2 | Fixture set hash | A |
 | T-PLAN03-03 | Dry run on two fixtures to calibrate the rubric; propose [TBD-ENG] values | T-PLAN03-02, harness | Dry-run report | ENG |
 | T-PLAN03-04 | Set threshold values: quality [TBD-A] by the approver, policy/data/cost [TBD-S] by Stephen; freeze and hash EVAL-CONTRACT v0.n (**manual decisions**) | T-PLAN03-03 | Contract hash; DEC entry | A, S |
 | T-PLAN03-05 | Decide minimum assurance tier (P03-3) — **done: T2/T1/T3, DEC-019** — and workstation log/cache retention (P03-4) — **done: ≤ 7 days, cleared at re-attestation, DEC-020** | plan §4.5 | DEC entries | S |

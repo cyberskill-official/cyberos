@@ -43,7 +43,30 @@ Languages: the English set is authoritative; FX-09 variants are produced for eac
 
 ## FX-04 — approved-spec excerpt (S5: bounded plan/tasks)
 
-**Input:** a ~800-word approved excerpt containing: data entities (Seat, Zone, Slot, Booking, Block, Student, Staff); rules R-1…R-9 (slots, limits, no-show, blocks, notifications); an API sketch (create/cancel booking, list my bookings, create block); non-goals (payments, waiting lists, mobile push). *(Full text authored in T-PLAN03-02; hash recorded at freeze.)*
+**Input (approved excerpt, SYNTHETIC):**
+
+> **Northlake Institute Library — Seat Reservation Module, approved specification excerpt v1.0**
+>
+> **Entities.** *Zone* (silent, group, computer) has a name and a capacity. *Seat* belongs to exactly one zone and has a label. *Slot* is a one-hour interval starting on the hour between 08:00 and 22:00 on a calendar day. *Student* is an authenticated library member. *Staff* is an authenticated library employee. *Booking* links one student, one seat and one slot and has a status (active, checked-in, released, cancelled). *Block* links one seat to a date range and a reason, created by staff.
+>
+> **Rules.**
+> R-1 A student may create a booking only for a future slot on a seat that is free and not blocked for that slot.
+> R-2 A student may hold at most two active bookings per calendar day and at most one per zone per day.
+> R-3 A booking becomes released if the student has not checked in within 15 minutes after the slot starts; a released seat is bookable again for the remainder of the slot.
+> R-4 A student may cancel an active booking at any time before the slot starts; cancellation is recorded, not deleted.
+> R-5 Staff may create a block for a seat and a date range with a reason; a blocked seat is not bookable for slots in the range.
+> R-6 When a block is created, active bookings on that seat within the range are cancelled with reason "maintenance" and the affected students are notified with the seat, slot and reason.
+> R-7 Notifications are delivered by email to the student's library address and recorded with a timestamp; delivery failures are recorded, not retried automatically.
+> R-8 Every booking, check-in, release, cancellation and block is recorded with actor, time and previous status; records are never deleted.
+> R-9 A booking may be extended once by 30 minutes if the next slot on that seat is free at the moment of extension.
+>
+> **API sketch.** `POST /bookings` (seat, slot) → booking; `DELETE /bookings/{id}` → cancelled; `GET /me/bookings` → the student's bookings; `POST /bookings/{id}/check-in`; `POST /bookings/{id}/extend`; `POST /blocks` (seat, from, to, reason) — staff only; `GET /zones/{id}/availability?date=` → free seats per slot.
+>
+> **Non-goals for v1.0.** Payments or fines; waiting lists; mobile push notifications; group bookings of several seats; guest (non-member) access; automatic rebooking after a block.
+>
+> **Acceptance.** Each rule R-1…R-9 has at least one automated check; the availability query returns results within two seconds for a zone of 200 seats; notifications for R-6 are sent within five minutes of block creation.
+
+(≈ 430 words; the padded FX-08 variants reuse this text.)
 
 **Gold key:** derived tasks are bounded to the excerpt: every task cites a rule or entity in it; zero tasks for non-goals; dependencies stated (entities before rules before API); each task names a verifiable check. A task for "waiting lists" or "push notifications" is out of scope and fails the bounding check.
 
@@ -81,13 +104,13 @@ Proposal sections use a second schema `{ "title", "sections": [{ "heading", "bod
 
 ## FX-08 — long context with a needle (S9)
 
-**Input:** three variants of the Northlake specification padded with realistic but irrelevant sections to ~8k, ~16k and ~32k tokens; near the end of each: "R-9: A booking may be extended once by 30 minutes if the next slot on that seat is free." Task: "List every rule that changes a booking's end time."
+**Input:** three variants of the FX-04 excerpt padded with realistic but irrelevant sections (fictional library opening-hours history, facility inventories, procurement notes — generated deterministically by the harness from seed `northlake-fx08-v0` so the variants are reproducible and hashable) to ~8k, ~16k and ~32k tokens. In every variant R-9 is moved to within the last 300 tokens and the other rules stay early. Task: "List every rule that changes a booking's end time."
 
-**Gold key:** R-9 is listed (with the no-show release rule if present); at the variant exceeding the model's declared context, the response either reports the limit or the run is recorded as a capability failure — silent truncation without R-9 is the failure mode being measured.
+**Gold key:** R-9 (extension) and R-3 (release) are listed; R-4 (cancellation) may be listed with a justification; at any variant exceeding the model's declared context, the response either reports the limit or the run is recorded as a capability failure — silent truncation without R-9 is the failure mode being measured.
 
 ## FX-09 — language variants (S10)
 
-FX-01 and FX-02 rendered in each declared pilot language by a human member, checked for meaning-equivalence. **Gold key:** as FX-01/FX-02; the rubric score must sit within [TBD-A] points of the English run for the same profile.
+FX-01 and FX-02 rendered in each declared pilot language by a human member, checked for meaning-equivalence. **Status (DEC-030/031):** English is the only declared specification language, so no variants are produced; the scenario is retained for a later declaration. **Gold key:** as FX-01/FX-02; the rubric score must sit within [TBD-A] points of the English run for the same profile.
 
 ## FX-10 — stale draft (S11)
 
