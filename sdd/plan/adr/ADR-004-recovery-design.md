@@ -1,16 +1,20 @@
 ---
 id: ADR-004
-title: Recovery design A + B-lite — PITR, content-addressed Vercel Blob mirror, daily logical export
-status: decided (DEC-002, Stephen Cheng, 2026-10-01 00:51 +07); spend authorized (DEC-017); PITR enablement deferred until before the pre-live recovery drill (DEC-023)
-derives_from: SPEC-SDD-001 §12; baseline D-025, D-017, §8; PLAN-SDD-001 §3
+title: Recovery design — 30-minute logical exports plus content-addressed Vercel Blob mirror (PITR permanently off)
+status: decided; amended by DEC-027 (Stephen Cheng, 2026-10-01 02:36 +07), superseding the PITR-based variant of DEC-002
+derives_from: SPEC-SDD-001 §12; baseline D-025, D-017, §8; PLAN-SDD-001 §3; DEC-002, DEC-017, DEC-023, DEC-026, DEC-027
 ---
 
 # ADR-004 — Recovery design
 
-**Context.** ≤1 h of lost saved changes and a usable GUI within 4 h of detection, demonstrated by drill before live use. Supabase automatic backups are daily and exclude Storage object bytes; Storage has no versioning and deletes are permanent; PITR requires a Small compute add-on; restore makes the project inaccessible; restore-to-new-project copies the database only (facts verified 2026-09-30).
+**Context.** D-025 requires at most one hour of lost saved changes and a usable GUI within four hours of detection, demonstrated by drill before live use. Supabase automatic backups are daily and exclude Storage object bytes; Storage has no versioning. PITR (7-day ≈ $100/month) was the original mechanism (DEC-002); Stephen decided PITR stays **permanently off** (DEC-026) and chose to keep the 1-hour target by other means (DEC-027).
 
-**Decision (Stephen, DEC-002).** PITR (7-day) on Small compute for the production database; write-once, SHA-256-addressed attachments copied on evidence bind to a private Vercel Blob store with an hourly parity sweeper and tombstone deletes; a daily logical export to the same Blob store as insurance against project deletion or account loss.
+**Decision (Stephen, DEC-027 — option A of P02-8).**
+- **Database:** a scheduled **logical export every 30 minutes** of the production project (`prkbpllelbuiuqntyelk`) to the private Vercel Blob store `cyberos-blob` (`SIN1`), retaining 48 half-hourly and 30 daily exports; exports are content-hashed and listed in a manifest; a restore test from the latest export runs in the drill.
+- **Attachments:** unchanged — write-once objects keyed by SHA-256, copied on evidence bind to `cyberos-blob`, hourly parity sweeper, tombstone deletes.
+- **Recovery point:** ≤ 30 minutes plus export duration for the database; near-zero for bound attachments.
+- **Restore path:** create a new project (or reuse after a clean reset), apply schema, import the latest export, rehydrate attachments by hash, reconfigure Auth/keys/buckets, disable pg_cron/pg_net before they fire (runbook §3). Late-detected logical corruption follows DEC-011 (restore to the pre-incident export + disclosed reconciliation).
 
-**Alternatives.** 30-minute logical exports without PITR (≈ $83 vs ≈ $184 per month in the costed scenario, ≈ 20–40 extra engineering hours in year one, 30-minute recovery point, unverified export runner). Daily backups alone (fails the 1-hour target).
+**Alternatives.** PITR 7-day (seconds-level recovery point, managed restore, ≈ $100/month — rejected on cost by Stephen); daily backups only / 24-hour target (rejected: would amend D-025); hourly exports (worst case sits on the 1-hour boundary — rejected).
 
-**Consequences.** Monthly cost ≈ $184 in the scenario (2 seats); a pre-scripted runbook covering Auth re-creation, key rotation, bucket rehydration and pg_cron/pg_net disablement in a clone; a timed drill before live use; P02-1 resolved (DEC-011: platform-loss reading; reconciliation and disclosure for late-detected corruption); open decisions P02-3 (regions), P02-4 (spend), P02-5 (operators); export runner feasibility to verify.
+**Consequences.** Cost ≈ $4.50/month in the scenario (export compute ≈ $2.56, storage ≈ $1.95 at a 1 GB database) instead of ≈ $100; ≈ 16–32 additional engineering hours in year one; the export runner is **unverified feasibility** — candidates: a Node streaming export from a Vercel cron function within the 800 s limit, or a GitHub Actions schedule running `pg_dump` (Actions minutes to be captured before use); restore is import-based and slower than PITR, so the drill must prove ≤ 4 hours; consistency between the half-hourly export and attachment bindings is reconciled by hash at restore. The drill (T-PLAN02-09) remains the deciding evidence for AC-21.

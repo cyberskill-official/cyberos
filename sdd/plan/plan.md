@@ -26,14 +26,14 @@ Recommended order of engineering work (P): finish PLAN-01 authority/state/eviden
 | Authorization, state, evidence | Current membership/authority govern each protected action; two human gates bind immutable subjects; authorization, progress, acceptance, deployment distinct; evidence links criteria to exact deliveries | Relational current state + immutable revision snapshots + append-only decision/evidence history; one domain transition boundary checks identity, membership, approver assignment, subject revision, prerequisites and idempotency in the same transaction that records a verdict; draft version checks for conflicts; attachments staged until bytes/hash verified; privileged server paths enforce domain authorization explicitly because RLS is bypassed by privileged keys | Full event sourcing (more projection/migration/recovery complexity); mutable status + audit log (race-prone) | ADR-001 |
 | Optional adapters and portability | Native works with both toolkits off; independent toggles; exports cannot grant approval or mutate core; neutral archives retain IDs, decisions, history, evidence bytes | Versioned isolated format projections with stable-ID mappings, neutral sidecars, loss diagnostics, source/configuration hashes and atomic publication; pinned schema/templates; declared vs observed compatibility; contract fixtures for four toggle combinations, unknown versions, field loss, interruption, late results | Running toolkit CLIs inside CyberOS (execution/isolation/upgrade risk; exceeds export/diagnostic boundary); workstation-side conversion (unverifiable availability) | ADR-002 |
 | Workstation inference | Manual discovery always usable; approved profiles may use individual workstations (LM Studio, Ollama first); no silent fallback; AI never decides | Durable inference jobs + authenticated outbound connector polling bounded HTTPS requests; device paired to user; project access checked at job creation, claim and result; leases, expiry, result idempotency; credentials in the workstation's protected store; connector restricted to inference endpoints; Realtime notification only as an optional wake-up, never as job or authorization record | Private Realtime as primary (channel policy cached per connection — cannot carry revocation); dedicated long-lived relay (new hosting/cost) | ADR-003 |
-| Recovery and operations | ≤1 h loss, ≤4 h usable GUI, demonstrated by drill before live use; stable pilot + isolated previews | **Selected (DEC-002):** PITR + content-addressed Blob mirror + daily logical export — see §3 | Hourly/30-min logical exports without PITR (≈ $100/month cheaper, more custom tooling, 30-min recovery point); daily backups alone (fails 1 h) | ADR-004 |
+| Recovery and operations | ≤1 h loss, ≤4 h usable GUI, demonstrated by drill before live use; stable pilot + isolated previews | **Selected (DEC-002, amended DEC-027):** 30-minute logical exports + content-addressed Blob mirror; PITR permanently off — see §3 | PITR (rejected on cost); daily backups alone (fails 1 h); hourly exports (boundary) | ADR-004 |
 | Early Spec-as-Source proof | Named slice proves clean regeneration, repair and handoff before live use; boundaries and checks set before the affected Gate 1 | Candidate slice: an early persisted GUI slice combining a data contract, an authorization rule and a UI state — see §5 | Adapter projection only (proves nothing about CyberOS behavior); whole application late (high rework risk) | — (Gate 1 approves the slice) |
 | Evaluation before enablement | Thresholds fixed before runs; two backends + workstation routes validated | Pre-registered, hashed evaluation contract — see §4 | Ad-hoc comparison (thresholds drift toward a preferred model) | ADR-005 |
 | Repository and custody | Durable custody before first Gate 1; one authoritative location per artifact; toolkit-neutral layout | **Selected (DEC-003, DEC-005):** Git custody in the private repository with protected branch and annotated tag, plus an organization-controlled second copy; `docs/product/` frozen, `sdd/` working artifacts | Drive-only; deferral | ADR-006 |
 
 Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.md` (PLAN-ARCH-001): framework and runtime, physical schema v0, protected API routes and error taxonomy, attachment flow, manifest v1, adapter interfaces and pins, inference job model and connector, the proof-slice definition, and first-wave criterion-to-check coverage. Still open there: largest attachment size vs verification window, export runner, Realtime wake-up, adapter supported ranges.
 
-## 3. PLAN-02 — operating plan (selected design A + B-lite, DEC-002)
+## 3. PLAN-02 — operating plan (selected design: 30-minute exports + Blob mirror, DEC-002 as amended by DEC-027)
 
 ### 3.1 Environments and controlled updates (P implementing D-017)
 - Stable pilot = one production Vercel project + one production Supabase project. Previews = Vercel preview deployments bound to Supabase branches (ephemeral per change, or one persistent staging branch) seeded only with synthetic data; production data and Storage objects are never copied into a preview (branch default kept).
@@ -43,9 +43,9 @@ Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.m
 ### 3.2 Recovery design (selected)
 | Component | Mechanism | Status |
 |---|---|---|
-| Database | PITR add-on, 7-day retention, on Small compute (prerequisite) for the production project. **Deferred (DEC-023): daily backups only during the build; PITR enabled before the pre-live drill** | P mechanism for B target; authorized (DEC-017), enablement deferred |
+| Database | **Logical export every 30 minutes** to `cyberos-blob` (48 half-hourly + 30 daily retained, content-hashed, manifest-listed); PITR permanently off (DEC-026/027); Supabase daily backups remain as a fallback | P mechanism for B target; runner **UF** (Vercel cron function vs GitHub Actions) |
 | Attachments | Write-once objects keyed by SHA-256 in Supabase Storage; copy on evidence bind to a **private Vercel Blob store** (region aligned with the app); hourly sweeper verifies list/hash parity; deletes are tombstones during the pilot (Storage deletes are permanent and unversioned) | P; Blob private-access pattern and credential custody are engineering items |
-| Off-Supabase insurance (B-lite) | Daily logical export to the same Blob store, 30-day retention | P; **UF** — `pg_dump` inside a Vercel function unverified; a Node streaming export or external runner may be needed |
+| Off-Supabase insurance | Covered by the half-hourly/daily export set above (30-day daily retention) | P |
 | Incident paths | Bad release → Instant Rollback; logical corruption → PITR in place if caught early, otherwise restore-to-new-project (database only: re-create Auth provider/redirects, rotate API keys into Vercel, JWT rotation invalidates sessions, rebuild buckets and rehydrate by hash, **disable pg_cron/pg_net jobs in the clone before they fire**) with disclosed reconciliation; attachment loss → rehydrate from Blob by hash; project deletion/account loss → daily export + mirror; credential compromise → rotate keys/JWT | P; restore durations **UF**; late-detected corruption follows DEC-011 (reconciliation + disclosure) |
 | Detection and operators | Health probe (DB read, Storage HEAD, Auth JWKS, one authorization check); Supabase/Vercel status feeds; error-rate alerts; nightly hash check of the decision journal; primary operator Stephen, backup Demo, Saigon business hours (DEC-018); incident records entered afterwards with true origin | Named (DEC-018) |
 | Controls | Supabase Spend Cap on (compute add-ons and PITR bill regardless); Vercel spend alert below the default $200; ≥2 owners on both accounts; 2FA recovery codes in custody | P |
@@ -55,13 +55,14 @@ Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.m
 |---|---|---|
 | Supabase Pro | 25.00 | supabase.com/pricing |
 | Small compute $15 − $10 credit | 5.00 | compute-and-disk |
-| PITR 7-day | 100.00 — **deferred until before the pre-live drill (DEC-023); ≈ $0 during the build** | PITR billing page (worked example totals $130 with the three lines above) |
+| PITR 7-day | — (permanently off, DEC-026/027) | — |
 | Branching 930 h × $0.01344 | 12.50 | branching billing |
 | Vercel Pro + 1 extra deploying seat | 40.00 — **Pro team already exists (DEC-024), so only the extra seat (20.00) is incremental** | Pro plan page ($20 platform fee incl. 1 seat and $20 credit; extra seat $20) |
 | Blob mirror 20 GB × $0.025 (+ ops) | 0.53 — store `cyberos-blob` (private, SIN1) created (DEC-024) | sin1 regional pricing |
-| Daily export storage 30 GB × $0.025 | 0.75 | sin1 regional pricing |
+| Export compute (1,440 runs/month, ~30 s CPU, 2 GB) | 2.56 (A: CPU/wall assumptions; likely within the Vercel credit) | sin1 regional pricing |
+| Export storage 48 half-hourly + 30 daily × 1 GB × $0.025 | 1.95 | sin1 regional pricing |
 | Function/build/CDN usage | within the $20 credit (**UF**) | — |
-| **Total** | **≈ 184** (≈ 164 with one seat; ≈ 186 at 100 GB attachments; ≈ 2,200/year at 2 seats) | |
+| **Total** | **≈ 88 organization-wide** in the scenario; **≈ 42 incremental** with the Pro fees already paid and no extra seat (DEC-029): Small ≈ 5 + branching ≈ 12.50 + exports ≈ 4.51 + Blob ≈ 0.53 + usage within credit | |
 
 Excluded: taxes, Google Workspace (existing), workstation compute, PLAN-03 evaluation budget, monitoring products, custom domains. Alternative B (30-minute logical exports, no PITR) was costed at ≈ $83/month with ≈ 20–40 extra engineering hours in year one; not selected (DEC-002).
 
@@ -85,12 +86,13 @@ Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accep
 ### 3.7 Decisions due before setup or the affected Gate 1
 | ID | Decision | Options | Recommendation | Due |
 |---|---|---|---|---|
-| P02-1 | How late-detected logical corruption counts against the 1-hour target | **Resolved (DEC-011): (a)** — 1 h measured against platform loss; late corruption handled by restore-to-new-project + disclosed reconciliation of immutable records; no replay tooling before live use | — | Done |
+| P02-1 | How late-detected logical corruption counts against the 1-hour target | **Resolved (DEC-011): (a)** — 1 h measured against platform loss; late corruption handled by restore to the pre-incident export + disclosed reconciliation of immutable records; no replay tooling before live use | — | Done |
+| P02-8 | PITR permanently off: how to honour D-025 | **Resolved (DEC-027): A — 30-minute logical exports keep the 1-hour target; D-025 unchanged** | — | Done |
 | P02-3 | Regions and data-location policy | — | **Resolved (DEC-014): Singapore for Supabase, Vercel `sin1`, Blob `sin1`** | Done |
 | P02-7 | Use the existing Supabase project "CyberOS" or create a new project in the same organization | — | **Resolved (DEC-016): new project named "CyberOS" after Stephen deletes the existing one; Pro organization "CyberSkill" reused; compute credit then applies to the new Small project** | Done |
 | P02-4 | Spend authorization: Supabase Small, PITR 7-day, branching, Vercel Pro + 1 seat, Blob | — | **Authorized (DEC-017)**; Vercel Pro team existence to confirm at provisioning | Done |
 | P02-5 | Operators (primary/backup), coverage hours, drill cadence | — | **Resolved (DEC-018): Stephen primary, Demo backup; Saigon business hours; drills before live use, quarterly and after schema/plan/region changes** | Done |
-| P02-6 | Second-copy placement confirmation (Workspace Drive) | Stephen places; or delegate | Stephen | Before first Gate 1 |
+| P02-6 | Second-copy placement confirmation (Workspace Drive) | — | **Done (DEC-028)**; upload integrity spot check optional | Done |
 
 ## 4. PLAN-03 — evaluation contract v0 (EVAL-CONTRACT-v0, draft; pending threshold review)
 

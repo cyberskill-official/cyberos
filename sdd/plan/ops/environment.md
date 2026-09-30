@@ -19,7 +19,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Region | Southeast Asia (Singapore), `ap-southeast-1` | DEC-014, CLI listing |
 | Created | 2026-09-30T18:57:51Z (2026-10-01 01:57 +07) | CLI listing |
 | Compute | **Small** (confirmed by Stephen, DEC-026) | DEC-026 |
-| PITR | **disabled — Stephen: permanently** (DEC-026); D-025 treatment pending decision P02-8 | DEC-026 |
+| PITR | **permanently off** (DEC-026); D-025 kept via 30-minute logical exports (DEC-027, ADR-004) | DEC-027 |
 | Automatic backups | daily, 7-day retention (Pro default) | Supabase docs 2026-09-30 |
 | Data API | enabled; automatic exposure of new tables **off** (advised) | creation form 2026-10-01 |
 | Automatic RLS on new tables | **on** (confirmed, DEC-026) | DEC-026 |
@@ -35,7 +35,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Item | Value |
 |---|---|
 | Pro team | **CyberSkill (Pro) — exists** (DEC-024); platform fee already paid |
-| Deploying seats | 1 included + 1 extra authorized (DEC-017); extra seat pending |
+| Deploying seats | 1 (Stephen); extra seat authorized but not taken up (DEC-029) |
 | Projects | production + previews — pending |
 | Function region | `sin1` (DEC-014) |
 | Blob store (mirror + daily exports) | **`cyberos-blob`, private, `SIN1`, created 2026-10-01 ~02:14 +07, empty, not yet connected to a project** (DEC-024) |
@@ -46,7 +46,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Item | Value |
 |---|---|
 | OAuth client for Supabase Auth | pending (SDD-GUI-01) |
-| Admitted pilot accounts | Stephen Cheng (approver); Demo `demo@cyberskill.world` (reviewer) — DEC-013 |
+| Admitted pilot accounts | Stephen Cheng `thai-anh.trinh@cyberskill.world` (approver); Demo `demo@cyberskill.world` (reviewer) — DEC-013, DEC-030 |
 
 ## Change log
 
@@ -55,3 +55,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-01 | Initial snapshot after project creation | Claude, from Stephen's report and CLI listing |
 | 2026-10-01 | Vercel Pro team confirmed existing; Blob store `cyberos-blob` recorded | Claude, from Stephen's screenshot |
 | 2026-10-01 | Compute Small, automatic RLS, Spend Cap and Vercel alert confirmed; PITR stated permanently off pending P02-8 | Claude, from Stephen's confirmation |
+| 2026-10-01 | P02-8 = A: 30-minute exports adopted; Drive second copy recorded; single deploying seat | Claude, from DEC-027..030 |
