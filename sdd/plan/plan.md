@@ -125,10 +125,10 @@ Relevance · Specificity/actionability · Faithfulness (no unsupported claims) �
 | Cost | Cloud tokens × published price; local wall-clock and device occupancy | Reported; cap inputs | [TBD-S] |
 | Capabilities | Detected context length, structured output, streaming, usage accounting, effort names | Hard: required set present | [TBD-ENG] |
 | Data policy | Training off; ordinary retention ≤ 30 days; exceptions disclosed; actual configuration captured | Hard | D-022 |
-| Routing assurance | Tier reached (below) | Hard ≥ minimum tier | [TBD-S] (P03-3) |
+| Routing assurance | Tier reached (below) | Hard ≥ minimum tier | **T2 for protected content; T1 for synthetic fixtures (DEC-019)** |
 | Storage/logs | Stateless requests honoured (`store:false` verified); runtime chat storage off; workstation log policy applied | Hard | [TBD-S] (P03-4) |
 
-### 4.5 Assurance tiers (S decides the minimum for protected content before enablement, P03-3)
+### 4.5 Assurance tiers (minimum decided: DEC-019 — T2 for protected content, T1 for synthetic fixtures, T3 reserved for the shared host)
 T0 nothing verified — blocked for protected content · T1 connector-observed (loopback endpoint, runtime token where supported, model route classified local by runtime metadata, stateless flags honoured, no tool/MCP fields, tool-call outputs rejected) · T2 T1 + signed operator attestation (LM Link off, network serving off, no cloud sign-in/API key, logging settings, model list), re-attested on any change and periodically · T3 T2 + independent verification (inspection or managed-device/egress control). Recommendation: T2 for protected pilot content; T1 sufficient for synthetic evaluation; T3 for the future shared host. Vendor facts making T1 insufficient: LM Link serves `localhost` requests from a remote machine with no documented client-visible indicator; Ollama's local API is unauthenticated and a signed-in server runs `:cloud` models on the same endpoint.
 
 ### 4.6 Route-specific checks and negative tests (V07/V08)
@@ -154,7 +154,7 @@ Dry run on 2 fixtures → freeze and hash contract → inventory and attest work
 OpenAI API: abuse-monitoring logs up to 30 days, no training by default, ZDR by approval excluding stateful endpoints, stored objects retained until deleted → capture organization/project data-control settings. Anthropic API: retained data never used for training without permission; ZDR per organization via sales; flagged content may be retained up to 2 years; some models require 30-day retention → capture organization setting and assess exceptions under D-022. Google Gemini API: paid services not used to improve products and logged "for a limited period" for abuse detection; unpaid services used for improvement with human review → confirm paid tier and obtain the exact retention period. Ollama cloud models: "we do not use them to train models", retention period not documented in pages checked; ineligible for any local-only profile regardless.
 
 ### 4.12 Open items (U)
-P03-1 candidate set and any cloud candidate · P03-2 threshold values · P03-3 minimum assurance tier · P03-4 workstation log/cache retention · P03-5 cap amount/currency/reset and evaluation budget · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
+P03-1 candidate set and any cloud candidate · P03-2 threshold values · P03-3 **resolved (DEC-019)** · P03-4 workstation log/cache retention · P03-5 cap amount/currency/reset and evaluation budget · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
 
 ## 5. Regeneration proof slice — candidate (P; Gate 1 approves)
 
