@@ -64,7 +64,7 @@ owner: Stephen Cheng
 | T-PLAN02-05 | Build the copy-on-bind mirror job and hourly parity sweeper; verify list/hash parity on synthetic objects | T-PLAN01-03, T-PLAN02-04 | Parity report on test data | A |
 | T-PLAN02-06 | Build the daily logical export; verify the runner fits the platform limit or select an external runner (**UF to resolve**) | T-PLAN02-04 | Export produced and restorable in a test project | A |
 | T-PLAN02-07 | Write the recovery runbook (restore in place, restore to new project, Auth/key/JWT/bucket steps, pg_cron/pg_net disablement, undo-rollback, **post-incident reconciliation procedure and loss-disclosure template per DEC-011**) | T-PLAN02-04 | Runbook reviewed by operator and A | A |
-| T-PLAN02-08 | Set up detection: health probe, status feeds, error alerts, nightly journal hash check; name operators and coverage (**P02-5 manual**) | T-PLAN02-04 | Alert test; DEC entry naming operators | S names; A verifies |
+| T-PLAN02-08 | Set up detection: health probe, status feeds, error alerts, nightly journal hash check — operators named (**DEC-018**: Stephen primary, Demo backup, Saigon business hours) | T-PLAN02-04 | Alert test; DEC entry naming operators | S names; A verifies |
 | T-PLAN02-09 | Execute the timed recovery drill per plan §3.5 in an isolated preview; record timings and functional checks | T-PLAN02-05…08 | AC-21 evidence: ≤1 h loss, ≤4 h to usable GUI | A (Gate 2 of SDD-READY-01) |
 
 ## 5. SDD-PLAN-03 — evaluation completion
