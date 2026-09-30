@@ -18,13 +18,13 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Project | **CyberOS**, ref `prkbpllelbuiuqntyelk` | DEC-022 |
 | Region | Southeast Asia (Singapore), `ap-southeast-1` | DEC-014, CLI listing |
 | Created | 2026-09-30T18:57:51Z (2026-10-01 01:57 +07) | CLI listing |
-| Compute | **to confirm** (advised Small; DEC-017 authorizes Small) | — |
-| PITR | **disabled** — deferred; enable 7-day before the pre-live drill (DEC-023) | DEC-023 |
+| Compute | **Small** (confirmed by Stephen, DEC-026) | DEC-026 |
+| PITR | **disabled — Stephen: permanently** (DEC-026); D-025 treatment pending decision P02-8 | DEC-026 |
 | Automatic backups | daily, 7-day retention (Pro default) | Supabase docs 2026-09-30 |
 | Data API | enabled; automatic exposure of new tables **off** (advised) | creation form 2026-10-01 |
-| Automatic RLS on new tables | **to confirm** (advised on) | creation form |
+| Automatic RLS on new tables | **on** (confirmed, DEC-026) | DEC-026 |
 | Postgres type | Postgres (default), not OrioleDB (advised) | creation form |
-| Spend Cap | **to confirm on** | — |
+| Spend Cap | **on** (confirmed, DEC-026) | DEC-026 |
 | Branching | not yet configured; persistent staging branch planned (plan §3.1) | — |
 | GitHub integration | not connected (deliberate; deployment separately authorized) | — |
 | Auth providers | none configured yet; Google work-account provider comes with SDD-GUI-01 | — |
@@ -39,7 +39,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Projects | production + previews — pending |
 | Function region | `sin1` (DEC-014) |
 | Blob store (mirror + daily exports) | **`cyberos-blob`, private, `SIN1`, created 2026-10-01 ~02:14 +07, empty, not yet connected to a project** (DEC-024) |
-| Spend-management alert | set below the default $200 — pending |
+| Spend-management alert | **set** (confirmed, DEC-026) |
 
 ## Google Workspace
 
@@ -54,3 +54,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 |---|---|---|
 | 2026-10-01 | Initial snapshot after project creation | Claude, from Stephen's report and CLI listing |
 | 2026-10-01 | Vercel Pro team confirmed existing; Blob store `cyberos-blob` recorded | Claude, from Stephen's screenshot |
+| 2026-10-01 | Compute Small, automatic RLS, Spend Cap and Vercel alert confirmed; PITR stated permanently off pending P02-8 | Claude, from Stephen's confirmation |
