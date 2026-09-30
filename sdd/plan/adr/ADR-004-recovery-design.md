@@ -13,4 +13,4 @@ derives_from: SPEC-SDD-001 §12; baseline D-025, D-017, §8; PLAN-SDD-001 §3
 
 **Alternatives.** 30-minute logical exports without PITR (≈ $83 vs ≈ $184 per month in the costed scenario, ≈ 20–40 extra engineering hours in year one, 30-minute recovery point, unverified export runner). Daily backups alone (fails the 1-hour target).
 
-**Consequences.** Monthly cost ≈ $184 in the scenario (2 seats); a pre-scripted runbook covering Auth re-creation, key rotation, bucket rehydration and pg_cron/pg_net disablement in a clone; a timed drill before live use; open decisions P02-1 (late-detected logical corruption), P02-3 (regions), P02-4 (spend), P02-5 (operators); export runner feasibility to verify.
+**Consequences.** Monthly cost ≈ $184 in the scenario (2 seats); a pre-scripted runbook covering Auth re-creation, key rotation, bucket rehydration and pg_cron/pg_net disablement in a clone; a timed drill before live use; P02-1 resolved (DEC-011: platform-loss reading; reconciliation and disclosure for late-detected corruption); open decisions P02-3 (regions), P02-4 (spend), P02-5 (operators); export runner feasibility to verify.

@@ -35,7 +35,7 @@ owner: Stephen Cheng
 |---|---|---|---|---|
 | T-BOOT-01 | Place the second copy of the accepted record and reviews plus `MANIFEST.sha256` in an access-restricted CyberSkill Workspace Drive folder; record location and confirmation (**manual**) | DEC-006 | Hash-verified copy; DEC entry | S |
 | T-BOOT-02 | Adopt CONST-SDD-001 v0.1 with any amendments (**manual decision**) — **done: adopted as written, DEC-009** | constitution draft | DEC entry; version bump if amended | S |
-| T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **arrangement decided (DEC-010): Stephen approves, one named reviewer; reviewer name/account pending** | — | DEC entry | S |
+| T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **arrangement decided (DEC-010): Stephen approves; reviewer named provisionally (DEC-012: Demo, demo@cyberskill.world) pending confirmation of a distinct human member** | — | DEC entry | S |
 | T-BOOT-04 | Align `AGENTS.md` and `README.md` with accepted status and the `sdd/` layout, keeping the standing BA rule verbatim | DEC-005 | Commit; drift finding closed | S review |
 | T-BOOT-05 | Define the bootstrap gate record format (Gate 1 verdict, RV review, Gate 2 verdict, handover verification) as entries in `sdd/records/decisions.md` | ADR-006 | Format documented in the log header | A |
 | T-BOOT-06 | Decide disposition of legacy `main` (keep, archive under a tag, or repoint default branch) — repository hygiene, not blocking (**manual decision**) | — | DEC entry | S |
@@ -57,13 +57,13 @@ owner: Stephen Cheng
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-PLAN02-01 | Resolve P02-1 (late-detected logical corruption interpretation) (**manual decision**) | plan §3.7 | DEC entry | S |
+| T-PLAN02-01 | Resolve P02-1 (late-detected logical corruption interpretation) (**manual decision**) — **done: A, DEC-011** | plan §3.7 | DEC entry | S |
 | T-PLAN02-02 | Resolve P02-3 remainder: regions and data-location policy (**manual decision**) | — | DEC entry | S |
 | T-PLAN02-03 | Authorize spend: Supabase Pro, Small compute, PITR 7-day, Vercel Pro seats, Blob store (**manual, spend**) | T-PLAN02-01, -02 | DEC entry with amounts and date | S |
 | T-PLAN02-04 | Provision environments per plan §3.1 after authorization: production project, staging branch policy, Vercel projects, Blob store; record configuration snapshot (**after T-PLAN02-03**) | T-PLAN02-03 | Configuration record; no production data | ENG → A |
 | T-PLAN02-05 | Build the copy-on-bind mirror job and hourly parity sweeper; verify list/hash parity on synthetic objects | T-PLAN01-03, T-PLAN02-04 | Parity report on test data | A |
 | T-PLAN02-06 | Build the daily logical export; verify the runner fits the platform limit or select an external runner (**UF to resolve**) | T-PLAN02-04 | Export produced and restorable in a test project | A |
-| T-PLAN02-07 | Write the recovery runbook (restore in place, restore to new project, Auth/key/JWT/bucket steps, pg_cron/pg_net disablement, undo-rollback) | T-PLAN02-04 | Runbook reviewed by operator and A | A |
+| T-PLAN02-07 | Write the recovery runbook (restore in place, restore to new project, Auth/key/JWT/bucket steps, pg_cron/pg_net disablement, undo-rollback, **post-incident reconciliation procedure and loss-disclosure template per DEC-011**) | T-PLAN02-04 | Runbook reviewed by operator and A | A |
 | T-PLAN02-08 | Set up detection: health probe, status feeds, error alerts, nightly journal hash check; name operators and coverage (**P02-5 manual**) | T-PLAN02-04 | Alert test; DEC entry naming operators | S names; A verifies |
 | T-PLAN02-09 | Execute the timed recovery drill per plan §3.5 in an isolated preview; record timings and functional checks | T-PLAN02-05…08 | AC-21 evidence: ≤1 h loss, ≤4 h to usable GUI | A (Gate 2 of SDD-READY-01) |
 
