@@ -43,7 +43,7 @@ Physical choices still open (P, due before the affected Gate 1): web framework; 
 ### 3.2 Recovery design (selected)
 | Component | Mechanism | Status |
 |---|---|---|
-| Database | PITR add-on, 7-day retention, on Small compute (prerequisite) for the production project | P mechanism for B target; spend pending P02-4 |
+| Database | PITR add-on, 7-day retention, on Small compute (prerequisite) for the production project. **Deferred (DEC-023): daily backups only during the build; PITR enabled before the pre-live drill** | P mechanism for B target; authorized (DEC-017), enablement deferred |
 | Attachments | Write-once objects keyed by SHA-256 in Supabase Storage; copy on evidence bind to a **private Vercel Blob store** (region aligned with the app); hourly sweeper verifies list/hash parity; deletes are tombstones during the pilot (Storage deletes are permanent and unversioned) | P; Blob private-access pattern and credential custody are engineering items |
 | Off-Supabase insurance (B-lite) | Daily logical export to the same Blob store, 30-day retention | P; **UF** — `pg_dump` inside a Vercel function unverified; a Node streaming export or external runner may be needed |
 | Incident paths | Bad release → Instant Rollback; logical corruption → PITR in place if caught early, otherwise restore-to-new-project (database only: re-create Auth provider/redirects, rotate API keys into Vercel, JWT rotation invalidates sessions, rebuild buckets and rehydrate by hash, **disable pg_cron/pg_net jobs in the clone before they fire**) with disclosed reconciliation; attachment loss → rehydrate from Blob by hash; project deletion/account loss → daily export + mirror; credential compromise → rotate keys/JWT | P; restore durations **UF**; late-detected corruption follows DEC-011 (reconciliation + disclosure) |
@@ -55,10 +55,10 @@ Physical choices still open (P, due before the affected Gate 1): web framework; 
 |---|---|---|
 | Supabase Pro | 25.00 | supabase.com/pricing |
 | Small compute $15 − $10 credit | 5.00 | compute-and-disk |
-| PITR 7-day | 100.00 | PITR billing page (worked example totals $130 with the three lines above) |
+| PITR 7-day | 100.00 — **deferred until before the pre-live drill (DEC-023); ≈ $0 during the build** | PITR billing page (worked example totals $130 with the three lines above) |
 | Branching 930 h × $0.01344 | 12.50 | branching billing |
-| Vercel Pro + 1 extra deploying seat | 40.00 | Pro plan page ($20 platform fee incl. 1 seat and $20 credit; extra seat $20) |
-| Blob mirror 20 GB × $0.025 (+ ops) | 0.53 | sin1 regional pricing |
+| Vercel Pro + 1 extra deploying seat | 40.00 — **Pro team already exists (DEC-024), so only the extra seat (20.00) is incremental** | Pro plan page ($20 platform fee incl. 1 seat and $20 credit; extra seat $20) |
+| Blob mirror 20 GB × $0.025 (+ ops) | 0.53 — store `cyberos-blob` (private, SIN1) created (DEC-024) | sin1 regional pricing |
 | Daily export storage 30 GB × $0.025 | 0.75 | sin1 regional pricing |
 | Function/build/CDN usage | within the $20 credit (**UF**) | — |
 | **Total** | **≈ 184** (≈ 164 with one seat; ≈ 186 at 100 GB attachments; ≈ 2,200/year at 2 seats) | |
@@ -75,6 +75,9 @@ Enable PITR/compute/Blob/branch policy 1–2 · mirror job 8–16 · daily expor
 4. Functional checks: Google sign-in; cross-project denial via GUI and direct API; records and relationships; attachment bytes hash-match and links; decision-history hash chain; task-bundle export readable.
 5. Evidence enters SDD as records; the project approver assesses; any spend authorized beforehand by S.
 6. Repeat after schema/plan/region changes and at the cadence set in P02-5 (P: quarterly).
+
+### 3.5a Environment record
+See `sdd/plan/ops/environment.md` (configuration snapshot; Supabase project `prkbpllelbuiuqntyelk`, DEC-022) and `sdd/plan/ops/runbook.md` (recovery runbook draft, T-PLAN02-07).
 
 ### 3.6 Custody status (DEC-006)
 Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accepted`, protected branch, private repository; custodian Stephen Cheng unless delegated; **second copy in CyberSkill Workspace Drive pending**; hash re-verification at D-018 handover (AC-19). Bootstrap gate records will be appended to `sdd/records/decisions.md`.

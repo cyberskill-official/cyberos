@@ -1,7 +1,7 @@
 ---
 id: ADR-004
 title: Recovery design A + B-lite — PITR, content-addressed Vercel Blob mirror, daily logical export
-status: decided (DEC-002, Stephen Cheng, 2026-10-01 00:51 +07); spend authorization pending (P02-4)
+status: decided (DEC-002, Stephen Cheng, 2026-10-01 00:51 +07); spend authorized (DEC-017); PITR enablement deferred until before the pre-live recovery drill (DEC-023)
 derives_from: SPEC-SDD-001 §12; baseline D-025, D-017, §8; PLAN-SDD-001 §3
 ---
 
