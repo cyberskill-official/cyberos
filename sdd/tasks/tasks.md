@@ -35,7 +35,7 @@ owner: Stephen Cheng
 |---|---|---|---|---|
 | T-BOOT-01 | Place the second copy of the accepted record and reviews plus `MANIFEST.sha256` in an access-restricted CyberSkill Workspace Drive folder; record location and confirmation (**manual**) | DEC-006 | Hash-verified copy; DEC entry | S |
 | T-BOOT-02 | Adopt CONST-SDD-001 v0.1 with any amendments (**manual decision**) — **done: adopted as written, DEC-009** | constitution draft | DEC entry; version bump if amended | S |
-| T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **arrangement decided (DEC-010): Stephen approves; reviewer named provisionally (DEC-012: Demo, demo@cyberskill.world) pending confirmation of a distinct human member** | — | DEC entry | S |
+| T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **done (DEC-010, DEC-013): approver Stephen Cheng; second reviewer Demo (demo@cyberskill.world), confirmed distinct pilot member; custodian Stephen** | — | DEC entry | S |
 | T-BOOT-04 | Align `AGENTS.md` and `README.md` with accepted status and the `sdd/` layout, keeping the standing BA rule verbatim | DEC-005 | Commit; drift finding closed | S review |
 | T-BOOT-05 | Define the bootstrap gate record format (Gate 1 verdict, RV review, Gate 2 verdict, handover verification) as entries in `sdd/records/decisions.md` | ADR-006 | Format documented in the log header | A |
 | T-BOOT-06 | Decide disposition of legacy `main` (keep, archive under a tag, or repoint default branch) — repository hygiene, not blocking (**manual decision**) | — | DEC entry | S |
