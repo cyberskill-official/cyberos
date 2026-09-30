@@ -71,7 +71,7 @@ owner: Stephen Cheng
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-PLAN03-01 | Declare the workstation inventory (device classes, runtimes, candidate local models); decide P03-1 candidate set and any cloud candidate (**manual decision**) | plan §4 | Inventory; DEC entry | S |
+| T-PLAN03-01 | Declare the workstation inventory (device classes, runtimes, candidate local models); decide the P03-1 local candidate set (**manual decision**; cloud candidates out of scope by DEC-021) | plan §4 | Inventory; DEC entry | S |
 | T-PLAN03-02 | Author synthetic fixtures FX-01…FX-10 and gold keys; second-judge review; hash | plan §4.2 | Fixture set hash | A |
 | T-PLAN03-03 | Dry run on two fixtures to calibrate the rubric; propose [TBD-ENG] values | T-PLAN03-02, harness | Dry-run report | ENG |
 | T-PLAN03-04 | Set threshold values: quality [TBD-A] by the approver, policy/data/cost [TBD-S] by Stephen; freeze and hash EVAL-CONTRACT v0.n (**manual decisions**) | T-PLAN03-03 | Contract hash; DEC entry | A, S |
@@ -97,7 +97,7 @@ owner: Stephen Cheng
 | T-GUI02-01 | One-question-at-a-time discovery flow with visible assumptions and editable proposals applied to drafts only | T-GUI01-03 | AC-04 | A |
 | T-GUI02-02 | Selected-context picker limited to authorized current-project references; outbound request capture | T-GUI01-04 | AC-05 | A |
 | T-GUI02-03 | Profile interface over the neutral request/response contract; unavailable/paused/capped states; manual fallback | T-PLAN01-06 | AC-07 outage test; spec §13 states | A |
-| T-GUI02-04 | Allowance accounting with reservations for concurrent calls and retries; cap and reset display | T-PLAN02-03 inputs | AC-07 concurrency/cap tests | A |
+| T-GUI02-04 | Allowance accounting with reservations for concurrent calls and retries; cap and reset display (cap USD 0/month per DEC-021 until changed) | DEC-021 | AC-07 concurrency/cap tests with zero allowance and synthetic reservations | A |
 
 ## 8. SDD-GUI-03 — packages, review, Gate 1, pause/revision/supersession, exports, progress
 

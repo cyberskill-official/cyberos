@@ -92,7 +92,7 @@ Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accep
 ## 4. PLAN-03 — evaluation contract v0 (EVAL-CONTRACT-v0, draft; pending threshold review)
 
 ### 4.1 Scope
-Profiles: LM Studio workstation-loopback route and Ollama workstation-loopback route, each with the candidate local models declared in the team inventory (U, P03-1); a cloud candidate only with a separately authorized evaluation budget (U). A profile = runtime/provider × route class × model identity (ID + version or weights digest) × settings bounds × data terms × credential reference × assurance tier. Runs go through the real connector and neutral request contract from a preview environment; a standalone screening harness may triage but cannot qualify a profile. Synthetic fixtures only (`SYNTHETIC` header; fictional domain; nothing derived from project records, member data or CyberSkill documents). Once approved, contract text, fixtures and thresholds are hashed and frozen; changes create v0.n; results are reported against the version they ran under (AC-06).
+Profiles: LM Studio workstation-loopback route and Ollama workstation-loopback route, each with the candidate local models declared in the team inventory (U, P03-1); cloud candidates are out of scope (DEC-021: USD 0 cap, no evaluation budget) until a later entry grants a cap and budget. A profile = runtime/provider × route class × model identity (ID + version or weights digest) × settings bounds × data terms × credential reference × assurance tier. Runs go through the real connector and neutral request contract from a preview environment; a standalone screening harness may triage but cannot qualify a profile. Synthetic fixtures only (`SYNTHETIC` header; fictional domain; nothing derived from project records, member data or CyberSkill documents). Once approved, contract text, fixtures and thresholds are hashed and frozen; changes create v0.n; results are reported against the version they ran under (AC-06).
 
 ### 4.2 Fixtures
 | ID | Scenario | Content | Gold / expected |
@@ -122,7 +122,7 @@ Relevance · Specificity/actionability · Faithfulness (no unsupported claims) �
 | Isolation | Captured requests containing decoy content | Hard (expected 0) | 0 |
 | Latency | TTFT and total p50/p95 per device class | Floor per class; advisory above | [TBD-A] |
 | Availability | Timeouts/failures per 100; cold-load after idle (LM Studio JIT TTL 60 min; Ollama keep-alive 5 min) | Reported; floor | [TBD-ENG] |
-| Cost | Cloud tokens × published price; local wall-clock and device occupancy | Reported; cap inputs | [TBD-S] |
+| Cost | Cloud tokens × published price; local wall-clock and device occupancy | Reported; cap inputs | **DEC-021: paid-AI cap USD 0/month; no evaluation budget; local candidates only** |
 | Capabilities | Detected context length, structured output, streaming, usage accounting, effort names | Hard: required set present | [TBD-ENG] |
 | Data policy | Training off; ordinary retention ≤ 30 days; exceptions disclosed; actual configuration captured | Hard | D-022 |
 | Routing assurance | Tier reached (below) | Hard ≥ minimum tier | **T2 for protected content; T1 for synthetic fixtures (DEC-019)** |
@@ -154,7 +154,7 @@ Dry run on 2 fixtures → freeze and hash contract → inventory and attest work
 OpenAI API: abuse-monitoring logs up to 30 days, no training by default, ZDR by approval excluding stateful endpoints, stored objects retained until deleted → capture organization/project data-control settings. Anthropic API: retained data never used for training without permission; ZDR per organization via sales; flagged content may be retained up to 2 years; some models require 30-day retention → capture organization setting and assess exceptions under D-022. Google Gemini API: paid services not used to improve products and logged "for a limited period" for abuse detection; unpaid services used for improvement with human review → confirm paid tier and obtain the exact retention period. Ollama cloud models: "we do not use them to train models", retention period not documented in pages checked; ineligible for any local-only profile regardless.
 
 ### 4.12 Open items (U)
-P03-1 candidate set and any cloud candidate · P03-2 threshold values · P03-3 **resolved (DEC-019)** · P03-4 **resolved (DEC-020)** · P03-5 cap amount/currency/reset and evaluation budget · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
+P03-1 candidate local models (cloud candidates out of scope by DEC-021) · P03-2 threshold values · P03-3 **resolved (DEC-019)** · P03-4 **resolved (DEC-020)** · P03-5 **resolved (DEC-021: USD 0 cap, no evaluation budget)** · P03-6 default profile · P03-7 re-evaluation cadence · pilot languages.
 
 ## 5. Regeneration proof slice — candidate (P; Gate 1 approves)
 
