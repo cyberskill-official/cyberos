@@ -1,7 +1,7 @@
 ---
 id: CONST-SDD-001
 version: 0.1
-status: proposed — governs nothing until adopted by Stephen Cheng (adoption pending; see sdd/records/decisions.md)
+status: adopted — v0.1 adopted as written by Stephen Cheng on 2026-10-01 01:34 +07 (DEC-009); changes follow C-31
 derives_from: BASELINE-SDD-001 v0.1, accepted subject sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
 custody: commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted
 owner: Stephen Cheng
