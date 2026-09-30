@@ -83,7 +83,8 @@ Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accep
 | ID | Decision | Options | Recommendation | Due |
 |---|---|---|---|---|
 | P02-1 | How late-detected logical corruption counts against the 1-hour target | **Resolved (DEC-011): (a)** — 1 h measured against platform loss; late corruption handled by restore-to-new-project + disclosed reconciliation of immutable records; no replay tooling before live use | — | Done |
-| P02-3 (rest) | Supabase/Vercel/Blob regions; data-location policy | Near the team vs elsewhere | Near the team, aligned regions | Before setup |
+| P02-3 | Regions and data-location policy | — | **Resolved (DEC-014): Singapore for Supabase, Vercel `sin1`, Blob `sin1`** | Done |
+| P02-7 | Use the existing Supabase project "CyberOS" (Pro org "CyberSkill", Singapore, t4g.micro, live connections) or create a new project in the same organization for the new product | Reuse vs new project | Pending (DEC-015 observation) | Before P02-4 and provisioning |
 | P02-4 | Spend authorization: Supabase Pro, Small, PITR 7-day, Vercel Pro seats, Blob | — | Authorize after P02-1 | Before setup |
 | P02-5 | Operators (primary/backup), coverage hours, drill cadence | — | Name before live use; quarterly | Before live use |
 | P02-6 | Second-copy placement confirmation (Workspace Drive) | Stephen places; or delegate | Stephen | Before first Gate 1 |
