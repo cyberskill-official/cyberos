@@ -37,21 +37,21 @@ owner: Stephen Cheng
 | T-BOOT-02 | Adopt CONST-SDD-001 v0.1 with any amendments (**manual decision**) — **done: adopted as written, DEC-009** | constitution draft | DEC entry; version bump if amended | S |
 | T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **done (DEC-010, DEC-013): approver Stephen Cheng; second reviewer Demo (demo@cyberskill.world), confirmed distinct pilot member; custodian Stephen** | — | DEC entry | S |
 | T-BOOT-04 | Align `AGENTS.md` and `README.md` with accepted status and the `sdd/` layout, keeping the standing BA rule verbatim | DEC-005 | Commit; drift finding closed | S review |
-| T-BOOT-05 | Define the bootstrap gate record format (Gate 1 verdict, RV review, Gate 2 verdict, handover verification) as entries in `sdd/records/decisions.md` | ADR-006 | Format documented in the log header | A |
+| T-BOOT-05 | Define the bootstrap gate record format (Gate 1 verdict, RV review, Gate 2 verdict, handover verification) — **drafted in `sdd/records/gate1-package-and-review.md`** | ADR-006 | Format documented in the log header | A |
 | T-BOOT-06 | Decide disposition of legacy `main` (keep, archive under a tag, or repoint default branch) — repository hygiene, not blocking (**manual decision**) | — | DEC entry | S |
 
 ## 3. SDD-PLAN-01 — architecture completion (first wave, ENG)
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-PLAN01-01 | Select and justify web framework, physical schema, migration tooling, API framework and transaction technique implementing ADR-001; document in plan §2 | ADR-001 | Plan revision; consistency review | A at Gate 1 |
-| T-PLAN01-02 | Specify the protected operations API concretely (envelope, endpoints, error taxonomy) from spec §6 | spec §6 | API contract document; direct-request test plan | A |
-| T-PLAN01-03 | Specify attachment limits, upload intent flow, object-access mechanism and per-retrieval access check (spec §7; Vercel 4.5 MB body limit) | spec §7 | Design note; test plan for removed-member access | A |
-| T-PLAN01-04 | Specify the neutral bundle/archive/handoff manifest schema and round-trip rules (spec §8) | spec §8 | Schema v1 draft; fixture plan | A |
-| T-PLAN01-05 | Specify adapter operation interfaces and pinned Spec Kit/OpenSpec versions with template/schema digests (ADR-002) | ADR-002 | Compatibility matrix v0; fixture list | A |
-| T-PLAN01-06 | Specify the inference job model, connector pairing, lease/expiry and result idempotency (ADR-003) | ADR-003 | Sequence diagrams; failure-mode table | A |
-| T-PLAN01-07 | Define the regeneration proof slice, declared inputs, isolation procedure, pre-approved deciding checks and exit conditions (plan §5); propose next expansion | spec §11, plan §5 | Slice definition inside the Gate 1 package | A (Gate 1) |
-| T-PLAN01-08 | Produce the criterion-to-check coverage table for the first wave (AC → task → check → evidence) | all above | Coverage table; no AC without a check | A |
+| T-PLAN01-01 | Select and justify web framework, physical schema, migration tooling, API framework and transaction technique implementing ADR-001 — **proposed in `sdd/plan/architecture.md` §1–2 (draft for Gate 1 review)** | ADR-001 | Plan revision; consistency review | A at Gate 1 |
+| T-PLAN01-02 | Specify the protected operations API concretely (envelope, endpoints, error taxonomy) from spec §6 — **proposed in `architecture.md` §3** | spec §6 | API contract document; direct-request test plan | A |
+| T-PLAN01-03 | Specify attachment limits, upload intent flow, object-access mechanism and per-retrieval access check — **proposed in `architecture.md` §4** | spec §7 | Design note; test plan for removed-member access | A |
+| T-PLAN01-04 | Specify the neutral bundle/archive/handoff manifest schema and round-trip rules — **proposed in `architecture.md` §5** | spec §8 | Schema v1 draft; fixture plan | A |
+| T-PLAN01-05 | Specify adapter operation interfaces and pinned Spec Kit/OpenSpec versions — **proposed in `architecture.md` §6** (supported ranges still open) | ADR-002 | Compatibility matrix v0; fixture list | A |
+| T-PLAN01-06 | Specify the inference job model, connector pairing, lease/expiry and result idempotency — **proposed in `architecture.md` §7** | ADR-003 | Sequence diagrams; failure-mode table | A |
+| T-PLAN01-07 | Define the regeneration proof slice, declared inputs, isolation procedure, pre-approved deciding checks and exit conditions — **proposed in `architecture.md` §8** (discovery draft persistence slice) | spec §11, plan §5 | Slice definition inside the Gate 1 package | A (Gate 1) |
+| T-PLAN01-08 | Produce the criterion-to-check coverage table for the first wave — **proposed in `architecture.md` §9** | all above | Coverage table; no AC without a check | A |
 
 ## 4. SDD-PLAN-02 — operating plan completion
 
@@ -63,7 +63,7 @@ owner: Stephen Cheng
 | T-PLAN02-04 | Provision environments per plan §3.1 (authorized by DEC-017): after Stephen deletes the old project, create Supabase project "CyberOS" (Singapore, Small, PITR 7-day, Spend Cap on), staging branch policy, Vercel Pro team/projects (confirm whether a team exists), Blob store `sin1`; record configuration snapshot — **in progress: Supabase project created (DEC-022), snapshot in `sdd/plan/ops/environment.md`; compute size to confirm; Vercel Pro team exists and Blob store `cyberos-blob` created (DEC-024); extra seat, Vercel projects and Spend Cap/alerts pending (Stephen)** | T-PLAN02-03 | Configuration record; no production data | ENG → A |
 | T-PLAN02-05 | Build the copy-on-bind mirror job and hourly parity sweeper; verify list/hash parity on synthetic objects | T-PLAN01-03, T-PLAN02-04 | Parity report on test data | A |
 | T-PLAN02-06 | Build the daily logical export; verify the runner fits the platform limit or select an external runner (**UF to resolve**) | T-PLAN02-04 | Export produced and restorable in a test project | A |
-| T-PLAN02-07 | Write the recovery runbook (restore in place, restore to new project, Auth/key/JWT/bucket steps, pg_cron/pg_net disablement, undo-rollback, **post-incident reconciliation procedure and loss-disclosure template per DEC-011**) | T-PLAN02-04 | Runbook reviewed by operator and A | A |
+| T-PLAN02-07 | Write the recovery runbook (restore in place, restore to new project, Auth/key/JWT/bucket steps, pg_cron/pg_net disablement, undo-rollback, post-incident reconciliation procedure and loss-disclosure template per DEC-011) — **drafted in `sdd/plan/ops/runbook.md`; rehearsal pending** | T-PLAN02-04 | Runbook reviewed by operator and A | A |
 | T-PLAN02-08 | Set up detection: health probe, status feeds, error alerts, nightly journal hash check — operators named (**DEC-018**: Stephen primary, Demo backup, Saigon business hours) | T-PLAN02-04 | Alert test; DEC entry naming operators | S names; A verifies |
 | T-PLAN02-09 | Execute the timed recovery drill per plan §3.5 in an isolated preview; record timings and functional checks. **Prerequisite (DEC-023): enable PITR 7-day on `prkbpllelbuiuqntyelk` before this drill (manual, Stephen; spend already authorized in DEC-017)** | T-PLAN02-05…08 | AC-21 evidence: ≤1 h loss, ≤4 h to usable GUI | A (Gate 2 of SDD-READY-01) |
 
@@ -72,12 +72,12 @@ owner: Stephen Cheng
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
 | T-PLAN03-01 | Declare the workstation inventory (device classes, runtimes, candidate local models); decide the P03-1 local candidate set (**manual decision**; cloud candidates out of scope by DEC-021) | plan §4 | Inventory; DEC entry | S |
-| T-PLAN03-02 | Author synthetic fixtures FX-01…FX-10 and gold keys; second-judge review; hash | plan §4.2 | Fixture set hash | A |
+| T-PLAN03-02 | Author synthetic fixtures FX-01…FX-10 and gold keys; second-judge review; hash — **drafted in `sdd/plan/eval/fixtures.md` (FX-04 full excerpt and FX-08 variants still to author; not frozen)** | plan §4.2 | Fixture set hash | A |
 | T-PLAN03-03 | Dry run on two fixtures to calibrate the rubric; propose [TBD-ENG] values | T-PLAN03-02, harness | Dry-run report | ENG |
 | T-PLAN03-04 | Set threshold values: quality [TBD-A] by the approver, policy/data/cost [TBD-S] by Stephen; freeze and hash EVAL-CONTRACT v0.n (**manual decisions**) | T-PLAN03-03 | Contract hash; DEC entry | A, S |
 | T-PLAN03-05 | Decide minimum assurance tier (P03-3) — **done: T2/T1/T3, DEC-019** — and workstation log/cache retention (P03-4) — **done: ≤ 7 days, cleared at re-attestation, DEC-020** | plan §4.5 | DEC entries | S |
 | T-PLAN03-06 | Build the evaluation harness on the neutral request contract through the real connector in a preview; request capture for AC-05 | T-PLAN01-06, T-PLAN02-04 | Harness demo on synthetic data | A |
-| T-PLAN03-07 | Collect signed workstation attestations for participating devices | T-PLAN03-05 | Attestation records | A |
+| T-PLAN03-07 | Collect signed workstation attestations for participating devices — **checklist drafted in `sdd/plan/eval/attestation-T2.md`** | T-PLAN03-05 | Attestation records | A |
 | T-PLAN03-08 | Run candidates (randomized), blind scoring, adjudication, negative tests (plan §4.6), data-policy checks | T-PLAN03-04…07 | Per-class report; AC-06/AC-27 evidence | A |
 | T-PLAN03-09 | Propose catalog entries (S approves) and select default project profile (A) (**manual**) | T-PLAN03-08 | DEC entries | S, A |
 

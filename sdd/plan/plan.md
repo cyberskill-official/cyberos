@@ -31,7 +31,7 @@ Recommended order of engineering work (P): finish PLAN-01 authority/state/eviden
 | Evaluation before enablement | Thresholds fixed before runs; two backends + workstation routes validated | Pre-registered, hashed evaluation contract — see §4 | Ad-hoc comparison (thresholds drift toward a preferred model) | ADR-005 |
 | Repository and custody | Durable custody before first Gate 1; one authoritative location per artifact; toolkit-neutral layout | **Selected (DEC-003, DEC-005):** Git custody in the private repository with protected branch and annotated tag, plus an organization-controlled second copy; `docs/product/` frozen, `sdd/` working artifacts | Drive-only; deferral | ADR-006 |
 
-Physical choices still open (P, due before the affected Gate 1): web framework; physical schema and migration tooling; API framework and transaction technique; attachment size/type limits and object-access mechanism; connector installation/update mechanics; export packaging.
+Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.md` (PLAN-ARCH-001): framework and runtime, physical schema v0, protected API routes and error taxonomy, attachment flow, manifest v1, adapter interfaces and pins, inference job model and connector, the proof-slice definition, and first-wave criterion-to-check coverage. Still open there: largest attachment size vs verification window, export runner, Realtime wake-up, adapter supported ranges.
 
 ## 3. PLAN-02 — operating plan (selected design A + B-lite, DEC-002)
 

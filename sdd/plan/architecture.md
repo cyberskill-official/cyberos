@@ -1,0 +1,139 @@
+---
+id: PLAN-ARCH-001
+title: PLAN-01 detailed architecture proposals (T-PLAN01-01 … 08)
+version: 0.1-draft
+status: engineering proposals for Gate 1 review — nothing here is selected until the package is approved
+derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024
+---
+
+# PLAN-01 detailed architecture proposals v0.1 (draft)
+
+Labels: **B** accepted outcome · **P** proposed · **U** unresolved · **UF** unverified feasibility. Every proposal names at least one alternative. A proposal that would change a B outcome needs a product decision instead.
+
+## 1. Framework and runtime (T-PLAN01-01, P)
+
+| Choice | Proposal | Alternatives considered | Why |
+|---|---|---|---|
+| Web application | **Next.js (App Router), TypeScript**, deployed on Vercel with Fluid compute; server-side domain layer in Route Handlers; no client-side authority | SvelteKit or Remix (equally capable; fewer Vercel-specific references); separate API service (more infrastructure than the pilot needs) | Vercel-native deployment, previews and rollback; one codebase |
+| Data access | `@supabase/supabase-js` with the user's session for **member-scoped reads under RLS**; **privileged writes only inside the domain transition layer** (Postgres functions invoked with the service role from server code) | Direct table writes from the client (would rely on RLS alone — rejected by ADR-001) | RLS is a safety net; the transition layer is the authority (spec §6) |
+| Transactions | Gate and revision transitions as **Postgres functions** (`SECURITY DEFINER`, explicit checks of identity, membership, current approver assignment, subject hash, prerequisites, idempotency key) so one transaction records the verdict | Application-side transactions across several statements (race-prone) | AC-18 ordering guarantees in one place |
+| Migrations | Supabase CLI `supabase/migrations`, expand/contract discipline; applied to the staging branch first, to production only by the release authority | ORM-driven migrations (adds a second schema source) | Matches plan §3.1 |
+| Testing | Vitest + Playwright against a Supabase branch with synthetic data; race tests via parallel API calls | — | AC test map |
+| Secrets | Vercel environment variables per environment; service role never in the browser; Blob token server-only | — | Spec §10 credential rules |
+
+## 2. Physical schema v0 (T-PLAN01-01, P)
+
+All tables carry `project_id` where scoped, `created_at`, `created_by`; immutable tables have no `UPDATE` grants. Content-bearing immutable rows store `content_sha256`. A `journal` table chains hashes of decision rows nightly (runbook §0).
+
+| Group | Tables (key columns) | Invariants |
+|---|---|---|
+| People & policy | `users` (admitted_at), `projects`, `memberships` (user, project, role member, effective range), `approver_assignments` (project, user, effective_from, effective_to), `org_policy` (catalog, budgets, cap), `project_settings` | Current assignment = row with open effective_to; RLS: membership on `project_id` |
+| Discovery & source | `conversations`, `questions`, `answers`, `assumptions`, `context_selections` (ref type, ref id, hash), `drafts` (version, base_version, content, content_sha256), `spec_sets` (versioned), `criteria`, `policy_versions`, `adr_refs` | Draft save requires `expected_version = current`; conflict keeps both rows |
+| Approved work | `packages`, `package_revisions` (immutable: spec_set ref, criteria, plan, tasks, content_sha256, predecessor), `contributions` (human, kind, subject hash), `reviews` (reviewer, subject hash, findings, verdict), `decisions` (gate 1/2, verdict, subject hash, actor, at, idempotency key), `authorizations` (active/paused history) | Exactly one current approved revision per package; supersession in the same function as approval |
+| Delivery & evidence | `progress_reports`, `deliveries` (identity, version), `submissions` (immutable declarations), `check_definitions`, `check_runs`, `evidence_items` (criterion, run, delivery, object_sha256), `objects` (sha256 PK, size, mime, storage path, mirror status), `assessments`, `findings`, `resolutions` | Acceptance function checks every required criterion satisfied, no blocking finding, versions match, review present |
+| Capability & release | `capabilities` (target intent, accepted delivery), `releases` (deployed version, schema version, authorized_by) | None derived from another |
+| Portability & proof | `exports` (manifest JSON, scope, hashes), `adapter_configs` (name, version pins, enabled, generation), `projections` (isolated outputs, loss report), `handoffs` (checkpoint), `coverage_units`, `generation_contracts`, `run_manifests`, `proofs` | Neither toolkit required; proof links exact source/config/output |
+| Inference & continuity | `profiles` (runtime, route class, model id + digest, bounds, tier), `devices` (user, pairing, revoked_at), `inference_jobs` (status, lease_until, idempotency, request ref, result ref), `allowance_reservations`, `attestations`, `bootstrap_provenance`, `incidents`, `journal` | Job claim/result re-check membership and pairing; cap USD 0 (DEC-021) |
+
+Retention: append-only; no physical deletes during the pilot (tombstones), which also keeps the Blob mirror append-only.
+
+## 3. Protected operations API (T-PLAN01-02, P)
+
+Route handlers under `/api/v1/...`, JSON, session from Supabase Auth cookie; every request carries `projectId`, target ids, `expectedRevision` or `expectedVersion`, `requestId` (idempotency), and `subjectSha256` for decisions/reviews.
+
+| Operation (spec §6) | Route | Errors |
+|---|---|---|
+| Read content / attachment | `GET /projects/:id/...`, `POST /objects/:sha/access` (short-lived signed URL) | 403 not a member; 404 |
+| Admit / appoint / settings | `POST /admin/users`, `POST /projects/:id/approver`, `PATCH /projects/:id/settings` | 403 (S/A checks) |
+| Save draft | `PUT /projects/:id/drafts/:draftId` with `expectedVersion` | 409 conflict returns both versions |
+| Mark ready / declare contributions / record review | `POST /packages/:id/revisions/:rev/ready`, `.../contributions`, `.../reviews` | 412 stale subject; 422 unresolved attribution |
+| Gate 1 approve | `POST /packages/:id/revisions/:rev/approve` | 403 not current approver; 412 stale; 422 review required; 409 already decided (idempotent replay returns the existing decision) |
+| Pause/resume; progress | `POST /packages/:id/authorization`, `POST /tasks/:id/progress` | 403 |
+| Submit delivery / assess / find | `POST /deliveries`, `POST /deliveries/:id/assessments`, `.../findings` | 422 version mismatch |
+| Gate 2 accept | `POST /deliveries/:id/accept` | 403; 412 superseded; 422 unmet criteria / blocking finding / review required / proof missing |
+| Export bundle / archive / projection | `POST /exports` (kind, scope) | 403 archive needs current approver |
+| Inference request / job endpoints | `POST /inference/requests`; connector: `POST /connector/claim`, `POST /connector/jobs/:id/result` | 402 cap (USD 0 → any paid profile refused); 423 profile unavailable; 409 stale draft |
+
+Error taxonomy is fixed before implementation so direct-request tests (AC-02/03/18) assert exact codes.
+
+## 4. Attachments (T-PLAN01-03, P)
+
+1. Client computes SHA-256 and requests an upload intent (`size ≤ 100 MB` proposed limit; MIME allow-list); server returns a **signed upload URL** to a private bucket at `evidence/<projectId>/<sha256>`; Vercel's 4.5 MB function body limit is never on the path.
+2. **Bind:** server verifies the object exists, its size, and recomputes the hash by streaming (bounded by the 800 s function limit — **UF** for the largest allowed size; fallback: verify in the mirror job), then inserts `objects` and `evidence_items`; **copy-on-bind** to Blob `cyberos-blob` at `objects/<sha256>` via `put` with `access: 'private'` (addRandomSuffix off); hourly sweeper lists both sides and repairs.
+3. **Retrieve:** every download goes through `POST /objects/:sha/access`, which re-checks membership and returns a signed URL valid for **60 s**; a removed member cannot obtain new URLs (spec §7 rule).
+4. **Delete:** tombstone only during the pilot.
+
+## 5. Bundle, archive and handoff manifest v1 (T-PLAN01-04, P)
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "kind": "task-bundle | project-archive | handoff",
+  "project": { "id": "", "name": "" },
+  "export": { "id": "", "instance": "", "actor": "", "at": "", "scope": {} },
+  "records": [ { "type": "", "id": "", "version": "", "path": "", "sha256": "" } ],
+  "attachments": [ { "sha256": "", "path": "objects/<sha256>", "size": 0, "present": true } ],
+  "history": "history.ndjson",
+  "trace": "trace.json",
+  "completeness": { "complete": true, "missing": [], "externalOnly": [] },
+  "extensions": {},
+  "projection": { "adapter": "", "version": "", "templateDigest": "" }
+}
+```
+Rules: unknown optional fields preserved on round trip; unknown required extension → read-only with an incompleteness flag; `present:false` attachments listed explicitly; a handoff adds `approvedSource`, `baseRevision`, `boundedScope`, `requiredChecks`, `authorization`, `attempts`, `openFindings`, `patchRef`.
+
+## 6. Adapter interfaces and pins (T-PLAN01-05, P)
+
+```ts
+interface ToolkitAdapter {
+  describe(): { name: 'speckit' | 'openspec'; adapterVersion: string; supports: string[]; pins: { toolkit: string; templateDigest: string } };
+  probe(declared: ExternalToolConfig): { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[] };
+  project(revision: PackageRevision, opts): { files: ProjectedFile[]; mapping: IdMap; loss: LossReport; sourceSha256: string; configGeneration: number };
+  validateProjection(files: ProjectedFile[]): Diagnostics;
+}
+```
+Pins for the first fixtures: Spec Kit at the research commit `2c0a57ab` (source `1.0.14.dev0`) and OpenSpec release `v1.13.2` (`db230978`) — **research pins, not certified support**; the compatibility matrix (V04/V05) sets the supported ranges before enablement.
+
+## 7. Inference job model and connector (T-PLAN01-06, P)
+
+- **Pairing:** member generates a one-time code in the GUI; the connector exchanges it for a device token stored in the OS keychain; `devices` row bound to user + device; revocation immediate on the next claim.
+- **Jobs:** `inference_jobs` created by the GUI with the neutral request (spec §10), profile, context hashes, allowance reservation (cap USD 0 → local profiles only), expiry **10 min**.
+- **Claim:** connector polls `POST /connector/claim` every 2–5 s while the GUI has an open request (backs off otherwise); lease **60 s**, renewable; one active job per device by default.
+- **Execute:** connector calls the configured runtime endpoint only (LM Studio `/v1/chat/completions` or `/api/v1/chat` with `store:false`; Ollama `/v1/chat/completions` or `/api/chat`), never forwards tool fields, rejects tool-call outputs, records observed endpoint/model/usage, classifies route (loopback + local model) → tier T1 observations.
+- **Result:** `POST /connector/jobs/:id/result` with idempotency; server re-checks membership, pairing, draft version; stale draft → result stored for reconciliation, not applied.
+- **Failure:** device asleep/unloaded → job expires → GUI shows unavailable; no fallback (spec §10). Optional Realtime wake-up later (ADR-003).
+
+## 8. Regeneration proof slice — proposed definition (T-PLAN01-07, P; Gate 1 approves)
+
+| Element | Definition |
+|---|---|
+| Slice | **Discovery draft persistence**: save/load a draft with `version`/`base_version` conflict detection (REQ-J02-04), membership-scoped read/save authorization (REQ-ACC, AC-02), the draft data contract (schema + API), and the conflict UI state (spec §13) |
+| Governing inputs | spec §3 J-02, §4 discovery group, §6 save operation, §7 n/a, §13 conflict state, §14 constraints; constitution C-07, C-08 |
+| Generation contract | recipe/prompt version `gen-draft-v1` (to be authored), allowed inputs = the sections above + this file §§1–4, dependency pins (lockfile), profile bounds = any eligible local profile (DEC-021), declared network = package registry + inference only |
+| Isolation | fresh clone into a fresh container/user profile; agent memory, global rules, skills, MCP tools disabled or captured and hashed; `.remember/` and any local agent state excluded |
+| Deciding checks (pre-approved, read-only to the generator) | AC-08 race test (two saves + stale AI proposal); AC-02 denial subset (non-member read/save via direct API); schema conformance of `drafts`; API contract conformance; conflict UI state renders both versions |
+| Exit conditions | clean regeneration passes all deciding checks; an upstream repair (e.g., change the conflict message rule in the spec) survives regeneration; a handoff between two available local agents/models within bounds yields an output that passes the same checks; manifests and isolation observations retained; Gate 2 verdict on the exact output |
+| Next bounded expansion | package readiness + Gate 1 transition |
+| Limitations | one slice, not the product; behaviour comparison, not identical bytes; undeclared agent inputs excluded only by the declared isolation procedure |
+
+## 9. First-wave criterion-to-check coverage (T-PLAN01-08)
+
+| AC | Task(s) | Deciding check (plan §6) | Evidence |
+|---|---|---|---|
+| 01 | GUI-01…03 (+ manual result form from GUI-04 if in wave) | two-member loop | session recording + records |
+| 02 | GUI-01-01, -04 | sign-in + denial matrix | test report |
+| 03 | GUI-01-02 | role matrix | test report |
+| 04 | GUI-02-01 | one-question flow | test report |
+| 08 | GUI-01-03 | race test | test report |
+| 09, 11, 13, 14, 18 | GUI-03-01…04 | gate/race/revision tests | test report |
+| 12 | GUI-03-05 | export comparison | fixture diff |
+| 22 | PORT-01 core (toolkits off) | native loop | test report |
+| 29 | PORT-01-01 | trace traversal | fixture |
+| 31 | SOURCE-01-01 | coverage inventory | inspection |
+| 32, 33 | proof slice (§8) | regeneration checks | manifests + verdict |
+
+Criteria 05–07, 10 (Gate 2 part), 15–17, 19–21, 23–28, 30 belong to later waves and keep their milestones.
+
+## 10. Open engineering items (U / UF)
+
+Largest attachment size versus the 800 s verification window; logical-export runner; Realtime wake-up; exact adapter supported ranges; Vercel project names; whether Next.js middleware is used for session checks or handlers only; test data seeding for branches.
