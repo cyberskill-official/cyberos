@@ -58,7 +58,7 @@ owner: Stephen Cheng
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
 | T-PLAN02-01 | Resolve P02-1 (late-detected logical corruption interpretation) (**manual decision**) — **done: A, DEC-011** | plan §3.7 | DEC entry | S |
-| T-PLAN02-02 | Resolve P02-3 remainder: regions and data-location policy (**manual decision**) | — | DEC entry | S |
+| T-PLAN02-02 | Resolve P02-3 remainder: regions and data-location policy (**manual decision**) — **done: Singapore, DEC-014**; P02-7 new project in the existing Pro organization — **done, DEC-016** (existing project deletion is Stephen's own action, preceded by a final export of anything worth keeping) | — | DEC entry | S |
 | T-PLAN02-03 | Authorize spend: Supabase Pro, Small compute, PITR 7-day, Vercel Pro seats, Blob store (**manual, spend**) | T-PLAN02-01, -02 | DEC entry with amounts and date | S |
 | T-PLAN02-04 | Provision environments per plan §3.1 after authorization: production project, staging branch policy, Vercel projects, Blob store; record configuration snapshot (**after T-PLAN02-03**) | T-PLAN02-03 | Configuration record; no production data | ENG → A |
 | T-PLAN02-05 | Build the copy-on-bind mirror job and hourly parity sweeper; verify list/hash parity on synthetic objects | T-PLAN01-03, T-PLAN02-04 | Parity report on test data | A |
