@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """CyberOS status — derive the project's current state from the repository (read-only).
 
-Any agent runs this first in a fresh session:  python3 sdd/tools/status.py
-It never writes, fetches, pushes or changes anything. Standard library only.
+Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch]
+It never writes to the repository. --fetch runs `git fetch` (network) before reporting.
+Standard library only. Conventions it relies on are documented in AGENTS.md:
+  - decisions.md / progress.md are append-only Markdown tables; no '|' inside cells
+  - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>
+  - open items carry tokens:         pending:<ID>   resolves:<ID>
+  - session rows carry tokens:       session:start  session:end  next:<free text to end of cell>
 """
 import hashlib, os, re, subprocess, sys
 from pathlib import Path
@@ -11,145 +16,135 @@ ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "docs/product/baseline.md"
 DECISIONS = ROOT / "sdd/records/decisions.md"
 PROGRESS = ROOT / "sdd/records/progress.md"
-PLAN = ROOT / "sdd/plan/plan.md"
 SPEC = ROOT / "sdd/specs/sdd-first-gui/spec.md"
-EXPECTED_SUBJECT = "7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e"
-EXPECTED_SUBJECT_BYTES = 99880
-PACKAGE_FILES = [
-    "sdd/constitution.md", "sdd/specs/sdd-first-gui/spec.md", "sdd/plan/plan.md",
-    "sdd/plan/architecture.md", "sdd/tasks/tasks.md",
-    "sdd/plan/adr/ADR-001-state-model.md", "sdd/plan/adr/ADR-002-adapters-as-projections.md",
-    "sdd/plan/adr/ADR-003-workstation-connector.md", "sdd/plan/adr/ADR-004-recovery-design.md",
-    "sdd/plan/adr/ADR-005-evaluation-contract.md", "sdd/plan/adr/ADR-006-repository-layout-and-custody.md",
-]
+# Approved subject = these paths at the approved commit. Living records/annexes are everything else under sdd/.
+APPROVED_PATHS = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}  # never write the index from a status run
 
-def git(*args):
+def git(*args, raw=False):
     try:
-        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=20).stdout.strip()
-    except Exception as e:  # git missing or timeout
-        return f"(git error: {e})"
-
-def git_bytes(*args):
-    try:
-        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=20)
-        return r.stdout if r.returncode == 0 else None
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV)
+        if r.returncode != 0: return None
+        return r.stdout if raw else r.stdout.decode("utf-8", "replace").strip()
     except Exception:
         return None
 
-def sha256_bytes(b): return hashlib.sha256(b).hexdigest()
-
-def h(title): print(f"\n== {title} ==")
+def sha256(b): return hashlib.sha256(b).hexdigest()
+def h(t): print(f"\n== {t} ==")
+def short(t, n=150):
+    t = re.sub(r"\*\*|`", "", t)
+    return t if len(t) <= n else t[:n - 1] + "…"
 
 def rows(path, prefix):
-    """Return list of (id, cells) for table rows starting with '| <prefix>-'."""
+    """(id, cells, rawline) for table rows beginning '| <prefix>-'. Tolerant: extra pipes join into the last cell."""
     out = []
     if not path.exists(): return out
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith(f"| {prefix}-"):
-            cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
-            out.append((cells[0], cells))
+        if not line.startswith(f"| {prefix}-"): continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        out.append((cells[0], cells, line))
     return out
 
-def short(text, n=150):
-    text = re.sub(r"\*\*|`", "", text)
-    return text if len(text) <= n else text[:n - 1] + "…"
+if "--fetch" in sys.argv: git("fetch", "-q", "origin")
 
-# 1. Repository state
+# 1. Repository
 h("Repository")
 print("branch:", git("rev-parse", "--abbrev-ref", "HEAD"), "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
-upstream = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-if upstream and not upstream.startswith("(") and "fatal" not in upstream:
-    ab = git("rev-list", "--left-right", "--count", f"HEAD...{upstream}").split()
-    if len(ab) == 2:
-        print(f"upstream {upstream}: {ab[0]} commit(s) unpushed, {ab[1]} behind (as of last fetch — run `git fetch` to refresh)")
-else:
-    print("upstream: none")
-dirty = git("status", "--short")
-print("working tree:", "clean" if not dirty else f"\n{dirty}")
-if (ROOT / ".git/index.lock").exists(): print("WARNING: .git/index.lock present — another git process, or a stale lock")
+up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
+if up:
+    ab = (git("rev-list", "--left-right", "--count", f"HEAD...{up}") or "").split()
+    if len(ab) == 2: print(f"upstream {up}: {ab[0]} unpushed, {ab[1]} behind ({'fetched now' if '--fetch' in sys.argv else 'as of last fetch; use --fetch'})")
+else: print("upstream: none")
+dirty = git("status", "--porcelain")
+print("working tree:", "clean" if not dirty else "\n" + dirty)
+if (ROOT / ".git/index.lock").exists(): print("WARNING: .git/index.lock present — a git process is running, or a stale lock")
+print("recent commits:"); print(git("log", "-5", "--format=  %h %ad %s", "--date=format:%m-%d %H:%M") or "  (none)")
 
-# 2. Custody integrity
+# 2. Custody integrity (expected values from the acceptance record's frontmatter)
 h("Custody integrity")
 if BASELINE.exists():
-    b = BASELINE.read_bytes()
+    b = BASELINE.read_bytes(); head = b[:2000].decode("utf-8", "replace")
+    exp_sha = re.search(r"accepted_subject_sha256:\s*([0-9a-f]{64})", head); exp_len = re.search(r"accepted_subject_bytes:\s*(\d+)", head)
     a = b"<!-- BEGIN ACCEPTED SUBJECT: BASELINE-SDD-001 v0.1 -->\n"; z = b"<!-- END ACCEPTED SUBJECT: BASELINE-SDD-001 v0.1 -->"
-    try:
+    if a in b and z in b and exp_sha and exp_len:
         s = b.split(a, 1)[1].split(z, 1)[0]
-        ok = sha256_bytes(s) == EXPECTED_SUBJECT and len(s) == EXPECTED_SUBJECT_BYTES
-        print(f"frozen accepted subject: {len(s)} bytes sha256 {sha256_bytes(s)[:16]}… → {'OK' if ok else 'FAIL — STOP AND REPORT'}")
-    except IndexError:
-        print("FAIL — subject markers not found; STOP AND REPORT")
-    print("custody tag baseline-v0.1-accepted:", git("rev-parse", "--verify", "-q", "baseline-v0.1-accepted^{commit}")[:8] or "missing locally")
-else:
-    print("FAIL — docs/product/baseline.md missing; STOP AND REPORT")
+        ok = sha256(s) == exp_sha.group(1) and len(s) == int(exp_len.group(1))
+        print(f"frozen accepted subject: {len(s)} bytes sha256 {sha256(s)[:16]}… vs record → {'OK' if ok else 'FAIL — STOP AND REPORT'}")
+    else: print("FAIL — markers or frontmatter fields missing; STOP AND REPORT")
+    print("custody tag baseline-v0.1-accepted →", (git("rev-parse", "--verify", "-q", "baseline-v0.1-accepted^{commit}") or "missing locally")[:8])
+else: print("FAIL — docs/product/baseline.md missing; STOP AND REPORT")
 
-# 3. Decisions and gates
+# 3. Logs
+decs = rows(DECISIONS, "DEC"); prg = rows(PROGRESS, "PRG")
 h("Decision log")
-decs = rows(DECISIONS, "DEC")
 print(f"{len(decs)} entries; latest:")
-for _id, c in decs[-6:]:
-    print(f"  {_id} [{c[1].split(' (')[0][:22]}] {short(c[2])}")
-gates = [(i, c) for i, c in decs if re.search(r"GATE [12] — (APPROVED|REJECTED)", c[2])]
+for i, c, _ in decs[-6:]: print(f"  {i} [{c[1].split(' (')[0][:22]}] {short(c[2])}")
+for name, rs in (("DEC", decs), ("PRG", prg)):
+    ids = [i for i, _, _ in rs]; dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup: print(f"WARNING: duplicate {name} ids (parallel sessions?) — renumber the later one before pushing: {dup}")
+
+# 4. Gate verdicts (tokens first, legacy phrase as fallback)
 h("Gate verdicts")
-approved_pkgs = []
-if not gates: print("none recorded")
-for _id, c in gates:
-    m = re.search(r"\b([0-9a-f]{40})\b", c[2])
-    sha = m.group(1) if m else "?"
-    kind = re.search(r"GATE [12] — (APPROVED|REJECTED)", c[2]).group(0)
-    print(f"  {_id} {kind} → {sha[:8]} ({c[1][:16]})")
-    if "GATE 1 — APPROVED" in kind and sha != "?": approved_pkgs.append(sha)
+verdicts = []
+for i, c, line in decs:
+    m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
+    if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16])); continue
+    m = re.search(r"GATE ([12]) — (APPROVED|ACCEPTED|REJECTED)", line)
+    if m:
+        sha = re.search(r"\b([0-9a-f]{40})\b", line)
+        verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16]))
+if not verdicts: print("none recorded")
+for i, g, v, sha, t in verdicts: print(f"  {i} Gate {g} {v} → {sha[:8]} ({t})")
+approved = [sha for i, g, v, sha, t in verdicts if g == "1" and v.startswith("appr") and sha != "?"]
 
-# 4. Approved-subject drift
+# 5. Approved subject vs working tree (all approved paths, not a hard-coded file list)
 h("Approved subject vs working tree")
-if not approved_pkgs: print("no approved package yet")
-for sha in approved_pkgs[-1:]:
-    drift = False
-    for f in PACKAGE_FILES:
-        approved = git_bytes("show", f"{sha}:{f}")
-        p = ROOT / f
-        if approved is None or not p.exists():
-            print(f"  ? {f} (cannot compare — commit or file not available locally)"); continue
-        same = sha256_bytes(approved) == sha256_bytes(p.read_bytes())
-        if not same: drift = True
-        print(f"  {'same    ' if same else 'EDITED  '} {f}")
-    print("→ approved content unchanged" if not drift else "→ EDITED approved content: this is a NEW REVISION and needs renewed Gate 1 before it governs work (C-13)")
-
-# 5. Open items
-h("Open items (pending: tokens not yet resolved:)")
-pending, resolved = {}, set()
-for _id, c in decs + rows(PROGRESS, "PRG"):
-    text = " ".join(c)
-    for m in re.finditer(r"pending:([A-Za-z0-9\-\.]+)", text): pending.setdefault(m.group(1), _id)
-    for m in re.finditer(r"resolves:([A-Za-z0-9\-\.]+)", text): resolved.add(m.group(1))
-open_items = {k: v for k, v in pending.items() if k not in resolved}
-if open_items:
-    for k, v in open_items.items(): print(f"  {k}  (opened in {v})")
+if not approved: print("no approved package")
 else:
-    print("  none tagged — check the spec §16 'Still open' paragraph and plan §9 below")
+    pkg = approved[-1]
+    if git("cat-file", "-e", f"{pkg}^{{commit}}") is None: print(f"  approved commit {pkg[:8]} not available locally — fetch first")
+    else:
+        changed = git("diff", "--name-status", pkg, "--", *APPROVED_PATHS)
+        if changed: print(f"  EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in changed.splitlines()))
+        else: print(f"  unchanged since Gate 1 ({pkg[:8]}) across: {', '.join(APPROVED_PATHS)}")
+        if changed: print("  → a NEW REVISION: it needs renewed Gate 1 before it governs work (C-13). Living records/annexes (records/, plan/ops/, plan/eval/, tools/) may change freely.")
+
+# 6. Open items and direction (tokens across both logs)
+h("Open items (pending: not yet resolves:)")
+pend, res = {}, set()
+for i, c, line in decs + prg:
+    for m in re.finditer(r"pending:([A-Za-z0-9\-\._]+)", line): pend.setdefault(m.group(1), i)
+    for m in re.finditer(r"resolves:([A-Za-z0-9\-\._]+)", line): res.add(m.group(1))
+open_items = {k: v for k, v in pend.items() if k not in res}
+for k, v in open_items.items(): print(f"  {k}  (opened in {v})")
+if not open_items: print("  none tagged")
 if SPEC.exists():
     m = re.search(r"Still open:(.*?)\n\n", SPEC.read_text(encoding="utf-8"), re.S)
-    if m: print("  spec §16 still open:", short(m.group(1).strip(), 300))
-if PLAN.exists():
-    due = [l for l in PLAN.read_text(encoding="utf-8").splitlines() if l.startswith("| P0") or l.startswith("| CONST-") or l.startswith("| ROSTER") or l.startswith("| SLICE") or l.startswith("| MAIN")]
-    still = [l for l in due if not l.rstrip().endswith("| Done |")]
-    if still:
-        print("  plan decision rows not marked Done (as of the approved revision):")
-        for l in still: print("   ", short(l, 140))
+    if m: print("  (spec §16 as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
 
-# 6. Progress
+h("Sessions and direction")
+starts = [(i, c) for i, c, line in prg if "session:start" in line]; ends = [(i, c) for i, c, line in prg if "session:end" in line]
+if starts:
+    last_s, last_e = starts[-1][0], (ends[-1][0] if ends else "none")
+    if not ends or ends[-1][0] < last_s: print(f"  WARNING: last session {last_s} has no session:end row — it may have stopped mid-work; check the working tree and unpushed commits")
+    else: print(f"  last session closed: {last_e}")
+elif ends: print(f"  last session closed: {ends[-1][0]} (no start row — pre-convention session)")
+else: print("  no session rows yet")
+nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs + prg if re.search(r"next:", line)]
+print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
+
 h("Progress record")
-prg = rows(PROGRESS, "PRG")
-if not prg: print("no progress entries yet (sdd/records/progress.md)")
+if not prg: print("  none")
 else:
     latest = {}
-    for _id, c in prg: latest[c[2]] = (c[3], _id, c[1][:16])
-    for task, (status, _id, when) in latest.items(): print(f"  {task}: {status}  ({_id}, {when})")
+    for i, c, _ in prg:
+        if len(c) >= 4: latest[c[2]] = (c[3], i)
+    for task, (status, i) in latest.items(): print(f"  {status:18} {task}  ({i})")
 
-# 7. Reminders
 h("Rules for this session")
-print("- Status is what the logs say; there is no handoff file. Append, never edit, DEC-/PRG- entries.")
-print("- Approved files are immutable; propose changes as a new revision for a new Gate 1.")
-print("- Decisions the log resolves are not re-asked. Ask exactly one question when one is needed.")
-print("- Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session.")
-print("- Verify before trusting: hashes, remote state, issue timestamps.")
+for r in ("Status is what the logs say; there is no handoff file. Append, never edit, DEC-/PRG- rows; no '|' inside cells.",
+          "Approved subject paths are immutable; propose changes as a new revision for a new Gate 1.",
+          "Decisions the log resolves are not re-asked. Ask exactly one question when one is needed.",
+          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session.",
+          "Before stopping: append a session:end row with next:<step>, commit, and push."):
+    print("-", r)

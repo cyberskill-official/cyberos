@@ -21,8 +21,14 @@ Status is derived from the records, never narrated by the previous agent. On arr
 1. Run `python3 sdd/tools/status.py` (read-only). It reports: git state and unpushed work, custody integrity of the frozen record, the latest decision-log entries, gate verdicts, whether any approved file has been edited since its Gate 1 (drift), open items, and the progress record.
 2. Read the last ten rows of `sdd/records/decisions.md` and of `sdd/records/progress.md`. Decisions the log resolves are settled; do not re-ask them.
 3. If the status tool reports a failed integrity check or approved-content drift, stop and report before anything else.
-4. Append a `session-start` row to `sdd/records/progress.md` naming what you will work on; append rows as work progresses (`pending:<ID>` opens an item, `resolves:<ID>` closes one); append a closing row before you stop. Those rows are the handoff.
-5. Continue from the open items, or ask exactly one question.
+4. Append a row with `session:start` to `sdd/records/progress.md` naming what you will work on; append rows as work progresses (`pending:<ID>` opens an item, `resolves:<ID>` closes one); before you stop, append a row with `session:end` and `next:<the recommended next step>`, commit, and push. Those rows are the handoff.
+5. Continue from the open items or the last `next:`, or ask exactly one question.
+
+Conventions the status tool depends on:
+- **Approved subject** (immutable once a Gate 1 names it): `sdd/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. **Living records and annexes** (append or update freely, dated): `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.
+- Gate verdict rows carry machine-readable tokens: `gate:1 verdict:approve subject:<commit>` (or `gate:2 verdict:accept|reject subject:<commit>`), in addition to the prose.
+- No `|` character inside a table cell. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).
+- `AGENTS.md` is read by Codex and Cursor; `CLAUDE.md` points Claude Code here; both files are kept in sync by editing only this one.
 
 Copy-ready kickoff prompt for a fresh session (any agent):
 
