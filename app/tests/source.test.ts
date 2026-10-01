@@ -1,0 +1,71 @@
+// T-SOURCE01-01/02 deciding evidence: AC-31 (governing inputs, generated/transitional/excluded boundaries, rationale and
+// provenance identifiable; slice has bounded checks before implementation) and the record checks for AC-32/33
+// (contract frozen by hash; run manifest rejected on mismatched contract, undeclared inputs or replaced checks;
+// proof assessed independently; coverage limits exposed without deleting history).
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, seed, U } from "./db";
+import type { PGlite } from "@electric-sql/pglite";
+
+let db: PGlite; let project: string; let contract: any;
+const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
+const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
+const recipe = readFileSync(join(__dirname, "..", "generation", "gen-draft-v1.md"));
+const ALLOWED = [{ ref: "spec.md#J-02", sha256: "a".repeat(64) }, { ref: "architecture.md#1-4", sha256: "b".repeat(64) }, { ref: "app/generation/gen-draft-v1.md", sha256: sha(recipe) }];
+const CHECKS = [{ check: "AC-08 race", criterion: "AC-08" }, { check: "AC-02 denial subset", criterion: "AC-02" }, { check: "schema conformance", criterion: "REQ-J02-04" }, { check: "API conformance", criterion: "arch §3" }, { check: "conflict UI both versions", criterion: "spec §13" }];
+const results = (outcome = "pass") => CHECKS.map((c) => ({ ...c, outcome, evidence: "tests/reports/vitest.json" }));
+const run = (over: Record<string, unknown> = {}, actor = U.demo) => rpc("record_run_manifest", [
+  contract.contract_id, over.contract_sha256 ?? contract.contract_sha256, over.kind ?? "clean-regeneration",
+  JSON.stringify({ package: "2da52a92", policy: "8a73cc8e", adr: ["9c9cac70"] }), JSON.stringify({ slice: "discovery draft persistence" }),
+  JSON.stringify(over.actual_inputs ?? ALLOWED), JSON.stringify({ node: "22.23.2", npm: "10.9.8", lockfile_sha256: "c".repeat(64) }), "agent: follow app/generation/gen-draft-v1.md",
+  "fresh-clone-container-01", JSON.stringify({ agent: "unspecified", model: "gemma4:e4b", digest: null }), "deadbeef", JSON.stringify(over.output_hashes ?? { "supabase/migrations/0001.sql": "d".repeat(64) }),
+  JSON.stringify(over.results ?? results()), JSON.stringify(["model digest not reported by runtime"]), JSON.stringify(["memory disabled", "no MCP tools"]), actor, randomUUID()]);
+
+beforeAll(async () => { db = await open(); ({ project } = await seed(db)); });
+
+describe("AC-31 coverage inventory", () => {
+  it("records governing inputs, generated, transitional and excluded units with rationale and provenance; latest version is current, history kept", async () => {
+    for (const [unit, cls, why] of [["sdd/specs/sdd-first-gui/spec.md", "governing-input", "authoritative input (REQ-SRC-01)"], ["app/supabase/migrations/0001_schema_v0_people_and_drafts.sql", "generated", "proof slice output"], ["app/src/ui/Shell.tsx", "transitional", "hand-maintained UI chrome until the UI slice is covered"], ["node_modules/next", "external-dependency", "framework, pinned in lockfile"], [".github/", "excluded", "not part of the product"]] as const)
+      await rpc("record_coverage_unit", [project, unit, cls, why, JSON.stringify({ commit: "98848a41" }), "eligible", U.demo, randomUUID()]);
+    await rpc("record_coverage_unit", [project, "app/src/ui/Shell.tsx", "transitional", "still hand-maintained; UI slice not yet proven", JSON.stringify({ commit: "98848a41" }), "eligible", U.demo, randomUUID()]);
+    const inv = await rpc("coverage_inventory", [project, U.stephen]);
+    expect(inv.map((x: any) => x.classification).sort()).toEqual(["excluded", "external-dependency", "generated", "governing-input", "transitional"]);
+    expect(inv.find((x: any) => x.unit === "app/src/ui/Shell.tsx")).toMatchObject({ rationale: "still hand-maintained; UI slice not yet proven", versions: 2 });
+    await expect(rpc("coverage_inventory", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+});
+
+describe("AC-32/33 contract, run manifest and proof records", () => {
+  it("a contract is frozen by hash with deciding checks approved before generation; checks are mandatory", async () => {
+    await expect(rpc("create_generation_contract", [project, null, "gen-draft-v1", sha(recipe), JSON.stringify(ALLOWED), JSON.stringify({ lockfile_sha256: "c".repeat(64) }), JSON.stringify({ profiles: "any eligible local" }), JSON.stringify(["registry.npmjs.org", "inference endpoint"]), JSON.stringify([]), U.demo, randomUUID()])).rejects.toThrow(/deciding checks must be approved/);
+    contract = await rpc("create_generation_contract", [project, null, "gen-draft-v1", sha(recipe), JSON.stringify(ALLOWED), JSON.stringify({ lockfile_sha256: "c".repeat(64) }), JSON.stringify({ profiles: "any eligible local" }), JSON.stringify(["registry.npmjs.org", "inference endpoint"]), JSON.stringify(CHECKS), U.demo, randomUUID()]);
+    expect(contract).toMatchObject({ status: "frozen", version: 1 }); expect(contract.contract_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it("a run manifest citing the frozen contract with declared inputs and exactly the approved checks is recorded", async () => {
+    const r = await run(); expect(r).toMatchObject({ status: "recorded", all_checks_passed: true });
+  });
+  it("mismatched proofs are rejected: wrong contract digest, undeclared input, replaced/dropped checks, no output hashes (code-only patch)", async () => {
+    await expect(run({ contract_sha256: "0".repeat(64) })).rejects.toThrow(/mismatched proof/);
+    await expect(run({ actual_inputs: [...ALLOWED, { ref: "chat-history.txt", sha256: "e".repeat(64) }] })).rejects.toThrow(/undeclared or changed inputs/);
+    await expect(run({ actual_inputs: [{ ref: "spec.md#J-02", sha256: "f".repeat(64) }] })).rejects.toThrow(/undeclared or changed inputs/);
+    await expect(run({ results: results().slice(1) })).rejects.toThrow(/exactly the approved deciding checks/);
+    await expect(run({ results: [...results().slice(1), { check: "my easier check", criterion: "AC-08", outcome: "pass" }] })).rejects.toThrow(/exactly the approved deciding checks/);
+    await expect(run({ output_hashes: {} })).rejects.toThrow(/output hashes required/);
+  });
+  it("a proof is assessed independently (not by the run creator) and links the units; a failed proof marks them ineligible without deleting history", async () => {
+    const r = await run({}, U.demo);
+    await expect(rpc("record_proof", [r.run_manifest_id, "pass", "checked", JSON.stringify(["app/supabase/migrations/0001_schema_v0_people_and_drafts.sql"]), U.demo, randomUUID()])).rejects.toThrow(/independently/);
+    const p = await rpc("record_proof", [r.run_manifest_id, "pass", "all five checks reproduced", JSON.stringify(["app/supabase/migrations/0001_schema_v0_people_and_drafts.sql"]), U.stephen, randomUUID()]);
+    expect(p.status).toBe("pass");
+    let inv = await rpc("coverage_inventory", [project, U.stephen]);
+    expect(inv.find((x: any) => x.unit.endsWith("0001_schema_v0_people_and_drafts.sql"))).toMatchObject({ eligibility: "eligible", last_proof: { verdict: "pass", run_manifest_id: r.run_manifest_id }, versions: 2 });
+    const r2 = await run({ kind: "repair", results: results("fail") }, U.demo);
+    await rpc("record_proof", [r2.run_manifest_id, "fail", "repair did not survive regeneration", JSON.stringify(["app/supabase/migrations/0001_schema_v0_people_and_drafts.sql"]), U.stephen, randomUUID()]);
+    inv = await rpc("coverage_inventory", [project, U.stephen]);
+    expect(inv.find((x: any) => x.unit.endsWith("0001_schema_v0_people_and_drafts.sql"))).toMatchObject({ eligibility: "ineligible", last_proof: { verdict: "fail" }, versions: 3 });
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from proofs`)).rows[0].n).toBe(2);   // history retained
+  });
+});
