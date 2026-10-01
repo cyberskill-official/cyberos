@@ -21,14 +21,17 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Compute | **Small** (confirmed by Stephen, DEC-026) | DEC-026 |
 | PITR | **permanently off** (DEC-026); D-025 kept via 30-minute logical exports (DEC-027, ADR-004) | DEC-027 |
 | Automatic backups | daily, 7-day retention (Pro default) | Supabase docs 2026-09-30 |
-| Data API | enabled; automatic exposure of new tables **off** (advised) | creation form 2026-10-01 |
+| Data API | enabled; exposed schemas public + graphql_public; automatic exposure of new tables **off** — privileges are granted explicitly by migrations 0011/0012 | creation form 2026-10-01; PRG-054/056 |
 | Automatic RLS on new tables | **on** (confirmed, DEC-026) | DEC-026 |
 | Postgres type | Postgres (default), not OrioleDB (advised) | creation form |
 | Spend Cap | **on** (confirmed, DEC-026) | DEC-026 |
-| Branching | not yet configured; persistent staging branch planned (plan §3.1) | — |
+| Branching | **enabled; persistent branch `staging`, ref `aizqfuyuyghzzwgyiffm`, created 2026-10-01T17:34:53Z** (PRG-050) | CLI |
 | GitHub integration | not connected (deliberate; deployment separately authorized) | — |
-| Auth providers | none configured yet; Google work-account provider comes with SDD-GUI-01 | — |
-| Storage | no buckets yet; private bucket with content-addressed objects comes with T-PLAN01-03 | — |
+| Auth providers | **Google enabled** (client "CyberOS Supabase Auth", GCP project CyberOS, consent Internal); Site URL http://localhost:3000; redirect http://localhost:3000/auth/callback (PRG-050) | dashboard |
+| Storage | bucket **`evidence`**, private (PRG-050) | dashboard |
+
+| Schema | migrations `app/supabase/migrations/0001`–`0012` applied to main (DEC-042) and to `staging` | PRG-053/054/056 |
+| API keys in use | legacy JWT anon + service_role (the new `sb_secret_` key was rejected on the REST path on 2026-10-02 — revisit) ; CLI token `cyberos-cli` scoped to this project, expires 2026-10-09 | PRG-054 |
 
 ## Vercel
 
@@ -45,7 +48,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 
 | Item | Value |
 |---|---|
-| OAuth client for Supabase Auth | pending (SDD-GUI-01) |
+| OAuth client for Supabase Auth | **created** — "CyberOS Supabase Auth" (Web), redirect https://prkbpllelbuiuqntyelk.supabase.co/auth/v1/callback; consent screen Internal (PRG-050) |
 | Admitted pilot accounts | Stephen Cheng `thai-anh.trinh@cyberskill.world` (approver); Demo `demo@cyberskill.world` (reviewer) — DEC-013, DEC-030 |
 
 ## Change log
@@ -56,3 +59,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-01 | Vercel Pro team confirmed existing; Blob store `cyberos-blob` recorded | Claude, from Stephen's screenshot |
 | 2026-10-01 | Compute Small, automatic RLS, Spend Cap and Vercel alert confirmed; PITR stated permanently off pending P02-8 | Claude, from Stephen's confirmation |
 | 2026-10-01 | P02-8 = A: 30-minute exports adopted; Drive second copy recorded; single deploying seat | Claude, from DEC-027..030 |
+| 2026-10-02 | F-02 provisioning: Google provider, bucket, staging branch, migrations 0001–0012 on main and staging, S bootstrap row | Claude, from Stephen's actions (PRG-050..056) |

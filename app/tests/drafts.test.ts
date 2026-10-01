@@ -2,10 +2,9 @@
 // and the AC-02 denial subset (non-member / non-admitted save and read via direct call).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, asUser, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, asUser, U, type Db } from "./db";
 
-let db: PGlite; let project: string;
+let db: Db; let project: string;
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");
   const r = await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args); return r.rows[0].r;

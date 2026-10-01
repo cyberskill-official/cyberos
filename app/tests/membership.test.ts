@@ -3,10 +3,9 @@
 //  removal changes future access without rewriting attribution; project never without an approver).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, asUser, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, asUser, U, type Db } from "./db";
 
-let db: PGlite; let project: string;
+let db: Db; let project: string;
 const NEW = "00000000-0000-4000-8000-000000000010";   // not yet a users row
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");

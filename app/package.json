@@ -21,7 +21,9 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.1.0",
+    "pg": "^8.23.1",
     "typescript": "^5.6.0",
     "vitest": "^3.1.0"
   }

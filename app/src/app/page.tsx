@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;
-  const { data } = await transitionClient().rpc("my_projects", { p_actor: actorId });
+  const { data, error } = await transitionClient().rpc("my_projects", { p_actor: actorId });
+  if (error) console.error("home: my_projects failed:", error.message);
   const projects = (data ?? []) as Array<{ project_id: string; name: string; is_approver: boolean }>;
   const { data: me } = await transitionClient().from("users").select("email, admitted_at").eq("id", actorId).maybeSingle();
   return (

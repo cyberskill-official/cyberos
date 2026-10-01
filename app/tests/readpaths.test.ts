@@ -2,10 +2,9 @@
 // project-scoped record reads check membership on every call (REQ-J01-01, REQ-ACC-04).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, U, type Db } from "./db";
 
-let db: PGlite; let project: string;
+let db: Db; let project: string;
 const SHA = "a".repeat(64);
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");

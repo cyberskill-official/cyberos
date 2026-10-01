@@ -7,10 +7,9 @@ import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { open, seed, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, U, type Db } from "./db";
 
-let db: PGlite; let project: string; let contract: any;
+let db: Db; let project: string; let contract: any;
 const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 const recipe = readFileSync(join(__dirname, "..", "generation", "gen-draft-v1.md"));

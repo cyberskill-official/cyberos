@@ -3,10 +3,9 @@
 //         nothing from another project); AC-07 — cap exhaustion, concurrency and retries cannot exceed the allowance.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, U, type Db } from "./db";
 
-let db: PGlite; let project: string; let other: string; let draft: string; let otherDraft: string; let conv: string;
+let db: Db; let project: string; let other: string; let draft: string; let otherDraft: string; let conv: string;
 const SHA_MINE = "c".repeat(64); const SHA_OTHER = "d".repeat(64);
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");

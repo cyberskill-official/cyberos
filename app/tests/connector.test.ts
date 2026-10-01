@@ -3,10 +3,9 @@
 // revoked credentials refused, stale results not applied; REQ-AI-09 bounded jobs, per-device concurrency, expiry.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
-import { open, seed, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, U, type Db } from "./db";
 
-let db: PGlite; let project: string; let draft: string; let conv: string; let local: string; let TOK: string; let TOK2: string;
+let db: Db; let project: string; let draft: string; let conv: string; let local: string; let TOK: string; let TOK2: string;
 const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
 const h = (s: string) => createHash("sha256").update(s).digest("hex");
 const request = (actor = U.demo) => rpc("create_inference_request", [conv, local, "discovery.propose", "gen-draft-v1", actor, randomUUID()]);

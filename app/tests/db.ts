@@ -4,14 +4,42 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Pool, type PoolClient } from "pg";
 
-export async function open(): Promise<PGlite> {
+/** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
+export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>; exec(sql: string): Promise<unknown>; close?: () => Promise<void> };
+
+const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may truncate
+
+/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency. */
+async function openRemote(url: string): Promise<Db> {
+  if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
+  const pool = new Pool({ connectionString: url, max: 8, ssl: { rejectUnauthorized: false } });
+  let pinned: PoolClient | null = null;
+  const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
+    query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
+    exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
+    pin: async (fn) => { pinned = await pool.connect(); try { await fn(); } finally { pinned.release(); pinned = null; } },
+    close: () => pool.end(),
+  };
+  // synthetic data only: wipe public tables before the run (branch only, guarded above)
+  const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'`);
+  if (t.rows.length) await pool.query(`truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade`);
+  await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
+  await pool.query(`grant select on all tables in schema public to authenticated`);
+  return db;
+}
+
+export async function open(): Promise<Db> {
+  if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
     create or replace function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create role authenticated nologin;
+    create role service_role nologin bypassrls;
+    create role anon nologin;
     grant usage on schema public to authenticated;
   `);
   const dir = join(__dirname, "..", "supabase", "migrations");
@@ -22,9 +50,13 @@ export async function open(): Promise<PGlite> {
   return db;
 }
 
-export async function asUser(db: PGlite, userId: string | null, fn: () => Promise<void>) {
-  await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${userId ?? ""}', false);`);
-  try { await fn(); } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+export async function asUser(db: Db, userId: string | null, fn: () => Promise<void>) {
+  const run = async () => {
+    await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${userId ?? ""}', false);`);
+    try { await fn(); } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+  };
+  const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+  if (pin) await pin(run); else await run();   // remote: keep one connection for the role + claim; PGlite: single connection anyway
 }
 
 export const U = {
@@ -34,7 +66,7 @@ export const U = {
   pending: "00000000-0000-4000-8000-000000000004",
 };
 
-export async function seed(db: PGlite): Promise<{ project: string }> {
+export async function seed(db: Db): Promise<{ project: string }> {
   await db.exec(`
     insert into users (id, email, admitted_at) values
       ('${U.stephen}', 'thai-anh.trinh@cyberskill.world', now()),

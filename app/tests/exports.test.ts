@@ -4,10 +4,9 @@
 // U-04 (archive only by the current approver; membership still required for S).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U } from "./db";
-import type { PGlite } from "@electric-sql/pglite";
+import { open, seed, U, type Db } from "./db";
 
-let db: PGlite; let project: string; let pkg: string; let rev: any;
+let db: Db; let project: string; let pkg: string; let rev: any;
 const PRESENT = "1".repeat(64); const MISSING = "2".repeat(64);
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");

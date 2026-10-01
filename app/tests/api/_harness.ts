@@ -2,10 +2,9 @@
 // handlers' validation, transition calls and HTTP status mapping are checked against the real migrations.
 // Replaces: Supabase session cookie (actor is set per test), supabase-js rpc (named-notation call into PGlite),
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
-import type { PGlite } from "@electric-sql/pglite";
-import { open, seed, U } from "../db";
+import { open, seed, U, type Db } from "../db";
 
-export const state: { db: PGlite | null; actor: string | null; project: string } = { db: null, actor: null, project: "" };
+export const state: { db: Db | null; actor: string | null; project: string } = { db: null, actor: null, project: "" };
 
 function fakeClient() {
   return {
