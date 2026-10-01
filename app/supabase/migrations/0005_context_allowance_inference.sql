@@ -138,6 +138,30 @@ returns jsonb language sql stable security definer set search_path = public as $
     'settled_usd',  coalesce((select sum(amount_usd) from allowance_reservations where period = current_period() and status = 'settled'), 0));
 $$;
 
+-- Project AI pause (A only; §13 "paused" state): requests are refused with reason 'paused'; manual workflow unaffected.
+create table if not exists project_settings (
+  project_id    uuid primary key references projects(id),
+  ai_paused     boolean not null default false,
+  paused_reason text,
+  updated_at    timestamptz not null default now(),
+  updated_by    uuid references users(id)
+);
+alter table project_settings enable row level security;
+create policy project_settings_member_read on project_settings for select using (is_current_member(project_id, auth.uid()));
+
+create or replace function set_ai_pause(p_project uuid, p_paused boolean, p_reason text, p_actor uuid, p_request_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_resp jsonb;
+begin
+  v_resp := replay(p_request_id); if v_resp is not null then return v_resp; end if;
+  if not is_current_approver(p_project, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  insert into project_settings (project_id, ai_paused, paused_reason, updated_by) values (p_project, p_paused, p_reason, p_actor)
+    on conflict (project_id) do update set ai_paused = excluded.ai_paused, paused_reason = excluded.paused_reason, updated_at = now(), updated_by = excluded.updated_by;
+  v_resp := jsonb_build_object('status', case when p_paused then 'paused' else 'active' end, 'project_id', p_project);
+  insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'set_ai_pause', p_actor, v_resp);
+  return v_resp;
+end $$;
+
 -- ---------- selected context (REQ-AI-06): only authorized current-project references, hashed at selection ----------
 create or replace function select_context(p_conversation uuid, p_ref_type text, p_ref_id text, p_actor uuid, p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
@@ -202,7 +226,9 @@ begin
       into v_pid, v_pname, v_pruntime, v_proute, v_pmodel, v_ppaid, v_pcost, v_penabled, v_peligible
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
-  if v_pid is null or not v_penabled or not v_peligible then
+  if exists (select 1 from project_settings where project_id = v_project and ai_paused) then
+    v_status := 'refused'; v_reason := 'paused';
+  elsif v_pid is null or not v_penabled or not v_peligible then
     v_status := 'refused'; v_reason := 'profile_unavailable';
   else
     v_amount := case when v_ppaid then v_pcost else 0 end;
@@ -239,3 +265,4 @@ revoke all on function settle_reservation(uuid, text, numeric, uuid, uuid) from 
 revoke all on function select_context(uuid, text, text, uuid, uuid) from public;
 revoke all on function deselect_context(uuid, uuid, uuid) from public;
 revoke all on function create_inference_request(uuid, uuid, text, text, uuid, uuid) from public;
+revoke all on function set_ai_pause(uuid, boolean, text, uuid, uuid) from public;

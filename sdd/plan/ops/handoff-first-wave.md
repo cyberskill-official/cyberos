@@ -107,3 +107,4 @@ deploy, provision, enable profiles, spend, or change permissions. Start with T-G
 | Date | Change | By |
 |---|---|---|
 | 2026-10-01 | Initial bundle after DEC-041 | Claude, under DEC-007 |
+| 2026-10-02 | F-04 closed (`app/generation/gen-draft-v1.md`). Implementation status is in PRG rows, not here. | Claude (implementer) |

@@ -1,0 +1,34 @@
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+import { POST as codes } from "@/app/api/v1/devices/pairing-codes/route";
+import { POST as pair } from "@/app/api/v1/connector/pair/route";
+import { POST as claim } from "@/app/api/v1/connector/claim/route";
+import { POST as result } from "@/app/api/v1/connector/jobs/[jobId]/result/route";
+import { POST as draftsPost } from "@/app/api/v1/projects/[projectId]/drafts/route";
+import { POST as conversationsPost } from "@/app/api/v1/projects/[projectId]/conversations/route";
+import { POST as inferencePost } from "@/app/api/v1/inference/requests/route";
+const rid = () => randomUUID();
+const auth = (token: string, body?: unknown) => new Request("http://test.local/x", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: body === undefined ? undefined : JSON.stringify(body) });
+beforeAll(boot);
+describe("connector over HTTP", () => {
+  it("pair (201, token once) → claim (401 without token, 200 none/claimed) → result (200 stored, not applied); bad token 403", async () => {
+    as(U.demo);
+    const code = (await res(codes(req("POST", { requestId: rid() })))).body.code;
+    const p = await res(pair(req("POST", { code, deviceName: "mac" }))); expect(p.status).toBe(201); const token = p.body.device_token; expect(token).toMatch(/^cyb_/);
+    expect((await res(claim(req("POST")))).status).toBe(401);
+    expect((await res(claim(auth("cyb_wrong_token_value_xxxxxxxx")))).status).toBe(403);
+    expect((await res(claim(auth(token)))).body.status).toBe("none");
+    const local = (await state.db!.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('lm', 'lmstudio', 'local', 'm', true) returning id`)).rows[0].id;
+    await state.db!.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, local, U.stephen]);
+    const d = (await res(draftsPost(req("POST", { title: "D", requestId: rid() }), ctx({ projectId: state.project })))).body.draft_id;
+    const c = (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
+    const q = await res(inferencePost(req("POST", { conversationId: c, profileId: local, requestId: rid() }))); expect(q.status).toBe(202);
+    const cl = await res(claim(auth(token))); expect(cl.body).toMatchObject({ status: "claimed", job_id: q.body.job_id });
+    const r = await res(result(auth(token, { requestId: rid(), proposal: { intent: "from local model" } }), ctx({ jobId: q.body.job_id })));
+    expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: "stored", applied: false });
+    expect((await res(result(auth(token, { requestId: rid(), proposal: {} }), ctx({ jobId: q.body.job_id })))).status).toBe(412);   // no longer held
+  });
+});
