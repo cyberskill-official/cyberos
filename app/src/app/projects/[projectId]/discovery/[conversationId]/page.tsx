@@ -14,7 +14,7 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   return (
     <main>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
-      <Discovery conversationId={conversationId} draftVersion={version} aiState={aiState} />
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} />
     </main>
   );
 }

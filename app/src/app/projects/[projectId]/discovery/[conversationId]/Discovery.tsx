@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CurrentQuestion } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
+import { ContextAndRequest } from "./ContextAndRequest";
 
 const rid = () => crypto.randomUUID();
 async function post(url: string, body: unknown, method = "POST") {
@@ -12,8 +13,8 @@ async function post(url: string, body: unknown, method = "POST") {
   return { ok: r.ok, status: r.status, body: await r.json() };
 }
 
-export function Discovery({ conversationId, draftVersion, aiState }: {
-  conversationId: string; draftVersion: number;
+export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
+  conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true };
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
@@ -84,6 +85,8 @@ export function Discovery({ conversationId, draftVersion, aiState }: {
         <p><input value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" style={{ width: "70%" }} />{" "}
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
+
+      <ContextAndRequest conversationId={conversationId} draftId={draftId} />
 
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>
