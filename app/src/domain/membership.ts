@@ -1,0 +1,35 @@
+// Admission, project creation, approver appointment, membership (spec §2 matrix; REQ-ACC-02..04; AC-03).
+// Every write is a transition function; this module carries no authority.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DomainError, fromPostgres } from "./errors";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function requireUuid(v: unknown, name: string): string {
+  if (typeof v !== "string" || !UUID.test(v)) throw new DomainError("UNPROCESSABLE", `${name} must be a UUID`);
+  return v;
+}
+export function requireText(v: unknown, name: string, max = 200): string {
+  if (typeof v !== "string" || !v.trim() || v.length > max) throw new DomainError("UNPROCESSABLE", `${name} must be non-empty text (≤ ${max})`);
+  return v.trim();
+}
+
+async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw fromPostgres(error);
+  return data as T;
+}
+
+export const admitUser = (db: SupabaseClient, a: { userId: string; email: string; actorId: string; requestId: string }) =>
+  call<{ status: "admitted"; user_id: string }>(db, "admit_user", { p_user: a.userId, p_email: a.email, p_actor: a.actorId, p_request_id: a.requestId });
+
+export const createProject = (db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
+  call<{ status: "created"; project_id: string; approver_id: string }>(db, "create_project", { p_name: a.name, p_approver: a.approverId, p_actor: a.actorId, p_request_id: a.requestId });
+
+export const appointApprover = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "appointed" | "unchanged"; project_id: string; approver_id: string; previous_approver_id?: string }>(db, "appoint_approver", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+
+export const addMember = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "added" | "unchanged" }>(db, "add_member", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+
+export const removeMember = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "removed" | "unchanged" }>(db, "remove_member", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });

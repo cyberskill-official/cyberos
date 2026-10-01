@@ -50,6 +50,7 @@ export async function seed(db: PGlite): Promise<{ project: string }> {
       ('${project}', '${U.stephen}', '${U.stephen}'), ('${project}', '${U.demo}', '${U.stephen}'),
       ('${project}', '${U.pending}', '${U.stephen}');
     insert into approver_assignments (project_id, user_id, created_by) values ('${project}', '${U.stephen}', '${U.stephen}');
+    insert into org_admins (user_id, created_by) values ('${U.stephen}', '${U.stephen}');
   `);
   return { project };
 }
