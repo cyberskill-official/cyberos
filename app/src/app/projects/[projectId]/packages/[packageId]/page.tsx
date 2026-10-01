@@ -1,0 +1,34 @@
+import Link from "next/link";
+import { loadView } from "@/ui/load";
+import { Gate, Panel, Shell, sha } from "@/ui/Shell";
+import { PackageActions } from "./PackageActions";
+export const dynamic = "force-dynamic";
+type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
+  authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
+  revisions: Array<{ id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; created_at: string }>;
+  progress: Array<{ task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
+  exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
+export default async function PackagePage({ params }: { params: Promise<{ projectId: string; packageId: string }> }) {
+  const { projectId, packageId } = await params;
+  const l = await loadView<View>("package_view", { p_package: packageId });
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
+  return (
+    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
+      <h1>{v.package.title}</h1>
+      <p>Current approved revision: {sha(v.package.current_approved_revision)} · Authorization: <strong>{v.authorization}</strong>{v.authorization === "paused" ? " — external work on this package is paused; drafting continues" : ""}</p>
+      <Panel title="Revisions (immutable; every edit is a new revision)">
+        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th></tr></thead><tbody>
+          {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}</td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td></tr>)}
+        </tbody></table>
+      </Panel>
+      <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} revisions={v.revisions.map((r) => ({ id: r.id, rev: r.rev, status: r.status }))} />
+      <Panel title="Progress (reported, never accepted here)">
+        <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
+      </Panel>
+      <Panel title="Authorization history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state} — {a.reason ?? ""} <small>({new Date(a.at).toLocaleString()})</small></li>)}</ul></Panel>
+      <Panel title="Exports (identified; external copies cannot be recalled)"><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({new Date(e.at).toLocaleString()})</small></li>)}</ul></Panel>
+      <Panel title="Lessons (proposals for a future revision)"><ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul></Panel>
+    </Shell>
+  );
+}

@@ -1,0 +1,25 @@
+import { loadView } from "@/ui/load";
+import { Gate, Panel, Shell, sha } from "@/ui/Shell";
+import { RevisionActions, type RevisionView } from "./RevisionActions";
+export const dynamic = "force-dynamic";
+export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
+  const { projectId, packageId, revisionId } = await params;
+  const l = await loadView<RevisionView>("revision_view", { p_revision: revisionId });
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const v = l.data; const c = v.content as Record<string, any>;
+  return (
+    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: `/projects/${projectId}/packages/${packageId}`, label: "Package" }, { label: `Revision #${v.revision.rev}` }]}>
+      <h1>Revision #{v.revision.rev} — <span style={{ textTransform: "uppercase" }}>{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}</h1>
+      <p>Subject digest: <code>{v.revision.content_sha256}</code><br />Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
+      <Panel title="Package content (immutable)">
+        <details open><summary>Specification</summary><pre>{JSON.stringify(c.spec_set, null, 2)}</pre></details>
+        <details open><summary>Criteria → deciding checks</summary><table><thead><tr><th>id</th><th>criterion</th><th>check</th></tr></thead><tbody>
+          {(c.criteria ?? []).map((x: any) => <tr key={x.id}><td>{x.id}</td><td>{x.text}</td><td>{x.check || <strong>missing</strong>}</td></tr>)}</tbody></table></details>
+        <details><summary>Plan</summary><pre>{JSON.stringify(c.plan, null, 2)}</pre></details>
+        <details><summary>Tasks</summary><pre>{JSON.stringify(c.tasks, null, 2)}</pre></details>
+        {(c.open_inputs ?? []).length > 0 && <details><summary>Open inputs</summary><pre>{JSON.stringify(c.open_inputs, null, 2)}</pre></details>}
+      </Panel>
+      <RevisionActions projectId={projectId} packageId={packageId} view={v} actorId={l.actorId} />
+    </Shell>
+  );
+}
