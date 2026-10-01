@@ -1,0 +1,26 @@
+"use client";
+// Spec §13 conflict state: both versions shown, nothing discarded; the author chooses how to continue.
+import type { SaveResult } from "@/domain/drafts";
+
+type Conflict = Extract<SaveResult, { status: "conflict" }>;
+
+export function ConflictState({ conflict, onRetryOnCurrent, onKeepMine }: {
+  conflict: Conflict;
+  onRetryOnCurrent: (current: Conflict["current"]) => void;   // rebase: edit from the current version
+  onKeepMine: (yours: Conflict["yours"]) => void;              // re-submit my content on the current version
+}) {
+  return (
+    <section role="alert" aria-labelledby="conflict-title" style={{ border: "1px solid #b45309", padding: "1rem", borderRadius: 8 }}>
+      <h2 id="conflict-title">Someone saved a newer version while you were editing</h2>
+      <p>Your contribution was kept as a conflict record (base version {conflict.yours.base_version}); the draft is now at version {conflict.current.version}. Nothing was lost.</p>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+        <article><h3>Current (v{conflict.current.version})</h3><pre>{JSON.stringify(conflict.current.content, null, 2)}</pre></article>
+        <article><h3>Yours (on v{conflict.yours.base_version})</h3><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
+      </div>
+      <p>
+        <button onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
+        <button onClick={() => onKeepMine(conflict.yours)}>Re-apply mine on top of current</button>
+      </p>
+    </section>
+  );
+}

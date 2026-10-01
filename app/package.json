@@ -1,0 +1,28 @@
+{
+  "name": "cyberos-app",
+  "version": "0.0.1",
+  "private": true,
+  "description": "CyberOS SDD first usable GUI — first wave (Gate 1 package 2da52a92, DEC-039; implementer DEC-041)",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --reporter=verbose --reporter=json --outputFile=tests/reports/vitest.json",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.6.1",
+    "@supabase/supabase-js": "^2.49.0",
+    "next": "^15.3.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.1.0"
+  }
+}
