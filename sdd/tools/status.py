@@ -113,8 +113,8 @@ else:
 h("Open items (pending: not yet resolves:)")
 pend, res = {}, set()
 for i, c, line in decs + prg:
-    for m in re.finditer(r"pending:([A-Za-z0-9\-\._]+)", line): pend.setdefault(m.group(1), i)
-    for m in re.finditer(r"resolves:([A-Za-z0-9\-\._]+)", line): res.add(m.group(1))
+    for m in re.finditer(r"pending:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line): pend.setdefault(m.group(1), i)
+    for m in re.finditer(r"resolves:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line): res.add(m.group(1))
 open_items = {k: v for k, v in pend.items() if k not in res}
 for k, v in open_items.items(): print(f"  {k}  (opened in {v})")
 if not open_items: print("  none tagged")
