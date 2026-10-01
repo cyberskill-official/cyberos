@@ -13,5 +13,6 @@ export function fromPostgres(err: { message?: string } | null): DomainError {
   const m = err?.message ?? "";
   if (m.includes("ERR_FORBIDDEN")) return new DomainError("FORBIDDEN");
   if (m.includes("ERR_NOT_FOUND")) return new DomainError("NOT_FOUND");
-  return new DomainError("UNPROCESSABLE", m);
+  if (m.includes("ERR_STALE")) return new DomainError("STALE", m.replace(/^.*ERR_STALE:?\s*/, ""));
+  return new DomainError("UNPROCESSABLE", m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, ""));
 }
