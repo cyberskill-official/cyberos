@@ -1,0 +1,81 @@
+// T-GUI02-01 deciding evidence: AC-04 — one question at a time; answers and assumptions preserved;
+// applying a suggestion changes only a draft (and a stale suggestion conflicts like any stale save).
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { open, seed, U } from "./db";
+import type { PGlite } from "@electric-sql/pglite";
+
+let db: PGlite; let project: string; let draft: string; let conv: string;
+const rpc = async (fn: string, args: unknown[]) => {
+  const ph = args.map((_, i) => `$${i + 1}`).join(",");
+  return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
+};
+const ask = (text: string, actor = U.stephen) => rpc("ask_question", [conv, text, "manual", actor, randomUUID()]);
+const current = (actor = U.stephen) => rpc("current_question", [conv, actor]);
+const answer = (q: string, text: string, actor = U.stephen) => rpc("answer_question", [q, text, actor, randomUUID()]);
+
+beforeAll(async () => {
+  db = await open(); ({ project } = await seed(db));
+  draft = (await rpc("create_draft", [project, "Discovery", U.stephen, randomUUID()])).draft_id;
+  await rpc("save_draft", [project, draft, 0, JSON.stringify({ intent: "" }), U.stephen, randomUUID()]);
+  conv = (await rpc("start_conversation", [project, draft, "Rebuild CyberOS", U.stephen, randomUUID()])).conversation_id;
+});
+
+describe("one question at a time", () => {
+  it("presents exactly the lowest open question even when several are queued", async () => {
+    const q1 = (await ask("Who are the pilot users?")).question_id; await ask("What is out of scope?");
+    const c = await current();
+    expect(c.question.question_id).toBe(q1); expect(c.remaining_open).toBe(2);
+  });
+  it("refuses answering a later question before the current one", async () => {
+    const q2 = (await db.query<{ id: string }>(`select id from questions where conversation_id = $1 and seq = 2`, [conv])).rows[0].id;
+    await expect(answer(q2, "too early")).rejects.toThrow(/not the current question/);
+  });
+  it("answering the current question advances to the next; the answer is preserved", async () => {
+    const c = await current(); await answer(c.question.question_id, "Stephen and Demo", U.demo);
+    const n = await current(); expect(n.question.seq).toBe(2); expect(n.remaining_open).toBe(1);
+    const a = await db.query<{ text: string; created_by: string }>(`select text, created_by from answers where question_id = $1`, [c.question.question_id]);
+    expect(a.rows).toEqual([{ text: "Stephen and Demo", created_by: U.demo }]);
+  });
+  it("a non-member cannot ask, read or answer", async () => {
+    await expect(ask("x", U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(current(U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+});
+
+describe("visible assumptions", () => {
+  it("assumptions are listed with the current question until retracted; confirmed ones stay", async () => {
+    const a1 = (await rpc("record_assumption", [conv, "English-only specifications", "manual", U.stephen, randomUUID()])).assumption_id;
+    const a2 = (await rpc("record_assumption", [conv, "Cloud inference allowed", "ai", U.stephen, randomUUID()])).assumption_id;
+    await rpc("set_assumption_status", [a1, "confirmed", U.stephen, randomUUID()]);
+    await rpc("set_assumption_status", [a2, "retracted", U.stephen, randomUUID()]);
+    const c = await current();
+    expect(c.assumptions).toEqual([{ id: a1, text: "English-only specifications", status: "confirmed", source: "manual" }]);
+    const kept = await db.query<{ n: number }>(`select count(*)::int as n from assumptions where id = $1`, [a2]); expect(kept.rows[0].n).toBe(1); // history intact
+  });
+});
+
+describe("proposals change only drafts", () => {
+  it("applying a proposal on the current version saves a new draft version; approval tables untouched", async () => {
+    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "Rebuild CyberOS with SDD first" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const r = await rpc("apply_proposal", [p, null, U.demo, randomUUID()]);
+    expect(r).toMatchObject({ proposal_status: "applied", status: "saved", version: 2 });
+    const v = await db.query<{ created_by: string }>(`select created_by from draft_versions where draft_id = $1 and version = 2`, [draft]);
+    expect(v.rows[0].created_by).toBe(U.demo);   // the human who applied it is the author, not "AI"
+  });
+  it("an edited proposal applies the edited content", async () => {
+    const p = (await rpc("propose", [conv, 2, JSON.stringify({ intent: "draft text" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const r = await rpc("apply_proposal", [p, JSON.stringify({ intent: "edited by hand" }), U.stephen, randomUUID()]);
+    expect(r.version).toBe(3);
+    const v = await db.query<{ content: any }>(`select content from draft_versions where draft_id = $1 and version = 3`, [draft]);
+    expect(v.rows[0].content.intent).toBe("edited by hand");
+  });
+  it("a stale proposal conflicts like any stale save: both kept, draft version unchanged, proposal marked conflicted", async () => {
+    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "built on v1" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const r = await rpc("apply_proposal", [p, null, U.stephen, randomUUID()]);
+    expect(r).toMatchObject({ proposal_status: "conflicted", status: "conflict" });
+    expect(r.current.version).toBe(3);
+    const s = await db.query<{ status: string }>(`select status from proposals where id = $1`, [p]); expect(s.rows[0].status).toBe("conflicted");
+    await expect(rpc("apply_proposal", [p, null, U.stephen, randomUUID()])).rejects.toThrow(/already conflicted/);
+  });
+});

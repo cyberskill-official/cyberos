@@ -1,0 +1,41 @@
+// Guided discovery (REQ-J02-01/02/05; AC-04). All writes are transition functions; AI is optional and absent in
+// this wave (cap USD 0, no profile enabled) — the manual path is the whole path for now.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DomainError, fromPostgres } from "./errors";
+import type { SaveResult } from "./drafts";
+
+async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw fromPostgres(error);
+  return data as T;
+}
+export type Source = "manual" | "ai";
+export function requireSource(v: unknown): Source { return v === "ai" ? "ai" : "manual"; }
+
+export type CurrentQuestion = {
+  question: { question_id: string; seq: number; text: string; source: Source } | null;
+  remaining_open: number;
+  assumptions: Array<{ id: string; text: string; status: "visible" | "confirmed"; source: Source }>;
+};
+
+export const startConversation = (db: SupabaseClient, a: { projectId: string; draftId: string; intent: string; actorId: string; requestId: string }) =>
+  call<{ status: "started"; conversation_id: string }>(db, "start_conversation", { p_project: a.projectId, p_draft: a.draftId, p_intent: a.intent, p_actor: a.actorId, p_request_id: a.requestId });
+export const askQuestion = (db: SupabaseClient, a: { conversationId: string; text: string; source: Source; actorId: string; requestId: string }) =>
+  call<{ status: "queued"; question_id: string; seq: number }>(db, "ask_question", { p_conversation: a.conversationId, p_text: a.text, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
+export const currentQuestion = (db: SupabaseClient, conversationId: string, actorId: string) =>
+  call<CurrentQuestion>(db, "current_question", { p_conversation: conversationId, p_actor: actorId });
+export const answerQuestion = (db: SupabaseClient, a: { questionId: string; text: string; actorId: string; requestId: string }) =>
+  call<{ status: "answered" }>(db, "answer_question", { p_question: a.questionId, p_text: a.text, p_actor: a.actorId, p_request_id: a.requestId });
+export const recordAssumption = (db: SupabaseClient, a: { conversationId: string; text: string; source: Source; actorId: string; requestId: string }) =>
+  call<{ status: "recorded"; assumption_id: string }>(db, "record_assumption", { p_conversation: a.conversationId, p_text: a.text, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
+export const setAssumptionStatus = (db: SupabaseClient, a: { assumptionId: string; status: "confirmed" | "retracted"; actorId: string; requestId: string }) =>
+  call<{ status: string }>(db, "set_assumption_status", { p_assumption: a.assumptionId, p_status: a.status, p_actor: a.actorId, p_request_id: a.requestId });
+export const propose = (db: SupabaseClient, a: { conversationId: string; baseVersion: number; content: Record<string, unknown>; source: Source; actorId: string; requestId: string }) =>
+  call<{ status: "proposed"; proposal_id: string }>(db, "propose", { p_conversation: a.conversationId, p_base_version: a.baseVersion, p_content: a.content, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
+export const applyProposal = (db: SupabaseClient, a: { proposalId: string; content: Record<string, unknown> | null; actorId: string; requestId: string }) =>
+  call<{ proposal_id: string; proposal_status: "applied" | "conflicted" } & SaveResult>(db, "apply_proposal", { p_proposal: a.proposalId, p_content: a.content, p_actor: a.actorId, p_request_id: a.requestId });
+
+export function requireStatus(v: unknown): "confirmed" | "retracted" {
+  if (v !== "confirmed" && v !== "retracted") throw new DomainError("UNPROCESSABLE", "status must be confirmed or retracted");
+  return v;
+}
