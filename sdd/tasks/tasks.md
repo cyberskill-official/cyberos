@@ -3,7 +3,7 @@ id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
 version: 0.2-draft
 status: revision draft — adds SDD-GOD-01 (D-026) to v0.1 approved at Gate 1 (DEC-039); approvable only inside an exact renewed Gate 1 package; T-GOD tasks are not authorized until then
-derives_from: SPEC-SDD-001 v0.2-draft; PLAN-SDD-001 v0.1-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.2-draft; PLAN-SDD-001 v0.2-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 

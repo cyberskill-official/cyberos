@@ -1,10 +1,10 @@
 ---
 id: PLAN-SDD-001
 title: SDD first usable GUI — engineering plan
-version: 0.1-draft
-status: draft — becomes an approvable subject only inside an exact Gate 1 package (spec + plan + tasks)
-derives_from: SPEC-SDD-001 v0.1-draft; BASELINE-SDD-001 v0.1 accepted subject sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
-constitution: CONST-SDD-001 v0.1 (proposed)
+version: 0.2-draft
+status: revision draft — verification map amended for the GOD role (D-026) on v0.1 approved at Gate 1 (DEC-039); approvable only inside an exact renewed Gate 1 package (spec + plan + tasks)
+derives_from: SPEC-SDD-001 v0.2-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+constitution: CONST-SDD-001 v0.2 (adopted, DEC-047)
 decisions: sdd/records/decisions.md (DEC-001…)
 owner: Stephen Cheng
 ---
@@ -184,13 +184,13 @@ Milestones: **F** integrated first-GUI candidate before release acceptance · **
 | 07 | Parallel-call, retry and cap-exhaustion tests; manual GUI continuity during outage | E, F | V07/V08 |
 | 08 | Race two saves and a stale AI proposal; both contributions recoverable | F | V01 |
 | 09 | Approver/non-approver and stale-subject tests; immutable Gate 1 actor/time/subject | F | V01 |
-| 10 | Gate 1 and Gate 2 cases: approver contribution, AI-assisted contribution, mere upload, unresolved attribution; second-member exact review | F | V01 |
+| 10 | Gate 1 and Gate 2 cases: approver contribution, AI-assisted contribution, mere upload, unresolved attribution; second-member exact review, or a recorded GOD override on the same digest standing in for it (D-026) | F | V01 |
 | 11 | Edit one approved word → new unapproved revision, old verdict unchanged; comment/progress leaves scope intact | F | V01 |
 | 12 | Identified export compared with approved source; altered external copy leaves the record unchanged | F | V02 |
 | 13 | Replacement draft while approval active; pause/resume changes authorization only | F | V01 |
 | 14 | Approve replacement; old-only acceptance rejected; reconciled current work considered; history intact | F | V01 |
 | 15 | Submission with exact versions, criterion evidence, bytes, separate contributor/submitter/tool declarations; conflicting declarations and correction history | F | V01/V02 |
-| 16 | Remove evidence, mismatch delivery, fail a criterion, leave a blocking finding — each blocks Gate 2; no waiver path | F | V01 |
+| 16 | Remove evidence, mismatch delivery, fail a criterion, leave a blocking finding — each blocks Gate 2; no waiver path other than a recorded GOD override displayed with the acceptance (D-026) | F | V01 |
 | 17 | Green report, progress and changed code cannot accept; only eligible explicit verdict does | F | V01 |
 | 18 | Race Gate 2 with reassignment, replacement approval and retries; ordered outcomes, unique decisions | F | V01 |
 | 19 | Loader test with isolated records; then actual seed/evidence loaded once, provenance and safe retry verified in GUI | F test; H actual | V11 |
@@ -208,6 +208,8 @@ Milestones: **F** integrated first-GUI candidate before release acceptance · **
 | 31 | Coverage inventory and governing inputs inspected; named proof-slice boundaries/checks approved before dependent work | G1 for slice; F | V12 |
 | 32 | Clean isolated regeneration with declared inputs, pre-reviewed checks, exact manifest/output, human acceptance | Before L | V12 |
 | 33 | Upstream repair and agent/model switch within bounds; regenerate; reject code-only or mismatched proof; history retained | Before L; repeat on expansion | V12 |
+| 34 | Record an override as a GOD holder; it appears on revision, package, delivery and project home with actor, time, rule, digest, rationale and count; no silent path | SDD-GOD-01 | V01 |
+| 35 | Override attempts by a non-holder, by the service/anon role, with a mismatched digest, or naming an integrity rule are refused; revoking a holder leaves recorded overrides intact | SDD-GOD-01; staging-branch privilege probes | V01 |
 
 ## 7. Dependencies
 
