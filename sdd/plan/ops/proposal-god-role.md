@@ -1,7 +1,7 @@
 ---
 id: OPS-PROP-001
 title: GOD role — recorded override of process rules (proposal)
-status: PROPOSAL — not adopted; nothing here governs until the sequence in §0 completes
+status: PROPOSAL — step 1 done (baseline v0.2 accepted, DEC-046); steps 2–3 drafted on branch rev/god-role; nothing here governs until the sequence in §0 completes. Note: AC ids renumbered to AC-34/AC-35 because baseline §9 already defines AC-32/33.
 derives_from: DEC-044 (design option A), baseline v0.1 §3–§4, CONST-SDD-001 v0.1, spec v0.1 §2/§6/§15
 owner: Stephen Cheng (decision); Claude (draft, 2026-10-02)
 ---
@@ -61,11 +61,11 @@ Amended clauses (append only):
 - §6 contract, new row: `Record GOD override` | current GOD holder; exact subject digest; rule id from the closed list; rationale | one immutable override record referenced by the later verdict.
 - §6 Gate 1 and Gate 2 rows: `RV review present when A contributed` → `… or a GOD override for C-11 recorded on this subject`.
 - §13 UI state: "overridden" badge text `approved — <rule> overridden by GOD (<time>)`.
-- §15: AC-09, AC-10, AC-16 gain `or a recorded GOD override (REQ-J05-04)`; new **AC-32** "Every override is visible on revision, package, delivery and project home with actor, time, rule, subject and rationale; none is silent" and **AC-33** "An override cannot be recorded by a non-holder, by an AI/service identity, against a mismatched subject digest, or for an integrity rule".
+- §15: AC-09, AC-10, AC-16 gain `or a recorded GOD override (REQ-J05-04)`; new **AC-34** "Every override is visible on revision, package, delivery and project home with actor, time, rule, subject and rationale; none is silent" and **AC-35** "An override cannot be recorded by a non-holder, by an AI/service identity, against a mismatched subject digest, or for an integrity rule".
 
 ## 4. Tasks revision — deltas
 
-- **T-GOD-01** Role grant/revoke, override record and closed rule list; deciding checks AC-32, AC-33 (incl. RLS and anon/service probes on the staging branch).
+- **T-GOD-01** Role grant/revoke, override record and closed rule list; deciding checks AC-34, AC-35 (incl. RLS and anon/service probes on the staging branch).
 - **T-GOD-02** Gate 1 / RV / Gate 2 functions accept an override id in place of the C-11 review or readiness condition; display on all four screens; race test: override + supersession ordering (AC-18).
 - §1 readiness checklist: add "override list rendered; integrity-rule exclusion tested".
 
@@ -74,7 +74,7 @@ Amended clauses (append only):
 - Migration `0013_god_role_overrides.sql`: `god_holders(user_id, granted_by, granted_at, revoked_at)`; `overrides(id, project_id, rule_id, subject_sha256, actor_id, rationale, created_at)` append-only; `is_current_god(uid)`; `record_override(p_actor, p_project, p_rule, p_subject_sha256, p_rationale)` with the closed rule list `{C-10, C-11, C-12, C-26, C-06-membership}`; `review_revision` keeps line 207 (GOD is not a reviewer — an override is a different record); `gate1_approve` line 240 accepts an override on the same digest; Gate 2 acceptance likewise; EXECUTE grants per 0012 (service_role only).
 - UI: override panel on the revision view (rule picker, rationale required), badges on package/project home, count on project home.
 - `sdd/tools/status.py`: new token `override:<rule>` in records; arrival report lists overrides.
-- Tests: AC-32/AC-33 route-level + staging-branch probes.
+- Tests: AC-34/AC-35 route-level + staging-branch probes.
 
 ## 6. AGENTS.md — one added rule
 

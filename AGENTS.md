@@ -5,6 +5,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 ## Where things are
 
 - `docs/product/baseline.md` — **Product Baseline v0.1, accepted for detailed engineering planning only** (Stephen Cheng, 2026-09-30T08:00:17Z). The accepted subject is frozen byte-for-byte between its markers (99,880 bytes, SHA-256 `7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e`). Never edit this file or the two review files beside it; custody is commit `e741369d`, tag `baseline-v0.1-accepted`.
+- `docs/product/baseline-v0.2.md` — **Product Baseline v0.2, accepted** (Stephen Cheng, 2026-10-02T16:27:47Z, DEC-046): v0.1 plus the additive GOD-role deltas of OPS-PROP-001 §1 (role GOD, D-026, recorded-override clauses). Frozen subject 102,176 bytes, SHA-256 `2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba`; tag `baseline-v0.2-accepted`. Never edit. Where v0.1 and v0.2 differ, v0.2 governs; the constitution, spec and tasks still cite v0.1 until their revision passes a renewed Gate 1 (see `sdd/plan/ops/proposal-god-role.md`).
 - `sdd/constitution.md` — governing constraints (CONST-SDD-001; adoption status recorded in the decision log).
 - `sdd/specs/sdd-first-gui/spec.md` — the versioned specification set for the first usable GUI.
 - `sdd/plan/plan.md` and `sdd/plan/adr/` — engineering plan and architecture decision records.

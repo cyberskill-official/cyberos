@@ -60,19 +60,22 @@ print("working tree:", "clean" if not dirty else "\n" + dirty)
 if (ROOT / ".git/index.lock").exists(): print("WARNING: .git/index.lock present — a git process is running, or a stale lock")
 print("recent commits:"); print(git("log", "-5", "--format=  %h %ad %s", "--date=format:%m-%d %H:%M") or "  (none)")
 
-# 2. Custody integrity (expected values from the acceptance record's frontmatter)
+# 2. Custody integrity (expected values from each acceptance record's frontmatter)
 h("Custody integrity")
-if BASELINE.exists():
-    b = BASELINE.read_bytes(); head = b[:2000].decode("utf-8", "replace")
+BASELINES = [("v0.1", BASELINE, "baseline-v0.1-accepted"), ("v0.2", ROOT / "docs/product/baseline-v0.2.md", "baseline-v0.2-accepted")]
+for ver, path, tag in BASELINES:
+    if not path.exists():
+        print(f"FAIL — {path.relative_to(ROOT)} missing; STOP AND REPORT" if ver == "v0.1" else f"baseline {ver}: not present"); continue
+    b = path.read_bytes(); head = b[:3000].decode("utf-8", "replace")
+    status = re.search(r"^status:\s*(\S+)", head, re.M)
     exp_sha = re.search(r"accepted_subject_sha256:\s*([0-9a-f]{64})", head); exp_len = re.search(r"accepted_subject_bytes:\s*(\d+)", head)
-    a = b"<!-- BEGIN ACCEPTED SUBJECT: BASELINE-SDD-001 v0.1 -->\n"; z = b"<!-- END ACCEPTED SUBJECT: BASELINE-SDD-001 v0.1 -->"
+    a = f"<!-- BEGIN ACCEPTED SUBJECT: BASELINE-SDD-001 {ver} -->\n".encode(); z = f"<!-- END ACCEPTED SUBJECT: BASELINE-SDD-001 {ver} -->".encode()
     if a in b and z in b and exp_sha and exp_len:
         s = b.split(a, 1)[1].split(z, 1)[0]
         ok = sha256(s) == exp_sha.group(1) and len(s) == int(exp_len.group(1))
-        print(f"frozen accepted subject: {len(s)} bytes sha256 {sha256(s)[:16]}… vs record → {'OK' if ok else 'FAIL — STOP AND REPORT'}")
-    else: print("FAIL — markers or frontmatter fields missing; STOP AND REPORT")
-    print("custody tag baseline-v0.1-accepted →", (git("rev-parse", "--verify", "-q", "baseline-v0.1-accepted^{commit}") or "missing locally")[:8])
-else: print("FAIL — docs/product/baseline.md missing; STOP AND REPORT")
+        print(f"baseline {ver} ({status.group(1) if status else '?'}): frozen subject {len(s)} bytes sha256 {sha256(s)[:16]}… vs record → {'OK' if ok else 'FAIL — STOP AND REPORT'}")
+    else: print(f"FAIL — baseline {ver}: markers or frontmatter fields missing; STOP AND REPORT")
+    print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
 
 # 3. Logs
 decs = rows(DECISIONS, "DEC"); prg = rows(PROGRESS, "PRG")
