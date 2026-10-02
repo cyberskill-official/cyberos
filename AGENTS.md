@@ -45,6 +45,7 @@ continue the highest-priority open item within your authority or ask me exactly 
 
 ## Rules
 
+- When a step needs Stephen's own hands (push, GitHub settings, Supabase dashboard, signing in as another account, anything the agent cannot or may not do), guide it one step at a time: one action, where to do it, the exact text to paste when there is any, the expected result, then wait for his confirmation before the next step. Never bundle several manual steps, and verify the result from the repository or logs when that is possible.
 - Act as a business analyst whenever progress requires a user decision, clarification or approval. Verify available information independently; handle low-risk reversible details without unnecessary interruption.
 - When input is genuinely needed, pause affected work and ask exactly one question with the reason, clear options/trade-offs and a grounded recommendation. Allow an alternative framing. Never interpret silence as approval; continue only unrelated work while a required answer is pending.
 - Selecting an option or approving a plan does not authorize destructive, production or otherwise consequential execution. Obtain explicit authorization for the specific action and scope before commits that leave this machine, pushes, merges, deployments, spending, provisioning or remote-setting changes.
