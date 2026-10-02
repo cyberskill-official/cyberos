@@ -1,9 +1,9 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.1-draft
-status: draft — approvable only inside an exact Gate 1 package (spec + plan + tasks); no task is authorized for implementation yet
-derives_from: SPEC-SDD-001 v0.1-draft; PLAN-SDD-001 v0.1-draft; BASELINE-SDD-001 v0.1 accepted subject sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
+version: 0.2-draft
+status: revision draft — adds SDD-GOD-01 (D-026) to v0.1 approved at Gate 1 (DEC-039); approvable only inside an exact renewed Gate 1 package; T-GOD tasks are not authorized until then
+derives_from: SPEC-SDD-001 v0.2-draft; PLAN-SDD-001 v0.1-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
@@ -28,6 +28,7 @@ owner: Stephen Cheng
 | Contribution attribution for the package declared; RV review if the approver contributed | U-06, C-09, C-11 | declarations + review record |
 | Custody complete (second copy confirmed) and roster named | §1, §10 | DEC entries |
 | Exact package hashes recorded | C-14 | DEC entry for Gate 1 |
+| Override list rendered and the integrity-rule exclusion tested (v0.2 package only) | C-32, AC-34, AC-35 | T-GOD-01/02 checks |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
@@ -167,4 +168,16 @@ owner: Stephen Cheng
 
 ## 15. Sequencing summary
 
+SDD-GOD-01 (below, §16) follows the renewed Gate 1 of the v0.2 package and precedes any override being recorded; it does not block the first wave.
+
+
 BOOT (custody copy, adoption, roster) → PLAN-01 completion and slice definition → **first Gate 1** (first wave: GUI-01, GUI-02 manual paths, GUI-03, PORT-01 core, slice) → PLAN-02 authorization and provisioning in parallel → GUI-04, ADAPT-01, AI-PORT-01, PLAN-03 runs → SOURCE-01 proof → READY-01 candidate and Gate 2 → drill → SETUP-01 deployment authorization and handover → USE-01. Profile enablement, service setup, spending and deployment keep their separate authorizations throughout.
+
+## 16. SDD-GOD-01 — GOD role and recorded overrides (D-026, baseline v0.2)
+
+| Task | Scope | Depends on | Criteria | Wave |
+|---|---|---|---|---|
+| T-GOD-01 | Role grant/revoke by S only (recorded decisions, effective-time history); append-only override record with closed rule list, exact subject digest and rationale; `is_current_god`; RLS and anon/service probes on the staging branch | T-GUI01-02, T-GUI03-01 | AC-34, AC-35 | B |
+| T-GOD-02 | Gate 1, RV and Gate 2 functions accept an override id in place of the C-11 review or a named readiness/evidence condition on the same digest; badges and counts on revision, package, delivery and project home; `status.py` `override:` token; race test override + supersession ordering | T-GOD-01, T-GUI03-02, T-GUI04-03 | AC-09, AC-10, AC-16, AC-18, AC-34 | B |
+
+Deciding checks: route-level API tests plus staging-branch privilege probes (PGlite cannot catch grant gaps — PRG-056 lesson). Not authorized by this document; authorized only by the renewed Gate 1 that names this revision.
