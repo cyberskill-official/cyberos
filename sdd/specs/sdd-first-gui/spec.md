@@ -1,11 +1,11 @@
 ---
 id: SPEC-SDD-001
 title: SDD first usable GUI — specification set
-version: 0.1-draft
-status: draft — becomes an approvable subject only as part of an exact Gate 1 package (spec + plan + tasks)
-derives_from: BASELINE-SDD-001 v0.1, accepted subject sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
-constitution: CONST-SDD-001 v0.1 (proposed)
-custody: commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted
+version: 0.2-draft
+status: revision draft — adds the GOD role and recorded overrides (D-026) to v0.1 approved at Gate 1 (DEC-039); approvable only as part of an exact renewed Gate 1 package (spec + plan + tasks)
+derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+constitution: CONST-SDD-001 v0.2-draft (C-05a, C-32)
+custody: tag baseline-v0.2-accepted; v0.1 commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted
 owner: Stephen Cheng
 ---
 
@@ -33,6 +33,7 @@ owner: Stephen Cheng
 | **A** — designated project approver | One per project; admitted member; manages members (already admitted), project settings, eligible profiles/integrations, complete exports within organization limits; Gate 1 and Gate 2 verdicts; pause/resume | D-005, D-014, U-04, D-007, D-012 |
 | **M** — project member | Authors, reports progress, submits results, reviews within assigned projects only | D-013 |
 | **RV** — reviewer | A member other than the approver who reviews the approver's own contribution to an exact subject | D-006, U-06 |
+| **G** — GOD | Organization-level override role with one or more human holders (Stephen first); records overrides of process rules only; no content access without membership; granted and revoked by S only | D-026, C-05a, C-32 |
 | **AI** | Discovery-inference provider through a neutral contract; produces editable proposals only | D-004, §8 |
 | **Connector** | Authenticated per-user workstation bridge supplying inference only | U-03, §8 |
 | **External agent/tool** | Cursor, Claude Code or generic tools working from exported files; no authority inside SDD | §8 |
@@ -55,12 +56,15 @@ owner: Stephen Cheng
 | Export task bundle | — | ✔ | ✔ | ✔ | Least-necessary bundle [§6] |
 | Export complete project archive | — | ✔ | — | — | Within S policy; membership still required [U-04] |
 | Approve catalog entry; raise shared budget | ✔ | — | — | — | A cannot [U-04] |
+| Grant/revoke GOD | ✔ | — | — | — | S only; a holder cannot grant or delegate [D-026, DEC-045] |
+| Record GOD override | — | — | — | — | Only a current GOD holder (G); visible decision; process rules only, never integrity rules [C-32] |
 | Pair a workstation device to own account | — | ✔ | ✔ | ✔ | Scoped to that user's authorized projects [§8] |
 
 - **REQ-ACC-01 (B)** Sign-in uses Google work accounts through Supabase Auth; authentication is separate from admission and membership. [D-015, D-003]
 - **REQ-ACC-02 (B)** Removal or reassignment governs subsequent actions without rewriting historical attribution and never leaves a project without a valid active approver. [§3, AC-03]
 - **REQ-ACC-03 (B)** Assignment controls operate on project identifiers without exposing content. [§3]
 - **REQ-ACC-04 (P)** Effective-time assignment history is retained while the **current** assignment is checked on each protected action. [PLAN-01]
+- **REQ-ACC-05 (B)** GOD may have several holders; grants and revocations are recorded decisions by S only; revocation governs subsequent actions only and never rewrites overrides already recorded by that holder. [D-026, C-05a]
 
 ## 3. Journeys and behaviors
 
@@ -90,6 +94,7 @@ owner: Stephen Cheng
 - **REQ-J05-01 (B)** The result form records exact package and delivery identifiers, declared accountable human contributors and agent operators (separately from submitter and tool identities), per-criterion evidence, protected attachments and results. [J-05, AC-15]
 - **REQ-J05-02 (B)** Findings, resolutions and per-criterion assessments are recorded; mismatches, missing evidence and blocking findings are shown. [J-05, AC-16]
 - **REQ-J05-03 (B)** Only the designated approver accepts eligible exact work; U-06 A determines whether own-contribution review is required. [J-05, AC-10, AC-17]
+- **REQ-J05-04 (B)** A GOD override is recorded with rule identifier from a closed list, exact subject digest and non-empty rationale, and is displayed on the revision, the package, the delivery and the project home with a running count. It may stand in for the RV review (AC-10), a Gate 1 readiness condition (AC-09) or Gate 2 evidence sufficiency (AC-16); it never substitutes for actor identity, subject digest or ordering checks (AC-18) and is never available for an integrity rule. [D-026, C-32, AC-34, AC-35]
 
 ### J-06 Revise
 - **REQ-J06-01 (B)** Every approved-content change creates a replacement draft; current approval continues unless paused; replacement approval supersedes it for unfinished work; previous submissions and decisions are preserved and never relabeled as current evidence. [J-06, D-008, D-012, D-024]
@@ -135,10 +140,11 @@ Physical tables, indexes, API framework and transaction technique are plan choic
 | Admit, appoint, change project settings | S admits/appoints; A manages admitted members and settings within organization limits | Attributed change; future authority; history retained |
 | Save discovery/source draft | Current member; expected draft version; current context authorization | New version, or a conflict that preserves both contributions |
 | Mark package ready; record review | Current member; exact immutable subject; contribution declaration | Attributed readiness/review record; unresolved attribution stays blocking |
-| Gate 1 approve | Current designated admitted approver; exact Ready revision; RV review present when A contributed; eligibility checked at commit | One immutable verdict; current approved revision; predecessor superseded atomically |
+| Record GOD override | Current GOD holder; exact subject digest; rule id from the closed list (C-32); non-empty rationale | One immutable override record referenced by the later verdict; never silent |
+| Gate 1 approve | Current designated admitted approver; exact Ready revision; RV review present when A contributed, or a GOD override for C-11 recorded on this subject; eligibility checked at commit | One immutable verdict naming any override; current approved revision; predecessor superseded atomically |
 | Pause/resume; report progress | Only A changes authorization; members report progress separately | Two independent histories; no scope change; no claim over external tools |
 | Submit delivery/evidence; assess | Authorized member submits exact IDs and declarations; reviewer records criterion assessments against exact evidence | Versioned submission and attributed assessments; no acceptance effect |
-| Gate 2 accept | Current designated admitted approver; package still current; delivery/evidence versions match; all criteria satisfied; no blocking finding; required own-work review and generated-scope proof present | One immutable acceptance of that exact delivery; a changed output gets a new candidate |
+| Gate 2 accept | Current designated admitted approver; package still current; delivery/evidence versions match; all criteria satisfied; no blocking finding; required own-work review and generated-scope proof present, or a GOD override recorded on this subject for the specific condition | One immutable acceptance of that exact delivery; a changed output gets a new candidate |
 | Export bundle / archive / projection | Member for task bundle; current eligible approver for complete archive within policy; current adapter configuration and revision checked | Immutable identified export; cannot write core decisions |
 | Inference request/result | Eligible profile; current membership; selected context; allowance reservation; current device/profile configuration; result rechecks draft and authorization | Attributed editable proposal or explicit failure; never automatic application or approval |
 
@@ -213,6 +219,7 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 | Save conflict | Both versions shown; reconciliation required; no silent overwrite |
 | Stale client on a decision | Decision refused with the current subject shown; no substitution of changed content |
 | Missing attribution | Gate action blocked with the unresolved declaration identified |
+| GOD override recorded | Badge `<decision> — <rule> overridden by GOD <holder> (<time>)` on revision, package, delivery and project home; rationale one click away; count on project home |
 | Superseded scope / mismatched evidence | "Out of date" label; history intact; reconciled resubmission path shown |
 | Adapter unavailable/incompatible | Reason and version range; only dependent actions disabled |
 | Export | Scope, completeness and missing objects listed; warning that external copies cannot be recalled |
@@ -238,14 +245,14 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 | AC-06 | Recorded evaluations per enabled profile against thresholds fixed before runs; default selected; no personal API account | REQ-AI-03, REQ-AI-04 |
 | AC-07 | Cap exhaustion, concurrency and retries cannot exceed allowance; outage preserves work and manual workflows | REQ-AI-07 |
 | AC-08 | Stale draft save cannot overwrite; both contributions recoverable; repeated with a stale AI proposal | REQ-J02-04 |
-| AC-09 | Only the designated approver approves an exact package; actor, time and immutable subject recorded | §6 Gate 1 |
-| AC-10 | U-06 A own-contribution review at Gate 1 and Gate 2 incl. AI-assisted content; missing attribution blocks; mere upload does not trigger; agent identity is not attribution | REQ-J05-03, C-09, C-11 |
+| AC-09 | Only the designated approver approves an exact package; actor, time and immutable subject recorded; a readiness condition may be stood in for only by a recorded GOD override | §6 Gate 1, REQ-J05-04 |
+| AC-10 | U-06 A own-contribution review at Gate 1 and Gate 2 incl. AI-assisted content, or a recorded GOD override (REQ-J05-04); missing attribution blocks; mere upload does not trigger; agent identity is not attribution | REQ-J05-03, REQ-J05-04, C-09, C-11 |
 | AC-11 | One-word edit creates an unapproved revision preserving the old approval; comment/progress does not revise scope | REQ-J06-01, C-13 |
 | AC-12 | Export content and revision IDs match the approved package; editing the export cannot change the official record | REQ-J04-01, REQ-EXP-02 |
 | AC-13 | Drafting a replacement leaves current authorization effective; approver can pause/resume; no claim over external execution | REQ-J06-01, §5 Authorization |
 | AC-14 | Replacement approval prevents new acceptance of old-only submission; reconciled work evaluated normally; history visible | REQ-J06-01, §6 Gate 2 |
 | AC-15 | Result form records exact references, contribution/operator declarations separately from submitter/tool, per-criterion evidence, protected attachments; contradictory declarations block; submission neither modifies nor accepts | REQ-J05-01, §7 |
-| AC-16 | Missing evidence, wrong version, unsatisfied criterion or unresolved blocking finding each prevents acceptance; no exception path | REQ-J05-02, C-12 |
+| AC-16 | Missing evidence, wrong version, unsatisfied criterion or unresolved blocking finding each prevents acceptance; no exception path other than a recorded GOD override displayed with the acceptance | REQ-J05-02, REQ-J05-04, C-12 |
 | AC-17 | Only an explicit approver decision accepts; changed code inherits nothing; progress or green results cannot auto-accept | REQ-J05-03, C-15 |
 | AC-18 | Races between acceptance, replacement approval and reassignment resolve by authority/revision at decision time; retries manufacture nothing | §6 contract, C-14 |
 | AC-19 | Loader and provenance rules demonstrated with isolated records before release acceptance; actual seed loaded once and verified in GUI before handover; drafts and unevidenced verdicts cannot become approved | REQ-SRC-07 (4)(5) |
@@ -263,6 +270,8 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 | AC-31 | GUI identifies governing inputs, generated/transitional/excluded boundaries, rationale and provenance from the first GUI; proof slice has a bounded plan and criteria before implementation | REQ-SRC-03, REQ-SRC-04 |
 | AC-32 | Clean isolated regeneration of the approved slice with declared inputs and pre-reviewed independent deciding checks; exact-delivery acceptance recorded | REQ-SRC-05, REQ-SRC-06 |
 | AC-33 | Repair and agent/model handoff survive regeneration; patches and mismatched proofs rejected; coverage limits exposed without deleting history; expansion repeats proof | REQ-SRC-02, REQ-SRC-03 |
+| AC-34 | Every GOD override is visible on the revision, package, delivery and project home with actor, time, rule, subject digest and rationale; none is silent; the count is shown (added by SPEC v0.2 under D-026; not in baseline §9) | REQ-J05-04, C-32 |
+| AC-35 | An override cannot be recorded by a non-holder, by an AI or service identity, against a mismatched subject digest, or for an integrity rule; revocation never rewrites recorded overrides (added by SPEC v0.2 under D-026) | REQ-ACC-05, REQ-J05-04, C-32 |
 
 ## 16. Open inputs (U) referenced by this specification
 
@@ -283,3 +292,4 @@ Still open: evaluation threshold values (P03-2); default profile (P03-6); re-eva
 | §8 agents/providers/operations; D-019–D-023, D-025, U-03 | §10, §12, §14 |
 | §9 criteria AC-01–33 | §15 |
 | §10 readiness inputs | §16 |
+| §3 GOD role; D-026 (baseline v0.2) | §2 G, matrix; REQ-ACC-05; REQ-J05-04; §6; §13; AC-09/10/16, AC-34–35 |
