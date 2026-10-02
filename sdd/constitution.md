@@ -1,7 +1,7 @@
 ---
 id: CONST-SDD-001
-version: 0.2-draft
-status: revision draft — v0.2 proposed under C-31 (OPS-PROP-001; DEC-044, DEC-045, DEC-046); v0.1 (adopted DEC-009, Gate 1 DEC-039) governs until Stephen adopts v0.2 and the revised package passes a renewed Gate 1 (C-13)
+version: 0.2
+status: adopted — v0.2 adopted as written by Stephen Cheng on 2026-10-02 23:47 +07 (DEC-047; subject sha256 995e709b3dd2f129f6725cbd14a929f931f55148cd1944319ac30b936865eea0 at rev/god-role 8a32f3c4); v0.1 adopted DEC-009; changes follow C-31. As governing text for implementation it takes effect through the renewed Gate 1 of the v0.2 package (C-13, C-31)
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046); v0.1 sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
 custody: tag baseline-v0.2-accepted (v0.2); commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted (v0.1)
 owner: Stephen Cheng
