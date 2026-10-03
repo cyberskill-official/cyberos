@@ -21,7 +21,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
           {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>discovery{c.intent ? `: ${c.intent}` : ""}</Link></span>)}</li>)}</ul>
         <ProjectActions projectId={projectId} drafts={v.drafts.map((d) => ({ id: d.draft_id, title: d.title }))} />
       </Panel>
-      <p><Link href={`/projects/${projectId}/coverage`}>Coverage inventory</Link></p>
+      <p><Link href={`/projects/${projectId}/coverage`}>Coverage inventory</Link> · <Link href={`/projects/${projectId}/capabilities`}>Target, accepted and deployed</Link></p>
       <Panel title="Packages">
         <ul>{v.packages.map((p) => <li key={p.id}><Link href={`/projects/${projectId}/packages/${p.id}`}>{p.title}</Link> — {p.revisions} revision(s), approved: {sha(p.current_approved_revision)} <OverrideBadge decision="approved" o={p.decision_override} />, authorization: <strong>{p.authorization}</strong>{p.override_count ? <>, GOD overrides: {p.override_count}</> : null}</li>)}</ul>
       </Panel>

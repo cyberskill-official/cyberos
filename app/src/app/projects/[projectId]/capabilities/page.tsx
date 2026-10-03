@@ -1,0 +1,64 @@
+import Link from "next/link";
+import { loadView } from "@/ui/load";
+import { Gate, Panel, Shell, sha } from "@/ui/Shell";
+import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
+export const dynamic = "force-dynamic";
+type Target = { package_id: string; package_title: string; revision_id: string; rev: number; revision_sha256: string };
+type Acc = { submission_id: string; delivery_id: string; delivery_title: string; version: number; package_id: string; package_title: string; revision_id: string; rev: number;
+  decided_at: string; content_sha256: string; intent_current: boolean };
+type Cap = { capability_id: string; target: Target[]; accepted: Acc[]; state_sha256: string; current_accepted_submission_id: string | null; overlap_open: boolean; overlap_packages: number;
+  last_reconciliation: { version: number; rationale: string; by: string; at: string; stale: boolean; accepted_submission_id: string | null } | null;
+  deployed: { seq: number; version_label: string; deployed_ref: string; at: string; submissions: string[] } | null;
+  accepted_not_deployed: boolean; intent_changed_since_acceptance: boolean; deployed_differs_from_accepted: boolean };
+type View = { project: { id: string; name: string }; is_approver: boolean; is_release_authority: boolean; capabilities: Cap[];
+  accepted_submissions: Array<{ submission_id: string; delivery_title: string; version: number; package_title: string; decided_at: string; capabilities: string[] }>;
+  releases: Array<{ id: string; seq: number; version_label: string; deployed_ref: string; schema_version: string; config_sha256: string; note: string | null; by: string; at: string;
+    items: Array<{ submission_id: string; delivery_title: string; version: number }> }> };
+const warn = { background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem" } as const;
+
+// Target vs accepted vs deployed (T-GUI04-04; spec §13; AC-30; C-15): three separate facts per capability, none derived from another.
+export default async function CapabilitiesPage({ params }: { params: Promise<{ projectId: string }> }) {
+  const { projectId } = await params;
+  const l = await loadView<View>("capability_view", { p_project: projectId });
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const v = l.data; const pk = (id: string) => `/projects/${projectId}/packages/${id}`;
+  const accLink = (a: Acc) => <Link href={`${pk(a.package_id)}/deliveries/${a.delivery_id}`}>{a.delivery_title} v{a.version}</Link>;
+  return (
+    <Shell crumbs={[{ href: `/projects/${projectId}`, label: v.project.name }, { label: "Capabilities" }]}>
+      <h1>Target, accepted and deployed</h1>
+      <p>Three separate facts. Approving intent (Gate 1) does not accept anything; only the approver's Gate 2 on an exact delivery does; a release records what was deployed and
+        can include only accepted deliveries. A capability is an id a package revision lists under <code>capabilities</code>.</p>
+      {v.capabilities.length === 0 && <p><em>No approved revision names a capability yet.</em></p>}
+      {v.capabilities.map((c) => {
+        const cur = c.accepted.find((a) => a.submission_id === c.current_accepted_submission_id);
+        return (
+          <Panel key={c.capability_id} title={`${c.capability_id}${c.overlap_open ? " — overlap: reconciliation needed" : ""}`}>
+            <table><thead><tr><th>Target (current approved intent)</th><th>Accepted (exact delivery, Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
+              <td style={{ verticalAlign: "top" }}>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
+                <li key={t.revision_id}><Link href={`${pk(t.package_id)}/revisions/${t.revision_id}`}>{t.package_title} #{t.rev}</Link> {sha(t.revision_sha256)}</li>)}</ul>}</td>
+              <td style={{ verticalAlign: "top" }}>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {new Date(cur.decided_at).toLocaleString()})</small></>
+                : c.accepted.length ? <em>undetermined until the overlap is reconciled</em> : <em>nothing accepted</em>}
+                {c.intent_changed_since_acceptance && <div><span style={warn}>Intent changed since acceptance</span> — the accepted delivery implements an earlier revision.</div>}</td>
+              <td style={{ verticalAlign: "top" }}>{c.deployed ? <>{c.deployed.version_label} (release #{c.deployed.seq}, {c.deployed.deployed_ref})</> : <em>not deployed</em>}
+                {c.accepted_not_deployed && <div><span style={warn}>Accepted, not deployed</span></div>}
+                {c.deployed_differs_from_accepted && <div><span style={warn}>Deployed differs from accepted</span></div>}</td>
+            </tr></tbody></table>
+            {c.accepted.length > 1 && <p><small>Latest accepted per package: {c.accepted.map((a, i) => <span key={a.submission_id}>{i ? " · " : ""}{accLink(a)} ({a.package_title})</span>)}</small></p>}
+            {c.last_reconciliation && <p><small>Reconciled (v{c.last_reconciliation.version}) by {c.last_reconciliation.by} at {new Date(c.last_reconciliation.at).toLocaleString()}: {c.last_reconciliation.rationale}
+              {c.last_reconciliation.stale ? " — the state has changed since; reconcile again." : ""}</small></p>}
+            {c.overlap_open && (v.is_approver
+              ? <ReconcileForm projectId={projectId} capabilityId={c.capability_id} stateSha={c.state_sha256}
+                  candidates={c.accepted.map((a) => ({ id: a.submission_id, label: `${a.delivery_title} v${a.version} (${a.package_title})` }))} />
+              : <p><em>{c.overlap_packages} packages change this capability. Awaiting the designated approver's reconciliation.</em></p>)}
+          </Panel>);
+      })}
+      <Panel title={`Releases (${v.releases.length}) — recorded by the release authority (S); immutable`}>
+        {v.releases.length === 0 ? <p>None recorded.</p> : <ul>{v.releases.map((r) => <li key={r.id}>#{r.seq} <strong>{r.version_label}</strong> — {r.deployed_ref}, schema {r.schema_version},
+          config {sha(r.config_sha256)} — by {r.by} at {new Date(r.at).toLocaleString()}{r.items.length ? `: ${r.items.map((i) => `${i.delivery_title} v${i.version}`).join("; ")}` : " (no accepted capability change)"}
+          {r.note ? <small> — {r.note}</small> : null}</li>)}</ul>}
+        {v.is_release_authority && <ReleaseForm projectId={projectId} accepted={v.accepted_submissions.map((a) => ({ id: a.submission_id,
+          label: `${a.delivery_title} v${a.version} (${a.package_title}; ${a.capabilities.join(", ") || "no capability"})` }))} />}
+      </Panel>
+    </Shell>
+  );
+}

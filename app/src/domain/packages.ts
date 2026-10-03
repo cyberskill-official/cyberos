@@ -13,7 +13,7 @@ export function requireSha(v: unknown, name = "subjectSha256"): string {
   if (typeof v !== "string" || !SHA.test(v)) throw new DomainError("UNPROCESSABLE", `${name} must be a 64-hex sha256`);
   return v;
 }
-export type RevisionContent = { spec_set: unknown; criteria: Array<{ id: string; text: string; check?: string }>; plan: unknown; tasks: unknown[]; policy_version: string; adr_refs?: string[]; open_inputs?: Array<{ id: string; owner?: string }> };
+export type RevisionContent = { spec_set: unknown; criteria: Array<{ id: string; text: string; check?: string }>; plan: unknown; tasks: unknown[]; policy_version: string; adr_refs?: string[]; open_inputs?: Array<{ id: string; owner?: string }>; capabilities?: Array<string | { id: string; title?: string }> };   // capabilities: T-GUI04-04 (AC-30)
 export function requireContent(v: unknown): RevisionContent {
   if (!v || typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "content must be an object");
   return v as RevisionContent;
