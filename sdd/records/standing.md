@@ -33,6 +33,7 @@ authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
 - **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
 - **Gate 1, revision v0.3** — DEC-061 approves package `4d33b530` (readiness DEC-056; review RV3 facts DEC-057, DEC-058, DEC-059; review record DEC-060; path DEC-054). v0.3 is now the governing approved subject for all authorized work, and adds the **second wave**: SDD-GUI-04, T-GUI01-05 (resume view) and T-GOD-02b. Custody tag `gate1-v03-4d33b530`. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
+- **Second wave reported complete** (PRG-143): every DEC-061 item implemented and checked on staging; not accepted.
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -40,7 +41,7 @@ authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
 - Agents may author SDD artifacts and living records and commit **locally**; pushes, spend, provisioning, remote settings and gate verdicts stay Stephen's — DEC-007 ("continue until you need my manual work/decision"), reaffirmed in DEC-023 ("autonomous the rest").
 - Implementer = a coding agent driven by Stephen; code lives under `app/` on branch `impl/first-wave` in this repository; `sdd/**` stays immutable except the records; the implementer writes `progress.md`, never `decisions.md` — DEC-041. Each implementer session still needs Stephen's session authorization for `app/` writes (practice since PRG-008).
 - Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
-- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0014 applied to **staging only** (PRG-085, PRG-090). Applying anything further to main needs a DEC-042-style authorization.
+- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0020 applied to **staging only** (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). Applying anything further to main needs a DEC-042-style authorization.
 - UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
 - CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
@@ -61,6 +62,7 @@ authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
 - Roster: designated approver Stephen Cheng; eligible second reviewer Demo (`demo@cyberskill.world`), confirmed a distinct pilot colleague — DEC-010, DEC-013 (DEC-012 recorded Demo provisionally and is superseded by DEC-013). Demo is admitted and a member of the first project (PRG-074).
 - Recovery operators: Stephen primary, Demo backup, Saigon business hours; drills before live use, quarterly, and after schema/plan/region changes; primary switches to the implementing engineer once one is named (new entry then) — DEC-018.
 - Workstation inventory (two Apple-silicon machines, LM Studio; Ollama installed later) — DEC-030; evaluation candidate set: two LM Studio models plus Ollama `gemma4:e4b` on Stephen's machine; provenance, licence and digests captured at attestation — DEC-031. `gemma4:e4b` not yet pulled (open: `ollama-pull`).
+- Release authority: S (org admin) as a current member of the project records deployed releases; Gate 2 stays with A — DEC-062. Recording a release in the app is not deploying (§7 prohibition stands).
 - GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
 - Review procedure for C-11 reviews: published package first; reviewer records what was examined and how hashes were checked — DEC-036 (set after RV1; applied to RV2 in DEC-050).
 
@@ -99,3 +101,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-059 registered (Demo's RV3 comment) | Claude (analyst) |
 | 2026-10-03 | DEC-060 registered (RV3 review record) | Claude (analyst) |
 | 2026-10-03 | DEC-061 registered (Gate 1 v0.3); constitution v0.3 governs; second wave authorized | Claude (analyst) |
+| 2026-10-03 | DEC-062 registered (release authority = S as project member); database line updated to 0013–0020 on staging; second wave reported complete (PRG-143) | Claude (analyst) |
