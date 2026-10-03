@@ -31,7 +31,7 @@ authorized-packages: SDD-GOD-01 — DEC-051
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
 - **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-GUI-04, SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
-- **Next Gate 1 — revision v0.3** (DEC-054): drafted on local branch `rev/v0.3`; scope to add SDD-GUI-04, the resume panel and the Gate 2 half of T-GOD-02; governs nothing until constitution v0.3 adoption, readiness, Demo's review and a verdict. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
+- **Next Gate 1 — revision v0.3** (DEC-054): ready at `4d33b530` on `rev/v0.3` (DEC-056, pushed), awaiting Demo's review RV3; scope to add SDD-GUI-04, the resume panel and the Gate 2 half of T-GOD-02; governs nothing until constitution v0.3 adoption, readiness, Demo's review and a verdict. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -92,3 +92,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | T-BOOT-06 executed and verified (PRG-097); branch facts updated in §1 | Claude (analyst) |
 | 2026-10-03 | DEC-054 registered (v0.3 path); T-GOD-02-gate2 removed from the open table (decided; the work becomes the Gate 2 half of T-GOD-02 in v0.3) | Claude (analyst) |
 | 2026-10-03 | DEC-055 registered (constitution v0.3 adopted as text) | Claude (analyst) |
+| 2026-10-03 | DEC-056 registered (v0.3 ready for review) | Claude (analyst) |
