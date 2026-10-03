@@ -117,12 +117,17 @@ describe("AC-15 result form", () => {
     const r = await submit({ title: "Reads" });
     await expect(rpc("delivery_view", [r.delivery_id, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
     await expect(rpc("package_deliveries", [pkg, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    // remote mode: pin one connection so `set role` and the probes share it (PRG-085 lesson; as in god.test.ts)
+    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
     for (const role of ["anon", "authenticated"]) {
-      await db.exec(`set role ${role}`);
-      try {
-        await expect(db.query(`select submit_delivery($1,null,'x',$2,$3,'c',null,null,'[]','[]',null,$4,$5)`, [pkg, rev.revision_id, rev.content_sha256, U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
-        await expect(db.query(`select delivery_view($1,$2)`, [r.delivery_id, U.demo])).rejects.toThrow(/permission denied/);
-      } finally { await db.exec(`reset role`); }
+      await pinned(async () => {
+        await db.exec(`set role ${role}`);
+        try {
+          await expect(db.query(`select submit_delivery($1,null,'x',$2,$3,'c',null,null,'[]','[]',null,$4,$5)`, [pkg, rev.revision_id, rev.content_sha256, U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
+          await expect(db.query(`select delivery_view($1,$2)`, [r.delivery_id, U.demo])).rejects.toThrow(/permission denied/);
+        } finally { await db.exec(`reset role`); }
+      });
     }
   });
 });

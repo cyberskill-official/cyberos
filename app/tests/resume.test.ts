@@ -107,10 +107,15 @@ describe("AC-36 resume view", () => {
   });
 
   it("direct requests: anon and authenticated cannot execute the view; only the server's service role can", async () => {
+    // remote mode: pin one connection so `set role` and the probes share it (PRG-085 lesson; as in god.test.ts)
+    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
     for (const role of ["anon", "authenticated"]) {
-      await db.exec(`set role ${role}`);
-      try { await expect(db.query(`select resume_view($1)`, [U.demo])).rejects.toThrow(/permission denied/); }
-      finally { await db.exec(`reset role`); }
+      await pinned(async () => {
+        await db.exec(`set role ${role}`);
+        try { await expect(db.query(`select resume_view($1)`, [U.demo])).rejects.toThrow(/permission denied/); }
+        finally { await db.exec(`reset role`); }
+      });
     }
   });
 });
