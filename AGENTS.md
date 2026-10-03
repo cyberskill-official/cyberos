@@ -39,6 +39,15 @@ Conventions the status tool depends on:
 - Timestamps come from the clock, never from memory: `date '+%Y-%m-%d %H:%M %z'`. Rows must not travel back in time.
 - A literal `|` inside a table cell is written `\|`. Decision rows have 5 cells, progress rows 6. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).
 - Every new DEC row is reflected in `sdd/records/standing.md` in the same session.
+- **Remediation-wave conventions** (REC-AUDIT-002, PLAN-RW-001; from 2026-10-04 — the status tool enforces them from RW-ENF-04 on):
+  - One task per commit, its id first in the subject (`app: T-… …`); once the ruleset requires pull requests (RW-ENF-03), one pull request per task.
+  - A task row names `files:` (planned before work where possible), `deviations:` (anything the task text asks for that the work does not do, or `none`) and `docs:` (docs changed, or `none`). The check row after it names `commit:<sha>` (the exact commit tested), `checks:<suite: files/tests passed>` and, once reports are stored, `report-sha256:<digest>`.
+  - After each migration reaches the staging branch, Stephen runs the full remote suite; the row names the commit tested. Role probes in remote mode run on one pinned connection (PRG-085, PRG-122).
+  - Migrations reach main only with Stephen's per-push authorization naming the files, recorded with each file's SHA-256, schema version and configuration digest (DEC-066).
+  - Spec debt: when a decision settles something the approved spec does not state, open `pending:spec-debt-<DEC-id>`; only the revision that states it resolves it.
+  - Every opening row names an owner and a due point for each item it opens (`owner … due …` in its prose).
+  - Implementer sessions never write `decisions.md`; a decision is recorded by an analyst session (end the implementer session first). Evidence approval is Demo's (DEC-067); the person directing the coding agent never approves evidence.
+  - Keep a row to what the next session needs; long detail goes into a dated annex the row cites.
 - Read-only sessions run git with `GIT_OPTIONAL_LOCKS=0` (a bridge shell that cannot delete files otherwise leaves a stale `.git/index.lock`).
 - `AGENTS.md` is read by Codex and Cursor; `CLAUDE.md` points Claude Code here; both files are kept in sync by editing only this one.
 
