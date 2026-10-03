@@ -48,3 +48,32 @@ export async function submitDelivery(db: SupabaseClient, a: SubmitInput) {
   if (error) throw fromPostgres(error);
   return data as { status: "submitted"; package_id: string; delivery_id: string; submission_id: string; version: number; content_sha256: string; blockers: string[] };
 }
+
+// Assessments, findings and resolutions (T-GUI04-02; REQ-J05-02; AC-16): versioned, bound to one exact submission digest.
+async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
+  if (error) throw fromPostgres(error);
+  return data as T;
+}
+const text = (v: unknown, name: string, max = 4000): string => {
+  if (typeof v !== "string" || !v.trim() || v.length > max) throw new DomainError("UNPROCESSABLE", `${name} must be non-empty text up to ${max} characters`);
+  return v;
+};
+export const recordAssessment = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) => {
+  if (b.verdict !== "satisfied" && b.verdict !== "not_satisfied") throw new DomainError("UNPROCESSABLE", "verdict must be satisfied or not_satisfied");
+  return call<{ status: "assessed"; assessment_id: string; criterion_id: string; version: number; verdict: string }>(db, "record_assessment", {
+    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_criterion: text(b.criterionId, "criterionId", 50),
+    p_verdict: b.verdict, p_rationale: text(b.rationale, "rationale"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+};
+export const raiseFinding = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) => {
+  if (b.severity !== "blocking" && b.severity !== "non_blocking") throw new DomainError("UNPROCESSABLE", "severity must be blocking or non_blocking");
+  return call<{ status: "raised"; finding_id: string; code: string; severity: string }>(db, "raise_finding", {
+    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_severity: b.severity,
+    p_criterion: b.criterionId == null || b.criterionId === "" ? null : text(b.criterionId, "criterionId", 50), p_text: text(b.text, "text"),
+    p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+};
+export const resolveFinding = (db: SupabaseClient, findingId: string, b: Record<string, unknown>, actorId: string) => {
+  if (b.status !== "resolved" && b.status !== "reopened") throw new DomainError("UNPROCESSABLE", "status must be resolved or reopened");
+  return call<{ status: "resolved" | "reopened"; resolution_id: string; code: string; version: number }>(db, "resolve_finding", {
+    p_finding: findingId, p_status: b.status, p_rationale: text(b.rationale, "rationale"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+};

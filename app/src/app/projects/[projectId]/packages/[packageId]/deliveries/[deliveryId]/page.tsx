@@ -1,11 +1,16 @@
 import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
+import { ReviewActions } from "./ReviewActions";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
-  evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[] };
+  evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
+  criteria: string[]; acceptance_blockers: string[];
+  assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
+  findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string;
+    history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; submissions: Sub[] };
 // Delivery history (T-GUI04-01): every submitted version, immutable; blockers shown as they stand now (spec §13 "Out of date").
 export default async function DeliveryPage({ params }: { params: Promise<{ projectId: string; packageId: string; deliveryId: string }> }) {
@@ -25,7 +30,17 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <table><thead><tr><th>criterion</th><th>claimed result</th><th>summary</th><th>check</th><th>attachment</th></tr></thead><tbody>
             {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{sha(e.object_sha256)}</td></tr>)}
           </tbody></table>
-          {s.blockers.length > 0 ? <><p><strong>Would block acceptance:</strong></p><ul>{s.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul></> : <p>No blockers from the submission itself; assessment and Gate 2 are separate.</p>}
+          <p><strong>Assessments</strong> (current version per criterion; every earlier version is kept)</p>
+          <table><thead><tr><th>criterion</th><th>verdict</th><th>rationale</th><th>by</th><th>version</th></tr></thead><tbody>
+            {s.criteria.map((c) => { const a = s.assessments.find((x) => x.criterion_id === c);
+              return <tr key={c}><td>{c}</td><td>{a ? a.verdict.replace("_", " ") : <em>not yet assessed</em>}</td><td>{a?.rationale ?? ""}</td><td>{a?.assessor ?? ""}</td><td>{a ? `${a.version} of ${a.versions}` : ""}</td></tr>; })}
+          </tbody></table>
+          {s.findings.length > 0 && <><p><strong>Findings</strong></p><ul>{s.findings.map((f) => (
+            <li key={f.id}>{f.code} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
+              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({new Date(h.at).toLocaleString()})</small></li>)}</ul>}</li>))}</ul></>}
+          {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}>{b}</li>)}</ul></>
+            : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
+          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.map((f) => ({ id: f.id, code: f.code, status: f.status }))} />
           {s.note && <p><small>Note: {s.note}</small></p>}
         </Panel>
       ))}
