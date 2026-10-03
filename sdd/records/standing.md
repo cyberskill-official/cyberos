@@ -43,7 +43,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Agents may author SDD artifacts and living records and commit **locally**; pushes, spend, provisioning, remote settings and gate verdicts stay Stephen's — DEC-007 ("continue until you need my manual work/decision"), reaffirmed in DEC-023 ("autonomous the rest").
 - Implementer = a coding agent driven by Stephen; code lives under `app/` on branch `impl/first-wave` in this repository; `sdd/**` stays immutable except the records; the implementer writes `progress.md`, never `decisions.md` — DEC-041. Each implementer session still needs Stephen's session authorization for `app/` writes (practice since PRG-008).
 - Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
-- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0023 applied to staging and to main (main by DEC-064, PRG-159); main and staging carry the same 0001–0023 (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). Applying anything further to main needs a DEC-042-style authorization.
+- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0023 applied to staging and to main (main by DEC-064, PRG-159); from 0024 on, every migration goes to main right after it passes the full suite on staging — standing authorization DEC-065 (schema only; no data loads, no tests against main) (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). Migrations to main: DEC-065 (after staging passes); anything else on main still needs its own authorization.
 - UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
 - CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
@@ -82,7 +82,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
-Push or merge; deploy or release; live pilot use; enable any inference profile or pull models for use; spend beyond §4; apply migrations to main; grant GOD or record an override (none before the GOD-role Gate 2 — DEC-051); change GitHub or Supabase settings; edit any approved-subject file (a change is a new revision needing renewed Gate 1); touch the legacy branch (`main`, renamed `legacy/v1` under DEC-053), `batch/*` branches or `v1.x` tags. A GOD override is a human action recorded in the GUI or the decision log; agents never invoke, assume or anticipate one (OPS-PROP-001 §6).
+Push or merge; deploy or release; live pilot use; enable any inference profile or pull models for use; spend beyond §4; apply migrations to main other than under DEC-065 (staging-passed schema migrations, pushed by Stephen); grant GOD or record an override (none before the GOD-role Gate 2 — DEC-051); change GitHub or Supabase settings; edit any approved-subject file (a change is a new revision needing renewed Gate 1); touch the legacy branch (`main`, renamed `legacy/v1` under DEC-053), `batch/*` branches or `v1.x` tags. A GOD override is a human action recorded in the GUI or the decision log; agents never invoke, assume or anticipate one (OPS-PROP-001 §6).
 
 ## 8. Historical or superseded (recorded; nothing further to act on)
 
@@ -107,3 +107,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-063 registered (Gate 1 third wave on unchanged 4d33b530); authorized-packages line added | Claude (analyst) |
 | 2026-10-04 | DEC-064 registered (0013–0023 to main authorized for a local browser pass); database line updated | Claude (record) |
 | 2026-10-04 | Database line: 0013–0023 now on main too (PRG-159) | Claude (record) |
+| 2026-10-04 | DEC-065 registered (keep main in step with staging-passed migrations) | Claude (record) |
