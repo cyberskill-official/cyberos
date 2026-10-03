@@ -1,0 +1,20 @@
+# Dependency updates for the SDD implementation (PLAN-RW-001, RW-SAFE-04). Version-update pull requests only;
+# Dependabot alerts and security updates are repository settings (RW-ENF-03, Stephen's action).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /app
+    target-branch: impl/first-wave
+    schedule:
+      interval: weekly
+      timezone: Asia/Saigon
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: impl/first-wave
+    schedule:
+      interval: weekly
+      timezone: Asia/Saigon
