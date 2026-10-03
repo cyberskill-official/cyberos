@@ -18,7 +18,7 @@ Rules
 ## 1. Governing texts and custody
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
-- Constitution CONST-SDD-001 **v0.2** is adopted — DEC-047 (v0.1 adoption DEC-009 is superseded by it).
+- Constitution CONST-SDD-001 **v0.2** is adopted and governs — DEC-047 (v0.1 adoption DEC-009 is superseded by it). **v0.3** is adopted as text (DEC-055, rev/v0.3) and governs implementation only once the v0.3 package passes Gate 1.
 - Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
@@ -91,3 +91,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-053 registered (T-BOOT-06 = A); T-BOOT-06 removed from the open table | Claude (analyst) |
 | 2026-10-03 | T-BOOT-06 executed and verified (PRG-097); branch facts updated in §1 | Claude (analyst) |
 | 2026-10-03 | DEC-054 registered (v0.3 path); T-GOD-02-gate2 removed from the open table (decided; the work becomes the Gate 2 half of T-GOD-02 in v0.3) | Claude (analyst) |
+| 2026-10-03 | DEC-055 registered (constitution v0.3 adopted as text) | Claude (analyst) |
