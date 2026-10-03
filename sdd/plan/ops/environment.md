@@ -31,7 +31,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Storage | bucket **`evidence`**, private (PRG-050) | dashboard |
 
 | Schema | migrations `app/supabase/migrations/0001`–`0012` applied to main (DEC-042) and to `staging` | PRG-053/054/056 |
-| API keys in use | legacy JWT anon + service_role (the new `sb_secret_` key was rejected on the REST path on 2026-10-02 — revisit) ; CLI token `cyberos-cli` scoped to this project, expires 2026-10-09 | PRG-054 |
+| API keys in use | legacy JWT anon + service_role (the new `sb_secret_` key was rejected on the REST path on 2026-10-02 — revisit) ; CLI token `cyberos-cli-2026-10b` scoped to this project, expires 2027-01-02 (renewed 2026-10-04, PRG-174; `cyberos-cli` and a 7-day `cyberos-cli-2026-10` revoked) | PRG-054 |
 
 ## Vercel
 
