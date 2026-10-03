@@ -2,6 +2,8 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ProjectActions } from "./ProjectActions";
+import { AdapterSettings, type AdaptersView } from "./AdapterSettings";
+import { ADAPTERS } from "@/adapters";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
@@ -12,6 +14,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   const l = await loadView<View>("project_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data;
+  const ad = await loadView<Omit<AdaptersView, "shipped">>("project_adapters", { p_project: projectId });
   return (
     <Shell crumbs={[{ label: v.project.name }]}>
       <h1>{v.project.name}</h1>
@@ -26,6 +29,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
         <ul>{v.packages.map((p) => <li key={p.id}><Link href={`/projects/${projectId}/packages/${p.id}`}>{p.title}</Link> — {p.revisions} revision(s), approved: {sha(p.current_approved_revision)} <OverrideBadge decision="approved" o={p.decision_override} />, authorization: <strong>{p.authorization}</strong>{p.override_count ? <>, GOD overrides: {p.override_count}</> : null}</li>)}</ul>
       </Panel>
       <OverrideList overrides={v.overrides} title="GOD overrides in this project" />
+      {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTERS).map((x) => x.describe()) }} />}
     </Shell>
   );
 }

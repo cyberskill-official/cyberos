@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel, sha } from "@/ui/Shell";
-type Cfg = { adapter: string; enabled: boolean; generation: number; by?: string; at?: string };
+type Cfg = { adapter: string; enabled: boolean; generation: number; by?: string; at?: string; probe?: { compatible: boolean; reasons: string[]; supportedRange: string } | null };
 type Proj = { id: string; adapter: string; adapter_version: string; template_digest: string; config_generation: number; manifest: { files: Array<{ path: string; sha256: string; bytes: number }> };
   manifest_sha256: string; loss: { losses: Array<{ field: string; reason: string }>; gaps: Array<{ file: string; section: string }> }; diagnostics: Array<{ severity: string; code: string; message: string }>;
   by: string; at: string; current_generation: boolean };
@@ -31,7 +31,8 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
     <Panel title="Toolkit projections — optional exports, never authority (C-19)">
       <p>{v.adapters.map((c) => <span key={c.adapter} style={{ marginRight: "1rem" }}>{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
         {c.generation ? <small> (configuration generation {c.generation})</small> : null}{" "}
-        {c.enabled && projectable && <button onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
+        {c.enabled && c.probe && !c.probe.compatible ? <small style={{ color: "#b45309" }}>incompatible — {c.probe.reasons.join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>
+          : c.enabled && projectable && <button onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
       {!projectable && <p><small>Only an approved revision is projected.</small></p>}
       {v.projections.length === 0 ? <p>No projections of this revision.</p> : <ul>{v.projections.map((p) => <li key={p.id}>
         <strong>{NAMES[p.adapter] ?? p.adapter}</strong> {p.adapter_version} (template {sha(p.template_digest)}, generation {p.config_generation}{p.current_generation ? "" : " — configuration changed since"})

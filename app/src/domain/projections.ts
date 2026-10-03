@@ -2,8 +2,8 @@
 // pinned adapter, validates it, and publishes it atomically through record_projection (migration 0021), which re-checks membership,
 // the approved digest, the configuration generation and file integrity. This module carries no authority.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { adapterFor } from "@/adapters";
-import type { Diagnostics, Projection, RevisionInput } from "@/adapters/types";
+import { ADAPTERS } from "@/adapters";
+import type { Diagnostics, ExternalToolConfig, Projection, ProbeResult, RevisionInput, ToolkitAdapter } from "@/adapters/types";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
 
@@ -13,7 +13,7 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 type Source = { revision_id: string; rev: number; status: string; content: Record<string, unknown>; content_sha256: string; created_at: string; package_id: string;
-  package_title: string; project_id: string; project_name: string; package_ordinal: number; config: { enabled: boolean; generation: number };
+  package_title: string; project_id: string; project_name: string; package_ordinal: number; config: { enabled: boolean; generation: number; declared: ExternalToolConfig; probe: unknown };
   predecessor: { revision_id: string; rev: number; content: Record<string, unknown>; content_sha256: string } | null };
 
 export const toRevisionInput = (s: Source): RevisionInput => ({ revisionId: s.revision_id, rev: s.rev, contentSha256: s.content_sha256, createdAt: s.created_at,
@@ -24,14 +24,28 @@ export class ProjectionInvalid extends DomainError {
   constructor(public readonly diagnostics: Diagnostics) { super("UNPROCESSABLE", "the projection failed validation; nothing was published"); }
 }
 
-/** Compute, validate and publish a projection of one approved revision. */
-export async function projectRevision(db: SupabaseClient, revisionId: string, b: Record<string, unknown>, actorId: string) {
+type Registry = Partial<Record<string, ToolkitAdapter>>;
+const lookup = (registry: Registry, name: string) => (Object.prototype.hasOwnProperty.call(registry, name) ? registry[name] : undefined);
+/** The recorded probe: the adapter's pinned contract against the declared configuration (nothing executed — baseline §7). */
+export function probeFor(registry: Registry, name: string, declared: ExternalToolConfig): ProbeResult & { adapterVersion: string | null; templateDigest: string | null } {
+  const a = lookup(registry, name);
+  if (!a) return { compatible: false, declaredVersion: declared.version ?? "undeclared", supportedRange: "none", reasons: [`adapter ${name} is unavailable in this build`], adapterVersion: null, templateDigest: null };
+  const d = a.describe();
+  return { ...a.probe(declared), adapterVersion: d.adapterVersion, templateDigest: d.pins.templateDigest };
+}
+
+/** Compute, validate and publish a projection of one approved revision. Only the dependent action fails when the adapter is
+ *  disabled, unavailable or incompatible; native work is never affected (REQ-ADP-04). */
+export async function projectRevision(db: SupabaseClient, revisionId: string, b: Record<string, unknown>, actorId: string, registry: Registry = ADAPTERS) {
   const name = typeof b.adapter === "string" ? b.adapter : "";
-  const adapter = adapterFor(name);
-  if (!adapter) throw new DomainError("UNPROCESSABLE", "adapter must be one this build ships (speckit, openspec)");
+  if (!["speckit", "openspec"].includes(name)) throw new DomainError("UNPROCESSABLE", "adapter must be speckit or openspec (catalog)");
   const requestId = requireUuid(b.requestId, "requestId");
   const src = await call<Source>(db, "projection_source", { p_revision: revisionId, p_adapter: name, p_actor: actorId });
   if (!src.config.enabled) throw new DomainError("UNPROCESSABLE", `adapter ${name} is not enabled for this project; native work is unaffected`);
+  const adapter = lookup(registry, name);
+  if (!adapter) throw new DomainError("UNPROCESSABLE", `adapter ${name} is enabled for this project but unavailable in this build; only projections are disabled, native work is unaffected`);
+  const probe = adapter.probe(src.config.declared ?? {});
+  if (!probe.compatible) throw new DomainError("UNPROCESSABLE", `adapter ${name} is incompatible with the declared configuration (${probe.reasons.join("; ")}; supported ${probe.supportedRange}); native work is unaffected`);
   const input = toRevisionInput(src);
   const p: Projection = adapter.project(input, { configGeneration: src.config.generation });
   const diagnostics = adapter.validateProjection(p, input);
@@ -43,10 +57,11 @@ export async function projectRevision(db: SupabaseClient, revisionId: string, b:
   return { ...r, losses: p.loss.losses.length, gaps: p.loss.gaps.length, diagnostics };
 }
 
-export const setAdapterConfig = (db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string) => {
+export const setAdapterConfig = (db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: Registry = ADAPTERS) => {
   if (typeof b.enabled !== "boolean") throw new DomainError("UNPROCESSABLE", "enabled must be true or false");
   if (b.declared != null && (typeof b.declared !== "object" || Array.isArray(b.declared))) throw new DomainError("UNPROCESSABLE", "declared must be an object");
-  return call<{ status: "configured"; adapter: string; enabled: boolean; generation: number }>(db, "set_adapter_config", {
-    p_project: projectId, p_adapter: typeof b.adapter === "string" ? b.adapter : null, p_enabled: b.enabled, p_declared: b.declared ?? {}, p_actor: actorId,
-    p_request_id: requireUuid(b.requestId, "requestId") });
+  const adapter = typeof b.adapter === "string" ? b.adapter : null; const declared = (b.declared ?? {}) as ExternalToolConfig;
+  return call<{ status: "configured"; adapter: string; enabled: boolean; generation: number; probe: ReturnType<typeof probeFor> }>(db, "set_adapter_config", {
+    p_project: projectId, p_adapter: adapter, p_enabled: b.enabled, p_declared: declared, p_actor: actorId,
+    p_request_id: requireUuid(b.requestId, "requestId"), p_probe: adapter ? probeFor(registry, adapter, declared) : null });
 };

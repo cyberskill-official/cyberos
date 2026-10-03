@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
-import { POST as adaptersPost } from "@/app/api/v1/projects/[projectId]/adapters/route";
+import { POST as adaptersPost, GET as adaptersGet } from "@/app/api/v1/projects/[projectId]/adapters/route";
 import { POST as projectPost, GET as projectionsGet } from "@/app/api/v1/revisions/[revisionId]/projections/route";
 import { GET as filesGet } from "@/app/api/v1/projections/[projectionId]/route";
 
@@ -41,5 +41,19 @@ describe("Projection routes", () => {
     as(U.outsider); expect((await res(filesGet(req("GET"), ctx({ projectionId: p.body.projection_id })))).status).toBe(403);
     expect((await project()).status).toBe(403);
     as(null); expect((await project()).status).toBe(401);
+  });
+  it("T-ADAPT01-03: GET adapters (states, history, shipped pins) · POST records the probe · an incompatible declaration gives 201 but projections 422 with the reason", async () => {
+    const get = () => res(adaptersGet(req("GET"), ctx({ projectId: state.project })));
+    as(U.demo); const g = await get(); expect(g.status).toBe(200);
+    expect(g.body.shipped.map((s: any) => s.name)).toEqual(["speckit", "openspec"]);
+    expect(g.body.adapters.find((a: any) => a.adapter === "speckit").probe.compatible).toBe(true);
+    as(U.stephen);
+    const bad = await res(adaptersPost(req("POST", { adapter: "speckit", enabled: true, declared: { version: "0.0.1" }, requestId: rid() }), ctx({ projectId: state.project })));
+    expect(bad.status).toBe(201); expect(bad.body.probe).toMatchObject({ compatible: false, adapterVersion: "0.1.0" });
+    as(U.demo);
+    const p = await res(projectPost(req("POST", { adapter: "speckit", requestId: rid() }), ctx({ revisionId: approved })));
+    expect(p.status).toBe(422); expect(p.body.message).toMatch(/incompatible with the declared configuration .*supported =1\.0\.14\.dev0/);
+    as(U.outsider); expect((await get()).status).toBe(403);
+    as(null); expect((await get()).status).toBe(401);
   });
 });
