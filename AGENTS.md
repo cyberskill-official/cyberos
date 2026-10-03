@@ -26,6 +26,7 @@ Status is derived from the records, never narrated by the previous agent. On arr
 5. Continue from the open items or the last `next:`, or ask exactly one question.
 
 Conventions the status tool depends on:
+
 - **Approved subject** (immutable once a Gate 1 names it): `sdd/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. **Living records and annexes** (append or update freely, dated): `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.
 - Gate verdict rows carry machine-readable tokens: `gate:1 verdict:approve subject:<commit>` (or `gate:2 verdict:accept|reject subject:<commit>`), in addition to the prose.
 - No `|` character inside a table cell. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).

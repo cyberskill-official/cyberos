@@ -8,6 +8,8 @@ Standard library only. Conventions it relies on are documented in AGENTS.md:
   - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>
   - open items carry tokens:         pending:<ID>   resolves:<ID>
   - session rows carry tokens:       session:start  session:end  next:<free text to end of cell>
+  - GOD override rows (D-026, C-32) carry tokens:  override:<rule>  subject:<digest>  (e.g. override:C-11 subject:4e4dee1f…)
+    An override is a human decision recorded in the GUI or the decision log; agents never invoke, assume or anticipate one.
 """
 import hashlib, os, re, subprocess, sys
 from pathlib import Path
@@ -124,6 +126,16 @@ if not open_items: print("  none tagged")
 if SPEC.exists():
     m = re.search(r"Still open:(.*?)\n\n", SPEC.read_text(encoding="utf-8"), re.S)
     if m: print("  (spec §16 as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
+
+# 6b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34).
+h("GOD overrides recorded (override:<rule>)")
+ovs = []
+for i, c, line in decs + prg:
+    for m in re.finditer(r"override:(C-\d+[A-Za-z0-9-]*)", line):
+        sub = re.search(r"subject:([0-9a-f]{7,64})", line)
+        ovs.append((i, m.group(1), sub.group(1)[:12] if sub else "?", c[1][:16]))
+if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
+for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 
 h("Sessions and direction")
 starts = [(i, c) for i, c, line in prg if "session:start" in line]; ends = [(i, c) for i, c, line in prg if "session:end" in line]

@@ -19,3 +19,22 @@ export const Panel = ({ title, children }: { title: string; children: ReactNode 
   <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginBottom: "1rem" }}><h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>{title}</h2>{children}</section>
 );
 export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}…</code> : <em>none</em>);
+
+// ---- GOD overrides (D-026; spec §13 badge "<decision> — <rule> overridden by GOD <holder> (<time>)"; AC-34: never silent) ----
+export type Override = { id: string; rule_id: string; subject_kind?: string; subject_id?: string; subject_sha256?: string; actor_id: string; actor_email: string; rationale: string; at: string };
+/** Badge for a decision that names an override; rationale one click away (§13). */
+export const OverrideBadge = ({ decision, o }: { decision: string; o: Override | null | undefined }) => o ? (
+  <details style={{ display: "inline-block", verticalAlign: "middle" }}>
+    <summary style={{ cursor: "pointer", background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem", listStyle: "none" }}>
+      {decision} — {o.rule_id} overridden by GOD {o.actor_email} ({new Date(o.at).toLocaleString()})</summary>
+    <div style={{ fontSize: ".85rem", padding: ".25rem .5rem" }}>Rationale: {o.rationale}</div>
+  </details>) : null;
+/** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
+export const OverrideList = ({ overrides, title = "GOD overrides" }: { overrides: Override[]; title?: string }) => (
+  <Panel title={`${title} (${overrides.length}) — recorded, immutable, process rules only (C-32)`}>
+    {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
+      <strong>{o.rule_id}</strong> overridden by GOD {o.actor_email} at {new Date(o.at).toLocaleString()}
+      {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}
+      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Override {o.id}</small></details></li>)}</ul>}
+  </Panel>
+);
