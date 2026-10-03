@@ -14,6 +14,8 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   const l = await loadView<View>("package_view", { p_package: packageId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
+  const dl = await loadView<Array<{ id: string; title: string; latest_version: number | null; latest_blockers: string[] | null; created_at: string }>>("package_deliveries", { p_package: packageId });
+  const deliveries = "data" in dl ? dl.data : [];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
       <h1>{v.package.title}</h1>
@@ -24,6 +26,10 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
         </tbody></table>
       </Panel>
       <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} revisions={v.revisions.map((r) => ({ id: r.id, rev: r.rev, status: r.status }))} />
+      <Panel title="Deliveries (submitted results — records, not acceptance)">
+        {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
+        {deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
+      </Panel>
       <OverrideList overrides={v.overrides} title="GOD overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
         <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
