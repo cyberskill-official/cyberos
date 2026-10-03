@@ -200,7 +200,7 @@ if authorized: print("  authorized work packages:", ", ".join(f"{p} ({src})" for
 h("Task board (tasks.md × progress.md)")
 task_status = {}
 for i, c, line in prg:
-    for m in re.finditer(r"task:(T-[A-Z]+\d*-\d+)(?![\w-])", c[2]):
+    for m in re.finditer(r"task:(T-[A-Z]+\d*-\d+[a-z]?)(?![\w-])", c[2]):
         task_status[m.group(1)] = (c[3], i, c[1][:10])  # latest row wins
 packages = []  # (package ids in heading, [(task id, row text)])
 if TASKS.exists():
@@ -209,7 +209,7 @@ if TASKS.exists():
         if line.startswith("## "):
             pk = re.findall(r"SDD-[A-Z-]+-\d+", line)
             cur = (pk, line.strip("# ").strip(), []); packages.append(cur)
-        m = re.match(r"^\| (T-([A-Z]+)\d*-\d+) \|", line)
+        m = re.match(r"^\| (T-([A-Z]+)\d*-\d+[a-z]?) \|", line)
         if m and cur is not None: cur[2].append((m.group(1), m.group(2), line))
     def tstate(tid, text):
         if tid in task_status: s, i, d = task_status[tid]; return s, f"{i} {d}"
