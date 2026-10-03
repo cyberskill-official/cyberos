@@ -28,12 +28,14 @@ Rules
 authorized-packages: SDD-GUI-01, SDD-GUI-02 (manual paths only), SDD-GUI-03, SDD-PORT-01 (core: T-PORT01-01, T-PORT01-02, T-PORT01-04), SDD-SOURCE-01 (proof slice per architecture §8, T-SOURCE01-01 to T-SOURCE01-04) — DEC-039
 authorized-packages: SDD-GOD-01 — DEC-051
 authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
+authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T-PLAN02-09), SDD-PLAN-03 (T-PLAN03-02, T-PLAN03-03, T-PLAN03-06, T-PLAN03-07, T-PLAN03-08), SDD-READY-01 (T-READY01-01 to T-READY01-03) — DEC-063
 
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
-- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
+- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-SETUP-01, SDD-USE-01, and T-PORT01-03 (trusted recovery import) unless F-01 is answered otherwise. (SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02/03 and READY-01 are authorized by DEC-063.)
 - **Gate 1, revision v0.3** — DEC-061 approves package `4d33b530` (readiness DEC-056; review RV3 facts DEC-057, DEC-058, DEC-059; review record DEC-060; path DEC-054). v0.3 is now the governing approved subject for all authorized work, and adds the **second wave**: SDD-GUI-04, T-GUI01-05 (resume view) and T-GOD-02b. Custody tag `gate1-v03-4d33b530`. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
 - **Second wave reported complete** (PRG-143): every DEC-061 item implemented and checked on staging; not accepted.
+- **Gate 1, third wave** — DEC-063 widens the scope on the same unchanged subject `4d33b530` (re-hashed PRG-145; path PRG-144; C-11 by RV3, DEC-060): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02 build and drill (T-PLAN02-05…09), PLAN-03 (T-PLAN03-02, -03, -06…08), READY-01 (T-READY01-01…03, ending in the first Gate 2). Spend, provisioning, production changes, profiles, model pulls, scheduled production jobs, deployment and GOD grants keep their own authorizations.
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -102,3 +104,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-060 registered (RV3 review record) | Claude (analyst) |
 | 2026-10-03 | DEC-061 registered (Gate 1 v0.3); constitution v0.3 governs; second wave authorized | Claude (analyst) |
 | 2026-10-03 | DEC-062 registered (release authority = S as project member); database line updated to 0013–0020 on staging; second wave reported complete (PRG-143) | Claude (analyst) |
+| 2026-10-03 | DEC-063 registered (Gate 1 third wave on unchanged 4d33b530); authorized-packages line added | Claude (analyst) |
