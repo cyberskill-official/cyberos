@@ -15,7 +15,10 @@ export async function json(req: Request): Promise<Record<string, unknown>> {
 }
 export function handle(fn: () => Promise<NextResponse>): Promise<NextResponse> {
   return fn().catch((e: unknown) => {
-    if (e instanceof DomainError) return NextResponse.json({ error: e.code, message: e.message }, { status: e.status });
+    if (e instanceof DomainError) {
+      const extra = "diagnostics" in e ? { diagnostics: (e as { diagnostics: unknown }).diagnostics } : {};   // attributed diagnostics (e.g. a refused projection)
+      return NextResponse.json({ error: e.code, message: e.message, ...extra }, { status: e.status });
+    }
     console.error(e);
     return NextResponse.json({ error: "INTERNAL" }, { status: 500 });
   });

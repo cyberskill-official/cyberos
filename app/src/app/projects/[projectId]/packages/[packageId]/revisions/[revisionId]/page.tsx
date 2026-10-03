@@ -1,12 +1,14 @@
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
+import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 export const dynamic = "force-dynamic";
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
   const { projectId, packageId, revisionId } = await params;
   const l = await loadView<RevisionView>("revision_view", { p_revision: revisionId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const c = v.content as Record<string, any>;
+  const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: `/projects/${projectId}/packages/${packageId}`, label: "Package" }, { label: `Revision #${v.revision.rev}` }]}>
       <h1>Revision #{v.revision.rev} — <span style={{ textTransform: "uppercase" }}>{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}</h1>
@@ -20,6 +22,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
         {(c.open_inputs ?? []).length > 0 && <details><summary>Open inputs</summary><pre>{JSON.stringify(c.open_inputs, null, 2)}</pre></details>}
       </Panel>
       <RevisionActions projectId={projectId} packageId={packageId} view={v} actorId={l.actorId} />
+      {"data" in pj && <ProjectionsPanel revisionId={revisionId} status={v.revision.status} view={pj.data} />}
     </Shell>
   );
 }
