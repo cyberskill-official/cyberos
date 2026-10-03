@@ -43,7 +43,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Agents may author SDD artifacts and living records and commit **locally**; pushes, spend, provisioning, remote settings and gate verdicts stay Stephen's — DEC-007 ("continue until you need my manual work/decision"), reaffirmed in DEC-023 ("autonomous the rest").
 - Implementer = a coding agent driven by Stephen; code lives under `app/` on branch `impl/first-wave` in this repository; `sdd/**` stays immutable except the records; the implementer writes `progress.md`, never `decisions.md` — DEC-041. Each implementer session still needs Stephen's session authorization for `app/` writes (practice since PRG-008).
 - Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
-- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0020 applied to **staging only** (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). Applying anything further to main needs a DEC-042-style authorization.
+- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0023 applied to staging and to main (main by DEC-064, PRG-159); main and staging carry the same 0001–0023 (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). Applying anything further to main needs a DEC-042-style authorization.
 - UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
 - CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
@@ -105,3 +105,5 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-061 registered (Gate 1 v0.3); constitution v0.3 governs; second wave authorized | Claude (analyst) |
 | 2026-10-03 | DEC-062 registered (release authority = S as project member); database line updated to 0013–0020 on staging; second wave reported complete (PRG-143) | Claude (analyst) |
 | 2026-10-03 | DEC-063 registered (Gate 1 third wave on unchanged 4d33b530); authorized-packages line added | Claude (analyst) |
+| 2026-10-04 | DEC-064 registered (0013–0023 to main authorized for a local browser pass); database line updated | Claude (record) |
+| 2026-10-04 | Database line: 0013–0023 now on main too (PRG-159) | Claude (record) |
