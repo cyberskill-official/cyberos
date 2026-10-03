@@ -4,7 +4,8 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 type Finding = { id: string; code: string; status: string };
 // Assess a criterion, raise a finding, resolve or reopen one (T-GUI04-02). Each action names the exact submission digest it was made against.
-export function ReviewActions({ submissionId, submissionSha, criteria, findings }: { submissionId: string; submissionSha: string; criteria: string[]; findings: Finding[] }) {
+export function ReviewActions({ submissionId, submissionSha, criteria, findings, isApprover, canAccept, needsReview, blockers }: {
+  submissionId: string; submissionSha: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[] }) {
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
@@ -12,7 +13,7 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings 
   const run = async (p: Promise<{ ok: boolean; status: number; data: any }>, ok: string, reset: () => void) => {
     const r = await p; setMsg(r.ok ? ok : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) { reset(); router.refresh(); }
   };
-  const current = findings.find((f) => f.id === finding);
+  const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");
   return (
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       <p><strong>Assess</strong>{" "}
@@ -31,6 +32,17 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings 
           <input value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" style={{ width: "35%" }} />{" "}
           <button disabled={!rText.trim() || !current} onClick={() => void run(api(`/api/v1/findings/${finding}/resolutions`, { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText, requestId: rid() }), "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve" : "Reopen"}</button></p>
+      )}
+      {needsReview && (
+        <p><strong>Review (you are not the approver)</strong>{" "}
+          <input value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" style={{ width: "50%" }} />{" "}
+          <button disabled={!examined.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/reviews`, { submissionSha256: submissionSha, examined, requestId: rid() }), "Review recorded.", () => setExamined(""))}>Record review</button></p>
+      )}
+      {isApprover && canAccept && (
+        <p><strong>Gate 2</strong>{" "}
+          <button disabled={blockers.length > 0} title={blockers.length ? "Resolve the acceptance blockers first" : ""}
+            onClick={() => void run(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid() }), "Accepted at Gate 2.", () => undefined)}>
+            Accept this exact version</button>{" "}<small>{blockers.length ? `${blockers.length} blocker(s) — see above` : "Your explicit decision; nothing accepts automatically."}</small></p>
       )}
       {msg && <p role="status">{msg}</p>}
     </div>

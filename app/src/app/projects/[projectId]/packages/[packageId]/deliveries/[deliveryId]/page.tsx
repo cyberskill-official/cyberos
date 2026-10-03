@@ -7,7 +7,9 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
-  criteria: string[]; acceptance_blockers: string[];
+  criteria: string[]; acceptance_blockers: string[]; approver_contributed: boolean; is_latest: boolean;
+  reviews: Array<{ reviewer: string; examined: string; at: string }>;
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string } | null;
   assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
   findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
@@ -23,7 +25,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <h1>{v.delivery.title}</h1>
       <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link></p>
       {v.submissions.map((s) => (
-        <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.is_current_revision ? "" : " — Out of date"}`}>
+        <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
+          {s.decision && <p><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact subject {sha(s.decision.subject_sha256)}. A later version inherits nothing from this decision.</p>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
           <p>Submitted by {s.submitter} on {new Date(s.at).toLocaleString()} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
@@ -40,7 +43,11 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({new Date(h.at).toLocaleString()})</small></li>)}</ul>}</li>))}</ul></>}
           {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}>{b}</li>)}</ul></>
             : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
-          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.map((f) => ({ id: f.id, code: f.code, status: f.status }))} />
+          {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
+            : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
+          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+            isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
+            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} />
           {s.note && <p><small>Note: {s.note}</small></p>}
         </Panel>
       ))}

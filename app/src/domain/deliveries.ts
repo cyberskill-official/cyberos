@@ -77,3 +77,12 @@ export const resolveFinding = (db: SupabaseClient, findingId: string, b: Record<
   return call<{ status: "resolved" | "reopened"; resolution_id: string; code: string; version: number }>(db, "resolve_finding", {
     p_finding: findingId, p_status: b.status, p_rationale: text(b.rationale, "rationale"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 };
+
+// Gate 2 (T-GUI04-03; spec §6 "Gate 2 accept"; AC-10/14/16/17/18): only the current approver accepts one exact, latest submission.
+export const recordSubmissionReview = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
+  call<{ status: "reviewed"; review_id: string }>(db, "record_submission_review", {
+    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_examined: text(b.examined, "examined"),
+    p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
+  call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string }>(db, "gate2_accept", {
+    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
