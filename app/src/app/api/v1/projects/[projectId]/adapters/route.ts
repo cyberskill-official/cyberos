@@ -7,7 +7,7 @@ import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
 import { setAdapterConfig } from "@/domain/projections";
 import { fromPostgres } from "@/domain/errors";
-import { ADAPTERS } from "@/adapters";
+import { ADAPTER_VERSIONS } from "@/adapters";
 import { actor, handle, json } from "../../../../_lib";
 export const POST = (req: Request, ctx: { params: Promise<{ projectId: string }> }) => handle(async () => {
   const { projectId } = await ctx.params; const actorId = await actor();
@@ -18,5 +18,5 @@ export const GET = (_req: Request, ctx: { params: Promise<{ projectId: string }>
   const { projectId } = await ctx.params; const actorId = await actor();
   const { data, error } = await transitionClient().rpc("project_adapters", { p_project: requireUuid(projectId, "projectId"), p_actor: actorId });
   if (error) throw fromPostgres(error);
-  return NextResponse.json({ ...data, shipped: Object.values(ADAPTERS).map((a) => a.describe()) });
+  return NextResponse.json({ ...data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((a) => a.describe())) });
 });

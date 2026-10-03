@@ -3,7 +3,7 @@
 // template layout and headings; native content is rendered as data, stable native IDs stay visible next to the toolkit IDs, fields
 // with no Spec Kit home are kept verbatim in a sidecar with a loss entry, and Spec Kit sections the revision has no content for are
 // left as marked gaps — nothing is invented. Output is deterministic: the same revision and configuration give the same bytes.
-import { checkCommon, obj, pad, stableJson, str } from "./common";
+import { unknownDeclared, checkCommon, obj, pad, stableJson, str } from "./common";
 import { block, escapeText, inline, slug } from "./markdown";
 import {
   file, templateSetDigest, type Diagnostics, type ExternalToolConfig, type Gap, type IdMapEntry, type Loss, type ProbeResult,
@@ -39,6 +39,8 @@ export const speckit: ToolkitAdapter = {
     if (declared.templateDigest && !digestOk) reasons.push("declared template digest differs from the pinned template set");
     const missing = declared.formats ? REQUIRED_FORMATS.filter((f) => !declared.formats!.includes(f)) : [];
     if (missing.length) reasons.push(`declared configuration lacks required formats: ${missing.join(", ")}`);
+    const unknown = unknownDeclared(declared);
+    if (unknown.length) reasons.push(`unknown declared fields: ${unknown.join(", ")} — not understood by this adapter version, so not assumed compatible`);
     return { compatible: reasons.length === 0, declaredVersion, supportedRange, reasons };
   },
 

@@ -7,6 +7,7 @@ vi.mock("@/db/server", () => serverMock());
 import { POST as adaptersPost, GET as adaptersGet } from "@/app/api/v1/projects/[projectId]/adapters/route";
 import { POST as projectPost, GET as projectionsGet } from "@/app/api/v1/revisions/[revisionId]/projections/route";
 import { GET as filesGet } from "@/app/api/v1/projections/[projectionId]/route";
+import { POST as migrationsPost } from "@/app/api/v1/projects/[projectId]/adapters/migrations/route";
 
 const rid = () => randomUUID();
 let approved: string; let draft: string;
@@ -55,5 +56,16 @@ describe("Projection routes", () => {
     expect(p.status).toBe(422); expect(p.body.message).toMatch(/incompatible with the declared configuration .*supported =1\.0\.14\.dev0/);
     as(U.outsider); expect((await get()).status).toBe(403);
     as(null); expect((await get()).status).toBe(401);
+  });
+  it("T-ADAPT01-04: migrations route — 422 unknown action / unshipped or same target / nothing to roll back / no dry-run · 403 non-approver · 401", async () => {
+    const post = (b: Record<string, unknown>) => res(migrationsPost(req("POST", { adapter: "speckit", requestId: rid(), ...b }), ctx({ projectId: state.project })));
+    as(U.stephen);
+    expect((await post({ action: "upgrade" })).status).toBe(422);
+    expect((await post({ action: "dry_run", toVersion: "9.9.9" })).status).toBe(422);
+    const same = await post({ action: "dry_run", toVersion: "0.1.0" }); expect(same.status).toBe(422); expect(same.body.message).toMatch(/must differ/);
+    expect((await post({ action: "apply", toVersion: "0.2.0", reportSha256: "a".repeat(64) })).status).toBe(422);
+    expect((await post({ action: "rollback" })).status).toBe(422);
+    as(U.demo); expect((await post({ action: "dry_run", toVersion: "0.1.0" })).status).toBe(403);
+    as(null); expect((await post({ action: "rollback" })).status).toBe(401);
   });
 });

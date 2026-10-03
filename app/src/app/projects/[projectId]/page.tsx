@@ -3,7 +3,7 @@ import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ProjectActions } from "./ProjectActions";
 import { AdapterSettings, type AdaptersView } from "./AdapterSettings";
-import { ADAPTERS } from "@/adapters";
+import { ADAPTER_VERSIONS } from "@/adapters";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
@@ -29,7 +29,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
         <ul>{v.packages.map((p) => <li key={p.id}><Link href={`/projects/${projectId}/packages/${p.id}`}>{p.title}</Link> — {p.revisions} revision(s), approved: {sha(p.current_approved_revision)} <OverrideBadge decision="approved" o={p.decision_override} />, authorization: <strong>{p.authorization}</strong>{p.override_count ? <>, GOD overrides: {p.override_count}</> : null}</li>)}</ul>
       </Panel>
       <OverrideList overrides={v.overrides} title="GOD overrides in this project" />
-      {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTERS).map((x) => x.describe()) }} />}
+      {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}
     </Shell>
   );
 }

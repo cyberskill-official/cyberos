@@ -7,29 +7,43 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
-type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; by?: string; at?: string };
-export type AdaptersView = { is_approver: boolean; adapters: Cfg[]; history: Array<{ adapter: string; generation: number; enabled: boolean; compatible: boolean | null; by: string; at: string }>;
+type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };
+type Migration = { id: string; adapter: string; step: string; from_version: string; to_version: string; report_sha256: string; report: { ok?: boolean; summary?: Record<string, number> }; by: string; at: string };
+export type AdaptersView = { is_approver: boolean; adapters: Cfg[]; migrations: Migration[]; history: Array<{ adapter: string; generation: number; enabled: boolean; compatible: boolean | null; by: string; at: string }>;
   shipped: Array<{ name: string; adapterVersion: string; pins: { toolkit: string } }> };
 const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec" };
 
-function Row({ projectId, c, isApprover, shipped }: { projectId: string; c: Cfg; isApprover: boolean; shipped?: AdaptersView["shipped"][number] }) {
+function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: string; c: Cfg; isApprover: boolean; shipped: AdaptersView["shipped"]; migrations: Migration[] }) {
   const router = useRouter(); const [version, setVersion] = useState(c.declared?.version ?? ""); const [msg, setMsg] = useState("");
   async function save(enabled: boolean) {
     const r = await api(`/api/v1/projects/${projectId}/adapters`, { adapter: c.adapter, enabled, declared: version ? { version } : {}, requestId: rid() });
     setMsg(r.ok ? `Saved as generation ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.` : `Refused (${r.status}): ${r.data?.message ?? r.data?.error}`);
     if (r.ok) router.refresh();
   }
+  async function migrate(action: "dry_run" | "apply" | "rollback", toVersion?: string, reportSha256?: string) {
+    const r = await api(`/api/v1/projects/${projectId}/adapters/migrations`, { action, adapter: c.adapter, toVersion, reportSha256, requestId: rid() });
+    setMsg(r.ok ? (action === "dry_run" ? `Dry-run ${r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report ${String(r.data.report_sha256).slice(0, 12)}…).` : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: generation ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`)
+      : `Refused (${r.status}): ${r.data?.message ?? r.data?.error}`);
+    if (r.ok) router.refresh();
+  }
+  const pinned = shipped.find((s) => s.name === c.adapter && s.adapterVersion === c.adapter_version);
+  const others = shipped.filter((s) => s.name === c.adapter && s.adapterVersion !== c.adapter_version);
+  const last = migrations.find((m) => m.adapter === c.adapter);
   return (
     <li style={{ marginBottom: ".5rem" }}>
       <strong>{NAMES[c.adapter] ?? c.adapter}</strong>: {c.enabled ? "enabled" : "off"}{c.generation ? <small> (generation {c.generation}{c.by ? `, by ${c.by}` : ""})</small> : <small> (never configured)</small>}
-      {" "}<small>{shipped ? `this build: adapter ${shipped.adapterVersion}, pinned ${shipped.pins.toolkit}` : "not shipped in this build"}</small>
+      {" "}<small>{c.adapter_version ? `pinned to adapter ${c.adapter_version}` : "no pin yet"}{c.adapter_version && (pinned ? ` (${pinned.pins.toolkit})` : " — not shipped in this build: projections unavailable, migrate")}</small>
       {c.enabled && c.probe && !c.probe.compatible && <div role="alert" style={{ color: "#b45309" }}>Incompatible — {c.probe.reasons.join("; ")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" style={{ width: "12rem" }} />{" "}
         <button onClick={() => void save(true)}>{c.enabled ? "Save declaration (new generation)" : "Enable"}</button>{" "}
         {c.enabled && <button onClick={() => void save(false)}>Disable</button>}
+        {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
+        {last?.step === "dry_run" && last.from_version === c.adapter_version && <button onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
+        {last?.step === "applied" && last.to_version === c.adapter_version && <button onClick={() => void migrate("rollback")}>Roll back to {last.from_version}</button>}
         {msg && <span role="status"> {msg}</span>}</div>}
+      {last && <div><small>Last migration step: {last.step} {last.from_version} → {last.to_version} by {last.by}{last.report?.summary ? ` — ${last.report.summary.revisions} revision(s), ${last.report.summary.changed_files} file change(s), ${last.report.summary.lost_ids} lost id(s), ${last.report.summary.dropped_fields} newly dropped field(s), ${last.report.summary.target_errors} error(s)` : ""}</small></div>}
     </li>
   );
 }
@@ -37,7 +51,7 @@ function Row({ projectId, c, isApprover, shipped }: { projectId: string; c: Cfg;
 export function AdapterSettings({ projectId, view: v }: { projectId: string; view: AdaptersView }) {
   return (
     <Panel title="Toolkit adapters — optional exports, off by default; never authority (C-19)">
-      <ul>{v.adapters.map((c) => <Row key={c.adapter} projectId={projectId} c={c} isApprover={v.is_approver} shipped={v.shipped.find((s) => s.name === c.adapter)} />)}</ul>
+      <ul>{v.adapters.map((c) => <Row key={c.adapter} projectId={projectId} c={c} isApprover={v.is_approver} shipped={v.shipped} migrations={v.migrations ?? []} />)}</ul>
       {!v.is_approver && <p><small>Only the designated approver changes adapter settings.</small></p>}
       {v.history.length > 0 && <details><summary>Configuration history ({v.history.length})</summary><ul>{v.history.map((h, i) =>
         <li key={i}><small>{NAMES[h.adapter] ?? h.adapter} generation {h.generation}: {h.enabled ? "enabled" : "off"}{h.compatible === false ? " (incompatible)" : ""} — {h.by}, {new Date(h.at).toLocaleString()}</small></li>)}</ul></details>}

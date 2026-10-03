@@ -48,3 +48,7 @@ export function capabilitiesOf(content: Record<string, unknown>): string[] {
   const ids = xs.map((x) => (typeof x === "string" ? x : str(obj(x).id))).filter((x): x is string => !!x && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(x));
   return Array.from(new Set(ids)).sort();
 }
+
+/** Declared-configuration keys the probes understand. Anything else is unknown: never silently accepted (AC-28 — fail safely). */
+export const DECLARED_KEYS = ["toolkit", "version", "commit", "templateDigest", "formats"] as const;
+export const unknownDeclared = (declared: object) => Object.keys(declared).filter((k) => !(DECLARED_KEYS as readonly string[]).includes(k)).sort();

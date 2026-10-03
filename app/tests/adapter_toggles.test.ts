@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { open, seed, U, type Db } from "./db";
-import { ADAPTERS } from "@/adapters";
+import { ADAPTER_VERSIONS as ADAPTERS } from "@/adapters";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
@@ -115,7 +115,7 @@ describe("enabled but unavailable or incompatible: reason and range shown, only 
   it("an adapter enabled for the project but absent from this build is unavailable: refused with the reason; its probe says so", async () => {
     const { openspec: _drop, ...without } = ADAPTERS;
     const c = await configure("openspec", true, { version: "1.13.2" }, without as typeof ADAPTERS);
-    expect(c.probe).toMatchObject({ compatible: false, reasons: ["adapter openspec is unavailable in this build"] });
+    expect(c.probe.compatible).toBe(false); expect(c.probe.reasons).toEqual(["adapter openspec 0.1.0 is unavailable in this build"]);   // pinned version, absent here
     await expect(projectWith("openspec", { registry: without as typeof ADAPTERS })).rejects.toThrow(/enabled for this project but unavailable in this build/);
     await configure("speckit", true); await configure("openspec", true);                                                // restore
   });

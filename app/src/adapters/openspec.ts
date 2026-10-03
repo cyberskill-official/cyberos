@@ -4,7 +4,7 @@
 // `spec-driven` v1. One CyberOS revision = one OpenSpec change; its delta is computed against the revision it replaces
 // (predecessor), with requirement names = native criterion ids so identity is stable across revisions. Nothing is invented:
 // sections without native content are marked gaps; fields without an OpenSpec home stay verbatim in the sidecar.
-import { capabilitiesOf, checkCommon, criteriaOf, obj, pad, stableJson, str, tasksOf } from "./common";
+import { capabilitiesOf, checkCommon, unknownDeclared, criteriaOf, obj, pad, stableJson, str, tasksOf } from "./common";
 import { block, inline, slug } from "./markdown";
 import {
   file, templateSetDigest, type Diagnostics, type ExternalToolConfig, type Gap, type IdMapEntry, type Loss, type ProbeResult,
@@ -67,6 +67,8 @@ export const openspec: ToolkitAdapter = {
     if (declared.templateDigest && !digestOk) reasons.push("declared template digest differs from the pinned schema/template set");
     const missing = declared.formats ? REQUIRED_FORMATS.filter((f) => !declared.formats!.includes(f)) : [];
     if (missing.length) reasons.push(`declared configuration lacks required formats: ${missing.join(", ")}`);
+    const unknown = unknownDeclared(declared);
+    if (unknown.length) reasons.push(`unknown declared fields: ${unknown.join(", ")} — not understood by this adapter version, so not assumed compatible`);
     return { compatible: reasons.length === 0, declaredVersion, supportedRange, reasons };
   },
 
