@@ -1,0 +1,90 @@
+---
+id: REC-SDD-003
+kind: standing-register
+status: living record — updated in the same session as any DEC row that changes what is in force; `python3 sdd/tools/status.py --check` fails when a decision in `decisions.md` is not listed here
+purpose: what is in force now, so an arriving agent reads this instead of the whole decision log; the log stays the authority, this file only points at it
+derives_from: sdd/records/decisions.md (DEC-001 … DEC-052 as of 2026-10-03); AGENTS.md arrival protocol; DEC-040
+owner: Stephen Cheng (decisions); any agent may update the register from the log
+---
+
+# Standing register — what is in force now
+
+Rules
+- Every decision id in `decisions.md` appears here exactly as written in the log (`DEC-nnn`), under a heading that says whether it is in force, in force as amended, done, or superseded. The status tool enforces coverage; it does not judge classification — a wrong classification is corrected by editing this file, never the log.
+- A line here never restates a decision; it names it and says what it means for the next session. When in doubt, read the cited row.
+- `authorized-packages:` lines are machine-read by the status tool to mark the task board. Keep them one per Gate 1 verdict, ending with `— DEC-nnn`.
+- Open decisions use the same ids as the `pending:` tokens in `progress.md`, so the two views agree.
+
+## 1. Governing texts and custody
+
+- Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
+- Constitution CONST-SDD-001 **v0.2** is adopted — DEC-047 (v0.1 adoption DEC-009 is superseded by it).
+- Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
+- Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
+
+## 2. Authorized work (gates)
+
+authorized-packages: SDD-GUI-01, SDD-GUI-02 (manual paths only), SDD-GUI-03, SDD-PORT-01 (core: T-PORT01-01, T-PORT01-02, T-PORT01-04), SDD-SOURCE-01 (proof slice per architecture §8, T-SOURCE01-01 to T-SOURCE01-04) — DEC-039
+authorized-packages: SDD-GOD-01 — DEC-051
+
+- **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
+- **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
+- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-GUI-04, SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
+- **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
+
+## 3. Working mode and standing authorizations
+
+- Agents may author SDD artifacts and living records and commit **locally**; pushes, spend, provisioning, remote settings and gate verdicts stay Stephen's — DEC-007 ("continue until you need my manual work/decision"), reaffirmed in DEC-023 ("autonomous the rest").
+- Implementer = a coding agent driven by Stephen; code lives under `app/` on branch `impl/first-wave` in this repository; `sdd/**` stays immutable except the records; the implementer writes `progress.md`, never `decisions.md` — DEC-041. Each implementer session still needs Stephen's session authorization for `app/` writes (practice since PRG-008).
+- Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
+- Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0014 applied to **staging only** (PRG-085, PRG-090). Applying anything further to main needs a DEC-042-style authorization.
+- UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
+- CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
+- Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
+
+## 4. Spend and environment facts
+
+- Spend authorized for the pilot environment — DEC-017, **as amended**: PITR line withdrawn (DEC-027); Vercel Pro platform fee not incremental because the CyberSkill Pro team already exists (DEC-024); extra deploying seat not taken up until an engineer is named (DEC-029). Any other add-on, cloud AI spend or evaluation budget needs its own entry.
+- Supabase: new project **CyberOS** `prkbpllelbuiuqntyelk`, Pro organization CyberSkill, Singapore — DEC-016 (new project, old one deleted by Stephen), DEC-022 (created), DEC-026 (compute Small, automatic RLS on, Spend Cap on, Vercel spend alert set). Regions Singapore / `sin1` — DEC-014. DEC-015 was the observation of the old project and is historical.
+- Vercel Blob store `cyberos-blob` (private, SIN1) exists, not yet connected; its token is created only when the mirror job is built — DEC-024.
+- Recovery design: 30-minute logical exports to Blob plus copy-on-bind attachment mirror; **PITR permanently off**; D-025 unchanged — DEC-027 (P02-8), which supersedes the PITR variant of DEC-002 (the mirror part of DEC-002 stands) and the deferral reading of DEC-023. Export runner still to be settled in T-PLAN02-06 (open: `T-PLAN02-06-runner`).
+- Environment snapshot (no secrets): `sdd/plan/ops/environment.md`. Known expiries there: CLI token `cyberos-cli` expires **2026-10-09** (open: `cli-token-renewal-2026-10-09`); the new `sb_secret_` key was rejected on the REST path — revisit (open: `sb-secret-key-revisit`).
+
+## 5. Policy constraints in force
+
+- Paid-AI cap **USD 0 / month**, no evaluation budget; local workstation candidates only — DEC-021.
+- Assurance tier **T2** for protected content, T1 for synthetic fixtures, T3 reserved — DEC-019. Workstation prompt/output logs and caches kept ≤ 7 days and cleared at re-attestation — DEC-020.
+- Late-detected logical corruption: restore to the pre-incident point in a new project, reconcile immutable records by hand, disclose loss — DEC-011 (P02-1).
+- Roster: designated approver Stephen Cheng; eligible second reviewer Demo (`demo@cyberskill.world`), confirmed a distinct pilot colleague — DEC-010, DEC-013 (DEC-012 recorded Demo provisionally and is superseded by DEC-013). Demo is admitted and a member of the first project (PRG-074).
+- Recovery operators: Stephen primary, Demo backup, Saigon business hours; drills before live use, quarterly, and after schema/plan/region changes; primary switches to the implementing engineer once one is named (new entry then) — DEC-018.
+- Workstation inventory (two Apple-silicon machines, LM Studio; Ollama installed later) — DEC-030; evaluation candidate set: two LM Studio models plus Ollama `gemma4:e4b` on Stephen's machine; provenance, licence and digests captured at attestation — DEC-031. `gemma4:e4b` not yet pulled (open: `ollama-pull`).
+- GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
+- Review procedure for C-11 reviews: published package first; reviewer records what was examined and how hashes were checked — DEC-036 (set after RV1; applied to RV2 in DEC-050).
+
+## 6. Open decisions owned by Stephen (same ids as the `pending:` tokens)
+
+| Id | Decision needed | Since |
+|---|---|---|
+| T-BOOT-06 | Disposition of legacy `main` — it is origin's **default branch**, so a fresh clone lands on the old product (34 Dependabot alerts, PRG-082). Recommended: rename to `legacy/v1`, make the SDD branch default, archive-tag the legacy head | PRG-001 |
+| F-01 | Is T-PORT01-03 (trusted recovery import) in the first wave? Work proceeded on "no" (PRG-042) | PRG-006 |
+| P03-2, P03-6, P03-7 | Evaluation threshold values; default profile; re-evaluation cadence | PRG-001 |
+| T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
+| README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
+| ollama-pull | Pull `gemma4:e4b` before evaluation runs (DEC-031, DEC-032) | PRG-001 |
+| P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
+| e2e-automation | Keep `test:e2e` as a scripted Playwright suite or remove the script (PRG-062) | PRG-062 |
+| T-GOD-02-gate2 | How the GOD-role delivery (and the first wave) reach Gate 2 while SDD-GUI-04 is unbuilt: build GUI-04 first, or record a decision on hand-run Gate 2 for the first deliveries (PRG-091 next) | PRG-090 |
+
+## 7. Standing prohibitions (no session does these without a new DEC row)
+
+Push or merge; deploy or release; live pilot use; enable any inference profile or pull models for use; spend beyond §4; apply migrations to main; grant GOD or record an override (none before the GOD-role Gate 2 — DEC-051); change GitHub or Supabase settings; edit any approved-subject file (a change is a new revision needing renewed Gate 1); touch legacy `main`, `batch/*` branches or `v1.x` tags (T-BOOT-06). A GOD override is a human action recorded in the GUI or the decision log; agents never invoke, assume or anticipate one (OPS-PROP-001 §6).
+
+## 8. Historical or superseded (recorded; nothing further to act on)
+
+DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody executed) · DEC-008 (v0.1 drafts) · DEC-009 (constitution v0.1 → v0.2 by DEC-047) · DEC-012 (provisional reviewer → DEC-013) · DEC-015 (observation of the old Supabase project) · DEC-016 (done — new project exists) · DEC-022 (done) · DEC-023 (PITR deferral reading superseded by DEC-026/DEC-027; working mode stands) · DEC-025 (drafting batch) · DEC-028, DEC-032 (custody complete) · DEC-033, DEC-034, DEC-035, DEC-037, DEC-038 (first Gate 1 readiness and review records) · DEC-043 (UI-pass rows, done) · DEC-048, DEC-049, DEC-050 (GOD-role readiness and review records) · DEC-052 (tags created, branches retired, issues closed).
+
+## Change log
+
+| Date | Change | By |
+|---|---|---|
+| 2026-10-03 | Register created from the full decision log (DEC-001 … DEC-052) and the progress log through PRG-091, per the SDD process audit of 2026-10-03 (`sdd/records/audit-2026-10-03-sdd-process.md`) | Claude (analyst), under Stephen's option A |

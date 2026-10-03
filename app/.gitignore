@@ -5,3 +5,4 @@ node_modules/
 tests/reports/*.json
 *.bak
 *.bak2
+tsconfig.tsbuildinfo

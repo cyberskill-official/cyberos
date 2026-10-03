@@ -1,7 +1,7 @@
 ---
 id: OPS-PROP-001
 title: GOD role — recorded override of process rules (proposal)
-status: PROPOSAL — step 1 done (baseline v0.2 accepted, DEC-046); steps 2–3 drafted on branch rev/god-role; nothing here governs until the sequence in §0 completes. Note: AC ids renumbered to AC-34/AC-35 because baseline §9 already defines AC-32/33.
+status: PROPOSAL, ADOPTED THROUGH §0 STEPS 1–5 — step 1 baseline v0.2 accepted (DEC-046); step 2 constitution v0.2 adopted (DEC-047); steps 3–5 revision package a04a9795 reviewed by Demo and approved at Gate 1 (DEC-048, DEC-050, DEC-051); step 6 in progress — T-GOD-01 done (PRG-084/085), T-GOD-02 Gate 1 half done (PRG-089/090), Gate 2 half waits for SDD-GUI-04 (open item T-GOD-02-gate2); step 7 (GOD grant) only after Gate 2. The governing texts are now the approved files themselves; this annex is history and design rationale. Note: AC ids renumbered to AC-34/AC-35 because baseline §9 already defines AC-32/33.
 derives_from: DEC-044 (design option A), baseline v0.1 §3–§4, CONST-SDD-001 v0.1, spec v0.1 §2/§6/§15
 owner: Stephen Cheng (decision); Claude (draft, 2026-10-02)
 ---
@@ -87,3 +87,9 @@ Amended clauses (append only):
 ## 8. What this proposal does not do
 
 Does not delete any rule; does not change the first Gate 1 (DEC-039); does not touch the frozen v0.1 baseline; does not authorize implementation, migration, spend or deployment; does not let an override reconstruct evidence or rewrite history.
+
+## Change log
+
+| Date | Change | By |
+|---|---|---|
+| 2026-10-03 | Status line updated to the adoption state reached (DEC-046, DEC-047, DEC-051; PRG-084…090); §6 rule added to AGENTS.md this day | Claude (analyst), SDD process audit |

@@ -17,7 +17,7 @@ This is the hand-written form of the handoff bundle the GUI will later produce (
 | Approved package (Gate 1) | commit `2da52a92c9752b664914cf73778e081b68b7cdf9` on `codex/sdd-product-discovery` — DEC-039 |
 | Subject hashes | constitution `8a73cc8e…9cc07`; spec `e5e7ebd0…d5f7`; plan `78a65c3a…1f2f`; architecture `18c903f9…5993`; ADR-001 `9c9cac70…`; ADR-002 `90cce64e…`; ADR-003 `133788f3…`; ADR-004 `b6957f40…`; ADR-005 `2a8f7903…`; ADR-006 `657e3c68…`; tasks `6799b0ee…33c5` (full digests in DEC-033/DEC-039) |
 | Baseline the package cites | `docs/product/baseline.md` accepted subject sha256 `7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e` (tag `baseline-v0.1-accepted`) |
-| Code base revision | none — `app/` does not exist yet. Implementation branch `impl/first-wave` is created locally from the then-current head of `codex/sdd-product-discovery` (≥ `acc4a820`); the first commit on it records which head |
+| Code base revision | `app/` on branch `impl/first-wave` (DEC-041); first commit 3d263e0e (2026-10-01). Current state: `python3 sdd/tools/status.py` task board and PRG rows — never this file |
 | Implementer | a coding agent (Codex / Cursor / Claude Code) driven by Stephen Cheng — DEC-041 |
 
 ## 2. Bounded files and components
@@ -93,13 +93,13 @@ Test stack: Vitest + Playwright against a Supabase branch with synthetic data (a
 ## 8. Copyable kickoff prompt for the implementing agent
 
 ```text
-Work in /Users/stephencheng/Projects/CyberSkill/cyberos. Read AGENTS.md, run
-`python3 sdd/tools/status.py`, read the last ten rows of sdd/records/decisions.md and
-sdd/records/progress.md, then read sdd/plan/ops/handoff-first-wave.md. You are the first-wave
-implementer (DEC-041). Write only under app/ on local branch impl/first-wave and append PRG
-rows; sdd/** is read-only and the package at commit 2da52a92 is the only source. Do not push,
-deploy, provision, enable profiles, spend, or change permissions. Start with T-GUI01-03
-(discovery draft persistence — the proof slice) and T-GUI01-02, or ask me exactly one question.
+Work in the repository root that contains AGENTS.md (Stephen's clone: ~/Projects/CyberSkill/cyberos, branch
+impl/first-wave). Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output, read
+sdd/records/standing.md and the progress rows since the last session:end it shows, then read
+sdd/plan/ops/handoff-first-wave.md. You are the first-wave implementer (DEC-041). Write only under app/ and
+append PRG rows; sdd/** is read-only and the approved packages (2da52a92 first wave, a04a9795 GOD role) are the
+only source. Do not push, deploy, provision, enable profiles, spend, or change permissions. Continue from the
+task board's authorized, unfinished tasks, or ask me exactly one question.
 ```
 
 ## Change log
@@ -108,3 +108,4 @@ deploy, provision, enable profiles, spend, or change permissions. Start with T-G
 |---|---|---|
 | 2026-10-01 | Initial bundle after DEC-041 | Claude, under DEC-007 |
 | 2026-10-02 | F-04 closed (`app/generation/gen-draft-v1.md`). Implementation status is in PRG rows, not here. | Claude (implementer) |
+| 2026-10-03 | §1 code-base row updated; §8 kickoff prompt aligned with the AGENTS.md arrival protocol (register and whole status output instead of the last ten rows; path-independent) | Claude (analyst), SDD process audit |
