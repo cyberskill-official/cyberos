@@ -1,15 +1,15 @@
 ---
 id: SPEC-SDD-001
 title: SDD first usable GUI — specification set
-version: 0.2-draft
-status: revision draft — adds the GOD role and recorded overrides (D-026) to v0.1 approved at Gate 1 (DEC-039); approvable only as part of an exact renewed Gate 1 package (spec + plan + tasks)
+version: 0.3
+approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
-constitution: CONST-SDD-001 v0.2-draft (C-05a, C-32)
+constitution: CONST-SDD-001 v0.3 (C-05a, C-32; preamble amended for operating rules)
 custody: tag baseline-v0.2-accepted; v0.1 commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted
 owner: Stephen Cheng
 ---
 
-# SDD first usable GUI — specification set v0.1 (draft)
+# SDD first usable GUI — specification set
 
 ## 0. How to read this document
 
@@ -72,6 +72,7 @@ owner: Stephen Cheng
 - **REQ-J01-01 (B)** After sign-in a user sees only projects they are assigned to. [J-01, D-013]
 - **REQ-J01-02 (B)** S admits users and appoints approvers; A manages already-admitted members, project policy/settings and complete exports within S's limits. Project creation or initial assignment cannot grant broader rights. [J-01, U-04]
 - **REQ-J01-03 (B)** Ordinary members cannot perform administrative actions; direct requests are denied the same way as GUI actions. [AC-02, AC-03]
+- **REQ-J01-04 (P) Resume view.** After sign-in, the home screen shows each user what is waiting on them and where they left off, derived only from records that user may currently read: as approver — ready revisions without a decision, reviews recorded on those revisions, paused packages; as reviewer — revisions the approver contributed to that have no review yet; as member — the current open question of their conversations, conflict versions awaiting reconciliation, proposals not yet applied, readiness blockers on revisions they contributed to; their own most recent actions per project; as S — signed-in users not yet admitted. Every item links to its record. The view grants nothing, decides nothing and changes no state. [J-01, J-04, AC-01 persistence, C-07; P — added by SPEC v0.3 under DEC-054, REC-AUDIT-001]
 
 ### J-02 Discover and write
 - **REQ-J02-01 (B)** Discovery captures intent, questions and answers, non-goals and visible assumptions, persistently. [J-02, D-004]
@@ -272,12 +273,13 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 | AC-33 | Repair and agent/model handoff survive regeneration; patches and mismatched proofs rejected; coverage limits exposed without deleting history; expansion repeats proof | REQ-SRC-02, REQ-SRC-03 |
 | AC-34 | Every GOD override is visible on the revision, package, delivery and project home with actor, time, rule, subject digest and rationale; none is silent; the count is shown (added by SPEC v0.2 under D-026; not in baseline §9) | REQ-J05-04, C-32 |
 | AC-35 | An override cannot be recorded by a non-holder, by an AI or service identity, against a mismatched subject digest, or for an integrity rule; revocation never rewrites recorded overrides (added by SPEC v0.2 under D-026) | REQ-ACC-05, REQ-J05-04, C-32 |
+| AC-36 | After sign-in the resume view lists exactly the REQ-J01-04 items for that user, each linking to its record; items from projects where the user is not a current member never appear, including via direct requests; using the view changes nothing (added by SPEC v0.3 under DEC-054; P, not in baseline §9) | REQ-J01-04, C-07 |
 
 ## 16. Open inputs (U) referenced by this specification
 
-Resolved since the first draft (see `sdd/records/decisions.md`): roster — approver Stephen Cheng, reviewer Demo (DEC-013); recovery interpretation P02-1 (DEC-011); regions P02-3 (DEC-014); new Supabase project P02-7 (DEC-016, DEC-022); spend P02-4 (DEC-017, PITR line withdrawn by DEC-027); operators and cadence P02-5 (DEC-018); PITR permanently off with 30-minute exports P02-8 (DEC-027); candidate set P03-1 (DEC-031); assurance tier P03-3 (DEC-019); workstation logs P03-4 (DEC-020); cap and budget P03-5 (DEC-021); specification language English (DEC-030).
+Resolved since the first draft (see `sdd/records/decisions.md`): roster — approver Stephen Cheng, reviewer Demo (DEC-013); recovery interpretation P02-1 (DEC-011); regions P02-3 (DEC-014); new Supabase project P02-7 (DEC-016, DEC-022); spend P02-4 (DEC-017, PITR line withdrawn by DEC-027); operators and cadence P02-5 (DEC-018); PITR permanently off with 30-minute exports P02-8 (DEC-027); candidate set P03-1 (DEC-031); assurance tier P03-3 (DEC-019); workstation logs P03-4 (DEC-020); cap and budget P03-5 (DEC-021); specification language English (DEC-030); regeneration slice and exit conditions (architecture §8, approved at Gate 1, DEC-039); GOD role (DEC-044, DEC-045, Gate 1 DEC-051); legacy branch disposition (DEC-053); custodian remains Stephen by default (DEC-003) — a delegate would be a new entry.
 
-Still open: evaluation threshold values (P03-2); default profile (P03-6); re-evaluation cadence (P03-7); the named regeneration slice and its exit conditions (proposed in `sdd/plan/architecture.md` §8; Gate 1 approves); custodian delegate (default Stephen); export runner selection (T-PLAN02-06).
+Still open: evaluation threshold values (P03-2); default profile (P03-6); re-evaluation cadence (P03-7); export runner selection (T-PLAN02-06). These are as of this revision; afterwards the progress log's open items and the standing register are authoritative.
 
 ## 17. Traceability summary
 
@@ -293,3 +295,4 @@ Still open: evaluation threshold values (P03-2); default profile (P03-6); re-eva
 | §9 criteria AC-01–33 | §15 |
 | §10 readiness inputs | §16 |
 | §3 GOD role; D-026 (baseline v0.2) | §2 G, matrix; REQ-ACC-05; REQ-J05-04; §6; §13; AC-09/10/16, AC-34–35 |
+| J-01, J-04; AC-01 persistence (resume view, SPEC v0.3) | REQ-J01-04; AC-36 |

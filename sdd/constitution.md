@@ -1,7 +1,7 @@
 ---
 id: CONST-SDD-001
-version: 0.2
-status: adopted — v0.2 adopted as written by Stephen Cheng on 2026-10-02 23:47 +07 (DEC-047; subject sha256 995e709b3dd2f129f6725cbd14a929f931f55148cd1944319ac30b936865eea0 at rev/god-role 8a32f3c4); v0.1 adopted DEC-009; changes follow C-31. As governing text for implementation it takes effect through the renewed Gate 1 of the v0.2 package (C-13, C-31)
+version: 0.3
+adoption: derived from sdd/records/decisions.md (status tool) — v0.1 DEC-009, v0.2 DEC-047, v0.3 proposed under DEC-054 (preamble F-7 and header only; no clause changed). This header is written before hashing and does not change at adoption
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046); v0.1 sha256 7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e
 custody: tag baseline-v0.2-accepted (v0.2); commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted (v0.1)
 owner: Stephen Cheng
@@ -9,7 +9,7 @@ owner: Stephen Cheng
 
 # CyberOS Constitution
 
-Every clause cites the accepted baseline section or decision it derives from. Nothing here adds a requirement that the accepted baseline does not already contain. Where this document and the accepted baseline disagree, the accepted baseline governs and this document is corrected.
+Every clause cites the accepted baseline section or decision it derives from. Nothing here adds a product requirement that the accepted baseline does not already contain. The exception is the operating rules the owner adopts for how work is conducted and evidenced (C-26, C-28, C-29); they cite the AGENTS.md standing rule, are adopted and changed under C-31 like any clause, and constrain agents and process, never product scope. Where this document and the accepted baseline disagree, the accepted baseline governs and this document is corrected.
 
 ## 1. Purpose and destination
 
