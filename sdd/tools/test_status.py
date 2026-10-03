@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Fixture tests for status.py --check (PLAN-RW-001, RW-ENF-04): each seeded fault must fail the check, the real
+ledger must pass. Runs against a throw-away clone, never the working repository.
+
+  python3 -m unittest sdd/tools/test_status.py
+"""
+import os, re, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+TOOL = REPO / "sdd/tools/status.py"
+COPY = ["sdd", "docs", "README.md", "AGENTS.md", "CLAUDE.md", "app/README.md", "app/supabase/migrations", ".github"]
+
+
+def run(root):
+    r = subprocess.run([sys.executable, str(TOOL), "--check"], env={**os.environ, "SDD_ROOT": str(root)},
+                       capture_output=True, text=True, timeout=300)
+    return r.returncode, r.stdout + r.stderr
+
+
+class StatusCheck(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-status-"))
+        cls.root = cls.tmp / "repo"
+        subprocess.run(["git", "clone", "-q", str(REPO), str(cls.root)], check=True)
+        for rel in COPY:   # the working tree, so uncommitted edits are tested too
+            src, dst = REPO / rel, cls.root / rel
+            if src.is_dir():
+                shutil.rmtree(dst, ignore_errors=True); shutil.copytree(src, dst)
+            elif src.exists():
+                dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
+        cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        self.saved = {p: (self.root / p).read_text(encoding="utf-8") for p in
+                      ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md", "README.md")}
+
+    def tearDown(self):
+        for p, s in self.saved.items(): (self.root / p).write_text(s, encoding="utf-8")
+
+    def next_id(self, prefix):
+        text = (self.root / f"sdd/records/{'progress' if prefix == 'PRG' else 'decisions'}.md").read_text(encoding="utf-8")
+        return max(int(n) for n in re.findall(rf"^\| {prefix}-(\d+) ", text, re.M)) + 1
+
+    def prg(self, subject, status, actor, notes, t="2099-01-01 10:00 +07"):
+        n = self.next_id("PRG")
+        with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+            f.write(f"| PRG-{n:03d} | {t} | {subject} | {status} | {actor} | {notes} |\n")
+        return f"PRG-{n:03d}"
+
+    def dec(self, text, t="2099-01-01 10:05 +07"):
+        n = self.next_id("DEC")
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f:
+            f.write(f"| DEC-{n:03d} | {t} | {text} | Tester | fixture |\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f:
+            f.write(f"\n- fixture DEC-{n:03d}\n")
+        return f"DEC-{n:03d}"
+
+    def assertFails(self, needle):
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out[-3000:])
+        self.assertRegex(out, needle)
+
+    def test_00_real_ledger_passes(self):
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_task_row_needs_deviations_and_docs(self):
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md")
+        self.assertFails(r"without `deviations:`")
+
+    def test_files_must_exist_in_git(self):
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
+                 "files: app/src/nowhere/ghost.tsx. deviations: none. docs: none")
+        self.assertFails(r"names files that never existed in git: app/src/nowhere/ghost.tsx")
+
+    def test_completion_must_be_bound_to_a_commit_before_session_end(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        self.assertFails(r"no row before its session ended binds it to a commit")
+
+    def test_binding_row_satisfies_the_check(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-GUI01-01")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_binding_to_an_unknown_commit_fails(self):
+        self.prg("Binding — fixture", "reported complete", "Claude", "commit:0123456789abcdef0123456789abcdef01234567 for:T-GUI01-01")
+        self.assertFails(r"cites commit 0123456789abcdef0123456789abcdef01234567 that is not in this repository")
+
+    def test_staging_row_names_its_commit(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen", "resolves:T-GUI01-01-staging")
+        self.assertFails(r"staging check that does not name the tested commit")
+
+    def test_decision_inside_an_implementer_session_fails(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.assertFails(r"written inside implementer session")
+
+    def test_decision_inside_an_analyst_session_passes(self):
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-s next: none", t="2099-01-01 10:06 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_gate_verdict_blocked_by_open_spec_debt(self):
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
+        self.assertFails(r"gate verdict while spec debt is open: spec-debt-DEC-062")
+
+    def test_stale_generated_block_fails(self):
+        p = self.root / "README.md"
+        p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
+        self.assertFails(r"README.md: generated status block is stale")
+
+
+if __name__ == "__main__":
+    unittest.main()

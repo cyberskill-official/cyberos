@@ -1,0 +1,16 @@
+# Guide — second reviewer and evidence reviewer (QA)
+
+You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you are also the project's evidence reviewer — slide 12's "QA owns Verify".
+
+**Gate 1 second review (C-11)** — review the exact committed revision, never a working copy.
+- Answer each review question naming the section you checked.
+- Record every finding with an id, severity (blocking or not) and what would resolve it; if a section has none, say "no findings in §…".
+- Check that each acceptance criterion is testable as written (DEC-067).
+- Write the review yourself from your own account (GitHub `cyberskill-demo` or the app); nobody else edits it. Verify the hashes yourself with the command in the request; do not rely on values printed in the request.
+
+**Verify and Gate 2 evidence review (DEC-067)** — before the approver's verdict:
+- For each criterion: does its test really check the criterion (not just share its name)? Did it pass on the exact commit delivered? Is the report stored with its digest?
+- Record your assessment per criterion on the delivery page (satisfied / not satisfied, with rationale) and raise findings; blocking findings stop acceptance until resolved.
+- On a bug or gap fix (light path), you approve the verification too.
+
+**You do not**: approve gates, accept deliveries, edit approved files, or let anyone else write your review.

@@ -1,0 +1,15 @@
+# CyberOS SDD — role guides
+
+Short guides for the people and agents who work in CyberOS's spec-driven development (PLAN-RW-001, RW-ENF-06; slide 12 of the SDD seminar: "README, user guide"). Each guide says what the role decides, where it does it in the app, and what it records in the repository.
+
+| Role | Who now | Guide |
+|---|---|---|
+| Project member (author, contributor) | every assigned member | [member.md](member.md) |
+| Designated approver (Gate 1, Gate 2) | Stephen Cheng (DEC-013) | [approver.md](approver.md) |
+| Second reviewer and evidence reviewer (QA) | Demo (DEC-013, DEC-067) | [reviewer.md](reviewer.md) |
+| Organization admin (S), GOD, release authority | Stephen Cheng (C-05, C-05a, DEC-062) | [org-admin.md](org-admin.md) |
+| Implementing or analysing agent | Claude Code, Codex, Cursor driven by Stephen (DEC-041) | [agent.md](agent.md) |
+
+Lifecycle for every change: Constitution → Specification → Plan → Tasks → **Gate 1** → implementation → Verify → **Gate 2** → separately authorized release. Approval state is never read from a file header: it lives in the decision log (repository) and the app's decision records. Current facts: run `python3 sdd/tools/status.py`, and read `sdd/records/standing.md`.
+
+Rules that apply to everyone: one question at a time and silence is never approval (C-26); AI output is a proposal, never an approval (C-08); a claim of review, acceptance or deployment needs its evidence (C-29).

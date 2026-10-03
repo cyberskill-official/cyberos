@@ -1,8 +1,19 @@
 # CyberOS SDD — application (first wave)
 
-Implements the first wave approved at Gate 1 (package `2da52a92`, DEC-039) under the handoff bundle
+Implements the work packages authorized at Gate 1 (current verdicts below) under the handoff bundle
 `../sdd/plan/ops/handoff-first-wave.md` (DEC-041). The approved subject under `../sdd/` is the only source;
 this directory is the only writable code location.
+
+<!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
+- Constitution: CONST-SDD-001 v0.3, adopted DEC-055.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01).
+- Governing approved subject: `4d33b530` (DEC-063); approval state lives in these rows, never in file headers.
+- Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
+- Implementation: `app/` with 24 migrations (latest `0024_handoffs.sql`).
+- Main Supabase project schema: `0024_handoffs` (PRG-183); pushes only with Stephen's per-push authorization — see the standing register.
+- CI: `.github/workflows/app-checks.yml`, `.github/workflows/records-check.yml`.
+- Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
+<!-- END GENERATED STATUS -->
 
 | Layer | Where | Rule |
 |---|---|---|
@@ -10,7 +21,7 @@ this directory is the only writable code location.
 | Domain | `src/domain/**` | Thin typed wrappers over the functions; fixed error taxonomy (401/403/404/409/412/422) |
 | API | `src/app/api/v1/**` | Route handlers; session from the Supabase Auth cookie; service role only server-side |
 | UI | `src/app/**` | Spec §13 states (conflict state keeps both versions) |
-| Checks | `tests/**` | Vitest; migrations run under PGlite (in-process Postgres) with an `auth.uid()` shim until a Supabase branch exists (F-02); `tests/api/**` runs the real route handlers against PGlite (status-code conformance) |
+| Checks | `tests/**` | Vitest; migrations run under PGlite (in-process Postgres) with an `auth.uid()` shim; with `STAGING_DATABASE_URL` set they run against the persistent staging branch instead (remote mode, staging only); `tests/api/**` runs the real route handlers against PGlite (status-code conformance) |
 | Connector | `src/app/api/v1/connector/**` | Workstation bridge (architecture §7): pair with a one-time code, bearer device token (hash stored), claim with 60 s lease, result stored as an editable proposal |
 | Generation | `generation/*.md` | Recipes for Spec-as-Source slices (gen-draft-v1); frozen by hash in `generation_contracts` |
 

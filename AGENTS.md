@@ -6,16 +6,29 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 
 - `docs/product/baseline.md` — **Product Baseline v0.1, accepted for detailed engineering planning only** (Stephen Cheng, 2026-09-30T08:00:17Z). The accepted subject is frozen byte-for-byte between its markers (99,880 bytes, SHA-256 `7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e`). Never edit this file or the two review files beside it; custody is commit `e741369d`, tag `baseline-v0.1-accepted`.
 - `docs/product/baseline-v0.2.md` — **Product Baseline v0.2, accepted** (Stephen Cheng, 2026-10-02T16:27:47Z, DEC-046): v0.1 plus the additive GOD-role deltas of OPS-PROP-001 §1 (role GOD, D-026, recorded-override clauses). Frozen subject 102,176 bytes, SHA-256 `2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba`; tag `baseline-v0.2-accepted`. Never edit. Where v0.1 and v0.2 differ, v0.2 governs.
-- `sdd/constitution.md` — governing constraints (CONST-SDD-001 v0.2, adopted DEC-047).
+- `sdd/constitution.md` — governing constraints (version and adoption: the generated block below).
 - `sdd/specs/sdd-first-gui/spec.md` — the versioned specification set for the first usable GUI.
 - `sdd/plan/plan.md`, `sdd/plan/architecture.md` and `sdd/plan/adr/` — engineering plan, architecture proposals and architecture decision records.
 - `sdd/tasks/tasks.md` — bounded tasks, dependencies, deciding evidence.
-- The four files above plus the ADRs form the **approved subject**. Two Gate 1 verdicts govern it: the first wave at `2da52a92` (DEC-039, tag `gate1-first-wave-2da52a92`) and the GOD-role revision v0.2 at `a04a9795` (DEC-051, tag `gate1-god-role-a04a9795`). Approved files keep the frontmatter they had when hashed — spec, plan and tasks still say `0.2-draft` — because an approved file cannot be edited (C-13); approval state is derived by the status tool from the gate rows, never read from a file header.
+- The four files above plus the ADRs form the **approved subject**; the Gate 1 verdicts that govern it are in the generated block below (custody tags `gate1-*`). Approved files keep the frontmatter they had when hashed, because an approved file cannot be edited (C-13); approval state is derived by the status tool from the gate rows, never read from a file header.
 - `sdd/records/decisions.md` — append-only decision log (the authority); the source loaded once into SDD under D-018.
 - `sdd/records/standing.md` — **standing register**: what is in force now, pointing at the decision rows; read it on arrival instead of the whole log. Every DEC row must be reflected in it (the status tool fails otherwise).
 - `sdd/records/progress.md` — append-only progress log (status separate from approval); `sdd/tools/status.py` — read-only status derivation; `sdd/records/*.md` — other dated records (gate guide, audits).
 - `sdd/plan/ops/` — living annexes: environment snapshot (no secrets), runbook, first-wave handoff bundle, GOD-role proposal; `sdd/plan/eval/` — evaluation annexes (attestation, fixtures, inventory).
-- `app/` — the implementation of the approved first wave and SDD-GOD-01 (Next.js + Supabase; migrations under `app/supabase/migrations/`), on branch **`impl/first-wave`** (DEC-041). Everything there is *reported complete* until a Gate 2 accepts it (C-15). `app/README.md` describes the layers. `.github/workflows/` runs typecheck + tests on `app/**` and the records check on `sdd/**`.
+- `app/` — the implementation of the authorized work packages (Next.js + Supabase; migrations under `app/supabase/migrations/`), on branch **`impl/first-wave`** (DEC-041). Everything there is *reported complete* until a Gate 2 accepts it (C-15). `app/README.md` describes the layers. `.github/workflows/sdd-gate.yml` runs app checks, the records check, a dependency audit and a secret scan on every push and pull request; its `gate` job passes only when all do.
+
+Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --write`; never edit by hand):
+
+<!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
+- Constitution: CONST-SDD-001 v0.3, adopted DEC-055.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01).
+- Governing approved subject: `4d33b530` (DEC-063); approval state lives in these rows, never in file headers.
+- Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
+- Implementation: `app/` with 24 migrations (latest `0024_handoffs.sql`).
+- Main Supabase project schema: `0024_handoffs` (PRG-183); pushes only with Stephen's per-push authorization — see the standing register.
+- CI: `.github/workflows/app-checks.yml`, `.github/workflows/records-check.yml`.
+- Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
+<!-- END GENERATED STATUS -->
 - The default branch is **`impl/first-wave`** (DEC-053, T-BOOT-06 done 2026-10-03): a fresh clone lands here. Branch `legacy/v1` (formerly `main`) holds the legacy CyberOS v1.14.0 with its own AGENTS.md; it is not this product and is never worked on.
 
 Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → external implementation/generation/verification → Gate 2 → separately authorized release.** Baseline acceptance is not Gate 1. Nothing in this repository is implemented, provisioned, deployed or paid for unless the decision log says so; the standing register summarizes what it says.

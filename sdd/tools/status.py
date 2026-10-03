@@ -20,9 +20,17 @@ Standard library only. Conventions it relies on are documented in AGENTS.md:
     An override is a human decision recorded in the GUI or the decision log; agents never invoke, assume or anticipate one.
   - sdd/records/standing.md (living register) must mention every DEC id exactly as written in the log and may carry
     lines `authorized-packages: SDD-XXX-nn, ... — DEC-nnn` naming the work packages a Gate 1 authorizes
+  - remediation-wave conventions (REC-AUDIT-002, PLAN-RW-001), enforced for rows from PRG-178/DEC-066 on:
+    task rows reported complete carry `files:`, `deviations:` and `docs:`; every `files:` path exists in git;
+    a later row binds each task to the commit that delivers it: `commit:<sha> for:<T-ID>[,<T-ID>]`;
+    staging-check rows name the tested commit (`commit:<sha>`); decisions are written only inside analyst sessions;
+    no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (sdd/tools/sdd_docs.py) are current;
+    pushes to the main database carry `main-schema:<migration>`
 """
 import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sdd_docs  # generated status blocks (RW-ENF-06)
 
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "docs/product/baseline.md"
@@ -37,6 +45,9 @@ ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}  # never write the index from a 
 ARGS = set(sys.argv[1:]); CHECK = "--check" in ARGS; ALL = "--all" in ARGS
 FAILS, WARNS = [], []
 LIVE_SESSION_HOURS = 6
+ENFORCE_PRG, ENFORCE_DEC = 178, 66   # rows from these ids on are held to the remediation-wave conventions (PLAN-RW-001)
+LONG_ROW = 2500                      # characters; longer rows belong in a dated annex the row cites
+TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
 def git(*args, raw=False):
     try:
@@ -199,6 +210,9 @@ if authorized: print("  authorized work packages:", ", ".join(f"{p} ({src})" for
 # 7. Task board — every task in the approved tasks file against the progress log
 h("Task board (tasks.md × progress.md)")
 task_status = {}
+staging_ok = {}   # task id -> PRG id of a later row closing its staging check (resolves:<T-ID>-staging)
+for i, c, line in prg:
+    for m in re.finditer(r"resolves:(" + TID + r")-staging(?![\w-])", line): staging_ok[m.group(1)] = i
 for i, c, line in prg:
     for m in re.finditer(r"task:(T-[A-Z]+\d*-\d+[a-z]?)(?![\w-])", c[2]):
         task_status[m.group(1)] = (c[3], i, c[1][:10])  # latest row wins
@@ -212,7 +226,11 @@ if TASKS.exists():
         m = re.match(r"^\| (T-([A-Z]+)\d*-\d+[a-z]?) \|", line)
         if m and cur is not None: cur[2].append((m.group(1), m.group(2), line))
     def tstate(tid, text):
-        if tid in task_status: s, i, d = task_status[tid]; return s, f"{i} {d}"
+        if tid in task_status:
+            s, i, d = task_status[tid]
+            if tid in staging_ok and num(staging_ok[tid]) > num(i) and re.search(r"staging", s, re.I) and re.search(r"pending", s, re.I):
+                s = f"reported complete — staging check passed ({staging_ok[tid]})"
+            return s, f"{i} {d}"
         if re.search(r"\*\*done", text): return "done (recorded in tasks.md)", "approved text"
         if re.search(r"\*\*in progress", text): return "in progress (recorded in tasks.md)", "approved text"
         if re.search(r"\*\*proposed in", text): return "proposed in architecture.md — approved at Gate 1", "approved text"
@@ -264,9 +282,11 @@ if SPEC.exists():
 h("Untracked caveats (heuristic: a caveat in prose with no pending: token in the same row)")
 handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d{3})", line)}  # a later row took the caveat over
 cav = 0
+STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up needed", re.I)   # flagged even when the row opens other items
 for i, c, line in prg:
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    if caveat and "pending:" not in line and i not in handled:
+    strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and "caveat:" not in line   # a caveat: row is itself the tracking row
+    if strong or (caveat and "pending:" not in line and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
 if not cav: print("  none found")
 else: print("  → each is either tokenized in a new row (caveat:<PRG-id> pending:<id>) or stated closed (caveat:<PRG-id>); prose alone is not tracked")
@@ -309,6 +329,107 @@ for name, rs in (("DEC", decs), ("PRG", prg)):
         prev = (i, t)
 if not bad: print("  all rows in order")
 else: print(f"  {bad} anomalies — append-only, so they stay; take new timestamps from `date '+%Y-%m-%d %H:%M %z'`, never from memory")
+
+# 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
+h(f"Ledger integrity (enforced from PRG-{ENFORCE_PRG:03d} / DEC-{ENFORCE_DEC:03d})")
+hist = []   # historical observations: printed, never failed
+
+# 9a. sessions, and who wrote each decision
+sessions = []   # [start id, start time, kind, end time]
+for i, c, line in prg:
+    if "session:start" in line:
+        kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
+        sessions.append([i, when(c[1]), kind, None])
+    if "session:end" in line and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
+for i, c, line in decs:
+    t = when(c[1])
+    if t is None or first_session is None or t < first_session: continue
+    inside = [x for x in sessions if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
+    s_ = inside[-1] if inside else None
+    why = "outside any recorded session" if s_ is None else f"inside implementer session {s_[0]}" if s_[2] == "implementer" else None
+    if not why: continue
+    if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session (DEC-041, PRG-169)")
+    else: hist.append(f"{i} {why}")
+
+# 9b. files named by rows exist in git (any commit) or the working tree
+known = set((git("log", "--all", "--format=", "--name-only") or "").splitlines()) | set((git("ls-files") or "").splitlines())
+dirs = {"/".join(k.split("/")[:n]) for k in known for n in range(1, k.count("/") + 1)}
+def listed_files(note):
+    m = re.search(r"files:(.*?)(?=\b(?:deviations|docs|checks|commit|for|resolves|pending|next|caveat):|$)", note, re.S)
+    if not m: return []
+    out = []
+    for p_ in re.findall(r"(?:app|sdd|docs|\.github)/(?:[^\s,;(){}]|\{[^}]*\})+|\b(?:AGENTS|README|CLAUDE)\.md\b", m.group(1)):
+        p_ = p_.rstrip(".:")
+        b = re.search(r"\{([^}]*)\}", p_)
+        for alt in (b.group(1).split(",") if b else [None]):
+            q = p_[: b.start()] + alt.strip() + p_[b.end():] if b else p_
+            if "…" not in q and "*" not in q: out.append(q.rstrip("/"))
+    return out
+for i, c, line in prg:
+    missing = [q for q in listed_files(c[5]) if q not in known and q not in dirs and not (ROOT / q).exists()]
+    if not missing: continue
+    if num(i) >= ENFORCE_PRG: fail(f"{i} names files that never existed in git: {', '.join(missing[:6])}")
+    else: hist.append(f"{i} names files never committed: {', '.join(missing[:4])}")
+
+# 9c. task rows: deviations/docs fields and commit binding; staging rows name their commit
+bound = {}
+for i, c, line in prg:
+    shas = re.findall(r"commit:([0-9a-f]{7,40})\b", line)
+    for f_ in re.finditer(r"for:(" + TID + r"(?:," + TID + r")*)", line):
+        for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
+    for x in shas:
+        if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
+complete_tasks = {}
+for i, c, line in prg:
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m: continue
+    tid = m.group(1)
+    if c[3].startswith("reported complete"): complete_tasks[tid] = i
+    if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
+    for field in ("files:", "deviations:", "docs:"):
+        if field not in c[5]: fail(f"{i} task:{tid} reported complete without `{field}`")
+    e = ends_after(num(i))
+    if e is not None and not any(num(j) <= e for j, _ in bound.get(tid, []) if num(j) > num(i)):
+        fail(f"{i} task:{tid} reported complete but no row before its session ended binds it to a commit (`commit:<sha> for:{tid}`)")
+for i, c, line in prg:
+    if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
+        fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
+
+# 9d. hygiene warnings for new rows: owner and due point for opened items, row length
+for i, c, line in prg:
+    if num(i) < ENFORCE_PRG: continue
+    opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
+    if opens and "session:start" not in c[2] and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
+        warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
+    if len(line) > LONG_ROW: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
+
+# 9e. spec debt blocks gate verdicts
+events = sorted(((when(c[1]) or NOW), n_, i, line) for n_, (i, c, line) in enumerate(decs + prg))
+debt = {}
+for t, _, i, line in events:
+    if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
+        open_debt = sorted(k for k, v in debt.items() if v)
+        if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first (F-07)")
+    for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
+
+# 9f. generated status blocks in the entry documents
+for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
+
+for x in hist: print("  historical:", x)
+if not hist: print("  no historical observations")
+
+h("Metrics (level-5 loop: reviewed monthly, LOOP-01)")
+bound_tasks = [t for t in complete_tasks if bound.get(t)]
+print(f"  task completions bound to a commit: {len(bound_tasks)}/{len(complete_tasks)}")
+ages = sorted((NOW - when(opened[k][1])).days for k in open_items if when(opened[k][1]))
+if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d; oldest {ages[-1]} d")
+print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
+print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
+ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
+g2 = [v for v in verdicts if v[1] == "2"]
+print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 h("Rules for this session")
 for r in ("Status is what the logs say; there is no handoff file. Append, never edit, DEC-/PRG- rows; a literal '|' in a cell is written \\|.",

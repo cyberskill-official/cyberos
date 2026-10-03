@@ -1,9 +1,14 @@
 .DS_Store
 node_modules/
 dist/
-coverage/
+# test-coverage output only (an unanchored `coverage/` hid the coverage page and route — REC-AUDIT-002 F-04, PRG-046)
+/coverage/
+/app/coverage/
 .env
 .env.*
 !.env.example
 .sdd/runs/
 .sdd/cache/
+
+# Python bytecode from sdd/tools
+__pycache__/

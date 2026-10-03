@@ -5,11 +5,22 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 ## Status (derived from `sdd/records/`; run `python3 sdd/tools/status.py` for the live view)
 
 - **Product Baseline v0.2** is accepted (2026-10-02, DEC-046) and governs where it differs from [v0.1](docs/product/baseline.md) (2026-09-30, DEC-001). Both are frozen byte-for-byte with custody tags `baseline-v0.1-accepted` and `baseline-v0.2-accepted`.
-- **Constitution v0.2** is adopted (DEC-047).
-- **Gate 1** has approved two exact packages: the first wave (`2da52a92`, DEC-039) and the GOD-role revision v0.2 (`a04a9795`, DEC-051). The approved subject lives under `sdd/`; approved files keep the frontmatter they had when hashed, so approval state is derived from the gate rows, never from a file header.
-- **Implementation** of the first wave and SDD-GOD-01 lives under [`app/`](app/README.md) on branch `impl/first-wave` (DEC-041). Its tasks are *reported complete* with checks under PGlite and on a Supabase staging branch; **no Gate 2 has accepted anything**, and nothing is deployed, released or in live use.
-- **Provisioned** (authorized by DEC-017 as amended; recorded in `sdd/plan/ops/environment.md`): Supabase project `CyberOS` (Singapore, Small compute, PITR off by decision, migrations 0001–0012 applied), a persistent staging branch, Google sign-in via Supabase Auth, a private evidence bucket, a private Vercel Blob store. No Vercel project is deployed.
-- What is in force now: [`sdd/records/standing.md`](sdd/records/standing.md). Decisions: [`sdd/records/decisions.md`](sdd/records/decisions.md). Work status: [`sdd/records/progress.md`](sdd/records/progress.md). Entry point for agents: [`AGENTS.md`](AGENTS.md).
+- **Governing records, derived** (constitution, gate verdicts, implementation, main database — regenerated from the logs, never edited by hand):
+
+<!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
+- Constitution: CONST-SDD-001 v0.3, adopted DEC-055.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01).
+- Governing approved subject: `4d33b530` (DEC-063); approval state lives in these rows, never in file headers.
+- Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
+- Implementation: `app/` with 24 migrations (latest `0024_handoffs.sql`).
+- Main Supabase project schema: `0024_handoffs` (PRG-183); pushes only with Stephen's per-push authorization — see the standing register.
+- CI: `.github/workflows/app-checks.yml`, `.github/workflows/records-check.yml`.
+- Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
+<!-- END GENERATED STATUS -->
+
+- **Implementation** lives under [`app/`](app/README.md) on branch `impl/first-wave` (DEC-041). Its tasks are *reported complete* with checks under PGlite and on a Supabase staging branch. The main Supabase project is a **pre-pilot** environment until SETUP-01 (DEC-066): its schema is not accepted capability, and no application is deployed, released or in live use.
+- **Provisioned** (authorized by DEC-017 as amended; recorded in `sdd/plan/ops/environment.md`): Supabase project `CyberOS` (Singapore, Small compute, PITR off by decision; schema as in the block above), a persistent staging branch, Google sign-in via Supabase Auth, a private evidence bucket, a private Vercel Blob store. No Vercel project is deployed.
+- What is in force now: [`sdd/records/standing.md`](sdd/records/standing.md). Decisions: [`sdd/records/decisions.md`](sdd/records/decisions.md). Work status: [`sdd/records/progress.md`](sdd/records/progress.md). Entry point for agents: [`AGENTS.md`](AGENTS.md). Role guides: [`docs/guide/`](docs/guide/README.md).
 
 The default branch is `impl/first-wave` (DEC-053). Branch `legacy/v1` (formerly `main`) holds the **legacy** CyberOS v1.14.0 and is not this product.
 
