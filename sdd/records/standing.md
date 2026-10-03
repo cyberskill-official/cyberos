@@ -61,7 +61,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Paid-AI cap **USD 0 / month**, no evaluation budget; local workstation candidates only — DEC-021.
 - Assurance tier **T2** for protected content, T1 for synthetic fixtures, T3 reserved — DEC-019. Workstation prompt/output logs and caches kept ≤ 7 days and cleared at re-attestation — DEC-020.
 - Late-detected logical corruption: restore to the pre-incident point in a new project, reconcile immutable records by hand, disclose loss — DEC-011 (P02-1).
-- Roster: designated approver Stephen Cheng; eligible second reviewer Demo (`demo@cyberskill.world`), confirmed a distinct pilot colleague — DEC-010, DEC-013 (DEC-012 recorded Demo provisionally and is superseded by DEC-013). Demo is admitted and a member of the first project (PRG-074). Demo is also the **evidence reviewer (QA)** — criterion testability at Gate 1, evidence review at Verify and Gate 2, before the approver's verdict — DEC-067, in effect since his written acceptance of 2026-10-04 03:41 +07 (PRG-177).
+- Roster: designated approver Stephen Cheng; eligible second reviewer Demo (`demo@cyberskill.world`), confirmed a distinct pilot colleague — DEC-010, DEC-013 (DEC-012 recorded Demo provisionally and is superseded by DEC-013). Demo is admitted and a member of the first project (PRG-074). Demo is also the **evidence reviewer (QA)** — criterion testability at Gate 1, evidence review at Verify and Gate 2, before the approver's verdict — DEC-067, in effect since his written acceptance of 2026-10-04 03:41 +07 (PRG-177). Criterion assessments on a delivery are recorded only by the evidence reviewer, never by its contributors or submitter; any member raises findings; the approver or the raiser resolves them — DEC-068 (practice until v0.4 and its migration enforce it; spec-debt-DEC-068).
 - Recovery operators: Stephen primary, Demo backup, Saigon business hours; drills before live use, quarterly, and after schema/plan/region changes; primary switches to the implementing engineer once one is named (new entry then) — DEC-018.
 - Workstation inventory (two Apple-silicon machines, LM Studio; Ollama installed later) — DEC-030; evaluation candidate set: two LM Studio models plus Ollama `gemma4:e4b` on Stephen's machine; provenance, licence and digests captured at attestation — DEC-031. `gemma4:e4b` not yet pulled (open: `ollama-pull`).
 - Release authority: S (org admin) as a current member of the project records deployed releases; Gate 2 stays with A — DEC-062. Recording a release in the app is not deploying (§7 prohibition stands).
@@ -80,7 +80,6 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 | e2e-automation | Keep `test:e2e` as a scripted Playwright suite or remove the script (PRG-062); now part of RW-REV-04 / RW-QUAL-01 | PRG-062 |
 | review-depth-standard | What a C-11 / evidence review must contain (sections cited, findings or an explicit none); enters constitution v0.4 (REC-AUDIT-002 F-05) | PRG-167 |
-| assessor-roles | Who may assess, raise and resolve findings on a delivery (open since PRG-126/127); decided in RW-ENF-07 | PRG-127 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -111,3 +110,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | Database line: 0013–0023 now on main too (PRG-159) | Claude (record) |
 | 2026-10-04 | DEC-065 registered (keep main in step with staging-passed migrations) | Claude (record) |
 | 2026-10-04 | DEC-066 registered (main pre-pilot until SETUP-01; per-push authorization replaces DEC-065); DEC-067 registered (evidence reviewer = Demo); remediation wave PLAN-RW-001 and audit REC-AUDIT-002 (PRG-167) | Claude (analyst) |
+| 2026-10-04 | DEC-068 registered (assessor roles = evidence reviewer only); assessor-roles removed from §6 | Claude (analyst) |
