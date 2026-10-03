@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { PackageActions } from "./PackageActions";
+import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -16,6 +17,9 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
   const dl = await loadView<Array<{ id: string; title: string; latest_version: number | null; latest_blockers: string[] | null; created_at: string }>>("package_deliveries", { p_package: packageId });
   const deliveries = "data" in dl ? dl.data : [];
+  const ho = await loadView<HandoffRow[]>("package_handoffs", { p_package: packageId });
+  const src = v.package.current_approved_revision ? await loadView<{ revision: { content: { tasks?: Array<{ id: string; title?: string }> } } }>("handoff_source", { p_revision: v.package.current_approved_revision }) : null;
+  const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
       <h1>{v.package.title}</h1>
@@ -30,6 +34,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
         {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
         {deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
       </Panel>
+      <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
       <OverrideList overrides={v.overrides} title="GOD overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
         <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
