@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CyberOS status — derive the project's current state from the repository (read-only).
+r"""CyberOS status — derive the project's current state from the repository (read-only).
 
 Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch] [--check] [--all]
 It never writes to the repository.
