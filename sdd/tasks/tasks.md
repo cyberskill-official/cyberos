@@ -1,18 +1,19 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.2-draft
-status: revision draft — adds SDD-GOD-01 (D-026) to v0.1 approved at Gate 1 (DEC-039); approvable only inside an exact renewed Gate 1 package; T-GOD tasks are not authorized until then
-derives_from: SPEC-SDD-001 v0.2-draft; PLAN-SDD-001 v0.2-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+version: 0.3
+approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
+derives_from: SPEC-SDD-001 v0.3; PLAN-SDD-001 v0.3; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
-# Bounded tasks v0.1 (draft)
+# Bounded tasks
 
 ## 0. How to read
 
-- Task IDs are `T-<work package>-<nn>`. Work packages keep the accepted baseline's identifiers (§9). Each task names what it delivers, what it depends on, the deciding check or evidence that closes it, and the authority that judges it. Owners are **to be named** (roster is an open input).
-- **Status values:** `not started` (all tasks today) → `in progress` → `blocked` → `reported complete` (reporter, time) → closed only by the relevant human gate. Reported completion never accepts anything (C-15).
+- Task IDs are `T-<work package>-<nn>`. Work packages keep the accepted baseline's identifiers (§9). Each task names what it delivers, what it depends on, the deciding check or evidence that closes it, and the authority that judges it. Owner: the implementer named in DEC-041 unless a progress row names another.
+- **Status values:** `not started` (the default) → `in progress` → `blocked` → `reported complete` (reporter, time) → closed only by the relevant human gate. Reported completion never accepts anything (C-15).
+- Inline notes such as **done (DEC-…)** or **drafted in …** record the state when this revision was written. Current status is the progress log, shown per task by `sdd/tools/status.py` (task board); the file is never edited for status (C-13, C-15).
 - **Gate 1 package** = one exact revision of `sdd/constitution.md` (adopted version), `sdd/specs/sdd-first-gui/spec.md`, `sdd/plan/plan.md` + ADRs and this file, identified by file hashes at package-ready time. The first Gate 1 governs the packages marked **first wave**; later packages get their own Gate 1 on a later exact revision (D-007, D-008).
 - Tasks marked **manual** require Stephen's own action or decision; tasks marked **spend** require prior authorization; tasks marked **ENG** are engineering proposals or evidence, never a human gate.
 
@@ -29,6 +30,7 @@ owner: Stephen Cheng
 | Custody complete (second copy confirmed) and roster named | §1, §10 | DEC entries |
 | Exact package hashes recorded | C-14 | DEC entry for Gate 1 |
 | Override list rendered and the integrity-rule exclusion tested (v0.2 package only) | C-32, AC-34, AC-35 | T-GOD-01/02 checks |
+| Resume view items and non-member exclusion tested (v0.3 package) | REQ-J01-04, AC-36 | T-GUI01-05 checks |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
@@ -39,7 +41,7 @@ owner: Stephen Cheng
 | T-BOOT-03 | Name pilot roster, first project approver and eligible second reviewer; record custodian delegate if any (**manual decision**) — **done (DEC-010, DEC-013): approver Stephen Cheng; second reviewer Demo (demo@cyberskill.world), confirmed distinct pilot member; custodian Stephen** | — | DEC entry | S |
 | T-BOOT-04 | Align `AGENTS.md` and `README.md` with accepted status and the `sdd/` layout, keeping the standing BA rule verbatim | DEC-005 | Commit; drift finding closed | S review |
 | T-BOOT-05 | Define the bootstrap gate record format (Gate 1 verdict, RV review, Gate 2 verdict, handover verification) — **drafted in `sdd/records/gate1-package-and-review.md`** | ADR-006 | Format documented in the log header | A |
-| T-BOOT-06 | Decide disposition of legacy `main` (keep, archive under a tag, or repoint default branch) — repository hygiene, not blocking (**manual decision**) | — | DEC entry | S |
+| T-BOOT-06 | Decide disposition of legacy `main` (keep, archive under a tag, or repoint default branch) — repository hygiene, not blocking (**manual decision**) — **done: DEC-053** (renamed `legacy/v1`; default branch `impl/first-wave`) | — | DEC entry | S |
 
 ## 3. SDD-PLAN-01 — architecture completion (first wave, ENG)
 
@@ -90,6 +92,7 @@ owner: Stephen Cheng
 | T-GUI01-02 | Admission, project creation, approver appointment, membership management with per-action current checks (spec §2 matrix) | T-PLAN01-01, -02 | AC-03 role matrix incl. direct requests | A |
 | T-GUI01-03 | Persistent discovery drafts with version/base-version conflict detection preserving both contributions | T-PLAN01-01 | AC-08 race tests | A |
 | T-GUI01-04 | Project-scoped read paths for records and attachments with per-retrieval checks | T-PLAN01-03 | AC-02 attachment denial; removed-member URL test | A |
+| T-GUI01-05 | Resume view on the home screen per REQ-J01-04: per-user items derived only from currently readable records, each linking to its record, no state change; `request_log` gains `project_id` so recent actions are membership-scoped; delivery items added when SDD-GUI-04 records exist | T-GUI01-02, T-GUI03-01 | AC-36 | A |
 
 ## 7. SDD-GUI-02 — guided discovery, selected context, profile interface, allowance, fallback
 
@@ -170,6 +173,10 @@ owner: Stephen Cheng
 
 SDD-GOD-01 (below, §16) follows the renewed Gate 1 of the v0.2 package and precedes any override being recorded; it does not block the first wave.
 
+**Wave labels.** *First wave* = the scope of Gate 1 DEC-039. *B* = SDD-GOD-01's Gate 1 half (Gate 1 DEC-051). *Second* = SDD-GUI-04, T-GUI01-05 and T-GOD-02b — authorized only by the Gate 1 that names this revision v0.3 (DEC-054). SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 runs and READY/SETUP/USE need later Gate 1 verdicts.
+
+**First Gate 2.** Per baseline §5 steps 2–4, the first Gate 2 accepts the integrated first GUI (T-READY01-01), not each wave; it is recorded by hand in `sdd/records/decisions.md` with exact-subject evidence and the C-11 review, like the first Gate 1, using the bootstrap record format of T-BOOT-05, and loaded into SDD later (T-SETUP01-02). No GOD grant precedes it (DEC-051).
+
 
 BOOT (custody copy, adoption, roster) → PLAN-01 completion and slice definition → **first Gate 1** (first wave: GUI-01, GUI-02 manual paths, GUI-03, PORT-01 core, slice) → PLAN-02 authorization and provisioning in parallel → GUI-04, ADAPT-01, AI-PORT-01, PLAN-03 runs → SOURCE-01 proof → READY-01 candidate and Gate 2 → drill → SETUP-01 deployment authorization and handover → USE-01. Profile enablement, service setup, spending and deployment keep their separate authorizations throughout.
 
@@ -178,6 +185,7 @@ BOOT (custody copy, adoption, roster) → PLAN-01 completion and slice definitio
 | Task | Scope | Depends on | Criteria | Wave |
 |---|---|---|---|---|
 | T-GOD-01 | Role grant/revoke by S only (recorded decisions, effective-time history); append-only override record with closed rule list, exact subject digest and rationale; `is_current_god`; RLS and anon/service probes on the staging branch | T-GUI01-02, T-GUI03-01 | AC-34, AC-35 | B |
-| T-GOD-02 | Gate 1, RV and Gate 2 functions accept an override id in place of the C-11 review or a named readiness/evidence condition on the same digest; badges and counts on revision, package, delivery and project home; `status.py` `override:` token; race test override + supersession ordering | T-GOD-01, T-GUI03-02, T-GUI04-03 | AC-09, AC-10, AC-16, AC-18, AC-34 | B |
+| T-GOD-02a | Gate 1 and RV functions accept an override id in place of the C-11 review or a named readiness condition on the same digest; badges and counts on revision, package and project home; `status.py` `override:` token; race test override + supersession ordering (delivered under the id T-GOD-02, PRG-089/090) | T-GOD-01, T-GUI03-02 | AC-09, AC-10 (Gate 1 part), AC-18, AC-34 (revision, package and project-home surfaces) | B |
+| T-GOD-02b | Gate 2 function accepts an override id in place of the C-11 review or an evidence-sufficiency condition on the same delivery digest; badge and count on the delivery view and project home; race test override + Gate 2 + supersession | T-GOD-02a, T-GUI04-03 | AC-10 (Gate 2 part), AC-16, AC-18, AC-34 (delivery surface) | second |
 
 Deciding checks: route-level API tests plus staging-branch privilege probes (PGlite cannot catch grant gaps — PRG-056 lesson). Not authorized by this document; authorized only by the renewed Gate 1 that names this revision.

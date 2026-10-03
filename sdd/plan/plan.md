@@ -1,17 +1,17 @@
 ---
 id: PLAN-SDD-001
 title: SDD first usable GUI — engineering plan
-version: 0.2-draft
-status: revision draft — verification map amended for the GOD role (D-026) on v0.1 approved at Gate 1 (DEC-039); approvable only inside an exact renewed Gate 1 package (spec + plan + tasks)
-derives_from: SPEC-SDD-001 v0.2-draft; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
-constitution: CONST-SDD-001 v0.2 (adopted, DEC-047)
+version: 0.3
+approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
+derives_from: SPEC-SDD-001 v0.3; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+constitution: CONST-SDD-001 v0.3
 decisions: sdd/records/decisions.md (DEC-001…)
 owner: Stephen Cheng
 ---
 
-# Engineering plan v0.1 (draft)
+# Engineering plan
 
-Labels: **B** accepted outcome · **P** proposed mechanism · **U** unresolved input · **A** planning assumption (scenario parameter, not evidence) · **UF** unverified feasibility. Nothing in this plan is implemented, provisioned or paid for; every mechanism marked P is for Gate 1 review.
+Labels: **B** accepted outcome · **P** proposed mechanism · **U** unresolved input · **A** planning assumption (scenario parameter, not evidence) · **UF** unverified feasibility. What has been implemented, provisioned or paid for is recorded in `sdd/records/` (decision log, standing register, progress log), never in this file; every mechanism marked P is reviewed at the Gate 1 that approves this text.
 
 ## 1. Planning structure and sequence
 
@@ -64,7 +64,7 @@ Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.m
 | Function/build/CDN usage | within the $20 credit (**UF**) | — |
 | **Total** | **≈ 88 organization-wide** in the scenario; **≈ 42 incremental** with the Pro fees already paid and no extra seat (DEC-029): Small ≈ 5 + branching ≈ 12.50 + exports ≈ 4.51 + Blob ≈ 0.53 + usage within credit | |
 
-Excluded: taxes, Google Workspace (existing), workstation compute, PLAN-03 evaluation budget, monitoring products, custom domains. Alternative B (30-minute logical exports, no PITR) was costed at ≈ $83/month with ≈ 20–40 extra engineering hours in year one; not selected (DEC-002).
+Excluded: taxes, Google Workspace (existing), workstation compute, PLAN-03 evaluation budget, monitoring products, custom domains. Alternative B (30-minute logical exports, no PITR) was costed at ≈ $83/month with ≈ 20–40 extra engineering hours in year one; DEC-002 first selected PITR instead, and DEC-027 adopted this alternative when PITR was turned off permanently — it is the design in §3.2.
 
 ### 3.4 Effort (hours; A — to be re-estimated by the assigned engineer)
 Enable PITR/compute/Blob/branch policy 1–2 · mirror job 8–16 · daily export 4–8 · runbook 8–12 · first timed drill 2 people × 4–8 · monitoring 4–8 → **≈ 33–62 h to the first passed drill**; recurring 2 × 2–4 h per drill plus upkeep.
@@ -81,7 +81,7 @@ Enable PITR/compute/Blob/branch policy 1–2 · mirror job 8–16 · daily expor
 See `sdd/plan/ops/environment.md` (configuration snapshot; Supabase project `prkbpllelbuiuqntyelk`, DEC-022) and `sdd/plan/ops/runbook.md` (recovery runbook draft, T-PLAN02-07).
 
 ### 3.6 Custody status (DEC-006)
-Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accepted`, protected branch, private repository; custodian Stephen Cheng unless delegated; **second copy in CyberSkill Workspace Drive pending**; hash re-verification at D-018 handover (AC-19). Bootstrap gate records will be appended to `sdd/records/decisions.md`.
+Accepted record and §11 evidence at commit `e741369d`, tag `baseline-v0.1-accepted`, protected branch, private repository; custodian Stephen Cheng unless delegated; second copy in CyberSkill Workspace Drive placed (DEC-028) and hash-verified (DEC-032); hash re-verification at D-018 handover (AC-19). Bootstrap gate records will be appended to `sdd/records/decisions.md`.
 
 ### 3.7 Decisions due before setup or the affected Gate 1
 | ID | Decision | Options | Recommendation | Due |
@@ -210,6 +210,7 @@ Milestones: **F** integrated first-GUI candidate before release acceptance · **
 | 33 | Upstream repair and agent/model switch within bounds; regenerate; reject code-only or mismatched proof; history retained | Before L; repeat on expansion | V12 |
 | 34 | Record an override as a GOD holder; it appears on revision, package, delivery and project home with actor, time, rule, digest, rationale and count; no silent path | SDD-GOD-01 | V01 |
 | 35 | Override attempts by a non-holder, by the service/anon role, with a mismatched digest, or naming an integrity rule are refused; revoking a holder leaves recorded overrides intact | SDD-GOD-01; staging-branch privilege probes | V01 |
+| 36 | Seed records for every REQ-J01-04 item for two members across two projects; each user's resume view lists exactly their own items with working links; another project's items never appear, including via direct requests; opening or using the view changes no state | F | V01 |
 
 ## 7. Dependencies
 
@@ -223,12 +224,12 @@ Accepted decision against stale authority; attachment reference without bytes; e
 
 | ID | Decision | Authority | Due |
 |---|---|---|---|
-| CONST-adopt | Adopt CONST-SDD-001 v0.1 (with amendments) | S | Before first Gate 1 |
-| ROSTER | Pilot roster; first project approver; eligible second reviewer | S | Before first Gate 1 |
+| CONST-adopt | Adopt CONST-SDD-001 (amendments under C-31) | S | Done: v0.1 DEC-009, v0.2 DEC-047; v0.3 before its Gate 1 (DEC-054) |
+| ROSTER | Pilot roster; first project approver; eligible second reviewer | S | Done: DEC-013 |
 | P02-1, P02-3 (rest), P02-4, P02-5, P02-6 | See §3.7 | S | Before setup / affected Gate 1 / live use |
 | P03-1 … P03-7 | See §4.12 | S / A / ENG | Before runs / enablement / live use |
 | SLICE | Approve the named proof slice, inputs, deciding checks and exit conditions | A (Gate 1) | First affected Gate 1 |
-| MAIN | Disposition of the legacy `main` branch (34 Dependabot findings reported 2026-10-01) | S | Repository hygiene; not blocking |
+| MAIN | Disposition of the legacy `main` branch | S | Done: DEC-053 (renamed `legacy/v1`; default branch `impl/first-wave`) |
 
 ## 10. Evidence register (accessed 2026-09-30 unless noted)
 
