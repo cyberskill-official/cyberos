@@ -31,7 +31,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
     <Panel title="Toolkit projections — optional exports, never authority (C-19)">
       <p>{v.adapters.map((c) => <span key={c.adapter} style={{ marginRight: "1rem" }}>{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
         {c.generation ? <small> (configuration generation {c.generation})</small> : null}{" "}
-        {c.enabled && projectable && NAMES[c.adapter] === "Spec Kit" && <button onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
+        {c.enabled && projectable && <button onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
       {!projectable && <p><small>Only an approved revision is projected.</small></p>}
       {v.projections.length === 0 ? <p>No projections of this revision.</p> : <ul>{v.projections.map((p) => <li key={p.id}>
         <strong>{NAMES[p.adapter] ?? p.adapter}</strong> {p.adapter_version} (template {sha(p.template_digest)}, generation {p.config_generation}{p.current_generation ? "" : " — configuration changed since"})

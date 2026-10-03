@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
 import { speckit } from "@/adapters/speckit";
+import { openspec } from "@/adapters/openspec";
 import { file } from "@/adapters/types";
 import { toRevisionInput } from "@/domain/projections";
 
@@ -17,10 +18,11 @@ const content = JSON.stringify({ spec_set: { title: "Projected", text: "A spec."
   tasks: [{ id: "T-ADAPT01-01", title: "Spec Kit projection", criteria: ["AC-25"] }], criteria: [{ id: "AC-25", text: "semantics preserved", check: "projections.test" }],
   capabilities: ["CAP-adapters"] });
 const configure = (enabled: boolean, actor = U.stephen) => rpc("set_adapter_config", [project, "speckit", enabled, JSON.stringify({ version: "1.0.14.dev0" }), actor, randomUUID()]);
-async function compute(revisionId = rev.revision_id, actor = U.demo) {
-  const src = await rpc("projection_source", [revisionId, "speckit", actor]);
-  const input = toRevisionInput(src); const p = speckit.project(input, { configGeneration: src.config.generation });
-  return { p, d: speckit.validateProjection(p, input), src };
+async function compute(revisionId = rev.revision_id, actor = U.demo, name: "speckit" | "openspec" = "speckit") {
+  const a = name === "speckit" ? speckit : openspec;
+  const src = await rpc("projection_source", [revisionId, name, actor]);
+  const input = toRevisionInput(src); const p = a.project(input, { configGeneration: src.config.generation });
+  return { p, d: a.validateProjection(p, input), src };
 }
 const publish = (p: any, d: any, o: { revision?: string; sha?: string; gen?: number; files?: unknown; actor?: string; req?: string } = {}) =>
   rpc("record_projection", [o.revision ?? rev.revision_id, o.sha ?? p.sourceSha256, p.adapter, p.adapterVersion, p.templateDigest, o.gen ?? p.configGeneration, p.namespace,
@@ -106,6 +108,26 @@ describe("AC-25 publication: atomic, exact, idempotent, and never authority", ()
     expect(speckit.validateProjection({ ...p, files: appended }, toRevisionInput(await rpc("projection_source", [rev.revision_id, "speckit", U.demo])))
       .map((x) => x.code)).toEqual(expect.arrayContaining(["checked-task", "task-structure"]));   // an external edit is a proposal at most, flagged, never applied
     expect(await snap()).toBe(before);
+  });
+
+  it("T-ADAPT01-02: an OpenSpec projection of a replacement revision is a delta against its predecessor, in its own namespace and configuration", async () => {
+    const next = await rpc("create_revision", [pkg, rev.revision_id, content.replace('"text":"semantics preserved"', '"text":"semantics and stable ids preserved"').replace("A spec.", "A spec, revised."), U.demo, randomUUID()]);
+    await rpc("declare_contribution", [next.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await rpc("mark_ready", [next.revision_id, next.content_sha256, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [next.revision_id, next.content_sha256, U.stephen, randomUUID(), null]);
+    const { p: off, d: offD } = await compute(next.revision_id, U.demo, "openspec");
+    await expect(publish(off, offD, { revision: next.revision_id })).rejects.toThrow(/adapter openspec is not enabled/);   // its own toggle, independent of Spec Kit
+    await rpc("set_adapter_config", [project, "openspec", true, JSON.stringify({ version: "1.13.2" }), U.stephen, randomUUID()]);
+    const { p, d, src } = await compute(next.revision_id, U.demo, "openspec");
+    expect(src.predecessor.revision_id).toBe(rev.revision_id);
+    expect(d.filter((x) => x.severity === "error")).toEqual([]);
+    expect(p.files.find((f) => f.path.endsWith("spec.md"))!.content).toContain("## MODIFIED Requirements\n\n### Requirement: AC-25\nsemantics and stable ids preserved");
+    const r = await publish(p, d, { revision: next.revision_id });
+    expect(r.status).toBe("published");
+    const list = await rpc("revision_projections", [next.revision_id, U.demo]);
+    expect(list.projections.map((x: any) => [x.adapter, x.namespace, x.config_generation])).toEqual([["openspec", "openspec", 1]]);
+    expect(list.projections[0].manifest.files.every((f: any) => f.path.startsWith("openspec/changes/"))).toBe(true);
+    rev = next;
   });
 
   it("anon and authenticated cannot execute the functions", async () => {

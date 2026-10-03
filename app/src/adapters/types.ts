@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 export type AdapterName = "speckit" | "openspec";
 export type ProjectedFile = { path: string; content: string; sha256: string; bytes: number };
 /** native stable id → projected id/location (e.g. AC-15 → SC-002 in specs/001-x/spec.md). */
-export type IdMapEntry = { native: string; kind: "criterion" | "task" | "policy" | "adr" | "specification" | "plan" | "capability"; projected: string; file: string };
+export type IdMapEntry = { native: string; kind: "criterion" | "task" | "policy" | "adr" | "specification" | "plan" | "capability" | "removed"; projected: string; file: string };
 /** Something the toolkit format cannot carry faithfully. `value` keeps the native payload so nothing is silently dropped. */
 export type Loss = { field: string; reason: string; preservedIn: string; value?: unknown };
 /** A toolkit section the native revision has no content for: left empty with a marker, never invented. */
@@ -17,6 +17,8 @@ export type Diagnostics = Diagnostic[];
 export type RevisionInput = {
   revisionId: string; rev: number; contentSha256: string; createdAt: string; status: string;
   packageId: string; packageTitle: string; packageOrdinal: number; projectName: string; content: Record<string, unknown>;
+  /** The revision this one replaces (the base a delta format such as OpenSpec is computed against); null for a first revision. */
+  predecessor?: { revisionId: string; rev: number; contentSha256: string; content: Record<string, unknown> } | null;
 };
 export type ProjectOptions = { configGeneration: number };
 export type Projection = { adapter: AdapterName; adapterVersion: string; templateDigest: string; namespace: string; files: ProjectedFile[];

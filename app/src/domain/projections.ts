@@ -13,10 +13,12 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 type Source = { revision_id: string; rev: number; status: string; content: Record<string, unknown>; content_sha256: string; created_at: string; package_id: string;
-  package_title: string; project_id: string; project_name: string; package_ordinal: number; config: { enabled: boolean; generation: number } };
+  package_title: string; project_id: string; project_name: string; package_ordinal: number; config: { enabled: boolean; generation: number };
+  predecessor: { revision_id: string; rev: number; content: Record<string, unknown>; content_sha256: string } | null };
 
 export const toRevisionInput = (s: Source): RevisionInput => ({ revisionId: s.revision_id, rev: s.rev, contentSha256: s.content_sha256, createdAt: s.created_at,
-  status: s.status, packageId: s.package_id, packageTitle: s.package_title, packageOrdinal: Number(s.package_ordinal), projectName: s.project_name, content: s.content ?? {} });
+  status: s.status, packageId: s.package_id, packageTitle: s.package_title, packageOrdinal: Number(s.package_ordinal), projectName: s.project_name, content: s.content ?? {},
+  predecessor: s.predecessor ? { revisionId: s.predecessor.revision_id, rev: s.predecessor.rev, contentSha256: s.predecessor.content_sha256, content: s.predecessor.content ?? {} } : null });
 
 export class ProjectionInvalid extends DomainError {
   constructor(public readonly diagnostics: Diagnostics) { super("UNPROCESSABLE", "the projection failed validation; nothing was published"); }
@@ -26,7 +28,7 @@ export class ProjectionInvalid extends DomainError {
 export async function projectRevision(db: SupabaseClient, revisionId: string, b: Record<string, unknown>, actorId: string) {
   const name = typeof b.adapter === "string" ? b.adapter : "";
   const adapter = adapterFor(name);
-  if (!adapter) throw new DomainError("UNPROCESSABLE", "adapter must be one this build ships (speckit)");
+  if (!adapter) throw new DomainError("UNPROCESSABLE", "adapter must be one this build ships (speckit, openspec)");
   const requestId = requireUuid(b.requestId, "requestId");
   const src = await call<Source>(db, "projection_source", { p_revision: revisionId, p_adapter: name, p_actor: actorId });
   if (!src.config.enabled) throw new DomainError("UNPROCESSABLE", `adapter ${name} is not enabled for this project; native work is unaffected`);

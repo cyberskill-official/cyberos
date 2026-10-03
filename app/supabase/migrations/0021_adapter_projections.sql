@@ -81,8 +81,8 @@ begin
     'enabled', p_enabled, 'generation', v_gen));
 end $$;
 
--- What the server needs to compute a projection: the exact revision, its package ordinal (stable feature number), the project name
--- and the adapter configuration. Members only.
+-- What the server needs to compute a projection: the exact revision, its predecessor (delta base), its package ordinal (stable
+-- feature number), the project name and the adapter configuration. Members only.
 create or replace function projection_source(p_revision uuid, p_adapter text, p_actor uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare r package_revisions; v jsonb;
 begin
@@ -92,7 +92,9 @@ begin
   select jsonb_build_object('revision_id', r.id, 'rev', r.rev, 'status', r.status, 'content', r.content, 'content_sha256', r.content_sha256, 'created_at', r.created_at,
       'package_id', p.id, 'package_title', p.title, 'project_id', r.project_id, 'project_name', pr.name,
       'package_ordinal', (select count(*) from packages q where q.project_id = p.project_id and (q.created_at, q.id) <= (p.created_at, p.id)),
-      'config', adapter_config(r.project_id, p_adapter))
+      'config', adapter_config(r.project_id, p_adapter),
+      'predecessor', (select jsonb_build_object('revision_id', q.id, 'rev', q.rev, 'status', q.status, 'content', q.content, 'content_sha256', q.content_sha256)
+                        from package_revisions q where q.id = r.predecessor_id))   -- the base an OpenSpec delta is computed against
     into v from packages p join projects pr on pr.id = p.project_id where p.id = r.package_id;
   return v;
 end $$;

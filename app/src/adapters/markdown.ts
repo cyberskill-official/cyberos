@@ -3,7 +3,7 @@
 // Lines are kept, line starts that Markdown or the toolkits would parse as structure are backslash-escaped, comment markers are
 // broken, and C0 control characters other than tab and newline are shown as \uXXXX. Unicode text is otherwise preserved.
 
-const LEADING = /^(\s*)(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||`{3,}|~{3,}|-{3,}\s*$|={3,}\s*$|<)/;
+const LEADING = /^(\s*)(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||`{3,}|~{3,}|-{3,}\s*$|={3,}\s*$|<|(?:FROM|TO):)/;   // FROM:/TO: = OpenSpec rename pairs
 export function escapeText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")

@@ -3,6 +3,7 @@
 // template layout and headings; native content is rendered as data, stable native IDs stay visible next to the toolkit IDs, fields
 // with no Spec Kit home are kept verbatim in a sidecar with a loss entry, and Spec Kit sections the revision has no content for are
 // left as marked gaps — nothing is invented. Output is deterministic: the same revision and configuration give the same bytes.
+import { checkCommon, obj, pad, stableJson, str } from "./common";
 import { block, escapeText, inline, slug } from "./markdown";
 import {
   file, templateSetDigest, type Diagnostics, type ExternalToolConfig, type Gap, type IdMapEntry, type Loss, type ProbeResult,
@@ -21,16 +22,6 @@ export const SPECKIT_TEMPLATE_DIGEST = templateSetDigest(SPECKIT_TEMPLATES);
 export const SPECKIT_ADAPTER_VERSION = "0.1.0";
 const REQUIRED_FORMATS = ["constitution.md", "spec.md", "plan.md", "tasks.md"];
 const KNOWN = new Set(["spec_set", "policy_version", "adr_refs", "criteria", "plan", "tasks"]);
-
-/** Canonical JSON (sorted keys) so sidecars and manifests are byte-stable. */
-export function stableJson(v: unknown): string {
-  const norm = (x: unknown): unknown => Array.isArray(x) ? x.map(norm)
-    : x && typeof x === "object" ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, norm((x as Record<string, unknown>)[k])])) : x;
-  return JSON.stringify(norm(v), null, 2) + "\n";
-}
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
-const pad = (n: number) => String(n).padStart(3, "0");
 
 export const speckit: ToolkitAdapter = {
   describe: () => ({ name: "speckit", adapterVersion: SPECKIT_ADAPTER_VERSION, supports: ["describe", "probe", "project", "validateProjection"],
@@ -138,15 +129,7 @@ export const speckit: ToolkitAdapter = {
 
   // Attributed diagnostics: integrity, completeness of stable-ID mapping, and that native text forged no structure.
   validateProjection(p: Projection, r: RevisionInput): Diagnostics {
-    const d: Diagnostics = []; const err = (code: string, message: string, f?: string) => d.push({ severity: "error", code, message, file: f });
-    if (p.sourceSha256 !== r.contentSha256) err("source-mismatch", "projection was made from a different revision digest");
-    const paths = new Set<string>();
-    for (const f of p.files) {
-      if (!/^[A-Za-z0-9._-][A-Za-z0-9._/-]*$/.test(f.path) || f.path.split("/").some((s) => s === ".." || s === "")) err("unsafe-path", `unsafe path ${f.path}`, f.path);
-      if (paths.has(f.path)) err("duplicate-path", `duplicate path ${f.path}`, f.path); paths.add(f.path);
-      if (file(f.path, f.content).sha256 !== f.sha256 || Buffer.byteLength(f.content, "utf8") !== f.bytes) err("integrity", "content does not match its digest or size", f.path);
-      if (f.path.endsWith(".md") && f.content.startsWith("---")) err("front-matter", "unexpected front matter", f.path);
-    }
+    const { d } = checkCommon(p, r); const err = (code: string, message: string, f?: string) => d.push({ severity: "error", code, message, file: f });
     const byFile = (suffix: string) => p.files.find((f) => f.path.endsWith(suffix));
     for (const req of ["constitution.md", "spec.md", "plan.md", "tasks.md", "cyberos.sidecar.json"]) if (!byFile(req)) err("missing-file", `required file ${req} missing`);
     const expected = (kind: string) => p.mapping.filter((m) => m.kind === kind).map((m) => m.projected).sort();
@@ -166,11 +149,9 @@ export const speckit: ToolkitAdapter = {
       if (new Set(ids).size !== ids.length) d.push({ severity: "warning", code: "duplicate-native-id", message: `duplicate native ${kind} ids in the revision` });
     }
     for (const id of nativeTasks) if (id.startsWith("task[")) d.push({ severity: "warning", code: "no-native-id", message: `${id} has no native id; mapped by position` });
-    for (const m of p.mapping) if (!paths.has(m.file)) err("mapping-file", `mapping names a file not in the projection: ${m.file}`);
-    for (const l of p.loss.losses) if (l.preservedIn !== "CyberOS" && !paths.has(l.preservedIn)) err("loss-unpreserved", `loss ${l.field} names no projected sidecar`);
     if (p.loss.losses.length || p.loss.gaps.length) d.push({ severity: "info", code: "losses", message: `${p.loss.losses.length} loss(es) and ${p.loss.gaps.length} gap(s) disclosed in the sidecar` });
     return d;
   },
 };
 
-export { escapeText };
+export { escapeText, stableJson };
