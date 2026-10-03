@@ -16,7 +16,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 - `sdd/records/progress.md` — append-only progress log (status separate from approval); `sdd/tools/status.py` — read-only status derivation; `sdd/records/*.md` — other dated records (gate guide, audits).
 - `sdd/plan/ops/` — living annexes: environment snapshot (no secrets), runbook, first-wave handoff bundle, GOD-role proposal; `sdd/plan/eval/` — evaluation annexes (attestation, fixtures, inventory).
 - `app/` — the implementation of the approved first wave and SDD-GOD-01 (Next.js + Supabase; migrations under `app/supabase/migrations/`), on branch **`impl/first-wave`** (DEC-041). Everything there is *reported complete* until a Gate 2 accepts it (C-15). `app/README.md` describes the layers. `.github/workflows/` runs typecheck + tests on `app/**` and the records check on `sdd/**`.
-- The remote's default branch `main` is the **legacy** CyberOS (v1.14.0, August 2026) with its own AGENTS.md; it is not this product. Work on `impl/first-wave` until T-BOOT-06 repoints the default branch.
+- The default branch is **`impl/first-wave`** (DEC-053, T-BOOT-06 done 2026-10-03): a fresh clone lands here. Branch `legacy/v1` (formerly `main`) holds the legacy CyberOS v1.14.0 with its own AGENTS.md; it is not this product and is never worked on.
 
 Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → external implementation/generation/verification → Gate 2 → separately authorized release.** Baseline acceptance is not Gate 1. Nothing in this repository is implemented, provisioned, deployed or paid for unless the decision log says so; the standing register summarizes what it says.
 

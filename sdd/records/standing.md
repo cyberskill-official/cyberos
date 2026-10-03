@@ -19,6 +19,7 @@ Rules
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
 - Constitution CONST-SDD-001 **v0.2** is adopted — DEC-047 (v0.1 adoption DEC-009 is superseded by it).
+- Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
 
@@ -65,7 +66,6 @@ authorized-packages: SDD-GOD-01 — DEC-051
 
 | Id | Decision needed | Since |
 |---|---|---|
-| T-BOOT-06 | Disposition of legacy `main` — it is origin's **default branch**, so a fresh clone lands on the old product (34 Dependabot alerts, PRG-082). Recommended: rename to `legacy/v1`, make the SDD branch default, archive-tag the legacy head | PRG-001 |
 | F-01 | Is T-PORT01-03 (trusted recovery import) in the first wave? Work proceeded on "no" (PRG-042) | PRG-006 |
 | P03-2, P03-6, P03-7 | Evaluation threshold values; default profile; re-evaluation cadence | PRG-001 |
 | T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
@@ -77,7 +77,7 @@ authorized-packages: SDD-GOD-01 — DEC-051
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
-Push or merge; deploy or release; live pilot use; enable any inference profile or pull models for use; spend beyond §4; apply migrations to main; grant GOD or record an override (none before the GOD-role Gate 2 — DEC-051); change GitHub or Supabase settings; edit any approved-subject file (a change is a new revision needing renewed Gate 1); touch legacy `main`, `batch/*` branches or `v1.x` tags (T-BOOT-06). A GOD override is a human action recorded in the GUI or the decision log; agents never invoke, assume or anticipate one (OPS-PROP-001 §6).
+Push or merge; deploy or release; live pilot use; enable any inference profile or pull models for use; spend beyond §4; apply migrations to main; grant GOD or record an override (none before the GOD-role Gate 2 — DEC-051); change GitHub or Supabase settings; edit any approved-subject file (a change is a new revision needing renewed Gate 1); touch the legacy branch (`main`, renamed `legacy/v1` under DEC-053), `batch/*` branches or `v1.x` tags. A GOD override is a human action recorded in the GUI or the decision log; agents never invoke, assume or anticipate one (OPS-PROP-001 §6).
 
 ## 8. Historical or superseded (recorded; nothing further to act on)
 
@@ -88,3 +88,5 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | Date | Change | By |
 |---|---|---|
 | 2026-10-03 | Register created from the full decision log (DEC-001 … DEC-052) and the progress log through PRG-091, per the SDD process audit of 2026-10-03 (`sdd/records/audit-2026-10-03-sdd-process.md`) | Claude (analyst), under Stephen's option A |
+| 2026-10-03 | DEC-053 registered (T-BOOT-06 = A); T-BOOT-06 removed from the open table | Claude (analyst) |
+| 2026-10-03 | T-BOOT-06 executed and verified (PRG-097); branch facts updated in §1 | Claude (analyst) |

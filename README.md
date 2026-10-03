@@ -11,7 +11,7 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 - **Provisioned** (authorized by DEC-017 as amended; recorded in `sdd/plan/ops/environment.md`): Supabase project `CyberOS` (Singapore, Small compute, PITR off by decision, migrations 0001–0012 applied), a persistent staging branch, Google sign-in via Supabase Auth, a private evidence bucket, a private Vercel Blob store. No Vercel project is deployed.
 - What is in force now: [`sdd/records/standing.md`](sdd/records/standing.md). Decisions: [`sdd/records/decisions.md`](sdd/records/decisions.md). Work status: [`sdd/records/progress.md`](sdd/records/progress.md). Entry point for agents: [`AGENTS.md`](AGENTS.md).
 
-The remote's default branch `main` is the **legacy** CyberOS (v1.14.0) and is not this product; its disposition is an open decision (T-BOOT-06). Work happens on `impl/first-wave`.
+The default branch is `impl/first-wave` (DEC-053). Branch `legacy/v1` (formerly `main`) holds the **legacy** CyberOS v1.14.0 and is not this product.
 
 ## Direction
 
