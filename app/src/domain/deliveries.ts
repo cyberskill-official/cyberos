@@ -84,5 +84,8 @@ export const recordSubmissionReview = (db: SupabaseClient, submissionId: string,
     p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_examined: text(b.examined, "examined"),
     p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
 export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
-  call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string }>(db, "gate2_accept", {
-    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+  call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string;
+         override_id?: string | null; override_rule?: string | null; overridden_blockers?: string[] }>(db, "gate2_accept", {
+    p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId"),
+    // T-GOD-02b: a recorded GOD override on this exact delivered version that stands in for C-11 (review) or C-12 (evidence sufficiency)
+    p_override: b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId") });

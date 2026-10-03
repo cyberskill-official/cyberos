@@ -1,6 +1,8 @@
-// POST /api/v1/submissions/:id/accept {submissionSha256, requestId} — Gate 2 (spec §6; AC-10/14/16/17/18):
+// POST /api/v1/submissions/:id/accept {submissionSha256, requestId, overrideId?} — Gate 2 (spec §6; AC-10/14/16/17/18):
 // 200 accepted · 409 already decided (returns the existing decision) · 401 · 403 not the current designated approver · 404 ·
-// 412 stale digest, superseded revision (AC-14) or not the latest version (AC-17) · 422 acceptance blockers or review required (C-11).
+// 412 stale digest, superseded revision (AC-14), not the latest version (AC-17) or override digest mismatch · 422 acceptance blockers,
+// review required (C-11), missing attribution, or an override on another subject / for a rule Gate 2 does not check. overrideId
+// (T-GOD-02b): a recorded GOD override on this exact delivered version standing in for C-11 (review) or C-12 (evidence sufficiency).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { gate2Accept } from "@/domain/deliveries";

@@ -52,7 +52,7 @@ describe("AC-35 refusals", () => {
     for (const integrity of ["C-07", "C-08", "C-14", "C-17", "C-30"])
       await expect(override(integrity, rev.content_sha256)).rejects.toThrow(/not an overridable process rule/);
     await expect(override("C-11", rev.content_sha256, U.stephen, randomUUID(), "   ")).rejects.toThrow(/rationale is required/);
-    await expect(rpc("record_override", [project, "C-12", "delivery", randomUUID(), rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/SDD-GUI-04/);
+    await expect(rpc("record_override", [project, "C-12", "delivery", randomUUID(), rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);   // delivery subjects are submissions (0019)
     await expect(override("C-11", rev.content_sha256, U.stephen, randomUUID(), "x", randomUUID())).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("the anon and authenticated roles cannot execute the transition functions or read holders of others", async () => {
