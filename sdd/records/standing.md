@@ -18,7 +18,7 @@ Rules
 ## 1. Governing texts and custody
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
-- Constitution CONST-SDD-001 **v0.2** is adopted and governs — DEC-047 (v0.1 adoption DEC-009 is superseded by it). **v0.3** is adopted as text (DEC-055, rev/v0.3) and governs implementation only once the v0.3 package passes Gate 1.
+- Constitution CONST-SDD-001 **v0.3** is adopted (DEC-055) and governs through the Gate 1 of DEC-061; v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
 - Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
@@ -27,11 +27,12 @@ Rules
 
 authorized-packages: SDD-GUI-01, SDD-GUI-02 (manual paths only), SDD-GUI-03, SDD-PORT-01 (core: T-PORT01-01, T-PORT01-02, T-PORT01-04), SDD-SOURCE-01 (proof slice per architecture §8, T-SOURCE01-01 to T-SOURCE01-04) — DEC-039
 authorized-packages: SDD-GOD-01 — DEC-051
+authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
 
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
-- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-GUI-04, SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
-- **Next Gate 1 — revision v0.3** (DEC-054): ready at `4d33b530` on `rev/v0.3` (DEC-056, pushed), review RV3 posted as #188 (facts DEC-057); P-G1-4 = A — Demo completes it with his own comment (DEC-058; comment facts DEC-059); review record accepted (DEC-060); verdict pending; scope to add SDD-GUI-04, the resume panel and the Gate 2 half of T-GOD-02; governs nothing until constitution v0.3 adoption, readiness, Demo's review and a verdict. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
+- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-03 evaluation runs, SDD-READY-01, SDD-SETUP-01, SDD-USE-01. T-PORT01-03 (trusted recovery import) is outside the first wave unless F-01 is answered otherwise.
+- **Gate 1, revision v0.3** — DEC-061 approves package `4d33b530` (readiness DEC-056; review RV3 facts DEC-057, DEC-058, DEC-059; review record DEC-060; path DEC-054). v0.3 is now the governing approved subject for all authorized work, and adds the **second wave**: SDD-GUI-04, T-GUI01-05 (resume view) and T-GOD-02b. Custody tag `gate1-v03-4d33b530`. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -81,7 +82,7 @@ Push or merge; deploy or release; live pilot use; enable any inference profile o
 
 ## 8. Historical or superseded (recorded; nothing further to act on)
 
-DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody executed) · DEC-008 (v0.1 drafts) · DEC-009 (constitution v0.1 → v0.2 by DEC-047) · DEC-012 (provisional reviewer → DEC-013) · DEC-015 (observation of the old Supabase project) · DEC-016 (done — new project exists) · DEC-022 (done) · DEC-023 (PITR deferral reading superseded by DEC-026/DEC-027; working mode stands) · DEC-025 (drafting batch) · DEC-028, DEC-032 (custody complete) · DEC-033, DEC-034, DEC-035, DEC-037, DEC-038 (first Gate 1 readiness and review records) · DEC-043 (UI-pass rows, done) · DEC-048, DEC-049, DEC-050 (GOD-role readiness and review records) · DEC-052 (tags created, branches retired, issues closed).
+DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody executed) · DEC-008 (v0.1 drafts) · DEC-009 (constitution v0.1 → v0.2 by DEC-047) · DEC-012 (provisional reviewer → DEC-013) · DEC-015 (observation of the old Supabase project) · DEC-016 (done — new project exists) · DEC-022 (done) · DEC-023 (PITR deferral reading superseded by DEC-026/DEC-027; working mode stands) · DEC-025 (drafting batch) · DEC-028, DEC-032 (custody complete) · DEC-033, DEC-034, DEC-035, DEC-037, DEC-038 (first Gate 1 readiness and review records) · DEC-043 (UI-pass rows, done) · DEC-048, DEC-049, DEC-050 (GOD-role readiness and review records) · DEC-054 (v0.3 path, done) · DEC-056, DEC-057, DEC-058, DEC-059, DEC-060 (v0.3 readiness and review records) · DEC-052 (tags created, branches retired, issues closed).
 
 ## Change log
 
@@ -97,3 +98,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-03 | DEC-058 registered (P-G1-4 = A; #188 edit by the approver's account) | Claude (analyst) |
 | 2026-10-03 | DEC-059 registered (Demo's RV3 comment) | Claude (analyst) |
 | 2026-10-03 | DEC-060 registered (RV3 review record) | Claude (analyst) |
+| 2026-10-03 | DEC-061 registered (Gate 1 v0.3); constitution v0.3 governs; second wave authorized | Claude (analyst) |
