@@ -16,6 +16,7 @@ step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   
 step "status, review-evidence, evidence and kit tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
 step "ESLint (warnings fail)";   (cd app && npm run lint)
+step "schema snapshot current";  (cd app && npm run --silent schema:check)   # stale → npm run schema:snapshot
 SEMGREP="${SEMGREP:-semgrep}"     # CI pins semgrep==1.179.0 (pip); same rules and command as the gate
 if command -v "$SEMGREP" >/dev/null; then
   step "Semgrep";                "$SEMGREP" scan --metrics=off --error --disable-version-check --quiet \

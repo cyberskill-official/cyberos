@@ -9,6 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings=0 .",
+    "schema:snapshot": "node scripts/schema-snapshot.mjs",
+    "schema:check": "node scripts/schema-snapshot.mjs --check",
     "test": "vitest run --reporter=verbose --reporter=json --outputFile=tests/reports/vitest.json",
     "test:e2e": "playwright test"
   },
