@@ -1,0 +1,4 @@
+# Code owners (DEC-069; PLAN-RW-001 RW-ENF-03). The branch ruleset requires a code-owner approval on every pull
+# request into impl/first-wave. A PR's author can never approve it: Stephen's PRs are approved by Demo, and
+# Dependabot's PRs by Stephen or Demo. The agent never pushes or approves.
+*    @zintaen @cyberskill-demo
