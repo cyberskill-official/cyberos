@@ -19,6 +19,13 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - On a bug or gap fix (light path), you approve the verification too.
 - First Gate 2 by hand: write your evidence review in the form of `sdd/records/gate2-record-and-review.md` §2 — the delivery manifest's digest as you computed it, the sections cited per criterion, your per-criterion assessment, every report as `report-sha256:<digest>` with its commit, generated scope, findings with ids or `Findings: none.`, and a `Checked:` line — posted from your own account. Review the dry run `sdd/records/gate2-dry-run.md` the same way (findings or an explicit none).
 
+**Screens: the Playwright smoke (DEC-072, T-QUAL01-04)** — you check each screen against spec §13 UI states.
+- Each run stores one screenshot per screen state of J-01…J-05 under `sdd/records/evidence/e2e/<commit>/<journey>/`, with `SHA256SUMS` and `run.json` (commit, mode, every spec's result, whether a CSP header was on the documents) and a row in `sdd/records/evidence/e2e/MANIFEST.md`.
+- Verify the files yourself before looking at them: `cd sdd/records/evidence/e2e/<commit> && sha256sum -c SHA256SUMS`, then `sha256sum SHA256SUMS` must equal the row's digest. A run marked dirty, or a mode other than the one the row claims, is not evidence for that commit.
+- For every screenshot: does the screen show the state spec §13 requires (for example the explicit "AI unavailable" state, readiness blockers, "Out of date", acceptance blockers, the override badge)? Record findings with the file name, or an explicit "no findings in J-0n".
+- `local` mode runs the production build against a local stand-in for Supabase on PGlite with the real migrations; the run on the staging branch (`E2E_MODE=staging`) is the one that counts for a staging check row. Every spec fails on a reported CSP violation; once T-SEC01-02 is merged, `run.json` must show the CSP enforced on every document (AC-38).
+- Run it yourself: `cd app && PLAYWRIGHT_BROWSERS_PATH=<your browsers> npm run test:e2e` (`E2E_EVIDENCE=0` keeps the screenshots out of the records).
+
 **Pull requests (DEC-069, DEC-070)** — every change to `impl/first-wave` reaches you as a pull request opened by Stephen.
 - Review the latest commit: read the diff and the description's "For the reviewer" section.
 - Approve with a review whose text contains a line `Checked: <what you examined>` — for example `Checked: read the script; only SELECTs inside a read-only transaction; ran it locally`. The required check `review-evidence` passes only then; an approval without it, or on an older commit, does not count.

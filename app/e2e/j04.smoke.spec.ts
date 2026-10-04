@@ -1,0 +1,55 @@
+// J-04 Hand off and track (spec §3 REQ-J04-01/02; §8; §13 "Export"): on a package with an approved revision — export an
+// agent handoff and see it verified, download the task bundle, report progress, pause and resume authorization (paused
+// work cannot be handed off), and export the complete project archive (external copies cannot be recalled).
+import { test, expect, content } from "./fixtures";
+
+test("J-04 hand off and track", async ({ page, harness }) => {
+  const project = await harness.project("J-04 smoke project", ["reviewer"]);
+  const { packageId, revisionId } = await harness.approvedRevision(project, "reviewer", content("J-04 smoke specification"));
+  const pkgUrl = `/projects/${project}/packages/${packageId}`;
+  await harness.signInAs("approver");
+  await page.goto(pkgUrl);
+  await expect(page.getByText("Authorization: active")).toBeVisible();
+  await expect(page.getByText("No handoffs yet.")).toBeVisible();
+  await harness.shot(page, "package-approved-active");
+
+  await page.getByLabel(/T-1/).check();
+  await page.getByPlaceholder("base (e.g. main@abc1234) — required").fill("impl/first-wave@e2e0001");
+  await page.getByPlaceholder("to agent (label)").fill("synthetic agent");
+  await page.getByRole("button", { name: "Export handoff" }).click();
+  await expect(page.getByText(/Handoff exported \(\d+ files\)/)).toBeVisible();
+  await expect(page.getByText("may continue")).toBeVisible();
+  const handoff = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  expect((await handoff).suggestedFilename()).toMatch(/^handoff-.*\.json$/);
+  await harness.shot(page, "handoff-exported-may-continue");
+
+  await page.getByPlaceholder("Task id (T-…)").fill("T-1");
+  await page.getByPlaceholder("Evidence / note").fill("synthetic progress note");
+  await page.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(page.getByText("Progress reported.")).toBeVisible();
+  await expect(page.getByText("synthetic progress note")).toBeVisible();
+  await harness.shot(page, "progress-reported");
+
+  await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: pause");
+  await page.getByRole("button", { name: "Pause" }).click();
+  await expect(page.getByText("external work on this package is paused")).toBeVisible();
+  await expect(page.getByText("Implementation is paused: no handoff of paused work.")).toBeVisible();
+  await harness.shot(page, "authorization-paused");
+  await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: resume");
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByText("Authorization: active")).toBeVisible();
+
+  const archive = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export complete project archive" }).click();
+  expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.json$/);
+  await page.reload();
+  await expect(page.getByText(/project-archive/).first()).toBeVisible();
+  await harness.shot(page, "resumed-and-archive-exported");
+
+  await page.goto(`${pkgUrl}/revisions/${revisionId}`);
+  const bundle = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Download task bundle/ }).click();
+  expect((await bundle).suggestedFilename()).toMatch(/^task-bundle-.*\.json$/);
+  await harness.shot(page, "approved-revision-task-bundle");
+});

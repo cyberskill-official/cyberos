@@ -213,9 +213,15 @@ describe("REC-AUDIT-002 F-09: role changes only in the asRole helper", () => {
     expect(ROLE_CHANGE.some((re) => re.test(seeded))).toBe(true);
     expect(ROLE_CHANGE.some((re) => re.test("update submission_declarations set role = 'operator'"))).toBe(false);
   });
-  it("no test file other than tests/db.ts changes the database role", () => {
+  // The one helper of the Vitest harness, and — listed, with its reason — the e2e smoke's local stand-in for PostgREST,
+  // whose asRole() is the platform's own per-request role switch (anon / authenticated with the JWT subject), not a probe.
+  const ALLOWED: Record<string, string> = {
+    [join("tests", "db.ts")]: "asRole helper (T-SEC01-04)",
+    [join("e2e", "support", "local-supabase.mjs")]: "PostgREST stand-in of the Playwright smoke (T-QUAL01-04): runs each request as its role, as PostgREST does",
+  };
+  it("no test file other than tests/db.ts changes the database role (the e2e PostgREST stand-in listed)", () => {
     const offenders = roots.flatMap(files)
-      .filter((p) => relative(join(__dirname, ".."), p) !== join("tests", "db.ts"))
+      .filter((p) => !(relative(join(__dirname, ".."), p) in ALLOWED))
       .flatMap((p) => readFileSync(p, "utf8").split("\n").map((line, i) => ({ p, line, i }))
         .filter(({ line }) => ROLE_CHANGE.some((re) => re.test(line)))
         .map(({ p, i }) => `${relative(join(__dirname, ".."), p)}:${i + 1}`));

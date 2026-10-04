@@ -1,0 +1,60 @@
+// J-05 Submit and accept (spec §3 REQ-J05-01…03; §6 Gate 2; §13): a member submits a delivery against the approved
+// revision with accountable declarations and per-criterion evidence; the evidence reviewer — designated by S, neither
+// contributor nor submitter nor approver (AC-41, DEC-073) — assesses every criterion and raises and resolves a finding;
+// the approver states generated scope (AC-42) and accepts the exact version.
+import { randomUUID } from "node:crypto";
+import { test, expect, content } from "./fixtures";
+
+test("J-05 submit and accept", async ({ page, harness }) => {
+  const project = await harness.project("J-05 smoke project", ["reviewer", "developer"]);
+  const { packageId } = await harness.approvedRevision(project, "developer", content("J-05 smoke specification"));
+  const pkgUrl = `/projects/${project}/packages/${packageId}`;
+  // S (the approver persona is also the org admin) designates the evidence reviewer before any assessment (T-EVID01-05)
+  await harness.rpc("designate_evidence_reviewer", { p_project: project, p_user: harness.id("reviewer"), p_actor: harness.id("approver"), p_request_id: randomUUID() });
+
+  await harness.signInAs("developer");
+  await page.goto(pkgUrl);
+  await page.getByRole("link", { name: "Submit a delivery" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Submit a delivery" })).toBeVisible();
+  await page.getByLabel("Title").fill("Smoke delivery");
+  await page.getByLabel("Delivered version (commit id or other exact reference)").fill("impl/first-wave@e2e0005");
+  await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
+  for (const [i, c] of ["AC-1", "AC-2"].entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the smoke`);
+  await harness.shot(page, "result-form-filled");
+  await page.getByRole("button", { name: "Submit (records only — does not accept)" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Smoke delivery" })).toBeVisible();
+  await expect(page.getByText("Would block acceptance at Gate 2:")).toBeVisible();
+  await harness.shot(page, "submitted-with-acceptance-blockers");
+  const deliveryUrl = page.url();
+
+  await harness.signInAs("reviewer");
+  await page.goto(deliveryUrl);
+  for (const c of ["AC-1", "AC-2"]) {
+    await page.locator("select").first().selectOption(c);
+    await page.getByPlaceholder("rationale against the evidence").fill(`${c}: the evidence shows it`);
+    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(page.getByText("Assessment recorded.")).toBeVisible();
+    await page.reload();
+  }
+  await page.locator("select", { has: page.locator('option[value="non_blocking"]') }).selectOption("non_blocking");
+  await page.getByPlaceholder("what is wrong and what would resolve it").fill("Synthetic note: name the smoke run in the evidence.");
+  await page.getByRole("button", { name: "Raise" }).click();
+  await expect(page.getByText("Finding raised.")).toBeVisible();
+  await page.reload();
+  await page.getByPlaceholder("rationale", { exact: true }).fill("Run named in the evidence summary.");
+  await page.getByRole("button", { name: "Resolve" }).click();
+  await expect(page.getByText("Recorded.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("No acceptance blockers.")).toBeVisible();
+  await harness.shot(page, "assessed-finding-resolved");
+
+  await harness.signInAs("approver");
+  await page.goto(deliveryUrl);
+  await page.getByLabel(/Units this version changes/).fill("app/src/smoke-delivery.ts");
+  await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept this exact version" }).click();
+  await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
+  await harness.shot(page, "accepted-gate2");
+});
