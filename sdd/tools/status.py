@@ -346,8 +346,10 @@ for i, c, line in decs:
     t = when(c[1])
     if t is None or first_session is None or t < first_session: continue
     inside = [x for x in sessions if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
-    s_ = inside[-1] if inside else None
-    why = "outside any recorded session" if s_ is None else f"inside implementer session {s_[0]}" if s_[2] == "implementer" else None
+    # minute-resolution times: several sessions can share the decision's minute; any analyst session containing it suffices
+    if any(x[2] == "analyst" for x in inside): continue
+    impl = [x for x in inside if x[2] == "implementer"]
+    why = f"inside implementer session {impl[-1][0]}" if impl else "outside any analyst session"
     if not why: continue
     if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session (DEC-041, PRG-169)")
     else: hist.append(f"{i} {why}")
