@@ -1,0 +1,61 @@
+# SDD kit configuration for @@TITLE@@ (written by sdd/tools/sdd_init.py on @@DATE@@).
+# Read by sdd/tools/status.py and sdd/tools/sdd_docs.py through sdd/tools/sdd_config.py. Every key is set here on
+# purpose: an absent key falls back to the kit's built-in defaults, which belong to the repository the kit came from.
+# docs/guide/kit.md in the kit's repository explains each key; check the effective values with
+#   python3 sdd/tools/sdd_config.py
+# A change here changes what the records check enforces — record why in progress.md.
+
+[project]
+name = "@@TITLE@@"
+owner = "@@OWNER@@"
+
+[paths]
+decisions = "sdd/records/decisions.md"
+progress = "sdd/records/progress.md"
+standing = "sdd/records/standing.md"
+tasks = "sdd/tasks/tasks.md"
+spec = "sdd/specs/@@SLUG@@/spec.md"
+
+[approved]
+# Approved subject: immutable once a Gate 1 names it; drift is checked across exactly these paths.
+paths = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+
+[living]
+# Living records and annexes (append or update freely, dated). The first entry is the records directory.
+paths = ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]
+
+[custody]
+# Frozen accepted records, one table per record once one exists, e.g.
+#   [[custody.baselines]]
+#   version = "v0.1"
+#   path = "docs/product/baseline.md"
+#   tag = "baseline-v0.1-accepted"
+#   marker_id = "BASELINE-@@UPPER@@-001"
+#   required = true
+#   sha256 = "<accepted_subject_sha256 from the record>"
+#   bytes = 0
+baselines = []
+
+[implementation]
+dir = ""          # e.g. "app" once there is an implementation
+migrations = ""   # e.g. "app/supabase/migrations"
+branch = "@@BRANCH@@"
+
+[repository]
+default_branch_note = ""
+legacy_tip = ""   # secret scan range legacy_tip..HEAD; "" = whole history
+
+[ids]
+package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*; tasks T-<KEY><nn>-<nn>
+
+[enforcement]
+from_prg = 1    # the ledger conventions hold from the first row
+from_dec = 1
+live_session_hours = 6
+long_row = 2500
+
+[docs]
+targets = ["README.md", "AGENTS.md"]
+constitution_id = "@@CONST_ID@@"
+database_label = ""   # e.g. "Main database schema" once migrations reach a shared database (main-schema:<migration> rows)
+database_note = ""

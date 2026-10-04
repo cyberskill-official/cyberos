@@ -2,7 +2,7 @@
 # Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
 #   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
 #          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
-#   gate — records check, status fixture tests, generated-docs check, dependency audit, secret scan; then fails
+#   gate — records check, status/kit fixture tests, generated-docs check, dependency audit, secret scan; then fails
 #          unless `app` succeeded. `gate` is the one required status check of the branch ruleset (RW-ENF-03).
 # Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
 # the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
@@ -78,7 +78,8 @@ jobs:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
       # Secret scan covers every commit of the SDD era: from the legacy tip ("chore: legacy") to HEAD. The legacy
-      # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage).
+      # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage). Same value as
+      # repository.legacy_tip in sdd/sdd.toml (precheck.sh reads it there).
       LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
@@ -89,8 +90,8 @@ jobs:
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
         run: python3 sdd/tools/sdd_docs.py --check
-      - name: Status-check and review-evidence tests (seeded faults must fail)
-        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py
+      - name: Status-check, review-evidence and kit tests (seeded faults must fail)
+        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_kit.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

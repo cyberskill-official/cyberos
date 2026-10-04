@@ -1,0 +1,30 @@
+# SDD gate (kit template written by sdd/tools/sdd_init.py): records check, generated status blocks, tool tests.
+# Make `gate` the required status check of the branch protection once the repository is on GitHub.
+# Standard library Python 3.10+ only (ubuntu-24.04 ships 3.12). Nothing deploys or reads secrets.
+# Add implementation jobs (build, tests, dependency audit, secret scan) when there is an implementation.
+name: sdd gate
+on:
+  push:
+    branches: [@@BRANCH@@]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: sdd-gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
+          fetch-tags: true      # custody tags
+      - name: Records check
+        run: python3 sdd/tools/status.py --check
+      - name: Generated status blocks are current
+        run: python3 sdd/tools/sdd_docs.py --check
+      - name: Tool tests (seeded faults must fail)
+        run: python3 -m unittest discover -s sdd/tools -p 'test_*.py'

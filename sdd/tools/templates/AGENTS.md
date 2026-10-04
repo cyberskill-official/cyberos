@@ -1,0 +1,43 @@
+# @@TITLE@@
+
+This repository is run with Spec-Driven Development (SDD): the records under `sdd/` say what is decided, approved and done; agents derive status from them and never from a handoff note.
+
+## Where things are
+
+- `sdd/constitution.md` — governing constraints.
+- `sdd/specs/@@SLUG@@/spec.md` — the specification set.
+- `sdd/plan/plan.md` and `sdd/plan/adr/` — engineering plan and architecture decision records.
+- `sdd/tasks/tasks.md` — bounded tasks per work package, with their deciding checks.
+- The files above form the **approved subject** once a Gate 1 verdict names a commit; approval state is derived from the gate rows, never read from a file header.
+- `sdd/records/decisions.md` — append-only decision log (the authority); `sdd/records/standing.md` — what is in force now; `sdd/records/progress.md` — append-only progress log.
+- `sdd/sdd.toml` — kit configuration read by the tools; `sdd/tools/` — `status.py` (read-only status derivation and `--check`), `sdd_docs.py` (generated status blocks), `sdd_init.py` (the kit).
+- `.github/workflows/sdd-gate.yml` — records check, generated-docs check and tool tests on every push and pull request.
+
+Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --write`; never edit by hand):
+
+@@STATUS_BLOCK@@
+
+Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → external implementation → Gate 2 → separately authorized release.** Nothing is implemented, provisioned, deployed or paid for unless the decision log says so.
+
+## Arrival protocol — every new session, any agent, no handoff file
+
+1. Run `python3 sdd/tools/status.py` (read-only) and read all of its output: git state, custody, latest decisions, gate verdicts, approved-content drift, standing-register coverage, task board, open items, sessions and the last `next:`. `--check` exits non-zero on failures (CI runs it).
+2. Read `sdd/records/standing.md` and the progress rows since the last `session:end`. Decisions the log resolves are settled; do not re-ask them.
+3. If the tool reports a failed integrity check or approved-content drift, stop and report. If it reports a possibly live session, coordinate before writing: one writing session per clone.
+4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit.
+5. Continue from the task board, the open items or the last `next:`, or ask exactly one question.
+
+Conventions the status tool depends on:
+
+- Approved subject (immutable once a Gate 1 names it): `sdd/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. Living records: `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.
+- Gate rows: `gate:1 verdict:approve subject:<commit> scope:SDD-<KEY>-nn,…` or `gate:2 verdict:accept|reject subject:<commit>`.
+- Task rows: `task:<T-ID>` in the subject cell and the status in the status cell; completed tasks name `files:`, `deviations:`, `docs:` and are bound later by `commit:<sha> for:<T-ID>`.
+- Open items: `pending:<ID>` with an owner and a due point; `resolves:<ID>` closes the same id.
+- Timestamps come from the clock: `date '+%Y-%m-%d %H:%M %z'`. A literal `|` inside a cell is written `\|`. Decision rows have 5 cells, progress rows 6. IDs are sequential (`DEC-nnn`, `PRG-nnn`).
+- Every DEC row is reflected in `sdd/records/standing.md` in the same session; decisions are written only inside analyst sessions.
+
+## Rules
+
+- Append to the logs; never edit or delete an earlier entry. Never edit an approved file: a change is a new revision needing renewed Gate 1.
+- Consequential actions (push, merge, deploy, spend, provision, delete) need explicit authorization from the owner for that action.
+- When input is needed, ask exactly one question with options and a recommendation.

@@ -1,0 +1,55 @@
+# Guide — the SDD kit: starting a new SDD repository
+
+The records conventions and the tools that check them (`status.py`, `sdd_docs.py`) are reusable outside CyberOS (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13). Everything that ties them to one repository lives in `sdd/sdd.toml`; the tools themselves are copied unmodified.
+
+## 1. Start a repository
+
+```sh
+python3 sdd/tools/sdd_init.py ~/Projects/acme-portal --name "Acme Portal" --owner "Jane Doe" [--branch main]
+cd ~/Projects/acme-portal
+git init && git add -A && git commit -m "sdd: scaffold"
+python3 sdd/tools/status.py --check      # passes on the scaffold
+```
+
+The target must be new, empty, or hold only `.git`. Python 3.10 or later, standard library only: `sdd/sdd.toml` is read with `tomllib` on 3.11+ and otherwise with a built-in parser for the TOML subset the kit uses (comments, `[table]`, `[[array.of.tables]]`, bare keys, `"basic strings"`, integers, booleans, arrays of strings or integers); anything outside it fails the check with the line named. `SDD_FORCE_TOML_FALLBACK=1` forces that parser. The scaffold contains:
+
+| Path | What it is |
+|---|---|
+| `sdd/sdd.toml` | the configuration below, with every key set for the new repository |
+| `sdd/constitution.md`, `sdd/specs/<slug>/spec.md`, `sdd/plan/plan.md`, `sdd/plan/adr/README.md`, `sdd/tasks/tasks.md` | templates with the header fields and section skeletons the tools read (approval is never written in a header; the spec ends with a `Still open:` paragraph; tasks use `T-<KEY><nn>-<nn>` under a `SDD-<KEY>-<nn>` heading) |
+| `sdd/records/decisions.md`, `progress.md`, `standing.md` | the append-only logs and the standing register; `progress.md` starts with a `session:start` / `session:end` pair |
+| `AGENTS.md`, `README.md`, `CLAUDE.md` | arrival protocol and conventions; `AGENTS.md` and `README.md` carry the generated status block |
+| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py` and `templates/`, byte-identical to the kit |
+| `.github/workflows/sdd-gate.yml` | CI template: records check, generated-docs check, tool tests (no application job — add one with the implementation) |
+
+Then follow the scaffold's `AGENTS.md`: draft the constitution and record its adoption (`CONSTITUTION v0.1 — ADOPTED` in a decision row, inside an analyst session, registered in `standing.md`), write the specification, plan and tasks, and record Gate 1 as `gate:1 verdict:approve subject:<commit> scope:SDD-<KEY>-nn,…`. Run `python3 sdd/tools/sdd_docs.py --write` after each decision that changes the generated block.
+
+## 2. What `sdd/sdd.toml` holds
+
+A key the file does not set keeps the tool default, and the defaults are CyberOS's values — so this repository behaves the same with or without its file, and a new repository must set every key (the scaffold does). `python3 sdd/tools/sdd_config.py` prints the effective values; `… get <section.key>` prints one. An unknown section or key, or a value of the wrong type, fails `status.py --check`.
+
+| Section.key | Meaning | CyberOS value |
+|---|---|---|
+| `project.name`, `project.owner` | names used by the kit | CyberOS, Stephen Cheng |
+| `paths.decisions` / `progress` / `standing` / `tasks` | the logs, the register, the tasks file | `sdd/records/…`, `sdd/tasks/tasks.md` |
+| `paths.spec` | specification whose `Still open:` paragraph is shown with the open items | `sdd/specs/sdd-first-gui/spec.md` |
+| `approved.paths` | approved subject; drift since the latest Gate 1 commit is checked across exactly these paths | constitution, specs, plan, architecture, adr, tasks |
+| `living.paths` | living records and annexes (first entry = records directory) | `sdd/records`, `sdd/plan/ops`, `sdd/plan/eval`, `sdd/tools` |
+| `custody.baselines` | frozen accepted records: `version`, `path`, `tag`, `marker_id`, `required`, and pins `sha256`, `bytes`; the subject between `<!-- BEGIN/END ACCEPTED SUBJECT: <marker_id> <version> -->` must match both the record's frontmatter and the pins | baseline v0.1 (required) and v0.2 |
+| `implementation.dir`, `.migrations`, `.branch` | implementation directory, its `*.sql` migrations (counted in the status and the block), working branch (CI template trigger) | `app`, `app/supabase/migrations`, `impl/first-wave` |
+| `repository.default_branch_note` | text added to the "origin's default branch is …" warning | `legacy main — T-BOOT-06` |
+| `repository.legacy_tip` | secret scan covers `legacy_tip..HEAD` (`precheck.sh`; CI mirrors it in `LEGACY_TIP`) | `8ea47c62…` |
+| `ids.package_prefix` | work-package ids `<prefix>-<KEY>[-<KEY>…]-nn`, KEY = `[A-Z][A-Z0-9]*` (so `SDD-GATE2-01` parses) | `SDD` |
+| `enforcement.from_prg`, `.from_dec` | rows from these numbers on are held to the ledger conventions (`files:`/`deviations:`/`docs:`, commit binding, analyst-only decisions, …) | 178, 66 |
+| `enforcement.live_session_hours`, `.long_row` | possibly-live session window; long-row warning | 6, 2500 |
+| `docs.targets` | files carrying the generated status block | README.md, AGENTS.md, app/README.md |
+| `docs.constitution_id` | id shown in the block's constitution line | `CONST-SDD-001` |
+| `docs.database_label`, `.database_note` | the block's database line (from `main-schema:` tokens); empty label omits it | Main Supabase project schema, … |
+
+## 3. What stays convention, not configuration
+
+Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`, `pending:`/`resolves:`, `session:start`/`end`, `next:`, `commit:… for:…`, `override:`, `main-schema:`), `T-` task ids and the generated-block markers are the SDD method itself and are the same in every repository. Some messages printed by the tools cite CyberOS clause and decision ids (C-13, C-15, DEC-041, F-07) as their rationale.
+
+## 4. Checking the kit
+
+`python3 -m unittest sdd/tools/test_kit.py` scaffolds a repository in a temporary directory, commits it with a throw-away identity, and runs the unmodified tools against it: the clean scaffold passes; a decision missing from the register, a stale generated block, an unknown config key, an approved file edited after a Gate 1 and a tampered frozen baseline each fail. It also compares the subset parser with `tomllib` on this repository's and the template's `sdd.toml`, and re-runs itself and the records check with the subset parser forced. It runs in the `gate` job and in `sdd/tools/precheck.sh`.

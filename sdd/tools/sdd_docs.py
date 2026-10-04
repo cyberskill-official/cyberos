@@ -11,18 +11,23 @@ README.md, AGENTS.md and app/README.md. Hand-written prose around the markers st
 
 sdd/tools/status.py --check runs the same comparison, so a stale block fails CI. Standard library only; reads
 SDD_ROOT like status.py. Facts are chosen to change only when the records change, never with the clock.
+Targets, record paths, the constitution id, the implementation/migrations directories and the database line come
+from sdd/sdd.toml (sdd_config.py; defaults are CyberOS's).
 """
-import os, re, sys
+import re, sys
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sdd_config
 
-ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
-TARGETS = ["README.md", "AGENTS.md", "app/README.md"]
+ROOT = sdd_config.ROOT
+CFG = sdd_config.CONFIG
+TARGETS = CFG["docs"]["targets"]
 BEGIN = "<!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->"
 END = "<!-- END GENERATED STATUS -->"
 
 
-def _rows(name, prefix):
-    p = ROOT / "sdd/records" / name
+def _rows(key, prefix):
+    p = ROOT / CFG["paths"][key]
     if not p.exists(): return []
     out = []
     for line in p.read_text(encoding="utf-8").splitlines():
@@ -33,7 +38,7 @@ def _rows(name, prefix):
 
 
 def facts():
-    decs, prg = _rows("decisions.md", "DEC"), _rows("progress.md", "PRG")
+    decs, prg = _rows("decisions", "DEC"), _rows("progress", "PRG")
     const = None
     for i, line in decs:
         m = re.search(r"CONSTITUTION v(\d+\.\d+) — ADOPTED", line)
@@ -49,7 +54,8 @@ def facts():
     main = None
     for i, line in prg:
         for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", line): main = (m.group(1), i)
-    migs = sorted(p.name for p in (ROOT / "app/supabase/migrations").glob("*.sql")) if (ROOT / "app/supabase/migrations").exists() else []
+    mig = CFG["implementation"]["migrations"].strip("/")
+    migs = sorted(p.name for p in (ROOT / mig).glob("*.sql")) if mig and (ROOT / mig).exists() else []
     wfs = sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml")) if (ROOT / ".github/workflows").exists() else []
     return const, gates, main, migs, wfs
 
@@ -57,17 +63,20 @@ def facts():
 def block():
     const, gates, main, migs, wfs = facts()
     g1 = [g for g in gates if g[1] == "1"]; g2 = [g for g in gates if g[1] == "2"]
+    d = CFG["docs"]; impl = CFG["implementation"]["dir"].strip("/")
     lines = [BEGIN,
-             f"- Constitution: CONST-SDD-001 v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",
+             f"- Constitution: {d['constitution_id']} v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",
              "- Gate 1 verdicts: " + ("; ".join(f"{i} {v} `{s}`" + (f" (scope {sc.replace(',', ', ')})" if sc else "") for i, _, v, s, sc in g1) if g1 else "none") + ".",
              f"- Governing approved subject: `{g1[-1][3]}` ({g1[-1][0]}); approval state lives in these rows, never in file headers." if g1 else "- Governing approved subject: none.",
              "- Gate 2 verdicts: " + ("; ".join(f"{i} {v} `{s}`" for i, _, v, s, _ in g2) if g2 else "none yet — nothing is accepted; implementation is *reported complete* only (C-15)") + ".",
-             f"- Implementation: `app/` with {len(migs)} migrations (latest `{migs[-1]}`)." if migs else "- Implementation: none.",
-             f"- Main Supabase project schema: `{main[0]}` ({main[1]}); pushes only with Stephen's per-push authorization — see the standing register." if main else "- Main Supabase project schema: not recorded with a `main-schema:` token.",
+             f"- Implementation: `{impl}/` with {len(migs)} migrations (latest `{migs[-1]}`)." if migs else "- Implementation: none.",
+             None if not d["database_label"] else
+             f"- {d['database_label']}: `{main[0]}` ({main[1]})" + (f"; {d['database_note']}." if d["database_note"] else ".") if main
+             else f"- {d['database_label']}: not recorded with a `main-schema:` token.",
              "- CI: " + (", ".join(f"`.github/workflows/{w}`" for w in wfs) if wfs else "none") + ".",
-             "- Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.",
+             f"- Live view: `python3 sdd/tools/status.py`; what is in force: `{CFG['paths']['standing']}`.",
              END]
-    return "\n".join(lines)
+    return "\n".join(l for l in lines if l is not None)
 
 
 def stale():
@@ -87,13 +96,15 @@ if __name__ == "__main__":
     if "--write" in sys.argv:
         want = block()
         for t in TARGETS:
-            p = ROOT / t; s = p.read_text(encoding="utf-8")
+            p = ROOT / t
+            if not p.exists(): print("file missing, not created:", t); continue
+            s = p.read_text(encoding="utf-8")
             if BEGIN in s and END in s:
                 s = s[: s.index(BEGIN)] + want + s[s.index(END) + len(END):]
                 p.write_text(s, encoding="utf-8"); print("updated", t)
             else: print("markers missing, not changed:", t)
     elif "--check" in sys.argv:
-        bad = stale()
+        bad = [("sdd/sdd.toml", p) for p in sdd_config.PROBLEMS] + stale()
         for t, why in bad: print(f"{t}: {why}")
         sys.exit(1 if bad else 0)
     else: print(block())
