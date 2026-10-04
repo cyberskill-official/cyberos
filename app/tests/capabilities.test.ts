@@ -27,7 +27,8 @@ const submit = (pkg: string, r: Rev, output = "commit 1"): Promise<Sub> => rpc("
 async function accepted(pkg: string, r: Rev, output: string) {
   const s = await submit(pkg, r, output);
   await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "checked", U.stephen, randomUUID()]);
-  await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID()]);
+  // every Gate 2 decision states generated scope (AC-42, migration 0026): not applicable here
+  await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
   return s;
 }
 const cap = async (id = CAP, actor = U.demo) => (await rpc("capability_view", [project, actor])).capabilities.find((c: any) => c.capability_id === id);

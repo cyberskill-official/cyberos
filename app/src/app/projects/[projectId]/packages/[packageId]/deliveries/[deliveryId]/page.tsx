@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
-import { ReviewActions } from "./ReviewActions";
+import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
+import type { GeneratedScope } from "@/domain/deliveries";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -9,13 +10,35 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; approver_contributed: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
-  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null } | null;
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null } | null;
+  generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
   findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean;
   is_god: boolean; override_rules: string[]; submissions: Sub[] };
+// Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
+// the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
+// decided, the statement the decision recorded — proof, not applicable (with the inventory version) or overridden by GOD.
+function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeContext; decided: GeneratedScope | null; outputRef: string }) {
+  return (
+    <div>
+      <p><strong>Generated scope (AC-42)</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</p>
+      {decided ? <p>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — overridden by GOD (C-12)"}</strong>{" "}
+          against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
+          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
+          {decided.overridden_conditions.length > 0 && <> · overridden: {decided.overridden_conditions.join("; ")}</>}</p>
+        : <p><em>Gate 2 is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
+          it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
+          with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
+      {!decided && gs.generated_units.length > 0 && (gs.runs.length === 0 ? <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>
+        : <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}: checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
+            {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>)}
+    </div>
+  );
+}
+
 // Delivery history (T-GUI04-01): every submitted version, immutable; blockers shown as they stand now (spec §13 "Out of date").
 export default async function DeliveryPage({ params }: { params: Promise<{ projectId: string; packageId: string; deliveryId: string }> }) {
   const { projectId, packageId, deliveryId } = await params;
@@ -46,6 +69,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({new Date(h.at).toLocaleString()})</small></li>)}</ul>}</li>))}</ul></>}
           {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}>{b}</li>)}</ul></>
             : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
+          <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
           {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
@@ -53,7 +77,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && s.is_latest && s.is_current_revision && !s.decision} overrideRules={v.override_rules}
-            reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)} />
+            reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            generatedScope={s.generated_scope} />
           {s.note && <p><small>Note: {s.note}</small></p>}
         </Panel>
       ))}

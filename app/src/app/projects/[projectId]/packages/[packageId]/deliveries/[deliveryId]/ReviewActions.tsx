@@ -4,12 +4,17 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
 type Finding = { id: string; code: string; status: string };
+/** Per-version generated-scope context from delivery_view (AC-42, migration 0026). */
+export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
+  runs: Array<{ id: string; contract_id: string; kind: string; output_commit: string; outputs: string[]; all_checks_passed: boolean; assessment: { verdict: string; assessor: string; at: string } | null }> };
+// Same reading as the database's units_overlap: the same path, or one contains the other.
+const overlap = (a: string, b: string) => { const x = a.trim().replace(/\/+$/, ""), y = b.trim().replace(/\/+$/, ""); return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`); };
 // Assess a criterion, raise a finding, resolve or reopen one (T-GUI04-02). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ submissionId, submissionSha, criteria, findings, isApprover, canAccept, needsReview, blockers, projectId, isGod, overrideRules, reviewRequired, overrides }: {
+export function ReviewActions({ submissionId, submissionSha, criteria, findings, isApprover, canAccept, needsReview, blockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
   submissionId: string; submissionSha: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[];
-  projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[] }) {
+  projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext }) {
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
@@ -19,11 +24,18 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings,
   };
   const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");
   const [rule, setRule] = useState("C-12"); const [oRationale, setORationale] = useState("");
+  // Gate 2 states generated scope (AC-42): the changed units, checked against the inventory version shown; when one is generated
+  // scope, the generation contract and the regeneration run attached. The database decides; this only prepares the statement.
+  const [changed, setChanged] = useState(""); const [contractId, setContractId] = useState(generatedScope.contracts[0]?.id ?? "");
+  const [runId, setRunId] = useState(generatedScope.runs[0]?.id ?? "");
+  const changedUnits = changed.split("\n").map((u) => u.trim()).filter(Boolean);
+  const inScope = changedUnits.filter((u) => generatedScope.generated_units.some((g) => overlap(u, g)));
+  const gsUnproved = inScope.length > 0 && (!contractId || !runId);   // the C-12 override is the only stand-in for a missing proof
   const last = (rule: string) => overrides.filter((o) => o.rule_id === rule).at(-1) ?? null;
-  const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = blockers.length ? last("C-12") : null;
+  const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = blockers.length || gsUnproved ? last("C-12") : null;
   // the one override this verdict would name; acceptance is possible only if it covers every unmet condition
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
-  const acceptable = (!reviewRequired || reviewOverride !== null) && (blockers.length === 0 || (evidenceOverride !== null && !reviewRequired));
+  const acceptable = changedUnits.length > 0 && (!reviewRequired || reviewOverride !== null) && ((blockers.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
   return (
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       <p><strong>Assess</strong>{" "}
@@ -60,8 +72,19 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings,
         <p><strong>Gate 2</strong>{" "}
           {reviewOverride && <span>You contributed; no review by another member — a recorded GOD override of C-11 by {reviewOverride.actor_email} stands in for it. </span>}
           {evidenceOverride && !reviewRequired && <span>{blockers.length} blocker(s) — a recorded GOD override of C-12 by {evidenceOverride.actor_email} stands in for evidence sufficiency. </span>}
-          <button disabled={!acceptable} title={acceptable ? "" : "Resolve the acceptance blockers (or the review) first"}
-            onClick={() => void run(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null }),
+          <br /><label>Units this version changes (one path or component per line; checked against coverage inventory {generatedScope.coverage_version.slice(0, 12)}…)<br />
+            <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} style={{ width: "60%" }} /></label><br />
+          {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>
+            : inScope.length === 0 ? <small>Generated scope: <strong>not applicable</strong> (no changed unit is generated scope in this inventory version).</small>
+            : <span><small>Generated scope <strong>applies</strong>: {inScope.join(", ")}. Attach</small>{" "}
+                <select value={contractId} onChange={(e) => setContractId(e.target.value)}><option value="">(no generation manifest)</option>
+                  {generatedScope.contracts.map((k) => <option key={k.id} value={k.id}>{k.name} v{k.version}</option>)}</select>{" "}
+                <select value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
+                  {generatedScope.runs.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select></span>}<br />
+          <button disabled={!acceptable} title={acceptable ? "" : "State the changed units and resolve the acceptance blockers (or the review) first"}
+            onClick={() => void run(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null,
+              generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
+                contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null } }),
               cite ? `Accepted at Gate 2 — ${cite.rule_id} overridden by GOD ${cite.actor_email}.` : "Accepted at Gate 2.", () => undefined)}>
             {cite ? `Accept this exact version citing override of ${cite.rule_id}` : "Accept this exact version"}</button>{" "}
           <small>{!acceptable ? (reviewRequired && blockers.length ? "Needs the review (or a C-11 override) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review (C-11).")

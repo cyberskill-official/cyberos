@@ -31,7 +31,12 @@ const assessAll = async (s: Sub, actor = U.stephen) => {
 };
 const override = (s: Sub, rule: string, sha = s.content_sha256, actor = U.stephen) =>
   rpc("record_override", [project, rule, "delivery", s.submission_id, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
-const accept = (s: Sub, o: string | null = null, actor = U.stephen, req = randomUUID()) => rpc("gate2_accept", [s.submission_id, s.content_sha256, actor, req, o]);
+// Every Gate 2 decision states generated scope (AC-42, migration 0026): "not applicable" against the current inventory version
+// unless a test passes its own statement.
+const notApplicable = async () =>
+  JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) });
+const accept = async (s: Sub, o: string | null = null, actor = U.stephen, req = randomUUID(), gs?: string) =>
+  rpc("gate2_accept", [s.submission_id, s.content_sha256, actor, req, o, gs ?? await notApplicable()]);
 const decisions = async (s: Sub) => (await db.query<{ n: number }>(`select count(*)::int n from decisions where submission_id = $1`, [s.submission_id])).rows[0].n;
 
 beforeAll(async () => {
@@ -103,6 +108,45 @@ describe("AC-16: only a cited C-12 override stands in for evidence sufficiency",
     await expect(accept(s, onRevision.override_id)).rejects.toThrow(/different subject/);
     expect(await decisions(s)).toBe(0);
     expect((await accept(s)).status).toBe("accepted");                                    // plain acceptance still works
+  });
+});
+
+describe("AC-42: only a GOD override of C-12 on the same delivered version stands in for the generated-scope proof (T-EVID01-01)", () => {
+  const inScope = async (o: Record<string, unknown> = {}) =>
+    JSON.stringify({ applies: true, changed_units: ["app/src/gen/a.ts"], coverage_version: await rpc("coverage_inventory_version", [project]), ...o });
+  beforeAll(async () => {
+    await rpc("record_coverage_unit", [project, "app/src/gen", "generated", "demonstrated generated scope", "{}", "eligible", U.stephen, randomUUID()]);
+  });
+
+  it("no proof: refused; a C-11 override or a C-12 override on another version does not let it through; C-12 on this version does and is shown", async () => {
+    const s = await submit({ output: "commit gen" }); await assessAll(s, U.stephen);
+    await expect(accept(s, null, U.stephen, randomUUID(), await inScope())).rejects.toThrow(/no generation manifest is attached/);
+    const c11o = await override(s, "C-11");
+    await expect(accept(s, c11o.override_id, U.stephen, randomUUID(), await inScope())).rejects.toThrow(/no generation manifest is attached/);
+    const t = await submit({ output: "commit gen other" });
+    const elsewhere = await override(t, "C-12");
+    await expect(accept(s, elsewhere.override_id, U.stephen, randomUUID(), await inScope())).rejects.toThrow(/different subject/);
+    expect(await decisions(s)).toBe(0);
+    const o = await override(s, "C-12");
+    const a = await accept(s, o.override_id, U.stephen, randomUUID(), await inScope());
+    expect(a).toMatchObject({ status: "accepted", override_rule: "C-12" });
+    expect(a.overridden_blockers).toEqual(["generated scope (AC-42): the delivery changes generated unit(s) app/src/gen/a.ts and no generation manifest is attached"]);
+    expect(a.generated_scope).toMatchObject({ applies: true, condition: "overridden", override_id: o.override_id,
+      overridden_conditions: ["generated scope (AC-42): the delivery changes generated unit(s) app/src/gen/a.ts and no generation manifest is attached"] });
+    const v = await rpc("delivery_view", [s.delivery_id, U.demo]);
+    const sub = v.submissions.find((x: any) => x.id === s.submission_id);
+    expect(sub.decision.override).toMatchObject({ id: o.override_id, rule_id: "C-12" });                  // shown with the acceptance (AC-34)
+    expect(sub.decision.generated_scope).toMatchObject({ condition: "overridden", override_id: o.override_id });
+  });
+
+  it("the override never stands in for the statement itself, the inventory version or its freshness", async () => {
+    const s = await submit({ output: "commit gen 2" }); await assessAll(s, U.stephen);
+    const o = await override(s, "C-12");
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), o.override_id, null])).rejects.toThrow(/silent on generated scope/);
+    await expect(accept(s, o.override_id, U.stephen, randomUUID(), await inScope({ coverage_version: undefined }))).rejects.toThrow(/coverage-inventory version/);
+    await expect(accept(s, o.override_id, U.stephen, randomUUID(), await inScope({ coverage_version: "0".repeat(64) }))).rejects.toThrow(/ERR_STALE/);
+    await expect(accept(s, o.override_id, U.stephen, randomUUID(), await inScope({ applies: false }))).rejects.toThrow(/generated scope applies/);
+    expect(await decisions(s)).toBe(0);
   });
 });
 

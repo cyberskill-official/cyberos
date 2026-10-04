@@ -83,9 +83,31 @@ export const recordSubmissionReview = (db: SupabaseClient, submissionId: string,
   call<{ status: "reviewed"; review_id: string }>(db, "record_submission_review", {
     p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_examined: text(b.examined, "examined"),
     p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId") });
+/** The generated-scope statement every Gate 2 decision carries (AC-42; T-EVID01-01, migration 0026). */
+export type GeneratedScope = { applies: boolean; condition: "proof" | "not_applicable" | "overridden"; coverage_version: string; changed_units: string[];
+  generated_units: string[]; generated_changes: string[]; contract_id: string | null; run_manifest_id: string | null; proof_id: string | null;
+  override_id: string | null; overridden_conditions: string[] };
+/** Shape check only; whether the statement holds against the coverage inventory, and the proof, are the database's (gate2_accept).
+ *  An absent statement is passed on as absent, so the refusal of a decision silent on generated scope comes from one place. */
+export function parseGeneratedScope(v: unknown): Record<string, unknown> | null {
+  if (v == null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "generatedScope must be an object {applies, changedUnits, coverageVersion, contractId?, runManifestId?}");
+  const g = v as Record<string, unknown>;
+  if (typeof g.applies !== "boolean") throw new DomainError("UNPROCESSABLE", "generatedScope.applies must be true or false");
+  if (!Array.isArray(g.changedUnits) || g.changedUnits.length === 0 || g.changedUnits.length > 500
+      || g.changedUnits.some((u) => typeof u !== "string" || !u.trim() || u.length > 500))
+    throw new DomainError("UNPROCESSABLE", "generatedScope.changedUnits must list the units the delivery changes (paths or components)");
+  const id = (x: unknown, name: string) => (x == null || x === "" ? null : requireUuid(x, name));
+  return { applies: g.applies, changed_units: g.changedUnits.map((u: string) => u.trim()),
+    // the version is checked by the database (missing or stale is refused there with the reason)
+    coverage_version: g.coverageVersion == null || g.coverageVersion === "" ? null : requireSha(g.coverageVersion, "generatedScope.coverageVersion"),
+    contract_id: id(g.contractId, "generatedScope.contractId"), run_manifest_id: id(g.runManifestId, "generatedScope.runManifestId") };
+}
 export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
   call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string;
-         override_id?: string | null; override_rule?: string | null; overridden_blockers?: string[] }>(db, "gate2_accept", {
+         override_id?: string | null; override_rule?: string | null; overridden_blockers?: string[]; generated_scope?: GeneratedScope }>(db, "gate2_accept", {
     p_submission: submissionId, p_submission_sha256: requireSha(b.submissionSha256, "submissionSha256"), p_actor: actorId, p_request_id: requireUuid(b.requestId, "requestId"),
     // T-GOD-02b: a recorded GOD override on this exact delivered version that stands in for C-11 (review) or C-12 (evidence sufficiency)
-    p_override: b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId") });
+    p_override: b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId"),
+    // T-EVID01-01 (AC-42): the generated-scope statement; required — the database refuses a decision silent on it
+    p_generated_scope: parseGeneratedScope(b.generatedScope) });

@@ -27,8 +27,12 @@ const submit = (o: { delivery?: string | null; contributor?: string; r?: { revis
 const assessAll = async (s: { submission_id: string; content_sha256: string }, actor = U.stephen) => {
   for (const c of ["AC-16", "AC-17"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, actor, randomUUID()]);
 };
-const accept = (s: { submission_id: string; content_sha256: string }, actor = U.stephen, req = randomUUID(), sha = s.content_sha256) =>
-  rpc("gate2_accept", [s.submission_id, sha, actor, req]);
+// Every Gate 2 decision states generated scope (AC-42, migration 0026); deliveries here change no generated unit, so the
+// statement is "not applicable" against the current coverage-inventory version.
+const notApplicable = async (units = ["app/src/hand-written.ts"]) =>
+  JSON.stringify({ applies: false, changed_units: units, coverage_version: await rpc("coverage_inventory_version", [project]) });
+const accept = async (s: { submission_id: string; content_sha256: string }, actor = U.stephen, req = randomUUID(), sha = s.content_sha256) =>
+  rpc("gate2_accept", [s.submission_id, sha, actor, req, null, await notApplicable()]);
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -129,5 +133,144 @@ describe("Gate 2 — accept one exact delivery", () => {
         await expect(db.query(`select record_submission_review($1,$2,'x',$3,$4)`, [randomUUID(), "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// T-EVID01-01 deciding evidence: AC-42 (spec v0.4 §6 Gate 2 row; REC-AUDIT-002 F-08), migration 0026 — the generated-scope
+// condition. A delivery that changes a unit the coverage inventory classifies as generated is accepted only with a generation
+// manifest and regeneration/check evidence for the exact delivered output, matching the approved source and generation contract,
+// with the checks independently assessed; otherwise the decision records non-applicability with the inventory version.
+describe("AC-42 Gate 2 generated-scope condition", () => {
+  const R = "00000000-0000-4000-8000-000000000005";                 // independent assessor: neither contributor nor submitter
+  let gpkg: string; let grev: { revision_id: string; content_sha256: string }; let k: any; let other: any;
+  const CHECKS = [{ check: "regenerated slice passes AC-16", criterion: "AC-16" }];
+  const contract = (revision: string | null, name = "gen-slice") => rpc("create_generation_contract", [project, revision, name, "e".repeat(64), "[]",
+    JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
+  const run = (o: { contract?: any; source?: string; output?: string | null; outputs?: Record<string, string>; outcome?: string } = {}) =>
+    rpc("record_run_manifest", [(o.contract ?? k).contract_id, (o.contract ?? k).contract_sha256, "clean-regeneration",
+      JSON.stringify({ package: o.source ?? grev.content_sha256 }), "{}", "[]", "{}", "regenerate", "isolated-ws-1", "{}",
+      o.output === undefined ? "commit G" : o.output, JSON.stringify(o.outputs ?? { "app/src/gen/a.ts": "a".repeat(64) }),
+      JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: o.outcome ?? "pass", evidence: "vitest.json" }))), "[]", "[]", U.stephen, randomUUID()]);
+  const proof = (runId: string, actor = R, verdict = "pass") => rpc("record_proof", [runId, verdict, "checks re-run in a clean workspace", "[]", actor, randomUUID()]);
+  const gsubmit = (output = "commit G") => rpc("submit_delivery", [gpkg, null, "Generated delivery", grev.revision_id, grev.content_sha256, output,
+    null, "Claude Code", decl(U.demo), ev, null, U.demo, randomUUID()]);
+  const version = () => rpc("coverage_inventory_version", [project]);
+  const stmt = async (o: Record<string, unknown>) => JSON.stringify({ applies: true, changed_units: ["app/src/gen/a.ts"], coverage_version: await version(), ...o });
+  const acceptGs = (s: { submission_id: string; content_sha256: string }, gs: string | null, override: string | null = null) =>
+    rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), override, gs]);
+  const ready = async (output = "commit G") => { const s = await gsubmit(output); await assessAll(s, R); return s; };
+
+  beforeAll(async () => {
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+    await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+    gpkg = (await rpc("create_package", [project, "Generated slice", U.stephen, randomUUID()])).package_id;
+    const r = await rpc("create_revision", [gpkg, null, content("generated"), U.demo, randomUUID()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), null]);
+    grev = r;
+    await rpc("record_coverage_unit", [project, "app/src/gen", "generated", "demonstrated generated scope (proof slice)", "{}", "eligible", U.stephen, randomUUID()]);
+    await rpc("record_coverage_unit", [project, "app/src/hand", "transitional", "hand-maintained", "{}", "eligible", U.stephen, randomUUID()]);
+    k = await contract(grev.revision_id);
+    other = await contract(null, "gen-other");                         // a contract that is not the approved revision's
+  });
+
+  it("in scope, refused: no manifest; a manifest but no regeneration/check evidence for the exact output; checks not independently assessed", async () => {
+    const s = await ready();
+    await expect(acceptGs(s, await stmt({}))).rejects.toThrow(/no generation manifest is attached/);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id }))).rejects.toThrow(/no regeneration\/check evidence attached for the exact delivered output commit G/);
+    const r1 = await run();
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    await proof(r1.run_manifest_id, U.demo);                            // the contributor and submitter: not independent
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    const r2 = await run({ outcome: "fail" }); await proof(r2.run_manifest_id);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r2.run_manifest_id }))).rejects.toThrow(/not every approved deciding check of the regeneration passed/);
+    const r3 = await run(); await proof(r3.run_manifest_id, R, "fail");
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r3.run_manifest_id }))).rejects.toThrow(/independent assessment of the regeneration failed/);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where submission_id = $1`, [s.submission_id])).rows[0].n).toBe(0);
+  });
+
+  it("in scope, refused: a manifest whose generation contract or approved source does not match; a proof for another configuration or output; a code-only patch", async () => {
+    const s = await ready();
+    const ro = await run({ contract: other }); await proof(ro.run_manifest_id);
+    await expect(acceptGs(s, await stmt({ contract_id: other.contract_id, run_manifest_id: ro.run_manifest_id }))).rejects.toThrow(/does not match the approved generation contract/);
+    const src = await run({ source: "f".repeat(64) }); await proof(src.run_manifest_id);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: src.run_manifest_id }))).rejects.toThrow(/ran from another source/);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: ro.run_manifest_id }))).rejects.toThrow(/for another configuration/);
+    const out = await run({ output: "commit H" }); await proof(out.run_manifest_id);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: out.run_manifest_id }))).rejects.toThrow(/for another output \(commit H\), not the delivered output commit G/);
+    const good = await run(); await proof(good.run_manifest_id);
+    await expect(acceptGs(s, await stmt({ changed_units: ["app/src/gen/a.ts", "app/src/gen/patched.ts"], contract_id: k.contract_id, run_manifest_id: good.run_manifest_id })))
+      .rejects.toThrow(/code-only patch — generated unit app\/src\/gen\/patched.ts changed but the regeneration did not produce it/);
+    const patchOnly = await ready("commit P");                           // delivered output is a hand patch; the only proof is for the generator's output
+    await expect(acceptGs(patchOnly, await stmt({ contract_id: k.contract_id, run_manifest_id: good.run_manifest_id }))).rejects.toThrow(/another output \(commit G\), not the delivered output commit P/);
+  });
+
+  it("in scope, accepted with a matching, independently assessed proof; the decision records the proof and the inventory version", async () => {
+    const s = await ready("commit OK");
+    const r = await run({ output: "commit OK", outputs: { "app/src/gen/a.ts": "a".repeat(64), "app/src/gen/b.ts": "b".repeat(64) } }); const p = await proof(r.run_manifest_id);
+    const v = await version();
+    const a = await acceptGs(s, JSON.stringify({ applies: true, changed_units: ["app/src/gen/a.ts", "app/src/gen/b.ts", "app/src/hand/x.ts"], coverage_version: v, contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
+    expect(a.status).toBe("accepted");
+    expect(a.generated_scope).toMatchObject({ applies: true, condition: "proof", coverage_version: v, generated_units: ["app/src/gen"], generated_changes: ["app/src/gen/a.ts", "app/src/gen/b.ts"], contract_id: k.contract_id,
+      run_manifest_id: r.run_manifest_id, proof_id: p.proof_id, override_id: null, overridden_conditions: [] });
+    const row = (await db.query<any>(`select generated_scope from decisions where id = $1`, [a.decision_id])).rows[0];
+    expect(row.generated_scope.condition).toBe("proof");
+  });
+
+  it("out of scope: accepted only with a non-applicability record naming the inventory version; refused when it lacks it or contradicts the inventory", async () => {
+    const s = await ready("commit N");
+    const v = await version();
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"] }))).rejects.toThrow(/names the coverage-inventory version it was checked against/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: "nope" }))).rejects.toThrow(/coverage-inventory version/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/gen/a.ts"], coverage_version: v }))).rejects.toThrow(/generated scope applies — the delivery changes generated unit\(s\) app\/src\/gen/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src"], coverage_version: v }))).rejects.toThrow(/generated scope applies/);   // a directory containing generated scope
+    await expect(acceptGs(s, JSON.stringify({ applies: true, changed_units: ["app/src/hand/x.ts"], coverage_version: v }))).rejects.toThrow(/does not apply/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: [], coverage_version: v }))).rejects.toThrow(/names the units the delivery changes/);
+    const a = await acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts", "docs/guide/approver.md"], coverage_version: v }));
+    expect(a.generated_scope).toMatchObject({ applies: false, condition: "not_applicable", coverage_version: v, generated_units: [], contract_id: null, run_manifest_id: null });
+  });
+
+  it("a Gate 2 decision silent on generated scope cannot be recorded — by the function or by a direct insert", async () => {
+    const s = await ready("commit S");
+    await expect(acceptGs(s, null)).rejects.toThrow(/silent on generated scope cannot be recorded/);
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID()])).rejects.toThrow(/silent on generated scope/);
+    await expect(db.query(`insert into decisions (project_id, package_id, revision_id, submission_id, gate, verdict, subject_sha256, actor_id, request_id)
+      values ($1, $2, $3, $4, 2, 'accept', $5, $6, $7)`, [project, gpkg, grev.revision_id, s.submission_id, s.content_sha256, U.stephen, randomUUID()])).rejects.toThrow(/decisions_gate2_states_generated_scope/);
+    await expect(db.query(`insert into decisions (project_id, package_id, revision_id, submission_id, gate, verdict, subject_sha256, actor_id, request_id, generated_scope)
+      values ($1, $2, $3, $4, 2, 'accept', $5, $6, $7, $8)`, [project, gpkg, grev.revision_id, s.submission_id, s.content_sha256, U.stephen, randomUUID(),
+      JSON.stringify({ applies: false, condition: "not_applicable" })])).rejects.toThrow(/decisions_gate2_states_generated_scope/);   // no inventory version
+  });
+
+  it("race with a coverage reclassification: a decision citing the inventory before the reclassification is refused as stale; ordering decides", async () => {
+    const s = await ready("commit R");
+    const before = await version();
+    await rpc("record_coverage_unit", [project, "app/src/hand", "generated", "now regenerated", "{}", "eligible", U.stephen, randomUUID()]);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: before }))).rejects.toThrow(/ERR_STALE: the coverage inventory changed since version/);
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/hand/x.ts"], coverage_version: await version() }))).rejects.toThrow(/generated scope applies/);
+    await rpc("record_coverage_unit", [project, "app/src/hand", "transitional", "back to hand-maintained", "{}", "eligible", U.stephen, randomUUID()]);
+    // concurrent: the decision and the reclassification take the same lock; either the decision commits first (recorded against the
+    // version it cites) or it sees the reclassification and is refused as stale — never a decision against an inventory it did not check
+    const t = await ready("commit R2"); const cited = await version();
+    const [g2, rc] = await Promise.allSettled([acceptGs(t, JSON.stringify({ applies: false, changed_units: ["app/src/hand/y.ts"], coverage_version: cited })),
+      rpc("record_coverage_unit", [project, "app/src/hand", "generated", "regenerated again", "{}", "eligible", U.stephen, randomUUID()])]);
+    expect(rc.status).toBe("fulfilled");
+    if (g2.status === "fulfilled") expect(g2.value.generated_scope.coverage_version).toBe(cited);
+    else expect(String(g2.reason)).toMatch(/ERR_STALE/);
+    await rpc("record_coverage_unit", [project, "app/src/hand", "transitional", "hand-maintained", "{}", "eligible", U.stephen, randomUUID()]);
+  });
+
+  it("the delivery view shows the condition: inventory version, generated units, contracts and runs for the exact output, and the recorded decision", async () => {
+    const s = await ready("commit V"); const r = await run({ output: "commit V" }); await proof(r.run_manifest_id);
+    const v = await rpc("delivery_view", [s.delivery_id, U.demo]);
+    const gs = v.submissions[0].generated_scope;
+    expect(gs.coverage_version).toBe(await version()); expect(gs.generated_units).toEqual(["app/src/gen"]);
+    expect(gs.contracts.map((c: any) => c.id)).toEqual([k.contract_id]);
+    expect(gs.runs).toEqual([expect.objectContaining({ id: r.run_manifest_id, output_commit: "commit V", all_checks_passed: true, outputs: ["app/src/gen/a.ts"],
+      assessment: expect.objectContaining({ verdict: "pass", assessor: "reviewer@cyberskill.world" }) })]);
+    await acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
+    const after = await rpc("delivery_view", [s.delivery_id, U.demo]);
+    expect(after.submissions[0].decision.generated_scope).toMatchObject({ applies: true, condition: "proof", run_manifest_id: r.run_manifest_id });
   });
 });
