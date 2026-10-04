@@ -21,7 +21,7 @@ On the web side (F-11):
 
 **Decision (proposed).**
 1. **Session cookies (AC-37).**
-   - The server-side Supabase client sets `httpOnly`, `sameSite: "lax"`, `secure` everywhere except `localhost`, and a bounded `maxAge`; a session unused for 7 days (value proposed in spec §16) is refused and needs a new sign-in.
+   - The server-side Supabase client sets `httpOnly`, `sameSite: "lax"`, `secure` everywhere except `localhost`, and a bounded `maxAge`; a session unused for 7 days (DEC-072) is refused and needs a new sign-in.
    - The cookie never carries authority: membership is still checked on every protected request, so a removed member with a live cookie is denied (REQ-SEC-01).
    - The app already uses only the server client, so no browser code needs the session.
    - Delivered by T-SEC01-01.
@@ -30,7 +30,7 @@ On the web side (F-11):
      - a Content-Security-Policy (`default-src 'self'`, scripts from the own origin only with inline script by nonce or hash, connect sources limited to the application and its declared Supabase and sign-in origins, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`);
      - `X-Content-Type-Options: nosniff`;
      - `Referrer-Policy: strict-origin-when-cross-origin`;
-     - `Strict-Transport-Security: max-age=31536000` (one year; no `preload`; value proposed for spec §16) on every deployed origin, never on `localhost`.
+     - `Strict-Transport-Security: max-age=31536000` (one year; no `preload`; DEC-072) on every deployed origin, never on `localhost`.
    - Error and redirect responses carry the same headers (AC-38 tests per route class).
    - The policy text lives in one module so that tests and the app read the same value.
    - Delivered by T-SEC01-02.
@@ -68,4 +68,4 @@ On the web side (F-11):
 - The CA bundle becomes a pinned repository input. It is renewed when Supabase rotates its CA.
 - Cookies that script cannot read rule out any future browser-side Supabase session client unless a new decision is made.
 - HSTS is verified only once something is deployed (AC-38 milestone).
-- The vulnerability deadline (C-38, OPEN-3) governs dependency alerts. It is outside this ADR.
+- The vulnerability deadline (C-38, DEC-072) governs dependency alerts. It is outside this ADR.

@@ -40,7 +40,7 @@ Revision v0.4 changes the approved subject (constitution, specification, plan wi
 | T-QUAL01-01…05 | tasks §20 (new) | QUAL-01: ESLint; schema snapshot in CI; remove backups; Playwright smoke with screenshots; release notes from records | QUAL-01 |
 | SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 | tasks | Work-package ids for Gate 1 scope tokens | — |
 
-## 2. Open choices — drafted on a default, asked one at a time before adoption
+## 2. Open choices — drafted on a default; OPEN-1…5, 7, 9 decided by DEC-072 (defaults accepted as a set); OPEN-6, OPEN-8 closed by the baseline
 
 | Id | Choice | Default drafted | Why it matters |
 |---|---|---|---|
@@ -53,6 +53,7 @@ Revision v0.4 changes the approved subject (constitution, specification, plan wi
 | OPEN-7 | Sole human committer (RW-SAFE-10) | Stephen is the only human committer; agent commits carry the co-author trailer. Git evidence 2026-10-04: since the legacy tip 8ea47c62, 128 commits authored by Stephen's identity and 6 GitHub merge commits; 108 of 126 non-merge commits carry the Claude co-author trailer | C-34 role register |
 | OPEN-8 | Change-type classification in the product (AC-43) | **Closed:** not added — the baseline does not support it (spec §16 baseline question) | spec scope |
 | OPEN-9 | Proposed values | Session idle lifetime 7 days (AC-37); HSTS max-age one year (ADR-008); configuration digest = SHA-256 of canonical JSON of the Supabase settings, falling back to `config.toml` (plan §3.1) | AC-37, ADR-008, DEC-066 per-push rows |
+| OPEN-10 | Who records a project's evidence-reviewer designation in the GUI | Open — S (like approver appointment) or A (a project setting under U-04); DEC-067/DEC-068 do not say (spec §16) | REQ-ACC-07, T-EVID01-05 |
 
 ## 3. Rules for this revision
 
