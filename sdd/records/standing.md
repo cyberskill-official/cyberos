@@ -70,6 +70,8 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
 - Revision v0.4 choices (texts of v0.4; govern once it is adopted and approved): no separate designer, evidence reviewer checks screens against Playwright screenshots; Playwright smoke per journey; vulnerability deadline critical 7 d / high 30 d; allowed coding agents per DEC-041, Claude Code in use; monthly process review; Stephen sole human committer, agent commits co-author-trailed; session idle 7 d, HSTS one year, configuration digest definition — DEC-072.
 - Evidence-reviewer designation: made and changed only by S, like approver appointment (texts of v0.4) — DEC-073.
+- Pull-request approval: any approval by someone other than the author on the head commit counts; message optional; C-11 gate reviews and evidence reviews keep C-36's depth — DEC-077 (amends DEC-070; text of C-36/ADR-007 follows in the next revision).
+- Phase 3 PR batch (#205–#219) merged with the up-to-date rule paused for the batch only; ruleset restored — DEC-076.
 - Review procedure for C-11 reviews: published package first; reviewer records what was examined and how hashes were checked — DEC-036 (set after RV1; applied to RV2 in DEC-050).
 
 ## 6. Open decisions owned by Stephen (same ids as the `pending:` tokens)
@@ -121,3 +123,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | DEC-073 registered (evidence-reviewer designation by S) | Claude (analyst) |
 | 2026-10-04 | DEC-074 registered (constitution v0.4 adopted); §1 updated | Claude (analyst) |
 | 2026-10-04 | DEC-075 registered (Gate 1 approve 8b8f8de8, revision v0.4; SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 authorized); review-depth-standard removed from §6 (C-36 in force) | Claude (analyst) |
+| 2026-10-05 | DEC-076 registered (Phase 3 batch handling); DEC-077 registered (PR review message optional) | Claude (analyst) |
