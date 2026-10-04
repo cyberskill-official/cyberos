@@ -27,6 +27,17 @@ Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → ex
 4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit.
 5. Continue from the task board, the open items or the last `next:`, or ask exactly one question.
 
+Copy-ready kickoff prompt for a fresh session (any agent, any clone or cloud checkout):
+
+```text
+Work in the root of your clone of this repository (the directory that contains AGENTS.md), on its
+default branch. Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output, then read
+sdd/records/standing.md and the progress rows since the last session:end it shows. Report the current
+status in a few lines, then continue the highest-priority open item within your authority or ask me
+exactly one question. Do not re-ask resolved decisions, edit approved files, push, deploy, provision or
+spend without my explicit authorization.
+```
+
 Conventions the status tool depends on:
 
 - Approved subject (immutable once a Gate 1 names it): `sdd/constitution.md`, `sdd/specs/**`, `sdd/plan/plan.md`, `sdd/plan/architecture.md`, `sdd/plan/adr/**`, `sdd/tasks/**`. Living records: `sdd/records/**`, `sdd/plan/ops/**`, `sdd/plan/eval/**`, `sdd/tools/**`.

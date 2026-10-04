@@ -49,7 +49,7 @@ Conventions the status tool depends on:
 - Gate verdict rows carry machine-readable tokens: `gate:1 verdict:approve subject:<commit> scope:<SDD-XXX-nn,...>` (or `gate:2 verdict:accept|reject subject:<commit>`), in addition to the prose. The register's `authorized-packages:` lines carry the same for verdicts recorded before this convention.
 - Task rows carry `task:<T-ID>` in the subject cell and the task's status in the status cell (`not started / in progress / blocked / reported complete`); the board shows the latest row per task.
 - Open-item ids are task ids (`T-…`), finding ids (`F-nn`), decision ids (`P0x-n`) or a slug **defined in the row that opens it**; `resolves:` reuses the exact id (not a suffixed variant).
-- Timestamps come from the clock, never from memory: `date '+%Y-%m-%d %H:%M %z'`. Rows must not travel back in time.
+- Timestamps come from the clock, never from memory: `date '+%Y-%m-%d %H:%M %z'` on a machine set to Asia/Saigon; on a machine without that time zone (cloud containers often lack time-zone data and silently print UTC) use `date -u -d '+7 hours' '+%Y-%m-%d %H:%M +07'` (LSN-017). Rows must not travel back in time.
 - A literal `|` inside a table cell is written `\|`. Decision rows have 5 cells, progress rows 6. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).
 - Every new DEC row is reflected in `sdd/records/standing.md` in the same session.
 - **Remediation-wave conventions** (REC-AUDIT-002, PLAN-RW-001; from 2026-10-04 — the status tool enforces them from RW-ENF-04 on):
@@ -68,8 +68,8 @@ Conventions the status tool depends on:
 Copy-ready kickoff prompt for a fresh session (any agent):
 
 ```text
-Work in the repository root that contains AGENTS.md (Stephen's clone: ~/Projects/CyberSkill/cyberos,
-branch impl/first-wave). Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output,
+Work in the root of your clone or cloud checkout of this repository (the directory that contains
+AGENTS.md), on its default branch. Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output,
 then read sdd/records/standing.md and the progress rows since the last session:end it shows. Report
 the current status in a few lines (branch and unpushed work, custody integrity, latest gate verdict
 and approved package, task board summary, open items, last next step). Do not re-ask resolved

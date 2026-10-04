@@ -61,3 +61,4 @@ Record each review leaves
 ## Status changes
 - 2026-10-05: LSN-009 — DEC-077 makes the pull-request review message optional; review depth now applies to C-11 gate reviews and evidence reviews only. The monthly sample looks at those, not at PR approvals.
 - 2026-10-05: LSN-017 — the same defect came from a tool: the cloud shell has no time-zone data, so `TZ=Asia/Saigon date` printed UTC labelled +07 (rows PRG-251…278 first written 7 h early, corrected before commit after the time-sanity check flagged them). Control added to practice: +07 is computed from UTC explicitly (`date -u -d '+7 hours'`).
+- 2026-10-05: LSN-017 — AGENTS.md's timestamp convention now names the UTC fallback for machines without time-zone data (`date -u -d '+7 hours' …`).
