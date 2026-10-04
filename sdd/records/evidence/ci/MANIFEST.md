@@ -46,6 +46,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 |---|---|---|---|---|---|---|---|
 | 2026-10-04 04:12 +07 baseline | `ba367ddb` | `../staging/ba367ddb/vitest.json` | `98e23f5537c558de3b9c8c0eae1d21acaafe48b8971a3c1bf9a5ad9db8e94131` | 218 | 218 | 0 | PRG-187 |
 | 2026-10-02 00:4x +07 first branch check | not recorded (before commit binding) | `../staging/PRG-051/vitest-staging.json` | `ca2e0265bb4c11f3fbc897244bae26deacb1f426aa0629855e00f2447e3eaaa7` | 83 | 83 | 0 | PRG-051 |
+| 2026-10-05 02:17 +07 p3-staging (0025–0027 applied, SSL enforced, --no-file-parallelism) | `9f2b8f971b2d92aa75ed671857894af9cddece9d` | `../staging/9f2b8f971b2d92aa75ed671857894af9cddece9d/vitest.json` | `cad9267c9a139299e00a2990688234822303280190b79634612f971ed23cc057` | 303 | 302 | 0 | PRG-291 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 
