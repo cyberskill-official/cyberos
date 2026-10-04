@@ -8,6 +8,7 @@ import { asRole, open, seed, U, type Db } from "./db";
 type Rev = { revision_id: string; content_sha256: string };
 type Sub = { submission_id: string; delivery_id: string; content_sha256: string };
 let db: Db; let project: string; let p1: string; let p2: string; let r1: Rev; let r2: Rev; let a1: Sub; let a2: Sub;
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
 const CAP = "CAP-resume";
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");
@@ -26,7 +27,7 @@ const submit = (pkg: string, r: Rev, output = "commit 1"): Promise<Sub> => rpc("
   JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-30", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
 async function accepted(pkg: string, r: Rev, output: string) {
   const s = await submit(pkg, r, output);
-  await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "checked", U.stephen, randomUUID()]);
+  await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "checked", R, randomUUID()]);   // the evidence reviewer (0027)
   // every Gate 2 decision states generated scope (AC-42, migration 0026): not applicable here
   await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
   return s;
@@ -41,6 +42,10 @@ const reconcile = (state: string, sub: string | null, actor = U.stephen, req = r
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+  await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   p1 = (await rpc("create_package", [project, "Resume view", U.stephen, randomUUID()])).package_id;
   p2 = (await rpc("create_package", [project, "Resume filters", U.stephen, randomUUID()])).package_id;
 });

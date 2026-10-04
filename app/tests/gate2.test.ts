@@ -24,7 +24,8 @@ const ev = JSON.stringify([{ criterion_id: "AC-16", result: "pass", summary: "ok
 const submit = (o: { delivery?: string | null; contributor?: string; r?: { revision_id: string; content_sha256: string }; output?: string } = {}) =>
   rpc("submit_delivery", [pkg, o.delivery ?? null, o.delivery ? null : "Delivery", (o.r ?? rev).revision_id, (o.r ?? rev).content_sha256, o.output ?? "commit 1",
     null, "Claude Code", decl(o.contributor ?? U.demo), ev, null, U.demo, randomUUID()]);
-const assessAll = async (s: { submission_id: string; content_sha256: string }, actor = U.stephen) => {
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
+const assessAll = async (s: { submission_id: string; content_sha256: string }, actor = R) => {
   for (const c of ["AC-16", "AC-17"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, actor, randomUUID()]);
 };
 // Every Gate 2 decision states generated scope (AC-42, migration 0026); deliveries here change no generated unit, so the
@@ -36,6 +37,10 @@ const accept = async (s: { submission_id: string; content_sha256: string }, acto
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+  await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   pkg = (await rpc("create_package", [project, "Gate 2", U.stephen, randomUUID()])).package_id;
   rev = await approve(null, "v1");
 });
@@ -45,9 +50,9 @@ describe("Gate 2 — accept one exact delivery", () => {
     const s = await submit();
     await expect(accept(s)).rejects.toThrow(/criterion AC-16 not yet assessed/);
     await assessAll(s);
-    await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "not_satisfied", "fails on retry", U.demo, randomUUID()]);
+    await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "not_satisfied", "fails on retry", R, randomUUID()]);
     await expect(accept(s)).rejects.toThrow(/AC-17 assessed as not satisfied/);
-    await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "satisfied", "fixed evidence", U.stephen, randomUUID()]);
+    await rpc("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "satisfied", "fixed evidence", R, randomUUID()]);
     const f = await rpc("raise_finding", [s.submission_id, s.content_sha256, "blocking", null, "missing race test", U.demo, randomUUID()]);
     await expect(accept(s)).rejects.toThrow(/blocking finding F-1 open/);
     await rpc("resolve_finding", [f.finding_id, "resolved", "race test added to evidence", U.demo, randomUUID()]);
@@ -79,7 +84,7 @@ describe("Gate 2 — accept one exact delivery", () => {
   });
 
   it("AC-10 at Gate 2: when the approver contributed, another member's review of that exact submission is required", async () => {
-    const s = await submit({ contributor: U.stephen }); await assessAll(s, U.demo);
+    const s = await submit({ contributor: U.stephen }); await assessAll(s);
     await expect(accept(s)).rejects.toThrow(/review required/);
     await expect(rpc("record_submission_review", [s.submission_id, s.content_sha256, "read diff", U.stephen, randomUUID()])).rejects.toThrow(/approver cannot review/);
     await expect(rpc("record_submission_review", [s.submission_id, s.content_sha256, " ", U.demo, randomUUID()])).rejects.toThrow(/what was examined/);
@@ -142,7 +147,6 @@ describe("Gate 2 — accept one exact delivery", () => {
 // manifest and regeneration/check evidence for the exact delivered output, matching the approved source and generation contract,
 // with the checks independently assessed; otherwise the decision records non-applicability with the inventory version.
 describe("AC-42 Gate 2 generated-scope condition", () => {
-  const R = "00000000-0000-4000-8000-000000000005";                 // independent assessor: neither contributor nor submitter
   let gpkg: string; let grev: { revision_id: string; content_sha256: string }; let k: any; let other: any;
   const CHECKS = [{ check: "regenerated slice passes AC-16", criterion: "AC-16" }];
   const contract = (revision: string | null, name = "gen-slice") => rpc("create_generation_contract", [project, revision, name, "e".repeat(64), "[]",
@@ -162,8 +166,6 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
   const ready = async (output = "commit G") => { const s = await gsubmit(output); await assessAll(s, R); return s; };
 
   beforeAll(async () => {
-    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
-    await rpc("add_member", [project, R, U.stephen, randomUUID()]);
     gpkg = (await rpc("create_package", [project, "Generated slice", U.stephen, randomUUID()])).package_id;
     const r = await rpc("create_revision", [gpkg, null, content("generated"), U.demo, randomUUID()]);
     await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
@@ -183,6 +185,12 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     const r1 = await run();
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
     await proof(r1.run_manifest_id, U.demo);                            // the contributor and submitter: not independent
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    // 0027 (T-EVID01-05): independent means the evidence reviewer designated when the proof was recorded, not just any other member
+    const M = "00000000-0000-4000-8000-000000000006";
+    await db.exec(`insert into users (id, email, admitted_at) values ('${M}', 'member@cyberskill.world', now())`);
+    await rpc("add_member", [project, M, U.stephen, randomUUID()]);
+    await proof(r1.run_manifest_id, M);
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
     const r2 = await run({ outcome: "fail" }); await proof(r2.run_manifest_id);
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r2.run_manifest_id }))).rejects.toThrow(/not every approved deciding check of the regeneration passed/);

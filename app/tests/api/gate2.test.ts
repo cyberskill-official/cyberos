@@ -12,6 +12,8 @@ import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/acce
 import { POST as reviewPost } from "@/app/api/v1/submissions/[submissionId]/reviews/route";
 
 const rid = () => randomUUID();
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
+
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 let sub: { submission_id: string; content_sha256: string };
 let q: (fn: string, args: unknown[]) => Promise<any>; let pkg: string; let rev: { revision_id: string; content_sha256: string };
@@ -20,6 +22,10 @@ const notApplicable = async () => ({ applies: false, changedUnits: ["app/src/han
 beforeAll(async () => {
   await boot(); const db = state.db!;
   q = async (fn: string, args: unknown[]) => (await db.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await q("add_member", [state.project, R, U.stephen, rid()]);
+  await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
   pkg = (await q("create_package", [state.project, "P", U.stephen, rid()])).package_id;
   const content = JSON.stringify({ spec_set: {}, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: {}, tasks: [{ id: "T" }], criteria: [{ id: "AC-17", text: "t", check: "c" }] });
   const r = await q("create_revision", [pkg, null, content, U.demo, rid()]);
@@ -28,7 +34,7 @@ beforeAll(async () => {
   await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]); rev = r;
   sub = await q("submit_delivery", [pkg, null, "R", r.revision_id, r.content_sha256, "commit", null, null, JSON.stringify([{ human_id: U.stephen, role: "contributor" }]),
     JSON.stringify([{ criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
-  await q("record_assessment", [sub.submission_id, sub.content_sha256, "AC-17", "satisfied", "ok", U.demo, rid()]);
+  await q("record_assessment", [sub.submission_id, sub.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);
 });
 
 describe("Gate 2 routes", () => {
@@ -49,9 +55,6 @@ describe("Gate 2 routes", () => {
 
 describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () => {
   it("422 silent · 422 malformed · 422 no inventory version · 412 inventory changed · 422 contradicts the inventory · 422 in scope without proof · 200 with proof, recorded", async () => {
-    const R = "00000000-0000-4000-8000-000000000005";
-    await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
-    await q("add_member", [state.project, R, U.stephen, rid()]);
     const s = await q("submit_delivery", [pkg, null, "G", rev.revision_id, rev.content_sha256, "commit G", null, null, JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
       JSON.stringify([{ criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
     await q("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);

@@ -26,7 +26,8 @@ const ev = JSON.stringify([{ criterion_id: "AC-10", result: "pass", summary: "ok
 const submit = (o: { delivery?: string; contributor?: string | null; output?: string } = {}): Promise<Sub> =>
   rpc("submit_delivery", [pkg, o.delivery ?? null, o.delivery ? null : "Delivery", rev.revision_id, rev.content_sha256, o.output ?? "commit 1", null, "Claude Code",
     o.contributor === null ? "[]" : JSON.stringify([{ human_id: o.contributor ?? U.demo, role: "contributor" }]), ev, null, U.demo, randomUUID()]);
-const assessAll = async (s: Sub, actor = U.stephen) => {
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
+const assessAll = async (s: Sub, actor = R) => {
   for (const c of ["AC-10", "AC-16"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, actor, randomUUID()]);
 };
 const override = (s: Sub, rule: string, sha = s.content_sha256, actor = U.stephen) =>
@@ -41,6 +42,10 @@ const decisions = async (s: Sub) => (await db.query<{ n: number }>(`select count
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+  await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   pkg = (await rpc("create_package", [project, "Gate 2 overrides", U.stephen, randomUUID()])).package_id;
   rev = await approve(null, "v1");
   await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);
@@ -61,7 +66,7 @@ describe("record_override on a delivered version", () => {
 
 describe("AC-10 at Gate 2: a cited C-11 override stands in for the own-contribution review", () => {
   it("without review or a cited override: refused; with C-11 cited on this digest: accepted, and the verdict names it", async () => {
-    const s = c11 = await submit({ contributor: U.stephen }); await assessAll(s, U.demo);
+    const s = c11 = await submit({ contributor: U.stephen }); await assessAll(s);
     await expect(accept(s)).rejects.toThrow(/review required/);
     const o = await override(s, "C-11");
     await expect(accept(s)).rejects.toThrow(/review required/);                         // the override must be cited, never assumed
@@ -119,7 +124,7 @@ describe("AC-42: only a GOD override of C-12 on the same delivered version stand
   });
 
   it("no proof: refused; a C-11 override or a C-12 override on another version does not let it through; C-12 on this version does and is shown", async () => {
-    const s = await submit({ output: "commit gen" }); await assessAll(s, U.stephen);
+    const s = await submit({ output: "commit gen" }); await assessAll(s);
     await expect(accept(s, null, U.stephen, randomUUID(), await inScope())).rejects.toThrow(/no generation manifest is attached/);
     const c11o = await override(s, "C-11");
     await expect(accept(s, c11o.override_id, U.stephen, randomUUID(), await inScope())).rejects.toThrow(/no generation manifest is attached/);
@@ -140,7 +145,7 @@ describe("AC-42: only a GOD override of C-12 on the same delivered version stand
   });
 
   it("the override never stands in for the statement itself, the inventory version or its freshness", async () => {
-    const s = await submit({ output: "commit gen 2" }); await assessAll(s, U.stephen);
+    const s = await submit({ output: "commit gen 2" }); await assessAll(s);
     const o = await override(s, "C-12");
     await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), o.override_id, null])).rejects.toThrow(/silent on generated scope/);
     await expect(accept(s, o.override_id, U.stephen, randomUUID(), await inScope({ coverage_version: undefined }))).rejects.toThrow(/coverage-inventory version/);

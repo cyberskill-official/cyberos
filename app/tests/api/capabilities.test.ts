@@ -8,6 +8,8 @@ import { POST as releasePost } from "@/app/api/v1/projects/[projectId]/releases/
 import { POST as reconcilePost } from "@/app/api/v1/projects/[projectId]/capabilities/[capabilityId]/reconciliations/route";
 
 const rid = () => randomUUID();
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
+
 let accepted: string; let pending: string;
 let q: (fn: string, args: unknown[]) => Promise<any>;
 async function approved(title: string) {
@@ -24,8 +26,12 @@ async function approved(title: string) {
 beforeAll(async () => {
   await boot(); const db = state.db!;
   q = async (fn, args) => (await db.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await q("add_member", [state.project, R, U.stephen, rid()]);
+  await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
   const s = await approved("A");
-  await q("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "ok", U.stephen, rid()]);
+  await q("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "ok", R, rid()]);
   await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,   // generated scope stated (AC-42, 0026)
     JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })]);
   accepted = s.submission_id;
