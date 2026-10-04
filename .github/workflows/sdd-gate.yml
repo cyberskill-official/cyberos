@@ -3,7 +3,8 @@
 #   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
 #          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
 #   gate — records check, stored-report verification, status/evidence/kit fixture tests, generated-docs check,
-#          dependency audit, ESLint and Semgrep (T-QUAL01-01), secret scan; then fails unless `app` succeeded.
+#          dependency audit, ESLint and Semgrep (T-QUAL01-01), schema snapshot (T-QUAL01-02), secret scan; then fails
+#          unless `app` succeeded.
 #          `gate` is the one required status check of the branch ruleset (RW-ENF-03).
 # Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
 # the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
@@ -106,6 +107,9 @@ jobs:
       - name: ESLint (warnings fail; T-QUAL01-01)
         working-directory: app
         run: npm ci --no-audit --no-fund && npm run lint
+      - name: Schema snapshot is current (migrations on PGlite; T-QUAL01-02)
+        working-directory: app
+        run: npm run schema:check   # stale → regenerate with `npm run schema:snapshot` and commit
       - name: Semgrep (free OSS engine and community rules, no account; DEC-071; T-QUAL01-01)
         env:
           SEMGREP_VERSION: 1.179.0
