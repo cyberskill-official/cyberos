@@ -21,11 +21,14 @@ export type CatalogEntry = {
   reason: string;
   /** Set by the hosting platform outside our migrations' reach: tolerated when present, not required (PGlite has none). */
   platform?: true;
+  /** The migration that grants it (non-platform entries); entries granted after 0025 are not re-granted by 0025 itself. */
+  since?: string;
 };
 
 // ---------- authenticated: SELECT on member-scoped tables, filtered by each table's RLS policies ----------
 // Pages read with the user's session under RLS (architecture §1; migration 0011, then the per-table grants of 0013,
-// 0016, 0017, 0018, 0020, 0021, 0023, 0024). Every table has row-level security (PRG-208); writes go only through
+// 0016, 0017, 0018, 0020, 0021, 0023, 0024; after the 0025 lockdown each new member-read table grants its own SELECT: 0027).
+// Every table has row-level security (PRG-208); writes go only through
 // the service role's transition functions. The four log/secret tables (request_log, object_access_log,
 // allowance_reservations, pairing_codes) are deliberately absent (0011 revokes them).
 const RLS_READ = "member-scoped read with the user's session; rows filtered by the table's RLS policies (architecture §1, 0011)";
@@ -47,6 +50,7 @@ const RLS_READ_TABLES: Array<[table: string, migration: string]> = [
   ["adapter_configs", "0021"], ["projections", "0021"],
   ["adapter_migrations", "0023"],
   ["handoffs", "0024"],
+  ["evidence_reviewer_designations", "0027"],
 ];
 
 // ---------- platform defaults (Supabase) ----------
@@ -59,11 +63,12 @@ const PLATFORM_DEFAULTS: CatalogEntry[] = (["tables", "sequences", "functions"] 
   (["anon", "authenticated"] as const).map((grantee) => ({ grantee, kind: "default" as const, object: `default:supabase_admin:public:${what}`, privilege: "*", reason: PLATFORM_DEFAULT, platform: true as const })));
 
 export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
-  ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}` })),
+  ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}`, since: m })),
   { grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE",
-    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself" },
+    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself", since: "0012" },
   ...PLATFORM_DEFAULTS,
 ];
 
-/** Tables `authenticated` may read under RLS — the list migration 0025 re-grants (kept here, its one location). */
+/** Tables `authenticated` may read under RLS (kept here, its one location). Migration 0025 re-grants those granted up to 0024;
+ *  a table added after 0025 is granted by its own migration (`since`). */
 export const RLS_READ_TABLE_NAMES: readonly string[] = RLS_READ_TABLES.map(([t]) => t);

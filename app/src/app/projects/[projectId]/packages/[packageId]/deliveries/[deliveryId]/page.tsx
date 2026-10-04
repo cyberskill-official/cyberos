@@ -3,6 +3,7 @@ import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
 import type { GeneratedScope } from "@/domain/deliveries";
+import type { EvidenceReviewer } from "@/domain/membership";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -14,9 +15,11 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
-  findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string;
+  assessment_refusal: string | null;
+  findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string; can_resolve: boolean;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
 type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean;
+  evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
   is_god: boolean; override_rules: string[]; submissions: Sub[] };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
 // the revision's generation contracts, the regeneration runs for this exact output and their independent assessment) and, once
@@ -48,6 +51,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
+      <p><strong>Who may assess (REQ-ACC-07):</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {new Date(v.evidence_reviewer.since).toLocaleString()} — never a declared contributor, the submitter or the approver.</>
+        : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link></p>
       {v.submissions.map((s) => (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
@@ -73,7 +78,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
-          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+            assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && s.is_latest && s.is_current_revision && !s.decision} overrideRules={v.override_rules}

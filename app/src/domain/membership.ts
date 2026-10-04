@@ -33,3 +33,12 @@ export const addMember = (db: SupabaseClient, a: { projectId: string; userId: st
 
 export const removeMember = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
   call<{ status: "removed" | "unchanged" }>(db, "remove_member", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+
+// Evidence reviewer (E) designation — made and changed only by S, with effective-time history (REQ-ACC-07, DEC-073; T-EVID01-05).
+export type EvidenceReviewer = { user_id: string; email: string; since: string; designated_by: string } | null;
+export const designateEvidenceReviewer = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "designated" | "unchanged"; project_id: string; evidence_reviewer_id: string; previous_evidence_reviewer_id?: string | null }>(db, "designate_evidence_reviewer",
+    { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, actorId: string) =>
+  call<{ current: EvidenceReviewer; history: Array<{ user_id: string; email: string; effective_from: string; effective_to: string | null; designated_by: string; ended_by: string | null }> }>(
+    db, "evidence_reviewer_history", { p_project: projectId, p_actor: actorId });

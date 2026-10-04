@@ -8,6 +8,8 @@ import { asRole, open, seed, U, type Db } from "./db";
 import { createHandoff, verifyHandoff } from "@/domain/handoffs";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
+
 let h1: { handoff_id: string }; let h2: { handoff_id: string }; let v1: { submission_id: string; delivery_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
   const ph = args.map((_, i) => `$${i + 1}`).join(",");
@@ -27,6 +29,10 @@ const files = async (id: string) => Object.fromEntries((await rpc("handoff_files
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
+  // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+  await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   pkg = (await rpc("create_package", [project, "Agent handoff", U.stephen, randomUUID()])).package_id;
   rev = await rpc("create_revision", [pkg, null, content(), U.demo, randomUUID()]);
   await rpc("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
@@ -86,8 +92,8 @@ describe("AC-26: start with one agent, continue with another", () => {
     expect(v2.version).toBe(2);
     const f = (await rpc("delivery_view", [v1.delivery_id, U.stephen])).submissions[1].findings[0];
     await rpc("resolve_finding", [f.id, "resolved", "continuation evidence in v2", U.stephen, randomUUID()]);
-    await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-26", "satisfied", "agent 2 continued from the files", U.stephen, randomUUID()]);
-    await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-12", "satisfied", "bundle check passes", U.stephen, randomUUID()]);
+    await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-26", "satisfied", "agent 2 continued from the files", R, randomUUID()]);   // the evidence reviewer (0027)
+    await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-12", "satisfied", "bundle check passes", R, randomUUID()]);
     const a = await rpc("gate2_accept", [v2.submission_id, v2.content_sha256, U.stephen, randomUUID(), null,   // generated scope stated (AC-42, 0026)
       JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
     expect(a.status).toBe("accepted");

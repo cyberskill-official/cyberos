@@ -186,7 +186,10 @@ describe("AC-39 catalog sweep", () => {
         alter default privileges grant execute on functions to public;`);
       expect((await sweep(db)).undeclared.length).toBeGreaterThan(0);
       await db.exec(lockdown);
-      expect(report(await sweep(db))).toEqual([]);
+      // 0025 converges to the catalog as of 0025; what a later migration grants (catalog `since` > 0025, e.g. 0027's
+      // evidence_reviewer_designations) is granted by that migration, so after re-running 0025 alone it is the only difference.
+      const later = PRIVILEGE_CATALOG.filter((e) => !e.platform && (e.since ?? "") > "0025");
+      expect(report(await sweep(db))).toEqual(report({ undeclared: [], missing: [...later].sort((x, y) => key(x).localeCompare(key(y))) }));
     });
   });
 
