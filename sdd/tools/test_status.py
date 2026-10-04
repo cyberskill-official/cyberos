@@ -123,8 +123,9 @@ class StatusCheck(unittest.TestCase):
 
     def test_gate_verdict_blocked_by_open_spec_debt(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.prg("Fixture spec debt", "in progress", "Claude (analyst)", "pending:spec-debt-DEC-900 owner tester due now", t="2099-01-01 10:01 +07")
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
-        self.assertFails(r"gate verdict while spec debt is open: spec-debt-DEC-062")
+        self.assertFails(r"gate verdict while spec debt is open: spec-debt-DEC-900")
 
     def test_stale_generated_block_fails(self):
         p = self.root / "README.md"
