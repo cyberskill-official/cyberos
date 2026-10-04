@@ -175,6 +175,21 @@ describe("AC-39 catalog sweep", () => {
     });
   }
 
+  it("migration 0025 converges a drifted database back to the catalog (T-SEC01-05)", async () => {
+    const lockdown = readFileSync(join(__dirname, "..", "supabase", "migrations", "0025_privilege_lockdown.sql"), "utf8");
+    await rolledBack(db, async () => {
+      // drift as found or produced before 0025: the old remote harness grant, a callable trigger function, open defaults
+      await db.exec(`grant select on all tables in schema public to authenticated;
+        grant execute on function public.overrides_immutable() to public, anon, authenticated;
+        grant execute on function public.my_projects(uuid) to anon;
+        alter default privileges in schema public grant select on tables to authenticated;
+        alter default privileges grant execute on functions to public;`);
+      expect((await sweep(db)).undeclared.length).toBeGreaterThan(0);
+      await db.exec(lockdown);
+      expect(report(await sweep(db))).toEqual([]);
+    });
+  });
+
   it("a declared entry the database does not hold fails the sweep (catalog and migrations stay equal)", async () => {
     const extra: CatalogEntry = { grantee: "authenticated", kind: "table", object: "public.request_log", privilege: "SELECT", reason: "seeded stale catalog entry for the test" };
     const r = await sweep(db, [...PRIVILEGE_CATALOG, extra]);
