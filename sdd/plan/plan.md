@@ -91,7 +91,7 @@ Physical choices (P, for Gate 1 review) are proposed in `sdd/plan/architecture.m
 Excluded: taxes, Google Workspace (existing), workstation compute, PLAN-03 evaluation budget, monitoring products, custom domains. Alternative B (30-minute logical exports, no PITR) was costed at ≈ $83/month with ≈ 20–40 extra engineering hours in year one; DEC-002 first selected PITR instead, and DEC-027 adopted this alternative when PITR was turned off permanently — it is the design in §3.2.
 
 ### 3.4 Effort (hours; A — to be re-estimated by the assigned engineer)
-Enable PITR/compute/Blob/branch policy 1–2 · mirror job 8–16 · daily export 4–8 · runbook 8–12 · first timed drill 2 people × 4–8 · monitoring 4–8 → **≈ 33–62 h to the first passed drill**; recurring 2 × 2–4 h per drill plus upkeep.
+Compute/Blob/branch policy 1–2 (PITR not selected — permanently off, DEC-026/027) · mirror job 8–16 · daily export 4–8 · runbook 8–12 · first timed drill 2 people × 4–8 · monitoring 4–8 → **≈ 33–62 h to the first passed drill**; recurring 2 × 2–4 h per drill plus upkeep.
 
 ### 3.5 Drill protocol (deciding evidence for AC-21 / V11)
 1. Only in an isolated preview with synthetic data.
@@ -250,7 +250,7 @@ PLAN-02 environments before any evaluation runs (preview with synthetic data) ·
 
 ## 8. Risks and unverified feasibility
 
-Accepted decision against stale authority; attachment reference without bytes; export that silently loses fields; result from a revoked or sleeping device; unsupported local-only claim; database restore leaving evidence files or configuration unusable — each needs a deciding test or drill. Unverified: PITR restore duration for a ~1 GB database; restore-to-new-project duration; logical export inside a Vercel function within 800 s; backup reachability during a Supabase regional outage; LM Studio/Ollama log contents; Anthropic commercial default retention figure (page returned HTTP 429 during checks); function usage staying within the Vercel credit. Residual risks from the baseline (mapping loss, unsupported model features, manual evidence authenticity, stale copies, third-party egress, outside-tool billing, migration failure, correlated code/test generation errors, partial coverage, first-release effort) stand.
+Accepted decision against stale authority; attachment reference without bytes; export that silently loses fields; result from a revoked or sleeping device; unsupported local-only claim; database restore leaving evidence files or configuration unusable — each needs a deciding test or drill. Unverified: restore-to-new-project duration from the 30-minute export (PITR restore is not selected — DEC-026/027 — so its duration is no longer a dependency); logical export inside a Vercel function within 800 s; backup reachability during a Supabase regional outage; LM Studio/Ollama log contents; Anthropic commercial default retention figure (page returned HTTP 429 during checks); function usage staying within the Vercel credit. Residual risks from the baseline (mapping loss, unsupported model features, manual evidence authenticity, stale copies, third-party egress, outside-tool billing, migration failure, correlated code/test generation errors, partial coverage, first-release effort) stand.
 
 ## 9. Consolidated decisions due
 
