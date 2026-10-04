@@ -33,7 +33,7 @@ owner: Stephen Cheng
 | **A** — designated project approver | One per project; admitted member; manages members (already admitted), project settings, eligible profiles/integrations, complete exports within organization limits; Gate 1 and Gate 2 verdicts; pause/resume | D-005, D-014, U-04, D-007, D-012 |
 | **M** — project member | Authors, reports progress, submits results, reviews within assigned projects only | D-013 |
 | **RV** — reviewer | A member other than the approver who reviews the approver's own contribution to an exact subject | D-006, U-06 |
-| **E** — evidence reviewer | A current project member designated for the project (Demo for the first project) who records the per-criterion assessments of submitted evidence; never a declared contributor or the submitter of the delivery assessed, and not the approver; holds no verdict. Process duties (criterion testability at Gate 1, evidence review at Verify) are constitution C-35 | DEC-067, DEC-068; baseline §4 Gate 2 ("humans assess external evidence"), J-05 |
+| **E** — evidence reviewer | A current project member designated for the project by S (Demo for the first project; DEC-073) who records the per-criterion assessments of submitted evidence; never a declared contributor or the submitter of the delivery assessed, and not the approver; holds no verdict. Process duties (criterion testability at Gate 1, evidence review at Verify) are constitution C-35 | DEC-067, DEC-068; baseline §4 Gate 2 ("humans assess external evidence"), J-05 |
 | **G** — GOD | Organization-level override role with one or more human holders (Stephen first); records overrides of process rules only; no content access without membership; granted and revoked by S only | D-026, C-05a, C-32 |
 | **AI** | Discovery-inference provider through a neutral contract; produces editable proposals only | D-004, §8 |
 | **Connector** | Authenticated per-user workstation bridge supplying inference only | U-03, §8 |
@@ -43,7 +43,7 @@ owner: Stephen Cheng
 
 | Protected action | S | A (own project) | M (own project) | RV | Notes |
 |---|---|---|---|---|---|
-| Admit user; appoint/replace approver | ✔ | — | — | — | Administration does not expose project content [§3] |
+| Admit user; appoint/replace approver; designate evidence reviewer (DEC-073) | ✔ | — | — | — | Administration does not expose project content [§3] |
 | Add/remove already-admitted members; project settings; select eligible profiles/integrations | — | ✔ | — | — | Within S's organization limits [U-04] |
 | Read project content, evidence, attachments | member-only | ✔ | ✔ | ✔ | Membership required even for S [§3] |
 | Author/edit drafts; apply AI proposals | member-only | ✔ | ✔ | ✔ | AI proposal has no special write authority |
@@ -71,7 +71,7 @@ owner: Stephen Cheng
 - **REQ-ACC-04 (P)** Effective-time assignment history is retained while the **current** assignment is checked on each protected action. [PLAN-01]
 - **REQ-ACC-05 (B)** GOD may have several holders; grants and revocations are recorded decisions by S only; revocation governs subsequent actions only and never rewrites overrides already recorded by that holder. [D-026, C-05a]
 - **REQ-ACC-06 (B — decided by DEC-062)** Release authority is held by S: only an organization admin who is a **current member** of the project records a deployed release for it (membership checked as for every protected action, C-07). The designated approver keeps Gate 2; neither the release record nor Gate 2 manufactures the other (C-15). Recording a release in the GUI is not deploying, and no part of this specification authorizes a deployment. [DEC-062; PRG-137, PRG-138; baseline §4 "separately authorized release", J-07, D-017; added by SPEC v0.4, resolves spec-debt-DEC-062]
-- **REQ-ACC-07 (B — decided by DEC-068)** Criterion assessments on submitted evidence are recorded only by the project's designated **evidence reviewer** (E), never by a declared contributor or the submitter of that delivery; any current member may raise a finding; a finding is resolved by the approver or by the member who raised it. Each project records its evidence-reviewer designation (§4 People and policy); with no current designation, no assessment can be recorded and Gate 2 stays blocked by the missing assessments (AC-16). [DEC-068, DEC-067; baseline §4 Gate 2, J-05; added by SPEC v0.4, resolves spec-debt-DEC-068]
+- **REQ-ACC-07 (B — decided by DEC-068)** Criterion assessments on submitted evidence are recorded only by the project's designated **evidence reviewer** (E), never by a declared contributor or the submitter of that delivery; any current member may raise a finding; a finding is resolved by the approver or by the member who raised it. Each project records its evidence-reviewer designation (§4 People and policy), made and changed only by S, as approver appointment is, so the approver never chooses who checks the evidence it accepts (DEC-073); with no current designation, no assessment can be recorded and Gate 2 stays blocked by the missing assessments (AC-16). [DEC-068, DEC-067; baseline §4 Gate 2, J-05; added by SPEC v0.4, resolves spec-debt-DEC-068]
 
 ## 3. Journeys and behaviors
 
@@ -306,7 +306,7 @@ Still open: evaluation threshold values (P03-2); default profile (P03-6); re-eva
 
 Resolved for SPEC v0.4: release authority (DEC-062, with the PRG-138 readings) → REQ-ACC-06, REQ-J07-01, AC-30; evidence reviewer Demo (DEC-067) and assessor roles (DEC-068) → REQ-ACC-07, AC-41.
 
-Decided for SPEC v0.4: session idle bound for AC-37 — 7 days; HSTS max-age for AC-38 — one year (ADR-008) (both DEC-072). Open for SPEC v0.4: who records a project's evidence-reviewer designation in the GUI — S, like approver appointment, or A, as a project setting under U-04 (DEC-067 and DEC-068 do not say).
+Decided for SPEC v0.4: session idle bound for AC-37 — 7 days; HSTS max-age for AC-38 — one year (ADR-008) (both DEC-072). Decided for SPEC v0.4: a project's evidence-reviewer designation is recorded by S, like approver appointment (DEC-073).
 
 Baseline question (not specified): **AC-43 is not allocated in this revision.** The manifest reserved it for a change-type classification of revision requests (bug / gap / change). The accepted baseline names a "change triage" step (§4 flow) and a change-case table with different treatments (§4), but defines no revision-request record and no GUI classification of one, and treats the seminar's triage arrangements as team proposals rather than mandatory controls (§12, S06–S08). Classification therefore stays a process rule (constitution C-33) until a baseline revision adds it.
 

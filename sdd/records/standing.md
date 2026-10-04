@@ -67,6 +67,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Release authority: S (org admin) as a current member of the project records deployed releases; Gate 2 stays with A — DEC-062. Recording a release in the app is not deploying (§7 prohibition stands).
 - GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
 - Revision v0.4 choices (texts of v0.4; govern once it is adopted and approved): no separate designer, evidence reviewer checks screens against Playwright screenshots; Playwright smoke per journey; vulnerability deadline critical 7 d / high 30 d; allowed coding agents per DEC-041, Claude Code in use; monthly process review; Stephen sole human committer, agent commits co-author-trailed; session idle 7 d, HSTS one year, configuration digest definition — DEC-072.
+- Evidence-reviewer designation: made and changed only by S, like approver appointment (texts of v0.4) — DEC-073.
 - Review procedure for C-11 reviews: published package first; reviewer records what was examined and how hashes were checked — DEC-036 (set after RV1; applied to RV2 in DEC-050).
 
 ## 6. Open decisions owned by Stephen (same ids as the `pending:` tokens)
@@ -116,3 +117,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | DEC-071 registered (no spend on GitHub security add-ons for now) | Claude (analyst) |
 | 2026-10-04 | §3 CI line restated: sdd-gate and review-evidence workflows replace the tests-only and records-check workflows | Claude (analyst) |
 | 2026-10-04 | DEC-072 registered (revision v0.4 open choices, defaults accepted); e2e-automation removed from §6 (decided: Playwright smoke, T-QUAL01-04) | Claude (analyst) |
+| 2026-10-04 | DEC-073 registered (evidence-reviewer designation by S) | Claude (analyst) |
