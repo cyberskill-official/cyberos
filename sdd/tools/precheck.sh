@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Local rehearsal of the sdd gate before a push (PLAN-RW-001; Stephen's choice B, 2026-10-04): same checks as
+# .github/workflows/sdd-gate.yml, minutes faster, no Docker. Tests always run on in-process PGlite here —
+# STAGING_DATABASE_URL is cleared so a local rehearsal never touches the staging branch.
+# Usage: sdd/tools/precheck.sh [--skip-app]
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+step() { printf '\n== %s ==\n' "$1"; }
+step "records check";            python3 sdd/tools/status.py --check | tail -2
+step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
+step "status fixture tests";     python3 -m unittest -q sdd/tools/test_status.py
+step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
+if command -v gitleaks >/dev/null; then
+  step "secret scan";            gitleaks git . --no-banner --redact --exit-code 1 --log-opts="8ea47c620bb1c3b124c732c3118faf2d38206454..HEAD"
+else
+  step "secret scan";            echo "gitleaks not installed (brew install gitleaks) — CI will still scan"
+fi
+if [ "${1:-}" != "--skip-app" ]; then
+  step "app: typecheck + tests (PGlite)"
+  (cd app && env -u STAGING_DATABASE_URL npm run typecheck && env -u STAGING_DATABASE_URL npm test)
+fi
+printf '\nprecheck passed — the sdd gate should pass on GitHub too.\n'
