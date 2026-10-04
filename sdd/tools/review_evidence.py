@@ -7,7 +7,8 @@ its author has approved it with a review whose text contains a line
     Checked: <what was examined, at least 15 characters>
 
 Only each reviewer's latest decisive review counts (approve / request changes / dismissed). An approval on an older
-commit does not count. Run by .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a
+commit does not count. An approval that still contains an unfilled template placeholder (text in angle brackets with
+a space, such as `<paste my actual output>` or `<resolved / still open>`) does not count either (PRG-239). Run by .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a
 pull request cannot change the rule that judges it. Standard library only.
 
   REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 sdd/tools/review_evidence.py
@@ -16,6 +17,8 @@ import json, os, re, subprocess, sys
 
 MIN_CHECKED = 15
 CHECKED = re.compile(r"^\s*\**\s*Checked\s*:\s*\**\s*(.+?)\s*$", re.M | re.I)
+# an unfilled template slot: <lowercase words with a space>, never an HTML tag (no attributes, no '=' or quotes)
+PLACEHOLDER = re.compile(r"<[a-z][^<>\n=\"']*\s[^<>\n=\"']*>")
 
 
 def verdict(reviews, author, head):
@@ -34,6 +37,10 @@ def verdict(reviews, author, head):
         m = CHECKED.search(r.get("body") or "")
         if not m or len(m.group(1)) < MIN_CHECKED:
             problems.append(f"{login}: approval has no 'Checked: …' line saying what was examined (at least {MIN_CHECKED} characters)")
+            continue
+        slot = PLACEHOLDER.search(r.get("body") or "")
+        if slot:
+            problems.append(f"{login}: approval still contains an unfilled template placeholder {slot.group(0)!r} — fill it in and approve again")
             continue
         passing.append((login, m.group(1)))
     return passing, problems
