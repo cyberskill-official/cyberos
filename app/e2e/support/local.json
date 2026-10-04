@@ -1,0 +1,8 @@
+{
+  "comment": "Fixed test values of the local e2e stand-in (e2e/support/local-supabase.mjs). Not secrets: they open nothing but a PGlite database on 127.0.0.1.",
+  "supabasePort": 54399,
+  "appPort": 3100,
+  "anonKey": "e2e-local-anon-key",
+  "serviceKey": "e2e-local-service-role-key",
+  "jwtSecret": "e2e-local-jwt-secret-not-a-secret"
+}

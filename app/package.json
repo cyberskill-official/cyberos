@@ -24,6 +24,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.0",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.56.0",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.1.0",

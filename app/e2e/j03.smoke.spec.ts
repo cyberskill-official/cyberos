@@ -1,0 +1,47 @@
+// J-03 Plan and review (spec §3 REQ-J03-01…03; §6 Gate 1; §13): create a package and its first revision, declare the
+// accountable contributor, pass readiness, record an exact-subject review by another member (C-11: the approver
+// contributed), and approve the exact subject at Gate 1.
+import { test, expect, content, PEOPLE } from "./fixtures";
+
+test("J-03 plan and review", async ({ page, harness }) => {
+  const project = await harness.project("J-03 smoke project", ["reviewer"]);
+  await harness.signInAs("approver");
+  await page.goto(`/projects/${project}`);
+  await page.getByPlaceholder("New package title").fill("Smoke package");
+  await page.getByRole("button", { name: "Create package" }).click();
+  await page.getByRole("link", { name: "Smoke package" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Smoke package" })).toBeVisible();
+  await expect(page.getByText("Deliveries become possible once a revision passes Gate 1.")).toBeVisible();
+  await harness.shot(page, "package-without-revisions");
+
+  await page.locator("textarea").first().fill(JSON.stringify(content("J-03 smoke specification"), null, 2));
+  await page.getByRole("button", { name: "Create revision" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
+  await expect(page.getByText("no contribution declared (U-06)")).toBeVisible();
+  await harness.shot(page, "revision-draft-with-readiness-blocker");
+
+  await page.getByRole("button", { name: "Declare" }).click();
+  await expect(page.getByText(`${PEOPLE.approver.email} — authored`)).toBeVisible();
+  await expect(page.getByText("All readiness checks pass.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark ready for Gate 1" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
+  await expect(page.getByText("a review by another member is required first (C-11)")).toBeVisible();
+  await harness.shot(page, "ready-review-required");
+  const revisionUrl = page.url();
+
+  await harness.signInAs("reviewer");
+  await page.goto(revisionUrl);
+  await expect(page.getByText("Awaiting the designated approver.")).toBeVisible();
+  await page.getByPlaceholder("What you examined (files, sections, hashes)").fill("spec_set, criteria AC-1 and AC-2, tasks, plan");
+  await page.getByRole("button", { name: "Record review" }).click();
+  await expect(page.getByText("Review recorded.")).toBeVisible();
+  await harness.shot(page, "review-recorded-by-another-member");
+
+  await harness.signInAs("approver");
+  await page.goto(revisionUrl);
+  await page.getByRole("button", { name: /Approve exact subject .* \(Gate 1\)/ }).click();
+  await expect(page.getByText(/Gate 1 approved\. Decision .* on subject/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — approved/i })).toBeVisible();
+  await harness.shot(page, "gate1-approved");
+});
