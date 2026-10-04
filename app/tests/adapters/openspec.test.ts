@@ -60,7 +60,7 @@ describe("AC-25 OpenSpec deltas against the predecessor: full modifications, sta
   it("an ambiguous rename is never guessed: REMOVED + ADDED with a reconciliation warning", () => {
     const base = { ...v1, criteria: [{ id: "AC-1", text: "Same", check: "c" }, { id: "AC-2", text: "Same", check: "c" }] };
     const cur = { ...v1, criteria: [{ id: "AC-3", text: "Same", check: "c" }] };
-    const { p, d, f } = run(replacement(cur, base));
+    const { d, f } = run(replacement(cur, base));
     expect(f("spec.md")).not.toContain("RENAMED");
     expect(JSON.parse(f("cyberos.sidecar.json")!).delta).toEqual([{ op: "ADDED", name: "AC-3" }, { op: "REMOVED", name: "AC-1" }, { op: "REMOVED", name: "AC-2" }]);
     expect(d.filter((x) => x.code === "reconcile").map((x) => x.message)[0]).toMatch(/ambiguous rename: AC-3 could be a rename of AC-1 or AC-2/);

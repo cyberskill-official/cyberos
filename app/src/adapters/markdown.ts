@@ -7,6 +7,7 @@ const LEADING = /^(\s*)(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||`{3,}|~{3,}|-{3,}\s*$|={
 export function escapeText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
+    // eslint-disable-next-line no-control-regex -- matching control characters is the point: they are escaped, never emitted raw
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)
     .split("\n")
     .map((line) => line.replace(LEADING, (_m, ws: string, tok: string) => `${ws}\\${tok}`).replace(/<!--/g, "<\\!--").replace(/-->/g, "--\\>"))

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migration 0026). */
@@ -20,7 +20,7 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings,
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
   const [finding, setFinding] = useState(findings[0]?.id ?? ""); const [rText, setRText] = useState(""); const [msg, setMsg] = useState("");
-  const run = async (p: Promise<{ ok: boolean; status: number; data: any }>, ok: string, reset: () => void) => {
+  const run = async (p: Promise<ApiResult>, ok: string, reset: () => void) => {
     const r = await p; setMsg(r.ok ? ok : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) { reset(); router.refresh(); }
   };
   const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");

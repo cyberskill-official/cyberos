@@ -1,9 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api, rid, type ApiResult } from "@/ui/api";
 type Opt = { id: string; label: string };
-const refused = (r: { status: number; data: any }) => `Refused (${r.status}): ${r.data?.error ?? ""} ${r.data?.message ?? ""}`;
+const refused = (r: ApiResult) => `Refused (${r.status}): ${r.data?.error ?? ""} ${r.data?.message ?? ""}`;
 
 // The designated approver reconciles one exact overlap state; a stale view is refused, never substituted (AC-30).
 export function ReconcileForm({ projectId, capabilityId, stateSha, candidates }: { projectId: string; capabilityId: string; stateSha: string; candidates: Opt[] }) {

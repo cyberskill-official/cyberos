@@ -15,6 +15,15 @@ step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
 step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   # ADR-007 §8, T-EVID01-02
 step "status, review-evidence, evidence and kit tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
+step "ESLint (warnings fail)";   (cd app && npm run lint)
+SEMGREP="${SEMGREP:-semgrep}"     # CI pins semgrep==1.179.0 (pip); same rules and command as the gate
+if command -v "$SEMGREP" >/dev/null; then
+  step "Semgrep";                "$SEMGREP" scan --metrics=off --error --disable-version-check --quiet \
+    --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
+    --config p/python app sdd/tools
+else
+  step "Semgrep";                echo "semgrep not installed (pipx install semgrep==1.179.0) — CI will still scan"
+fi
 if command -v gitleaks >/dev/null; then
   tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"   # sdd/sdd.toml; CI mirrors it in LEGACY_TIP
   step "secret scan";            gitleaks git . --no-banner --redact --exit-code 1 ${tip:+--log-opts="${tip}..HEAD"}

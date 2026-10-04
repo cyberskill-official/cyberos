@@ -18,7 +18,6 @@ const content = (over: Record<string, unknown> = {}) => JSON.stringify({
 const newRev = (pred: string | null, over: Record<string, unknown> = {}, actor = U.stephen) => rpc("create_revision", [pkg, pred, content(over), actor, randomUUID()]);
 const declare = (rev: string, human: string, actor = U.stephen) => rpc("declare_contribution", [rev, human, "authored", "Claude", actor, randomUUID()]);
 const ready = (rev: string, sha: string, actor = U.stephen) => rpc("mark_ready", [rev, sha, actor, randomUUID()]);
-const review = (rev: string, sha: string, actor = U.demo, blocking = 0) => rpc("record_review", [rev, sha, "read all at " + sha.slice(0, 8), JSON.stringify([]), blocking, actor, randomUUID()]);
 const approve = (rev: string, sha: string, override: string | null = null, actor = U.stephen, req = randomUUID()) => rpc("gate1_approve", [rev, sha, actor, req, override]);
 const override = (rev: string, sha: string, rule = "C-11", actor = U.stephen) => rpc("record_override", [project, rule, "revision", rev, sha, `test: ${rule} on ${sha.slice(0, 8)}`, actor, randomUUID()]);
 const current = async () => (await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c;
