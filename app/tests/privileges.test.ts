@@ -125,7 +125,7 @@ const report = (r: SweepResult) => [
 /** Run `fn` inside a transaction that is always rolled back (remote mode: on one pinned connection). */
 async function rolledBack(db: Db, fn: () => Promise<void>) {
   const run = async () => { await db.exec("begin"); try { await fn(); } finally { await db.exec("rollback"); } };
-  const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+  const pin = (db as Db & { pin?: (f: () => Promise<void>) => Promise<void> }).pin;   // remote mode only (tests/db.ts)
   if (pin) await pin(run); else await run();
 }
 

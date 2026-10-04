@@ -1,0 +1,45 @@
+# Semgrep project rules (T-QUAL01-01; DEC-071 item sast-semgrep; ADR-008). Free OSS engine (pip, pinned in the gate),
+# no Semgrep account, no paid service, metrics off. The gate and sdd/tools/precheck.sh run these rules together with
+# the free community packs p/typescript, p/react, p/nextjs, p/secrets (app/) and p/python (sdd/tools/); any finding
+# fails (--error). A justified exception is an inline `nosemgrep: <rule-id>` comment that states its reason and the
+# task that removes it — never a rule disabled for the whole tree.
+rules:
+  - id: cyberos-server-module-in-client-component
+    # The service-role client lives in src/db/server.ts and must never reach the browser (architecture §1, ADR-008).
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      A "use client" component imports the server-only Supabase module (@/db/server). The service role and the
+      session cookies stay on the server; call an API route through @/ui/api instead.
+    paths: { include: ["/app/src/**/*.tsx", "/app/src/**/*.ts"] }
+    pattern-regex: '(?s)\A\s*["'']use client["''].*?from\s+["'']@/db/server["'']'
+
+  - id: cyberos-secret-in-public-env
+    # NEXT_PUBLIC_* values are inlined into the browser bundle.
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      A NEXT_PUBLIC_ variable name suggests a secret (service role, secret, password, private key). NEXT_PUBLIC_
+      values are shipped to the browser; keep secrets in server-only variables.
+    paths: { include: ["/app/**"] }
+    pattern-regex: 'NEXT_PUBLIC_[A-Z0-9_]*(SERVICE_ROLE|SECRET|PASSWORD|PRIVATE_KEY)[A-Z0-9_]*'
+
+  - id: cyberos-no-dynamic-code
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Dynamic code evaluation (eval, new Function, string timers) is not allowed in app code (CSP, ADR-008).
+    paths: { include: ["/app/src/**", "/app/scripts/**"] }
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: setTimeout("...", ...)
+      - pattern: setInterval("...", ...)
+
+  - id: cyberos-no-dangerous-inner-html
+    languages: [typescript]
+    severity: ERROR
+    message: >-
+      dangerouslySetInnerHTML renders unescaped markup; project records are untrusted input. Render text, or name the
+      sanitizer and the reason in a nosemgrep comment.
+    paths: { include: ["/app/src/**/*.tsx"] }
+    pattern: <$EL dangerouslySetInnerHTML={$X} />

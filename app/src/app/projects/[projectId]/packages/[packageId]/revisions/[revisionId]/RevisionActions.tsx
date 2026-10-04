@@ -5,7 +5,7 @@
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api, rid, type ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
 import { download } from "../../PackageActions";
 
@@ -19,13 +19,13 @@ export type RevisionView = {
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
 };
 
-export function RevisionActions({ projectId, packageId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
+export function RevisionActions({ projectId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
   const router = useRouter(); const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
   const [human, setHuman] = useState(actorId); const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
   const [examined, setExamined] = useState(""); const [blocking, setBlocking] = useState(0); const [findings, setFindings] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
-  const [msg, setMsg] = useState(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<any>(null);
-  const run = async (p: Promise<{ ok: boolean; status: number; data: any }>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
+  const [msg, setMsg] = useState(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
+  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
 
   async function approve(overrideId: string | null = null) {
     setStale(null); setDecided(null);

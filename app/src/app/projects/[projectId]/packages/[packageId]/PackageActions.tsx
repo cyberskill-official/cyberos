@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid } from "@/ui/api";
+import { api, rid, type ApiResult } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 const TEMPLATE = JSON.stringify({ spec_set: { title: "", text: "" }, policy_version: "CONST-SDD-001 v0.1", adr_refs: [], criteria: [{ id: "AC-xx", text: "", check: "" }], plan: { text: "" }, tasks: [{ id: "T-xx", criteria: ["AC-xx"] }], open_inputs: [], attachments: [] }, null, 2);
 export function PackageActions({ projectId, packageId, isApprover, authorization, currentApproved, revisions }: {
@@ -9,7 +9,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
 }) {
   const router = useRouter();
   const [content, setContent] = useState(TEMPLATE); const [pred, setPred] = useState(currentApproved ?? ""); const [task, setTask] = useState(""); const [status, setStatus] = useState("in progress"); const [note, setNote] = useState(""); const [reason, setReason] = useState(""); const [lesson, setLesson] = useState(""); const [msg, setMsg] = useState("");
-  const run = async (p: Promise<{ ok: boolean; status: number; data: any }>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
+  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
   async function newRevision() {
     let c: unknown; try { c = JSON.parse(content); } catch { setMsg("Content must be valid JSON"); return; }
     const r = await run(api(`/api/v1/packages/${packageId}/revisions`, { predecessorId: pred || null, content: c, requestId: rid() }), "Revision created (unapproved).");

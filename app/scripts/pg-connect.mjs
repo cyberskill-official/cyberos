@@ -52,7 +52,10 @@ export function pgConfig(url, opts = {}) {
     return { connectionString: url, ssl: ssl ?? false, ...rest };
   }
   const mode = u.searchParams.get("sslmode");
-  if (mode !== null && mode !== "verify-full") throw new InsecureConnectionError(`sslmode=${mode} does not verify the server certificate of ${host}; use sslmode=verify-full or omit it`);
+  if (mode !== null && mode !== "verify-full")   // the known weak modes, and any mode this helper does not know, are refused alike
+    throw new InsecureConnectionError(NON_VERIFYING.has(mode)
+      ? `sslmode=${mode} does not verify the server certificate of ${host}; use sslmode=verify-full or omit it`
+      : `sslmode=${mode} is not a verifying mode this helper knows (${host}); use sslmode=verify-full or omit it`);
   if (u.searchParams.get("ssl") === "false" || u.searchParams.get("ssl") === "0") throw new InsecureConnectionError(`ssl disabled in the URL for ${host}`);
   if (ssl === false || ssl === true) throw new InsecureConnectionError(`ssl option ${ssl} for ${host}: the helper sets TLS with verification itself`);
   if (ssl && typeof ssl === "object") {
