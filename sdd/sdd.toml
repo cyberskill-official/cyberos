@@ -1,0 +1,70 @@
+# SDD kit configuration for this repository (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13).
+# Read by sdd/tools/status.py and sdd/tools/sdd_docs.py through sdd/tools/sdd_config.py. Living record: any session
+# may change it, but a change here changes what the records check enforces — record why in progress.md.
+# Every key is optional; an absent key keeps the tool default (which equals the values below). docs/guide/kit.md
+# explains each key. Check the effective values with: python3 sdd/tools/sdd_config.py
+
+[project]
+name = "CyberOS"
+owner = "Stephen Cheng"
+
+[paths]
+decisions = "sdd/records/decisions.md"
+progress = "sdd/records/progress.md"
+standing = "sdd/records/standing.md"
+tasks = "sdd/tasks/tasks.md"
+spec = "sdd/specs/sdd-first-gui/spec.md"   # its "Still open:" paragraph is shown with the open items
+
+[approved]
+# Approved subject: immutable once a Gate 1 names it; drift is checked across exactly these paths (C-13).
+paths = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+
+[living]
+# Living records and annexes (append or update freely, dated). The first entry is the records directory.
+paths = ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]
+
+# Frozen accepted records. The subject between "<!-- BEGIN ACCEPTED SUBJECT: <marker_id> <version> -->" and the
+# END marker must match the record's frontmatter (accepted_subject_sha256, accepted_subject_bytes) and the pins here.
+# required = true fails the check when the file is missing; tag is the custody tag shown with it.
+[[custody.baselines]]
+version = "v0.1"
+path = "docs/product/baseline.md"
+tag = "baseline-v0.1-accepted"
+marker_id = "BASELINE-SDD-001"
+required = true
+sha256 = "7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e"
+bytes = 99880
+
+[[custody.baselines]]
+version = "v0.2"
+path = "docs/product/baseline-v0.2.md"
+tag = "baseline-v0.2-accepted"
+marker_id = "BASELINE-SDD-001"
+required = false
+sha256 = "2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba"
+bytes = 102176
+
+[implementation]
+dir = "app"                              # "" when the repository has no implementation yet
+migrations = "app/supabase/migrations"   # *.sql files counted in the status and the generated block; "" for none
+branch = "impl/first-wave"               # working (default) branch; the CI template's push trigger (DEC-041, DEC-053)
+
+[repository]
+default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-branch warning
+legacy_tip = "8ea47c620bb1c3b124c732c3118faf2d38206454"   # secret scan range legacy_tip..HEAD (precheck.sh); "" = whole history
+
+[ids]
+package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]* (SDD-AI-PORT-01, SDD-GATE2-01)
+
+[enforcement]
+from_prg = 178            # PLAN-RW-001 conventions are enforced for PRG rows from this number on
+from_dec = 66             # … and for DEC rows from this number on (DEC-066)
+live_session_hours = 6    # an unclosed session:start younger than this is reported as possibly live
+long_row = 2500           # characters; longer progress rows draw a warning
+
+[docs]
+# Files carrying the generated status block (sdd_docs.py --write); the check fails when one is missing or stale.
+targets = ["README.md", "AGENTS.md", "app/README.md"]
+constitution_id = "CONST-SDD-001"
+database_label = "Main Supabase project schema"   # "" omits the database line
+database_note = "pushes only with Stephen's per-push authorization — see the standing register"

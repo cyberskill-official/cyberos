@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Kit tests (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13, acceptance: the unmodified tool passes on a second repository).
+
+Each test scaffolds a fresh repository with sdd_init.py in a temporary directory, commits it with a throw-away
+identity given on the commit command only, and runs this directory's status.py and sdd_docs.py against it through
+SDD_ROOT, unmodified. A clean scaffold must pass; each seeded fault must fail. Never touches the working repository.
+
+  python3 -m unittest sdd/tools/test_kit.py
+  SDD_FORCE_TOML_FALLBACK=1 python3 -m unittest sdd/tools/test_kit.py   # as on Python 3.10 (no tomllib)
+
+Python 3.10+, standard library only. TomlFallback checks the built-in TOML subset parser against tomllib (where
+it exists) and re-runs this whole file and the repository's own records check with the parser forced.
+"""
+import hashlib, os, re, shutil, subprocess, sys, tempfile, unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import sdd_init
+import sdd_config
+try:
+    import tomllib
+except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
+    tomllib = None
+
+IDENTITY = ["-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "commit.gpgsign=false"]
+T0 = "2099-01-01 10:0{} +0700"   # fixture rows sit after the scaffold's own rows
+
+
+def tool(name, root, *args, tools_dir=HERE):
+    env = {k: v for k, v in os.environ.items() if k != "SDD_ROOT"}
+    if root is not None: env["SDD_ROOT"] = str(root)
+    r = subprocess.run([sys.executable, "-B", str(tools_dir / name), *args], env=env, capture_output=True, text=True, timeout=120)
+    return r.returncode, r.stdout + r.stderr
+
+
+def git(root, *args):
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
+
+
+class Kit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kit-"))
+        self.root, _ = sdd_init.init(self.tmp / "pilot", name="Kit Pilot", owner="Kit Tester")
+        git(self.root, "init", "-q")
+        self.commit("sdd: scaffold")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def commit(self, msg):
+        git(self.root, "add", "-A")
+        git(self.root, *IDENTITY, "commit", "-q", "-m", msg)
+        return git(self.root, "rev-parse", "HEAD")
+
+    def append(self, rel, text):
+        with open(self.root / rel, "a", encoding="utf-8") as f: f.write(text)
+
+    def edit(self, rel, old, new):
+        p = self.root / rel; s = p.read_text(encoding="utf-8")
+        self.assertIn(old, s); p.write_text(s.replace(old, new, 1), encoding="utf-8")
+
+    def check(self, expect, *needles):
+        code, out = tool("status.py", self.root, "--check")
+        self.assertEqual(code, expect, out[-3000:])
+        for n in needles: self.assertRegex(out, n)
+        return out
+
+    # (a) the unmodified tools pass on a fresh scaffold
+    def test_scaffold_passes_unmodified_tools(self):
+        self.check(0, r"0 failure\(s\)", r"SDD-CORE-01: no gate names this package")
+        code, docs = tool("sdd_docs.py", self.root, "--check")
+        self.assertEqual(code, 0, docs)
+
+    def test_scaffold_copy_is_the_kit_and_passes_on_its_own(self):
+        for name in sdd_init.TOOLS:
+            self.assertEqual((self.root / "sdd/tools" / name).read_bytes(), (HERE / name).read_bytes(), name)
+        for name in ("status.py", "sdd_docs.py"):
+            code, out = tool(name, None, "--check", tools_dir=self.root / "sdd/tools")
+            self.assertEqual(code, 0, out[-3000:])
+        self.assertTrue((self.root / ".github/workflows/sdd-gate.yml").exists())
+        self.assertTrue((self.root / "sdd/specs/kit-pilot/spec.md").exists())
+
+    # (b) seeded faults fail
+    def test_decision_missing_from_standing_register_fails(self):
+        self.append("sdd/records/decisions.md", f"| DEC-001 | {T0.format(5)} | **Fixture decision.** | Kit Tester | fixture |\n")
+        self.check(1, r"decisions not in the standing register .*DEC-001")
+
+    def test_stale_generated_block_fails(self):
+        self.edit("README.md", "- Gate 1 verdicts: none.", "- Gate 1 verdicts: STALE.")
+        self.check(1, r"README\.md: generated status block is stale")
+        code, out = tool("sdd_docs.py", self.root, "--check")
+        self.assertEqual(code, 1, out)
+
+    def test_unknown_config_key_fails(self):
+        self.edit("sdd/sdd.toml", "[ids]\n", "[ids]\npakage_prefix = \"SDD\"\n")
+        self.check(1, r"configuration: sdd\.toml: unknown key ids\.pakage_prefix")
+
+    def test_gate_authorizes_packages_with_digits_and_drift_fails(self):
+        self.append("sdd/tasks/tasks.md", "\n## 2. SDD-GATE2-01 — package id with a digit\n\n"
+                    "| ID | Task | Depends on | Deciding check or evidence | Authority |\n|---|---|---|---|---|\n"
+                    "| T-GATE201-01 | fixture task | — | fixture | A |\n")
+        subject = self.commit("sdd: tasks for the fixture gate")
+        self.append("sdd/records/progress.md",
+                    f"| PRG-003 | {T0.format(0)} | session:start — analyst session, kit test | in progress | Kit Tester | fixture gate |\n")
+        self.append("sdd/records/decisions.md",
+                    f"| DEC-001 | {T0.format(5)} | **Gate 1 (fixture).** gate:1 verdict:approve subject:{subject} scope:SDD-CORE-01 | Kit Tester | fixture |\n")
+        self.append("sdd/records/standing.md", "\nauthorized-packages: SDD-GATE2-01 — DEC-001\n\n- Gate 1 (fixture) — DEC-001\n")
+        self.append("sdd/records/progress.md",
+                    f"| PRG-004 | {T0.format(6)} | task:T-GATE201-01 — fixture | in progress | Kit Tester | fixture |\n"
+                    f"| PRG-005 | {T0.format(7)} | session:end — kit test | reported complete | Kit Tester | next: none |\n")
+        code, out = tool("sdd_docs.py", self.root, "--write")
+        self.assertEqual(code, 0, out)
+        self.check(0, r"SDD-GATE2-01: authorized by DEC-001", r"SDD-CORE-01: authorized by DEC-001",
+                   r"in progress\s+T-GATE201-01", r"unchanged since Gate 1 \(" + subject[:8])
+        self.append("sdd/constitution.md", "\n- **C-09** edited after approval.\n")
+        self.check(1, r"approved content EDITED since Gate 1 \(" + subject[:8], r"sdd/constitution\.md")
+
+    def test_frozen_baseline_custody(self):
+        subject = b"The accepted subject.\n"
+        digest = hashlib.sha256(subject).hexdigest()
+        (self.root / "docs").mkdir()
+        (self.root / "docs/baseline.md").write_bytes(
+            f"---\nstatus: accepted\naccepted_subject_sha256: {digest}\naccepted_subject_bytes: {len(subject)}\n---\n\n".encode()
+            + b"<!-- BEGIN ACCEPTED SUBJECT: BASELINE-KIT-001 v0.1 -->\n" + subject + b"<!-- END ACCEPTED SUBJECT: BASELINE-KIT-001 v0.1 -->\n")
+        self.edit("sdd/sdd.toml", "baselines = []\n", "")
+        self.append("sdd/sdd.toml", f'\n[[custody.baselines]]\nversion = "v0.1"\npath = "docs/baseline.md"\ntag = "baseline-v0.1-accepted"\n'
+                    f'marker_id = "BASELINE-KIT-001"\nrequired = true\nsha256 = "{digest}"\nbytes = {len(subject)}\n')
+        self.commit("docs: frozen baseline")
+        self.check(0, r"baseline v0\.1 \(accepted\): frozen subject 22 bytes .* → OK")
+        self.edit("sdd/sdd.toml", digest, "0" * 64)   # the pin catches a record whose frontmatter was edited too
+        self.check(1, r"sdd/sdd\.toml pins 0000000000000000")
+        self.edit("sdd/sdd.toml", "0" * 64, digest)
+        self.edit("docs/baseline.md", "The accepted", "An edited")
+        self.check(1, r"baseline v0\.1 .*MISMATCH; STOP AND REPORT")
+        (self.root / "docs/baseline.md").unlink()
+        self.check(1, r"docs/baseline\.md missing; STOP AND REPORT")
+
+    def test_init_refuses_a_non_empty_directory(self):
+        with self.assertRaises(SystemExit):
+            sdd_init.init(self.root)
+
+
+class PackageIds(unittest.TestCase):
+    def test_ids_with_digits_parse(self):
+        self.assertEqual(sdd_config.package_ids("SDD-GATE2-01, SDD-AI-PORT-01 (T-x); SDD-GUI-04 / SDD-XXX-nn", "SDD"),
+                         ["SDD-GATE2-01", "SDD-AI-PORT-01", "SDD-GUI-04"])
+        m = re.fullmatch(sdd_config.package_re("SDD"), "SDD-GATE2-01")
+        self.assertEqual(m.groups(), ("GATE2", "01"))
+
+
+SAMPLE = """# every construct of the subset
+[project]
+name = "Ünïcode \\"quoted\\" \\t\\u00e9\\U0001F600 # not a comment"  # a comment
+owner=""
+[ids]
+n = -12
+z = +0
+on = true
+off = false
+list = [
+  "a",   # comment inside an array
+  "b",
+
+]
+ints = [1, 2, 3,]
+empty = []
+[a.b]
+x = 1
+[a]
+y = 2
+[[custody.baselines]]
+version = "v0.1"
+[[custody.baselines]]
+version = "v0.2"
+"""
+
+OUTSIDE = {
+    "inline table": 'a = {b = 1}\n',
+    "literal string": "a = 'x'\n",
+    "multi-line string": 'a = """x"""\n',
+    "float": "a = 1.5\n",
+    "underscore integer": "a = 1_000\n",
+    "leading zero": "a = 01\n",
+    "date": "a = 2026-10-04\n",
+    "dotted key": "a.b = 1\n",
+    "quoted key": '"a" = 1\n',
+    "boolean in an array": "a = [true]\n",
+    "nested array": "a = [[1]]\n",
+    "duplicate key": "a = 1\na = 2\n",
+    "table defined twice": "[a]\n[a]\n",
+    "append to a static array": "[c]\nb = []\n[[c.b]]\n",
+    "two values on a line": 'a = "x" b = 1\n',
+    "unterminated string": 'a = "x\n',
+    "unclosed array": "a = [1, 2\n",
+    "invalid escape": 'a = "\\q"\n',
+}
+
+
+class TomlFallback(unittest.TestCase):
+    FILES = [HERE.parent / "sdd.toml", HERE / "templates/sdd.toml"]
+
+    @unittest.skipIf(tomllib is None, "tomllib absent (Python 3.10): nothing to compare against")
+    def test_subset_parser_matches_tomllib(self):
+        for f in self.FILES:
+            self.assertTrue(f.exists(), f)
+            text = f.read_text(encoding="utf-8")
+            self.assertEqual(sdd_config.loads_subset(text), tomllib.loads(text), f)
+        self.assertEqual(sdd_config.loads_subset(SAMPLE), tomllib.loads(SAMPLE))
+
+    def test_subset_parser_rejects_what_it_does_not_read(self):
+        for what, text in OUTSIDE.items():
+            with self.subTest(what):
+                with self.assertRaises(sdd_config.TomlSubsetError):
+                    sdd_config.loads_subset(text)
+                if tomllib is not None and what not in ("inline table", "literal string", "multi-line string", "float",
+                                                       "underscore integer", "date", "dotted key", "quoted key",
+                                                       "boolean in an array", "nested array"):
+                    with self.assertRaises(tomllib.TOMLDecodeError): tomllib.loads(text)   # invalid TOML, not only outside the subset
+
+    @unittest.skipIf(os.environ.get("SDD_FORCE_TOML_FALLBACK") == "1", "already running with the subset parser")
+    def test_kit_and_records_check_with_the_subset_parser(self):
+        env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
+        r = subprocess.run([sys.executable, "-B", "-c", "import sdd_config; print(sdd_config.TOML_PARSER)"], cwd=HERE,
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "subset", r.stderr)
+        r = subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", str(HERE / "test_kit.py")], cwd=HERE.parents[1],
+                           env=env, capture_output=True, text=True, timeout=600)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:])
+        self.assertNotIn("configuration:", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

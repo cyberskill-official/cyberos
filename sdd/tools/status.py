@@ -8,7 +8,10 @@ It never writes to the repository.
            decisions, malformed table rows); meant for CI and for the start of a session
   --all    print every task on the task board (default collapses untouched work packages)
 Set SDD_ROOT to point the tool at another checkout (default: the repository containing this file).
-Standard library only. Conventions it relies on are documented in AGENTS.md:
+Repository-specific values (record paths, frozen baselines and their pins, approved paths, implementation and
+migrations directories, package-id prefix, enforcement cut-over ids, generated-doc targets) come from sdd/sdd.toml
+via sdd_config.py; without the file the defaults are CyberOS's. A new repository starts from sdd/tools/sdd_init.py.
+Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present, else sdd_config's subset parser). Conventions it relies on are documented in AGENTS.md:
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
   - gate verdict rows carry tokens:  gate:1 verdict:approve subject:<40-hex commit>  [scope:SDD-XXX-nn,...]
@@ -20,7 +23,8 @@ Standard library only. Conventions it relies on are documented in AGENTS.md:
     An override is a human decision recorded in the GUI or the decision log; agents never invoke, assume or anticipate one.
   - sdd/records/standing.md (living register) must mention every DEC id exactly as written in the log and may carry
     lines `authorized-packages: SDD-XXX-nn, ... — DEC-nnn` naming the work packages a Gate 1 authorizes
-  - remediation-wave conventions (REC-AUDIT-002, PLAN-RW-001), enforced for rows from PRG-178/DEC-066 on:
+  - remediation-wave conventions (REC-AUDIT-002, PLAN-RW-001), enforced for rows from enforcement.from_prg /
+    enforcement.from_dec on (CyberOS: PRG-178/DEC-066):
     task rows reported complete carry `files:`, `deviations:` and `docs:`; every `files:` path exists in git;
     a later row binds each task to the commit that delivers it: `commit:<sha> for:<T-ID>[,<T-ID>]`;
     staging-check rows name the tested commit (`commit:<sha>`); decisions are written only inside analyst sessions;
@@ -31,22 +35,26 @@ import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
+import sdd_config  # sdd/sdd.toml (KIT-01); defaults are this repository's values
 
-ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
-BASELINE = ROOT / "docs/product/baseline.md"
-DECISIONS = ROOT / "sdd/records/decisions.md"
-PROGRESS = ROOT / "sdd/records/progress.md"
-STANDING = ROOT / "sdd/records/standing.md"
-TASKS = ROOT / "sdd/tasks/tasks.md"
-SPEC = ROOT / "sdd/specs/sdd-first-gui/spec.md"
+ROOT = sdd_config.ROOT
+CFG = sdd_config.CONFIG
+DECISIONS = ROOT / CFG["paths"]["decisions"]
+PROGRESS = ROOT / CFG["paths"]["progress"]
+STANDING = ROOT / CFG["paths"]["standing"]
+TASKS = ROOT / CFG["paths"]["tasks"]
+SPEC = ROOT / CFG["paths"]["spec"]
 # Approved subject = these paths at the approved commit. Living records/annexes are everything else under sdd/.
-APPROVED_PATHS = ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md", "sdd/plan/adr", "sdd/tasks"]
+APPROVED_PATHS = CFG["approved"]["paths"]
+LIVING_PATHS = CFG["living"]["paths"]
+IMPL_DIR, MIGRATIONS = CFG["implementation"]["dir"].strip("/"), CFG["implementation"]["migrations"].strip("/")
+PKG = sdd_config.package_re()   # group 1 = key segments, group 2 = number (SDD-AI-PORT-01, SDD-GATE2-01)
 ENV = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}  # never write the index from a status run
 ARGS = set(sys.argv[1:]); CHECK = "--check" in ARGS; ALL = "--all" in ARGS
 FAILS, WARNS = [], []
-LIVE_SESSION_HOURS = 6
-ENFORCE_PRG, ENFORCE_DEC = 178, 66   # rows from these ids on are held to the remediation-wave conventions (PLAN-RW-001)
-LONG_ROW = 2500                      # characters; longer rows belong in a dated annex the row cites
+LIVE_SESSION_HOURS = CFG["enforcement"]["live_session_hours"]
+ENFORCE_PRG, ENFORCE_DEC = CFG["enforcement"]["from_prg"], CFG["enforcement"]["from_dec"]   # rows from these ids on are held to the remediation-wave conventions (PLAN-RW-001)
+LONG_ROW = CFG["enforcement"]["long_row"]   # characters; longer rows belong in a dated annex the row cites
 TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
 def git(*args, raw=False):
@@ -99,6 +107,7 @@ NOW = datetime.datetime.now(datetime.timezone.utc)
 
 # 1. Repository
 h("Repository")
+for p_ in sdd_config.PROBLEMS: fail(f"configuration: {p_}")
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -112,39 +121,46 @@ if (ROOT / ".git/index.lock").exists(): warn(".git/index.lock present — a git 
 print("recent commits:"); print(git("log", "-5", "--format=  %h %ad %s", "--date=format:%m-%d %H:%M") or "  (none)")
 default = git("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")
 if default and branch and default != f"origin/{branch}":
-    warn(f"origin's default branch is {default}: a fresh `git clone` checks out that branch, not {branch} (legacy main — T-BOOT-06)")
+    note = CFG["repository"]["default_branch_note"]
+    warn(f"origin's default branch is {default}: a fresh `git clone` checks out that branch, not {branch}" + (f" ({note})" if note else ""))
 
 h("Repository map (derived)")
-app_tree = git("ls-tree", "-d", "--name-only", "HEAD", "app") or ""
-migs = sorted(p.name for p in (ROOT / "app/supabase/migrations").glob("*.sql")) if (ROOT / "app/supabase/migrations").exists() else []
-if app_tree or migs:
-    print(f"  app/: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last app/ commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d', '--', 'app') or '—'}")
-else: print("  app/: not present at HEAD")
+app_tree = (git("ls-tree", "-d", "--name-only", "HEAD", IMPL_DIR) or "") if IMPL_DIR else ""
+migs = sorted(p.name for p in (ROOT / MIGRATIONS).glob("*.sql")) if MIGRATIONS and (ROOT / MIGRATIONS).exists() else []
+if not IMPL_DIR: print("  implementation: none configured (implementation.dir)")
+elif app_tree or migs:
+    print(f"  {IMPL_DIR}/: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last {IMPL_DIR}/ commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d', '--', IMPL_DIR) or '—'}")
+else: print(f"  {IMPL_DIR}/: not present at HEAD")
 wf = sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml")) if (ROOT / ".github/workflows").exists() else []
 print("  CI workflows:", ", ".join(wf) if wf else "none")
 print("  approved subject:", ", ".join(APPROVED_PATHS))
-print("  living records: sdd/records/** (decisions, progress, standing register, annexes); sdd/plan/ops/**, sdd/plan/eval/**, sdd/tools/**")
+print("  living records:", "; ".join(filter(None, [f"{LIVING_PATHS[0]}/** (decisions, progress, standing register, annexes)" if LIVING_PATHS else "",
+                                                  ", ".join(f"{p}/**" for p in LIVING_PATHS[1:])])) or "none configured")
 
 # 2. Custody integrity (expected values from each acceptance record's frontmatter)
 h("Custody integrity")
-BASELINES = [("v0.1", BASELINE, "baseline-v0.1-accepted"), ("v0.2", ROOT / "docs/product/baseline-v0.2.md", "baseline-v0.2-accepted")]
-for ver, path, tag in BASELINES:
+if not CFG["custody"]["baselines"]: print("no frozen baselines configured (custody.baselines)")
+for bl in CFG["custody"]["baselines"]:
+    ver, path, tag, mid = bl["version"], ROOT / bl["path"], bl.get("tag", ""), bl.get("marker_id") or "BASELINE-SDD-001"
     if not path.exists():
-        if ver == "v0.1": fail(f"{path.relative_to(ROOT)} missing; STOP AND REPORT")
+        if bl.get("required"): fail(f"{path.relative_to(ROOT)} missing; STOP AND REPORT")
         else: print(f"baseline {ver}: not present")
         continue
     b = path.read_bytes(); head = b[:3000].decode("utf-8", "replace")
     status = re.search(r"^status:\s*(\S+)", head, re.M)
     exp_sha = re.search(r"accepted_subject_sha256:\s*([0-9a-f]{64})", head); exp_len = re.search(r"accepted_subject_bytes:\s*(\d+)", head)
-    a = f"<!-- BEGIN ACCEPTED SUBJECT: BASELINE-SDD-001 {ver} -->\n".encode(); z = f"<!-- END ACCEPTED SUBJECT: BASELINE-SDD-001 {ver} -->".encode()
+    a = f"<!-- BEGIN ACCEPTED SUBJECT: {mid} {ver} -->\n".encode(); z = f"<!-- END ACCEPTED SUBJECT: {mid} {ver} -->".encode()
     if a in b and z in b and exp_sha and exp_len:
         s = b.split(a, 1)[1].split(z, 1)[0]
         ok = sha256(s) == exp_sha.group(1) and len(s) == int(exp_len.group(1))
         line = f"baseline {ver} ({status.group(1) if status else '?'}): frozen subject {len(s)} bytes sha256 {sha256(s)[:16]}… vs record → "
         if ok: print(line + "OK")
         else: fail(line + "MISMATCH; STOP AND REPORT")
+        pins = [(k, str(bl[k]), v) for k, v in (("sha256", exp_sha.group(1)), ("bytes", exp_len.group(1))) if bl.get(k) not in (None, "")]
+        for k, pinned, recorded in pins:   # the record's own frontmatter could be edited together with the subject
+            if pinned != recorded: fail(f"baseline {ver}: record says {k} {recorded[:16]}, sdd/sdd.toml pins {pinned[:16]} — STOP AND REPORT")
     else: fail(f"baseline {ver}: markers or frontmatter fields missing; STOP AND REPORT")
-    print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
+    if tag: print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
 
 # 3. Logs
 h("Decision log")
@@ -186,7 +202,7 @@ else:
         changed = git("diff", "--name-status", pkg, "--", *APPROVED_PATHS)
         if changed:
             fail(f"approved content EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in changed.splitlines())
-                 + "\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work (C-13). Living records/annexes (records/, plan/ops/, plan/eval/, tools/) may change freely.")
+                 + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work (C-13). Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
         else: print(f"  unchanged since Gate 1 ({pkg[:8]}) across: {', '.join(APPROVED_PATHS)}")
         print("  note: approved files keep the frontmatter they had when hashed (they may still say 'draft'); approval state is the gate rows above, not the file header")
 
@@ -201,7 +217,7 @@ else:
     if missing: fail(f"decisions not in the standing register (add them as in force, superseded or historical): {missing}")
     if unknown: warn(f"standing register cites ids the log does not have: {unknown}")
     for m in re.finditer(r"^authorized-packages:\s*(.+?)\s*—\s*(DEC-\d{3})", st, re.M):
-        for p in re.findall(r"SDD-[A-Z-]+-\d+", m.group(1)): authorized.setdefault(p, m.group(2))
+        for p in sdd_config.package_ids(m.group(1)): authorized.setdefault(p, m.group(2))
     upd = re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", st, re.M)
     print("  last register change:", upd[-1] if upd else "(no change-log rows)")
     print("  → read it after this output; it replaces reading the whole decision log on arrival")
@@ -221,9 +237,9 @@ if TASKS.exists():
     cur = None
     for line in TASKS.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
-            pk = re.findall(r"SDD-[A-Z-]+-\d+", line)
+            pk = sdd_config.package_ids(line)
             cur = (pk, line.strip("# ").strip(), []); packages.append(cur)
-        m = re.match(r"^\| (T-([A-Z]+)\d*-\d+[a-z]?) \|", line)
+        m = re.match(r"^\| (T-([A-Z]+\d*)-\d+[a-z]?) \|", line)
         if m and cur is not None: cur[2].append((m.group(1), m.group(2), line))
     def tstate(tid, text):
         if tid in task_status:
@@ -241,9 +257,13 @@ if TASKS.exists():
         if not tasks: continue
         states = [(tid, letters, *tstate(tid, text)) for tid, letters, text in tasks]
         total += len(states); started += sum(1 for s in states if s[2] != "not started")
-        def pkg_for(letters):
-            for p in pk:
-                if re.search(r"SDD-([A-Z-]+)-", p).group(1).replace("-", "") == letters: return p
+        def pkg_for(prefix):
+            """Package of a task: T-GUI01-01 → SDD-GUI-01, T-AIPORT01-02 → SDD-AI-PORT-01, T-GATE201-01 → SDD-GATE2-01,
+            T-GOD-02 → SDD-GOD-01. Exact key+number first, then the key alone, then the key without trailing digits."""
+            keys = [(p, *re.fullmatch(PKG, p).groups()) for p in pk]
+            for want in (lambda k, n: k + n == prefix, lambda k, n: k == prefix, lambda k, n: k == re.sub(r"\d+$", "", prefix)):
+                for p, k, n in keys:
+                    if want(k.replace("-", ""), n): return p
             return pk[0] if pk else "?"
         auth = {pkg_for(s[1]) for s in states}
         auth_txt = "; ".join(f"{p}: authorized by {authorized[p]}" if p in authorized else f"{p}: no gate names this package" for p in sorted(auth))
@@ -276,8 +296,10 @@ for k in open_items:
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
 if SPEC.exists():
-    m = re.search(r"Still open:(.*?)\n\n", SPEC.read_text(encoding="utf-8"), re.S)
-    if m: print("  (spec §16 as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
+    spec_text = SPEC.read_text(encoding="utf-8")
+    m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
+    sec = re.findall(r"^## (\d+)\.", spec_text[: m.start()], re.M) if m else []
+    if m: print(f"  (spec {'§' + sec[-1] if sec else '“Still open:”'} as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
 
 h("Untracked caveats (heuristic: a caveat in prose with no pending: token in the same row)")
 handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d{3})", line)}  # a later row took the caveat over
