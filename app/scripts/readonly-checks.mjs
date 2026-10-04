@@ -4,10 +4,10 @@
 // The argument names the environment variable that holds the connection string; the string itself is never printed.
 // Everything runs inside one READ ONLY transaction with a statement timeout: nothing can be written.
 // Reports: migration level; public functions that anon or authenticated can EXECUTE (only is_current_member may be
-// executable by authenticated, nothing by anon — migration 0012); public tables without row-level security; default
+// executable by authenticated, nothing by anon, trigger functions included — 0012, 0025); public tables without row-level security; default
 // privileges that would grant EXECUTE on future functions; per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
-import pg from "pg";
+import { connectClient } from "./pg-connect.mjs";
 
 const varName = process.argv[2];
 if (!varName || !process.env[varName]) {
@@ -16,9 +16,8 @@ if (!varName || !process.env[varName]) {
 }
 const url = process.env[varName];
 const ref = (url.match(/postgres\.([a-z0-9]{20})/) || url.match(/db\.([a-z0-9]{20})\.supabase/) || [])[1] ?? "unknown";
-// Supabase's pooler presents a certificate from Supabase's own CA; verifying it needs that CA file (RW-SEC-01, F-11).
-const local = /@(127\.0\.0\.1|localhost)[:/]/.test(url);   // local rehearsal databases have no TLS
-const client = new pg.Client({ connectionString: url, ssl: local ? false : { rejectUnauthorized: false } });
+// TLS verified against the pinned Supabase CA through the one connection helper (T-SEC01-03, AC-40); localhost exempt.
+const client = connectClient(url);
 const problems = [];
 const q = async (sql) => (await client.query(sql)).rows;
 // An optional query may fail (e.g. the CLI's migration table is missing); a savepoint keeps the transaction usable.
@@ -50,9 +49,10 @@ try {
   console.log(`\npublic functions executable by anon or authenticated: ${fns.length}`);
   for (const f of fns) {
     const ok = !f.anon && f.authenticated && allowed.has(f.name);
-    const note = f.is_trigger ? " (trigger function: cannot be called directly)" : "";
+    const note = f.is_trigger ? " (trigger function)" : "";
     console.log(`  ${ok ? "ok  " : "FAIL"} ${f.name}(${f.args}) anon=${f.anon} authenticated=${f.authenticated}${note}`);
-    if (!ok && !f.is_trigger) problems.push(`function ${f.name} executable by ${f.anon ? "anon" : "authenticated"}`);
+    // since 0025 (T-SEC01-05) trigger functions count too: nothing beyond the catalog (app/tests/privilege-catalog.ts)
+    if (!ok) problems.push(`function ${f.name} executable by ${f.anon ? "anon" : "authenticated"}${note}`);
   }
 
   const noRls = await q(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
