@@ -8,7 +8,7 @@ cd "$(git rev-parse --show-toplevel)"
 step() { printf '\n== %s ==\n' "$1"; }
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
-step "status fixture tests";     python3 -m unittest -q sdd/tools/test_status.py
+step "status and review-evidence tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
 if command -v gitleaks >/dev/null; then
   step "secret scan";            gitleaks git . --no-banner --redact --exit-code 1 --log-opts="8ea47c620bb1c3b124c732c3118faf2d38206454..HEAD"
