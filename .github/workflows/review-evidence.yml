@@ -1,13 +1,13 @@
 # Required check `review-evidence` (DEC-070): a pull request passes only when someone other than its author has
 # approved its current head commit with a review containing "Checked: <what was examined>". The rule runs from the
 # BASE branch's copy of sdd/tools/review_evidence.py, so a pull request cannot change the rule that judges it.
-# Before an approval it fails on purpose ("waiting for …"); a review submission re-runs it. Reads reviews only.
+# Before an approval it fails on purpose ("waiting for …"). It runs only on pull-request events, so GitHub sees ONE
+# required check per commit; review-evidence-rerun.yml re-runs this same run when a review is submitted, edited or
+# dismissed, which updates the check in place (two separately triggered runs would count as two required checks).
 name: review evidence
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
 permissions:
   contents: read
   pull-requests: read
