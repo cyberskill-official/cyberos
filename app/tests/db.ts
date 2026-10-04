@@ -4,17 +4,19 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Pool, type PoolClient } from "pg";
+import type { PoolClient } from "pg";
+import { connectPool } from "../scripts/pg-connect.mjs";
 
 /** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
 export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>; exec(sql: string): Promise<unknown>; close?: () => Promise<void> };
 
 const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may truncate
 
-/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency. */
+/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency.
+ *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
   if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
-  const pool = new Pool({ connectionString: url, max: 8, ssl: { rejectUnauthorized: false } });
+  const pool = connectPool(url, { max: 8 });
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
