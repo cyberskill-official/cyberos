@@ -1,0 +1,34 @@
+# Required check `review-evidence` (DEC-070): a pull request passes only when someone other than its author has
+# approved its current head commit with a review containing "Checked: <what was examined>". The rule runs from the
+# BASE branch's copy of sdd/tools/review_evidence.py, so a pull request cannot change the rule that judges it.
+# Before an approval it fails on purpose ("waiting for …"); a review submission re-runs it. Reads reviews only.
+name: review evidence
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: review-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  review-evidence:
+    name: review-evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: sdd/tools
+      - name: Approval with a "Checked:" line on the head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 sdd/tools/review_evidence.py

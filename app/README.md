@@ -11,7 +11,7 @@ this directory is the only writable code location.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
 - Implementation: `app/` with 24 migrations (latest `0024_handoffs.sql`).
 - Main Supabase project schema: `0024_handoffs` (PRG-183); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/sdd-gate.yml`.
+- CI: `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 
