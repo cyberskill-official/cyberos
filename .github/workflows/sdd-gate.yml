@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0
       - name: Did the change touch app/ or this workflow?
@@ -42,7 +42,7 @@ jobs:
           else
             echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"
           fi
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         if: steps.changes.outputs.app == 'true'
         with:
           node-version: 22
@@ -61,7 +61,7 @@ jobs:
             console.log(`commit: ${process.env.GITHUB_SHA}`);
           '
           sha256sum tests/reports/vitest.json
-      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() && steps.changes.outputs.app == 'true'
         with:
           name: vitest-report-${{ github.sha }}
@@ -81,7 +81,7 @@ jobs:
       # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage).
       LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
@@ -91,7 +91,7 @@ jobs:
         run: python3 sdd/tools/sdd_docs.py --check
       - name: Status-check and review-evidence tests (seeded faults must fail)
         run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
       - name: Dependency audit (high and critical fail)
