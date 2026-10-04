@@ -5,7 +5,7 @@
 //    db.fake-staging.test signed by CA A. With a pinned CA that did not sign it (CA B), or a wrong host name, the
 //    connection fails at the TLS handshake and is never retried without TLS; with CA A the handshake succeeds; a server
 //    that refuses TLS is not retried in plaintext.
-// 3. Remote (STAGING_DATABASE_URL set): the pinned CA connects with TLS; a CA that did not sign the staging certificate
+// 3. Remote (STAGING_DATABASE_URL set): the pinned CA connects and the client socket is TLS verified against it; a CA that did not sign the staging certificate
 //    fails to connect; non-verifying settings are refused before connecting.
 // 4. Source check: no `pg` client opened outside the helper, no `rejectUnauthorized: false` and no non-verifying sslmode
 //    in app/ and sdd/tools, no direct Postgres client in app/src.
@@ -138,11 +138,22 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
 // ---------- 3. remote (staging) ----------
 const STAGING = process.env.STAGING_DATABASE_URL;
 describe.skipIf(!STAGING)("AC-40 remote: the staging host", () => {
-  it("with the pinned Supabase CA: connects, and the session is encrypted", async () => {
+  // The staging URL is the Supavisor pooler: TLS ends at the pooler, so pg_stat_ssl (the pooler→Postgres session) says
+  // nothing about this hop (PRG-280, tls-remote-pooler). The client's own socket is checked instead.
+  it("with the pinned Supabase CA: connects, and the client's socket is TLS verified against that CA", async () => {
     const c = connectClient(STAGING!);
     await c.connect();
-    try { expect((await c.query<{ ssl: boolean }>("select ssl from pg_stat_ssl where pid = pg_backend_pid()")).rows[0].ssl).toBe(true); }
-    finally { await c.end(); }
+    try {
+      expect((await c.query<{ one: number }>("select 1 as one")).rows[0].one).toBe(1);
+      const stream = (c as unknown as { connection: { stream: unknown } }).connection.stream;
+      expect(stream).toBeInstanceOf(TLSSocket);
+      const tls = stream as TLSSocket;
+      expect(tls.encrypted).toBe(true);
+      expect(tls.authorized).toBe(true);
+      let cert = tls.getPeerCertificate(true);
+      while (cert.issuerCertificate && cert.issuerCertificate !== cert) cert = cert.issuerCertificate;
+      expect(cert.subject.CN).toBe("Supabase Root 2021 CA");
+    } finally { await c.end(); }
   });
   it("with a CA that did not sign the staging certificate: fails to connect (no retry without verification)", async () => {
     const wrong = rootCertificates.find((c) => !/Supabase/i.test(c))!;
