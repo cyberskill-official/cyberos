@@ -81,7 +81,7 @@ Test stack: Vitest + Playwright against a Supabase branch with synthetic data (a
 
 | Field | Value |
 |---|---|
-| Repository | this repository (`cyberskill-official/cyberos`), local clone `/Users/stephencheng/Projects/CyberSkill/cyberos` |
+| Repository | this repository (`cyberskill-official/cyberos`), any clone or cloud checkout (the agent works in the directory that contains AGENTS.md) |
 | Branch | `impl/first-wave` (local; not on the remote until authorized) |
 | Directory | `app/` |
 | Patches | none yet; each task returns its commit hash on the branch |
@@ -93,8 +93,8 @@ Test stack: Vitest + Playwright against a Supabase branch with synthetic data (a
 ## 8. Copyable kickoff prompt for the implementing agent
 
 ```text
-Work in the repository root that contains AGENTS.md (Stephen's clone: ~/Projects/CyberSkill/cyberos, branch
-impl/first-wave). Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output, read
+Work in the root of your clone or cloud checkout of this repository (the directory that contains AGENTS.md),
+on its default branch. Read AGENTS.md, run `python3 sdd/tools/status.py` and read its whole output, read
 sdd/records/standing.md and the progress rows since the last session:end it shows, then read
 sdd/plan/ops/handoff-first-wave.md. You are the first-wave implementer (DEC-041). Write only under app/ and
 append PRG rows; sdd/** is read-only and the approved packages (2da52a92 first wave, a04a9795 GOD role) are the
@@ -109,3 +109,4 @@ task board's authorized, unfinished tasks, or ask me exactly one question.
 | 2026-10-01 | Initial bundle after DEC-041 | Claude, under DEC-007 |
 | 2026-10-02 | F-04 closed (`app/generation/gen-draft-v1.md`). Implementation status is in PRG rows, not here. | Claude (implementer) |
 | 2026-10-03 | §1 code-base row updated; §8 kickoff prompt aligned with the AGENTS.md arrival protocol (register and whole status output instead of the last ten rows; path-independent) | Claude (analyst), SDD process audit |
+| 2026-10-05 | §6 and §8: personal clone path removed; any clone or cloud checkout works from the directory that contains AGENTS.md | Claude (implementer) |
