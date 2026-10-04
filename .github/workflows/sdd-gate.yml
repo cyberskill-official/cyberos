@@ -94,8 +94,8 @@ jobs:
         run: python3 sdd/tools/sdd_docs.py --check
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
-      - name: Status-check, review-evidence, evidence and kit tests (seeded faults must fail)
-        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py
+      - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
+        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
