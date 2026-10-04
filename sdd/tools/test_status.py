@@ -177,6 +177,43 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
+    # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
+    # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
+    def gate2_row(self, n, t):
+        fmt = (self.root / "sdd/records/gate2-record-and-review.md").read_text(encoding="utf-8")
+        row = next(l for l in fmt.splitlines() if l.startswith("| DEC-nnn |"))
+        row = row.replace("DEC-nnn", f"DEC-{n:03d}").replace("<YYYY-MM-DD HH:MM +07>", t)
+        for placeholder, value in (("<ACCEPTED\\|REJECTED>", "ACCEPTED"), ("<accept\\|reject>", "accept"),
+                                   ("<delivered commit, 40-hex>", self.head), ("<64-hex>", "d" * 64), ("<SDD-XXX-nn,…>", "SDD-GOD-01")):
+            self.assertIn(placeholder, row); row = row.replace(placeholder, value)
+        return re.sub(r"<[^<>]*>", "x", row)
+
+    def test_gate2_verdict_line_of_the_record_format_parses(self):
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        n = self.next_id("DEC")
+        with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write(self.gate2_row(n, "2099-01-01 10:05 +07") + "\n")
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(f"\n- fixture DEC-{n:03d}\n")
+        self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-s next: none", t="2099-01-01 10:06 +07")
+        saved = {p: (self.root / p).read_text(encoding="utf-8") for p in ("AGENTS.md", "app/README.md")}   # README.md: tearDown
+        try:
+            # the analyst regenerates the status blocks with the verdict, as for any new gate row
+            subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--write"], env={**os.environ, "SDD_ROOT": str(self.root)}, check=True, capture_output=True)
+            code, out = run(self.root)
+        finally:
+            for p, t in saved.items(): (self.root / p).write_text(t, encoding="utf-8")
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn(f"DEC-{n:03d} Gate 2 accept → {self.head[:8]}", out)
+        self.assertIn("Gate 2 verdicts: 1", out)
+        self.assertNotIn(f"DEC-{n:03d} has", out)   # the template's alternatives are escaped: the row has exactly 5 cells
+
+    def test_real_ledger_reports_no_gate2_verdict_and_the_dry_run_has_no_gate_token(self):
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("Gate 2 verdicts: 0", out); self.assertNotRegex(out, r"Gate 2 (accept|reject|accepted|rejected) →")
+        dry = (self.root / "sdd/records/gate2-dry-run.md").read_text(encoding="utf-8")
+        self.assertIn("DRY RUN", dry.splitlines()[2])
+        self.assertNotRegex(dry, r"gate:[12]|verdict:|GATE [12] —")
+
     def test_stale_generated_block_fails(self):
         p = self.root / "README.md"
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
