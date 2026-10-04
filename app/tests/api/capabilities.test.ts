@@ -26,7 +26,8 @@ beforeAll(async () => {
   q = async (fn, args) => (await db.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
   const s = await approved("A");
   await q("record_assessment", [s.submission_id, s.content_sha256, "AC-30", "satisfied", "ok", U.stephen, rid()]);
-  await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid()]);
+  await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,   // generated scope stated (AC-42, 0026)
+    JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })]);
   accepted = s.submission_id;
   pending = (await approved("B")).submission_id;                                    // second package on CAP-x → overlap
 });

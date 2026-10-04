@@ -88,7 +88,8 @@ describe("AC-26: start with one agent, continue with another", () => {
     await rpc("resolve_finding", [f.id, "resolved", "continuation evidence in v2", U.stephen, randomUUID()]);
     await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-26", "satisfied", "agent 2 continued from the files", U.stephen, randomUUID()]);
     await rpc("record_assessment", [v2.submission_id, v2.content_sha256, "AC-12", "satisfied", "bundle check passes", U.stephen, randomUUID()]);
-    const a = await rpc("gate2_accept", [v2.submission_id, v2.content_sha256, U.stephen, randomUUID()]);
+    const a = await rpc("gate2_accept", [v2.submission_id, v2.content_sha256, U.stephen, randomUUID(), null,   // generated scope stated (AC-42, 0026)
+      JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
     expect(a.status).toBe("accepted");
     const view = await rpc("delivery_view", [v1.delivery_id, U.demo]);
     expect(view.submissions[0]).toMatchObject({ version: 2, revision_id: rev.revision_id, revision_sha256: rev.content_sha256, tool_label: "Cursor" });
