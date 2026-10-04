@@ -1,0 +1,53 @@
+---
+id: ADR-007
+title: Delivery controls and evidence custody
+status: proposed (revision v0.4)
+derives_from: constitution C-37 (proposed v0.4); DEC-041, DEC-066, DEC-069, DEC-070, DEC-071; REC-AUDIT-002 F-02, F-04, F-05, F-06; PLAN-RW-001 RW-SAFE-03, RW-SAFE-04, RW-ENF-01, RW-ENF-03; plan §1, §3.1a, §3.1b
+---
+
+# ADR-007 — Delivery controls and evidence custody
+
+**Context.** Until 2026-10-04 nothing stopped a bad merge: the ruleset on `impl/first-wave` blocked deletion and force pushes only, no product change had gone through a pull request, and nobody reviewed implementation commits (REC-AUDIT-002 F-02, slide 12.9–12.10). Completion was not bound to commits (F-04). CI reports expired after 30 days and staging reports were overwritten on Stephen's machine (F-06). One person holds every authority (F-05), so the controls must make a second person's review binding. They must also stay within what the pilot pays for: GitHub's paid security add-ons stay off (DEC-071), and CI minutes are billed per job, rounded up to a whole minute. The workflows `sdd-gate.yml`, `review-evidence.yml`, `review-evidence-rerun.yml` and `CODEOWNERS` were merged in remediation batch 1. This ADR records them as the planned mechanism, so the approved subject describes what the team does.
+
+**Decision (proposed).**
+1. **One pull request per task** into `impl/first-wave`, on its own branch. A light-path bug or gap fix is its own PR (C-33). The PR names the task, its criteria and its evidence (PR template).
+2. **Who does what (DEC-069).** Stephen pushes branches and opens pull requests. Demo approves them, and GitHub never lets an author approve their own PR. The agent commits locally and never pushes, opens, approves or merges (DEC-041). Commits are attributed to Stephen, with the agent's co-author trailer as the tool identity (C-09). Dependabot PRs are approved by Stephen or Demo.
+3. **Required status checks** in the branch ruleset:
+   - `gate` (`sdd-gate.yml`). The `app` job runs typecheck and Vitest on PGlite and uploads the report. The `gate` job runs the records check (`status.py --check`), the generated-docs check (`sdd_docs.py --check`), the unit tests of the tools with seeded faults, `npm audit` (high and critical fail) and gitleaks over the SDD-era history. It fails unless `app` succeeded. ESLint, the schema snapshot and Semgrep join this job as they land. They are not added as separate required checks.
+   - `review-evidence` (`review-evidence.yml`). This check passes only when someone other than the author has approved the current head commit with a review line `Checked: <what was examined>` (DEC-070). The rule is read from the base branch's copy of `sdd/tools/review_evidence.py`, so a PR cannot change the rule that judges it. The check runs only on pull-request events, so GitHub sees one required check per commit. When a review is submitted, edited or dismissed, `review-evidence-rerun.yml` re-runs that same run (fix for the duplicate-check defect, PRG-224).
+4. **Code-owner review.** `CODEOWNERS` names Stephen and Demo for every path, and the ruleset requires a code-owner approval. Because `review-evidence` binds to the head commit, a new push needs a new approval.
+5. **Merge commits only.** Squash and rebase merges are disabled, and "require linear history" is off on purpose. Both rewrite commit ids, so task binding rows (`commit:`) and evidence named by commit would cite ids that are not on the branch. The push run of the merge commit is the evidence for the merged tree. Push runs are never cancelled.
+6. **No bypass actor.** Re-running a failed check is allowed and is not a bypass. If a bypass is ever configured, using it is a GOD override recorded under C-32, which is impossible before the GOD-role Gate 2 (DEC-051).
+7. **CI cost controls (Stephen's choice B, PRG-201):**
+   - Two jobs instead of five.
+   - The `app` job succeeds immediately with "skipped: no app/ change" when the diff touches neither `app/` nor the workflow, so the required check never hangs.
+   - Superseded pull-request runs are cancelled.
+   - Runners and actions are pinned (`ubuntu-24.04`; action commit SHAs).
+   - Changes are rehearsed locally before a push with `sdd/tools/precheck.sh`, and with `act` when a workflow changes.
+   - No workflow deploys, provisions or reads secrets.
+8. **Evidence custody (plan §3.1a):**
+   - Report artifacts are kept for 90 days.
+   - Before an artifact expires, its report is copied byte-exact, with its SHA-256, into `sdd/records/evidence/ci/<commit>/`, and a row is added to `MANIFEST.md` (RW-SAFE-03; open item `ci-evidence-archive`, due 2026-12-15).
+   - Staging reports go under `sdd/records/evidence/staging/<commit>/`, and each staging check row names the tested commit.
+   - Playwright screenshots go under `sdd/records/evidence/e2e/<commit>/`.
+   - Archived files are never edited.
+   - The repository is the long-term store for test evidence. It inherits the custody of ADR-006: tags and the organization-controlled second copy.
+
+**Alternatives considered.**
+- *Direct pushes, one commit per task, advisory CI.* This was the practice until 2026-10-04. Nothing could block a merge, and there was no second-person review (F-02).
+- *Five separately required jobs.* This gives clearer signals, but costs about 2.5× the billed minutes, and the list of required checks churns whenever jobs change.
+- *Squash or rebase with linear history.* This gives a tidy history but breaks the bindings between tasks, commits and evidence.
+- *Agent-opened PRs through the session's GitHub connection.* This was blocked by the session's safety check, and it would make the tool the PR author (DEC-069).
+- *Approval alone, without a `Checked:` line.* Demo's approvals of #197–#199 stated nothing that was checked (PRG-209).
+- *GitHub Secret Protection and Code Security.* These are billed per committer and were declined (DEC-071). gitleaks and Semgrep are used instead.
+- *GitHub artifacts or an external bucket as the evidence store.* Artifacts expire. A bucket adds a credential and spend, and becomes a second authoritative location.
+
+**Consequences.**
+- Every merged change has a green `gate` result and a non-author's statement of what was checked, both on the exact head commit.
+- Demo is on the critical path: if he is unavailable, nothing merges. This is accepted for the pilot. A second evidence reviewer is a roster decision (C-34).
+- Residual risk accepted in DEC-071: a secret can reach a GitHub branch before the gate rejects it. It must then be rotated.
+- Records-only changes still cost about one billed minute.
+- The repository grows by a few kilobytes per report.
+- Archiving is a manual step until it is automated. Expiry dates are tracked as an open item.
+- Ruleset settings are Stephen's change. They count as evidence only when read back from the Rules API.
+- This ADR is revisited when a second person starts committing, at SETUP-01 (DEC-071), or when CyberOS gate records drive GitHub enforcement (PLAN-RW-001 POST-01).

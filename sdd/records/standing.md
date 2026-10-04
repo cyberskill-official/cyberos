@@ -18,7 +18,7 @@ Rules
 ## 1. Governing texts and custody
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
-- Constitution CONST-SDD-001 **v0.3** is adopted (DEC-055) and governs through the Gate 1 of DEC-061; v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
+- Constitution CONST-SDD-001 **v0.4** is adopted (DEC-074; text at rev/v0.4 `733fd99e`, SHA-256 `a048e607…`) and governs process from adoption; the rest of revision v0.4 governs work since its Gate 1 (DEC-075). v0.3 (DEC-055), v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
 - Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
@@ -29,6 +29,7 @@ authorized-packages: SDD-GUI-01, SDD-GUI-02 (manual paths only), SDD-GUI-03, SDD
 authorized-packages: SDD-GOD-01 — DEC-051
 authorized-packages: SDD-GUI-04 (and T-GUI01-05, T-GOD-02b) — DEC-061
 authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T-PLAN02-09), SDD-PLAN-03 (T-PLAN03-02, T-PLAN03-03, T-PLAN03-06, T-PLAN03-07, T-PLAN03-08), SDD-READY-01 (T-READY01-01 to T-READY01-03) — DEC-063
+authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
@@ -36,6 +37,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - **Gate 1, revision v0.3** — DEC-061 approves package `4d33b530` (readiness DEC-056; review RV3 facts DEC-057, DEC-058, DEC-059; review record DEC-060; path DEC-054). v0.3 is now the governing approved subject for all authorized work, and adds the **second wave**: SDD-GUI-04, T-GUI01-05 (resume view) and T-GOD-02b. Custody tag `gate1-v03-4d33b530`. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
 - **Second wave reported complete** (PRG-143): every DEC-061 item implemented and checked on staging; not accepted.
 - **Gate 1, third wave** — DEC-063 widens the scope on the same unchanged subject `4d33b530` (re-hashed PRG-145; path PRG-144; C-11 by RV3, DEC-060): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02 build and drill (T-PLAN02-05…09), PLAN-03 (T-PLAN03-02, -03, -06…08), READY-01 (T-READY01-01…03, ending in the first Gate 2). Spend, provisioning, production changes, profiles, model pulls, scheduled production jobs, deployment and GOD grants keep their own authorizations.
+- **Gate 1, revision v0.4** — DEC-075 approves package `8b8f8de8` (constitution v0.4 adopted DEC-074; choices DEC-072, DEC-073; readiness PRG-242; review RV4 by Demo, PRG-236/240/243). v0.4 is now the governing approved subject for all authorized work and adds SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 (remediation Phase 3). Main stays pre-pilot (DEC-066).
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -45,7 +47,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
 - Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0023 applied to staging and to main (main by DEC-064, PRG-159); 0024 applied to main under DEC-065 (PRG-164) (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). **Main is a pre-pilot environment until SETUP-01 — DEC-066**: its schema history is not accepted capability; the pilot starts from an accepted release by a clean cut-over. Migrations to main: only with Stephen's explicit per-push authorization naming the files, after they pass staging, each push recorded with file SHA-256, schema version and configuration digest — DEC-066 (DEC-065 superseded); anything else on main still needs its own authorization.
 - UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
-- CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
+- CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
 ## 4. Spend and environment facts
@@ -66,6 +68,8 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Workstation inventory (two Apple-silicon machines, LM Studio; Ollama installed later) — DEC-030; evaluation candidate set: two LM Studio models plus Ollama `gemma4:e4b` on Stephen's machine; provenance, licence and digests captured at attestation — DEC-031. `gemma4:e4b` not yet pulled (open: `ollama-pull`).
 - Release authority: S (org admin) as a current member of the project records deployed releases; Gate 2 stays with A — DEC-062. Recording a release in the app is not deploying (§7 prohibition stands).
 - GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
+- Revision v0.4 choices (texts of v0.4; govern once it is adopted and approved): no separate designer, evidence reviewer checks screens against Playwright screenshots; Playwright smoke per journey; vulnerability deadline critical 7 d / high 30 d; allowed coding agents per DEC-041, Claude Code in use; monthly process review; Stephen sole human committer, agent commits co-author-trailed; session idle 7 d, HSTS one year, configuration digest definition — DEC-072.
+- Evidence-reviewer designation: made and changed only by S, like approver appointment (texts of v0.4) — DEC-073.
 - Review procedure for C-11 reviews: published package first; reviewer records what was examined and how hashes were checked — DEC-036 (set after RV1; applied to RV2 in DEC-050).
 
 ## 6. Open decisions owned by Stephen (same ids as the `pending:` tokens)
@@ -78,8 +82,6 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
 | ollama-pull | Pull `gemma4:e4b` before evaluation runs (DEC-031, DEC-032) | PRG-001 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
-| e2e-automation | Keep `test:e2e` as a scripted Playwright suite or remove the script (PRG-062); now part of RW-REV-04 / RW-QUAL-01 | PRG-062 |
-| review-depth-standard | What a C-11 / evidence review must contain (sections cited, findings or an explicit none); enters constitution v0.4 (REC-AUDIT-002 F-05) | PRG-167 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -114,3 +116,8 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | DEC-069 registered (Stephen pushes and opens PRs, Demo approves; agent never pushes) | Claude (analyst) |
 | 2026-10-04 | DEC-070 registered (review evidence enforced by the required check review-evidence) | Claude (analyst) |
 | 2026-10-04 | DEC-071 registered (no spend on GitHub security add-ons for now) | Claude (analyst) |
+| 2026-10-04 | §3 CI line restated: sdd-gate and review-evidence workflows replace the tests-only and records-check workflows | Claude (analyst) |
+| 2026-10-04 | DEC-072 registered (revision v0.4 open choices, defaults accepted); e2e-automation removed from §6 (decided: Playwright smoke, T-QUAL01-04) | Claude (analyst) |
+| 2026-10-04 | DEC-073 registered (evidence-reviewer designation by S) | Claude (analyst) |
+| 2026-10-04 | DEC-074 registered (constitution v0.4 adopted); §1 updated | Claude (analyst) |
+| 2026-10-04 | DEC-075 registered (Gate 1 approve 8b8f8de8, revision v0.4; SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 authorized); review-depth-standard removed from §6 (C-36 in force) | Claude (analyst) |
