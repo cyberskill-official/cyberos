@@ -1,0 +1,69 @@
+// Declared privilege catalog — the single authoritative allow-list of what PUBLIC, `anon` and `authenticated` may hold
+// in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in privileges.test.ts imports this file and fails
+// on any privilege or default privilege those grantees hold that is not declared here, and on any declared entry that
+// the database does not hold. Change it only through a reviewed pull request; every entry names grantee, object,
+// privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
+//
+// Object names:
+//   table / view / sequence  public.<relation>
+//   column                   public.<relation>.<column>
+//   function                 public.<name>(<argument types>)       e.g. public.is_current_member(uuid, uuid)
+//   default                  default:<owner role>:<schema | *>:<tables | sequences | functions>   (* = all schemas)
+
+export type Grantee = "PUBLIC" | "anon" | "authenticated";
+export type ObjectKind = "table" | "view" | "materialized view" | "foreign table" | "sequence" | "column" | "function" | "default";
+export type CatalogEntry = {
+  grantee: Grantee;
+  kind: ObjectKind;
+  object: string;
+  /** Upper-case privilege name (SELECT, EXECUTE, USAGE, …). "*" only on platform entries: any privilege of that object. */
+  privilege: string;
+  reason: string;
+  /** Set by the hosting platform outside our migrations' reach: tolerated when present, not required (PGlite has none). */
+  platform?: true;
+};
+
+// ---------- authenticated: SELECT on member-scoped tables, filtered by each table's RLS policies ----------
+// Pages read with the user's session under RLS (architecture §1; migration 0011, then the per-table grants of 0013,
+// 0016, 0017, 0018, 0020, 0021, 0023, 0024). Every table has row-level security (PRG-208); writes go only through
+// the service role's transition functions. The four log/secret tables (request_log, object_access_log,
+// allowance_reservations, pairing_codes) are deliberately absent (0011 revokes them).
+const RLS_READ = "member-scoped read with the user's session; rows filtered by the table's RLS policies (architecture §1, 0011)";
+const RLS_READ_TABLES: Array<[table: string, migration: string]> = [
+  ["users", "0001"], ["projects", "0001"], ["memberships", "0001"], ["approver_assignments", "0001"], ["drafts", "0001"], ["draft_versions", "0001"],
+  ["org_admins", "0002"],
+  ["objects", "0003"], ["object_bindings", "0003"],
+  ["conversations", "0004"], ["questions", "0004"], ["answers", "0004"], ["assumptions", "0004"], ["proposals", "0004"],
+  ["org_policy", "0005"], ["profiles", "0005"], ["project_profiles", "0005"], ["context_selections", "0005"], ["inference_jobs", "0005"], ["project_settings", "0005"],
+  ["packages", "0006"], ["package_revisions", "0006"], ["contributions", "0006"], ["reviews", "0006"], ["decisions", "0006"], ["authorizations", "0006"], ["progress_reports", "0006"],
+  ["exports", "0007"], ["lessons", "0007"],
+  ["coverage_units", "0009"], ["generation_contracts", "0009"], ["run_manifests", "0009"], ["proofs", "0009"],
+  ["devices", "0010"],
+  ["god_holders", "0013"], ["overrides", "0013"],
+  ["deliveries", "0016"], ["submissions", "0016"], ["submission_declarations", "0016"], ["evidence_items", "0016"],
+  ["assessments", "0017"], ["findings", "0017"], ["finding_resolutions", "0017"],
+  ["submission_reviews", "0018"],
+  ["capability_reconciliations", "0020"], ["releases", "0020"], ["release_items", "0020"],
+  ["adapter_configs", "0021"], ["projections", "0021"],
+  ["adapter_migrations", "0023"],
+  ["handoffs", "0024"],
+];
+
+// ---------- platform defaults (Supabase) ----------
+// The platform's own role supabase_admin keeps default privileges in schema public that grant anon and authenticated
+// (PRG-208). They apply only to objects supabase_admin creates; our migrations run as the migration role (postgres),
+// whose defaults 0025 revokes. The migration role cannot alter another role's defaults, so they are declared here,
+// tolerated when present and never required.
+const PLATFORM_DEFAULT = "Supabase platform default of supabase_admin (PRG-208); applies only to objects supabase_admin creates, not to our migrations; not alterable by the migration role";
+const PLATFORM_DEFAULTS: CatalogEntry[] = (["tables", "sequences", "functions"] as const).flatMap((what) =>
+  (["anon", "authenticated"] as const).map((grantee) => ({ grantee, kind: "default" as const, object: `default:supabase_admin:public:${what}`, privilege: "*", reason: PLATFORM_DEFAULT, platform: true as const })));
+
+export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
+  ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}` })),
+  { grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE",
+    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself" },
+  ...PLATFORM_DEFAULTS,
+];
+
+/** Tables `authenticated` may read under RLS — the list migration 0025 re-grants (kept here, its one location). */
+export const RLS_READ_TABLE_NAMES: readonly string[] = RLS_READ_TABLES.map(([t]) => t);

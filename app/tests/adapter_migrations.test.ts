@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 import { ADAPTER_VERSIONS, type VersionRegistry } from "@/adapters";
 import { speckit } from "@/adapters/speckit";
 import { readProjectionManifest } from "@/adapters/manifest";
@@ -168,16 +168,11 @@ describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failur
   });
 
   it("anon and authenticated cannot execute the migration functions", async () => {
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select record_migration_dry_run($1,'speckit','0.1.0','0.2.0','{}',true,$2,$3)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select apply_adapter_migration($1,'speckit','0.2.0',$2,'{}',$3,$4)`, [project, "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select project_projection_sources($1,'speckit',$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select record_migration_dry_run($1,'speckit','0.1.0','0.2.0','{}',true,$2,$3)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select apply_adapter_migration($1,'speckit','0.2.0',$2,'{}',$3,$4)`, [project, "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select project_projection_sources($1,'speckit',$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
       });
     }
   });

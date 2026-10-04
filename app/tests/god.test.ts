@@ -4,7 +4,7 @@
 // recorded overrides). Also: grants/revocations by S only (REQ-ACC-05, DEC-045), immutability (C-32), idempotent replay (C-14).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { asUser, open, seed, U, type Db } from "./db";
+import { asUser, asRole, open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
@@ -56,17 +56,11 @@ describe("AC-35 refusals", () => {
     await expect(override("C-11", rev.content_sha256, U.stephen, randomUUID(), "x", randomUUID())).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("the anon and authenticated roles cannot execute the transition functions or read holders of others", async () => {
-    // remote mode: pin one connection so `set role` and the probes share it (see asUser in db.ts); PGlite is single-connection
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select record_override($1,$2,$3,$4,$5,$6,$7,$8)`, [project, "C-11", "revision", rev.revision_id, rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select grant_god($1,$2,$3)`, [U.demo, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select is_current_god($1)`, [U.stephen])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select record_override($1,$2,$3,$4,$5,$6,$7,$8)`, [project, "C-11", "revision", rev.revision_id, rev.content_sha256, "x", U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select grant_god($1,$2,$3)`, [U.demo, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select is_current_god($1)`, [U.stephen])).rejects.toThrow(/permission denied/);
       });
     }
     // authenticated reads under RLS: self-read only for holders; an outsider (not a member) sees no overrides

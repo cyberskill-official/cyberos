@@ -3,7 +3,7 @@
 // baseline v0.2 §7 configuration table; Gate 1 DEC-063). Toggle combinations and disable-in-flight are T-ADAPT01-03.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 import { speckit } from "@/adapters/speckit";
 import { openspec } from "@/adapters/openspec";
 import { file } from "@/adapters/types";
@@ -131,17 +131,12 @@ describe("AC-25 publication: atomic, exact, idempotent, and never authority", ()
   });
 
   it("anon and authenticated cannot execute the functions", async () => {
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select set_adapter_config($1,'speckit',true,'{}',$2,$3)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select projection_source($1,'speckit',$2)`, [rev.revision_id, U.demo])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select record_projection($1,$2,'speckit','0.1.0',$3,1,'speckit','[]','[]','{}','[]',$4,$5)`,
-            [rev.revision_id, rev.content_sha256, "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select set_adapter_config($1,'speckit',true,'{}',$2,$3)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select projection_source($1,'speckit',$2)`, [rev.revision_id, U.demo])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select record_projection($1,$2,'speckit','0.1.0',$3,1,'speckit','[]','[]','{}','[]',$4,$5)`,
+          [rev.revision_id, rev.content_sha256, "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
   });

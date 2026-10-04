@@ -3,7 +3,7 @@
 // fails) and AC-18 (races and retries manufacture nothing). Spec v0.3 §6 "Gate 2 accept"; Gate 1 DEC-061.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
@@ -123,15 +123,10 @@ describe("Gate 2 — accept one exact delivery", () => {
   });
 
   it("anon and authenticated cannot execute Gate 2 or record a review", async () => {
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select gate2_accept($1,$2,$3,$4)`, [randomUUID(), "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select record_submission_review($1,$2,'x',$3,$4)`, [randomUUID(), "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select gate2_accept($1,$2,$3,$4)`, [randomUUID(), "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select record_submission_review($1,$2,'x',$3,$4)`, [randomUUID(), "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
   });
