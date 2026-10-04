@@ -5,19 +5,32 @@
 //   whatever its cookie's lifetime — the session is revoked at Supabase Auth, the cookies are cleared, pages are sent to
 //   sign-in and API calls get 401; otherwise the marker is renewed (last use = now).
 // Authority is never taken from the cookie: membership is checked on every protected request by the transitions/views.
+// Security headers (T-SEC01-02; AC-38; ADR-008 §2): every response leaving here — page, API, attachment download, error,
+// redirect — carries the headers of src/security/headers.ts, with a fresh CSP nonce that the request also carries so
+// Next.js puts it on its inline scripts.
 import { NextResponse, type NextRequest } from "next/server";
 import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
+import { newNonce, securityHeaders } from "@/security/headers";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
   const path = req.nextUrl.pathname;
+  const sec = securityHeaders({ nonce: newNonce(), host: req.headers.get("host") ?? req.nextUrl.host, dev: process.env.NODE_ENV === "development" });
   const queued: Array<[string, string, CookieOptions]> = [];
   // writes go to the response (Set-Cookie) and to the request seen by the page or route handler downstream
   const sink: CookieSink = { set: (n, v, o) => { queued.push([n, v, o]); if (o.maxAge === 0) req.cookies.delete(n); else req.cookies.set(n, v); } };
-  const finish = (res: NextResponse) => { for (const [n, v, o] of queued) res.cookies.set(n, v, o); return res; };
-  const pass = () => finish(NextResponse.next({ request: { headers: req.headers } }));
+  const finish = (res: NextResponse) => {
+    for (const [n, v, o] of queued) res.cookies.set(n, v, o);
+    for (const [k, v] of Object.entries(sec)) res.headers.set(k, v);
+    return res;
+  };
+  const pass = () => {
+    const forward = new Headers(req.headers);   // includes cookie changes made above
+    forward.set("content-security-policy", sec["Content-Security-Policy"]);   // Next.js reads the nonce from here
+    return finish(NextResponse.next({ request: { headers: forward } }));
+  };
 
   if (path.startsWith("/auth/")) return pass();   // sign-in, callback and sign-out manage the session themselves
   const idle = await checkSessionIdle(req.cookies);
