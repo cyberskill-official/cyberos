@@ -1,10 +1,10 @@
 ---
 id: SPEC-SDD-001
 title: SDD first usable GUI — specification set
-version: 0.3
+version: 0.4
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
-constitution: CONST-SDD-001 v0.3 (C-05a, C-32; preamble amended for operating rules)
+constitution: CONST-SDD-001 v0.4 (C-33…C-41 added)
 custody: tag baseline-v0.2-accepted; v0.1 commit e741369daa96e698db706ac29ae3113d29b4b94b, tag baseline-v0.1-accepted
 owner: Stephen Cheng
 ---
@@ -29,10 +29,11 @@ owner: Stephen Cheng
 
 | Actor | Definition | Source |
 |---|---|---|
-| **S** — Stephen (organization) | Admits pilot users, appoints/replaces project approvers, sets organization policy, budgets, approved AI/toolkit catalog, assurance policy | D-014, D-019, U-04 |
+| **S** — Stephen (organization) | Admits pilot users, appoints/replaces project approvers, sets organization policy, budgets, approved AI/toolkit catalog, assurance policy; holds **release authority**: records a deployed release only for a project S is a current member of (recording a release is not deploying; Gate 2 stays with A) | D-014, D-019, U-04; DEC-062, PRG-138 |
 | **A** — designated project approver | One per project; admitted member; manages members (already admitted), project settings, eligible profiles/integrations, complete exports within organization limits; Gate 1 and Gate 2 verdicts; pause/resume | D-005, D-014, U-04, D-007, D-012 |
 | **M** — project member | Authors, reports progress, submits results, reviews within assigned projects only | D-013 |
 | **RV** — reviewer | A member other than the approver who reviews the approver's own contribution to an exact subject | D-006, U-06 |
+| **E** — evidence reviewer | A current project member designated for the project (Demo for the first project) who records the per-criterion assessments of submitted evidence; never a declared contributor or the submitter of the delivery assessed, and not the approver; holds no verdict. Process duties (criterion testability at Gate 1, evidence review at Verify) are constitution C-35 | DEC-067, DEC-068; baseline §4 Gate 2 ("humans assess external evidence"), J-05 |
 | **G** — GOD | Organization-level override role with one or more human holders (Stephen first); records overrides of process rules only; no content access without membership; granted and revoked by S only | D-026, C-05a, C-32 |
 | **AI** | Discovery-inference provider through a neutral contract; produces editable proposals only | D-004, §8 |
 | **Connector** | Authenticated per-user workstation bridge supplying inference only | U-03, §8 |
@@ -51,8 +52,12 @@ owner: Stephen Cheng
 | **Gate 1 approve** | — | ✔ | — | — | Exact ready revision; RV review present when required |
 | Pause/resume authorization | — | ✔ | — | — | Separate from progress [D-012] |
 | Report progress | — | ✔ | ✔ | ✔ | Never changes scope or authorization |
-| Submit delivery/evidence; record assessments/findings | — | ✔ | ✔ | ✔ | Submission never accepts |
+| Submit delivery/evidence | — | ✔ | ✔ | ✔ | Submission never accepts |
+| Record criterion assessment on submitted evidence | — | — | E only | E only | Only the project's designated evidence reviewer (E, a member who is not the approver), never a declared contributor or the submitter of that delivery [DEC-068, DEC-067] |
+| Raise finding | — | ✔ | ✔ | ✔ | Any current member [DEC-068] |
+| Resolve finding | — | ✔ | raiser only | raiser only | The approver, or the member who raised it [DEC-068] |
 | **Gate 2 accept** | — | ✔ | — | — | Exact delivery; all conditions of REQ-DLV-06 |
+| Record deployed release | member-only | — | — | — | Only S who is a current member of the project; lists only Gate 2-accepted deliveries; Gate 2 stays with A; recording a release is not deploying it [DEC-062, PRG-138; C-15] |
 | Export task bundle | — | ✔ | ✔ | ✔ | Least-necessary bundle [§6] |
 | Export complete project archive | — | ✔ | — | — | Within S policy; membership still required [U-04] |
 | Approve catalog entry; raise shared budget | ✔ | — | — | — | A cannot [U-04] |
@@ -65,6 +70,8 @@ owner: Stephen Cheng
 - **REQ-ACC-03 (B)** Assignment controls operate on project identifiers without exposing content. [§3]
 - **REQ-ACC-04 (P)** Effective-time assignment history is retained while the **current** assignment is checked on each protected action. [PLAN-01]
 - **REQ-ACC-05 (B)** GOD may have several holders; grants and revocations are recorded decisions by S only; revocation governs subsequent actions only and never rewrites overrides already recorded by that holder. [D-026, C-05a]
+- **REQ-ACC-06 (B — decided by DEC-062)** Release authority is held by S: only an organization admin who is a **current member** of the project records a deployed release for it (membership checked as for every protected action, C-07). The designated approver keeps Gate 2; neither the release record nor Gate 2 manufactures the other (C-15). Recording a release in the GUI is not deploying, and no part of this specification authorizes a deployment. [DEC-062; PRG-137, PRG-138; baseline §4 "separately authorized release", J-07, D-017; added by SPEC v0.4, resolves spec-debt-DEC-062]
+- **REQ-ACC-07 (B — decided by DEC-068)** Criterion assessments on submitted evidence are recorded only by the project's designated **evidence reviewer** (E), never by a declared contributor or the submitter of that delivery; any current member may raise a finding; a finding is resolved by the approver or by the member who raised it. Each project records its evidence-reviewer designation (§4 People and policy); with no current designation, no assessment can be recorded and Gate 2 stays blocked by the missing assessments (AC-16). [DEC-068, DEC-067; baseline §4 Gate 2, J-05; added by SPEC v0.4, resolves spec-debt-DEC-068]
 
 ## 3. Journeys and behaviors
 
@@ -93,7 +100,7 @@ owner: Stephen Cheng
 
 ### J-05 Submit and accept
 - **REQ-J05-01 (B)** The result form records exact package and delivery identifiers, declared accountable human contributors and agent operators (separately from submitter and tool identities), per-criterion evidence, protected attachments and results. [J-05, AC-15]
-- **REQ-J05-02 (B)** Findings, resolutions and per-criterion assessments are recorded; mismatches, missing evidence and blocking findings are shown. [J-05, AC-16]
+- **REQ-J05-02 (B)** Findings, resolutions and per-criterion assessments are recorded; mismatches, missing evidence and blocking findings are shown. Who records each is REQ-ACC-07: assessments by the evidence reviewer only; findings raised by any member and resolved by the approver or the raiser. [J-05, AC-16; DEC-068, AC-41]
 - **REQ-J05-03 (B)** Only the designated approver accepts eligible exact work; U-06 A determines whether own-contribution review is required. [J-05, AC-10, AC-17]
 - **REQ-J05-04 (B)** A GOD override is recorded with rule identifier from a closed list, exact subject digest and non-empty rationale, and is displayed on the revision, the package, the delivery and the project home with a running count. It may stand in for the RV review (AC-10), a Gate 1 readiness condition (AC-09) or Gate 2 evidence sufficiency (AC-16); it never substitutes for actor identity, subject digest or ordering checks (AC-18) and is never available for an integrity rule. [D-026, C-32, AC-34, AC-35]
 
@@ -101,7 +108,7 @@ owner: Stephen Cheng
 - **REQ-J06-01 (B)** Every approved-content change creates a replacement draft; current approval continues unless paused; replacement approval supersedes it for unfinished work; previous submissions and decisions are preserved and never relabeled as current evidence. [J-06, D-008, D-012, D-024]
 
 ### J-07 Develop SDD using SDD
-- **REQ-J07-01 (B)** The stable accepted release manages the next candidate, which is tested separately with isolated data. Authority is preserved during updates, initial import and recovery. Target intent, accepted capability and deployed release are shown separately. [J-07, D-017, D-018, AC-20, AC-30]
+- **REQ-J07-01 (B)** The stable accepted release manages the next candidate, which is tested separately with isolated data. Authority is preserved during updates, initial import and recovery. Target intent, accepted capability and deployed release are shown separately. A deployed release is recorded only by S as a current project member (REQ-ACC-06, DEC-062); Gate 2 stays with A; recording a release is not deploying. **Readings (P, PRG-138, reversible):** the capability unit is an id listed in a revision's content `capabilities`; an overlap is more than one package with current approved intent or an accepted delivery for one capability since its last reconciliation; A reconciles an overlap by naming an already-accepted submission; a release may include only Gate 2-accepted submissions. [J-07, D-017, D-018, AC-20, AC-30; DEC-062, PRG-138]
 
 ## 4. Logical domain model (P unless marked B)
 
@@ -109,7 +116,7 @@ The native core owns identity-scoped access, exact revisions, traceability and h
 
 | Group | Records and relationships | Invariants |
 |---|---|---|
-| People and policy | Admitted user; project; membership; designated-approver assignment (with effective-time history); organization catalog/policy; project settings and selected profiles | **B:** sign-in, admission, membership and appointment are separate facts; administration grants no content access |
+| People and policy | Admitted user; project; membership; designated-approver assignment (with effective-time history); evidence-reviewer designation (with effective-time history; DEC-068); organization catalog/policy; project settings and selected profiles | **B:** sign-in, admission, membership and appointment are separate facts; administration grants no content access |
 | Discovery and source | Conversation → questions/answers; selected-context references; assumptions; source draft with version and explicit base version; versioned specification set; criteria; policy version; ADR references | **B:** one question at a time; AI output is a proposal; stale saves preserve both contributions |
 | Approved work | Work-package identity → immutable revisions (specification, criteria, plan, bounded tasks); contribution declarations; exact-subject reviews; Gate 1 decisions; authorization state (active/paused) | **B:** edits create a replacement draft; only the designated eligible human approves an exact revision; replacement approval atomically supersedes the previous current revision |
 | Delivery and evidence | Progress reports; delivery identity/version; submissions; declared contributors and operators; check definitions, runs and results; evidence items and attachments; criterion assessments; findings and resolutions; exact-subject reviews; Gate 2 decisions | **B:** acceptance needs all required criteria satisfied, no blocking finding, required own-contribution review; submitting never accepts. **P:** declarations and assessments are versioned, never overwritten |
@@ -144,8 +151,9 @@ Physical tables, indexes, API framework and transaction technique are plan choic
 | Record GOD override | Current GOD holder; exact subject digest; rule id from the closed list (C-32); non-empty rationale | One immutable override record referenced by the later verdict; never silent |
 | Gate 1 approve | Current designated admitted approver; exact Ready revision; RV review present when A contributed, or a GOD override for C-11 recorded on this subject; eligibility checked at commit | One immutable verdict naming any override; current approved revision; predecessor superseded atomically |
 | Pause/resume; report progress | Only A changes authorization; members report progress separately | Two independent histories; no scope change; no claim over external tools |
-| Submit delivery/evidence; assess | Authorized member submits exact IDs and declarations; reviewer records criterion assessments against exact evidence | Versioned submission and attributed assessments; no acceptance effect |
-| Gate 2 accept | Current designated admitted approver; package still current; delivery/evidence versions match; all criteria satisfied; no blocking finding; required own-work review and generated-scope proof present, or a GOD override recorded on this subject for the specific condition | One immutable acceptance of that exact delivery; a changed output gets a new candidate |
+| Submit delivery/evidence; assess | Authorized member submits exact IDs and declarations; the project's current evidence reviewer (not a declared contributor or the submitter of that delivery) records criterion assessments against exact evidence; any current member raises a finding; the approver or the raiser resolves it (REQ-ACC-07, DEC-068) | Versioned submission and attributed assessments; no acceptance effect |
+| Gate 2 accept | Current designated admitted approver; package still current; delivery/evidence versions match; all criteria satisfied; no blocking finding; required own-work review and generated-scope proof present, or a GOD override recorded on this subject for the specific condition | One immutable acceptance of that exact delivery; a changed output gets a new candidate. The decision states whether generated scope applies: the attached proof, or recorded non-applicability (AC-42) |
+| Record deployed release | S as a current project member (REQ-ACC-06, DEC-062); every included submission already Gate 2-accepted (PRG-138) | One attributed release record; no acceptance or deployment effect |
 | Export bundle / archive / projection | Member for task bundle; current eligible approver for complete archive within policy; current adapter configuration and revision checked | Immutable identified export; cannot write core decisions |
 | Inference request/result | Eligible profile; current membership; selected context; allowance reservation; current device/profile configuration; result rechecks draft and authorization | Attributed editable proposal or explicit failure; never automatic application or approval |
 
@@ -212,6 +220,15 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 - **REQ-OPS-02 (B)** Stable accepted pilot and isolated previews with test data; application and schema changes controlled together; frontend-only revert proves nothing. Deployment is authorized separately from acceptance. [D-017, AC-20, AC-30]
 - **REQ-OPS-03 (B)** Regeneration does not replace backup and recovery of accepted artifacts and operational state; incident evidence entered later keeps its true origin. [§5, §8]
 
+### Security baseline (added by SPEC v0.4; detail in plan ADR-008; policy C-38)
+
+These requirements refine the baseline's protection of an authenticated, internet-accessible application (D-003, D-015) whose identity, membership and role are checked on every protected retrieval and state change, including direct requests (§3, AC-02), with least privilege named as a mitigation (§11 residual risks). The baseline states that protection in general terms; the mechanisms below are **P** refinements of those **B** outcomes, and any stated value is proposed until confirmed (§16). Source finding: REC-AUDIT-002 F-09, F-11.
+
+- **REQ-SEC-01 (P refining B) Session cookies.** Every authentication/session cookie the application sets is `HttpOnly`, `Secure` on every origin other than `localhost`, `SameSite=Lax`, and has a bounded lifetime: a session unused for **7 days** ends and needs a new sign-in (value proposed). A cookie's remaining lifetime never extends authority: a removed member's next protected action is still denied (§3). [D-003, D-015, baseline §3, AC-02; F-11; AC-37]
+- **REQ-SEC-02 (P refining B) Security response headers.** Every HTML and API response carries a `Content-Security-Policy` that allows scripts only from the application's own origin (inline scripts only by nonce or hash), allows connections only to the application and its declared Supabase and sign-in origins, and sets `frame-ancestors 'none'`; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin` or stricter; and, on every deployed origin (not `localhost`), `Strict-Transport-Security` (max-age value proposed in ADR-008). [D-003, baseline §3, AC-02; F-11; AC-38]
+- **REQ-SEC-03 (P refining B) Database least privilege.** The client-facing database roles (`anon`, `authenticated`) hold no privilege on any table, view, sequence or function beyond a declared privilege catalog kept with the plan (ADR-008); default privileges for new objects are revoked from `PUBLIC`, `anon` and `authenticated`; trigger and internal functions are executable by neither. A test sweeps the database system catalog and fails on any privilege outside the declared catalog, so a migration cannot add an undeclared grant. This complements §4: RLS is not the only control, and privileged paths still enforce domain authorization. [baseline §11 "least privilege", §3 direct requests, AC-02; F-09; PLAN-RW-001 E36; AC-39]
+- **REQ-SEC-04 (P refining B) Encrypted database connections.** Every connection to a database not on `localhost` — the application, migrations, recovery exports and automated tests — uses TLS with server-certificate verification and fails rather than falling back to an unencrypted connection. In-process or `localhost` test databases are exempt. [D-003, baseline §3, §6 protected state and attachments, §8 "encrypted authenticated transport" for the remote route (consistent); F-11; AC-40]
+
 ## 13. UI states (cross-cutting, B unless marked)
 
 | Situation | Required GUI behavior |
@@ -267,19 +284,31 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 | AC-27 | Two evaluated inference backends via GUI; LM Studio and Ollama workstation routes validated for pairing, isolation, routing/assurance, context, tokens/listener exposure, storage/tool controls, capabilities, costs, policy; unknown routing cannot keep a local-only claim; switching preserves state; sleep/disconnect leaves manual work usable | REQ-AI-05, REQ-AI-08–11 |
 | AC-28 | Unknown versions/fields, conflicts and interrupted migrations fail safely; pinned configurations remain usable or degrade to native; approved subjects survive migration unchanged | REQ-ADP-06 |
 | AC-29 | Trace policy/ADR and criterion through task, check, run and exact delivery; missing coverage, stale commit, out-of-scope work or blocking findings cannot satisfy acceptance; lesson captured as a proposal | §4, REQ-SRC-03 |
-| AC-30 | Intent, toolkit archive and deployment cannot manufacture accepted capability; target/accepted/deployed shown separately; overlaps reconciled | REQ-J07-01, C-15 |
+| AC-30 | Intent, toolkit archive and deployment cannot manufacture accepted capability; target/accepted/deployed shown separately; overlaps reconciled. A deployed release is recorded only by S as a current project member and may include only Gate 2-accepted submissions; an approver or member who is not S, and S without current membership, are refused, including via direct requests; Gate 2 stays with A; recording a release is not deploying (DEC-062; PRG-138 readings, SPEC v0.4) | REQ-J07-01, REQ-ACC-06, C-15 |
 | AC-31 | GUI identifies governing inputs, generated/transitional/excluded boundaries, rationale and provenance from the first GUI; proof slice has a bounded plan and criteria before implementation | REQ-SRC-03, REQ-SRC-04 |
 | AC-32 | Clean isolated regeneration of the approved slice with declared inputs and pre-reviewed independent deciding checks; exact-delivery acceptance recorded | REQ-SRC-05, REQ-SRC-06 |
 | AC-33 | Repair and agent/model handoff survive regeneration; patches and mismatched proofs rejected; coverage limits exposed without deleting history; expansion repeats proof | REQ-SRC-02, REQ-SRC-03 |
 | AC-34 | Every GOD override is visible on the revision, package, delivery and project home with actor, time, rule, subject digest and rationale; none is silent; the count is shown (added by SPEC v0.2 under D-026; not in baseline §9) | REQ-J05-04, C-32 |
 | AC-35 | An override cannot be recorded by a non-holder, by an AI or service identity, against a mismatched subject digest, or for an integrity rule; revocation never rewrites recorded overrides (added by SPEC v0.2 under D-026) | REQ-ACC-05, REQ-J05-04, C-32 |
 | AC-36 | After sign-in the resume view lists exactly the REQ-J01-04 items for that user, each linking to its record; items from projects where the user is not a current member never appear, including via direct requests; using the view changes nothing (added by SPEC v0.3 under DEC-054; P, not in baseline §9) | REQ-J01-04, C-07 |
+| AC-37 | Every authentication/session cookie the application sets is `HttpOnly`, `Secure` on every non-`localhost` origin and `SameSite=Lax`; a session unused for 7 days (value proposed) is refused and requires a new sign-in; a removed member holding a live cookie is denied on the next protected request. Tested by inspecting `Set-Cookie` on sign-in and refresh and by an expired-session request (added by SPEC v0.4 under F-11; refinement of D-003, baseline §3 and AC-02; not in baseline §9) | REQ-SEC-01, REQ-ACC-01, C-38 |
+| AC-38 | Every HTML and API response, including error and redirect responses, carries the REQ-SEC-02 headers: CSP with scripts from the own origin only (inline by nonce or hash), declared connection origins and `frame-ancestors 'none'`; `X-Content-Type-Options: nosniff`; `Referrer-Policy` `strict-origin-when-cross-origin` or stricter; `Strict-Transport-Security` on every deployed origin. Tested per route class (added by SPEC v0.4 under F-11; refinement of D-003, baseline §3 and AC-02; not in baseline §9) | REQ-SEC-02, C-38 |
+| AC-39 | A catalog sweep test lists every privilege `PUBLIC`, `anon` and `authenticated` hold on tables, views, sequences and functions, and every default privilege, and fails on any entry not in the declared catalog; a seeded undeclared grant (including execute on a trigger function) makes it fail; it runs in CI on every schema change (added by SPEC v0.4 under F-09 and PLAN-RW-001 E36; refinement of baseline §11 "least privilege", §3 and AC-02; not in baseline §9) | REQ-SEC-03, §4, C-38 |
+| AC-40 | Connections to any database not on `localhost` — application, migrations, recovery exports and automated tests — negotiate TLS with server-certificate verification; a test against a non-`localhost` target with TLS disabled or an unverifiable certificate fails to connect instead of falling back (added by SPEC v0.4 under F-11; refinement of D-003, baseline §3 and §6 protected state; not in baseline §9) | REQ-SEC-04, C-38 |
+| AC-41 | Criterion assessments on submitted evidence are recorded only by the project's current evidence reviewer: an attempt by a declared contributor, the submitter of that delivery, the approver, another member or a non-member is refused via GUI and direct requests; any current member can raise a finding; only the approver or the raiser can resolve it; assessments stay attributed and versioned (added by SPEC v0.4 under DEC-068, resolving spec-debt-DEC-068; not in baseline §9) | REQ-ACC-07, REQ-J05-02, §6 assess, DEC-067 |
+| AC-42 | A Gate 2 acceptance of a delivery that changes any unit the coverage inventory lists as demonstrated generated scope is refused unless a generation manifest and regeneration/check evidence for the exact delivered output, matching the approved source/generation contract with independently assessed checks, are attached (a code-only patch or a proof for another configuration/output does not qualify); for a delivery that changes no such unit, the Gate 2 decision records generated scope as not applicable together with the coverage-inventory version it was checked against; a Gate 2 decision silent on generated scope cannot be recorded. Only exception: a GOD override for this condition as §6 already allows (REQ-J05-04). This is the "generated-scope proof when applicable" condition of T-GUI04-03 (added by SPEC v0.4 under F-08; restates baseline §4 Gate 2 generated-scope paragraph; not a separate baseline §9 criterion) | §6 Gate 2, REQ-SRC-02, REQ-SRC-03, AC-32, AC-33 |
 
 ## 16. Open inputs (U) referenced by this specification
 
 Resolved since the first draft (see `sdd/records/decisions.md`): roster — approver Stephen Cheng, reviewer Demo (DEC-013); recovery interpretation P02-1 (DEC-011); regions P02-3 (DEC-014); new Supabase project P02-7 (DEC-016, DEC-022); spend P02-4 (DEC-017, PITR line withdrawn by DEC-027); operators and cadence P02-5 (DEC-018); PITR permanently off with 30-minute exports P02-8 (DEC-027); candidate set P03-1 (DEC-031); assurance tier P03-3 (DEC-019); workstation logs P03-4 (DEC-020); cap and budget P03-5 (DEC-021); specification language English (DEC-030); regeneration slice and exit conditions (architecture §8, approved at Gate 1, DEC-039); GOD role (DEC-044, DEC-045, Gate 1 DEC-051); legacy branch disposition (DEC-053); custodian remains Stephen by default (DEC-003) — a delegate would be a new entry.
 
 Still open: evaluation threshold values (P03-2); default profile (P03-6); re-evaluation cadence (P03-7); export runner selection (T-PLAN02-06). These are as of this revision; afterwards the progress log's open items and the standing register are authoritative.
+
+Resolved for SPEC v0.4: release authority (DEC-062, with the PRG-138 readings) → REQ-ACC-06, REQ-J07-01, AC-30; evidence reviewer Demo (DEC-067) and assessor roles (DEC-068) → REQ-ACC-07, AC-41.
+
+Open for SPEC v0.4 (drafted on a stated value; confirm before Gate 1): session idle bound for AC-37 (7 days proposed); HSTS max-age for AC-38 (ADR-008); who records a project's evidence-reviewer designation in the GUI — S, like approver appointment, or A, as a project setting under U-04 (DEC-067 and DEC-068 do not say).
+
+Baseline question (not specified): **AC-43 is not allocated in this revision.** The manifest reserved it for a change-type classification of revision requests (bug / gap / change). The accepted baseline names a "change triage" step (§4 flow) and a change-case table with different treatments (§4), but defines no revision-request record and no GUI classification of one, and treats the seminar's triage arrangements as team proposals rather than mandatory controls (§12, S06–S08). Classification therefore stays a process rule (constitution C-33) until a baseline revision adds it.
 
 ## 17. Traceability summary
 
@@ -296,3 +325,7 @@ Still open: evaluation threshold values (P03-2); default profile (P03-6); re-eva
 | §10 readiness inputs | §16 |
 | §3 GOD role; D-026 (baseline v0.2) | §2 G, matrix; REQ-ACC-05; REQ-J05-04; §6; §13; AC-09/10/16, AC-34–35 |
 | J-01, J-04; AC-01 persistence (resume view, SPEC v0.3) | REQ-J01-04; AC-36 |
+| §4 "separately authorized release", J-07, D-017; DEC-062, PRG-138 (SPEC v0.4) | §2 S, matrix; REQ-ACC-06; REQ-J07-01; §6 release row; AC-30 |
+| §4 Gate 2 ("humans assess external evidence"), J-05; DEC-067, DEC-068 (SPEC v0.4) | §2 E, matrix; REQ-ACC-07; REQ-J05-02; §4 People and policy; §6 assess row; AC-41 |
+| §4 Gate 2 generated-scope paragraph; T-GUI04-03; REC-AUDIT-002 F-08 (SPEC v0.4) | §6 Gate 2 row; AC-42 |
+| D-003, D-015, §3 current checks and direct requests, §6 protected state, §11 "least privilege"; REC-AUDIT-002 F-09, F-11; PLAN-RW-001 E36 (SPEC v0.4) | §12 Security baseline (REQ-SEC-01…04); AC-37–40 |

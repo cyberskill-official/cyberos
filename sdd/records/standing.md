@@ -45,7 +45,7 @@ authorized-packages: SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02 (T-PLAN02-05 to T
 - Session-continuity methodology (status tool, progress log, arrival protocol) — DEC-040.
 - Database: migrations 0001–0010 applied to the main Supabase project — DEC-042; 0011–0012 applied to main and staging (PRG-054, PRG-056); 0013–0023 applied to staging and to main (main by DEC-064, PRG-159); 0024 applied to main under DEC-065 (PRG-164) (PRG-085, PRG-090, PRG-118, PRG-123, PRG-127, PRG-131, PRG-135, PRG-140). **Main is a pre-pilot environment until SETUP-01 — DEC-066**: its schema history is not accepted capability; the pilot starts from an accepted release by a clean cut-over. Migrations to main: only with Stephen's explicit per-push authorization naming the files, after they pass staging, each push recorded with file SHA-256, schema version and configuration digest — DEC-066 (DEC-065 superseded); anything else on main still needs its own authorization.
 - UI-pass test rows on main (draft, discovery, package, revision #1) exist as labelled test data — DEC-043 (done; rows persist by design).
-- CI: tests-only GitHub Actions on `impl/first-wave` and pull requests (PRG-048, Stephen option A); `records-check.yml` runs `status.py --check` on records changes (this register, 2026-10-03).
+- CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
 ## 4. Spend and environment facts
@@ -114,3 +114,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | DEC-069 registered (Stephen pushes and opens PRs, Demo approves; agent never pushes) | Claude (analyst) |
 | 2026-10-04 | DEC-070 registered (review evidence enforced by the required check review-evidence) | Claude (analyst) |
 | 2026-10-04 | DEC-071 registered (no spend on GitHub security add-ons for now) | Claude (analyst) |
+| 2026-10-04 | §3 CI line restated: sdd-gate and review-evidence workflows replace the tests-only and records-check workflows | Claude (analyst) |
