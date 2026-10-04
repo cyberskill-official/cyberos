@@ -2,6 +2,7 @@
 // handlers' validation, transition calls and HTTP status mapping are checked against the real migrations.
 // Replaces: Supabase session cookie (actor is set per test), supabase-js rpc (named-notation call into PGlite),
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
+import { stringToBase64URL } from "@supabase/ssr";
 import { open, seed, U, type Db } from "../db";
 
 export const state: { db: Db | null; actor: string | null; project: string } = { db: null, actor: null, project: "" };
@@ -33,3 +34,70 @@ export const req = (method: string, body?: unknown, url = "http://test.local/x")
   new Request(url, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
 export const ctx = <T extends Record<string, string>>(params: T) => ({ params: Promise.resolve(params) });
 export async function res(r: Response | Promise<Response>) { const x = await r; let body: any = null; try { body = await x.json(); } catch { /* none */ } return { status: x.status, body }; }
+
+// ---------- fake Supabase Auth (T-SEC01-01): the real @supabase/ssr server client runs against it ----------
+// Stub `fetch` with `auth.fetch`; it answers the Auth endpoints the routes and the middleware call (PKCE code exchange,
+// refresh-token grant, /user, /logout) and the PostgREST users upsert of the callback. Tokens are opaque test JWTs.
+export const SUPA = { url: "https://abcdefghijklmnopqrst.supabase.co", ref: "abcdefghijklmnopqrst" };
+export const AUTH_COOKIE = `sb-${SUPA.ref}-auth-token`;
+export function authEnv() {
+  process.env.NEXT_PUBLIC_SUPABASE_URL = SUPA.url;
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "anon-key-for-tests";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key-for-tests";
+}
+const b64json = (o: unknown) => stringToBase64URL(JSON.stringify(o));
+export type TestSession = { access_token: string; token_type: "bearer"; expires_in: number; expires_at: number; refresh_token: string; user: Record<string, unknown> };
+let tokenSeq = 0;
+export function makeSession(userId: string, sessionId: string, opts: { expiresInSec?: number } = {}): TestSession {
+  const now = Math.floor(Date.now() / 1000); const exp = now + (opts.expiresInSec ?? 3600); const n = ++tokenSeq;
+  const access_token = `${b64json({ alg: "HS256", typ: "JWT" })}.${b64json({ sub: userId, session_id: sessionId, iat: now, exp, aud: "authenticated", role: "authenticated", n })}.sig${n}`;
+  return { access_token, token_type: "bearer", expires_in: exp - now, expires_at: exp, refresh_token: `rt-${n}`,
+    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@cyberskill.world`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
+}
+/** The cookie @supabase/ssr writes for a session (base64url encoding, one chunk). */
+export const sessionCookie = (s: TestSession) => ({ name: AUTH_COOKIE, value: `base64-${b64json(s)}` });
+export const cookieHeader = (cs: Array<{ name: string; value: string }>) => cs.map((c) => `${c.name}=${encodeURIComponent(c.value)}`).join("; ");
+
+export class FakeAuth {
+  calls: string[] = [];
+  private byAccess = new Map<string, TestSession & { sid: string }>();
+  private byRefresh = new Map<string, { userId: string; sid: string }>();
+  /** A session Auth knows (valid until revoked); `expiresInSec` < 0 gives an expired access token. */
+  issue(userId: string, sid: string, expiresInSec = 3600) {
+    const s = makeSession(userId, sid, { expiresInSec });
+    this.byAccess.set(s.access_token, { ...s, sid }); this.byRefresh.set(s.refresh_token, { userId, sid });
+    return s;
+  }
+  revoked = new Set<string>();
+  fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const auth = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get("authorization") ?? "";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    const ep = `${method} ${url.pathname}${url.searchParams.get("grant_type") ? `?grant_type=${url.searchParams.get("grant_type")}` : ""}`;
+    this.calls.push(ep);
+    const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+    if (ep === "POST /auth/v1/token?grant_type=pkce") {
+      if (!body.auth_code || !body.code_verifier) return json({ code: 400, error_code: "bad_code_verifier", msg: "code verifier missing" }, 400);
+      return json(this.issue("00000000-0000-4000-8000-000000000002", "11111111-1111-4111-8111-111111111111"));
+    }
+    if (ep === "POST /auth/v1/token?grant_type=refresh_token") {
+      const known = this.byRefresh.get(body.refresh_token);
+      if (!known || this.revoked.has(known.sid)) return json({ code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" }, 400);
+      this.byRefresh.delete(body.refresh_token);
+      return json(this.issue(known.userId, known.sid));
+    }
+    if (ep === "GET /auth/v1/user") {
+      const s = this.byAccess.get(auth.replace(/^Bearer /i, ""));
+      if (!s || this.revoked.has(s.sid) || s.expires_at * 1000 < Date.now()) return json({ code: 403, error_code: "bad_jwt", msg: "invalid JWT" }, 403);
+      return json(s.user);
+    }
+    if (ep === "POST /auth/v1/logout") {
+      const s = this.byAccess.get(auth.replace(/^Bearer /i, ""));
+      if (s) this.revoked.add(s.sid);
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname.startsWith("/rest/v1/users")) return json([], 201);
+    return json({ msg: `fake auth: unhandled ${ep}` }, 404);
+  };
+}

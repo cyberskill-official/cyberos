@@ -270,11 +270,14 @@ max_frequency = "5s"
 # 4152127777 = "123456"
 
 # Configure logged in session timeouts.
-# [auth.sessions]
+# Idle bound 7 days (DEC-072, spec AC-37, T-SEC01-01): Supabase Auth refuses to refresh a session inactive longer than this.
+# The app enforces the same bound itself (server-signed last-use marker, app/src/db/server.ts), so it holds where the
+# hosted project lacks this setting; the hosted value is set in the dashboard (Authentication → Sessions).
+[auth.sessions]
 # Force log out after the specified duration.
 # timebox = "24h"
 # Force log out if the user has been inactive longer than the specified duration.
-# inactivity_timeout = "8h"
+inactivity_timeout = "168h"
 
 # This hook runs before a new user is created and allows developers to reject the request based on the incoming user object.
 # [auth.hook.before_user_created]
