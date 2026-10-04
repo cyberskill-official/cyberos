@@ -12,3 +12,10 @@ dist/
 
 # Python bytecode from sdd/tools
 __pycache__/
+
+# Claude Code: per-machine worktrees and local settings; the shared .claude/settings.json is tracked (DEC-078)
+/.claude/worktrees/
+/.claude/settings.local.json
+# Supabase CLI cache written when it runs from the repository root
+/supabase/.temp/
+/app/supabase/.temp/

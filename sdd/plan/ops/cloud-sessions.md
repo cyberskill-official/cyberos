@@ -1,0 +1,66 @@
+---
+id: OPS-CLOUD-001
+title: Cloud Claude Code sessions — environment and working rules
+version: 0.1
+status: living annex — never holds secrets
+derives_from: DEC-078; C-37; DEC-066; DEC-069 as amended by DEC-078
+---
+
+# Cloud Claude Code sessions
+
+A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 and DEC-078: the agent commits on the session's branch and never pushes; Stephen pushes and opens the pull request himself with **Create PR** in the session at claude.ai/code, and Demo approves it as for every other pull request.
+
+## Working rules
+
+- Commit on the session branch, one task per commit as AGENTS.md says. Do not run `git push`, do not open pull requests, do not create tags. When the work is committed, end the session's report with: "Committed on <branch>; Stephen: open it with Create PR."
+- Everything else in AGENTS.md applies unchanged: the arrival protocol, per-action authorization for consequential steps, staging before main, migrations to main only under DEC-066 per-push authorization, no test run against main.
+- The environment holds the production connection string and service-role key (Stephen's choice in DEC-078). A session uses them only for what a local session may do with them: the read-only checks, a dry run, and a main push Stephen has authorized for named files in that session.
+- Only `STAGING_DATABASE_URL` points the test suite at a database, and `app/tests/db.ts` refuses any database other than the staging branch.
+- Timestamps: the VM has no time zone set; use `TZ=Asia/Ho_Chi_Minh date '+%Y-%m-%d %H:%M %z'` or the UTC fallback in AGENTS.md. The session-start hook prints the current time.
+
+## Environment (claude.ai/code → environment → Edit)
+
+Use a **personal** environment, never an organization-shared one: anyone who can use an environment can read its variables and setup script.
+
+**Name:** `cyberos`.
+
+**Network access:** Custom, with "Also include default list of common package managers" checked, and these allowed domains:
+
+```text
+*.supabase.com
+*.supabase.co
+```
+
+**Environment variables** (`.env` format; paste the values from `app/.env.local` on Stephen's machine, plus the Supabase CLI token):
+
+```text
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+STAGING_DATABASE_URL=
+PRODUCTION_DATABASE_URL=
+SUPABASE_ACCESS_TOKEN=
+```
+
+**Setup script** (runs as root on Ubuntu 24.04 before Claude Code starts; cached for about seven days when it finishes within five minutes):
+
+```bash
+#!/bin/bash
+# CyberOS cloud environment (sdd/plan/ops/cloud-sessions.md). Node 22 and PostgreSQL 16 (psql) are pre-installed.
+npm install -g supabase >/tmp/setup-supabase.log 2>&1 || echo "supabase CLI not installed; see /tmp/setup-supabase.log"
+exit 0
+```
+
+The repository's `.claude/settings.json` runs `sdd/tools/cloud_session_start.sh` at every session start: in the cloud it runs `npm ci` in `app/` when `node_modules` is missing or older than the lockfile and prints the Node and Supabase CLI versions and the time; on a local machine it exits at once.
+
+## First cloud session: checks before relying on it
+
+Run these in the first session and record the results in a progress row:
+
+1. `cd app && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`. Cloud sessions send outbound traffic through Anthropic's HTTP/HTTPS security proxy; whether a Postgres connection to `*.pooler.supabase.com:5432` gets through is not documented. "RESULT: privileges and RLS as expected" means the database steps (remote runs, staging pushes, read-only checks) can run in the cloud. A hang or connection error means they stay on Stephen's machine.
+2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
+3. Commit a records-only change, then Stephen uses **Create PR**: confirm it pushes the session's commits and opens the pull request without the agent pushing. If it does not, stop: C-37 needs a different route (a constitution revision, or Stephen pushing from his machine).
+
+## What stays on Stephen's machine regardless
+
+Dashboard settings (SSL enforcement, Auth, branching), anything needing a browser sign-in, and any step that the first-session checks show the cloud cannot reach.
