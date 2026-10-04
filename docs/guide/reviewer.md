@@ -17,6 +17,7 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - Generated scope (AC-42): when the delivery changes a unit the coverage inventory lists as generated, the regeneration run for the exact delivered output needs your assessment as the project's evidence reviewer (record the proof on the run) before Gate 2 can count it.
 - Record your assessment per criterion on the delivery page (satisfied / not satisfied, with rationale) and raise findings; blocking findings stop acceptance until resolved.
 - On a bug or gap fix (light path), you approve the verification too.
+- First Gate 2 by hand: write your evidence review in the form of `sdd/records/gate2-record-and-review.md` §2 — the delivery manifest's digest as you computed it, the sections cited per criterion, your per-criterion assessment, every report as `report-sha256:<digest>` with its commit, generated scope, findings with ids or `Findings: none.`, and a `Checked:` line — posted from your own account. Review the dry run `sdd/records/gate2-dry-run.md` the same way (findings or an explicit none).
 
 **Pull requests (DEC-069, DEC-070)** — every change to `impl/first-wave` reaches you as a pull request opened by Stephen.
 - Review the latest commit: read the diff and the description's "For the reviewer" section.
