@@ -1,5 +1,5 @@
 # Dependency updates for the SDD implementation (PLAN-RW-001, RW-SAFE-04). Version-update pull requests only;
-# Dependabot alerts and security updates are repository settings (RW-ENF-03, Stephen's action).
+# Dependabot alerts and security updates are repository settings, enabled 2026-10-04 (RW-ENF-03).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -9,6 +9,11 @@ updates:
       interval: weekly
       timezone: Asia/Saigon
     open-pull-requests-limit: 5
+    ignore:
+      # Major versions are planned tasks (checked with `npm outdated`), not drive-by PRs; security fixes still arrive
+      # through Dependabot security updates (repository setting) whatever their version.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

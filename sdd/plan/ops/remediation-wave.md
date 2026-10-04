@@ -244,3 +244,12 @@ Constraints that limit parallelism: one writing session per clone (parallel agen
 ## Token map (progress.md)
 
 Each plan task is tracked as `RW-<task>` (e.g. `RW-SAFE-04`, `RW-ENF-03`, `RW-REV-04`). Item-level tokens: `COVERAGE-PAGE` (re-opened), `spec-debt-DEC-062`, `T-GUI04-03-generated-scope`, `evidence-retention`, `review-depth-standard`, `demo-evidence-reviewer-acceptance`; existing `assessor-roles` (ENF-07, owner Stephen) and `remote-flake` (ENF-07, owner implementer).
+
+## Changes after approval (dated; the token ledger in progress.md is authoritative)
+
+- 2026-10-04 — RW-SAFE-01 form: per-push authorization instead of a C-32 standing override (DEC-066; §7 forbids overrides before the GOD-role Gate 2).
+- 2026-10-04 — RW-ENF-02: pull requests are pushed and opened by Stephen and approved by Demo; the agent never pushes (DEC-069). The agent-opened-PR option was blocked by the session's safety check.
+- 2026-10-04 — RW-ENF-03: "Require linear history" left off on purpose: squash and rebase merges rewrite commit ids and would break the task-to-commit bindings status.py checks; merge commits only.
+- 2026-10-04 — CI cost (Stephen's choice B): the sdd gate runs two jobs instead of five, skips the app job when app/ did not change, cancels superseded pull-request runs; local rehearsal with sdd/tools/precheck.sh, and act for workflow changes (docs/guide/local-ci.md). Dependabot ignores semver-major version updates; majors become planned tasks.
+- 2026-10-04 — Added from the audit: free static analysis (Semgrep) in the gate, because GitHub Code Security is paid — item sast-semgrep, with RW-QUAL-01.
+

@@ -1,7 +1,12 @@
-# SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01) — replaces app-checks.yml and records-check.yml.
-# Every job runs on every push and pull request (no path filters), so the final `gate` job can be the one
-# required status check of the branch ruleset (RW-ENF-03). Actions are pinned by commit SHA. Nothing deploys,
-# provisions or reads secrets.
+# SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B).
+# Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
+#   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
+#          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
+#   gate — records check, status fixture tests, generated-docs check, dependency audit, secret scan; then fails
+#          unless `app` succeeded. `gate` is the one required status check of the branch ruleset (RW-ENF-03).
+# Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
+# the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
+# Local rehearsal: sdd/tools/precheck.sh (fast, no Docker) or `act` (docs/guide/local-ci.md).
 name: sdd gate
 on:
   push:
@@ -9,26 +14,46 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: sdd-gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   app:
     name: app checks
     runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: app
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          fetch-depth: 0
+      - name: Did the change touch app/ or this workflow?
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the app checks"; exit 0
+          fi
+          if git diff --name-only "$base" HEAD | grep -qE '^(app/|\.github/workflows/sdd-gate\.yml$)'; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "app=false" >> "$GITHUB_OUTPUT"; echo "skipped: no app/ change since $base"
+          fi
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        if: steps.changes.outputs.app == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
+      - if: steps.changes.outputs.app == 'true'
+        working-directory: app
+        run: npm ci --no-audit --no-fund && npm run typecheck && npm test
       - name: Report
-        if: always()
+        if: always() && steps.changes.outputs.app == 'true'
+        working-directory: app
         run: |
           node -e '
             const r = require("./tests/reports/vitest.json");
@@ -37,72 +62,51 @@ jobs:
           '
           sha256sum tests/reports/vitest.json
       - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        if: always()
+        if: always() && steps.changes.outputs.app == 'true'
         with:
           name: vitest-report-${{ github.sha }}
           path: app/tests/reports/vitest.json
-          retention-days: 90   # longer than 30 so gate evidence outlives a wave (REC-AUDIT-002 F-06); custody copy is RW-SAFE-03
+          retention-days: 90   # gate evidence outlives a wave (REC-AUDIT-002 F-06); custody copy is RW-SAFE-03
 
-  records:
-    name: records check
+  gate:
+    name: gate
+    if: always()
+    needs: [app]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
-        with:
-          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit
-          fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
-      - run: python3 sdd/tools/status.py --check
-      - run: python3 sdd/tools/sdd_docs.py --check
-      - run: python3 -m unittest sdd/tools/test_status.py   # seeded faults must fail the check (RW-ENF-04)
-
-  audit:
-    name: dependency audit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
-        with:
-          node-version: 22
-      - run: npm audit --package-lock-only --audit-level=high
-
-  secrets:
-    name: secret scan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-      # Scan every commit of the SDD era: from the legacy tip ("chore: legacy") to HEAD. The legacy CyberOS v1 history
-      # below it has its own findings, triaged separately (open item legacy-secret-triage).
+      # Secret scan covers every commit of the SDD era: from the legacy tip ("chore: legacy") to HEAD. The legacy
+      # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage).
       LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
         with:
-          fetch-depth: 0
-      - name: Install gitleaks (checksum-verified release binary)
+          fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
+          fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      - name: Records check
+        run: python3 sdd/tools/status.py --check
+      - name: Generated status blocks are current
+        run: python3 sdd/tools/sdd_docs.py --check
+      - name: Status-check fixture tests (seeded faults must fail)
+        run: python3 -m unittest sdd/tools/test_status.py
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+      - name: Dependency audit (high and critical fail)
+        working-directory: app
+        run: npm audit --package-lock-only --audit-level=high
+      - name: Secret scan (gitleaks, checksum-verified release binary)
         run: |
           f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
           tar xzf "${f}" gitleaks
-      - name: Scan commits since the legacy tip
-        run: ./gitleaks git . --no-banner --redact --exit-code 1 --log-opts="${LEGACY_TIP}..HEAD"
-
-  gate:
-    name: gate
-    if: always()
-    needs: [app, records, audit, secrets]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: All checks passed
+          ./gitleaks git . --no-banner --redact --exit-code 1 --log-opts="${LEGACY_TIP}..HEAD"
+      - name: App checks succeeded
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          APP: ${{ needs.app.result }}
         run: |
-          echo "results: ${RESULTS}"
-          for r in ${RESULTS}; do [ "$r" = success ] || { echo "a required job did not succeed"; exit 1; }; done
+          echo "app checks: ${APP}"
+          [ "${APP}" = success ] || { echo "app checks did not succeed"; exit 1; }
