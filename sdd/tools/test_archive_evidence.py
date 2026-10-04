@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Fixture tests for archive_evidence.py (T-EVID01-02; ADR-007 §8; REC-AUDIT-002 F-06): a report is stored byte-exact
+with its SHA-256 in the manifest; stored files are never overwritten; verify fails on a missing report, a digest
+mismatch and a stored file without a manifest row; the real ledger verifies. Works on copies in a temporary
+directory, never on the working repository's evidence.
+
+  python3 -m unittest sdd/tools/test_archive_evidence.py
+"""
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import archive_evidence as ae
+
+C1 = "1" * 40
+C2 = "2" * 40
+
+
+def report(tests=3, failed=0):
+    return json.dumps({"numTotalTests": tests, "numPassedTests": tests - failed, "numFailedTests": failed, "success": failed == 0}).encode()
+
+
+class Archive(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-evidence-"))
+        self.root = self.tmp / "repo"
+        shutil.copytree(REPO / "sdd/records/evidence", self.root / "sdd/records/evidence")   # the real manifest format and files
+        self.manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def file(self, name, data):
+        p = self.tmp / name; p.write_bytes(data); return p
+
+    def verify(self):
+        return ae.verify(self.root)
+
+    def test_copied_ledger_verifies(self):
+        n, problems = self.verify()
+        self.assertEqual(problems, []); self.assertGreaterEqual(n, 23)
+
+    def test_ci_report_is_stored_byte_exact_with_its_digest_and_row(self):
+        src = self.file("r.json", report(5))
+        before = self.manifest.read_text(encoding="utf-8")
+        dest, digest, added = ae.archive("ci", C1, src, root=self.root, run_id="42", artifact_id="7", run_created="2026-10-04T12:00:00Z")
+        self.assertTrue(added)
+        self.assertEqual(dest, self.root / f"sdd/records/evidence/ci/{C1}/vitest.json")
+        self.assertEqual(dest.read_bytes(), src.read_bytes()); self.assertEqual(digest, hashlib.sha256(src.read_bytes()).hexdigest())
+        text = self.manifest.read_text(encoding="utf-8")
+        row = f"| `{C1}` | yes | 2026-10-04T12:00:00Z | 42 | 7 | `{digest}` | 5 | 5 | 0 | True |"
+        self.assertIn(row, text)
+        # appended at the end of the CI table, before the staging section; nothing else changed
+        self.assertLess(text.index(row), text.index("## Staging-branch runs"))
+        self.assertEqual(text.replace(row + "\n", ""), before)
+        n, problems = self.verify(); self.assertEqual(problems, [])
+        self.assertIn(digest, ae.load_index(self.manifest, self.root / "sdd/records/evidence")[0])
+
+    def test_archiving_again_is_a_no_op_and_other_bytes_are_refused(self):
+        src = self.file("r.json", report())
+        ae.archive("ci", C1, src, root=self.root)
+        text = self.manifest.read_text(encoding="utf-8")
+        _, _, added = ae.archive("ci", C1, src, root=self.root)
+        self.assertFalse(added); self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
+        with self.assertRaisesRegex(SystemExit, "never edited"):
+            ae.archive("ci", C1, self.file("other.json", report(4)), root=self.root)
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
+
+    def test_staging_report_needs_its_run_and_progress_row(self):
+        src = self.file("s.json", report(7, failed=1))
+        with self.assertRaisesRegex(SystemExit, "--run .* --progress"):
+            ae.archive("staging", C2, src, root=self.root)
+        dest, digest, _ = ae.archive("staging", C2, src, root=self.root, run="2026-10-05 09:00 +07 full remote suite", progress="PRG-260")
+        self.assertEqual(dest, self.root / f"sdd/records/evidence/staging/{C2}/vitest.json")
+        text = self.manifest.read_text(encoding="utf-8")
+        row = f"| 2026-10-05 09:00 +07 full remote suite | `{C2}` | `../staging/{C2}/vitest.json` | `{digest}` | 7 | 6 | 1 | PRG-260 |"
+        self.assertIn(row, text); self.assertGreater(text.index(row), text.index("## Staging-branch runs"))
+        self.assertEqual(self.verify()[1], [])
+
+    def test_commit_must_be_the_full_id(self):
+        for bad in ("abc1234", "G" * 40, ""):
+            with self.assertRaisesRegex(SystemExit, "40-hex"):
+                ae.archive("ci", bad, self.file("r.json", report()), root=self.root)
+
+    def test_verify_fails_on_a_missing_report(self):
+        dest, _, _ = ae.archive("ci", C1, self.file("r.json", report()), root=self.root)
+        dest.unlink()
+        self.assertTrue(any("no stored directory" in p or "missing" in p for p in self.verify()[1]), self.verify()[1])
+
+    def test_verify_fails_on_a_digest_mismatch(self):
+        dest, _, _ = ae.archive("ci", C1, self.file("r.json", report()), root=self.root)
+        dest.write_bytes(dest.read_bytes() + b"\n")
+        problems = self.verify()[1]
+        self.assertTrue(any("digest mismatch" in p and C1[:12] in p for p in problems), problems)
+
+    def test_verify_fails_on_a_stored_file_without_a_manifest_row(self):
+        d = self.root / "sdd/records/evidence/staging" / C2; d.mkdir(parents=True)
+        (d / "vitest.json").write_bytes(report())
+        self.assertIn(f"stored file without a manifest row: evidence/staging/{C2}/vitest.json", self.verify()[1])
+
+    def test_fetch_downloads_the_named_artifact_with_gh(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z: z.writestr("vitest.json", report(9))
+        (self.tmp / "artifact.zip").write_bytes(buf.getvalue())
+        listing = {"artifacts": [{"id": 99, "name": f"vitest-report-{C1}", "expired": False, "created_at": "2026-10-04T13:00:00Z",
+                                  "workflow_run": {"id": 1234, "head_sha": C1}}]}
+        (self.tmp / "list.json").write_text(json.dumps(listing), encoding="utf-8")
+        gh = self.tmp / "gh"
+        gh.write_text("#!/bin/sh\n"   # a stand-in for the GitHub CLI: answers the two read-only API calls
+                      f'case "$2" in\n  *actions/artifacts\\?name=*) cat "{self.tmp}/list.json" ;;\n'
+                      f'  */actions/artifacts/99/zip) cat "{self.tmp}/artifact.zip" ;;\n  *) echo "unexpected $2" >&2; exit 1 ;;\nesac\n', encoding="utf-8")
+        gh.chmod(0o755)
+        dest, digest, added = ae.fetch(C1, repo="org/repo", root=self.root, gh=str(gh))
+        self.assertTrue(added); self.assertEqual(dest.read_bytes(), report(9))
+        self.assertIn(f"| `{C1}` | yes | 2026-10-04T13:00:00Z | 1234 | 99 | `{digest}` | 9 | 9 | 0 | True |", self.manifest.read_text(encoding="utf-8"))
+        (self.tmp / "list.json").write_text(json.dumps({"artifacts": []}), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "no unexpired artifact"):
+            ae.fetch(C2, repo="org/repo", root=self.root, gh=str(gh))
+
+    def test_cli_prints_the_token_to_cite_and_verify_exit_codes(self):
+        env = {**os.environ, "SDD_ROOT": str(self.root)}
+        src = self.file("r.json", report())
+        r = subprocess.run([sys.executable, "-B", str(HERE / "archive_evidence.py"), "archive", "--kind", "ci", "--commit", C1, "--report", str(src)],
+                           env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(f"report-sha256:{hashlib.sha256(src.read_bytes()).hexdigest()}", r.stdout)
+        ok = subprocess.run([sys.executable, "-B", str(HERE / "archive_evidence.py"), "verify"], env=env, capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stdout)
+        (self.root / f"sdd/records/evidence/ci/{C1}/vitest.json").write_bytes(b"{}")
+        bad = subprocess.run([sys.executable, "-B", str(HERE / "archive_evidence.py"), "verify"], env=env, capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1); self.assertIn("digest mismatch", bad.stdout)
+
+
+class RealLedger(unittest.TestCase):
+    def test_the_repository_evidence_verifies(self):
+        n, problems = ae.verify(REPO)
+        self.assertEqual(problems, []); self.assertGreater(n, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

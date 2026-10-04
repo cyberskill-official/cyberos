@@ -11,7 +11,7 @@ The target must be new, empty, or contain only `.git`. It receives:
                                   log headers; progress.md opens with a session:start / session:end pair
   AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (block written here)
   sdd/tools/                      an unmodified copy of status.py, sdd_docs.py, sdd_config.py, sdd_init.py,
-                                  test_kit.py and templates/
+                                  test_kit.py, archive_evidence.py and templates/
   .github/workflows/sdd-gate.yml  CI template: records check, generated-docs check, tool tests
   .gitignore
 It does not run git: initialize and commit yourself, then `python3 sdd/tools/status.py --check` passes.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
-TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py"]
+TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py"]
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
     "sdd.toml": "sdd/sdd.toml",

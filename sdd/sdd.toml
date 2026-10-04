@@ -62,6 +62,16 @@ from_dec = 66             # … and for DEC rows from this number on (DEC-066)
 live_session_hours = 6    # an unclosed session:start younger than this is reported as possibly live
 long_row = 2500           # characters; longer progress rows draw a warning
 
+[evidence]
+# Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
+# check fails when a cited digest is not stored here, when a stored file no longer has its manifest digest or has no
+# manifest row, and when a task of one of `packages` is reported complete (rows from from_prg on) without citing a
+# stored report. Store and re-verify with sdd/tools/archive_evidence.py.
+dir = "sdd/records/evidence"
+manifest = "sdd/records/evidence/ci/MANIFEST.md"   # CI table, then the staging table; "" = no stored reports
+from_prg = 251                                      # the first row after T-EVID01-02 (PRG-250 was the last before it)
+packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]   # the revision v0.4 packages (tasks §17)
+
 [docs]
 # Files carrying the generated status block (sdd_docs.py --write); the check fails when one is missing or stale.
 targets = ["README.md", "AGENTS.md", "app/README.md"]

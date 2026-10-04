@@ -12,7 +12,8 @@ if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the t
 echo "none"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
-step "status, review-evidence and kit tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_kit.py
+step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   # ADR-007 §8, T-EVID01-02
+step "status, review-evidence, evidence and kit tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
 if command -v gitleaks >/dev/null; then
   tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"   # sdd/sdd.toml; CI mirrors it in LEGACY_TIP

@@ -34,3 +34,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | 2026-10-02 00:4x +07 first branch check | not recorded (before commit binding) | `../staging/PRG-051/vitest-staging.json` | `ca2e0265bb4c11f3fbc897244bae26deacb1f426aa0629855e00f2447e3eaaa7` | 83 | 83 | 0 | PRG-051 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
+
+## Adding a report (from 2026-10-04, T-EVID01-02)
+
+The custody decision is ADR-007 §8 (revision v0.4). Rows are added only by `sdd/tools/archive_evidence.py`, which copies the report byte-exact to `<ci|staging>/<full commit id>/vitest.json` and appends its row to the table above it belongs to: `fetch --commit <sha>` downloads the CI artifact `vitest-report-<sha>` (read-only, GitHub CLI) before it expires; `archive --kind staging --commit <sha> --report <file> --run "<when, what>" --progress PRG-nnn` stores a staging run. `verify` re-checks every digest; the records check (`status.py --check`) fails on a mismatch, on a stored file without a row, and on a progress row citing a `report-sha256:` that is not stored here. Stored files are never edited; a correction is a new file and a new row.

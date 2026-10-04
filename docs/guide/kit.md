@@ -19,7 +19,7 @@ The target must be new, empty, or hold only `.git`. Python 3.10 or later, standa
 | `sdd/constitution.md`, `sdd/specs/<slug>/spec.md`, `sdd/plan/plan.md`, `sdd/plan/adr/README.md`, `sdd/tasks/tasks.md` | templates with the header fields and section skeletons the tools read (approval is never written in a header; the spec ends with a `Still open:` paragraph; tasks use `T-<KEY><nn>-<nn>` under a `SDD-<KEY>-<nn>` heading) |
 | `sdd/records/decisions.md`, `progress.md`, `standing.md` | the append-only logs and the standing register; `progress.md` starts with a `session:start` / `session:end` pair |
 | `AGENTS.md`, `README.md`, `CLAUDE.md` | arrival protocol and conventions; `AGENTS.md` and `README.md` carry the generated status block |
-| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py` and `templates/`, byte-identical to the kit |
+| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py`, `archive_evidence.py` and `templates/`, byte-identical to the kit |
 | `.github/workflows/sdd-gate.yml` | CI template: records check, generated-docs check, tool tests (no application job — add one with the implementation) |
 
 Then follow the scaffold's `AGENTS.md`: draft the constitution and record its adoption (`CONSTITUTION v0.1 — ADOPTED` in a decision row, inside an analyst session, registered in `standing.md`), write the specification, plan and tasks, and record Gate 1 as `gate:1 verdict:approve subject:<commit> scope:SDD-<KEY>-nn,…`. Run `python3 sdd/tools/sdd_docs.py --write` after each decision that changes the generated block.
@@ -42,6 +42,8 @@ A key the file does not set keeps the tool default, and the defaults are CyberOS
 | `ids.package_prefix` | work-package ids `<prefix>-<KEY>[-<KEY>…]-nn`, KEY = `[A-Z][A-Z0-9]*` (so `SDD-GATE2-01` parses) | `SDD` |
 | `enforcement.from_prg`, `.from_dec` | rows from these numbers on are held to the ledger conventions (`files:`/`deviations:`/`docs:`, commit binding, analyst-only decisions, …) | 178, 66 |
 | `enforcement.live_session_hours`, `.long_row` | possibly-live session window; long-row warning | 6, 2500 |
+| `evidence.dir`, `.manifest` | stored test reports (`<dir>/{ci,staging}/<commit>/`) and the manifest holding each one's SHA-256 (`sdd/tools/archive_evidence.py` stores and verifies them); an empty manifest disables the evidence checks | `sdd/records/evidence`, `sdd/records/evidence/ci/MANIFEST.md` |
+| `evidence.from_prg`, `.packages` | from this row on, a task of these packages reported complete must cite a stored report (`report-sha256:<digest>`) on its row or binding row; any row from `enforcement.from_prg` on that cites a digest must cite a stored one | 251, the v0.4 packages SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 |
 | `docs.targets` | files carrying the generated status block | README.md, AGENTS.md, app/README.md |
 | `docs.constitution_id` | id shown in the block's constitution line | `CONST-SDD-001` |
 | `docs.database_label`, `.database_note` | the block's database line (from `main-schema:` tokens); empty label omits it | Main Supabase project schema, … |

@@ -13,6 +13,8 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 
 **Verify and Gate 2 evidence review (DEC-067)** — before the approver's verdict:
 - For each criterion: does its test really check the criterion (not just share its name)? Did it pass on the exact commit delivered? Is the report stored with its digest?
+- Checking a stored report (ADR-007 §8): the row cites `report-sha256:<digest>`. In your own clone run `python3 sdd/tools/archive_evidence.py verify` (every stored report against its manifest digest; it fails on any mismatch or unlisted file), then find the cited digest in `sdd/records/evidence/ci/MANIFEST.md` and check that its row names the commit delivered and the counts you expect. `sha256sum sdd/records/evidence/ci/<commit>/vitest.json` must print the same digest. The records check fails when a row cites a digest that is not stored.
+- Generated scope (AC-42): when the delivery changes a unit the coverage inventory lists as generated, the regeneration run for the exact delivered output needs your assessment as the project's evidence reviewer (record the proof on the run) before Gate 2 can count it.
 - Record your assessment per criterion on the delivery page (satisfied / not satisfied, with rationale) and raise findings; blocking findings stop acceptance until resolved.
 - On a bug or gap fix (light path), you approve the verification too.
 

@@ -127,6 +127,56 @@ class StatusCheck(unittest.TestCase):
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
         self.assertFails(r"gate verdict while spec debt is open: spec-debt-DEC-900")
 
+    # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
+    def stored_digest(self):
+        m = re.search(r"\| `([0-9a-f]{64})` \| \d+ \| \d+ \| \d+ \| True \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"))
+        return m.group(1)
+
+    def v04_completion(self, report_note):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-EVID01-02 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-EVID01-02 checks:vitest 1/1 {report_note}")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+
+    def test_cited_report_that_is_not_stored_fails(self):
+        self.prg("Staging check — fixture", "reported complete", "Stephen", f"commit:{self.head} report-sha256:{'0' * 64}")
+        self.assertFails(r"cites report-sha256:0000000000000000… that is not stored")
+
+    def test_stored_report_digest_mismatch_fails(self):
+        f = next((self.root / "sdd/records/evidence/ci").glob("*/vitest.json"))
+        saved = f.read_bytes()
+        try:
+            f.write_bytes(saved + b" ")
+            self.assertFails(r"evidence custody: .*digest mismatch")
+        finally:
+            f.write_bytes(saved)
+
+    def test_stored_report_without_manifest_row_fails(self):
+        d = self.root / "sdd/records/evidence/ci" / ("f" * 40)
+        d.mkdir()
+        try:
+            (d / "vitest.json").write_text("{}", encoding="utf-8")
+            self.assertFails(r"stored file without a manifest row: evidence/ci/ffff")
+        finally:
+            shutil.rmtree(d)
+
+    def test_v04_completion_without_a_stored_report_fails(self):
+        self.v04_completion("")
+        self.assertFails(r"task:T-EVID01-02 reported complete without a stored report")
+
+    def test_v04_completion_citing_a_stored_report_passes(self):
+        self.v04_completion(f"report-sha256:{self.stored_digest()}")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_pre_v04_completion_needs_no_stored_report(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-GUI01-01")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
     def test_stale_generated_block_fails(self):
         p = self.root / "README.md"
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
