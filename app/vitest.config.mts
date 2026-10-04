@@ -4,5 +4,8 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // tsconfig keeps jsx "preserve" for Next.js; page-render tests (T-EVID01-03) need the transform to compile JSX itself.
   oxc: { jsx: { runtime: "automatic" } },
-  test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000 },
+  // Remote mode (STAGING_DATABASE_URL): every file truncates the one shared staging database when it opens, so files run one
+  // at a time there; in-process PGlite runs stay parallel (PRG-291, remote-serial).
+  test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000,
+          fileParallelism: !process.env.STAGING_DATABASE_URL },
 });
