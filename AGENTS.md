@@ -14,7 +14,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 - `sdd/records/decisions.md` — append-only decision log (the authority); the source loaded once into SDD under D-018.
 - `sdd/records/standing.md` — **standing register**: what is in force now, pointing at the decision rows; read it on arrival instead of the whole log. Every DEC row must be reflected in it (the status tool fails otherwise).
 - `sdd/records/progress.md` — append-only progress log (status separate from approval); `sdd/tools/status.py` — read-only status derivation; `sdd/records/*.md` — other dated records (gate guide, audits).
-- `sdd/plan/ops/` — living annexes: environment snapshot (no secrets), runbook, first-wave handoff bundle, GOD-role proposal; `sdd/plan/eval/` — evaluation annexes (attestation, fixtures, inventory).
+- `sdd/plan/ops/` — living annexes: environment snapshot (no secrets), runbook, first-wave handoff bundle, GOD-role proposal, cloud-session setup; `sdd/plan/eval/` — evaluation annexes (attestation, fixtures, inventory).
 - `app/` — the implementation of the authorized work packages (Next.js + Supabase; migrations under `app/supabase/migrations/`), on branch **`impl/first-wave`** (DEC-041). Everything there is *reported complete* until a Gate 2 accepts it (C-15). `app/README.md` describes the layers. `.github/workflows/sdd-gate.yml` runs app checks, the records check, a dependency audit and a secret scan on every push and pull request; its `gate` job passes only when all do.
 
 Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --write`; never edit by hand):
@@ -59,6 +59,7 @@ Conventions the status tool depends on:
   - Migrations reach main only with Stephen's per-push authorization naming the files, recorded with each file's SHA-256, schema version and configuration digest (DEC-066).
   - Spec debt: when a decision settles something the approved spec does not state, open `pending:spec-debt-<DEC-id>`; only the revision that states it resolves it.
   - Every opening row names an owner and a due point for each item it opens (`owner … due …` in its prose).
+  - Cloud sessions (claude.ai/code, `claude --cloud`): the agent commits on the session branch and never pushes; Stephen pushes and opens the pull request with **Create PR** in the session (DEC-078, C-37). Environment, setup script and first-session checks: `sdd/plan/ops/cloud-sessions.md`.
   - Every pull request is pushed and opened by Stephen and approved by Demo; the required check `review-evidence` passes once someone other than the author approves the head commit; the review message is optional (DEC-069, DEC-070 as amended by DEC-077). Gate reviews (C-11) and evidence reviews keep C-36's depth.
   - Implementer sessions never write `decisions.md`; a decision is recorded by an analyst session (end the implementer session first). Evidence approval is Demo's (DEC-067); the person directing the coding agent never approves evidence.
   - Keep a row to what the next session needs; long detail goes into a dated annex the row cites.
