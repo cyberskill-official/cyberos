@@ -44,11 +44,11 @@ On the web side (F-11):
    - Migration 0025:
      - revokes EXECUTE on every trigger and internal function from PUBLIC, anon and authenticated, starting with `overrides_immutable()`;
      - revokes default privileges in schema `public` for the migration role from PUBLIC, anon **and** authenticated on functions, tables and sequences created later. 0012 did this for PUBLIC only; 0025 states it explicitly rather than inheriting it from the platform;
-     - re-grants only what the declared privilege catalog names.
+     - re-grants only what the declared privilege catalog (`app/tests/privilege-catalog.ts`) names.
    - Delivered by T-SEC01-05.
 5. **Catalog sweep and `asRole` (AC-39; REC-AUDIT-002 F-09).**
-   - The privilege catalog (the allow-list) is declared once, kept with the plan as a machine-readable file under `sdd/plan/` (path fixed by T-SEC01-04): each grantee, object and privilege, with the reason (REQ-SEC-03).
-   - A sweep test reads `pg_proc`, `pg_class`, `information_schema` privileges and `pg_default_acl`, on PGlite in CI on every schema change and on the staging branch. It fails when anon, authenticated or PUBLIC holds any privilege, or default privilege, outside the catalog.
+   - The privilege catalog (the allow-list) is declared once, in `app/tests/privilege-catalog.ts`: code the sweep imports, changed only through a reviewed pull request, and the single authoritative location — the plan and tasks point to it. Each entry names grantee (PUBLIC, anon or authenticated), object and privilege, with the reason (REQ-SEC-03).
+   - A sweep test reads `pg_proc`, `pg_class`, `information_schema` privileges and `pg_default_acl`, on PGlite in CI on every schema change and on the staging branch. It fails when PUBLIC, anon or authenticated holds any privilege, or default privilege, outside the catalog.
    - A seeded undeclared grant, including EXECUTE on a trigger function, must make the sweep fail.
    - Tests change role only through one `asRole(db, role, fn)` helper, and a source check fails if `set role` appears anywhere else.
    - Delivered by T-SEC01-04.
