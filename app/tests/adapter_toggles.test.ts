@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 import { ADAPTER_VERSIONS as ADAPTERS } from "@/adapters";
 import { projectRevision, setAdapterConfig } from "@/domain/projections";
 
@@ -171,15 +171,10 @@ describe("disable after use and in flight; interrupted and retried publication",
     expect(a.is_approver).toBe(false); expect(a.history.length).toBeGreaterThan(8);
     await expect(rpc("project_adapters", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
     await expect(setAdapterConfig(client(), project, { adapter: "speckit", enabled: false, requestId: randomUUID() }, U.demo)).rejects.toThrow();
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select project_adapters($1,$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select set_adapter_config($1,'speckit',true,'{}',$2,$3,null)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select project_adapters($1,$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select set_adapter_config($1,'speckit',true,'{}',$2,$3,null)`, [project, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
   });

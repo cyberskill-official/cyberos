@@ -5,7 +5,7 @@
 // and AC-34 (the verdict names the override; badge and count on the delivery, package and project views).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 
 type Sub = { submission_id: string; delivery_id: string; content_sha256: string };
 let db: Db; let c11: Sub; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
@@ -153,15 +153,10 @@ describe("AC-18: never overridden — actor, digest, attribution, newer version,
   });
 
   it("anon and authenticated cannot execute the overriding Gate 2", async () => {
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select gate2_accept($1,$2,$3,$4,$5)`, [randomUUID(), "a".repeat(64), U.stephen, randomUUID(), randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select record_override($1,'C-12','delivery',$2,$3,'x',$4,$5)`, [project, randomUUID(), "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select gate2_accept($1,$2,$3,$4,$5)`, [randomUUID(), "a".repeat(64), U.stephen, randomUUID(), randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select record_override($1,'C-12','delivery',$2,$3,'x',$4,$5)`, [project, randomUUID(), "a".repeat(64), U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
   });

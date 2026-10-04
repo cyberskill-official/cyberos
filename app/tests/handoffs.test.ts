@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 import { createHandoff, verifyHandoff } from "@/domain/handoffs";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
@@ -137,15 +137,10 @@ describe("only authorized work is handed off; nothing is granted", () => {
     const a = await createHandoff(client(), (await rpc("package_view", [pkg, U.demo])).package.current_approved_revision, { taskIds: ["T-B"], baseRef: "main@x", requestId: req }, U.demo);
     const b = await createHandoff(client(), (await rpc("package_view", [pkg, U.demo])).package.current_approved_revision, { taskIds: ["T-B"], baseRef: "main@x", requestId: req }, U.demo);
     expect(b).toEqual(a);
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select handoff_source($1,$2)`, [rev.revision_id, U.demo])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select verify_handoff($1,$2)`, [h1.handoff_id, U.demo])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select handoff_source($1,$2)`, [rev.revision_id, U.demo])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select verify_handoff($1,$2)`, [h1.handoff_id, U.demo])).rejects.toThrow(/permission denied/);
       });
     }
   });

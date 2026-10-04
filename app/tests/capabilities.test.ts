@@ -3,7 +3,7 @@
 // target, accepted and deployed are shown separately; overlapping changes are reconciled on an exact state and re-open on change.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 
 type Rev = { revision_id: string; content_sha256: string };
 type Sub = { submission_id: string; delivery_id: string; content_sha256: string };
@@ -156,16 +156,11 @@ describe("Overlaps: two packages on one capability are reconciled on an exact st
 describe("Access", () => {
   it("members only; anon and authenticated cannot execute the functions", async () => {
     await expect(rpc("capability_view", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select record_release($1,'v','d','s',$2,'[]',null,$3,$4)`, [project, CFG, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select reconcile_capability($1,'CAP-x',$2,null,'r',$3,$4)`, [project, CFG, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select capability_view($1,$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select record_release($1,'v','d','s',$2,'[]',null,$3,$4)`, [project, CFG, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select reconcile_capability($1,'CAP-x',$2,null,'r',$3,$4)`, [project, CFG, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select capability_view($1,$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
       });
     }
   });

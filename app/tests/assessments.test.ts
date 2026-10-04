@@ -3,7 +3,7 @@
 // criterion and an unresolved blocking finding are listed as acceptance blockers (Gate 2, T-GUI04-03, refuses on them).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let pkg: string; let sub: { submission_id: string; delivery_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
@@ -88,15 +88,10 @@ describe("AC-16 assessments, findings and resolutions (versioned; block acceptan
   });
 
   it("anon and authenticated cannot execute the transitions", async () => {
-    const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-    const pinned = (f: () => Promise<void>) => (pin ? pin(f) : f());
-    for (const role of ["anon", "authenticated"]) {
-      await pinned(async () => {
-        await db.exec(`set role ${role}`);
-        try {
-          await expect(db.query(`select record_assessment($1,$2,'AC-15','satisfied','x',$3,$4)`, [sub.submission_id, sub.content_sha256, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
-          await expect(db.query(`select acceptance_blockers($1)`, [sub.submission_id])).rejects.toThrow(/permission denied/);
-        } finally { await db.exec(`reset role`); }
+    for (const role of ["anon", "authenticated"] as const) {
+      await asRole(db, role, async () => {
+        await expect(db.query(`select record_assessment($1,$2,'AC-15','satisfied','x',$3,$4)`, [sub.submission_id, sub.content_sha256, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select acceptance_blockers($1)`, [sub.submission_id])).rejects.toThrow(/permission denied/);
       });
     }
   });
