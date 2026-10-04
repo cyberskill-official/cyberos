@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Fixture tests for release_notes.py (T-QUAL01-05; REC-AUDIT-002 13.5): a seeded ledger yields exactly its bound
+tasks and decisions; an unbound task is listed as unbound, never omitted. Runs against a throw-away git repository.
+
+  python3 -m unittest sdd/tools/test_release_notes.py
+"""
+import json, os, subprocess, sys, tempfile, shutil, unittest
+from pathlib import Path
+
+TOOL = Path(__file__).resolve().parent / "release_notes.py"
+PRG_HEAD = "| ID | Time | Task / subject | Status | Reporter | Evidence and notes |\n|---|---|---|---|---|---|\n"
+DEC_HEAD = "| ID | Time | Decision or event | Actor | Exact subject / evidence |\n|---|---|---|---|---|\n"
+TASKS = """# Tasks
+
+| ID | Task | Depends on | Deciding check | Judge | Files |
+|---|---|---|---|---|---|
+| T-AAA-01 | First seeded task | — | check | QA | Files: a |
+| T-AAA-02 | Second seeded task, named by a commit but never bound | — | check | QA | Files: b |
+| T-AAA-03 | Third seeded task, reported complete but never bound | — | check | QA | Files: c |
+| T-AAA-04 | Fourth seeded task, bound to a commit before the range | — | check | QA | Files: d |
+| T-AAA-05 | Fifth seeded task, bound together with another commit group | — | check | QA | Files: e |
+"""
+
+
+class ReleaseNotes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-release-"))
+        r = cls.root = cls.tmp / "repo"
+        r.mkdir()
+        cls.git("init", "-q", "-b", "main")
+        (r / "sdd/records").mkdir(parents=True); (r / "sdd/tasks").mkdir(parents=True)
+        (r / "app/supabase/migrations").mkdir(parents=True)
+        (r / "sdd/tasks/tasks.md").write_text(TASKS)
+        (r / "sdd/records/progress.md").write_text(PRG_HEAD + "| PRG-001 | 2026-10-01 10:00 +07 | session:start | in progress | x | start |\n")
+        (r / "sdd/records/decisions.md").write_text(DEC_HEAD + "| DEC-001 | 2026-10-01 10:00 +07 | **Old decision** before the range | S | x |\n")
+        (r / "app/supabase/migrations/0001_old.sql").write_text("create table t (id int);\n")
+        (r / "a.txt").write_text("pre\n")
+        cls.commit("app: T-AAA-04 before the range")
+        cls.pre = cls.head()
+        cls.base = cls.pre
+        (r / "a.txt").write_text("one\n"); cls.commit("app: T-AAA-01 first task"); cls.c1 = cls.head()
+        (r / "b.txt").write_text("two\n"); cls.commit("app: T-AAA-02 second task"); cls.c2 = cls.head()
+        (r / "e.txt").write_text("five\n"); cls.commit("app: T-AAA-05 fifth task"); cls.c5 = cls.head()
+        (r / "app/supabase/migrations/0002_new.sql").write_text("create table u (id int);\n"); cls.commit("app: migration 0002")
+        cls.c_mig = cls.head()
+        with open(r / "sdd/records/progress.md", "a") as f:
+            f.write(f"| PRG-002 | 2026-10-02 10:00 +07 | task:T-AAA-01 — first | reported complete | x | files: a.txt deviations: none docs: none |\n")
+            f.write(f"| PRG-003 | 2026-10-02 10:05 +07 | task:T-AAA-03 — third | reported complete | x | files: c.txt deviations: none docs: none |\n")
+            f.write(f"| PRG-004 | 2026-10-02 10:10 +07 | Binding | reported complete | x | commit:{cls.c1[:8]} for:T-AAA-01 "
+                    f"commit:{cls.pre[:8]} for:T-AAA-04 commit:{cls.c_mig[:10]} commit:{cls.c5} for:T-AAA-05 resolves:item-1 |\n")
+        with open(r / "sdd/records/decisions.md", "a") as f:
+            f.write("| DEC-002 | 2026-10-02 11:00 +07 | **Gate 1 approved** for the seeded package. gate:1 verdict:approve "
+                    f"subject:{cls.c1} scope:SDD-AAA-01 resolves:item-2 | S | x |\n")
+        cls.commit("records: seeded rows")
+        cls.end = cls.head()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    @classmethod
+    def git(cls, *args):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args], cwd=cls.root,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    @classmethod
+    def commit(cls, msg):
+        cls.git("add", "-A"); cls.git("commit", "-q", "-m", msg)
+
+    @classmethod
+    def head(cls):
+        return cls.git("rev-parse", "HEAD")
+
+    def run_tool(self, *args):
+        r = subprocess.run([sys.executable, str(TOOL), *args], env={**os.environ, "SDD_ROOT": str(self.root)},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def facts(self, *args):
+        return json.loads(self.run_tool(*args, "--json"))
+
+    def test_seeded_ledger_yields_exactly_its_bound_tasks_and_decisions(self):
+        f = self.facts(f"{self.base}..{self.end}")
+        self.assertEqual(f["bound"], {"T-AAA-01": [self.c1], "T-AAA-05": [self.c_mig, self.c5]})
+        self.assertEqual(f["decisions"], ["DEC-002"])
+        self.assertEqual(f["migrations"], ["app/supabase/migrations/0002_new.sql"])
+        self.assertEqual(f["closed"], ["item-2", "item-1"])
+
+    def test_unbound_task_is_listed_never_omitted(self):
+        f = self.facts(f"{self.base}..{self.end}")
+        self.assertEqual(f["unbound"], ["T-AAA-02", "T-AAA-03"])   # named by a commit / reported complete, not bound
+        note = self.run_tool(f"{self.base}..{self.end}")
+        self.assertIn("| T-AAA-02 | Second seeded task, named by a commit but never bound |", note)
+        self.assertIn("| T-AAA-03 | Third seeded task, reported complete but never bound | — | PRG-003 |", note)
+
+    def test_commit_outside_the_range_is_not_listed(self):
+        f = self.facts(f"{self.base}..{self.end}")
+        self.assertNotIn("T-AAA-04", f["bound"])
+        self.assertNotIn("T-AAA-04", f["unbound"])
+        self.assertNotIn("DEC-001", f["decisions"])
+
+    def test_note_carries_titles_and_rows_and_no_text_of_its_own(self):
+        note = self.run_tool(f"{self.base}..{self.end}")
+        self.assertIn("| T-AAA-01 | First seeded task |", note)
+        self.assertIn("| PRG-004 | PRG-002 |", note)
+        self.assertIn("- DEC-002 (2026-10-02 11:00 +07): Gate 1 approved — `gate:1 verdict:approve", note)
+
+    def test_gate_range_uses_the_verdict_subjects(self):
+        with open(self.root / "sdd/records/decisions.md", "a") as f:
+            f.write(f"| DEC-003 | 2026-10-03 11:00 +07 | **Gate 1 again** gate:1 verdict:approve subject:{self.end} | S | x |\n")
+        try:
+            f = self.facts("--gates", "DEC-002", "DEC-003")
+            self.assertEqual(sorted(f["bound"]), ["T-AAA-05"])   # c1 is the start subject, excluded
+        finally:
+            self.git("checkout", "-q", "--", "sdd/records/decisions.md")
+
+    def test_empty_range(self):
+        f = self.facts(f"{self.end}..{self.end}")
+        self.assertEqual((f["bound"], f["unbound"], f["decisions"], f["migrations"], f["closed"]), ({}, [], [], [], []))
+
+
+if __name__ == "__main__":
+    unittest.main()

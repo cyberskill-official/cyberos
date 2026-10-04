@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+r"""Release notes generated from the records (T-QUAL01-05; REC-AUDIT-002 13.5; C-33 bug-fix notes, AC-30 releases).
+
+  python3 sdd/tools/release_notes.py <from>..<to>              a commit range (git revisions; <from> excluded)
+  python3 sdd/tools/release_notes.py --gates DEC-061 DEC-075   between the subject commits of two gate verdict rows
+  options: --ledger <rev>   read task bindings from the ledger at <rev> (default: the working tree, the most complete
+                            record — bindings are often appended after the commits they bind)
+           --out <file>     write the note to a file instead of stdout
+           --json           print the facts as JSON instead of the note (used by the fixture tests)
+
+The note states facts from the logs and git only; it adds no text of its own:
+  - tasks: every task bound to a commit in the range (`commit:<sha> for:<ID>` rows of progress.md), with its title
+    as written in tasks.md, the binding row and the completion row; a task that a commit subject in the range names,
+    or whose completion row was added in the range, but that no row binds to a commit in the range is listed as
+    UNBOUND — never omitted;
+  - decisions: DEC rows added to decisions.md in the range (id, time, the row's bold title or its first words);
+  - migrations: files added under the migrations directory in the range, with SHA-256 at <to>;
+  - open items closed: `resolves:<id>` tokens in rows added to either log in the range;
+  - schema digest: SHA-256 of the committed schema snapshot at <to>, when one exists (plan §3.1).
+Read-only; standard library only (Python 3.10+). Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT).
+"""
+import argparse, hashlib, json, os, re, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sdd_config
+
+ROOT = sdd_config.ROOT
+CFG = sdd_config.CONFIG
+DECISIONS, PROGRESS, TASKS = CFG["paths"]["decisions"], CFG["paths"]["progress"], CFG["paths"]["tasks"]
+MIGRATIONS = CFG["implementation"]["migrations"].strip("/")
+SNAPSHOT = f"{CFG['implementation']['dir'].strip('/')}/supabase/schema.snapshot.sql" if CFG["implementation"]["dir"] else ""
+TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
+TITLE_WIDTH = 160
+
+
+def git(*args, check=True):
+    r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+    if check and r.returncode != 0:
+        raise SystemExit(f"git {' '.join(args)} failed: {r.stderr.strip()}")
+    return r.stdout if r.returncode == 0 else None
+
+
+def resolve(rev):
+    out = git("rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
+    return out.strip() if out else None
+
+
+def read_at(rev, path):
+    """File text at a revision; None = the working tree; '' when the file does not exist there."""
+    if rev is None:
+        p = ROOT / path
+        return p.read_text(encoding="utf-8") if p.exists() else ""
+    out = git("show", f"{rev}:{path}", check=False)
+    return out if out is not None else ""
+
+
+def table_rows(text, prefix):
+    """{id: cells} for Markdown table rows starting '| <prefix>-' (cells split on unescaped pipes), in file order."""
+    out = {}
+    for line in text.splitlines():
+        if line.startswith(f"| {prefix}-"):
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            out.setdefault(cells[0], (cells, line))
+    return out
+
+
+def clip(text, width=TITLE_WIDTH):
+    text = re.sub(r"\s+", " ", text.replace("\\|", "|")).strip()
+    return text if len(text) <= width else text[: width - 1].rstrip() + "…"
+
+
+def task_titles(text):
+    """{task id: task cell} from the tables of tasks.md (first cell is the id, second the task as written)."""
+    out = {}
+    for line in text.splitlines():
+        m = re.match(r"\|\s*(" + TASK_ID + r")\s*\|", line)
+        if m:
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            out.setdefault(m.group(1), cells[1] if len(cells) > 1 else "")
+    return out
+
+
+def decision_title(cell):
+    m = re.search(r"\*\*(.+?)\*\*", cell)
+    return clip(m.group(1) if m else cell)
+
+
+def build(start, end, ledger_rev=None, label=None):
+    a, b = resolve(start), resolve(end)
+    if not a: raise SystemExit(f"unknown revision: {start}")
+    if not b: raise SystemExit(f"unknown revision: {end}")
+    commits = [l.split(" ", 1) for l in git("log", "--format=%H %s", f"{a}..{b}").splitlines() if l]
+    in_range = {sha: subj for sha, subj in commits}
+
+    # ledgers: rows added in the range (end minus start) and the binding ledger (working tree or --ledger)
+    prg_a, prg_b = table_rows(read_at(a, PROGRESS), "PRG"), table_rows(read_at(b, PROGRESS), "PRG")
+    dec_a, dec_b = table_rows(read_at(a, DECISIONS), "DEC"), table_rows(read_at(b, DECISIONS), "DEC")
+    added_prg = [i for i in prg_b if i not in prg_a]
+    added_dec = [i for i in dec_b if i not in dec_a]
+    ledger = table_rows(read_at(ledger_rev, PROGRESS), "PRG")
+    titles = task_titles(read_at(ledger_rev, TASKS))
+
+    # bindings: commit:<sha> for:<ids> in the binding ledger, kept when <sha> is a commit in the range
+    full = {}
+    bound = {}   # task id -> [(sha, binding row)]
+    for rid, (cells, line) in ledger.items():
+        # `commit:A commit:B for:T-1 commit:C for:T-2` binds A and B to T-1 and C to T-2: a for: takes the commits
+        # named since the previous for:
+        pending, last = [], []
+        for m in re.finditer(r"commit:([0-9a-f]{7,40})\b|for:(" + TASK_ID + r"(?:," + TASK_ID + r")*)", line):
+            if m.group(1):
+                pending.append(m.group(1)); continue
+            shas, pending = (pending or last), []
+            last = shas
+            for tid in m.group(2).split(","):
+                for s in shas:
+                    if s not in full: full[s] = resolve(s)
+                    if full[s] in in_range and (full[s], rid) not in bound.setdefault(tid, []):
+                        bound[tid].append((full[s], rid))
+    bound = {t: v for t, v in bound.items() if v}
+    completion = {}
+    for rid, (cells, line) in ledger.items():
+        m = re.search(r"task:(" + TASK_ID + r")(?![\w-])", cells[2] if len(cells) > 2 else "")
+        if m and len(cells) > 3 and cells[3].startswith("reported complete"):
+            completion[m.group(1)] = rid   # latest row wins (file order)
+
+    named = {}   # tasks a commit subject in the range names
+    for sha, subj in commits:
+        for tid in re.findall(r"\b" + TASK_ID + r"\b", subj):
+            named.setdefault(tid, []).append(sha)
+    completed_in_range = {}
+    for rid in added_prg:
+        cells, _ = prg_b[rid]
+        m = re.search(r"task:(" + TASK_ID + r")(?![\w-])", cells[2] if len(cells) > 2 else "")
+        if m and len(cells) > 3 and cells[3].startswith("reported complete"):
+            completed_in_range[m.group(1)] = rid
+    unbound = sorted((set(named) | set(completed_in_range)) - set(bound), key=sort_key)
+
+    closed = []
+    for rid in added_dec:
+        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", dec_b[rid][1])]
+    for rid in added_prg:
+        closed += [(k, rid) for k in re.findall(r"resolves:([A-Za-z0-9_.-]+[A-Za-z0-9])", prg_b[rid][1])]
+
+    migs = []
+    if MIGRATIONS:
+        for path in sorted(p for p in git("diff", "--diff-filter=A", "--name-only", a, b, "--", MIGRATIONS).splitlines() if p.endswith(".sql")):
+            migs.append((path, hashlib.sha256(git("show", f"{b}:{path}").encode("utf-8")).hexdigest()))
+    snap = read_at(b, SNAPSHOT) if SNAPSHOT else ""
+
+    o = []
+    o.append(f"# Release note — {label or f'{start}..{end}'}")
+    o.append("")
+    o.append(f"Generated by `sdd/tools/release_notes.py` from the records and git; facts only. Range `{a[:12]}..{b[:12]}` "
+             f"({len(commits)} commits); bindings read from the ledger at {ledger_rev or 'the working tree'}.")
+    if snap: o.append(f"Schema snapshot at `{b[:12]}`: sha256 `{hashlib.sha256(snap.encode('utf-8')).hexdigest()}`.")
+    o.append("")
+    o.append(f"## Tasks bound to commits in the range ({len(bound)})")
+    o.append("")
+    if bound:
+        o.append("| Task | Title (tasks.md) | Commits | Binding row | Completion row |")
+        o.append("|---|---|---|---|---|")
+        for tid in sorted(bound, key=sort_key):
+            o.append(f"| {tid} | {cell(clip(titles.get(tid, '(not in tasks.md)')))} | "
+                     f"{', '.join(f'`{s[:8]}` {cell(clip(in_range[s], 70))}' for s, _ in bound[tid])} | "
+                     f"{', '.join(sorted({r for _, r in bound[tid]}, key=sort_key))} | {completion.get(tid, '—')} |")
+    else:
+        o.append("None.")
+    o.append("")
+    o.append(f"## UNBOUND — tasks named or reported complete in the range with no binding to a commit in it ({len(unbound)})")
+    o.append("")
+    if unbound:
+        o.append("| Task | Title (tasks.md) | Named by commits | Completion row added in range |")
+        o.append("|---|---|---|---|")
+        for tid in unbound:
+            o.append(f"| {tid} | {cell(clip(titles.get(tid, '(not in tasks.md)')))} | "
+                     f"{', '.join(f'`{s[:8]}`' for s in named.get(tid, [])) or '—'} | {completed_in_range.get(tid, '—')} |")
+    else:
+        o.append("None.")
+    o.append("")
+    o.append(f"## Decisions recorded in the range ({len(added_dec)})")
+    o.append("")
+    for rid in added_dec:
+        cells, line = dec_b[rid]
+        gate = re.search(r"gate:[12]\s+verdict:\w+(?:\s+subject:[0-9a-f]{7,40})?(?:\s+scope:\S+)?", line)
+        o.append(f"- {rid} ({cells[1] if len(cells) > 1 else ''}): {decision_title(cells[2] if len(cells) > 2 else '')}"
+                 + (f" — `{gate.group(0)}`" if gate else ""))
+    if not added_dec: o.append("None.")
+    o.append("")
+    o.append(f"## Migrations added in the range ({len(migs)})")
+    o.append("")
+    for path, digest in migs: o.append(f"- `{path}` sha256 `{digest}`")
+    if not migs: o.append("None.")
+    o.append("")
+    o.append(f"## Open items closed in the range ({len(closed)})")
+    o.append("")
+    for k, rid in closed: o.append(f"- `{k}` — {rid}")
+    if not closed: o.append("None.")
+    return "\n".join(o) + "\n", {"bound": bound, "unbound": unbound, "decisions": added_dec, "migrations": migs, "closed": closed}
+
+
+def cell(t): return t.replace("|", "\\|")
+
+
+def sort_key(i):
+    m = re.match(r"(.*?)(\d+)([a-z]?)$", i)
+    return (m.group(1), int(m.group(2)), m.group(3)) if m else (i, 0, "")
+
+
+def gate_subject(dec_id):
+    rows = table_rows(read_at(None, DECISIONS), "DEC")
+    if dec_id not in rows: raise SystemExit(f"{dec_id} is not in {DECISIONS}")
+    m = re.search(r"gate:[12]\s+verdict:\w+\s+subject:([0-9a-f]{7,40})", rows[dec_id][1])
+    if not m: raise SystemExit(f"{dec_id} carries no `gate:N verdict:… subject:<commit>` tokens")
+    return m.group(1)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("range", nargs="?", help="<from>..<to>")
+    ap.add_argument("--gates", nargs=2, metavar=("DEC_FROM", "DEC_TO"))
+    ap.add_argument("--ledger", default=None)
+    ap.add_argument("--out")
+    ap.add_argument("--json", action="store_true", help="print the facts as JSON (tests)")
+    args = ap.parse_args(argv)
+    if args.gates:
+        start, end = gate_subject(args.gates[0]), gate_subject(args.gates[1])
+        label = f"{args.gates[0]} → {args.gates[1]}"
+    elif args.range and ".." in args.range:
+        start, end = args.range.split("..", 1); end = end or "HEAD"; label = None
+    else:
+        ap.error("give <from>..<to> or --gates DEC_FROM DEC_TO")
+    text, facts = build(start, end, args.ledger, label)
+    if args.json:
+        json.dump({"bound": {t: [s for s, _ in v] for t, v in facts["bound"].items()}, "unbound": facts["unbound"],
+                   "decisions": facts["decisions"], "migrations": [p for p, _ in facts["migrations"]],
+                   "closed": [k for k, _ in facts["closed"]]}, sys.stdout, indent=1, sort_keys=True); return
+    if args.out: Path(args.out).write_text(text, encoding="utf-8"); print(f"wrote {args.out}")
+    else: sys.stdout.write(text)
+
+
+if __name__ == "__main__":
+    main()
