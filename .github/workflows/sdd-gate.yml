@@ -2,7 +2,8 @@
 # Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
 #   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
 #          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
-#   gate — records check, status/kit fixture tests, generated-docs check, dependency audit, secret scan; then fails
+#   gate — records check, stored-report verification, status/evidence/kit fixture tests, generated-docs check,
+#          dependency audit, secret scan; then fails
 #          unless `app` succeeded. `gate` is the one required status check of the branch ruleset (RW-ENF-03).
 # Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
 # the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
@@ -90,8 +91,10 @@ jobs:
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
         run: python3 sdd/tools/sdd_docs.py --check
-      - name: Status-check, review-evidence and kit tests (seeded faults must fail)
-        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_kit.py
+      - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
+        run: python3 sdd/tools/archive_evidence.py verify
+      - name: Status-check, review-evidence, evidence and kit tests (seeded faults must fail)
+        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

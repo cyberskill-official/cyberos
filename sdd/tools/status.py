@@ -30,12 +30,17 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     staging-check rows name the tested commit (`commit:<sha>`); decisions are written only inside analyst sessions;
     no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (sdd/tools/sdd_docs.py) are current;
     pushes to the main database carry `main-schema:<migration>`
+  - stored test reports (ADR-007 §8, T-EVID01-02; [evidence] in sdd/sdd.toml): every `report-sha256:<digest>` a row
+    cites is stored under the evidence directory with that digest in its manifest; every stored file still has its
+    manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
+    on) cites a stored report on its row or a binding row before its session ends
 """
 import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
 import sdd_config  # sdd/sdd.toml (KIT-01); defaults are this repository's values
+import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
@@ -440,6 +445,28 @@ for t, _, i, line in events:
 
 # 9f. generated status blocks in the entry documents
 for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
+
+# 9g. stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02): custody of the stored files, reports cited by rows,
+# and a stored report for every completion of a task of the configured packages
+EVID = CFG["evidence"]
+ev_dir, ev_manifest = archive_evidence.paths(ROOT, CFG)
+ev_index, ev_problems = archive_evidence.load_index(ev_manifest, ev_dir)
+for p_ in ev_problems: fail(f"evidence custody: {p_} (sdd/tools/archive_evidence.py verify)")
+REPORT_TOKEN = re.compile(r"report-sha256:([0-9a-f]{64})\b")
+for i, c, line in prg:
+    if num(i) < ENFORCE_PRG: continue
+    for d in REPORT_TOKEN.findall(line):
+        if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with sdd/tools/archive_evidence.py")
+ev_tasks = {tid for pk, _, tasks in packages if set(pk) & set(EVID["packages"]) for tid, _, _ in tasks}
+for i, c, line in prg:
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m or m.group(1) not in ev_tasks or num(i) < EVID["from_prg"] or not c[3].startswith("reported complete"): continue
+    tid, e = m.group(1), ends_after(num(i))
+    if e is None: continue   # the session is still open: its binding row may follow
+    cites = [j for j, c_, l_ in prg if num(i) <= num(j) <= e and REPORT_TOKEN.search(l_)
+             and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
+    if not cites: fail(f"{i} task:{tid} reported complete without a stored report — cite it as report-sha256:<digest> on the task row or its binding row (`commit:<sha> for:{tid}`) before the session ends")
+print(f"  stored test reports: {sum(len(v) for v in ev_index.values())} verified against {EVID['manifest'] or '(no manifest configured)'}")
 
 for x in hist: print("  historical:", x)
 if not hist: print("  no historical observations")

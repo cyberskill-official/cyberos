@@ -54,6 +54,12 @@ from_dec = 1
 live_session_hours = 6
 long_row = 2500
 
+[evidence]
+dir = "sdd/records/evidence"
+manifest = ""     # e.g. "sdd/records/evidence/ci/MANIFEST.md" once test reports are stored (sdd/tools/archive_evidence.py)
+from_prg = 1
+packages = []     # work packages whose completions must cite a stored report (report-sha256:<digest>)
+
 [docs]
 targets = ["README.md", "AGENTS.md"]
 constitution_id = "@@CONST_ID@@"

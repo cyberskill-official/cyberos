@@ -54,6 +54,11 @@ DEFAULTS = {
     "ids": {"package_prefix": "SDD"},   # work-package ids: <prefix>-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*
     "enforcement": {"from_prg": 178, "from_dec": 66,   # PLAN-RW-001 conventions hold from these rows on
                     "live_session_hours": 6, "long_row": 2500},
+    # stored test reports (ADR-007 §8, T-EVID01-02): rows cite them as report-sha256:<digest>; status.py fails on a
+    # cited digest that is not stored, on a custody mismatch, and on a completion of a task of these packages (rows
+    # from from_prg on) that cites no stored report
+    "evidence": {"dir": "sdd/records/evidence", "manifest": "sdd/records/evidence/ci/MANIFEST.md",
+                 "from_prg": 251, "packages": ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]},
     "docs": {
         "targets": ["README.md", "AGENTS.md", "app/README.md"],
         "constitution_id": "CONST-SDD-001",
