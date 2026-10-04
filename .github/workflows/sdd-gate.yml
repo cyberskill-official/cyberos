@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0
       - name: Did the change touch app/ or this workflow?
@@ -81,7 +81,7 @@ jobs:
       # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage).
       LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
