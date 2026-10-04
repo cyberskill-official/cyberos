@@ -3,6 +3,13 @@ import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions } from "./CoverageActions";
 export const dynamic = "force-dynamic";
 type Unit = { unit: string; classification: string; rationale: string; provenance: Record<string, unknown>; eligibility: string; versions: number; last_proof: { id: string; kind: string; verdict: string; run_manifest_id: string; at: string } | null };
+// AC-31 asks for rationale and provenance from the first GUI: the recorded provenance (source digest, contract, run manifest, commit, …)
+// is shown as recorded, key by key; an empty record says so instead of hiding it (T-EVID01-03).
+const Provenance = ({ p }: { p: Record<string, unknown> | null }) => {
+  const entries = Object.entries(p ?? {});
+  return entries.length === 0 ? <em>none recorded</em>
+    : <ul style={{ margin: 0, paddingLeft: "1rem" }}>{entries.map(([k, v]) => <li key={k}>{k}: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>)}</ul>;
+};
 export default async function CoveragePage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;
   const l = await loadView<Unit[]>("coverage_inventory", { p_project: projectId });
@@ -15,8 +22,8 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
       {groups.map((g) => (
         <Panel key={g} title={g}>
           {l.data.filter((u) => u.classification === g).length === 0 ? <p><em>none recorded</em></p> :
-            <table><thead><tr><th>unit</th><th>eligibility</th><th>rationale</th><th>last proof</th><th>versions</th></tr></thead><tbody>
-              {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict}` : "—"}</td><td>{u.versions}</td></tr>)}
+            <table><thead><tr><th>unit</th><th>eligibility</th><th>rationale</th><th>provenance</th><th>last proof</th><th>versions</th></tr></thead><tbody>
+              {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
       <CoverageActions projectId={projectId} />
