@@ -18,7 +18,7 @@ Rules
 ## 1. Governing texts and custody
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
-- Constitution CONST-SDD-001 **v0.3** is adopted (DEC-055) and governs through the Gate 1 of DEC-061; v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
+- Constitution CONST-SDD-001 **v0.4** is adopted (DEC-074; text at rev/v0.4 `733fd99e`, SHA-256 `a048e607…`) and governs process from adoption; the rest of revision v0.4 governs work only after its Gate 1. v0.3 (DEC-055), v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
 - Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
@@ -118,3 +118,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-04 | §3 CI line restated: sdd-gate and review-evidence workflows replace the tests-only and records-check workflows | Claude (analyst) |
 | 2026-10-04 | DEC-072 registered (revision v0.4 open choices, defaults accepted); e2e-automation removed from §6 (decided: Playwright smoke, T-QUAL01-04) | Claude (analyst) |
 | 2026-10-04 | DEC-073 registered (evidence-reviewer designation by S) | Claude (analyst) |
+| 2026-10-04 | DEC-074 registered (constitution v0.4 adopted); §1 updated | Claude (analyst) |

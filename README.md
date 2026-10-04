@@ -8,7 +8,7 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 - **Governing records, derived** (constitution, gate verdicts, implementation, main database — regenerated from the logs, never edited by hand):
 
 <!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
-- Constitution: CONST-SDD-001 v0.3, adopted DEC-055.
+- Constitution: CONST-SDD-001 v0.4, adopted DEC-074.
 - Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01).
 - Governing approved subject: `4d33b530` (DEC-063); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
