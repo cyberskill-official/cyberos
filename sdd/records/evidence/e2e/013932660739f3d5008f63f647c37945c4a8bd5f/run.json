@@ -1,0 +1,71 @@
+{
+  "task": "T-QUAL01-04",
+  "commit": "013932660739f3d5008f63f647c37945c4a8bd5f",
+  "dirty": [],
+  "mode": "local",
+  "target": "app production build (next build + next start) against the local Supabase stand-in on PGlite with the real migrations",
+  "browser": "chromium",
+  "started": "2026-10-04T15:56:51.753Z",
+  "finished": "2026-10-04T15:58:22.518Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard reports a seeded violation",
+      "status": "passed",
+      "durationMs": 424,
+      "csp": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard per page: assertNone() fails on a seeded violation",
+      "status": "passed",
+      "durationMs": 211,
+      "csp": null,
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 5069,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 5767,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 5423,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 6358,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 5787,
+      "csp": "enforced on every document",
+      "error": null
+    }
+  ],
+  "screenshots": 28,
+  "sha256sums_sha256": "da1ff06e051577b765118549e41d1447b1732501841cc8838b55470d0f7455a8"
+}
