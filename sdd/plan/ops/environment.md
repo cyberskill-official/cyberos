@@ -26,7 +26,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Postgres type | Postgres (default), not OrioleDB (advised) | creation form |
 | Spend Cap | **on** (confirmed, DEC-026) | DEC-026 |
 | Branching | **enabled; persistent branch `staging`, ref `aizqfuyuyghzzwgyiffm`, created 2026-10-01T17:34:53Z** (PRG-050) | CLI |
-| SSL enforcement (server rejects non-TLS Postgres and pooler connections) | **staging on** (Stephen, dashboard, 2026-10-05 ~01:59 +07; a plaintext probe gets ESSLREQUIRED); **main off** until its own authorization (open: `main-ssl-enforce`). Clients verify against the pinned CA `app/supabase/prod-ca-2021.crt` either way (AC-40) (PRG-287) | `supabase ssl-enforcement get` 2026-10-05 02:00 +07 |
+| SSL enforcement (server rejects non-TLS Postgres and pooler connections) | **staging on** (Stephen, dashboard, 2026-10-05 ~01:59 +07; a plaintext probe gets ESSLREQUIRED); **main on** (Stephen's authorization "Authorize, toggle now (Recommended)", dashboard, 2026-10-05 ~02:39 +07; verified TLS to "Supabase Root 2021 CA" works, plaintext gets ESSLREQUIRED). Clients verify against the pinned CA `app/supabase/prod-ca-2021.crt` either way (AC-40) (PRG-287, PRG-298) | `supabase ssl-enforcement get` 2026-10-05 02:39 +07 |
 | GitHub integration | not connected (deliberate; deployment separately authorized) | — |
 | Auth providers | **Google enabled** (client "CyberOS Supabase Auth", GCP project CyberOS, consent Internal); Site URL http://localhost:3000; redirect http://localhost:3000/auth/callback (PRG-050) | dashboard |
 | Storage | bucket **`evidence`**, private (PRG-050) | dashboard |
