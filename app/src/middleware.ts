@@ -1,0 +1,43 @@
+// Middleware on every request but static assets (T-SEC01-01; AC-37; ADR-008 §1):
+// - session refresh: a session within the idle bound is refreshed through the server client (an expired access token is
+//   exchanged with Supabase Auth) and every cookie it writes takes the shared options (sessionCookieOptions);
+// - idle bound: a session whose server-signed last-use marker is missing, forged or older than 7 days (DEC-072) is refused
+//   whatever its cookie's lifetime — the session is revoked at Supabase Auth, the cookies are cleared, pages are sent to
+//   sign-in and API calls get 401; otherwise the marker is renewed (last use = now).
+// Authority is never taken from the cookie: membership is checked on every protected request by the transitions/views.
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
+} from "@/db/server";
+
+export async function middleware(req: NextRequest): Promise<NextResponse> {
+  const origin = req.nextUrl.origin;
+  const path = req.nextUrl.pathname;
+  const queued: Array<[string, string, CookieOptions]> = [];
+  // writes go to the response (Set-Cookie) and to the request seen by the page or route handler downstream
+  const sink: CookieSink = { set: (n, v, o) => { queued.push([n, v, o]); if (o.maxAge === 0) req.cookies.delete(n); else req.cookies.set(n, v); } };
+  const finish = (res: NextResponse) => { for (const [n, v, o] of queued) res.cookies.set(n, v, o); return res; };
+  const pass = () => finish(NextResponse.next({ request: { headers: req.headers } }));
+
+  if (path.startsWith("/auth/")) return pass();   // sign-in, callback and sign-out manage the session themselves
+  const idle = await checkSessionIdle(req.cookies);
+  if (idle.state === "none") return pass();
+
+  const supabase = cookieClient(req.cookies, sink, origin);
+  if (idle.state === "idle") {
+    try { await supabase.auth.signOut(); } catch { /* revocation is best effort; the cookies are cleared below */ }
+    const name = authCookieName();
+    for (const c of req.cookies.getAll())
+      if (c.name === LAST_USE_COOKIE || c.name === name || c.name.startsWith(`${name}.`)) sink.set(c.name, "", sessionCookieOptions(origin, { remove: true }));
+    if (path.startsWith("/api/"))
+      return finish(NextResponse.json({ error: "UNAUTHENTICATED", message: "session expired after 7 days without use; sign in again", signin: "/auth/signin" }, { status: 401 }));
+    return finish(NextResponse.redirect(new URL("/?signin=expired", origin)));
+  }
+
+  // refreshes an expired access token (the refreshed cookies arrive through `sink`); a revoked session is cleared by it
+  const { data } = await supabase.auth.getUser();
+  if (data.user) sink.set(LAST_USE_COOKIE, await signLastUse(idle.binding, Date.now()), sessionCookieOptions(origin));
+  return pass();
+}
+
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
