@@ -61,6 +61,14 @@ Run these in the first session and record the results in a progress row:
 2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
 3. Commit a records-only change, then Stephen uses **Create PR**: confirm it pushes the session's commits and opens the pull request without the agent pushing. If it does not, stop: C-37 needs a different route (a constitution revision, or Stephen pushing from his machine).
 
+### Results of the first cloud session (2026-10-05, PRG-310)
+
+1. **Postgres is not reachable from the cloud.** `readonly-checks.mjs STAGING_DATABASE_URL` hung until killed; a bare TCP connect to `aws-0-ap-southeast-1.pooler.supabase.com:5432` timed out. The proxy's own notes (`/root/.ccr/README.md`, "Not supported through the proxy") list raw-TCP databases as unsupported. So remote runs, staging and main pushes, `supabase db …` commands and the read-only checks **stay on Stephen's machine**. HTTPS works: the project's REST endpoint answers and the Management API answered 200 with the CLI token.
+2. **Supabase CLI** 2.119.0 is installed by the setup script. Its HTTPS (Management API) commands can run here; its database commands cannot (point 1).
+3. **Create PR**: pending Stephen's click on this session's commit.
+
+Also found: the cloud checkout is a **shallow clone without tags**. `status.py` then shows the custody tags as missing and reports false ledger failures for commits older than the clone depth (24 for PRG-184). Run `git fetch --unshallow --tags origin` before trusting `status.py` in a cloud session; with full history it reported 0 failures. (Open: `cloud-shallow-clone`, the session-start hook could do this.)
+
 ## What stays on Stephen's machine regardless
 
 Dashboard settings (SSL enforcement, Auth, branching), anything needing a browser sign-in, and any step that the first-session checks show the cloud cannot reach.
