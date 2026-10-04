@@ -7,5 +7,4 @@
 ## For the reviewer
 <!-- what the reviewer should examine -->
 
-Approve with a review that contains a line starting `Checked:` saying what you examined (at least a sentence).
-The required check `review-evidence` passes only then (DEC-070); an approval without it, or on an older commit, does not count.
+Approve the latest commit; a message is optional (DEC-077). An approval on an older commit does not count.

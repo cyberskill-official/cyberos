@@ -14,11 +14,9 @@ class Verdict(unittest.TestCase):
     def test_approval_with_checked_line_passes(self):
         ok, _ = verdict([rv("demo", "APPROVED", GOOD)], "stephen", H); self.assertEqual(ok[0][0], "demo")
 
-    def test_lgtm_does_not_count(self):
-        ok, why = verdict([rv("demo", "APPROVED", "LGTM")], "stephen", H); self.assertFalse(ok); self.assertIn("Checked", why[0])
-
-    def test_too_short_checked_line(self):
-        ok, _ = verdict([rv("demo", "APPROVED", "Checked: ok")], "stephen", H); self.assertFalse(ok)
+    def test_message_is_optional(self):  # DEC-077
+        for body in ("", "LGTM", "Checked: ok"):
+            ok, _ = verdict([rv("demo", "APPROVED", body)], "stephen", H); self.assertTrue(ok, body)
 
     def test_markdown_bold_label_is_accepted(self):
         ok, _ = verdict([rv("demo", "APPROVED", "**Checked:** read the script, only SELECTs inside a read-only transaction")], "stephen", H); self.assertTrue(ok)

@@ -125,7 +125,7 @@ class StatusCheck(unittest.TestCase):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.prg("Fixture spec debt", "in progress", "Claude (analyst)", "pending:spec-debt-DEC-900 owner tester due now", t="2099-01-01 10:01 +07")
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
-        self.assertFails(r"gate verdict while spec debt is open: spec-debt-DEC-900")
+        self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
     # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
     def stored_digest(self):
@@ -190,6 +190,10 @@ class StatusCheck(unittest.TestCase):
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        # a verdict needs spec debt 0: the fixture's revision states whatever the real ledger still has open
+        text = (self.root / "sdd/records/progress.md").read_text(encoding="utf-8") + (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")
+        debt = sorted(set(re.findall(r"pending:(spec-debt-[\w-]+)", text)) - set(re.findall(r"resolves:(spec-debt-[\w-]+)", text)))
+        if debt: self.prg("Fixture revision states open spec debt", "reported complete", "Claude (analyst)", " ".join(f"resolves:{d}" for d in debt), t="2099-01-01 10:01 +07")
         n = self.next_id("DEC")
         with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write(self.gate2_row(n, "2099-01-01 10:05 +07") + "\n")
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(f"\n- fixture DEC-{n:03d}\n")

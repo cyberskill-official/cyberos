@@ -28,8 +28,8 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 
 **Pull requests (DEC-069, DEC-070)** — every change to `impl/first-wave` reaches you as a pull request opened by Stephen.
 - Review the latest commit: read the diff and the description's "For the reviewer" section.
-- Approve with a review whose text contains a line `Checked: <what you examined>` — for example `Checked: read the script; only SELECTs inside a read-only transaction; ran it locally`. The required check `review-evidence` passes only then; an approval without it, or on an older commit, does not count.
-- An approval that still contains an unfilled template slot (`<…>` with words inside) does not count; fill it in or delete it.
+- Approve the latest commit. A message is optional (DEC-077); a short note of what you looked at helps whoever reads the history later. An approval on an older commit does not count.
+- An approval that still contains an unfilled template slot (`<…>` with words inside) does not count; delete it or fill it in. An empty approval is fine.
 - If something is wrong or unclear, choose "Request changes" and say what.
 
 **You do not**: approve gates, accept deliveries, edit approved files, or let anyone else write your review.
