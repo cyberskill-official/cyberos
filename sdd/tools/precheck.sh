@@ -6,6 +6,10 @@
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 step() { printf '\n== %s ==\n' "$1"; }
+step "no backup files";          # T-QUAL01-03: backups are never ignored, so a stray one shows here and in git status
+backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
+if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
+echo "none"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
 step "status, review-evidence and kit tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_kit.py
