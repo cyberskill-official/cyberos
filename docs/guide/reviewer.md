@@ -13,4 +13,9 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - Record your assessment per criterion on the delivery page (satisfied / not satisfied, with rationale) and raise findings; blocking findings stop acceptance until resolved.
 - On a bug or gap fix (light path), you approve the verification too.
 
+**Pull requests (DEC-069, DEC-070)** — every change to `impl/first-wave` reaches you as a pull request opened by Stephen.
+- Review the latest commit: read the diff and the description's "For the reviewer" section.
+- Approve with a review whose text contains a line `Checked: <what you examined>` — for example `Checked: read the script; only SELECTs inside a read-only transaction; ran it locally`. The required check `review-evidence` passes only then; an approval without it, or on an older commit, does not count.
+- If something is wrong or unclear, choose "Request changes" and say what.
+
 **You do not**: approve gates, accept deliveries, edit approved files, or let anyone else write your review.

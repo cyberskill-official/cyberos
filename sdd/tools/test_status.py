@@ -113,6 +113,14 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
+    def test_analyst_then_implementer_in_the_same_minute(self):
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("**Fixture decision.**", t="2099-01-01 10:00 +07")
+        self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-a next: none", t="2099-01-01 10:00 +07")
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
     def test_gate_verdict_blocked_by_open_spec_debt(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")

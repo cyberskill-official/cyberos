@@ -26,7 +26,7 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
 - Implementation: `app/` with 24 migrations (latest `0024_handoffs.sql`).
 - Main Supabase project schema: `0024_handoffs` (PRG-183); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/sdd-gate.yml`.
+- CI: `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 - The default branch is **`impl/first-wave`** (DEC-053, T-BOOT-06 done 2026-10-03): a fresh clone lands here. Branch `legacy/v1` (formerly `main`) holds the legacy CyberOS v1.14.0 with its own AGENTS.md; it is not this product and is never worked on.
@@ -59,6 +59,7 @@ Conventions the status tool depends on:
   - Migrations reach main only with Stephen's per-push authorization naming the files, recorded with each file's SHA-256, schema version and configuration digest (DEC-066).
   - Spec debt: when a decision settles something the approved spec does not state, open `pending:spec-debt-<DEC-id>`; only the revision that states it resolves it.
   - Every opening row names an owner and a due point for each item it opens (`owner … due …` in its prose).
+  - Every pull request is pushed and opened by Stephen and approved by Demo; the approval must contain a `Checked: …` line or the required check `review-evidence` fails (DEC-069, DEC-070).
   - Implementer sessions never write `decisions.md`; a decision is recorded by an analyst session (end the implementer session first). Evidence approval is Demo's (DEC-067); the person directing the coding agent never approves evidence.
   - Keep a row to what the next session needs; long detail goes into a dated annex the row cites.
 - Read-only sessions run git with `GIT_OPTIONAL_LOCKS=0` (a bridge shell that cannot delete files otherwise leaves a stale `.git/index.lock`).
