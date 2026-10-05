@@ -5,11 +5,10 @@
 // request or output, refused endpoint, runtime error) is reported with its reason and nothing is proposed.
 import { randomUUID } from "node:crypto";
 import { runtimeUrl } from "./endpoint.ts";
-import { JobRefused, buildChatBody, postJson, readChatResponse, validateRequest, type Material, type RuntimeConfig } from "./runtime.ts";
+import { adapterFor } from "./adapters.ts";
+import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
+import { JobRefused, isObj, postJson, validateRequest, type Material, type RuntimeConfig } from "./runtime.ts";
 import { DeviceRefused, LeaseLost, type Claimed, type ServerClient } from "./server.ts";
-
-export const CHAT_PATH = "/v1/chat/completions";
-export const ALLOWED_RUNTIME_PATHS = [CHAT_PATH] as const;
 
 export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
@@ -18,7 +17,8 @@ export type JobOutcome =
 
 export type WorkerDeps = {
   server: ServerClient; runtime: RuntimeConfig; fetchFn: typeof fetch;
-  runtimeHeaders?: Record<string, string>;            // e.g. the runtime's own API token (LM Studio), from the protected store
+  runtimeToken?: string | null;                       // the runtime's own API token (LM Studio), from the protected store
+  probe?: ExposureProbe;                              // listener-exposure probe (default: connect to this machine's non-loopback addresses)
   renewEveryMs?: number; retries?: number; sleep?: (ms: number) => Promise<void>; log?: (m: string) => void;
 };
 
@@ -54,11 +54,30 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     try {
       const req = validateRequest(job.request, d.runtime);
       const { material, warnings } = materialOf(job.material);
-      const body = buildChatBody(req, material, d.runtime);
-      const url = runtimeUrl(d.runtime.origin, CHAT_PATH, ALLOWED_RUNTIME_PATHS);
+      const adapter = adapterFor(d.runtime.kind);
       const budgetMs = Math.max(1, Math.min(req.timeout_seconds, job.expires_in_seconds)) * 1000;
-      const raw = await postJson(d.fetchFn, url, body, AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]), d.runtimeHeaders);
-      outcome = readChatResponse(raw, d.runtime, url);
+      const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]);
+      // Route checks before any content is sent (plan §4.6): present and local, required capabilities, assurance tier.
+      const det = await adapter.detect({ fetchFn: d.fetchFn, rt: d.runtime, token: d.runtimeToken ?? null, signal });
+      if (!det.model_present || !det.model_local) throw new JobRefused("route_not_local", `${d.runtime.model}: ${det.local_basis}`);
+      const missing = req.required_capabilities.filter((c) => !(det.capabilities as Record<string, boolean>)[c]);
+      if (missing.length) throw new JobRefused("capability_missing", `required capabilities not detected: ${missing.join(", ")}`);
+      const port = Number(new URL(d.runtime.origin).port);
+      const a = isObj(job.assurance) ? job.assurance : {};
+      const required = typeof a.required_tier === "string" ? a.required_tier : "T2";
+      const assurance = assess(d.runtime, det, await (d.probe ?? probeExposure)(port), required, (isObj(a.attestation) ? a.attestation : null) as Attestation);
+      if (tierRank(assurance.tier) < tierRank(required)) {
+        throw new JobRefused("assurance_unmet", `tier ${assurance.tier} below required ${required}` + (assurance.failed.length ? `; failed: ${assurance.failed.join(", ")}` : "") + `; ${assurance.attestation_note}`);
+      }
+      const body = adapter.buildBody(req, material, d.runtime, det);
+      const url = runtimeUrl(d.runtime.origin, adapter.chatPath, adapter.allowedPaths);
+      const raw = await postJson(d.fetchFn, url, body, signal, adapter.headers(d.runtimeToken ?? null));
+      outcome = adapter.readResponse(raw, d.runtime, url);
+      Object.assign(outcome.observed, {
+        assurance, runtime_version: det.runtime_version, context_length: det.context_length, num_ctx: (body.options as { num_ctx?: number } | undefined)?.num_ctx ?? null,
+        digest: det.digest, quantization: det.quantization, loaded_before: det.loaded, capabilities: det.capabilities,
+      });
+      outcome.warnings.unshift(...det.warnings);
       outcome.warnings.unshift(...warnings);
     } catch (e) {
       if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };

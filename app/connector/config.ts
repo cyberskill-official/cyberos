@@ -19,7 +19,10 @@ export function parseConfig(raw: unknown): ConnectorConfig {
   if (typeof c.server !== "string") throw new Error("server is required");
   const deviceName = typeof c.deviceName === "string" && c.deviceName.trim() ? c.deviceName.trim().slice(0, 100) : "workstation";
   const fallback = rt.kind === "lmstudio" ? "http://127.0.0.1:1234" : "http://127.0.0.1:11434";
-  return { server: serverOrigin(c.server), deviceName, runtime: { kind: rt.kind, model: rt.model.trim(), origin: runtimeOrigin(typeof rt.endpoint === "string" ? rt.endpoint : fallback) } };
+  // num_ctx sent to Ollama (its 4096 default is too small; plan §4.6); capped by the model's own context length.
+  if (rt.contextLength !== undefined && !(Number.isInteger(rt.contextLength) && Number(rt.contextLength) >= 512 && Number(rt.contextLength) <= 262144)) throw new Error("runtime.contextLength must be an integer 512–262144");
+  return { server: serverOrigin(c.server), deviceName, runtime: { kind: rt.kind, model: rt.model.trim(), origin: runtimeOrigin(typeof rt.endpoint === "string" ? rt.endpoint : fallback),
+    ...(rt.contextLength !== undefined ? { contextLength: Number(rt.contextLength) } : {}) } };
 }
 
 export const loadConfig = (path = configPath()) => parseConfig(JSON.parse(readFileSync(path, "utf8")));
