@@ -1,8 +1,11 @@
 "use client";
 // Selected context picker (only this project's references; REQ-AI-06) and the inspectable outbound request
 // (REQ-J02-03): the exact neutral request is shown with its hash, together with cap/reset and the refusal reason (§13).
-import { useState } from "react";
-import type { InferenceRequestResult } from "@/domain/inference";
+// Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
+// its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason; it can be
+// cancelled; manual editing stays available throughout.
+import { useEffect, useState } from "react";
+import type { InferenceRequestResult, JobView } from "@/domain/inference";
 
 const rid = () => crypto.randomUUID();
 export function ContextAndRequest({ conversationId, draftId }: { conversationId: string; draftId: string }) {
@@ -11,6 +14,24 @@ export function ContextAndRequest({ conversationId, draftId }: { conversationId:
   const [selections, setSelections] = useState<Array<{ id: string; refType: string; refId: string; sha: string }>>([]);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   const [msg, setMsg] = useState("");
+  const [job, setJob] = useState<JobView | null>(null);
+  const queuedId = result?.status === "queued" ? result.job_id : null;
+  useEffect(() => {
+    if (!queuedId) return;
+    let stop = false;
+    const tick = async () => {
+      const r = await fetch(`/api/v1/inference/jobs/${queuedId}`, { cache: "no-store" });
+      if (!stop && r.ok) { const v = (await r.json()) as JobView; setJob(v); if (["completed", "failed", "expired", "cancelled"].includes(v.state)) return; }
+      if (!stop) setTimeout(() => void tick(), 3000);
+    };
+    void tick();
+    return () => { stop = true; };
+  }, [queuedId]);
+  async function cancel() {
+    if (!queuedId) return;
+    const r = await fetch(`/api/v1/inference/jobs/${queuedId}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requestId: rid() }) });
+    setMsg(r.ok ? "Request cancelled." : `Not cancelled: ${(await r.json()).error}`);
+  }
 
   async function add() {
     const r = await fetch(`/api/v1/conversations/${conversationId}/context`, { method: "POST", headers: { "content-type": "application/json" },
@@ -26,7 +47,8 @@ export function ContextAndRequest({ conversationId, draftId }: { conversationId:
   async function request() {
     const r = await fetch(`/api/v1/inference/requests`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ conversationId, profileId: null, requestId: rid() }) });
-    setResult(await r.json());
+    if (r.status === 409) { setMsg("An AI request for this conversation is already waiting or running."); return; }
+    setJob(null); setResult(await r.json());
   }
   const reason = result?.reason === "cap" ? "the shared allowance cap would be exceeded" : result?.reason === "profile_unavailable" ? "no enabled profile is eligible for this project" : null;
 
@@ -43,6 +65,18 @@ export function ContextAndRequest({ conversationId, draftId }: { conversationId:
       {result && (
         <div style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
           <p><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
+          {job && (
+            <p role="status">
+              {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
+                : job.state === "waiting" ? <>Waiting for your workstation.</>
+                : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+                : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
+                : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
+              {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
+              {(job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <>{" "}<button onClick={() => void cancel()}>Cancel request</button></>}
+              {" "}Manual editing stays fully available.
+            </p>
+          )}
           <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>
       )}

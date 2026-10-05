@@ -5,15 +5,15 @@ export class DeviceRefused extends Error {}       // 401/403: unknown, revoked o
 export class LeaseLost extends Error {}           // 412: the lease or the job lapsed, or another device holds it
 export class ServerError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
-export type Claimed = { status: "claimed"; job_id: string; lease_seconds: number; expires_in_seconds: number; request: unknown; request_sha256: string; material: unknown; assurance?: unknown };
+export type Claimed = { status: "claimed"; job_id: string; claim_id: string; attempt?: number; lease_seconds: number; expires_in_seconds: number; request: unknown; request_sha256: string; material: unknown; assurance?: unknown };
 export type ClaimResponse = Claimed | { status: "busy" | "none" };
 
 export type ServerClient = {
   pair(code: string, deviceName: string): Promise<{ device_id: string; device_token: string }>;
   claim(): Promise<ClaimResponse>;
-  renew(jobId: string): Promise<void>;
-  result(jobId: string, body: Record<string, unknown>, requestId: string): Promise<{ status: "stored"; proposal_id: string; stale_draft: boolean }>;
-  fail(jobId: string, reason: string, detail: string, requestId: string): Promise<{ status: "failed" }>;
+  renew(jobId: string, claimId: string): Promise<void>;
+  result(jobId: string, claimId: string, body: Record<string, unknown>, requestId: string): Promise<{ status: "stored"; proposal_id: string; stale_draft: boolean }>;
+  fail(jobId: string, claimId: string, reason: string, detail: string, requestId: string): Promise<{ status: "failed" }>;
 };
 
 export function serverClient(origin: string, token: () => Promise<string | null>, fetchFn: typeof fetch = fetch): ServerClient {
@@ -34,8 +34,8 @@ export function serverClient(origin: string, token: () => Promise<string | null>
   return {
     pair: (code, deviceName) => post("/api/v1/connector/pair", { code, deviceName }, false),
     claim: () => post("/api/v1/connector/claim", undefined),
-    renew: async (jobId) => { await post(`/api/v1/connector/jobs/${jobId}/renew`, undefined); },
-    result: (jobId, body, requestId) => post(`/api/v1/connector/jobs/${jobId}/result`, { ...body, requestId }),
-    fail: (jobId, reason, detail, requestId) => post(`/api/v1/connector/jobs/${jobId}/fail`, { reason, detail, requestId }),
+    renew: async (jobId, claimId) => { await post(`/api/v1/connector/jobs/${jobId}/renew`, { claimId }); },
+    result: (jobId, claimId, body, requestId) => post(`/api/v1/connector/jobs/${jobId}/result`, { ...body, claimId, requestId }),
+    fail: (jobId, claimId, reason, detail, requestId) => post(`/api/v1/connector/jobs/${jobId}/fail`, { claimId, reason, detail, requestId }),
   };
 }

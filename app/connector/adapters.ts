@@ -11,7 +11,7 @@
 //   with format "json" and num_ctx set explicitly (the 4096 default is too small). Ollama has no API authentication.
 import { runtimeUrl } from "./endpoint.ts";
 import {
-  JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, getJson, isObj, parseProposal, readChatResponse, DISCOVERY_PROMPT, PROMPT_SHA256,
+  JobRefused, failIfDown, assertNoToolFields, buildChatBody, containsToolOutput, getJson, isObj, parseProposal, readChatResponse, DISCOVERY_PROMPT, PROMPT_SHA256,
   type ChatOutcome, type Material, type NeutralRequest, type RuntimeConfig,
 } from "./runtime.ts";
 
@@ -50,6 +50,7 @@ export const lmstudio: RouteAdapter = {
     const warnings: string[] = [];
     // Is token authentication enforced? An unauthenticated query must be refused.
     const open = await getJson(fetchFn, url("/api/v0/models"), signal);
+    failIfDown(open.status);
     let auth: Detection["auth"] = open.status === 401 || open.status === 403 ? "enforced" : "open";
     if (!token) auth = auth === "enforced" ? "token_missing" : "open";
     let list = token ? await getJson(fetchFn, url("/api/v0/models"), signal, this.headers(token)) : open;
@@ -63,7 +64,7 @@ export const lmstudio: RouteAdapter = {
       return { runtime: "lmstudio", runtime_version: null, model_present: false, model_local: false, local_basis: "runtime refused the unauthenticated model list", context_length: null, loaded: null, digest: null, quantization: null,
                capabilities: { structured_output: false, streaming: false, usage_accounting: false, tool_use_reported: false }, auth, warnings };
     }
-    if (list.status !== 200 || !isObj(list.data) || !Array.isArray(list.data.data)) throw new JobRefused("runtime_error", `LM Studio model list answered ${list.status}`);
+    failIfDown(list.status); if (list.status !== 200 || !isObj(list.data) || !Array.isArray(list.data.data)) throw new JobRefused("runtime_error", `LM Studio model list answered ${list.status}`);
     const m = (list.data.data as unknown[]).find((x) => isObj(x) && x.id === rt.model) as Record<string, unknown> | undefined;
     const type = m ? str(m.type) : null;
     const llm = !native ? !!m : type === "llm" || type === "vlm";
@@ -103,7 +104,7 @@ export const ollama: RouteAdapter = {
     const warnings: string[] = [];
     const ver = await getJson(fetchFn, url("/api/version"), signal);
     const tags = await getJson(fetchFn, url("/api/tags"), signal);
-    if (tags.status !== 200 || !isObj(tags.data) || !Array.isArray(tags.data.models)) throw new JobRefused("runtime_error", `Ollama /api/tags answered ${tags.status}`);
+    failIfDown(tags.status); if (tags.status !== 200 || !isObj(tags.data) || !Array.isArray(tags.data.models)) throw new JobRefused("runtime_error", `Ollama /api/tags answered ${tags.status}`);
     const m = (tags.data.models as unknown[]).find((x) => isObj(x) && (x.name === rt.model || x.model === rt.model)) as Record<string, unknown> | undefined;
     const base = { runtime: "ollama" as const, runtime_version: isObj(ver.data) ? str(ver.data.version) : null, auth: "not_supported" as const, warnings };
     const none: Capabilities = { structured_output: false, streaming: false, usage_accounting: false, tool_use_reported: false };
@@ -111,7 +112,7 @@ export const ollama: RouteAdapter = {
     if (!m) return { ...base, model_present: false, model_local: false, local_basis: "model absent from the local manifest (/api/tags)", context_length: null, loaded: null, digest: null, quantization: null, capabilities: none };
     if (m.remote_host || m.remote_model) return { ...base, model_present: true, model_local: false, local_basis: `manifest entry is served remotely (${String(m.remote_host ?? m.remote_model)})`, context_length: null, loaded: null, digest: str(m.digest), quantization: null, capabilities: none };
     const show = await getJson(fetchFn, url("/api/show"), signal, {}, { model: rt.model });
-    if (show.status !== 200 || !isObj(show.data)) throw new JobRefused("runtime_error", `Ollama /api/show answered ${show.status}`);
+    failIfDown(show.status); if (show.status !== 200 || !isObj(show.data)) throw new JobRefused("runtime_error", `Ollama /api/show answered ${show.status}`);
     const info = isObj(show.data.model_info) ? show.data.model_info : {};
     const ctxKey = Object.keys(info).find((k) => k.endsWith(".context_length"));
     const caps = Array.isArray(show.data.capabilities) ? (show.data.capabilities as unknown[]).map(String) : [];

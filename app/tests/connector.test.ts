@@ -8,9 +8,21 @@ const T1 = { assurance: { tier: "T1" } };
 import { open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let draft: string; let conv: string; let local: string; let TOK: string; let TOK2: string;
-const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
+// Since 0030 renew, result and fail name the claim they belong to. These older tests pass the job's current claim (looked up
+// here) so they keep testing what they were written for; stale-claim rejection is tested in connector_availability.test.ts.
+const OLD_ARITY: Record<string, number> = { connector_renew: 2, connector_result: 4, connector_fail: 5 };
+async function withClaim(fn: string, args: unknown[]): Promise<unknown[]> {
+  if (OLD_ARITY[fn] !== args.length) return args;
+  const c = await db.query<{ claim_id: string | null }>(`select claim_id from inference_jobs where id = $1`, [args[1]]);
+  return [args[0], args[1], c.rows[0]?.claim_id ?? null, ...args.slice(2)];
+}
+const rpc = async (fn: string, rawArgs: unknown[]) => { const args = await withClaim(fn, rawArgs); const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: any }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
 const h = (s: string) => createHash("sha256").update(s).digest("hex");
-const request = (actor = U.demo) => rpc("create_inference_request", [conv, local, "discovery.propose", "gen-draft-v1", actor, randomUUID()]);
+// One AI request in flight per conversation (0030): each request here starts its own conversation on the same draft.
+const request = async (actor = U.demo) => {
+  conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
+  return rpc("create_inference_request", [conv, local, "discovery.propose", "gen-draft-v1", actor, randomUUID()]);
+};
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));

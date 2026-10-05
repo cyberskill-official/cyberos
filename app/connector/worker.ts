@@ -47,7 +47,7 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
   const lease = new AbortController(); let leaseLost: string | null = null;
   const renewer = setInterval(() => {
-    d.server.renew(job.job_id).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
+    d.server.renew(job.job_id, job.claim_id).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   try {
     let outcome;
@@ -84,13 +84,13 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       const reason = e instanceof JobRefused ? e.reason : (e as { reason?: string }).reason === "endpoint_refused" ? "endpoint_refused" : "runtime_error";
       const detail = (e as Error).message;
       log(`job ${job.job_id} refused: ${reason} — ${detail}`);
-      try { await withRetry(() => d.server.fail(job.job_id, reason, detail, requestId), retries, sleep); }
+      try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
       catch (f) { if (f instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: f.message }; throw f; }
       return { kind: "failed", jobId: job.job_id, reason, detail };
     }
     if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
     try {
-      const r = await withRetry(() => d.server.result(job.job_id, outcome, requestId), retries, sleep);
+      const r = await withRetry(() => d.server.result(job.job_id, job.claim_id, outcome, requestId), retries, sleep);
       return { kind: "stored", jobId: job.job_id, proposalId: r.proposal_id, staleDraft: r.stale_draft };
     } catch (e) {
       if (e instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: e.message };
