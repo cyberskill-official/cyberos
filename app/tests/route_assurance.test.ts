@@ -132,3 +132,30 @@ describe("result assurance is re-checked on the server", () => {
     await expect(attest()).rejects.toThrow(/device revoked/);
   });
 });
+
+describe("maximum attestation age 30 days (DEC-083, migration 0031)", () => {
+  let dev: string; let TOKA: string;
+  beforeAll(async () => {
+    TOKA = h("device-token-cadence");
+    dev = (await rpc("pair_device", [(await rpc("create_pairing_code", [U.demo, randomUUID()])).code, "Demo's other Mac", TOKA])).device_id as string;
+  });
+  const att = (expires: string | null) => rpc("record_attestation", [dev, "ollama", CFG, JSON.stringify(OLLAMA_STATEMENTS), expires, U.demo, randomUUID()]);
+  const cur = async () => (await db.query<{ r: Json | null }>(`select current_attestation($1) as r`, [dev])).rows[0].r;
+  it("no expiry given → valid for 30 days; an expiry beyond 30 days is refused; a shorter one is kept", async () => {
+    const a = await att(null);
+    const days = (Date.parse(String(a.expires_at)) - Date.now()) / 86_400_000; expect(days).toBeGreaterThan(29.9); expect(days).toBeLessThanOrEqual(30);
+    await expect(att(new Date(Date.now() + 31 * 86_400_000).toISOString())).rejects.toThrow(/valid at most 30 days/);
+    const short = await att(new Date(Date.now() + 7 * 86_400_000).toISOString());
+    expect(Date.parse(String(short.expires_at))).toBeLessThan(Date.now() + 8 * 86_400_000);
+    expect((await cur())?.id).toBe(short.attestation_id);
+  });
+  it("an attestation older than 30 days is no longer current, whatever its stored expiry says", async () => {
+    const a = await att(null);
+    await db.query(`update device_attestations set attested_at = now() - interval '31 days', expires_at = null where id = $1`, [a.attestation_id]);
+    expect(await cur()).toBeNull();
+    await db.query(`update device_attestations set attested_at = now() - interval '29 days', expires_at = now() + interval '300 days' where id = $1`, [a.attestation_id]);
+    expect((await cur())?.id).toBe(a.attestation_id);   // within 30 days of attestation
+    await db.query(`update device_attestations set attested_at = now() - interval '30 days 1 minute' where id = $1`, [a.attestation_id]);
+    expect(await cur()).toBeNull();
+  });
+});
