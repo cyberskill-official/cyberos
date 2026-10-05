@@ -26,8 +26,8 @@ You review; you never approve (C-11). Since DEC-067 (accepted 2026-10-04) you ar
 - `local` mode runs the production build against a local stand-in for Supabase on PGlite with the real migrations; the run on the staging branch (`E2E_MODE=staging`) is the one that counts for a staging check row. Every spec fails on a reported CSP violation; once T-SEC01-02 is merged, `run.json` must show the CSP enforced on every document (AC-38).
 - Run it yourself: `cd app && PLAYWRIGHT_BROWSERS_PATH=<your browsers> npm run test:e2e` (`E2E_EVIDENCE=0` keeps the screenshots out of the records).
 
-**Pull requests (DEC-069, DEC-070)** — every change to `impl/first-wave` reaches you as a pull request opened by Stephen.
-- Review the latest commit: read the diff and the description's "For the reviewer" section.
+**Pull requests (DEC-069, DEC-070, DEC-086)** — every change to `impl/first-wave` arrives as a pull request opened by Stephen. From constitution v0.6 his pull requests merge on the required checks and reach you only when he requests a review; Dependabot's and any other author's still need an approval.
+- When a review is requested: read the diff of the latest commit, the description's "For the reviewer" section and the agent review (evidence only, not a human review), and say what you examined and your findings or an explicit none (C-36).
 - Approve the latest commit. A message is optional (DEC-077); a short note of what you looked at helps whoever reads the history later. An approval on an older commit does not count.
 - An approval that still contains an unfilled template slot (`<…>` with words inside) does not count; delete it or fill it in. An empty approval is fine.
 - If something is wrong or unclear, choose "Request changes" and say what.

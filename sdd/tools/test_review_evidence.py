@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Tests for review_evidence.verdict (DEC-070)."""
+"""Tests for review_evidence.verdict and decide (DEC-070, DEC-077, DEC-086)."""
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_evidence import verdict
+from review_evidence import decide, optional_authors, verdict
 
 H, OLD = "a" * 40, "b" * 40
 def rv(login, state, body="", commit=H): return {"user": {"login": login}, "state": state, "body": body, "commit_id": commit}
@@ -45,6 +45,41 @@ class Verdict(unittest.TestCase):
 
     def test_plain_comments_do_not_change_the_decision(self):
         ok, _ = verdict([rv("demo", "APPROVED", GOOD), rv("demo", "COMMENTED", "nit")], "stephen", H); self.assertTrue(ok)
+
+
+class Decide(unittest.TestCase):   # DEC-086: approval optional for the configured authors only
+    def test_optional_author_passes_without_any_review(self):
+        passed, lines = decide([], "zintaen", H, ["zintaen"]); self.assertTrue(passed); self.assertIn("approval optional", lines[-1])
+
+    def test_other_author_still_needs_an_approval(self):
+        passed, _ = decide([], "dependabot[bot]", H, ["zintaen"]); self.assertFalse(passed)
+        passed, _ = decide([rv("zintaen", "APPROVED")], "dependabot[bot]", H, ["zintaen"]); self.assertTrue(passed)
+
+    def test_empty_list_restores_the_approval_rule(self):
+        passed, _ = decide([], "zintaen", H, []); self.assertFalse(passed)
+
+    def test_optional_author_still_reports_reviews_given(self):
+        passed, lines = decide([rv("demo", "APPROVED", GOOD)], "zintaen", H, ["zintaen"])
+        self.assertTrue(passed); self.assertTrue(any(l.startswith("ok: demo") for l in lines))
+
+    def test_repository_configuration_lists_stephen(self):
+        self.assertEqual(optional_authors(), ["zintaen"])
+
+    def test_configuration_fails_closed(self):   # RV6-F3
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sdd.toml"
+            self.assertEqual(optional_authors(p), [])                                  # missing file
+            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # malformed TOML
+            p.write_text("[review]\napproval_optional_authors = \"zintaen\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # wrong type
+            p.write_text("[review]\napproval_optional_authors = []\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # explicitly empty
+            p.write_text("[project]\nname = \"x\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # section absent
+            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"]\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), ["zintaen"])                         # explicit list
 
 
 if __name__ == "__main__":

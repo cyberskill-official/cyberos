@@ -60,6 +60,10 @@ manifest = ""     # e.g. "sdd/records/evidence/ci/MANIFEST.md" once test reports
 from_prg = 1
 packages = []     # work packages whose completions must cite a stored report (report-sha256:<digest>)
 
+[review]
+# GitHub accounts whose pull requests pass `review-evidence` without an approval (review_evidence.py); empty = every
+# pull request needs an approval by someone other than its author.
+approval_optional_authors = []
 [docs]
 targets = ["README.md", "AGENTS.md"]
 constitution_id = "@@CONST_ID@@"
