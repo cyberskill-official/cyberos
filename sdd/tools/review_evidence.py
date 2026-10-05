@@ -55,11 +55,18 @@ def decide(reviews, author, head, optional_authors):
     return False, lines + ["review-evidence: waiting for an approval on the head commit, by someone other than the author"]
 
 
-def optional_authors():
-    import sdd_config   # sdd/sdd.toml as on the base branch (the workflow checks out the base branch)
-    cfg, problems = sdd_config.load()
-    for p in problems: print(f"config: {p}")
-    return list(cfg.get("review", {}).get("approval_optional_authors", []))
+def optional_authors(path=None):
+    """Authors exempt from the approval, read from sdd/sdd.toml as on the base branch (the workflow checks out the base
+    branch). Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody."""
+    import sdd_config
+    path = Path(path) if path else sdd_config.CONFIG_FILE
+    if not path.exists():
+        print(f"config: {path.name} not found — no author is exempt from the approval"); return []
+    cfg, problems = sdd_config.load(path)
+    if problems:
+        for p in problems: print(f"config: {p}")
+        print("config: problems found — no author is exempt from the approval"); return []
+    return list(cfg["review"]["approval_optional_authors"])
 
 
 def main():

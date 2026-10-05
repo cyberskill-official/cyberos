@@ -65,6 +65,22 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
     def test_repository_configuration_lists_stephen(self):
         self.assertEqual(optional_authors(), ["zintaen"])
 
+    def test_configuration_fails_closed(self):   # RV6-F3
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sdd.toml"
+            self.assertEqual(optional_authors(p), [])                                  # missing file
+            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # malformed TOML
+            p.write_text("[review]\napproval_optional_authors = \"zintaen\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # wrong type
+            p.write_text("[review]\napproval_optional_authors = []\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # explicitly empty
+            p.write_text("[project]\nname = \"x\"\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), [])                                  # section absent
+            p.write_text("[review]\napproval_optional_authors = [\"zintaen\"]\n", encoding="utf-8")
+            self.assertEqual(optional_authors(p), ["zintaen"])                         # explicit list
+
 
 if __name__ == "__main__":
     unittest.main()
