@@ -1,0 +1,135 @@
+// T-AIPORT01-02 deciding evidence, workstation side (app/connector; architecture §7; spec REQ-AI-04, REQ-AI-09, REQ-AI-11,
+// AC-27; plan §4.6 negative tests): endpoint restriction, protected credential store, request validation before dispatch,
+// stateless allow-listed runtime bodies with no tool fields, and tool-call rejection on the way back.
+import { describe, it, expect } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
+import { CredentialStoreUnavailable, macKeychain, memoryStore, platformStore, secretService, type Exec } from "../connector/credentials.ts";
+import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
+import { parseConfig } from "../connector/config.ts";
+
+const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
+const neutral = (over: Record<string, unknown> = {}) => ({
+  schema: "neutral-request/v1", operation: "discovery.propose", project_id: "p", conversation_id: "c", prompt_version: "gen-draft-v1",
+  source_draft: { draft_id: "d", version: 1, content_sha256: "x" }, selected_context: [],
+  profile: { id: "pr", name: "lm-local", runtime: "lmstudio", route_class: "local", model_id: "qwen3-8b" },
+  required_capabilities: ["structured_output"], limits: { max_output_tokens: 4096 }, timeout_seconds: 600, ...over,
+});
+const refusedWith = (fn: () => unknown, reason: string) => { try { fn(); } catch (e) { expect(e).toBeInstanceOf(JobRefused); expect((e as JobRefused).reason).toBe(reason); return; } throw new Error("not refused"); };
+const chat = (message: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ model: "qwen3-8b", choices: [{ index: 0, message: { role: "assistant", ...message }, finish_reason: "stop" }], usage: { total_tokens: 12 }, ...extra });
+
+describe("endpoint restriction (REQ-AI-09, REQ-AI-11: listener exposure, not just the URL)", () => {
+  it("accepts loopback origins only and pins localhost to 127.0.0.1", () => {
+    expect(runtimeOrigin("http://127.0.0.1:1234")).toBe("http://127.0.0.1:1234");
+    expect(runtimeOrigin("http://localhost:11434/")).toBe("http://127.0.0.1:11434");
+    expect(runtimeOrigin("http://[::1]:1234")).toBe("http://[::1]:1234");
+    expect(runtimeOrigin("http://127.8.9.10:80")).toBe("http://127.8.9.10:80");
+  });
+  it.each([
+    ["http://192.168.1.20:1234", /not a loopback/], ["http://0.0.0.0:11434", /not a loopback/], ["http://ollama.com", /not a loopback/],
+    ["http://127.0.0.1.nip.io:1234", /not a loopback/], ["http://localhost.example.com:1234", /not a loopback/],
+    ["http://user:pw@127.0.0.1:1234", /credentials/], ["http://127.0.0.1:1234/v1/chat/completions", /origin/], ["http://127.0.0.1:1234/?x=1", /origin/],
+    ["file:///etc/passwd", /scheme/], ["not a url", /not a URL/],
+  ])("refuses %s", (url, err) => { expect(() => runtimeOrigin(url)).toThrow(EndpointRefused); expect(() => runtimeOrigin(url)).toThrow(err); });
+  it("calls only the adapter's allowed paths", () => {
+    expect(runtimeUrl("http://127.0.0.1:1234", "/v1/chat/completions", ["/v1/chat/completions"])).toBe("http://127.0.0.1:1234/v1/chat/completions");
+    expect(() => runtimeUrl("http://127.0.0.1:1234", "/api/v1/chat", ["/v1/chat/completions"])).toThrow(/not allowed/);
+  });
+  it("the server must be HTTPS; HTTP only to a loopback server", () => {
+    expect(serverOrigin("https://sdd.cyberskill.world/app")).toBe("https://sdd.cyberskill.world");
+    expect(serverOrigin("http://127.0.0.1:3000")).toBe("http://127.0.0.1:3000");
+    expect(() => serverOrigin("http://sdd.cyberskill.world")).toThrow(/https/);
+  });
+  it("configuration rejects a non-loopback runtime and defaults to the runtime's loopback port", () => {
+    expect(parseConfig({ server: "https://s.example", runtime: { kind: "ollama", model: "gemma4:e4b" } }).runtime.origin).toBe("http://127.0.0.1:11434");
+    expect(() => parseConfig({ server: "https://s.example", runtime: { kind: "ollama", model: "m", endpoint: "http://10.0.0.5:11434" } })).toThrow(/loopback/);
+    expect(() => parseConfig({ server: "https://s.example", runtime: { kind: "openai", model: "m" } })).toThrow(/lmstudio or ollama/);
+  });
+});
+
+describe("protected credential store (architecture §7, REQ-AI-04)", () => {
+  const TOKEN = "cyb_" + "A".repeat(43);
+  const recorder = (code = 0, stdout = "") => { const calls: Array<{ cmd: string; args: string[]; stdin?: string }> = []; const run: Exec = async (cmd, args, stdin) => { calls.push({ cmd, args, stdin }); return { code, stdout, stderr: "" }; }; return { calls, run }; };
+  it("macOS keychain: the token goes over stdin, never on the command line", async () => {
+    const r = recorder(); await macKeychain(r.run).set("https://s.example", TOKEN);
+    expect(r.calls[0].cmd).toBe("security"); expect(r.calls[0].args).toEqual(["-i"]);
+    expect(r.calls[0].args.join(" ")).not.toContain(TOKEN); expect(r.calls[0].stdin).toContain(TOKEN);
+  });
+  it("Linux Secret Service: the token goes over stdin, never on the command line", async () => {
+    const r = recorder(); await secretService(r.run).set("https://s.example", TOKEN);
+    expect(r.calls[0].cmd).toBe("secret-tool"); expect(r.calls[0].args.join(" ")).not.toContain(TOKEN); expect(r.calls[0].stdin).toBe(TOKEN);
+    const g = recorder(0, TOKEN + "\n"); expect(await secretService(g.run).get("https://s.example")).toBe(TOKEN);
+  });
+  it("no plaintext fallback: an unsupported platform or a failing store is refused; only device tokens are stored", async () => {
+    expect(() => platformStore("win32")).toThrow(CredentialStoreUnavailable);
+    await expect(macKeychain(recorder(1).run).set("a", TOKEN)).rejects.toThrow(/keychain write failed/);
+    await expect(memoryStore().set("a", "password123")).rejects.toThrow(/not a device token/);
+    await expect(macKeychain(recorder().run).set("a", "cyb_x\nadd-generic-password evil")).rejects.toThrow(/not a device token/);
+  });
+});
+
+describe("request validation before dispatch (REQ-AI-11, REQ-AI-04)", () => {
+  it("accepts a local request whose runtime and model match this connector", () => { expect(validateRequest(neutral(), RT).operation).toBe("discovery.propose"); });
+  it.each([
+    ["a cloud route", { profile: { id: "x", name: "c", runtime: "lmstudio", route_class: "cloud", model_id: "qwen3-8b" } }],
+    ["another runtime", { profile: { id: "x", name: "c", runtime: "ollama", route_class: "local", model_id: "qwen3-8b" } }],
+    ["another model (the job cannot choose the model)", { profile: { id: "x", name: "c", runtime: "lmstudio", route_class: "local", model_id: "gpt-oss:120b-cloud" } }],
+    ["no profile", { profile: null }], ["an unknown schema", { schema: "neutral-request/v9" }], ["an unknown operation", { operation: "shell.exec" }],
+    ["unbounded output", { limits: { max_output_tokens: 10_000_000 } }], ["no timeout", { timeout_seconds: 0 }],
+  ])("refuses %s", (_label, over) => refusedWith(() => validateRequest(neutral(over), RT), "invalid_request"));
+});
+
+describe("stateless, tool-free runtime body (plan §4.6: store left default; tools/integrations must be impossible)", () => {
+  const body = buildChatBody(validateRequest(neutral(), RT), { source_draft: { intent: "v1" }, selected_context: [{ ref_type: "draft", ref_id: "d2", content_sha256: "s", content: { intent: "ctx" } }] }, RT);
+  it("carries only allow-listed fields, store false, stream false, the configured model and the material", () => {
+    expect(Object.keys(body).sort()).toEqual(["max_tokens", "messages", "model", "response_format", "store", "stream", "temperature"]);
+    expect(body).toMatchObject({ model: "qwen3-8b", store: false, stream: false, max_tokens: 4096 });
+    expect(JSON.stringify(body.messages)).toContain("ctx");
+  });
+  it.each(["tools", "tool_choice", "functions", "function_call", "integrations", "mcp_servers", "parallel_tool_calls", "anything_else"])("a body with %s cannot be sent", (k) =>
+    refusedWith(() => assertNoToolFields({ ...body, [k]: [] }), "invalid_request"));
+  it("messages are system/user text only (no tool role, no attachments)", () => {
+    refusedWith(() => assertNoToolFields({ ...body, messages: [{ role: "tool", content: "x" }] }), "invalid_request");
+    refusedWith(() => assertNoToolFields({ ...body, messages: [{ role: "user", content: "x", tool_call_id: "1" }] }), "invalid_request");
+  });
+});
+
+describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call output in a response)", () => {
+  it("a JSON proposal is read with observed endpoint, model, usage and the prompt digest", () => {
+    const o = readChatResponse(chat({ content: JSON.stringify({ proposal: { intent: "better" } }) }), RT, "http://127.0.0.1:1234/v1/chat/completions");
+    expect(o.proposal).toEqual({ intent: "better" }); expect(o.usage).toEqual({ total_tokens: 12 });
+    expect(o.observed).toMatchObject({ runtime: "lmstudio", model: "qwen3-8b", stateless: true, tools_sent: false }); expect(o.observed.prompt_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+  it.each([
+    ["tool_calls on the message", chat({ content: null, tool_calls: [{ id: "1", type: "function", function: { name: "shell", arguments: "{}" } }] })],
+    ["a legacy function_call", chat({ content: null, function_call: { name: "x", arguments: "{}" } })],
+    ["finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}" }, finish_reason: "tool_calls" }] }],
+    ["a tool_use part", { choices: [{ message: { content: [{ type: "tool_use", name: "fs" }] }, finish_reason: "stop" }] }],
+    ["a tool call inside the JSON content", chat({ content: JSON.stringify({ proposal: { intent: "x" }, tool_calls: [{ name: "shell" }] }) })],
+  ])("refuses %s", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u"), "tool_call_output"));
+  it.each([
+    ["non-JSON content", chat({ content: "Sure! Here is a draft." })], ["JSON without a proposal", chat({ content: "{\"intent\":\"x\"}" })], ["no choices", { model: "m" }],
+  ])("refuses %s as invalid output", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u"), "invalid_output"));
+  it("warns when the runtime reports a different model than configured", () => {
+    expect(readChatResponse(chat({ content: "{\"proposal\":{}}" }, { model: "other-model" }), RT, "u").warnings[0]).toMatch(/reported model other-model/);
+  });
+  it("containsToolOutput finds markers at any depth", () => {
+    expect(containsToolOutput({ a: [{ b: { tool_calls: [] } }] })).toBe(true); expect(containsToolOutput({ a: [{ type: "text" }] })).toBe(false);
+  });
+});
+
+describe("the CLI runs under plain Node type stripping (no build step)", () => {
+  const cli = (args: string[], cfg: unknown) => {
+    const dir = mkdtempSync(join(tmpdir(), "connector-")); const path = join(dir, "config.json"); writeFileSync(path, JSON.stringify(cfg));
+    return spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), ...args], { env: { ...process.env, CYBEROS_CONNECTOR_CONFIG: path }, encoding: "utf8" });
+  };
+  it("prints usage for an unknown command and refuses a non-loopback runtime before doing anything", () => {
+    const u = cli(["help"], { server: "https://s.example", runtime: { kind: "ollama", model: "gemma4:e4b" } });
+    expect(u.stderr).toMatch(/usage: pair/); expect(u.status).toBe(2); expect(u.stderr).not.toMatch(/ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|Warning/);
+    const r = cli(["run"], { server: "https://s.example", runtime: { kind: "ollama", model: "m", endpoint: "http://192.168.1.5:11434" } });
+    expect(r.status).toBe(1); expect(r.stderr).toMatch(/not a loopback address/);
+  });
+});

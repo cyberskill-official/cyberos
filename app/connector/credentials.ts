@@ -1,0 +1,73 @@
+// Protected credential store for the device token (T-AIPORT01-02; architecture §7 "stored in the OS keychain"; spec REQ-AI-04,
+// ADR-003). macOS: the login keychain through `security`; Linux: the Secret Service through `secret-tool`. The token is written
+// over standard input, never on a command line (other processes can read argv) and never to a file. Any other platform, or a
+// missing tool, is refused: there is no plaintext fallback.
+import { spawn } from "node:child_process";
+
+export interface CredentialStore {
+  get(account: string): Promise<string | null>;
+  set(account: string, token: string): Promise<void>;
+  remove(account: string): Promise<void>;
+}
+
+export const SERVICE = "cyberos-sdd-connector";
+
+export class CredentialStoreUnavailable extends Error {}
+
+export type Exec = (cmd: string, args: string[], stdin?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+export const exec: Exec = (cmd, args, stdin) => new Promise((resolve, reject) => {
+  const p = spawn(cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+  let stdout = ""; let stderr = "";
+  p.stdout.on("data", (d) => { stdout += d; }); p.stderr.on("data", (d) => { stderr += d; });
+  p.on("error", (e) => reject(new CredentialStoreUnavailable(`${cmd} is not available: ${e.message}`)));
+  p.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+  p.stdin.end(stdin ?? "");
+});
+
+const TOKEN_RE = /^cyb_[A-Za-z0-9_-]{20,}$/;
+function checkToken(token: string) { if (!TOKEN_RE.test(token)) throw new Error("refusing to store a value that is not a device token"); }
+// `security -i` reads one command per line; the token alphabet (base64url) needs no quoting, the account is quoted.
+const q = (s: string) => `"${s.replace(/["\\]/g, "")}"`;
+
+export function macKeychain(run: Exec = exec): CredentialStore {
+  return {
+    async get(account) {
+      const r = await run("security", ["find-generic-password", "-s", SERVICE, "-a", account, "-w"]);
+      return r.code === 0 ? r.stdout.trim() || null : null;
+    },
+    async set(account, token) {
+      checkToken(token);
+      const r = await run("security", ["-i"], `add-generic-password -U -s ${SERVICE} -a ${q(account)} -w ${token}\n`);
+      if (r.code !== 0) throw new CredentialStoreUnavailable(`keychain write failed: ${r.stderr.trim()}`);
+    },
+    async remove(account) { await run("security", ["delete-generic-password", "-s", SERVICE, "-a", account]); },
+  };
+}
+
+export function secretService(run: Exec = exec): CredentialStore {
+  return {
+    async get(account) {
+      const r = await run("secret-tool", ["lookup", "service", SERVICE, "account", account]);
+      return r.code === 0 ? r.stdout.trim() || null : null;
+    },
+    async set(account, token) {
+      checkToken(token);
+      const r = await run("secret-tool", ["store", "--label", "CyberOS SDD connector", "service", SERVICE, "account", account], token);
+      if (r.code !== 0) throw new CredentialStoreUnavailable(`secret service write failed: ${r.stderr.trim()}`);
+    },
+    async remove(account) { await run("secret-tool", ["clear", "service", SERVICE, "account", account]); },
+  };
+}
+
+export function platformStore(platform: NodeJS.Platform = process.platform, run: Exec = exec): CredentialStore {
+  if (platform === "darwin") return macKeychain(run);
+  if (platform === "linux") return secretService(run);
+  throw new CredentialStoreUnavailable(`no protected credential store for ${platform}; the connector does not store tokens in files`);
+}
+
+/** In-memory store for tests. */
+export function memoryStore(): CredentialStore & { dump(): Map<string, string> } {
+  const m = new Map<string, string>();
+  return { get: async (a) => m.get(a) ?? null, set: async (a, t) => { checkToken(t); m.set(a, t); }, remove: async (a) => { m.delete(a); }, dump: () => m };
+}
