@@ -94,8 +94,9 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
-| preview-environment | Isolated environment for the first Gate 2 (T-READY01-01), the recovery drill (T-PLAN02-09) and qualifying evaluation runs: Vercel projects are still pending and no decision authorizes a preview deployment | PRG-399 |
+| preview-environment | Isolated environment for the first Gate 2 (T-READY01-01) and the recovery drill (T-PLAN02-09); since revision v0.7 (DEC-090) qualifying evaluation runs need none: Vercel projects are still pending and no decision authorizes a preview deployment | PRG-399 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |
+| plan03-fixtures-freeze | Name the second judge who reviews the gold keys of EVAL-FIXTURES-v0.2 before the freeze (plan §4.8: a pilot member, not the owner of the workstation under test); candidate hashes PRG-433 | PRG-433 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -153,3 +154,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-05 | PR #251 merged, tag gate1-v06-1d7e7b9a, ruleset set to revision v0.6 (PRG-417) — §1, §3; bypass-actor removed from §6 | Claude (analyst) |
 | 2026-10-05 | DEC-089 registered (evaluation measures discovery.propose; the local harness qualifies) — §3; eval-path removed from §6 | Claude (analyst) |
 | 2026-10-06 | DEC-090 registered (Gate 1 approves revision v0.7, 3c9db733) — §1, §2, §3 | Claude (analyst) |
+| 2026-10-06 | §6 preview-environment narrowed (evaluation needs none since DEC-090); plan03-fixtures-freeze added (PRG-433) | Claude (analyst) |
