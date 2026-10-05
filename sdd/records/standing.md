@@ -18,7 +18,7 @@ Rules
 ## 1. Governing texts and custody
 
 - Baseline v0.2 is the governing product record where it differs from v0.1 — DEC-046 (accepted 2026-10-02; frozen `docs/product/baseline-v0.2.md`, tag `baseline-v0.2-accepted`). Baseline v0.1 remains frozen history and custody — DEC-001.
-- Constitution CONST-SDD-001 **v0.5** is adopted (DEC-081; text at rev/v0.5 `2bd486b4`, SHA-256 `a5bf54b8…`) and governs process from adoption: C-37 (the agent may push its own cloud session branch only) and C-36 (PR approval message optional). The rest of revision v0.5 (ADR-007, plan §1, tasks §17) governs only after RV5 and its Gate 1; until then `sdd/constitution.md` on impl/first-wave still shows the v0.4 text, which v0.5 supersedes. v0.4 (DEC-074; revision v0.4 governs work since its Gate 1, DEC-075), v0.3 (DEC-055), v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
+- Constitution CONST-SDD-001 **v0.5** is adopted (DEC-081; text at rev/v0.5 `2bd486b4`, SHA-256 `a5bf54b8…`) and governs process from adoption: C-37 (the agent may push its own cloud session branch only) and C-36 (PR approval message optional). The rest of revision v0.5 (ADR-007, plan §1, tasks §17) governs since its Gate 1 (DEC-082, subject `2bd486b4`). v0.4 (DEC-074; revision v0.4 governs work since its Gate 1, DEC-075), v0.3 (DEC-055), v0.2 (DEC-047) and v0.1 (DEC-009) are superseded.
 - Repository branches: default branch **`impl/first-wave`**, protected by ruleset `protect-impl-first-wave` (restrict deletions, block force pushes, no bypass); legacy product on `legacy/v1` (formerly `main`, head 8b7f7f2d, v1.x tags kept) — DEC-053 (T-BOOT-06 = A, executed by Stephen 2026-10-03, verified PRG-097).
 - Custody: private Git repository plus an organization-controlled Drive copy; custodian Stephen — DEC-003 (approach), DEC-004 (repository private), DEC-005 (toolkit-neutral layout and sequencing), DEC-006 (custody executed, tag `baseline-v0.1-accepted`), DEC-028 (Drive copy placed), DEC-032 (Drive copy hash-verified). Gate 1 subjects carry their own tags `gate1-first-wave-2da52a92` and `gate1-god-role-a04a9795` — DEC-052.
 - Approved files keep the frontmatter they had when hashed (spec/plan/tasks still say "0.2-draft"); approval state is derived from the gate rows, never from a file header (C-13).
@@ -38,6 +38,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - **Second wave reported complete** (PRG-143): every DEC-061 item implemented and checked on staging; not accepted.
 - **Gate 1, third wave** — DEC-063 widens the scope on the same unchanged subject `4d33b530` (re-hashed PRG-145; path PRG-144; C-11 by RV3, DEC-060): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02 build and drill (T-PLAN02-05…09), PLAN-03 (T-PLAN03-02, -03, -06…08), READY-01 (T-READY01-01…03, ending in the first Gate 2). Spend, provisioning, production changes, profiles, model pulls, scheduled production jobs, deployment and GOD grants keep their own authorizations.
 - **Gate 1, revision v0.4** — DEC-075 approves package `8b8f8de8` (constitution v0.4 adopted DEC-074; choices DEC-072, DEC-073; readiness PRG-242; review RV4 by Demo, PRG-236/240/243). v0.4 is now the governing approved subject for all authorized work and adds SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 (remediation Phase 3). Main stays pre-pilot (DEC-066).
+- **Gate 1, revision v0.5** — DEC-082 approves package `2bd486b4` (constitution v0.5 adopted DEC-081; decision DEC-080; review RV5 by Demo, PRG-330). v0.5 is now the governing approved subject; it changes delivery controls only (C-36, C-37, ADR-007, plan §1, tasks §17) and adds no work package, so the authorized packages above are unchanged.
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -132,3 +133,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-05 | DEC-079 registered (database steps via Remote Control on Stephen's Mac) — §3 | Claude (analyst) |
 | 2026-10-05 | DEC-080 registered (revise C-37: agent pushes its own cloud session branch; draft rev/v0.5) — §3 | Claude (analyst) |
 | 2026-10-05 | DEC-081 registered (constitution v0.5 adopted) — §1, §3 | Claude (analyst) |
+| 2026-10-05 | DEC-082 registered (Gate 1 approves revision v0.5, 2bd486b4) — §1, §2 | Claude (analyst) |

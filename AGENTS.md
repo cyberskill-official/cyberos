@@ -21,8 +21,8 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 
 <!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
 - Constitution: CONST-SDD-001 v0.5, adopted DEC-081.
-- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01).
-- Governing approved subject: `8b8f8de8` (DEC-075); approval state lives in these rows, never in file headers.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`.
+- Governing approved subject: `2bd486b4` (DEC-082); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
 - Implementation: `app/` with 27 migrations (latest `0027_assessments_by_evidence_reviewer.sql`).
 - Main Supabase project schema: `0027_assessments_by_evidence_reviewer` (PRG-294); pushes only with Stephen's per-push authorization — see the standing register.
