@@ -20,7 +20,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --write`; never edit by hand):
 
 <!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
-- Constitution: CONST-SDD-001 v0.4, adopted DEC-074.
+- Constitution: CONST-SDD-001 v0.5, adopted DEC-081.
 - Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01).
 - Governing approved subject: `8b8f8de8` (DEC-075); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
@@ -59,8 +59,8 @@ Conventions the status tool depends on:
   - Migrations reach main only with Stephen's per-push authorization naming the files, recorded with each file's SHA-256, schema version and configuration digest (DEC-066).
   - Spec debt: when a decision settles something the approved spec does not state, open `pending:spec-debt-<DEC-id>`; only the revision that states it resolves it.
   - Every opening row names an owner and a due point for each item it opens (`owner … due …` in its prose).
-  - Cloud sessions (claude.ai/code, `claude --cloud`): the agent commits on the session branch and never pushes; Stephen pushes and opens the pull request with **Create PR** in the session (DEC-078, C-37). Environment, setup script and first-session checks: `sdd/plan/ops/cloud-sessions.md`.
-  - Every pull request is pushed and opened by Stephen and approved by Demo; the required check `review-evidence` passes once someone other than the author approves the head commit; the review message is optional (DEC-069, DEC-070 as amended by DEC-077). Gate reviews (C-11) and evidence reviews keep C-36's depth.
+  - Cloud sessions (claude.ai/code, `claude --cloud`): the agent commits on the session branch and pushes that branch only, never `impl/first-wave`, another branch or a tag; Stephen opens the pull request with **Create PR** in the session (C-37 v0.5, DEC-081). Local and Remote Control sessions: the agent never pushes. Environment, setup script and first-session checks: `sdd/plan/ops/cloud-sessions.md`.
+  - Every pull request is opened by Stephen (its branch pushed by Stephen, or by the agent for its own cloud session) and approved by Demo; the required check `review-evidence` passes once someone other than the author approves the head commit; the review message is optional (DEC-069, DEC-070 as amended by DEC-077). Gate reviews (C-11) and evidence reviews keep C-36's depth.
   - Implementer sessions never write `decisions.md`; a decision is recorded by an analyst session (end the implementer session first). Evidence approval is Demo's (DEC-067); the person directing the coding agent never approves evidence.
   - Keep a row to what the next session needs; long detail goes into a dated annex the row cites.
 - Read-only sessions run git with `GIT_OPTIONAL_LOCKS=0` (a bridge shell that cannot delete files otherwise leaves a stale `.git/index.lock`).
