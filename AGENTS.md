@@ -25,7 +25,7 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 - Governing approved subject: `2bd486b4` (DEC-082); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only (C-15).
 - Implementation: `app/` with 31 migrations (latest `0031_attestation_max_age.sql`).
-- Main Supabase project schema: `0027_assessments_by_evidence_reviewer` (PRG-294); pushes only with Stephen's per-push authorization — see the standing register.
+- Main Supabase project schema: `0031_attestation_max_age` (PRG-378); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
