@@ -82,7 +82,7 @@ owner: Stephen Cheng
 | T-PLAN03-03 | Dry run on two fixtures to calibrate the rubric; propose [TBD-ENG] values | T-PLAN03-02, harness | Dry-run report | ENG |
 | T-PLAN03-04 | Set threshold values: quality [TBD-A] by the approver, policy/data/cost [TBD-S] by Stephen; freeze and hash EVAL-CONTRACT v0.n (**manual decisions**) | T-PLAN03-03 | Contract hash; DEC entry | A, S |
 | T-PLAN03-05 | Decide minimum assurance tier (P03-3) — **done: T2/T1/T3, DEC-019** — and workstation log/cache retention (P03-4) — **done: ≤ 7 days, cleared at re-attestation, DEC-020** | plan §4.5 | DEC entries | S |
-| T-PLAN03-06 | Build the evaluation harness on the neutral request contract through the real connector's job path on the workstation under test (plan §4.1, DEC-089); request capture for AC-05 | T-PLAN01-06, T-PLAN02-04 | Harness demo on synthetic data | A |
+| T-PLAN03-06 | Build the evaluation harness on the neutral request contract through the real connector's job path on the workstation under test (plan §4.1, DEC-089); request capture for AC-05 | T-PLAN01-06 | Harness demo on synthetic data | A |
 | T-PLAN03-07 | Collect signed workstation attestations for participating devices — **checklist drafted in `sdd/plan/eval/attestation-T2.md`** | T-PLAN03-05 | Attestation records | A |
 | T-PLAN03-08 | Run candidates (randomized), blind scoring, adjudication, negative tests (plan §4.6), data-policy checks | T-PLAN03-04…07 | Per-class report; AC-06/AC-27 evidence | A |
 | T-PLAN03-09 | Propose catalog entries (S approves) and select default project profile (A) (**manual**) | T-PLAN03-08 | DEC entries | S, A |
