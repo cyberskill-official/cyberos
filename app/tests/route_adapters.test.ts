@@ -6,7 +6,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import { createServer, type Server } from "node:net";
 import { networkInterfaces } from "node:os";
 import { lmstudio, ollama, isCloudModelName, type Detection } from "../connector/adapters.ts";
-import { assess, configDigest, probeExposure } from "../connector/assurance.ts";
+import { assess, canonical, configDigest, probeExposure } from "../connector/assurance.ts";
 import { JobRefused, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 
 type Route = (url: URL, init: RequestInit) => { status?: number; body: unknown };
@@ -146,5 +146,41 @@ describe("actual listener exposure, not just the URL (REQ-AI-11)", () => {
   it.skipIf(!lan)("a listener bound to all interfaces is exposed; one bound to 127.0.0.1 is not", async () => {
     expect((await probeExposure(await listen("0.0.0.0"))).exposed).toBe(true);
     expect((await probeExposure(await listen("127.0.0.1"))).exposed).toBe(false);
+  });
+});
+
+describe("live-inspect follow-up: the digest binds what is actually served and sent (aiport01-03-live-inspect, 2026-10-05)", () => {
+  // Shapes as returned by LM Studio on Stephen's Mac (raw probe, 2026-10-05 15:4x +07): v0 has no quantization; v1 reports
+  // quantization null, the file size and the loaded instance's settings; no server version anywhere.
+  const LIVE_V0 = { id: "gemma-4-e4b-uncensored-hauhaucs-aggressive", object: "model", type: "vlm", publisher: "HauhauCS", arch: "gemma4", compatibility_type: "gguf", state: "loaded", max_context_length: 131072, loaded_context_length: 131072, capabilities: ["tool_use"] };
+  const config = { context_length: 131072, eval_batch_size: 2048, physical_batch_size: 512, parallel: 4, flash_attention: true, context_checkpoints: 32, reasoning_budget_message: "", speculative_draft_mtp: false, speculative_draft_simple: false, speculative_draft_model: "", speculative_draft_max_tokens: 3, speculative_draft_min_tokens: 0, speculative_draft_min_continue_probability: 0, offload_kv_cache_to_gpu: true };
+  const liveV1 = (cfg: Record<string, unknown> = config, size = 9123515296) => ({ models: [{ type: "llm", publisher: "HauhauCS", key: "gemma-4-e4b-uncensored-hauhaucs-aggressive", display_name: "Gemma 4 E4B Uncensored HauhauCS Aggressive Q8 K P", architecture: "gemma4", quantization: null, size_bytes: size, params_string: "7.5B", loaded_instances: [{ id: "gemma-4-e4b-uncensored-hauhaucs-aggressive", config: cfg }], max_context_length: 131072, format: "gguf", capabilities: { vision: true, trained_for_tool_use: true }, description: null }] });
+  const LIVE: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "gemma-4-e4b-uncensored-hauhaucs-aggressive" };
+  const detectLive = (v1: unknown, v1Status = 200) => lmstudio.detect({ fetchFn: fakeRuntime({ "/api/v0/models": () => ({ body: { object: "list", data: [LIVE_V0] } }), "/api/v1/models": () => ({ status: v1Status, body: v1 }) }).fetchFn, rt: LIVE, token: null, signal: sig() });
+  it("reads the live LM Studio response: open auth, vlm with structured output, 131072 context, size and instance settings from v1, no quantization or version", async () => {
+    const d = await detectLive(liveV1());
+    expect(d).toMatchObject({ auth: "open", model_present: true, loaded: true, context_length: 131072, quantization: null, runtime_version: null, model_size_bytes: 9123515296 });
+    expect(d.instance_config).toMatchObject({ parallel: 4, flash_attention: true, context_length: 131072 });
+    expect(d.capabilities.structured_output).toBe(true); expect(d.warnings).toEqual([]);
+  });
+  it("LM Studio drift that the old digest missed now lapses an attestation: instance settings or the model file", async () => {
+    const base = configDigest(LIVE, await detectLive(liveV1())).sha256;
+    expect(configDigest(LIVE, await detectLive(liveV1())).sha256).toBe(base);   // stable
+    expect(configDigest(LIVE, await detectLive(liveV1({ ...config, parallel: 1 }))).sha256).not.toBe(base);
+    expect(configDigest(LIVE, await detectLive(liveV1({ ...config, speculative_draft_model: "tiny" }))).sha256).not.toBe(base);
+    expect(configDigest(LIVE, await detectLive(liveV1(config, 4_500_000_000))).sha256).not.toBe(base);   // e.g. another quantization of the same key
+  });
+  it("without /api/v1/models the size and settings are disclosed as unknown", async () => {
+    const d = await detectLive({}, 404);
+    expect(d.model_size_bytes).toBeNull(); expect(d.instance_config).toBeNull(); expect(d.warnings[0]).toMatch(/size and instance settings unknown/);
+  });
+  it("Ollama: the digest binds the num_ctx actually sent, so changing contextLength lapses an attestation", async () => {
+    const d = await ollama.detect({ fetchFn: fakeRuntime(olRoutes()).fetchFn, rt: OL, token: null, signal: sig() });
+    const at8k = configDigest({ ...OL, contextLength: 8192 }, d); const at32k = configDigest({ ...OL, contextLength: 32768 }, d);
+    expect(at8k.config).toMatchObject({ context_length: 131072, num_ctx: 8192, model_size_bytes: 1 });
+    expect(at32k.config.num_ctx).toBe(32768); expect(at32k.sha256).not.toBe(at8k.sha256);
+  });
+  it("canonical JSON sorts keys at every depth", () => {
+    expect(canonical({ b: 1, a: { d: [1, { z: 1, y: 2 }], c: null } })).toBe('{"a":{"c":null,"d":[1,{"y":2,"z":1}]},"b":1}');
   });
 });

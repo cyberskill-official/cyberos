@@ -2,7 +2,10 @@
 // REQ-AI-11; EVAL-ATTEST-T2). Each adapter detects what the runtime itself reports before a job is dispatched — the model is
 // present and local, its context length, structured-output support, whether the runtime enforces its API token — builds the
 // runtime's stateless, tool-free request and reads its answer. Detection is probed, never inferred from a version string.
-// - LM Studio: models and context from /api/v0/models (OpenAI /v1/models as fallback, context then unknown); chat on the
+// - LM Studio: models and context from /api/v0/models (OpenAI /v1/models as fallback, context then unknown); /api/v1/models
+//   adds the model file size and the loaded instance's settings (context, parallel, flash attention, speculative decoding, KV
+//   offload) — LM Studio reports neither its server version nor the quantization (null in v1, absent in v0; live inspect
+//   2026-10-05), so size and settings are what bind an attestation to the model actually served; chat on the
 //   stateless /v1/chat/completions with store:false; the API token is sent as a Bearer header and the runtime must refuse an
 //   unauthenticated query (otherwise its token authentication is off). LM Link is not observable from the API: only the T2
 //   attestation covers it (plan §4.5).
@@ -20,6 +23,8 @@ export type Detection = {
   runtime: RuntimeConfig["kind"]; runtime_version: string | null;
   model_present: boolean; model_local: boolean; local_basis: string;
   context_length: number | null; loaded: boolean | null; digest: string | null; quantization: string | null;
+  /** Model file size and the loaded instance's settings, where the runtime reports them (bound into the configuration digest). */
+  model_size_bytes?: number | null; instance_config?: Record<string, unknown> | null;
   capabilities: Capabilities;
   auth: "enforced" | "open" | "token_missing" | "not_supported";
   warnings: string[];
@@ -43,7 +48,7 @@ const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 export const lmstudio: RouteAdapter = {
   kind: "lmstudio",
   chatPath: "/v1/chat/completions",
-  allowedPaths: ["/v1/chat/completions", "/api/v0/models", "/v1/models"],
+  allowedPaths: ["/v1/chat/completions", "/api/v0/models", "/v1/models", "/api/v1/models"],
   headers: (token): Record<string, string> => (token ? { authorization: `Bearer ${token}` } : {}),
   async detect({ fetchFn, rt, token, signal }) {
     const url = (p: string) => runtimeUrl(rt.origin, p, this.allowedPaths);
@@ -68,12 +73,25 @@ export const lmstudio: RouteAdapter = {
     const m = (list.data.data as unknown[]).find((x) => isObj(x) && x.id === rt.model) as Record<string, unknown> | undefined;
     const type = m ? str(m.type) : null;
     const llm = !native ? !!m : type === "llm" || type === "vlm";
+    // /api/v1/models (newer LM Studio): file size, quantization when reported, and the loaded instance's settings.
+    let size: number | null = null; let quant: string | null = m ? str(m.quantization) : null; let instance: Record<string, unknown> | null = null;
+    if (m) {
+      const v1 = await getJson(fetchFn, url("/api/v1/models"), signal, this.headers(token));
+      const e = v1.status === 200 && isObj(v1.data) && Array.isArray(v1.data.models)
+        ? (v1.data.models as unknown[]).find((x) => isObj(x) && x.key === rt.model) as Record<string, unknown> | undefined : undefined;
+      if (e) {
+        size = num(e.size_bytes);
+        quant = quant ?? str(e.quantization) ?? (isObj(e.quantization) ? str(e.quantization.name) : null);
+        const inst = Array.isArray(e.loaded_instances) ? (e.loaded_instances as unknown[]).find((x) => isObj(x) && x.id === rt.model) ?? e.loaded_instances[0] : undefined;
+        instance = isObj(inst) && isObj(inst.config) ? inst.config : null;
+      } else warnings.push("LM Studio /api/v1/models unavailable or without this model; model size and instance settings unknown");
+    }
     return {
       runtime: "lmstudio", runtime_version: null,
       model_present: !!m, model_local: !!m,
       local_basis: m ? "listed by the local runtime; LM Link use is not observable from the API (attestation)" : "model not listed by the runtime",
       context_length: m ? num(m.loaded_context_length) ?? num(m.max_context_length) : null,
-      loaded: m && native ? m.state === "loaded" : null, digest: null, quantization: m ? str(m.quantization) : null,
+      loaded: m && native ? m.state === "loaded" : null, digest: null, quantization: quant, model_size_bytes: size, instance_config: instance,
       capabilities: { structured_output: llm, streaming: llm, usage_accounting: llm, tool_use_reported: false },
       auth, warnings,
     };
@@ -123,13 +141,13 @@ export const ollama: RouteAdapter = {
     const completion = caps.includes("completion");
     return {
       ...base, model_present: true, model_local: true, local_basis: "in the local manifest with no remote host and not a cloud model",
-      context_length: ctxKey ? num(info[ctxKey]) : null, loaded, digest: str(m.digest), quantization: str(details.quantization_level),
+      context_length: ctxKey ? num(info[ctxKey]) : null, loaded, digest: str(m.digest), quantization: str(details.quantization_level), model_size_bytes: num(m.size),
       capabilities: { structured_output: completion, streaming: completion, usage_accounting: completion, tool_use_reported: caps.includes("tools") },
     };
   },
   buildBody(req, material, rt, d) {
     const context = material.selected_context.map((c) => ({ ref_type: c.ref_type, ref_id: c.ref_id, content: c.content }));
-    const numCtx = Math.min(rt.contextLength ?? 8192, d.context_length ?? rt.contextLength ?? 8192);
+    const numCtx = effectiveNumCtx(rt, d);
     const body: Record<string, unknown> = {
       model: rt.model,
       messages: [
@@ -159,5 +177,8 @@ export const ollama: RouteAdapter = {
     };
   },
 };
+
+/** The num_ctx sent to Ollama: the configured contextLength (default 8192), capped by the model's own context length. */
+export const effectiveNumCtx = (rt: RuntimeConfig, d: Pick<Detection, "context_length">) => Math.min(rt.contextLength ?? 8192, d.context_length ?? rt.contextLength ?? 8192);
 
 export const adapterFor = (kind: RuntimeConfig["kind"]): RouteAdapter => (kind === "lmstudio" ? lmstudio : ollama);
