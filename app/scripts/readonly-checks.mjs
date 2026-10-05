@@ -67,7 +67,12 @@ try {
   console.log(`\ndefault privileges for future functions in public:`);
   for (const d of defacl) {
     const grantsOpen = /(^|[{,])(anon|authenticated)=X/.test(d.acl) || /(^|[{,])=X/.test(d.acl);
-    console.log(`  ${grantsOpen ? "WARN" : "ok  "} owner ${d.owner}: ${d.acl}`);
+    // supabase_admin's open defaults are the platform default the privilege catalog declares (app/tests/privilege-catalog.ts,
+    // PLATFORM_DEFAULTS; PRG-208, PRG-343): they apply only to objects supabase_admin creates, our migrations run as postgres,
+    // and the migration role cannot alter them. Any other owner with open defaults is still a WARN.
+    const platform = grantsOpen && d.owner === "supabase_admin";
+    console.log(`  ${platform ? "plat" : grantsOpen ? "WARN" : "ok  "} owner ${d.owner}: ${d.acl}`);
+    if (platform) console.log("       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role");
   }
   if (!defacl.length) console.log("  none set");
 
