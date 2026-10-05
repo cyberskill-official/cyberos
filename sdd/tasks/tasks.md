@@ -1,9 +1,9 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.5
+version: 0.6
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
-derives_from: SPEC-SDD-001 v0.4; PLAN-SDD-001 v0.5; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.4; PLAN-SDD-001 v0.6; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
@@ -203,7 +203,7 @@ Deciding checks: route-level API tests plus staging-branch privilege probes (PGl
 
 The remediation of REC-AUDIT-002 that needs the approved subject (PLAN-RW-001 Phase 3; identifiers fixed in REV-SDD-004 §1). Authorized only by the Gate 1 that names revision v0.4 (§15). For every task in §18–§20:
 
-- One pull request per task, opened by Stephen and approved by someone other than its author (message optional, DEC-077); the coding agent pushes only the branch of its own cloud session and otherwise commits locally for Stephen to push (C-37, DEC-069, DEC-070, DEC-080). Files under `.github/` are prepared by the agent and applied by Stephen (PRG-179).
+- One commit per task; the tasks of one feature or work package share one branch and one pull request, opened by Stephen; his pull requests merge on the required checks, with a human review when he requests one, and pull requests by anyone else need an approval by someone other than their author; code pull requests carry an independent agent review as evidence; the coding agent pushes only the branch of its own cloud session and otherwise commits locally for Stephen to push (C-37, DEC-069, DEC-070, DEC-080, DEC-086). Files under `.github/` are prepared by the agent and applied by Stephen (PRG-179).
 - The completion row follows C-40 and §0: files bound to a commit, checks run with the commit tested, `deviations:` and `docs:`; files outside the task's `Files:` are a stated deviation. Once T-EVID01-02 is merged, the reports a row cites are stored with their SHA-256.
 - Database changes are written test-first and checked on PGlite and on the staging branch; every new or redefined function revokes EXECUTE from PUBLIC, anon and authenticated (the convention since 0013) and, once T-SEC01-04 is merged, passes its catalog sweep.
 - Columns: deciding check names the acceptance criterion (spec §15, AC-37…AC-42) or the audit finding it closes; judge **QA → A** = the evidence reviewer approves the evidence (done, C-40), the approver judges the package at Gate 2.
