@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
-import { CredentialStoreUnavailable, macKeychain, memoryStore, platformStore, secretService, type Exec } from "../connector/credentials.ts";
+import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, postJson, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
@@ -150,5 +150,16 @@ describe("runtime unavailable vs runtime error (T-AIPORT01-04, REQ-AI-10)", () =
   it("detection queries: unreachable or 5xx is runtime_unavailable", async () => {
     expect(await reasonOf(getJson(f(async () => { throw new TypeError("fetch failed"); }), "http://127.0.0.1:11434/api/tags", AbortSignal.timeout(1000)))).toBe("runtime_unavailable");
     expect(() => failIfDown(503)).toThrow(/model unloaded, out of memory or overloaded/); expect(() => failIfDown(404)).not.toThrow();
+  });
+});
+
+describe("one keychain entry per paired device (DEC-084: LM Studio and Ollama on one Mac are two devices)", () => {
+  it("device accounts differ by device name and never collide with the runtime-token account", async () => {
+    const a = deviceAccount("http://localhost:3000", "mac-lmstudio"); const b = deviceAccount("http://localhost:3000", "mac-ollama");
+    expect(a).toBe("device:http://localhost:3000#mac-lmstudio"); expect(a).not.toBe(b); expect(a).not.toBe(runtimeAccount("http://127.0.0.1:1234"));
+    expect(deviceAccount("https://s.example", "Demo's \"Mac\" 2")).toBe("device:https://s.example#Demo_s__Mac__2");   // safe for `security -i`
+    const store = memoryStore(); const T1 = "cyb_" + "A".repeat(43); const T2 = "cyb_" + "B".repeat(43);
+    await store.set(a, T1); await store.set(b, T2);
+    expect(await store.get(a)).toBe(T1); expect(await store.get(b)).toBe(T2);   // pairing the second does not overwrite the first
   });
 });

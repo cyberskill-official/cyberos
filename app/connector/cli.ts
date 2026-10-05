@@ -10,7 +10,7 @@
 //
 // Configuration: $CYBEROS_CONNECTOR_CONFIG or ~/.config/cyberos-connector/config.json (see config.ts). Node 22.18+ (type stripping).
 import { configPath, loadConfig } from "./config.ts";
-import { platformStore, runtimeAccount } from "./credentials.ts";
+import { deviceAccount, platformStore, runtimeAccount } from "./credentials.ts";
 import { adapterFor } from "./adapters.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
 import { DeviceRefused, serverClient } from "./server.ts";
@@ -20,16 +20,17 @@ async function main(argv: string[]): Promise<number> {
   const [cmd, arg] = argv;
   const cfg = loadConfig();
   const store = platformStore();
-  const server = serverClient(cfg.server, () => store.get(cfg.server));
+  const account = deviceAccount(cfg.server, cfg.deviceName);   // one keychain entry per paired device
+  const server = serverClient(cfg.server, () => store.get(account));
   const log = (m: string) => console.log(`[connector] ${m}`);
   if (cmd === "pair") {
     if (!arg) { console.error("usage: pair <one-time code>"); return 2; }
     const r = await server.pair(arg.trim().toUpperCase(), cfg.deviceName);
-    await store.set(cfg.server, r.device_token);      // never printed
-    log(`paired device ${r.device_id} with ${cfg.server}; token stored in the protected store`);
+    await store.set(account, r.device_token);      // never printed
+    log(`paired device ${r.device_id} (${cfg.deviceName}) with ${cfg.server}; token stored in the protected store`);
     return 0;
   }
-  if (cmd === "forget") { await store.remove(cfg.server); log("local device token removed; revoke the device in the GUI as well"); return 0; }
+  if (cmd === "forget") { await store.remove(account); log("local device token removed; revoke the device in the GUI as well"); return 0; }
   if (cmd === "runtime-token") {
     const chunks: Buffer[] = []; for await (const c of process.stdin) chunks.push(c as Buffer);
     await store.set(runtimeAccount(cfg.runtime.origin), Buffer.concat(chunks).toString("utf8").trim());   // never printed
