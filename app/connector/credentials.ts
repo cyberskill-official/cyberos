@@ -27,7 +27,9 @@ export const exec: Exec = (cmd, args, stdin) => new Promise((resolve, reject) =>
 
 const TOKEN_RE = /^cyb_[A-Za-z0-9_-]{20,}$/;
 const RUNTIME_TOKEN_RE = /^[A-Za-z0-9._~+/=:-]{8,512}$/;   // the runtime's own API token (LM Studio); no whitespace or quotes
-/** Accounts: the server origin holds the device token; `runtime:<origin>` holds that runtime's API token. */
+/** Accounts: `device:<server origin>#<device name>` holds that paired device's token — one Mac can pair one device per runtime
+ *  route (LM Studio, Ollama), each with its own attestation (DEC-084); `runtime:<origin>` holds that runtime's API token. */
+export const deviceAccount = (server: string, deviceName: string) => `device:${server}#${deviceName.replace(/[^A-Za-z0-9._-]/g, "_")}`;
 export const runtimeAccount = (origin: string) => `runtime:${origin}`;
 function checkToken(token: string, account = "") {
   const ok = account.startsWith("runtime:") ? RUNTIME_TOKEN_RE.test(token) : TOKEN_RE.test(token);
