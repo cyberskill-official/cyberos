@@ -1,6 +1,6 @@
 // POST {runtime, configSha256, statements, expiresAt?, requestId} — the device owner records the T2 operator attestation
 // (EVAL-ATTEST-T2; plan §4.5; migration 0029): every statement for the runtime affirmed, bound to the configuration digest
-// printed by `npm run connector -- inspect`. Supersedes the device's previous attestation.
+// printed by `npm run connector -- inspect`. Supersedes the device's previous attestation; valid at most 30 days (DEC-083, 0031).
 // 200 attested · 401 · 403 device revoked / not admitted · 404 not the owner's device · 422 statement or digest.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
