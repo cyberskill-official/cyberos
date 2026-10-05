@@ -3,7 +3,7 @@ id: OPS-CLOUD-001
 title: Cloud Claude Code sessions — environment and working rules
 version: 0.1
 status: living annex — never holds secrets
-derives_from: DEC-078; C-37; DEC-066; DEC-069 as amended by DEC-078
+derives_from: DEC-078; DEC-079; C-37; DEC-066; DEC-069 as amended by DEC-078
 ---
 
 # Cloud Claude Code sessions
@@ -69,6 +69,28 @@ Run these in the first session and record the results in a progress row:
 
 Also found: the cloud checkout is a **shallow clone without tags**. `status.py` then shows the custody tags as missing and reports false ledger failures for commits older than the clone depth (24 for PRG-184). Run `git fetch --unshallow --tags origin` before trusting `status.py` in a cloud session; with full history it reported 0 failures. (Open: `cloud-shallow-clone`, the session-start hook could do this.)
 
+## Database steps: Remote Control on Stephen's Mac (DEC-079)
+
+An Anthropic-hosted cloud session cannot reach Postgres at any network level: its proxy carries HTTP/HTTPS only (results above). Database steps run instead in a Claude Code session on Stephen's Mac that he drives from claude.ai/code or the Claude app, using Remote Control. It uses the Mac's network, files and `app/.env.local`.
+
+Start it (once per working stretch):
+
+1. On the Mac, in the repository root (the folder with AGENTS.md): `claude remote-control`. The first run asks `Enable Remote Control? (y/n)` and, in a folder not yet trusted, `Trust <directory>? [y/N]`; answer `y` to both. The command needs a claude.ai sign-in (`claude`, then `/login`), not an API key.
+2. Open the session from the list at claude.ai/code, or scan the QR code (spacebar toggles it) with the Claude app.
+3. Give it the usual kickoff prompt from AGENTS.md, then the database step, for example `cd app && set -a && source .env.local && set +a && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`.
+
+Already in a Claude Code session on the Mac? `/remote-control` (or `/rc`) connects that session instead. Ctrl+C stops the server; `claude remote-control` in the same folder brings its sessions back for about four hours.
+
+Rules: it is a local session, so AGENTS.md applies as on the Mac. The agent commits on the working branch and never pushes (C-37, DEC-069); main pushes keep DEC-066 per-push authorization. If the Mac sleeps or drops off the network, the session reconnects when it is back; nothing runs while it is away. Keep one writing session per clone: do not run a cloud session and a Remote Control session on the same branch at the same time.
+
+What goes where:
+
+| Work | Where |
+|---|---|
+| Code, records, in-process (PGlite) tests, status tool | Cloud session or Remote Control |
+| Read-only checks, staging pushes, remote suite, main pushes (DEC-066) | Remote Control (or at the Mac) |
+| Dashboard settings, browser sign-ins | Stephen, by hand |
+
 ## What stays on Stephen's machine regardless
 
-Dashboard settings (SSL enforcement, Auth, branching), anything needing a browser sign-in, and any step that the first-session checks show the cloud cannot reach.
+Dashboard settings (SSL enforcement, Auth, branching), anything needing a browser sign-in, and every database step (through Remote Control from anywhere, DEC-079).
