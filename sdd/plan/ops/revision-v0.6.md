@@ -44,3 +44,7 @@ Living files changed in the same pull request (no Gate 1 needed, effective when 
 
 - `sdd/records/standing.md`: DEC-086 line marked in force; §6 `bypass-actor` removed once the read-back shows an empty bypass list.
 - `sdd/records/lessons.md`: LSN-008 closed by the v0.6 controls (status-change line), LSN-021 noted as answered by batching.
+
+## 5. Package candidate 2 (2026-10-05 22:48 +07)
+
+RV6 (PR #251, reviews 5416947297 and 5417132865) raised two blocking findings, both corrected in commit `1d7e7b9a`, which is now the package commit: RV6-F1 — C-34 named "Demo's independent review of every pull request" as a compensating control; RV6-F2 — ADR-007's consequences said every merged change carries a non-author's statement and nothing merges without Demo. Subject hashes at `1d7e7b9a`: constitution `2d06dd7f6112b972587b45ae84e7a2273705b12dc23dc92a1c8c62b018b1cb1d`, ADR-007 `f5841296d581dd145d4dd4493f86a9ed6a705416d1f4190fa5b8114518496ba6`, plan and tasks unchanged from `0c95bcee`. RV6 continues on `1d7e7b9a`: the reviewer re-checks the two corrections and recomputes the four hashes.
