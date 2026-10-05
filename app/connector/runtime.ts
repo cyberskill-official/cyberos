@@ -1,0 +1,136 @@
+// Runtime request and response rules (T-AIPORT01-02; architecture §7 "Execute"; spec REQ-AI-02, REQ-AI-09, REQ-AI-11; plan §4.6).
+// - Validate the claimed neutral request before anything is dispatched: schema, operation, a local route, and a profile whose
+//   runtime and model match this connector's configuration (the job cannot choose the endpoint or the model).
+// - Build the runtime body from an allow-list: model, messages, limits, response format, stream off, store off. Tool, function,
+//   integration and MCP fields cannot be expressed, and a final check refuses the body if one is present anyway.
+// - Read the response: any tool call, function call or tool finish reason is refused (inference only); the content must be one
+//   JSON object, which becomes the proposal. Observed endpoint, model and usage are recorded with the result.
+import { createHash } from "node:crypto";
+
+export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error";
+export class JobRefused extends Error {
+  readonly reason: FailureReason;
+  constructor(reason: FailureReason, message: string) { super(message); this.reason = reason; }
+}
+
+export type RuntimeConfig = { kind: "lmstudio" | "ollama"; origin: string; model: string };
+export type DraftRef = { ref_type: string; ref_id: string; content_sha256: string; content: unknown };
+export type Material = { source_draft: unknown; selected_context: DraftRef[] };
+export type NeutralRequest = {
+  schema: string; operation: string; project_id: string; conversation_id: string; prompt_version: string;
+  source_draft: { draft_id: string; version: number; content_sha256: string | null };
+  selected_context: Array<{ ref_type: string; ref_id: string; content_sha256: string }>;
+  profile: { id: string; name: string; runtime: string; route_class: string; model_id: string } | null;
+  required_capabilities: string[]; limits: { max_output_tokens: number }; timeout_seconds: number;
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+export function validateRequest(req: unknown, rt: RuntimeConfig): NeutralRequest {
+  const bad = (m: string): never => { throw new JobRefused("invalid_request", m); };
+  if (!isObj(req)) bad("request is not an object");
+  const r = req as Record<string, unknown>;
+  if (r.schema !== "neutral-request/v1") bad(`unsupported request schema ${String(r.schema)}`);
+  if (r.operation !== "discovery.propose") bad(`unsupported operation ${String(r.operation)}`);
+  const p = r.profile;
+  if (!isObj(p)) bad("request names no profile");
+  const prof = p as Record<string, unknown>;
+  if (prof.route_class !== "local") bad("only local routes run on a workstation connector");
+  if (prof.runtime !== rt.kind) bad(`profile runtime ${String(prof.runtime)} does not match this connector (${rt.kind})`);
+  if (prof.model_id !== rt.model) bad(`profile model ${String(prof.model_id)} does not match the configured model`);
+  if (!isObj(r.source_draft) || typeof (r.source_draft as Record<string, unknown>).version !== "number") bad("request has no source draft version");
+  if (!Array.isArray(r.selected_context)) bad("request has no selected-context list");
+  const lim = r.limits;
+  if (!isObj(lim) || typeof lim.max_output_tokens !== "number" || lim.max_output_tokens <= 0 || lim.max_output_tokens > 32768) bad("request limits are invalid");
+  if (typeof r.timeout_seconds !== "number" || r.timeout_seconds <= 0) bad("request timeout is invalid");
+  return r as unknown as NeutralRequest;
+}
+
+// The instruction for discovery.propose. Not an approved artifact: evaluation fixes the prompt before any profile is enabled
+// (ADR-005); its digest travels with every result so a proposal names the exact text that produced it.
+export const DISCOVERY_PROMPT = [
+  "You help a member refine a discovery draft for a software specification.",
+  "Read the current draft and any selected context, then propose an improved draft.",
+  "Reply with exactly one JSON object of the form {\"proposal\": {...}} whose proposal has the same fields as the draft.",
+  "Do not call tools or functions. Do not include any text outside the JSON object.",
+].join("\n");
+export const PROMPT_SHA256 = createHash("sha256").update(DISCOVERY_PROMPT).digest("hex");
+
+/** Fields the runtime body may carry. Anything else, tools above all, cannot be sent. */
+export const ALLOWED_BODY_FIELDS = ["model", "messages", "max_tokens", "temperature", "stream", "store", "response_format", "stream_options"] as const;
+const FORBIDDEN_FIELDS = ["tools", "tool_choice", "functions", "function_call", "integrations", "mcp", "mcp_servers", "plugins", "parallel_tool_calls"];
+
+export function buildChatBody(req: NeutralRequest, material: Material, rt: RuntimeConfig): Record<string, unknown> {
+  const context = material.selected_context.map((c) => ({ ref_type: c.ref_type, ref_id: c.ref_id, content: c.content }));
+  const body: Record<string, unknown> = {
+    model: rt.model,
+    messages: [
+      { role: "system", content: DISCOVERY_PROMPT },
+      { role: "user", content: JSON.stringify({ draft: material.source_draft, selected_context: context }) },
+    ],
+    max_tokens: req.limits.max_output_tokens,
+    temperature: 0,
+    stream: false,
+    store: false,                                   // stateless: no runtime-side conversation storage (plan §4.6)
+    response_format: { type: "json_object" },
+  };
+  assertNoToolFields(body);
+  return body;
+}
+
+export function assertNoToolFields(body: Record<string, unknown>): void {
+  for (const k of Object.keys(body)) {
+    if (FORBIDDEN_FIELDS.includes(k) || !(ALLOWED_BODY_FIELDS as readonly string[]).includes(k)) throw new JobRefused("invalid_request", `runtime body field ${k} is not allowed`);
+  }
+  for (const m of (body.messages as unknown[]) ?? []) {
+    if (!isObj(m) || typeof m.content !== "string" || !["system", "user"].includes(String(m.role)) || Object.keys(m).some((k) => k !== "role" && k !== "content")) {
+      throw new JobRefused("invalid_request", "runtime messages carry only system/user text");
+    }
+  }
+}
+
+/** Refuse tool output anywhere in a value: tool_calls / function_call keys, or tool_use / tool_call / function_call parts. */
+export function containsToolOutput(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(containsToolOutput);
+  if (!isObj(v)) return false;
+  if ("tool_calls" in v || "function_call" in v) return true;
+  if (typeof v.type === "string" && ["tool_use", "tool_call", "function_call"].includes(v.type)) return true;
+  return Object.values(v).some(containsToolOutput);
+}
+
+export type Observed = { runtime: string; endpoint: string; model: string | null; finish_reason: string | null; prompt_sha256: string; stateless: true; tools_sent: false };
+export type ChatOutcome = { proposal: Record<string, unknown>; usage: Record<string, unknown> | null; observed: Observed; warnings: string[] };
+
+export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: string): ChatOutcome {
+  if (!isObj(raw)) throw new JobRefused("invalid_output", "runtime response is not an object");
+  if (containsToolOutput(raw)) throw new JobRefused("tool_call_output", "runtime returned a tool or function call; inference only");
+  const choice = Array.isArray(raw.choices) ? raw.choices[0] : undefined;
+  const msg = isObj(choice) ? choice.message : undefined;
+  const finish = isObj(choice) && typeof choice.finish_reason === "string" ? choice.finish_reason : null;
+  if (finish === "tool_calls" || finish === "function_call") throw new JobRefused("tool_call_output", "runtime finished with a tool call; inference only");
+  if (!isObj(msg) || typeof msg.content !== "string") throw new JobRefused("invalid_output", "runtime response has no message content");
+  let parsed: unknown;
+  try { parsed = JSON.parse(msg.content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
+  if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
+  const proposal = isObj(parsed) && isObj(parsed.proposal) ? parsed.proposal : null;
+  if (!proposal) throw new JobRefused("invalid_output", "runtime content has no proposal object");
+  const warnings: string[] = [];
+  const model = typeof raw.model === "string" ? raw.model : null;
+  if (model && model !== rt.model) warnings.push(`runtime reported model ${model}, configured ${rt.model}`);
+  return {
+    proposal, usage: isObj(raw.usage) ? raw.usage : null, warnings,
+    observed: { runtime: rt.kind, endpoint, model, finish_reason: finish, prompt_sha256: PROMPT_SHA256, stateless: true, tools_sent: false },
+  };
+}
+
+/** One runtime call: the configured origin only, no redirects (a redirect could leave the machine), bounded by the signal. */
+export async function postJson(fetchFn: typeof fetch, url: string, body: unknown, signal: AbortSignal, headers: Record<string, string> = {}): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, { method: "POST", redirect: "error", signal, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new JobRefused("runtime_error", `runtime unreachable: ${(e as Error).message}`);
+  }
+  if (!res.ok) throw new JobRefused("runtime_error", `runtime answered ${res.status}`);
+  try { return await res.json(); } catch { throw new JobRefused("invalid_output", "runtime response is not JSON"); }
+}

@@ -67,6 +67,8 @@ Run these in the first session and record the results in a progress row:
 2. **Supabase CLI** 2.119.0 is installed by the setup script. Its HTTPS (Management API) commands can run here; its database commands cannot (point 1).
 3. **Create PR**: not offered while the branch is unpushed (PRG-319, check failed). Resolved by C-37 v0.5 (DEC-081): the agent pushes the session branch and Stephen opens the PR on GitHub. Create PR was still not visible for a pushed branch (PRG-337).
 
+**In-process test runs in a cloud session (PRG-347).** The `cyberos` environment exports `STAGING_DATABASE_URL` (so `app/tests/db.ts` switches to remote mode and every database test hangs at the unreachable pooler until its 60 s hook timeout) and `NODE_ENV=development` (so the `next build` inside `tests/api/headers.test.ts` fails prerendering `/404`). Run the PGlite suite as `cd app && env -u NODE_ENV -u STAGING_DATABASE_URL -u PRODUCTION_DATABASE_URL npm test`; CI and the Mac are unaffected.
+
 Also found: the cloud checkout is a **shallow clone without tags**. `status.py` then shows the custody tags as missing and reports false ledger failures for commits older than the clone depth (24 for PRG-184). Run `git fetch --unshallow --tags origin` before trusting `status.py` in a cloud session; with full history it reported 0 failures. (Open: `cloud-shallow-clone`, the session-start hook could do this.)
 
 ## Database steps: Remote Control on Stephen's Mac (DEC-079)
