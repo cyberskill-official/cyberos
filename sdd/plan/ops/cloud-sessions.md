@@ -8,7 +8,7 @@ derives_from: DEC-078; DEC-079; C-37; DEC-066; DEC-069 as amended by DEC-078
 
 # Cloud Claude Code sessions
 
-A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 (constitution v0.5, DEC-081): the agent commits on the session's branch and pushes that branch; Stephen opens the pull request himself on GitHub, from the compare link the agent gives, and Demo approves it as for every other pull request. (DEC-078's no-push route failed: Create PR is only offered for a pushed branch, PRG-319.)
+A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 (constitution v0.5, DEC-081): the agent commits on the session's branch and pushes that branch; Stephen opens the pull request himself on GitHub, from the compare link the agent gives, and, until constitution v0.6 is adopted, Demo approves it as for every other pull request; afterwards it merges on the required checks, with an independent agent review first when it changes code (C-37 v0.6, DEC-086). (DEC-078's no-push route failed: Create PR is only offered for a pushed branch, PRG-319.)
 
 ## Working rules
 

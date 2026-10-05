@@ -5,7 +5,7 @@ Read `AGENTS.md` first and follow its arrival protocol. You are an implementer (
 **Every session**
 1. `python3 sdd/tools/status.py` — read all of it; stop on a failed integrity check.
 2. Read `sdd/records/standing.md` and the progress rows since the last `session:end`.
-3. Append `session:start`, work, run `sdd/tools/precheck.sh`, append `session:end … next:`; commit locally on a task branch. Stephen pushes the branch and opens the pull request; Demo approves it (DEC-069).
+3. Append `session:start`, work, run `sdd/tools/precheck.sh`, append `session:end … next:`; commit locally, one commit per task, on one branch for the feature or work package. Stephen pushes the branch and opens the pull request; until constitution v0.6 is adopted Demo approves it (DEC-069), afterwards Stephen's pull requests merge on the required checks and code pull requests get an independent agent review first (C-37 v0.6, DEC-086).
 
 **Conventions the check enforces** (from PRG-178; REC-AUDIT-002, PLAN-RW-001)
 - One task per commit, task id first in the subject; one pull request per task once the ruleset requires it.

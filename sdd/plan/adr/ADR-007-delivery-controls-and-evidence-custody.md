@@ -47,8 +47,8 @@ derives_from: constitution C-36, C-37 (v0.5); DEC-041, DEC-066, DEC-069, DEC-070
 - *GitHub artifacts or an external bucket as the evidence store.* Artifacts expire. A bucket adds a credential and spend, and becomes a second authoritative location.
 
 **Consequences.**
-- Every merged change has a green `gate` result and a non-author's statement of what was checked, both on the exact head commit.
-- Demo is on the critical path: if he is unavailable, nothing merges. This is accepted for the pilot. A second evidence reviewer is a roster decision (C-34).
+- Every merged change has a green `gate` result on the exact head commit. A pull request by anyone other than Stephen also has a non-author's approval of that commit; Stephen's own pull requests carry no human approval unless he requested a review, and code pull requests carry the independent agent review as evidence (Decisions 2–4, DEC-086).
+- Human second-person review sits at the gates: Gate 1 and Gate 2 cannot proceed without another member's review of the exact subject when the approver contributed (C-11), so Demo is on the critical path of every gate, not of every merge. A second reviewer is a roster decision (C-34).
 - Residual risk accepted in DEC-071: a secret can reach a GitHub branch before the gate rejects it. It must then be rotated.
 - Records-only changes still cost about one billed minute.
 - The repository grows by a few kilobytes per report.
