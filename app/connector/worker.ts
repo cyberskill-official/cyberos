@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { runtimeUrl } from "./endpoint.ts";
 import { adapterFor } from "./adapters.ts";
 import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
-import { JobRefused, isObj, postJson, validateRequest, type Material, type RuntimeConfig } from "./runtime.ts";
+import { JobRefused, isObj, postJson, validateRequest, type ChatOutcome, type Material, type RuntimeConfig } from "./runtime.ts";
 import { DeviceRefused, LeaseLost, type Claimed, type ServerClient } from "./server.ts";
 
 export type JobOutcome =
@@ -42,6 +42,46 @@ function materialOf(raw: unknown): { material: Material; warnings: string[] } {
   return { material: { source_draft: m.source_draft ?? null, selected_context: ctx.filter((c) => c.content != null) }, warnings };
 }
 
+export type ExecuteInput = { request: unknown; material: unknown; assurance?: unknown };
+export type ExecuteOptions = {
+  fetchFn: typeof fetch; runtime: RuntimeConfig; runtimeToken?: string | null; probe?: ExposureProbe; signal: AbortSignal;
+  /** Called with the exact runtime URL and body just before dispatch — request capture for AC-05 (evaluation harness). */
+  onDispatch?: (url: string, body: Record<string, unknown>) => void;
+};
+
+/** The one inference path, shared by real jobs (runJob) and the evaluation harness (eval.ts): validate the neutral request,
+ *  detect the route (present, local, capabilities), label the assurance tier and refuse below the required one, build the
+ *  allow-listed body, call the runtime, read the answer (tool calls refused). Throws JobRefused with a fixed reason. */
+export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<ChatOutcome> {
+  const req = validateRequest(input.request, o.runtime);
+  const { material, warnings } = materialOf(input.material);
+  const adapter = adapterFor(o.runtime.kind);
+  // Route checks before any content is sent (plan §4.6): present and local, required capabilities, assurance tier.
+  const det = await adapter.detect({ fetchFn: o.fetchFn, rt: o.runtime, token: o.runtimeToken ?? null, signal: o.signal });
+  if (!det.model_present || !det.model_local) throw new JobRefused("route_not_local", `${o.runtime.model}: ${det.local_basis}`);
+  const missing = req.required_capabilities.filter((c) => !(det.capabilities as Record<string, boolean>)[c]);
+  if (missing.length) throw new JobRefused("capability_missing", `required capabilities not detected: ${missing.join(", ")}`);
+  const port = Number(new URL(o.runtime.origin).port);
+  const a = isObj(input.assurance) ? input.assurance : {};
+  const required = typeof a.required_tier === "string" ? a.required_tier : "T2";
+  const assurance = assess(o.runtime, det, await (o.probe ?? probeExposure)(port), required, (isObj(a.attestation) ? a.attestation : null) as Attestation);
+  if (tierRank(assurance.tier) < tierRank(required)) {
+    throw new JobRefused("assurance_unmet", `tier ${assurance.tier} below required ${required}` + (assurance.failed.length ? `; failed: ${assurance.failed.join(", ")}` : "") + `; ${assurance.attestation_note}`);
+  }
+  const body = adapter.buildBody(req, material, o.runtime, det);
+  const url = runtimeUrl(o.runtime.origin, adapter.chatPath, adapter.allowedPaths);
+  o.onDispatch?.(url, body);
+  const raw = await postJson(o.fetchFn, url, body, o.signal, adapter.headers(o.runtimeToken ?? null));
+  const outcome = adapter.readResponse(raw, o.runtime, url);
+  Object.assign(outcome.observed, {
+    assurance, runtime_version: det.runtime_version, context_length: det.context_length, num_ctx: (body.options as { num_ctx?: number } | undefined)?.num_ctx ?? null,
+    digest: det.digest, quantization: det.quantization, loaded_before: det.loaded, capabilities: det.capabilities,
+  });
+  outcome.warnings.unshift(...det.warnings);
+  outcome.warnings.unshift(...warnings);
+  return outcome;
+}
+
 export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const sleep = d.sleep ?? defaultSleep; const retries = d.retries ?? 3; const log = d.log ?? (() => {});
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
@@ -52,33 +92,9 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   try {
     let outcome;
     try {
-      const req = validateRequest(job.request, d.runtime);
-      const { material, warnings } = materialOf(job.material);
-      const adapter = adapterFor(d.runtime.kind);
-      const budgetMs = Math.max(1, Math.min(req.timeout_seconds, job.expires_in_seconds)) * 1000;
-      const signal = AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]);
-      // Route checks before any content is sent (plan §4.6): present and local, required capabilities, assurance tier.
-      const det = await adapter.detect({ fetchFn: d.fetchFn, rt: d.runtime, token: d.runtimeToken ?? null, signal });
-      if (!det.model_present || !det.model_local) throw new JobRefused("route_not_local", `${d.runtime.model}: ${det.local_basis}`);
-      const missing = req.required_capabilities.filter((c) => !(det.capabilities as Record<string, boolean>)[c]);
-      if (missing.length) throw new JobRefused("capability_missing", `required capabilities not detected: ${missing.join(", ")}`);
-      const port = Number(new URL(d.runtime.origin).port);
-      const a = isObj(job.assurance) ? job.assurance : {};
-      const required = typeof a.required_tier === "string" ? a.required_tier : "T2";
-      const assurance = assess(d.runtime, det, await (d.probe ?? probeExposure)(port), required, (isObj(a.attestation) ? a.attestation : null) as Attestation);
-      if (tierRank(assurance.tier) < tierRank(required)) {
-        throw new JobRefused("assurance_unmet", `tier ${assurance.tier} below required ${required}` + (assurance.failed.length ? `; failed: ${assurance.failed.join(", ")}` : "") + `; ${assurance.attestation_note}`);
-      }
-      const body = adapter.buildBody(req, material, d.runtime, det);
-      const url = runtimeUrl(d.runtime.origin, adapter.chatPath, adapter.allowedPaths);
-      const raw = await postJson(d.fetchFn, url, body, signal, adapter.headers(d.runtimeToken ?? null));
-      outcome = adapter.readResponse(raw, d.runtime, url);
-      Object.assign(outcome.observed, {
-        assurance, runtime_version: det.runtime_version, context_length: det.context_length, num_ctx: (body.options as { num_ctx?: number } | undefined)?.num_ctx ?? null,
-        digest: det.digest, quantization: det.quantization, loaded_before: det.loaded, capabilities: det.capabilities,
-      });
-      outcome.warnings.unshift(...det.warnings);
-      outcome.warnings.unshift(...warnings);
+      const budgetMs = Math.max(1, Math.min(Number((job.request as { timeout_seconds?: number })?.timeout_seconds) || 600, job.expires_in_seconds)) * 1000;
+      outcome = await execute({ request: job.request, material: job.material, assurance: job.assurance },
+        { fetchFn: d.fetchFn, runtime: d.runtime, runtimeToken: d.runtimeToken, probe: d.probe, signal: AbortSignal.any([lease.signal, AbortSignal.timeout(budgetMs)]) });
     } catch (e) {
       if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
       const reason = e instanceof JobRefused ? e.reason : (e as { reason?: string }).reason === "endpoint_refused" ? "endpoint_refused" : "runtime_error";

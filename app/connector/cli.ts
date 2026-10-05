@@ -7,6 +7,11 @@
 //   node connector/cli.ts runtime-token          read the runtime's own API token (LM Studio) from stdin into the protected store
 //   node connector/cli.ts inspect                detect the runtime and model, label the assurance tier this workstation can
 //                                                show now, and print the configuration digest an attestation binds to
+//   node connector/cli.ts eval <fixtures.json> <out dir> [--label L] [--repeats N] [--seed S]
+//                                                evaluation harness (T-PLAN03-06): synthetic fixtures through the job path,
+//                                                requests captured, results per profile; no server, no database
+//   node connector/cli.ts blind <out dir> <run dir> [<run dir> …] [--seed S]
+//                                                merge runs into a blinded set for the judges plus the lead's key
 //
 // Configuration: $CYBEROS_CONNECTOR_CONFIG or ~/.config/cyberos-connector/config.json (see config.ts). Node 22.18+ (type stripping).
 import { configPath, loadConfig } from "./config.ts";
@@ -15,9 +20,20 @@ import { adapterFor } from "./adapters.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
 import { DeviceRefused, serverClient } from "./server.ts";
 import { pollLoop, runJob } from "./worker.ts";
+import { blindRuns, runEvaluation } from "./eval.ts";
+
+const flag = (argv: string[], name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const positional = (argv: string[]) => argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, arg] = argv;
+  if (cmd === "blind") {   // works on files only: no configuration, keychain or runtime needed
+    const [, out, ...runs] = positional(argv);
+    if (!out || !runs.length) { console.error("usage: blind <out dir> <run dir> [<run dir> …] [--seed S]"); return 2; }
+    const seed = flag(argv, "--seed"); const r = blindRuns(runs, out, seed ? Number(seed) : undefined);
+    console.log(`[connector] ${r.count} blinded items written to ${out}; keep ${r.keyFile} away from the judges`);
+    return 0;
+  }
   const cfg = loadConfig();
   const store = platformStore();
   const account = deviceAccount(cfg.server, cfg.deviceName);   // one keychain entry per paired device
@@ -44,6 +60,16 @@ async function main(argv: string[]): Promise<number> {
     console.log(JSON.stringify({ detection: det, configuration: configDigest(cfg.runtime, det).config, config_sha256: a.config_sha256, tier_without_attestation: a.tier, failed_checks: a.failed }, null, 2));
     return a.failed.length ? 1 : 0;
   }
+  if (cmd === "eval") {
+    const [, fixtures, out] = positional(argv);
+    if (!fixtures || !out) { console.error("usage: eval <fixtures.json> <out dir> [--label L] [--repeats N] [--seed S]"); return 2; }
+    const seed = flag(argv, "--seed");
+    const r = await runEvaluation({ fixturesPath: fixtures, outDir: out, runtime: cfg.runtime, label: flag(argv, "--label") ?? `${cfg.runtime.kind}:${cfg.runtime.model}`,
+      repeats: Number(flag(argv, "--repeats") ?? 1), seed: seed ? Number(seed) : undefined, fetchFn: fetch, runtimeToken: await runtimeToken(), log });
+    console.log(JSON.stringify(r.manifest.counts));
+    log(`run written to ${r.runDir}`);
+    return 0;
+  }
   if (cmd === "run") {
     const deps = { server, runtime: cfg.runtime, fetchFn: fetch, log, runtimeToken: await runtimeToken() };
     log(`serving ${cfg.runtime.kind} model ${cfg.runtime.model} at ${cfg.runtime.origin} for ${cfg.server} (config ${configPath()})`);
@@ -56,7 +82,7 @@ async function main(argv: string[]): Promise<number> {
     await pollLoop({ ...deps, stop: () => stopping });
     return 0;
   }
-  console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect"); return 2;
+  console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect | eval <fixtures> <out> | blind <out> <runs…>"); return 2;
 }
 
 main(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
