@@ -26,7 +26,13 @@ export const exec: Exec = (cmd, args, stdin) => new Promise((resolve, reject) =>
 });
 
 const TOKEN_RE = /^cyb_[A-Za-z0-9_-]{20,}$/;
-function checkToken(token: string) { if (!TOKEN_RE.test(token)) throw new Error("refusing to store a value that is not a device token"); }
+const RUNTIME_TOKEN_RE = /^[A-Za-z0-9._~+/=:-]{8,512}$/;   // the runtime's own API token (LM Studio); no whitespace or quotes
+/** Accounts: the server origin holds the device token; `runtime:<origin>` holds that runtime's API token. */
+export const runtimeAccount = (origin: string) => `runtime:${origin}`;
+function checkToken(token: string, account = "") {
+  const ok = account.startsWith("runtime:") ? RUNTIME_TOKEN_RE.test(token) : TOKEN_RE.test(token);
+  if (!ok) throw new Error(account.startsWith("runtime:") ? "refusing to store a value that is not a runtime API token" : "refusing to store a value that is not a device token");
+}
 // `security -i` reads one command per line; the token alphabet (base64url) needs no quoting, the account is quoted.
 const q = (s: string) => `"${s.replace(/["\\]/g, "")}"`;
 
@@ -37,7 +43,7 @@ export function macKeychain(run: Exec = exec): CredentialStore {
       return r.code === 0 ? r.stdout.trim() || null : null;
     },
     async set(account, token) {
-      checkToken(token);
+      checkToken(token, account);
       const r = await run("security", ["-i"], `add-generic-password -U -s ${SERVICE} -a ${q(account)} -w ${token}\n`);
       if (r.code !== 0) throw new CredentialStoreUnavailable(`keychain write failed: ${r.stderr.trim()}`);
     },
@@ -52,7 +58,7 @@ export function secretService(run: Exec = exec): CredentialStore {
       return r.code === 0 ? r.stdout.trim() || null : null;
     },
     async set(account, token) {
-      checkToken(token);
+      checkToken(token, account);
       const r = await run("secret-tool", ["store", "--label", "CyberOS SDD connector", "service", SERVICE, "account", account], token);
       if (r.code !== 0) throw new CredentialStoreUnavailable(`secret service write failed: ${r.stderr.trim()}`);
     },
@@ -69,5 +75,5 @@ export function platformStore(platform: NodeJS.Platform = process.platform, run:
 /** In-memory store for tests. */
 export function memoryStore(): CredentialStore & { dump(): Map<string, string> } {
   const m = new Map<string, string>();
-  return { get: async (a) => m.get(a) ?? null, set: async (a, t) => { checkToken(t); m.set(a, t); }, remove: async (a) => { m.delete(a); }, dump: () => m };
+  return { get: async (a) => m.get(a) ?? null, set: async (a, t) => { checkToken(t, a); m.set(a, t); }, remove: async (a) => { m.delete(a); }, dump: () => m };
 }

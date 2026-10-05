@@ -5,7 +5,7 @@ export class DeviceRefused extends Error {}       // 401/403: unknown, revoked o
 export class LeaseLost extends Error {}           // 412: the lease or the job lapsed, or another device holds it
 export class ServerError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
-export type Claimed = { status: "claimed"; job_id: string; lease_seconds: number; expires_in_seconds: number; request: unknown; request_sha256: string; material: unknown };
+export type Claimed = { status: "claimed"; job_id: string; lease_seconds: number; expires_in_seconds: number; request: unknown; request_sha256: string; material: unknown; assurance?: unknown };
 export type ClaimResponse = Claimed | { status: "busy" | "none" };
 
 export type ServerClient = {

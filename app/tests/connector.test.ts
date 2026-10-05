@@ -3,6 +3,8 @@
 // revoked credentials refused, stale results not applied; REQ-AI-09 bounded jobs, per-device concurrency, expiry.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
+// Synthetic fixtures run at tier T1 (DEC-019); the assurance rules themselves are tested in route_assurance.test.ts.
+const T1 = { assurance: { tier: "T1" } };
 import { open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let draft: string; let conv: string; let local: string; let TOK: string; let TOK2: string;
@@ -15,7 +17,7 @@ beforeAll(async () => {
   draft = (await rpc("create_draft", [project, "D", U.demo, randomUUID()])).draft_id;
   await rpc("save_draft", [project, draft, 0, JSON.stringify({ intent: "v1" }), U.demo, randomUUID()]);
   conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
-  local = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('ollama-gemma4', 'ollama', 'local', 'gemma4:e4b', true) returning id`)).rows[0].id;
+  local = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('ollama-gemma4', 'ollama', 'local', 'gemma4:e4b', true, 'T1') returning id`)).rows[0].id;
   await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, local, U.stephen]);
 });
 
@@ -40,24 +42,24 @@ describe("claim, lease, result", () => {
     const c2 = await rpc("connector_claim", [TOK2]); expect(c2).toMatchObject({ status: "claimed", job_id: r2.job_id });
     expect((await rpc("connector_renew", [TOK, c.job_id])).status).toBe("renewed");
     await expect(rpc("connector_renew", [TOK2, c.job_id])).rejects.toThrow(/lease not held/);
-    const res = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ proposal: { intent: "AI suggestion" }, usage: { tokens: 10 } }), randomUUID()]);
+    const res = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { intent: "AI suggestion" }, usage: { tokens: 10 } }), randomUUID()]);
     expect(res).toMatchObject({ status: "stored", stale_draft: false, applied: false });
     const prop = await db.query<{ source: string; status: string; base_version: number }>(`select source, status, base_version from proposals where id = $1`, [res.proposal_id]);
     expect(prop.rows[0]).toEqual({ source: "ai", status: "proposed", base_version: 1 });   // editable proposal, not applied
     const cur = await db.query<{ current_version: number }>(`select current_version from drafts where id = $1`, [draft]); expect(cur.rows[0].current_version).toBe(1);
-    const res2 = await rpc("connector_result", [TOK2, c2.job_id, JSON.stringify({ proposal: {} }), randomUUID()]); expect(res2.status).toBe("stored");
+    const res2 = await rpc("connector_result", [TOK2, c2.job_id, JSON.stringify({ observed: T1, proposal: {} }), randomUUID()]); expect(res2.status).toBe("stored");
   });
   it("stale draft: a result for a moved-on draft is stored for reconciliation and flagged, never applied; applying it conflicts", async () => {
     const r = await request(); const c = await rpc("connector_claim", [TOK]); expect(c.job_id).toBe(r.job_id);
     await rpc("save_draft", [project, draft, 1, JSON.stringify({ intent: "human v2" }), U.demo, randomUUID()]);
-    const res = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ proposal: { intent: "built on v1" } }), randomUUID()]);
+    const res = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { intent: "built on v1" } }), randomUUID()]);
     expect(res.stale_draft).toBe(true);
     const a = await rpc("apply_proposal", [res.proposal_id, null, U.demo, randomUUID()]); expect(a.proposal_status).toBe("conflicted");
   });
   it("tool-call outputs are rejected; result is idempotent by request id; a revoked device is refused", async () => {
     const r = await request(); const c = await rpc("connector_claim", [TOK]);
     await expect(rpc("connector_result", [TOK, c.job_id, JSON.stringify({ tool_calls: [{ name: "shell" }] }), randomUUID()])).rejects.toThrow(/tool-call outputs are rejected/);
-    const req = randomUUID(); const a = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ proposal: { x: 1 } }), req]); const b = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ proposal: { x: 1 } }), req]);
+    const req = randomUUID(); const a = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { x: 1 } }), req]); const b = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { x: 1 } }), req]);
     expect(b).toEqual(a);
     const dev = await db.query<{ id: string }>(`select id from devices where token_hash = $1`, [TOK2]);
     await rpc("revoke_device", [dev.rows[0].id, U.demo, randomUUID()]);

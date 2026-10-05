@@ -7,13 +7,14 @@
 //   JSON object, which becomes the proposal. Observed endpoint, model and usage are recorded with the result.
 import { createHash } from "node:crypto";
 
-export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error";
+export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error"
+  | "route_not_local" | "capability_missing" | "assurance_unmet";
 export class JobRefused extends Error {
   readonly reason: FailureReason;
   constructor(reason: FailureReason, message: string) { super(message); this.reason = reason; }
 }
 
-export type RuntimeConfig = { kind: "lmstudio" | "ollama"; origin: string; model: string };
+export type RuntimeConfig = { kind: "lmstudio" | "ollama"; origin: string; model: string; contextLength?: number };
 export type DraftRef = { ref_type: string; ref_id: string; content_sha256: string; content: unknown };
 export type Material = { source_draft: unknown; selected_context: DraftRef[] };
 export type NeutralRequest = {
@@ -24,7 +25,7 @@ export type NeutralRequest = {
   required_capabilities: string[]; limits: { max_output_tokens: number }; timeout_seconds: number;
 };
 
-const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 export function validateRequest(req: unknown, rt: RuntimeConfig): NeutralRequest {
   const bad = (m: string): never => { throw new JobRefused("invalid_request", m); };
@@ -78,9 +79,9 @@ export function buildChatBody(req: NeutralRequest, material: Material, rt: Runti
   return body;
 }
 
-export function assertNoToolFields(body: Record<string, unknown>): void {
+export function assertNoToolFields(body: Record<string, unknown>, allowed: readonly string[] = ALLOWED_BODY_FIELDS): void {
   for (const k of Object.keys(body)) {
-    if (FORBIDDEN_FIELDS.includes(k) || !(ALLOWED_BODY_FIELDS as readonly string[]).includes(k)) throw new JobRefused("invalid_request", `runtime body field ${k} is not allowed`);
+    if (FORBIDDEN_FIELDS.includes(k) || !allowed.includes(k)) throw new JobRefused("invalid_request", `runtime body field ${k} is not allowed`);
   }
   for (const m of (body.messages as unknown[]) ?? []) {
     if (!isObj(m) || typeof m.content !== "string" || !["system", "user"].includes(String(m.role)) || Object.keys(m).some((k) => k !== "role" && k !== "content")) {
@@ -98,7 +99,7 @@ export function containsToolOutput(v: unknown): boolean {
   return Object.values(v).some(containsToolOutput);
 }
 
-export type Observed = { runtime: string; endpoint: string; model: string | null; finish_reason: string | null; prompt_sha256: string; stateless: true; tools_sent: false };
+export type Observed = { runtime: string; endpoint: string; model: string | null; finish_reason: string | null; prompt_sha256: string; stateless: true; tools_sent: false; [k: string]: unknown };
 export type ChatOutcome = { proposal: Record<string, unknown>; usage: Record<string, unknown> | null; observed: Observed; warnings: string[] };
 
 export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: string): ChatOutcome {
@@ -109,11 +110,7 @@ export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: stri
   const finish = isObj(choice) && typeof choice.finish_reason === "string" ? choice.finish_reason : null;
   if (finish === "tool_calls" || finish === "function_call") throw new JobRefused("tool_call_output", "runtime finished with a tool call; inference only");
   if (!isObj(msg) || typeof msg.content !== "string") throw new JobRefused("invalid_output", "runtime response has no message content");
-  let parsed: unknown;
-  try { parsed = JSON.parse(msg.content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
-  if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
-  const proposal = isObj(parsed) && isObj(parsed.proposal) ? parsed.proposal : null;
-  if (!proposal) throw new JobRefused("invalid_output", "runtime content has no proposal object");
+  const proposal = parseProposal(msg.content);
   const warnings: string[] = [];
   const model = typeof raw.model === "string" ? raw.model : null;
   if (model && model !== rt.model) warnings.push(`runtime reported model ${model}, configured ${rt.model}`);
@@ -121,6 +118,26 @@ export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: stri
     proposal, usage: isObj(raw.usage) ? raw.usage : null, warnings,
     observed: { runtime: rt.kind, endpoint, model, finish_reason: finish, prompt_sha256: PROMPT_SHA256, stateless: true, tools_sent: false },
   };
+}
+
+/** The model's text must be one JSON object {"proposal": {...}} with no tool call inside it. */
+export function parseProposal(content: string): Record<string, unknown> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
+  if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
+  if (!isObj(parsed) || !isObj(parsed.proposal)) throw new JobRefused("invalid_output", "runtime content has no proposal object");
+  return parsed.proposal;
+}
+
+/** A read-only runtime query (model lists, capabilities): the configured origin only, no redirects, bounded. */
+export async function getJson(fetchFn: typeof fetch, url: string, signal: AbortSignal, headers: Record<string, string> = {}, body?: unknown): Promise<{ status: number; data: unknown }> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, { method: body === undefined ? "GET" : "POST", redirect: "error", signal, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    throw new JobRefused("runtime_error", `runtime unreachable: ${(e as Error).message}`);
+  }
+  return { status: res.status, data: await res.json().catch(() => null) };
 }
 
 /** One runtime call: the configured origin only, no redirects (a redirect could leave the machine), bounded by the signal. */

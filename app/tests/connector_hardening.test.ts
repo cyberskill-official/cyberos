@@ -4,6 +4,8 @@
 // markers anywhere are rejected; a refused job ends 'failed' with nothing proposed and its reservation released.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
+// Synthetic fixtures run at tier T1 (DEC-019); the assurance rules themselves are tested in route_assurance.test.ts.
+const T1 = { assurance: { tier: "T1" } };
 import { open, seed, U, type Db } from "./db";
 
 type Json = Record<string, unknown>;
@@ -28,7 +30,7 @@ beforeAll(async () => {
   conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id as string;
   await rpc("select_context", [conv, "draft", ctxDraft, U.demo, randomUUID()]);
   await expect(rpc("select_context", [conv, "draft", foreignDraft, U.demo, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
-  local = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('lm-local', 'lmstudio', 'local', 'qwen3-8b', true) returning id`)).rows[0].id;
+  local = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('lm-local', 'lmstudio', 'local', 'qwen3-8b', true, 'T1') returning id`)).rows[0].id;
   await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, local, U.stephen]);
   TOK = h("device-token-hardening");
   const c = await rpc("create_pairing_code", [U.demo, randomUUID()]);
@@ -53,14 +55,14 @@ describe("claim material (REQ-AI-06)", () => {
     expect(m.selected_context).toHaveLength(1);
     expect(m.selected_context[0]).toMatchObject({ ref_type: "draft", ref_id: ctxDraft, content: { intent: "selected context" } });
     expect(JSON.stringify(c)).not.toMatch(/Unselected|other project/);
-    await rpc("connector_result", [TOK, job, JSON.stringify({ proposal: { intent: "x" } }), randomUUID()]);
+    await rpc("connector_result", [TOK, job, JSON.stringify({ observed: T1, proposal: { intent: "x" } }), randomUUID()]);
   });
   it("the source material is the request's base version even after the draft moved on", async () => {
     const job = await request();
     await rpc("save_draft", [project, draft, 1, JSON.stringify({ intent: "source v2" }), U.demo, randomUUID()]);
     const c = await claimFor(job);
     expect((c.material as { source_draft: Json }).source_draft).toEqual({ intent: "source v1" });
-    const r = await rpc("connector_result", [TOK, job, JSON.stringify({ proposal: { intent: "on v1" } }), randomUUID()]);
+    const r = await rpc("connector_result", [TOK, job, JSON.stringify({ observed: T1, proposal: { intent: "on v1" } }), randomUUID()]);
     expect(r).toMatchObject({ stale_draft: true, applied: false });
   });
 });
@@ -78,12 +80,12 @@ describe("result validation and idempotency (REQ-AI-11, plan §4.6)", () => {
     ] as const;
     for (const [body, err] of bad) await expect(rpc("connector_result", [TOK, job, JSON.stringify(body), randomUUID()])).rejects.toThrow(err);
     expect((await jobRow(job)).status).toBe("claimed");
-    const ok = await rpc("connector_result", [TOK, job, JSON.stringify({ proposal: { intent: "fine" }, usage: { total_tokens: 9 }, observed: { model: "qwen3-8b" }, warnings: [] }), randomUUID()]);
+    const ok = await rpc("connector_result", [TOK, job, JSON.stringify({ proposal: { intent: "fine" }, usage: { total_tokens: 9 }, observed: { model: "qwen3-8b", ...T1 }, warnings: [] }), randomUUID()]);
     expect(ok.status).toBe("stored");
   });
   it("a retried result with the same key returns the same answer and one proposal; the key cannot be reused for another job", async () => {
     const job = await request(); await claimFor(job);
-    const key = randomUUID(); const body = JSON.stringify({ proposal: { intent: "once" } });
+    const key = randomUUID(); const body = JSON.stringify({ observed: T1, proposal: { intent: "once" } });
     const a = await rpc("connector_result", [TOK, job, body, key]); const b = await rpc("connector_result", [TOK, job, body, key]);
     expect(b).toEqual(a);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from proposals where content = $1::jsonb`, [JSON.stringify({ intent: "once" })])).rows[0].n).toBe(1);
@@ -106,7 +108,7 @@ describe("connector_fail (REQ-AI-10: explicit, no silent fallback)", () => {
     expect(row.failure).toEqual({ reason: "tool_call_output", detail: "runtime returned a tool call" });
     const res = (await db.query<{ status: string }>(`select status from allowance_reservations where job_id = $1`, [job])).rows;
     expect(res.every((r) => r.status === "released")).toBe(true);
-    await expect(rpc("connector_result", [TOK, job, JSON.stringify({ proposal: {} }), randomUUID()])).rejects.toThrow(/job not held/);
+    await expect(rpc("connector_result", [TOK, job, JSON.stringify({ observed: T1, proposal: {} }), randomUUID()])).rejects.toThrow(/job not held/);
     expect((await rpc("connector_claim", [TOK])).status).toBe("none");   // a failed job is not retried silently
   });
   it("a lapsed lease or another device cannot fail the job", async () => {
@@ -129,7 +131,7 @@ describe("renew rechecks pairing and membership (REQ-AI-08)", () => {
     const dev = (await db.query<{ id: string }>(`select id from devices where token_hash = $1`, [TOK])).rows[0].id;
     await rpc("revoke_device", [dev, U.demo, randomUUID()]);
     await expect(rpc("connector_renew", [TOK, job])).rejects.toThrow(/unknown or revoked device/);
-    await expect(rpc("connector_result", [TOK, job, JSON.stringify({ proposal: {} }), randomUUID()])).rejects.toThrow(/unknown or revoked device/);
+    await expect(rpc("connector_result", [TOK, job, JSON.stringify({ observed: T1, proposal: {} }), randomUUID()])).rejects.toThrow(/unknown or revoked device/);
     await expect(rpc("connector_fail", [TOK, job, "runtime_error", "", randomUUID()])).rejects.toThrow(/unknown or revoked device/);
   });
 });
