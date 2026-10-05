@@ -40,3 +40,7 @@ Unchanged: the specification (no product requirement changes; it keeps citing co
 - `AGENTS.md` cloud-session rule and `sdd/plan/ops/cloud-sessions.md` working rules: the agent pushes its session branch at the end of each cloud session; Stephen opens the PR with Create PR.
 - `sdd/records/standing.md` §3: DEC-078's no-push route marked superseded by the adopted C-37.
 - `spec-debt-DEC-077` resolved by the row that records the Gate 1 of v0.5.
+
+## 5. Correction (2026-10-05, REC-AUDIT-003)
+
+- §2 says the ruleset has "no bypass". It has a bypass actor (Repository admin, pull requests only), recorded in PRG-200 and used once (PR #201, PRG-396). Revision v0.6 removes it (DEC-086); this annex is otherwise unchanged.

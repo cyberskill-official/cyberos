@@ -50,6 +50,7 @@ Conventions the status tool depends on:
 - Task rows carry `task:<T-ID>` in the subject cell and the task's status in the status cell (`not started / in progress / blocked / reported complete`); the board shows the latest row per task.
 - Open-item ids are task ids (`T-…`), finding ids (`F-nn`), decision ids (`P0x-n`) or a slug **defined in the row that opens it**; `resolves:` reuses the exact id (not a suffixed variant).
 - Timestamps come from the clock, never from memory: `date '+%Y-%m-%d %H:%M %z'` on a machine set to Asia/Saigon; on a machine without that time zone (cloud containers often lack time-zone data and silently print UTC) use `date -u -d '+7 hours' '+%Y-%m-%d %H:%M +07'` (LSN-017). Rows must not travel back in time.
+- Facts about GitHub or database state (who merged, whether a check passed or was bypassed, a ruleset, a schema version) enter a record only from read-back output — the API or CLI, or Stephen's screenshot — cited in the row; anything else is written as reported by its source and marked unverified (LSN-023, REC-AUDIT-003).
 - A literal `|` inside a table cell is written `\|`. Decision rows have 5 cells, progress rows 6. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).
 - Every new DEC row is reflected in `sdd/records/standing.md` in the same session.
 - **Remediation-wave conventions** (REC-AUDIT-002, PLAN-RW-001; from 2026-10-04 — the status tool enforces them from RW-ENF-04 on):
