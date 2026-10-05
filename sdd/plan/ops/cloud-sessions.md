@@ -8,11 +8,11 @@ derives_from: DEC-078; DEC-079; C-37; DEC-066; DEC-069 as amended by DEC-078
 
 # Cloud Claude Code sessions
 
-A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 and DEC-078: the agent commits on the session's branch and never pushes; Stephen pushes and opens the pull request himself with **Create PR** in the session at claude.ai/code, and Demo approves it as for every other pull request.
+A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 (constitution v0.5, DEC-081): the agent commits on the session's branch and pushes that branch; Stephen opens the pull request himself with **Create PR** in the session at claude.ai/code, and Demo approves it as for every other pull request. (DEC-078's no-push route failed: Create PR is only offered for a pushed branch, PRG-319.)
 
 ## Working rules
 
-- Commit on the session branch, one task per commit as AGENTS.md says. Do not run `git push`, do not open pull requests, do not create tags. When the work is committed, end the session's report with: "Committed on <branch>; Stephen: open it with Create PR."
+- Commit on the session branch, one task per commit as AGENTS.md says. At the end of the work, run the checks in a single-branch clone (PRG-324), then push the session branch only: `git push -u origin <session branch>`. Never push `impl/first-wave` or any other branch, never push a tag, never force-push, never open, approve or merge a pull request. End the session's report with: "Pushed <branch>; Stephen: open it with Create PR."
 - Everything else in AGENTS.md applies unchanged: the arrival protocol, per-action authorization for consequential steps, staging before main, migrations to main only under DEC-066 per-push authorization, no test run against main.
 - The environment holds the production connection string and service-role key (Stephen's choice in DEC-078). A session uses them only for what a local session may do with them: the read-only checks, a dry run, and a main push Stephen has authorized for named files in that session.
 - Only `STAGING_DATABASE_URL` points the test suite at a database, and `app/tests/db.ts` refuses any database other than the staging branch.
@@ -65,7 +65,7 @@ Run these in the first session and record the results in a progress row:
 
 1. **Postgres is not reachable from the cloud.** `readonly-checks.mjs STAGING_DATABASE_URL` hung until killed; a bare TCP connect to `aws-0-ap-southeast-1.pooler.supabase.com:5432` timed out. The proxy's own notes (`/root/.ccr/README.md`, "Not supported through the proxy") list raw-TCP databases as unsupported. So remote runs, staging and main pushes, `supabase db …` commands and the read-only checks **stay on Stephen's machine**. HTTPS works: the project's REST endpoint answers and the Management API answered 200 with the CLI token.
 2. **Supabase CLI** 2.119.0 is installed by the setup script. Its HTTPS (Management API) commands can run here; its database commands cannot (point 1).
-3. **Create PR**: pending Stephen's click on this session's commit.
+3. **Create PR**: not offered while the branch is unpushed (PRG-319, check failed). Resolved by C-37 v0.5 (DEC-081): the agent pushes the session branch, then Create PR works on it.
 
 Also found: the cloud checkout is a **shallow clone without tags**. `status.py` then shows the custody tags as missing and reports false ledger failures for commits older than the clone depth (24 for PRG-184). Run `git fetch --unshallow --tags origin` before trusting `status.py` in a cloud session; with full history it reported 0 failures. (Open: `cloud-shallow-clone`, the session-start hook could do this.)
 
