@@ -7,7 +7,7 @@
 //   JSON object, which becomes the proposal. Observed endpoint, model and usage are recorded with the result.
 import { createHash } from "node:crypto";
 
-export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error"
+export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error" | "runtime_unavailable"
   | "route_not_local" | "capability_missing" | "assurance_unmet";
 export class JobRefused extends Error {
   readonly reason: FailureReason;
@@ -120,6 +120,20 @@ export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: stri
   };
 }
 
+/** A runtime query answered 5xx: the runtime is up but cannot serve (model unloading, out of memory, overloaded). */
+export function failIfDown(status: number): void {
+  if (status >= 500) throw new JobRefused("runtime_unavailable", `runtime answered ${status} (model unloaded, out of memory or overloaded)`);
+}
+
+/** The runtime did not answer: not running, the model unloaded mid-call, the machine slept, or the job's time ran out (REQ-AI-10). */
+function unreachable(e: unknown): JobRefused {
+  const err = e as Error;
+  if (err?.name === "TimeoutError") return new JobRefused("runtime_unavailable", "runtime gave no answer within the job's time budget");
+  const text = `${err?.message ?? ""} ${(err?.cause as Error | undefined)?.message ?? ""}`;
+  if (/redirect/i.test(text)) return new JobRefused("endpoint_refused", `runtime tried to redirect the request: ${text.trim()}`);   // could leave the machine
+  return new JobRefused("runtime_unavailable", `runtime unreachable: ${err?.message ?? String(e)}`);
+}
+
 /** The model's text must be one JSON object {"proposal": {...}} with no tool call inside it. */
 export function parseProposal(content: string): Record<string, unknown> {
   let parsed: unknown;
@@ -135,7 +149,7 @@ export async function getJson(fetchFn: typeof fetch, url: string, signal: AbortS
   try {
     res = await fetchFn(url, { method: body === undefined ? "GET" : "POST", redirect: "error", signal, headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (e) {
-    throw new JobRefused("runtime_error", `runtime unreachable: ${(e as Error).message}`);
+    throw unreachable(e);
   }
   return { status: res.status, data: await res.json().catch(() => null) };
 }
@@ -146,8 +160,9 @@ export async function postJson(fetchFn: typeof fetch, url: string, body: unknown
   try {
     res = await fetchFn(url, { method: "POST", redirect: "error", signal, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   } catch (e) {
-    throw new JobRefused("runtime_error", `runtime unreachable: ${(e as Error).message}`);
+    throw unreachable(e);
   }
+  if (res.status >= 500) throw new JobRefused("runtime_unavailable", `runtime answered ${res.status} (model unloaded, out of memory or overloaded)`);
   if (!res.ok) throw new JobRefused("runtime_error", `runtime answered ${res.status}`);
   try { return await res.json(); } catch { throw new JobRefused("invalid_output", "runtime response is not JSON"); }
 }

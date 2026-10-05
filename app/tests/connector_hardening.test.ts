@@ -10,7 +10,15 @@ import { open, seed, U, type Db } from "./db";
 
 type Json = Record<string, unknown>;
 let db: Db; let project: string; let other: string; let draft: string; let ctxDraft: string; let foreignDraft: string; let conv: string; let local: string; let TOK: string;
-const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
+// Since 0030 renew, result and fail name the claim they belong to. These older tests pass the job's current claim (looked up
+// here) so they keep testing what they were written for; stale-claim rejection is tested in connector_availability.test.ts.
+const OLD_ARITY: Record<string, number> = { connector_renew: 2, connector_result: 4, connector_fail: 5 };
+async function withClaim(fn: string, args: unknown[]): Promise<unknown[]> {
+  if (OLD_ARITY[fn] !== args.length) return args;
+  const c = await db.query<{ claim_id: string | null }>(`select claim_id from inference_jobs where id = $1`, [args[1]]);
+  return [args[0], args[1], c.rows[0]?.claim_id ?? null, ...args.slice(2)];
+}
+const rpc = async (fn: string, rawArgs: unknown[]) => { const args = await withClaim(fn, rawArgs); const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
 const h = (s: string) => createHash("sha256").update(s).digest("hex");
 const request = async () => (await rpc("create_inference_request", [conv, local, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).job_id as string;
 const claimFor = async (job: string) => { const c = await rpc("connector_claim", [TOK]); expect(c.job_id).toBe(job); return c; };

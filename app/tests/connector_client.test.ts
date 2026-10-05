@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, macKeychain, memoryStore, platformStore, secretService, type Exec } from "../connector/credentials.ts";
-import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
+import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, postJson, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
 const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
@@ -131,5 +131,24 @@ describe("the CLI runs under plain Node type stripping (no build step)", () => {
     expect(u.stderr).toMatch(/usage: pair/); expect(u.status).toBe(2); expect(u.stderr).not.toMatch(/ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX|Warning/);
     const r = cli(["run"], { server: "https://s.example", runtime: { kind: "ollama", model: "m", endpoint: "http://192.168.1.5:11434" } });
     expect(r.status).toBe(1); expect(r.stderr).toMatch(/not a loopback address/);
+  });
+});
+
+describe("runtime unavailable vs runtime error (T-AIPORT01-04, REQ-AI-10)", () => {
+  const f = (impl: () => Promise<Response>) => impl as unknown as typeof fetch;
+  const reasonOf = async (p: Promise<unknown>) => { try { await p; } catch (e) { return (e as JobRefused).reason; } return "none"; };
+  it.each([
+    ["connection refused (runtime not running)", f(async () => { throw Object.assign(new TypeError("fetch failed"), { cause: new Error("connect ECONNREFUSED 127.0.0.1:1234") }); }), "runtime_unavailable"],
+    ["503 (model unloading, out of memory)", f(async () => new Response("{}", { status: 503 })), "runtime_unavailable"],
+    ["500", f(async () => new Response("{}", { status: 500 })), "runtime_unavailable"],
+    ["400 (a request the runtime rejects)", f(async () => new Response("{}", { status: 400 })), "runtime_error"],
+    ["no answer in the time budget", f(async () => { throw Object.assign(new Error("timed out"), { name: "TimeoutError" }); }), "runtime_unavailable"],
+    ["a redirect", f(async () => { throw Object.assign(new TypeError("fetch failed"), { cause: new Error("unexpected redirect") }); }), "endpoint_refused"],
+  ])("chat call: %s", async (_l, fetchFn, reason) => {
+    expect(await reasonOf(postJson(fetchFn, "http://127.0.0.1:1234/v1/chat/completions", {}, AbortSignal.timeout(1000)))).toBe(reason);
+  });
+  it("detection queries: unreachable or 5xx is runtime_unavailable", async () => {
+    expect(await reasonOf(getJson(f(async () => { throw new TypeError("fetch failed"); }), "http://127.0.0.1:11434/api/tags", AbortSignal.timeout(1000)))).toBe("runtime_unavailable");
+    expect(() => failIfDown(503)).toThrow(/model unloaded, out of memory or overloaded/); expect(() => failIfDown(404)).not.toThrow();
   });
 });

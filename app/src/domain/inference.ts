@@ -31,3 +31,16 @@ export const allowanceStatus = (db: SupabaseClient) => call<InferenceRequestResu
 
 /** HTTP status for a captured request: 202 queued, 423 profile unavailable, 402 cap (architecture §3). */
 export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
+
+/** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
+ *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. */
+export type JobView = {
+  job_id: string; status: string; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
+  reason: string | null; failure: { reason: string; detail: string } | null; attempts: number;
+  availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string; detail: string }>;
+  expires_at: string | null; proposal_id: string | null; stale_draft: boolean | null; assurance_tier: string | null;
+  workstation: { paired_devices: number; last_seen_at: string | null; connected: boolean }; manual_work_available: true;
+};
+export const jobView = (db: SupabaseClient, jobId: string, actorId: string) => call<JobView>(db, "inference_job_view", { p_job: jobId, p_actor: actorId });
+export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, requestId: string) =>
+  call<{ status: "cancelled"; job_id: string; was: string }>(db, "cancel_inference_job", { p_job: jobId, p_actor: actorId, p_request_id: requestId });

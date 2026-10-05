@@ -17,6 +17,8 @@ import { POST as resultRoute } from "@/app/api/v1/connector/jobs/[jobId]/result/
 import { POST as failRoute } from "@/app/api/v1/connector/jobs/[jobId]/fail/route";
 import { POST as attestRoute } from "@/app/api/v1/devices/[deviceId]/attestations/route";
 import { DELETE as revokeAttestationRoute } from "@/app/api/v1/attestations/[attestationId]/route";
+import { POST as cancelRoute } from "@/app/api/v1/inference/jobs/[jobId]/cancel/route";
+import { GET as jobViewRoute } from "@/app/api/v1/inference/jobs/[jobId]/route";
 import { POST as draftsPost } from "@/app/api/v1/projects/[projectId]/drafts/route";
 import { POST as conversationsPost } from "@/app/api/v1/projects/[projectId]/conversations/route";
 import { POST as inferencePost } from "@/app/api/v1/inference/requests/route";
@@ -139,10 +141,10 @@ describe("negative route tests (plan §4.6)", () => {
     expect(o).toMatchObject({ kind: "failed", reason: "invalid_request" }); expect(rt.seen).toHaveLength(0);
     expect((await jobRow(job)).status).toBe("failed");
   });
-  it("a redirect away from the loopback endpoint is refused (runtime_error), nothing proposed", async () => {
+  it("a redirect away from the loopback endpoint is refused (endpoint_refused), nothing proposed", async () => {
     const job = await queueJob(); const c = await claimed();
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: runtime(answer("{}"), { redirect: true }).fetchFn });
-    expect(o).toMatchObject({ kind: "failed", reason: "runtime_error" }); expect(await proposalsFor(job)).toBe(0);
+    expect(o).toMatchObject({ kind: "failed", reason: "endpoint_refused" }); expect(await proposalsFor(job)).toBe(0);
   });
   it("a dropped connection after the server stored the result: the retry reuses the key and yields one proposal", async () => {
     const job = await queueJob(); const c = await claimed();
@@ -160,8 +162,9 @@ describe("negative route tests (plan §4.6)", () => {
     const rt = runtime(answer(JSON.stringify({ proposal: { intent: "late" } })), { delayMs: 2000 });
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: 50 });
     expect(o.kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
-    expect((await jobRow(job)).status).toBe("claimed");   // the lease lapses on the server; expiry handles it (T-AIPORT01-04)
+    expect((await jobRow(job)).status).toBe("claimed");   // the lease lapses on the server (0030 records it as an availability event)
     await expect(server().claim()).rejects.toThrow(/refused the device/);
+    as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).body).toMatchObject({ status: "cancelled", was: "claimed" });
   });
 });
 
@@ -226,3 +229,50 @@ describe("route assurance end to end (AC-27; plan §4.6; V08 drift and revocatio
     expect(o).toMatchObject({ kind: "failed", reason: "route_not_local" }); expect(posts).toEqual([]); expect((await jobRow(job)).status).toBe("failed");
   });
 });
+
+describe("sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-27 'sleep/disconnect leaves manual work usable')", () => {
+  const go = (c: Claimed, fetchFn: typeof fetch, extra: Partial<Parameters<typeof runJob>[1]> = {}) =>
+    runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn, sleep: async () => {}, ...extra });
+  const viewOf = async (job: string, who = U.demo) => { as(who); return res(jobViewRoute(req("GET"), ctx({ jobId: job }))); };
+  it("the device sleeps mid-job: its lease lapses, it claims again on waking, the result from before sleeping is refused, the new attempt is stored once", async () => {
+    const job = await queueJob(); const c1 = await claimed();
+    await state.db!.query(`update inference_jobs set lease_until = now() - interval '1 second' where id = $1`, [job]);
+    const v = await viewOf(job); expect(v.body).toMatchObject({ status: "queued", availability: [{ event: "lease_lapsed" }] });
+    const c2 = await claimed(); expect(c2).toMatchObject({ job_id: job, attempt: 2 });
+    const before = await go(c1, ok2("computed before sleeping").fetchFn, { renewEveryMs: 60_000 });
+    expect(before.kind).toBe("lease_lost"); expect((before as { detail: string }).detail).toMatch(/earlier claim/);
+    const after = await go(c2, ok2("after waking").fetchFn);
+    expect(after.kind).toBe("stored"); expect(await proposalsFor(job)).toBe(1);
+    expect((await viewOf(job)).body).toMatchObject({ state: "completed", attempts: 2 });
+  });
+  it("LM Studio is not running: the job ends failed (runtime_unavailable) and the view says so; the draft still saves by hand", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const down = (async () => { throw Object.assign(new TypeError("fetch failed"), { cause: new Error("connect ECONNREFUSED 127.0.0.1:1234") }); }) as unknown as typeof fetch;
+    expect(await go(c, down)).toMatchObject({ kind: "failed", reason: "runtime_unavailable" });
+    expect((await viewOf(job)).body).toMatchObject({ state: "failed", reason: "runtime_unavailable", manual_work_available: true });
+    const d = (await res(draftsPost(req("POST", { title: "manual while AI is down", requestId: rid() }), ctx({ projectId: state.project })))); expect(d.status).toBe(201);
+  });
+  it("the model is unloaded mid-call (503): runtime_unavailable, nothing proposed", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const rt = runtime(answer("{}"), { status: 503 });
+    expect(await go(c, rt.fetchFn)).toMatchObject({ kind: "failed", reason: "runtime_unavailable" }); expect(await proposalsFor(job)).toBe(0);
+  });
+  it("the requester cancels while the workstation is generating: the lease is lost, the call aborted, nothing posted", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "too late" } })), { delayMs: 2000 });
+    const run = go(c, rt.fetchFn, { renewEveryMs: 50 });
+    as(U.demo); expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).status).toBe(200);
+    expect((await run).kind).toBe("lease_lost"); expect(await proposalsFor(job)).toBe(0);
+    expect((await viewOf(job)).body).toMatchObject({ state: "cancelled" });
+  });
+  it("no workstation connected: the view states unavailable with its reason; a non-member gets 404; a second request on the conversation is 409", async () => {
+    const job = await queueJob();
+    await state.db!.query(`update devices set last_seen_at = now() - interval '5 minutes'`);
+    const v = await viewOf(job); expect(v.status).toBe(200);
+    expect(v.body).toMatchObject({ state: "unavailable", workstation: { connected: false } }); expect(v.body.reason).toMatch(/never sent elsewhere/);
+    expect((await viewOf(job, U.pending)).status).toBe(404);
+    as(U.demo); expect((await res(inferencePost(req("POST", { conversationId: conversation, profileId: profile, requestId: rid() })))).status).toBe(409);
+    expect((await res(cancelRoute(req("POST", { requestId: rid() }), ctx({ jobId: job })))).status).toBe(200);
+  });
+});
+const ok2 = (intent: string) => runtime(answer(JSON.stringify({ proposal: { intent } })));

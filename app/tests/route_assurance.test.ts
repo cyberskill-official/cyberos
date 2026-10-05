@@ -7,7 +7,15 @@ import { open, seed, U, type Db } from "./db";
 
 type Json = Record<string, unknown>;
 let db: Db; let project: string; let conv: string; let t2Profile: string; let t1Profile: string; let TOK: string; let device: string;
-const rpc = async (fn: string, args: unknown[]) => { const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
+// Since 0030 renew, result and fail name the claim they belong to. These older tests pass the job's current claim (looked up
+// here) so they keep testing what they were written for; stale-claim rejection is tested in connector_availability.test.ts.
+const OLD_ARITY: Record<string, number> = { connector_renew: 2, connector_result: 4, connector_fail: 5 };
+async function withClaim(fn: string, args: unknown[]): Promise<unknown[]> {
+  if (OLD_ARITY[fn] !== args.length) return args;
+  const c = await db.query<{ claim_id: string | null }>(`select claim_id from inference_jobs where id = $1`, [args[1]]);
+  return [args[0], args[1], c.rows[0]?.claim_id ?? null, ...args.slice(2)];
+}
+const rpc = async (fn: string, rawArgs: unknown[]) => { const args = await withClaim(fn, rawArgs); const ph = args.map((_, i) => `$${i + 1}`).join(","); return (await db.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r; };
 const h = (s: string) => createHash("sha256").update(s).digest("hex");
 const CFG = h("ollama|0.12.3|gemma4:e4b|a1b2c3|Q4_K_M|131072");
 const OLLAMA_STATEMENTS = { loopback_only: true, no_cloud_models: true, no_tool_integrations: true, chat_storage_off: true, logs_within_7_days: true, no_synced_copies: true, loss_reported_as_incident: true,

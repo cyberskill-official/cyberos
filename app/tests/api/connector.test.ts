@@ -29,8 +29,8 @@ describe("connector over HTTP", () => {
     const c = (await res(conversationsPost(req("POST", { draftId: d, intent: "i", requestId: rid() }), ctx({ projectId: state.project })))).body.conversation_id;
     const q = await res(inferencePost(req("POST", { conversationId: c, profileId: local, requestId: rid() }))); expect(q.status).toBe(202);
     const cl = await res(claim(auth(token))); expect(cl.body).toMatchObject({ status: "claimed", job_id: q.body.job_id });
-    const r = await res(result(auth(token, { requestId: rid(), observed: T1, proposal: { intent: "from local model" } }), ctx({ jobId: q.body.job_id })));
+    const r = await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: { intent: "from local model" } }), ctx({ jobId: q.body.job_id })));
     expect(r.status).toBe(200); expect(r.body).toMatchObject({ status: "stored", applied: false });
-    expect((await res(result(auth(token, { requestId: rid(), observed: T1, proposal: {} }), ctx({ jobId: q.body.job_id })))).status).toBe(412);   // no longer held
+    expect((await res(result(auth(token, { requestId: rid(), claimId: cl.body.claim_id, observed: T1, proposal: {} }), ctx({ jobId: q.body.job_id })))).status).toBe(412);   // no longer held
   });
 });
