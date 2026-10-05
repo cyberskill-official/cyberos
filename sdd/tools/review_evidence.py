@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Required check `review-evidence` (DEC-070 as amended by DEC-077).
+"""Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086).
 
-A pull request into impl/first-wave passes when, for its current head commit, at least one person other than its
-author has approved it. The review message is optional (DEC-077); a `Checked: …` line, when present, is echoed in the
+A pull request into impl/first-wave whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
+passes without an approval (C-37 v0.6, DEC-086): a human review happens when that author requests one. Any other pull
+request passes when, for its current head commit, at least one person other than its author has approved it. The review message is optional (DEC-077); a `Checked: …` line, when present, is echoed in the
 log. Only each reviewer's latest decisive review counts (approve / request changes / dismissed); an approval on an
 older commit does not count. An approval whose text still contains an unfilled template slot (text in angle brackets
 with a space, such as `<paste my actual output>`) does not count (PRG-239) — an empty approval is fine. Run by
@@ -12,6 +13,9 @@ rule that judges it. Standard library only.
   REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 sdd/tools/review_evidence.py
 """
 import json, os, re, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 CHECKED = re.compile(r"^\s*\**\s*Checked\s*:\s*\**\s*(.+?)\s*$", re.M | re.I)
 # an unfilled template slot: <lowercase words with a space>, never an HTML tag (no attributes, no '=' or quotes)
@@ -40,18 +44,32 @@ def verdict(reviews, author, head):
     return passing, problems
 
 
+def decide(reviews, author, head, optional_authors):
+    """(passed, lines): the check's verdict and the log lines explaining it."""
+    passing, problems = verdict(reviews, author, head)
+    lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
+    if author in optional_authors:
+        return True, lines + [f"review-evidence: passed — approval optional for {author} (C-37 v0.6, DEC-086); a human review happens on request"]
+    if passing:
+        return True, lines + ["review-evidence: passed"]
+    return False, lines + ["review-evidence: waiting for an approval on the head commit, by someone other than the author"]
+
+
+def optional_authors():
+    import sdd_config   # sdd/sdd.toml as on the base branch (the workflow checks out the base branch)
+    cfg, problems = sdd_config.load()
+    for p in problems: print(f"config: {p}")
+    return list(cfg.get("review", {}).get("approval_optional_authors", []))
+
+
 def main():
     repo, pr, author, head = (os.environ[k] for k in ("REPO", "PR", "AUTHOR", "HEAD"))
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
     reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
-    passing, problems = verdict(reviews, author, head)
-    for login, text in passing: print(f"ok: {login} — {text}")
-    for p in problems: print(f"not counted: {p}")
-    if passing:
-        print("review-evidence: passed"); return 0
-    print("review-evidence: waiting for an approval on the head commit, by someone other than the author")
-    return 1
+    passed, lines = decide(reviews, author, head, optional_authors())
+    for line in lines: print(line)
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

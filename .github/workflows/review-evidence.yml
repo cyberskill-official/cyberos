@@ -1,6 +1,7 @@
-# Required check `review-evidence` (DEC-070): a pull request passes only when someone other than its author has
-# approved its current head commit with a review containing "Checked: <what was examined>". The rule runs from the
-# BASE branch's copy of sdd/tools/review_evidence.py, so a pull request cannot change the rule that judges it.
+# Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086): a pull request whose author is listed
+# under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
+# someone other than its author has approved its current head commit. The rule and the list run from the BASE
+# branch's copies of sdd/tools/review_evidence.py and sdd/sdd.toml, so a pull request cannot change the rule that judges it.
 # Before an approval it fails on purpose ("waiting for …"). It runs only on pull-request events, so GitHub sees ONE
 # required check per commit; review-evidence-rerun.yml re-runs this same run when a review is submitted, edited or
 # dismissed, which updates the check in place (two separately triggered runs would count as two required checks).
@@ -23,8 +24,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}
-          sparse-checkout: sdd/tools
-      - name: Approval with a "Checked:" line on the head commit
+          sparse-checkout: |
+            /sdd/tools/
+            /sdd/sdd.toml
+          sparse-checkout-cone-mode: false
+      - name: Approval on the head commit, unless the author's approval is optional
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

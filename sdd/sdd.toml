@@ -72,6 +72,11 @@ manifest = "sdd/records/evidence/ci/MANIFEST.md"   # CI table, then the staging 
 from_prg = 251                                      # the first row after T-EVID01-02 (PRG-250 was the last before it)
 packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]   # the revision v0.4 packages (tasks §17)
 
+[review]
+# Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
+# review happens when the author requests one (C-37 v0.6, DEC-086). Every other author, Dependabot included, still needs
+# an approval by someone other than the author on the head commit. Read from the base branch by review_evidence.py.
+approval_optional_authors = ["zintaen"]
 [docs]
 # Files carrying the generated status block (sdd_docs.py --write); the check fails when one is missing or stale.
 targets = ["README.md", "AGENTS.md", "app/README.md"]

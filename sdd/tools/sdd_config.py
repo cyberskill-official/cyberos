@@ -59,6 +59,9 @@ DEFAULTS = {
     # from from_prg on) that cites no stored report
     "evidence": {"dir": "sdd/records/evidence", "manifest": "sdd/records/evidence/ci/MANIFEST.md",
                  "from_prg": 251, "packages": ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]},
+    # pull requests whose author is listed here pass `review-evidence` without an approval (C-37 v0.6, DEC-086);
+    # every other author still needs an approval by someone else on the head commit
+    "review": {"approval_optional_authors": ["zintaen"]},
     "docs": {
         "targets": ["README.md", "AGENTS.md", "app/README.md"],
         "constitution_id": "CONST-SDD-001",
