@@ -59,6 +59,7 @@ function runtime(reply: (body: Record<string, unknown>) => unknown, opts: { dela
   const seen: Array<{ url: string; init: RequestInit; body: Record<string, unknown> }> = [];
   const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
+    if (url.pathname === "/api/v1/models") return new Response("{}", { status: 404 });   // older LM Studio: size and instance settings unknown
     if (url.pathname === "/api/v0/models") {
       const auth = new Headers(init?.headers).get("authorization");
       if (!opts.authOff && auth !== `Bearer ${LM_TOKEN}`) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 });

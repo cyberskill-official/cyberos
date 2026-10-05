@@ -4,13 +4,14 @@
 //        (actual exposure, not just the configured URL); the runtime's API token enforced where the runtime supports one; the
 //        model classified local by the runtime's own metadata; stateless request; no tool fields; tool-call outputs refused.
 //   T2 — T1 plus the device's current operator attestation (EVAL-ATTEST-T2) whose configuration digest equals the one observed
-//        now. Any drift — runtime version, model, digest, quantization, context, endpoint — lapses it to T1.
+//        now. Any drift — runtime version, model, digest, quantization, size, context, num_ctx, instance settings, endpoint —
+//        lapses it to T1.
 //   T0 — any T1 check failed. T3 (independent verification) is reserved and never claimed here.
 // The server re-checks the label against the job's required tier and the attestation (migration 0029).
 import { createHash } from "node:crypto";
 import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
-import type { Detection } from "./adapters.ts";
+import { effectiveNumCtx, type Detection } from "./adapters.ts";
 import type { RuntimeConfig } from "./runtime.ts";
 
 export type Tier = "T0" | "T1" | "T2";
@@ -31,10 +32,23 @@ export const probeExposure: ExposureProbe = async (port) => {
   return { exposed: open.some(Boolean), addresses: addrs.filter((_, i) => open[i]) };
 };
 
-/** The configuration an attestation is bound to: canonical JSON of what the connector can observe, hashed. */
+/** Canonical JSON: object keys sorted at every depth, so equal configurations hash equal. */
+export const canonical = (v: unknown): string =>
+  Array.isArray(v) ? `[${v.map(canonical).join(",")}]`
+  : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`).join(",")}}`
+  : JSON.stringify(v ?? null);
+
+/** The configuration an attestation is bound to: canonical JSON of what the connector can observe and what it sends, hashed.
+ *  Includes the num_ctx actually sent (Ollama) and, where reported, the model file size and the loaded instance's settings
+ *  (LM Studio /api/v1/models), so a settings change after attestation lapses it (EVAL-ATTEST-T2 "re-attest on any change"). */
 export function configDigest(rt: RuntimeConfig, d: Detection): { config: Record<string, unknown>; sha256: string } {
-  const config = { context_length: d.context_length, digest: d.digest, endpoint: rt.origin, model: rt.model, quantization: d.quantization, runtime: rt.kind, runtime_version: d.runtime_version };
-  return { config, sha256: createHash("sha256").update(JSON.stringify(config)).digest("hex") };
+  const config = {
+    context_length: d.context_length, digest: d.digest, endpoint: rt.origin,
+    instance_config_sha256: d.instance_config ? createHash("sha256").update(canonical(d.instance_config)).digest("hex") : null,
+    model: rt.model, model_size_bytes: d.model_size_bytes ?? null, num_ctx: rt.kind === "ollama" ? effectiveNumCtx(rt, d) : null,
+    quantization: d.quantization, runtime: rt.kind, runtime_version: d.runtime_version,
+  };
+  return { config, sha256: createHash("sha256").update(canonical(config)).digest("hex") };
 }
 
 export function assess(rt: RuntimeConfig, d: Detection, exposure: { exposed: boolean }, requiredTier: string, attestation: Attestation): Assurance {
