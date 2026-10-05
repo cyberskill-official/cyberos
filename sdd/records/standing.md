@@ -73,6 +73,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - Release authority: S (org admin) as a current member of the project records deployed releases; Gate 2 stays with A — DEC-062. Recording a release in the app is not deploying (§7 prohibition stands).
 - GOD role design: process rules only, every override recorded and visible — DEC-044; grant and revocation by S only, holders cannot propagate — DEC-045. Both are now embodied in baseline v0.2 / constitution v0.2.
 - Revision v0.4 choices (texts of v0.4; govern once it is adopted and approved): no separate designer, evidence reviewer checks screens against Playwright screenshots; Playwright smoke per journey; vulnerability deadline critical 7 d / high 30 d; allowed coding agents per DEC-041, Claude Code in use; monthly process review; Stephen sole human committer, agent commits co-author-trailed; session idle 7 d, HSTS one year, configuration digest definition — DEC-072.
+- Workstation attestation (T2) valid at most **30 days**, lapsing earlier on configuration drift or revocation; 0028–0031 go to main together under one later DEC-066 per-push authorization; LM Studio API token authentication to be turned on by Stephen — DEC-083.
 - Evidence-reviewer designation: made and changed only by S, like approver appointment (texts of v0.4) — DEC-073.
 - Pull-request approval: any approval by someone other than the author on the head commit counts; message optional; C-11 gate reviews and evidence reviews keep C-36's depth — DEC-077 (amends DEC-070; text of C-36/ADR-007 follows in the next revision).
 - Phase 3 PR batch (#205–#219) merged with the up-to-date rule paused for the batch only; ruleset restored — DEC-076.
@@ -86,7 +87,6 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | P03-2, P03-6, P03-7 | Evaluation threshold values; default profile; re-evaluation cadence | PRG-001 |
 | T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
-| attestation-cadence | Maximum age of a T2 workstation attestation (EVAL-ATTEST-T2 re-attestation period `[TBD-S]`); until decided attestations lapse only on configuration drift, revocation or an optional expiry (migration 0029) — needed before any T2 profile is enabled | PRG-350 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
@@ -136,3 +136,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-05 | DEC-082 registered (Gate 1 approves revision v0.5, 2bd486b4) — §1, §2 | Claude (analyst) |
 | 2026-10-05 | §1 custody: gate1-v04-8b8f8de8 and gate1-v05-2bd486b4 tags listed (PRG-340) | Claude (analyst) |
 | 2026-10-05 | §3 cloud-session PR route (Create PR seen, PRG-349) and database line (0028–0030 on staging, PRG-356); §5 gemma4:e4b pulled (PRG-359); §6 ollama-pull removed (closed PRG-359), attestation-cadence added (PRG-350) | Claude (analyst) |
+| 2026-10-05 | DEC-083 registered (attestation cadence 30 days; 0028–0031 to main together; LM Studio token on) — §5; attestation-cadence removed from §6 | Claude (analyst) |

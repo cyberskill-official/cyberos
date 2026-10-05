@@ -9,7 +9,7 @@ derives_from: DEC-019 (T2 for protected content), DEC-020 (≤ 7-day logs), SPEC
 
 Protected project content may be sent to a local model on this workstation only while this attestation is current. The connector's own observations (tier T1) are automatic; this checklist covers what the connector cannot see. Attestation is human-assessed evidence, not independent verification (baseline §8).
 
-**Re-attest** on any change to runtime, runtime version, model, quantization, network serving, logging or account sign-in — and at least every [TBD-S] days. A lapsed attestation makes the profile unavailable for protected content (REQ-AI-11).
+**Re-attest** on any change to runtime, runtime version, model, quantization, network serving, logging or account sign-in — and at least every **30 days** (DEC-083; enforced by the server as the maximum attestation age, migration 0031). A lapsed attestation makes the profile unavailable for protected content (REQ-AI-11).
 
 ## Identity
 - Owner (name, work account): ______  · Device class (DC-A/B/C) and declared attributes: ______
