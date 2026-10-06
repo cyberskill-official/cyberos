@@ -159,6 +159,20 @@ describe("negative route tests (plan §4.6)", () => {
     const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toEqual({ reason: "invalid_output", detail: message });
     expect(await proposalsFor(job)).toBe(0);
   });
+  it("any other 422 on the result (a failed fetch to the database, a timeout) is rethrown as before: the job is not failed and its lease lapses", async () => {
+    // second agent review on PR #262, finding 1: the API maps every RPC error it does not name to 422 (fromPostgres)
+    const job = await queueJob(); const c = await claimed();
+    const base = serverFetch(); let failCalls = 0;
+    const transient = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input)).pathname; if (p.endsWith("/fail")) failCalls++;
+      return p.endsWith("/result") ? new Response(JSON.stringify({ error: "UNPROCESSABLE", message: "TypeError: fetch failed" }), { status: 422 }) : base(input, init);
+    }) as typeof fetch);
+    await expect(runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: transient, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} }))
+      .rejects.toThrow(/answered 422 UNPROCESSABLE TypeError: fetch failed/);
+    expect(failCalls).toBe(0);
+    const row = await jobRow(job); expect(row.status).not.toBe("failed"); expect(row.failure).toBeNull(); expect(await proposalsFor(job)).toBe(0);
+    await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());   // the next tests claim afresh
+  });
   it("a dropped connection after the server stored the result: the retry reuses the key and yields one proposal", async () => {
     const job = await queueJob(); const c = await claimed();
     let dropped = 0;

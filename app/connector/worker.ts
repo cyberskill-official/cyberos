@@ -82,6 +82,14 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   return outcome;
 }
 
+/** The failure reason for a 422 that is connector_result's own refusal of the output (0033 raise messages, without their
+ *  ERR_UNPROCESSABLE prefix), or null for any other 422. */
+export function resultRefusal(message: string): "invalid_output" | "tool_call_output" | null {
+  if (message.startsWith("tool-call outputs are rejected")) return "tool_call_output";
+  if (/^(invalid_output: |unknown result field |proposal must be an object$|result must be an object$)/.test(message)) return "invalid_output";
+  return null;
+}
+
 export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const sleep = d.sleep ?? defaultSleep; const retries = d.retries ?? 3; const log = d.log ?? (() => {});
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
@@ -110,14 +118,18 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       return { kind: "stored", jobId: job.job_id, proposalId: r.proposal_id, staleDraft: r.stale_draft };
     } catch (e) {
       if (e instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: e.message };
-      // The server refused the result (422, e.g. its shape rule, 0033/0034): end the job failed instead of rethrowing, so the job
-      // does not wait for its lease and `connector run` keeps polling. The same key is reused: the refused result stored nothing.
-      if (!(e instanceof ServerError && e.status === 422)) throw e;
-      const detail = e.serverMessage || e.message;
-      log(`job ${job.job_id} result refused by the server: invalid_output — ${detail}`);
-      try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, "invalid_output", detail, requestId), retries, sleep); }
+      // connector_result refused the output itself (its shape rule and its result checks, 0033/0034): end the job failed instead
+      // of rethrowing, so the job does not wait for its lease and `connector run` keeps polling. The same key is reused: that
+      // refusal rolled back and stored nothing. Any other error, including another 422 (the API maps every RPC error it does not
+      // name to 422, so a failed fetch to the database or a timeout arrives as one), is rethrown as before: the lease lapses and
+      // the job is claimed again.
+      const reason = e instanceof ServerError && e.status === 422 ? resultRefusal(e.serverMessage) : null;
+      if (!reason) throw e;
+      const detail = (e as ServerError).serverMessage;
+      log(`job ${job.job_id} result refused by the server: ${reason} — ${detail}`);
+      try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, reason, detail, requestId), retries, sleep); }
       catch (f) { if (f instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: f.message }; throw f; }
-      return { kind: "failed", jobId: job.job_id, reason: "invalid_output", detail };
+      return { kind: "failed", jobId: job.job_id, reason, detail };
     }
   } finally {
     clearInterval(renewer);
