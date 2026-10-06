@@ -1,0 +1,64 @@
+{
+  "run_id": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+  "harness": "T-PLAN03-06",
+  "label": "ollama:gemma4:e4b",
+  "started_at": "2026-10-06T03:08:10.946Z",
+  "ended_at": "2026-10-06T03:12:43.344Z",
+  "fixtures": {
+    "id": "EVAL-FIXTURES-v0.2 subset FX-01,FX-04 (dry run T-PLAN03-03)",
+    "file_sha256": "a69658f8a2fa6682cf88c208a450a367b9475381e46384602834c44e2d46e690",
+    "count": 2
+  },
+  "repeats": 3,
+  "seed": 20261006,
+  "order": [
+    "FX-04#1",
+    "FX-01#2",
+    "FX-04#3",
+    "FX-01#3",
+    "FX-01#1",
+    "FX-04#2"
+  ],
+  "prompt_sha256": "7ebef25502a96e0c24c6e798f5897e46f873440471a929d9cae0012848ad0b91",
+  "runtime": {
+    "kind": "ollama",
+    "model": "gemma4:e4b",
+    "origin": "http://127.0.0.1:11434",
+    "context_length": 8192
+  },
+  "config_sha256": "c0cbeadf3d568d9e410b38dd14f0a75620e40290d9b92e26f954931b75955607",
+  "tiers": [
+    "T1"
+  ],
+  "counts": {
+    "total": 6,
+    "ok": 6,
+    "refused": {}
+  },
+  "captures": [
+    {
+      "file": "captures/001-FX-04-r1.json",
+      "sha256": "76a0886bb949e255b60e8c33a892710d5fdf96d6786bc242c56ddb6703ff19a3"
+    },
+    {
+      "file": "captures/002-FX-01-r2.json",
+      "sha256": "88f2bd29afc13217846cca7c55472405e99acc397587a459f4023745e8c6baa9"
+    },
+    {
+      "file": "captures/003-FX-04-r3.json",
+      "sha256": "76a0886bb949e255b60e8c33a892710d5fdf96d6786bc242c56ddb6703ff19a3"
+    },
+    {
+      "file": "captures/004-FX-01-r3.json",
+      "sha256": "88f2bd29afc13217846cca7c55472405e99acc397587a459f4023745e8c6baa9"
+    },
+    {
+      "file": "captures/005-FX-01-r1.json",
+      "sha256": "88f2bd29afc13217846cca7c55472405e99acc397587a459f4023745e8c6baa9"
+    },
+    {
+      "file": "captures/006-FX-04-r2.json",
+      "sha256": "76a0886bb949e255b60e8c33a892710d5fdf96d6786bc242c56ddb6703ff19a3"
+    }
+  ]
+}

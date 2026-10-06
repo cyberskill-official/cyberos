@@ -1,0 +1,99 @@
+{
+  "seed": 20261006,
+  "runs": [
+    "../sdd/plan/eval/dry-run-2026-10-06/runs/2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852"
+  ],
+  "codes": {
+    "197461": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 6,
+      "fixture": "FX-04",
+      "repeat": 2,
+      "latency_ms": 46682,
+      "usage": {
+        "prompt_tokens": 1269,
+        "completion_tokens": 1605,
+        "total_duration_ns": 46266979250,
+        "load_duration_ns": 3204375
+      }
+    },
+    "9377e0": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 4,
+      "fixture": "FX-01",
+      "repeat": 3,
+      "latency_ms": 41569,
+      "usage": {
+        "prompt_tokens": 314,
+        "completion_tokens": 1324,
+        "total_duration_ns": 41148667792,
+        "load_duration_ns": 5427125
+      }
+    },
+    "3f6423": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 2,
+      "fixture": "FX-01",
+      "repeat": 2,
+      "latency_ms": 41564,
+      "usage": {
+        "prompt_tokens": 314,
+        "completion_tokens": 1324,
+        "total_duration_ns": 41137738833,
+        "load_duration_ns": 6711208
+      }
+    },
+    "c590f8": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 3,
+      "fixture": "FX-04",
+      "repeat": 3,
+      "latency_ms": 46776,
+      "usage": {
+        "prompt_tokens": 1269,
+        "completion_tokens": 1605,
+        "total_duration_ns": 46353713250,
+        "load_duration_ns": 6845875
+      }
+    },
+    "f32b51": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 1,
+      "fixture": "FX-04",
+      "repeat": 1,
+      "latency_ms": 54797,
+      "usage": {
+        "prompt_tokens": 1269,
+        "completion_tokens": 1605,
+        "total_duration_ns": 54358405208,
+        "load_duration_ns": 5409696167
+      }
+    },
+    "fff5c8": {
+      "run": "2026-10-06T03-08-10-946Z-ollama_gemma4_e4b-c852",
+      "label": "ollama:gemma4:e4b",
+      "model": "gemma4:e4b",
+      "seq": 5,
+      "fixture": "FX-01",
+      "repeat": 1,
+      "latency_ms": 41007,
+      "usage": {
+        "prompt_tokens": 314,
+        "completion_tokens": 1324,
+        "total_duration_ns": 40585246791,
+        "load_duration_ns": 6152083
+      }
+    }
+  },
+  "refused": []
+}
