@@ -58,6 +58,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - Pull-request approval becomes optional on PRs opened under Stephen's account (merge on the required checks; human review on request; PRs from anyone else still need a non-author approval); code PRs (app/, sdd/tools/, .github/) get an independent agent review posted as evidence, never approval; the tasks of one feature or work package share one branch and one PR, one commit per task or distinct piece, merge commits only; the ruleset's bypass actor is removed — DEC-086. In force: constitution v0.6 adopted (DEC-087), revision v0.6 approved at Gate 1 (DEC-088). The ruleset matches since 2026-10-05 23:30 +07 (PRG-417).
 - Evaluation measures `discovery.propose` as the GUI uses it (drafts plus selected context in, proposed draft out); the local harness on the connector's job path qualifies profiles, with server-side composition, context authorization and allowance decided by AC-05, AC-07 and AC-27 — DEC-089. Stated in the approved plan by revision v0.7 (Gate 1 DEC-090, `spec-debt-DEC-089` resolved PRG-429); fixture authoring (T-PLAN03-02) follows, on the revised §4.2.
 - Gold keys of the fixture set EVAL-FIXTURES-v0.2 are reviewed before the freeze by Demo as second judge (plan §4.8) — DEC-091.
+- EVAL-FIXTURES-v0.2 is **frozen**: fixtures.json `f7831b3f…5fd045`, fixtures.md `614a607f…86a1c9`; gold keys reviewed by Demo without findings (PRG-443, caveat recorded); FX-10 left to the app tests; any change is a new set v0.3; the hashes go into the evaluation contract at T-PLAN03-04 — DEC-092.
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
@@ -97,7 +98,6 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 | preview-environment | Isolated environment for the first Gate 2 (T-READY01-01) and the recovery drill (T-PLAN02-09); since revision v0.7 (DEC-090) qualifying evaluation runs need none: Vercel projects are still pending and no decision authorizes a preview deployment | PRG-399 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |
-| plan03-fixtures-freeze | Freeze EVAL-FIXTURES-v0.2 after Demo's review of the gold keys (second judge, DEC-091); candidate hashes PRG-433 | PRG-433 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -157,3 +157,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-06 | DEC-090 registered (Gate 1 approves revision v0.7, 3c9db733) — §1, §2, §3 | Claude (analyst) |
 | 2026-10-06 | §6 preview-environment narrowed (evaluation needs none since DEC-090); plan03-fixtures-freeze added (PRG-433) | Claude (analyst) |
 | 2026-10-06 | DEC-091 registered (Demo is second judge for the gold keys) — §3, §6 | Claude (analyst) |
+| 2026-10-06 | DEC-092 registered (EVAL-FIXTURES-v0.2 frozen, FX-10 left to app tests) — §3; plan03-fixtures-freeze removed from §6 | Claude (analyst) |
