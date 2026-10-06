@@ -37,7 +37,8 @@ export interface RouteAdapter {
   readonly chatPath: string;
   detect(c: Ctx): Promise<Detection>;
   buildBody(req: NeutralRequest, material: Material, rt: RuntimeConfig, d: Detection): Record<string, unknown>;
-  readResponse(raw: unknown, rt: RuntimeConfig, endpoint: string): ChatOutcome;
+  /** `draft` is the source draft the proposal must keep the shape of (parseProposal). */
+  readResponse(raw: unknown, rt: RuntimeConfig, endpoint: string, draft: unknown): ChatOutcome;
   headers(token: string | null): Record<string, string>;
 }
 
@@ -97,8 +98,8 @@ export const lmstudio: RouteAdapter = {
     };
   },
   buildBody(req, material, rt) { return buildChatBody(req, material, rt); },
-  readResponse(raw, rt, endpoint) {
-    const o = readChatResponse(raw, rt, endpoint);
+  readResponse(raw, rt, endpoint, draft) {
+    const o = readChatResponse(raw, rt, endpoint, draft);
     if (isObj(raw)) {
       if (isObj(raw.stats)) o.observed.stats = raw.stats;
       if (str(raw.model_instance_id)) o.observed.model_instance_id = raw.model_instance_id;
@@ -161,12 +162,12 @@ export const ollama: RouteAdapter = {
     assertNoToolFields(body, OLLAMA_BODY_FIELDS);
     return body;
   },
-  readResponse(raw, rt, endpoint) {
+  readResponse(raw, rt, endpoint, draft) {
     if (!isObj(raw)) throw new JobRefused("invalid_output", "runtime response is not an object");
     if (containsToolOutput(raw)) throw new JobRefused("tool_call_output", "runtime returned a tool or function call; inference only");
     const msg = raw.message;
     if (!isObj(msg) || typeof msg.content !== "string") throw new JobRefused("invalid_output", "runtime response has no message content");
-    const proposal = parseProposal(msg.content);
+    const proposal = parseProposal(msg.content, draft);
     const model = str(raw.model);
     const warnings = model && model !== rt.model ? [`runtime reported model ${model}, configured ${rt.model}`] : [];
     const usage = { prompt_tokens: num(raw.prompt_eval_count), completion_tokens: num(raw.eval_count),

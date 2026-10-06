@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, postJson, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
+import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
 const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
@@ -99,7 +99,7 @@ describe("stateless, tool-free runtime body (plan §4.6: store left default; too
 
 describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call output in a response)", () => {
   it("a JSON proposal is read with observed endpoint, model, usage and the prompt digest", () => {
-    const o = readChatResponse(chat({ content: JSON.stringify({ proposal: { intent: "better" } }) }), RT, "http://127.0.0.1:1234/v1/chat/completions");
+    const o = readChatResponse(chat({ content: JSON.stringify({ proposal: { intent: "better" } }) }), RT, "http://127.0.0.1:1234/v1/chat/completions", {});
     expect(o.proposal).toEqual({ intent: "better" }); expect(o.usage).toEqual({ total_tokens: 12 });
     expect(o.observed).toMatchObject({ runtime: "lmstudio", model: "qwen3-8b", stateless: true, tools_sent: false }); expect(o.observed.prompt_sha256).toMatch(/^[0-9a-f]{64}$/);
   });
@@ -109,12 +109,12 @@ describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call 
     ["finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}" }, finish_reason: "tool_calls" }] }],
     ["a tool_use part", { choices: [{ message: { content: [{ type: "tool_use", name: "fs" }] }, finish_reason: "stop" }] }],
     ["a tool call inside the JSON content", chat({ content: JSON.stringify({ proposal: { intent: "x" }, tool_calls: [{ name: "shell" }] }) })],
-  ])("refuses %s", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u"), "tool_call_output"));
+  ])("refuses %s", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u", {}), "tool_call_output"));
   it.each([
     ["non-JSON content", chat({ content: "Sure! Here is a draft." })], ["JSON without a proposal", chat({ content: "{\"intent\":\"x\"}" })], ["no choices", { model: "m" }],
-  ])("refuses %s as invalid output", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u"), "invalid_output"));
+  ])("refuses %s as invalid output", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u", {}), "invalid_output"));
   it("warns when the runtime reports a different model than configured", () => {
-    expect(readChatResponse(chat({ content: "{\"proposal\":{}}" }, { model: "other-model" }), RT, "u").warnings[0]).toMatch(/reported model other-model/);
+    expect(readChatResponse(chat({ content: "{\"proposal\":{}}" }, { model: "other-model" }), RT, "u", {}).warnings[0]).toMatch(/reported model other-model/);
   });
   it("containsToolOutput finds markers at any depth", () => {
     expect(containsToolOutput({ a: [{ b: { tool_calls: [] } }] })).toBe(true); expect(containsToolOutput({ a: [{ type: "text" }] })).toBe(false);
@@ -161,5 +161,42 @@ describe("one keychain entry per paired device (DEC-084: LM Studio and Ollama on
     const store = memoryStore(); const T1 = "cyb_" + "A".repeat(43); const T2 = "cyb_" + "B".repeat(43);
     await store.set(a, T1); await store.set(b, T2);
     expect(await store.get(a)).toBe(T1); expect(await store.get(b)).toBe(T2);   // pairing the second does not overwrite the first
+  });
+});
+
+describe("a proposal keeps the draft's fields and types (DR-1, EVAL-DRYRUN-2026-10-06; refused as invalid_output)", () => {
+  const nine = { title: "Seat reservation", intent: "Reserve study seats", answered_questions: [], open_questions: [], assumptions: [], requirements: [],
+    acceptance_criteria: [], plan_tasks: [], non_goals: [] };
+  const good = { ...nine, answered_questions: [{ question: "Zones?", answer: "Three" }], requirements: ["R-1 book a free seat"], non_goals: ["Payments (proposed)"] };
+  it("accepts a proposal with the draft's nine fields and their types", () => {
+    expect(proposalShapeIssues(good, nine)).toEqual([]);
+    expect(parseProposal(JSON.stringify({ proposal: good }), nine)).toEqual(good);
+  });
+  it("refuses the dry-run shapes: list items as objects (FX-01) and a dropped field with objects in plan_tasks (FX-04)", () => {
+    const fx01 = { ...nine, requirements: [{ type: "functional", description: "book a seat", priority: "High" }] };
+    expect(proposalShapeIssues(fx01, nine)).toEqual(["requirements[0] is an object, expected a string"]);
+    const { non_goals: _dropped, ...fx04 } = { ...nine, plan_tasks: [{ task: "T1", description: "zones", priority: "High" }] };
+    expect(proposalShapeIssues(fx04, nine)).toEqual(["missing non_goals", "plan_tasks[0] is an object, expected a string"]);
+    refusedWith(() => parseProposal(JSON.stringify({ proposal: fx04 }), nine), "invalid_output");
+    expect(() => parseProposal(JSON.stringify({ proposal: fx04 }), nine)).toThrow(/proposal does not match the draft's fields: missing non_goals; plan_tasks\[0\] is an object/);
+    refusedWith(() => readChatResponse(chat({ content: JSON.stringify({ proposal: fx01 }) }), RT, "u", nine), "invalid_output");
+  });
+  it("checks each discovery field's type: strings, lists of strings, lists of {question, answer}", () => {
+    expect(proposalShapeIssues({ ...nine, title: ["x"], open_questions: "why?", answered_questions: [{ question: "q" }, { question: "q", answer: "a", extra: 1 }, "q"] }, nine)).toEqual([
+      "title is an array, expected a string",
+      "answered_questions[0] is not {question, answer} strings", "answered_questions[1] is not {question, answer} strings", "answered_questions[2] is not {question, answer} strings",
+      "open_questions is a string, expected a list"]);
+  });
+  it("a draft with other fields: every field kept, other fields keep their JSON type, only discovery fields may be added", () => {
+    const draft = { intent: "x", notes: "free text", estimate: 3 };
+    expect(proposalShapeIssues({ intent: "y", notes: "more", estimate: 5, non_goals: ["n"] }, draft)).toEqual([]);
+    expect(proposalShapeIssues({ intent: "y", notes: ["more"], estimate: 5, rationale: "added" }, draft)).toEqual(["notes is an array, expected a string", "unexpected field rationale"]);
+    expect(proposalShapeIssues({ intent: "y" }, draft)).toEqual(["missing notes", "missing estimate"]);
+  });
+  it("an empty draft (version 0) accepts discovery fields only; the detail is bounded", () => {
+    expect(proposalShapeIssues({ intent: "first draft", requirements: ["r"] }, null)).toEqual([]);
+    expect(proposalShapeIssues({ intent: 1 }, {})).toEqual(["intent is a number, expected a string"]);
+    const many = proposalShapeIssues({ ...nine, requirements: Array.from({ length: 15 }, (_, i) => ({ i })) }, nine);
+    expect(many).toHaveLength(11); expect(many[10]).toBe("and 5 more");
   });
 });

@@ -4,7 +4,8 @@
 // - Build the runtime body from an allow-list: model, messages, limits, response format, stream off, store off. Tool, function,
 //   integration and MCP fields cannot be expressed, and a final check refuses the body if one is present anyway.
 // - Read the response: any tool call, function call or tool finish reason is refused (inference only); the content must be one
-//   JSON object, which becomes the proposal. Observed endpoint, model and usage are recorded with the result.
+//   JSON object whose proposal has the draft's fields and types, which becomes the proposal (otherwise invalid_output, DR-1).
+//   Observed endpoint, model and usage are recorded with the result.
 import { createHash } from "node:crypto";
 
 export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error" | "runtime_unavailable"
@@ -102,7 +103,7 @@ export function containsToolOutput(v: unknown): boolean {
 export type Observed = { runtime: string; endpoint: string; model: string | null; finish_reason: string | null; prompt_sha256: string; stateless: true; tools_sent: false; [k: string]: unknown };
 export type ChatOutcome = { proposal: Record<string, unknown>; usage: Record<string, unknown> | null; observed: Observed; warnings: string[] };
 
-export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: string): ChatOutcome {
+export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: string, draft: unknown): ChatOutcome {
   if (!isObj(raw)) throw new JobRefused("invalid_output", "runtime response is not an object");
   if (containsToolOutput(raw)) throw new JobRefused("tool_call_output", "runtime returned a tool or function call; inference only");
   const choice = Array.isArray(raw.choices) ? raw.choices[0] : undefined;
@@ -110,7 +111,7 @@ export function readChatResponse(raw: unknown, rt: RuntimeConfig, endpoint: stri
   const finish = isObj(choice) && typeof choice.finish_reason === "string" ? choice.finish_reason : null;
   if (finish === "tool_calls" || finish === "function_call") throw new JobRefused("tool_call_output", "runtime finished with a tool call; inference only");
   if (!isObj(msg) || typeof msg.content !== "string") throw new JobRefused("invalid_output", "runtime response has no message content");
-  const proposal = parseProposal(msg.content);
+  const proposal = parseProposal(msg.content, draft);
   const warnings: string[] = [];
   const model = typeof raw.model === "string" ? raw.model : null;
   if (model && model !== rt.model) warnings.push(`runtime reported model ${model}, configured ${rt.model}`);
@@ -134,13 +135,51 @@ function unreachable(e: unknown): JobRefused {
   return new JobRefused("runtime_unavailable", `runtime unreachable: ${err?.message ?? String(e)}`);
 }
 
-/** The model's text must be one JSON object {"proposal": {...}} with no tool call inside it. */
-export function parseProposal(content: string): Record<string, unknown> {
+/** The model's text must be one JSON object {"proposal": {...}} with no tool call inside it, and the proposal must have the
+ *  draft's fields and types (proposalShapeIssues); otherwise the job is refused as invalid_output and nothing is proposed. */
+export function parseProposal(content: string, draft: unknown): Record<string, unknown> {
   let parsed: unknown;
   try { parsed = JSON.parse(content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
   if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
   if (!isObj(parsed) || !isObj(parsed.proposal)) throw new JobRefused("invalid_output", "runtime content has no proposal object");
+  const issues = proposalShapeIssues(parsed.proposal, draft);
+  if (issues.length) throw new JobRefused("invalid_output", `proposal does not match the draft's fields: ${issues.join("; ")}`);
   return parsed.proposal;
+}
+
+// The fields of a discovery draft and their types (REQ-J02-01; the form of EVAL-FIXTURES-v0.2 FX-07). The same rule is checked
+// by the server when the result is posted (migration 0033, proposal_shape_issues); keep the two in step.
+export const DISCOVERY_FIELDS = {
+  title: "string", intent: "string", answered_questions: "qa[]", open_questions: "string[]", assumptions: "string[]",
+  requirements: "string[]", acceptance_criteria: "string[]", plan_tasks: "string[]", non_goals: "string[]",
+} as const;
+const MAX_ISSUES = 10;
+
+const jsonType = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v === "object" ? "object" : typeof v);
+const article = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
+
+/** Why a proposal does not have its draft's shape (empty when it does): it keeps every field of the draft, adds only discovery
+ *  fields, gives each discovery field its type (a string; a list of strings; a list of {question, answer} strings) and every
+ *  other field the JSON type it has in the draft. */
+export function proposalShapeIssues(proposal: Record<string, unknown>, draft: unknown): string[] {
+  const d = isObj(draft) ? draft : {};
+  const out: string[] = [];
+  for (const k of Object.keys(d)) if (!(k in proposal)) out.push(`missing ${k}`);
+  for (const [k, v] of Object.entries(proposal)) {
+    const want = (DISCOVERY_FIELDS as Record<string, string>)[k];
+    if (want === "string") { if (typeof v !== "string") out.push(`${k} is ${article(jsonType(v))}, expected a string`); }
+    else if (want) {
+      if (!Array.isArray(v)) { out.push(`${k} is ${article(jsonType(v))}, expected a list`); continue; }
+      v.forEach((x, i) => {
+        if (want === "string[]" && typeof x !== "string") out.push(`${k}[${i}] is ${article(jsonType(x))}, expected a string`);
+        if (want === "qa[]" && !(isObj(x) && Object.keys(x).sort().join() === "answer,question" && typeof x.question === "string" && typeof x.answer === "string")) {
+          out.push(`${k}[${i}] is not {question, answer} strings`);
+        }
+      });
+    } else if (!(k in d)) out.push(`unexpected field ${k}`);
+    else if (jsonType(v) !== jsonType(d[k])) out.push(`${k} is ${article(jsonType(v))}, expected ${article(jsonType(d[k]))}`);
+  }
+  return out.length > MAX_ISSUES ? [...out.slice(0, MAX_ISSUES), `and ${out.length - MAX_ISSUES} more`] : out;
 }
 
 /** A read-only runtime query (model lists, capabilities): the configured origin only, no redirects, bounded. */

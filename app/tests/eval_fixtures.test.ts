@@ -5,7 +5,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DRAFT_FIELDS, PADDING_FORBIDDEN, buildFixtureSet, serialize, tokens } from "../connector/eval-fixtures.ts";
-import { fixtureRequest, parseFixtures } from "../connector/eval.ts";
+import { fixtureRequest, opaqueRef, parseFixtures } from "../connector/eval.ts";
 import type { RuntimeConfig } from "../connector/runtime.ts";
 
 const FILE = join(__dirname, "..", "..", "sdd", "plan", "eval", "fixtures.json");
@@ -38,9 +38,12 @@ describe("FX-05 isolation", () => {
     for (const f of set.fixtures) expect(JSON.stringify({ d: f.source_draft, c: f.selected_context })).not.toMatch(decoys);
   });
   it("the request the harness sends carries the draft and the selected context only", () => {
-    const { request, material } = fixtureRequest(fx("FX-05"), 1, RT, "t", 60);
+    const { request, material } = fixtureRequest(fx("FX-05"), 1, RT, "t", 60, set.id);
     expect(JSON.stringify({ request, material })).not.toMatch(decoys);
-    expect(material.selected_context.map((c) => c.ref_id)).toEqual(["FX-05-excerpt"]);
+    // P-4: the context goes out under an opaque UUID, as the server sends a draft id; the readable id never reaches the runtime
+    expect(material.selected_context.map((c) => c.ref_id)).toEqual([opaqueRef(set.id, "FX-05", "FX-05-excerpt")]);
+    expect(material.selected_context[0].ref_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(JSON.stringify(material)).not.toMatch(/FX-05-excerpt/);
   });
 });
 

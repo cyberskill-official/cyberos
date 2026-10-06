@@ -51,7 +51,7 @@ export type ExecuteOptions = {
 
 /** The one inference path, shared by real jobs (runJob) and the evaluation harness (eval.ts): validate the neutral request,
  *  detect the route (present, local, capabilities), label the assurance tier and refuse below the required one, build the
- *  allow-listed body, call the runtime, read the answer (tool calls refused). Throws JobRefused with a fixed reason. */
+ *  allow-listed body, call the runtime, read the answer (tool calls and proposals without the draft's shape refused). Throws JobRefused with a fixed reason. */
 export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<ChatOutcome> {
   const req = validateRequest(input.request, o.runtime);
   const { material, warnings } = materialOf(input.material);
@@ -72,7 +72,7 @@ export async function execute(input: ExecuteInput, o: ExecuteOptions): Promise<C
   const url = runtimeUrl(o.runtime.origin, adapter.chatPath, adapter.allowedPaths);
   o.onDispatch?.(url, body);
   const raw = await postJson(o.fetchFn, url, body, o.signal, adapter.headers(o.runtimeToken ?? null));
-  const outcome = adapter.readResponse(raw, o.runtime, url);
+  const outcome = adapter.readResponse(raw, o.runtime, url, material.source_draft);
   Object.assign(outcome.observed, {
     assurance, runtime_version: det.runtime_version, context_length: det.context_length, num_ctx: (body.options as { num_ctx?: number } | undefined)?.num_ctx ?? null,
     digest: det.digest, quantization: det.quantization, loaded_before: det.loaded, capabilities: det.capabilities,
