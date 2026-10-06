@@ -34,4 +34,11 @@ describe("members post discovery records as manual only", () => {
     expect((await call("manual")).status).toBe(201); expect((await call(undefined)).status).toBe(201);
     expect(await sources(table)).toEqual(["manual", "manual"]);
   });
+  it("the refusal comes after replay (0035): a retry of a request already stored with source ai returns its stored response", async () => {
+    // agent review on PR #262, finding 2: a request logged before 0035 (here inserted directly) is replayed, not refused
+    const R = rid(); const stored = { status: "proposed", proposal_id: randomUUID() };
+    await state.db!.query(`insert into request_log (request_id, operation, actor_id, response) values ($1, 'propose', $2, $3)`, [R, U.stephen, JSON.stringify(stored)]);
+    const r = await res(proposalsPost(req("POST", { baseVersion: 0, content: { intent: "x" }, source: "ai", requestId: R }), ctx({ conversationId: conv })));
+    expect(r.status).toBe(201); expect(r.body).toEqual(stored);
+  });
 });
