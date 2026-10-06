@@ -193,6 +193,13 @@ describe("a proposal keeps the draft's fields and types (DR-1, EVAL-DRYRUN-2026-
     expect(proposalShapeIssues({ intent: "y", notes: ["more"], estimate: 5, rationale: "added" }, draft)).toEqual(["notes is an array, expected a string", "unexpected field rationale"]);
     expect(proposalShapeIssues({ intent: "y" }, draft)).toEqual(["missing notes", "missing estimate"]);
   });
+  it("checks the proposal as it will be posted: a number beyond double range is null after serialization, so it is refused here as on the server", () => {
+    // agent review on PR #262, finding 1: parsed it is Infinity, which the type check takes for a number; posted it is null (0034 refuses it)
+    const draft = { intent: "x", estimate: 3 }; const content = '{"proposal":{"intent":"i","estimate":1e400}}';
+    refusedWith(() => parseProposal(content, draft), "invalid_output");
+    expect(() => parseProposal(content, draft)).toThrow(/proposal does not match the draft's fields: estimate is a null, expected a number/);
+    expect(parseProposal('{"proposal":{"intent":"i","estimate":1e300}}', draft)).toEqual({ intent: "i", estimate: 1e300 });
+  });
   it("an empty draft (version 0) accepts discovery fields only; the detail is bounded", () => {
     expect(proposalShapeIssues({ intent: "first draft", requirements: ["r"] }, null)).toEqual([]);
     expect(proposalShapeIssues({ intent: 1 }, {})).toEqual(["intent is a number, expected a string"]);

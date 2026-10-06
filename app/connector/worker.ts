@@ -8,7 +8,7 @@ import { runtimeUrl } from "./endpoint.ts";
 import { adapterFor } from "./adapters.ts";
 import { assess, probeExposure, tierRank, type Attestation, type ExposureProbe } from "./assurance.ts";
 import { JobRefused, isObj, postJson, validateRequest, type ChatOutcome, type Material, type RuntimeConfig } from "./runtime.ts";
-import { DeviceRefused, LeaseLost, type Claimed, type ServerClient } from "./server.ts";
+import { DeviceRefused, LeaseLost, ServerError, type Claimed, type ServerClient } from "./server.ts";
 
 export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
@@ -110,7 +110,14 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
       return { kind: "stored", jobId: job.job_id, proposalId: r.proposal_id, staleDraft: r.stale_draft };
     } catch (e) {
       if (e instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: e.message };
-      throw e;
+      // The server refused the result (422, e.g. its shape rule, 0033/0034): end the job failed instead of rethrowing, so the job
+      // does not wait for its lease and `connector run` keeps polling. The same key is reused: the refused result stored nothing.
+      if (!(e instanceof ServerError && e.status === 422)) throw e;
+      const detail = e.serverMessage || e.message;
+      log(`job ${job.job_id} result refused by the server: invalid_output — ${detail}`);
+      try { await withRetry(() => d.server.fail(job.job_id, job.claim_id, "invalid_output", detail, requestId), retries, sleep); }
+      catch (f) { if (f instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: f.message }; throw f; }
+      return { kind: "failed", jobId: job.job_id, reason: "invalid_output", detail };
     }
   } finally {
     clearInterval(renewer);

@@ -142,9 +142,12 @@ export function parseProposal(content: string, draft: unknown): Record<string, u
   try { parsed = JSON.parse(content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
   if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
   if (!isObj(parsed) || !isObj(parsed.proposal)) throw new JobRefused("invalid_output", "runtime content has no proposal object");
-  const issues = proposalShapeIssues(parsed.proposal, draft);
+  // Check the proposal as it will be posted: the server sees the JSON serialization of this value (server.ts), where a number
+  // beyond double range (Infinity once parsed) is null; checking and returning the round-tripped value keeps both rules on one input.
+  const proposal = JSON.parse(JSON.stringify(parsed.proposal)) as Record<string, unknown>;
+  const issues = proposalShapeIssues(proposal, draft);
   if (issues.length) throw new JobRefused("invalid_output", `proposal does not match the draft's fields: ${issues.join("; ")}`);
-  return parsed.proposal;
+  return proposal;
 }
 
 // The fields of a discovery draft and their types (REQ-J02-01; the form of EVAL-FIXTURES-v0.2 FX-07). The same rule is checked

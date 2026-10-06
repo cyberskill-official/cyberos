@@ -147,6 +147,18 @@ describe("negative route tests (plan §4.6)", () => {
     const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: server(), runtime: RT, fetchFn: runtime(answer("{}"), { redirect: true }).fetchFn });
     expect(o).toMatchObject({ kind: "failed", reason: "endpoint_refused" }); expect(await proposalsFor(job)).toBe(0);
   });
+  it("the server refuses the posted result (422): the job ends failed invalid_output with the server's message; nothing proposed, no rethrow", async () => {
+    // agent review on PR #262, finding 1: a 422 on result was rethrown, and `connector run` (pollLoop) exited
+    const job = await queueJob(); const c = await claimed();
+    const message = "invalid_output: proposal does not match the draft's fields: estimate is a null, expected a number";
+    const base = serverFetch();
+    const refusing = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input)).pathname.endsWith("/result") ? new Response(JSON.stringify({ error: "UNPROCESSABLE", message }), { status: 422 }) : base(input, init)) as typeof fetch);
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: refusing, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "refused" } }))).fetchFn, sleep: async () => {} });
+    expect(o).toMatchObject({ kind: "failed", reason: "invalid_output", detail: message });
+    const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toEqual({ reason: "invalid_output", detail: message });
+    expect(await proposalsFor(job)).toBe(0);
+  });
   it("a dropped connection after the server stored the result: the retry reuses the key and yields one proposal", async () => {
     const job = await queueJob(); const c = await claimed();
     let dropped = 0;
