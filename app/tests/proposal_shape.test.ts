@@ -48,7 +48,8 @@ describe("the server refuses a proposal without the draft's shape (DR-1, 0033)",
 });
 
 describe("one rule in two places: the server's proposal_shape_issues and the connector's proposalShapeIssues agree", () => {
-  const CASES: Array<[label: string, proposal: Record<string, unknown>, draft: unknown]> = [
+  // A fourth element pins what the rules decide, not only that they agree (agent review on PR #262, finding 3).
+  const CASES: Array<[label: string, proposal: Record<string, unknown>, draft: unknown, expected?: string[]]> = [
     ["valid nine fields", { ...NINE, answered_questions: [{ question: "q", answer: "a" }], requirements: ["r"] }, NINE],
     ["list items as objects", { ...NINE, requirements: [{ a: 1 }, "ok", 3] }, NINE],
     ["dropped and added fields", { title: "t", intent: "i", notes: "n" }, NINE],
@@ -57,9 +58,18 @@ describe("one rule in two places: the server's proposal_shape_issues and the con
     ["other fields keep the draft's type", { intent: "y", notes: ["more"], estimate: 5, flag: true }, { intent: "x", notes: "free", estimate: 3, flag: "yes" }],
     ["empty draft, discovery fields only", { intent: "first", requirements: ["r"], rationale: "added" }, null],
     ["empty draft object", { intent: 1 }, {}],
+    // agent review on PR #257 (PRG-468), finding 1 (0034): an empty object is not a {question, answer} pair
+    ["empty answered_questions item", { ...NINE, answered_questions: [{}] }, NINE, ["answered_questions[0] is not {question, answer} strings"]],
+    // finding 2: Object.prototype names are fields like any other (own keys only), missing, unexpected or typed
+    ["prototype names in the draft", { intent: "i" }, { intent: "x", constructor: "c", toString: "t", hasOwnProperty: 1 },
+      ["missing constructor", "missing toString", "missing hasOwnProperty"]],
+    ["prototype names in the proposal", { ...NINE, constructor: "c", valueOf: ["v"] }, NINE, ["unexpected field constructor", "unexpected field valueOf"]],
+    ["__proto__ as an own field", JSON.parse('{"intent": "i", "__proto__": "p"}'), JSON.parse('{"intent": "x", "__proto__": ["q"]}'),
+      ["__proto__ is a string, expected an array"]],
   ];
-  it.each(CASES)("%s", async (_label, proposal, d) => {
+  it.each(CASES)("%s", async (_label, proposal, d, expected) => {
     const sql = await rpc<string[]>("proposal_shape_issues", [JSON.stringify(proposal), JSON.stringify(d)]);
     expect([...sql].sort()).toEqual([...proposalShapeIssues(proposal, d)].sort());
+    if (expected) expect([...sql].sort()).toEqual([...expected].sort());
   });
 });

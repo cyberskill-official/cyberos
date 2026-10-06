@@ -142,9 +142,12 @@ export function parseProposal(content: string, draft: unknown): Record<string, u
   try { parsed = JSON.parse(content); } catch { throw new JobRefused("invalid_output", "runtime content is not JSON"); }
   if (containsToolOutput(parsed)) throw new JobRefused("tool_call_output", "runtime content carries a tool call; inference only");
   if (!isObj(parsed) || !isObj(parsed.proposal)) throw new JobRefused("invalid_output", "runtime content has no proposal object");
-  const issues = proposalShapeIssues(parsed.proposal, draft);
+  // Check the proposal as it will be posted: the server sees the JSON serialization of this value (server.ts), where a number
+  // beyond double range (Infinity once parsed) is null; checking and returning the round-tripped value keeps both rules on one input.
+  const proposal = JSON.parse(JSON.stringify(parsed.proposal)) as Record<string, unknown>;
+  const issues = proposalShapeIssues(proposal, draft);
   if (issues.length) throw new JobRefused("invalid_output", `proposal does not match the draft's fields: ${issues.join("; ")}`);
-  return parsed.proposal;
+  return proposal;
 }
 
 // The fields of a discovery draft and their types (REQ-J02-01; the form of EVAL-FIXTURES-v0.2 FX-07). The same rule is checked
@@ -160,13 +163,14 @@ const article = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
 
 /** Why a proposal does not have its draft's shape (empty when it does): it keeps every field of the draft, adds only discovery
  *  fields, gives each discovery field its type (a string; a list of strings; a list of {question, answer} strings) and every
- *  other field the JSON type it has in the draft. */
+ *  other field the JSON type it has in the draft. Keys are own keys only (Object.hasOwn), so Object.prototype names such as
+ *  constructor or __proto__ are fields like any other, as they are for the server's rule. */
 export function proposalShapeIssues(proposal: Record<string, unknown>, draft: unknown): string[] {
   const d = isObj(draft) ? draft : {};
   const out: string[] = [];
-  for (const k of Object.keys(d)) if (!(k in proposal)) out.push(`missing ${k}`);
+  for (const k of Object.keys(d)) if (!Object.hasOwn(proposal, k)) out.push(`missing ${k}`);
   for (const [k, v] of Object.entries(proposal)) {
-    const want = (DISCOVERY_FIELDS as Record<string, string>)[k];
+    const want = Object.hasOwn(DISCOVERY_FIELDS, k) ? (DISCOVERY_FIELDS as Record<string, string>)[k] : undefined;
     if (want === "string") { if (typeof v !== "string") out.push(`${k} is ${article(jsonType(v))}, expected a string`); }
     else if (want) {
       if (!Array.isArray(v)) { out.push(`${k} is ${article(jsonType(v))}, expected a list`); continue; }
@@ -176,7 +180,7 @@ export function proposalShapeIssues(proposal: Record<string, unknown>, draft: un
           out.push(`${k}[${i}] is not {question, answer} strings`);
         }
       });
-    } else if (!(k in d)) out.push(`unexpected field ${k}`);
+    } else if (!Object.hasOwn(d, k)) out.push(`unexpected field ${k}`);
     else if (jsonType(v) !== jsonType(d[k])) out.push(`${k} is ${article(jsonType(v))}, expected ${article(jsonType(d[k]))}`);
   }
   return out.length > MAX_ISSUES ? [...out.slice(0, MAX_ISSUES), `and ${out.length - MAX_ISSUES} more`] : out;

@@ -3,7 +3,10 @@
 
 export class DeviceRefused extends Error {}       // 401/403: unknown, revoked or no longer admitted — stop and re-pair
 export class LeaseLost extends Error {}           // 412: the lease or the job lapsed, or another device holds it
-export class ServerError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+export class ServerError extends Error {
+  readonly status: number; readonly serverMessage: string;     // serverMessage: the server's own message, without the path
+  constructor(status: number, message: string, serverMessage = "") { super(message); this.status = status; this.serverMessage = serverMessage; }
+}
 
 export type Claimed = { status: "claimed"; job_id: string; claim_id: string; attempt?: number; lease_seconds: number; expires_in_seconds: number; request: unknown; request_sha256: string; material: unknown; assurance?: unknown };
 export type ClaimResponse = Claimed | { status: "busy" | "none" };
@@ -28,7 +31,7 @@ export function serverClient(origin: string, token: () => Promise<string | null>
     const data = await res.json().catch(() => ({})) as Record<string, unknown>;
     if (res.status === 401 || res.status === 403) throw new DeviceRefused(`server refused the device (${res.status} ${String(data.message ?? data.error ?? "")})`.trim());
     if (res.status === 412) throw new LeaseLost(String(data.message ?? "lease not held"));
-    if (!res.ok) throw new ServerError(res.status, `${path} answered ${res.status} ${String(data.error ?? "")} ${String(data.message ?? "")}`.trim());
+    if (!res.ok) throw new ServerError(res.status, `${path} answered ${res.status} ${String(data.error ?? "")} ${String(data.message ?? "")}`.trim(), String(data.message ?? ""));
     return data as T;
   }
   return {

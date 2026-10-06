@@ -10,6 +10,10 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 export type Source = "manual" | "ai";
+// Members file discovery records as manual: source "ai" belongs to the connector's proposals (DEC-094; questions and assumptions
+// by the choice of PRG-486). The route passes "ai" through and maps anything else to "manual"; the refusal of "ai" is the
+// transition function's alone (migration 0035), after its replay check, so a retried request already stored returns its
+// stored response instead of 422 (agent review on PR #262, finding 2).
 export function requireSource(v: unknown): Source { return v === "ai" ? "ai" : "manual"; }
 
 export type CurrentQuestion = {

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
+import { resultRefusal } from "../connector/worker.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
@@ -193,10 +194,28 @@ describe("a proposal keeps the draft's fields and types (DR-1, EVAL-DRYRUN-2026-
     expect(proposalShapeIssues({ intent: "y", notes: ["more"], estimate: 5, rationale: "added" }, draft)).toEqual(["notes is an array, expected a string", "unexpected field rationale"]);
     expect(proposalShapeIssues({ intent: "y" }, draft)).toEqual(["missing notes", "missing estimate"]);
   });
+  it("checks the proposal as it will be posted: a number beyond double range is null after serialization, so it is refused here as on the server", () => {
+    // agent review on PR #262, finding 1: parsed it is Infinity, which the type check takes for a number; posted it is null (0034 refuses it)
+    const draft = { intent: "x", estimate: 3 }; const content = '{"proposal":{"intent":"i","estimate":1e400}}';
+    refusedWith(() => parseProposal(content, draft), "invalid_output");
+    expect(() => parseProposal(content, draft)).toThrow(/proposal does not match the draft's fields: estimate is a null, expected a number/);
+    expect(parseProposal('{"proposal":{"intent":"i","estimate":1e300}}', draft)).toEqual({ intent: "i", estimate: 1e300 });
+  });
   it("an empty draft (version 0) accepts discovery fields only; the detail is bounded", () => {
     expect(proposalShapeIssues({ intent: "first draft", requirements: ["r"] }, null)).toEqual([]);
     expect(proposalShapeIssues({ intent: 1 }, {})).toEqual(["intent is a number, expected a string"]);
     const many = proposalShapeIssues({ ...nine, requirements: Array.from({ length: 15 }, (_, i) => ({ i })) }, nine);
     expect(many).toHaveLength(11); expect(many[10]).toBe("and 5 more");
+  });
+});
+
+describe("which 422 on a posted result ends the job (second agent review on PR #262, finding 1)", () => {
+  it("only connector_result's own refusals of the output (0033 messages); any other 422 is left to the lease", () => {
+    expect(resultRefusal("invalid_output: proposal does not match the draft's fields: estimate is a null, expected a number")).toBe("invalid_output");
+    expect(resultRefusal("tool-call outputs are rejected (inference only)")).toBe("tool_call_output");
+    expect(resultRefusal("unknown result field extra")).toBe("invalid_output");
+    expect(resultRefusal("proposal must be an object")).toBe("invalid_output");
+    expect(resultRefusal("result must be an object")).toBe("invalid_output");
+    for (const m of ["TypeError: fetch failed", "canceling statement due to statement timeout", "assurance T0 is never accepted", "", "invalid_output"]) expect(resultRefusal(m)).toBeNull();
   });
 });

@@ -169,4 +169,15 @@ describe("dry-run proposals P-3, P-4, P-5 (EVAL-DRYRUN-2026-10-06)", () => {
     }
     expect(readFileSync(join(out, "scoresheet.csv"), "utf8").trim().split("\n")).toHaveLength(3);
   });
+  it("P-5 across profiles: identical proposals from two profiles share one code, and the key lists the attempts of both", async () => {
+    // agent review on PR #257 (PRG-468), finding 3: groups are per fixture and proposal text, not per profile (PRG-464)
+    const a = await run("candidate-X", lmstudio(ok).fetchFn, { repeats: 1 });
+    const b = await run("candidate-Y", lmstudio(ok).fetchFn, { repeats: 1 });
+    const out = join(dir, "blind-profiles"); const r = blindRuns([a.runDir, b.runDir], out, 3);
+    expect(r).toMatchObject({ count: 2, items: 4 });   // two fixtures, one identical proposal each from both profiles
+    const key = JSON.parse(readFileSync(r.keyFile, "utf8")) as { codes: Record<string, { fixture: string; attempts: Array<{ label: string }> }> };
+    expect(Object.values(key.codes).map((c) => c.fixture).sort()).toEqual(["FX-01", "FX-03"]);
+    for (const c of Object.values(key.codes)) expect(c.attempts.map((x) => x.label).sort()).toEqual(["candidate-X", "candidate-Y"]);
+    expect(JSON.stringify(lines(join(out, "blinded.jsonl")))).not.toMatch(/candidate-X|candidate-Y/);
+  });
 });
