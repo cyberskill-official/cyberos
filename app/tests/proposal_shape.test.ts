@@ -57,6 +57,12 @@ describe("one rule in two places: the server's proposal_shape_issues and the con
     ["other fields keep the draft's type", { intent: "y", notes: ["more"], estimate: 5, flag: true }, { intent: "x", notes: "free", estimate: 3, flag: "yes" }],
     ["empty draft, discovery fields only", { intent: "first", requirements: ["r"], rationale: "added" }, null],
     ["empty draft object", { intent: 1 }, {}],
+    // agent review on PR #257 (PRG-468), finding 1 (0034): an empty object is not a {question, answer} pair
+    ["empty answered_questions item", { ...NINE, answered_questions: [{}] }, NINE],
+    // finding 2: Object.prototype names are fields like any other (own keys only), missing, unexpected or typed
+    ["prototype names in the draft", { intent: "i" }, { intent: "x", constructor: "c", toString: "t", hasOwnProperty: 1 }],
+    ["prototype names in the proposal", { ...NINE, constructor: "c", valueOf: ["v"] }, NINE],
+    ["__proto__ as an own field", JSON.parse('{"intent": "i", "__proto__": "p"}'), JSON.parse('{"intent": "x", "__proto__": ["q"]}')],
   ];
   it.each(CASES)("%s", async (_label, proposal, d) => {
     const sql = await rpc<string[]>("proposal_shape_issues", [JSON.stringify(proposal), JSON.stringify(d)]);

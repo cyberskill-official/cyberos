@@ -160,13 +160,14 @@ const article = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
 
 /** Why a proposal does not have its draft's shape (empty when it does): it keeps every field of the draft, adds only discovery
  *  fields, gives each discovery field its type (a string; a list of strings; a list of {question, answer} strings) and every
- *  other field the JSON type it has in the draft. */
+ *  other field the JSON type it has in the draft. Keys are own keys only (Object.hasOwn), so Object.prototype names such as
+ *  constructor or __proto__ are fields like any other, as they are for the server's rule. */
 export function proposalShapeIssues(proposal: Record<string, unknown>, draft: unknown): string[] {
   const d = isObj(draft) ? draft : {};
   const out: string[] = [];
-  for (const k of Object.keys(d)) if (!(k in proposal)) out.push(`missing ${k}`);
+  for (const k of Object.keys(d)) if (!Object.hasOwn(proposal, k)) out.push(`missing ${k}`);
   for (const [k, v] of Object.entries(proposal)) {
-    const want = (DISCOVERY_FIELDS as Record<string, string>)[k];
+    const want = Object.hasOwn(DISCOVERY_FIELDS, k) ? (DISCOVERY_FIELDS as Record<string, string>)[k] : undefined;
     if (want === "string") { if (typeof v !== "string") out.push(`${k} is ${article(jsonType(v))}, expected a string`); }
     else if (want) {
       if (!Array.isArray(v)) { out.push(`${k} is ${article(jsonType(v))}, expected a list`); continue; }
@@ -176,7 +177,7 @@ export function proposalShapeIssues(proposal: Record<string, unknown>, draft: un
           out.push(`${k}[${i}] is not {question, answer} strings`);
         }
       });
-    } else if (!(k in d)) out.push(`unexpected field ${k}`);
+    } else if (!Object.hasOwn(d, k)) out.push(`unexpected field ${k}`);
     else if (jsonType(v) !== jsonType(d[k])) out.push(`${k} is ${article(jsonType(v))}, expected ${article(jsonType(d[k]))}`);
   }
   return out.length > MAX_ISSUES ? [...out.slice(0, MAX_ISSUES), `and ${out.length - MAX_ISSUES} more`] : out;
