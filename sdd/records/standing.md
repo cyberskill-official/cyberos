@@ -60,6 +60,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - Gold keys of the fixture set EVAL-FIXTURES-v0.2 are reviewed before the freeze by Demo as second judge (plan §4.8) — DEC-091.
 - EVAL-FIXTURES-v0.2 is **frozen**: fixtures.json `f7831b3f…5fd045`, fixtures.md `614a607f…86a1c9`; gold keys reviewed by Demo without findings (PRG-443, caveat recorded); FX-10 left to the app tests; any change is a new set v0.3; the hashes go into the evaluation contract at T-PLAN03-04 — DEC-092.
 - An AI proposal that does not keep the draft's fields and types is refused as invalid_output: not stored, not flagged; the job ends failed and manual editing stays available. Shape: every draft field kept, only the nine discovery fields added with their FX-07 types, other fields keep the draft's JSON type. Implemented by d6735bf0 and migration 0033 (staging PRG-469/470, main PRG-474) for AI output on the connector job path; the agent review's findings on the rule stay open as `pr257-review-findings` (PRG-469); the approved spec does not state the rule, so `spec-debt-DEC-093` is open until a revision does - DEC-093.
+- Members post proposals as manual only: the members' proposals endpoint refuses source "ai" (422), so every AI proposal comes from the connector, shape-checked under DEC-093; implementation joins the pr257-review-findings app/ session (`member-ai-source-proposals`); the same question for questions and assumptions is open (`member-ai-source-other`); spec debt `spec-debt-DEC-094`, paid with spec-debt-DEC-093 - DEC-094.
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
@@ -99,6 +100,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 | preview-environment | Isolated environment for the first Gate 2 (T-READY01-01) and the recovery drill (T-PLAN02-09); since revision v0.7 (DEC-090) qualifying evaluation runs need none: Vercel projects are still pending and no decision authorizes a preview deployment | PRG-399 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |
+| member-ai-source-other | May members file questions and assumptions with source "ai"? Their endpoints accept it today (requireSource); DEC-094 settled proposals only | PRG-482 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -160,3 +162,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-06 | DEC-091 registered (Demo is second judge for the gold keys) — §3, §6 | Claude (analyst) |
 | 2026-10-06 | DEC-092 registered (EVAL-FIXTURES-v0.2 frozen, FX-10 left to app tests) — §3; plan03-fixtures-freeze removed from §6 | Claude (analyst) |
 | 2026-10-06 | DEC-093 registered (off-shape AI proposals refused as invalid_output; choice of PRG-461) - section 3; proposal-shape-dec resolved, spec-debt-DEC-093 opened (PRG-478) | Claude (analyst) |
+| 2026-10-06 | DEC-094 registered (members post proposals as manual only) - section 3; member-ai-source-other added to section 6 (PRG-482) | Claude (analyst) |
