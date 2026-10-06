@@ -31,7 +31,7 @@ async function main(argv: string[]): Promise<number> {
     const [, out, ...runs] = positional(argv);
     if (!out || !runs.length) { console.error("usage: blind <out dir> <run dir> [<run dir> …] [--seed S]"); return 2; }
     const seed = flag(argv, "--seed"); const r = blindRuns(runs, out, seed ? Number(seed) : undefined);
-    console.log(`[connector] ${r.count} blinded items written to ${out}; keep ${r.keyFile} away from the judges`);
+    console.log(`[connector] ${r.count} blinded items (${r.items} attempts; identical proposals share a code) written to ${out}; keep ${r.keyFile} away from the judges`);
     return 0;
   }
   const cfg = loadConfig();
