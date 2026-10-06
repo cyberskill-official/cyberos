@@ -45,7 +45,7 @@ describe("one question at a time", () => {
 describe("visible assumptions", () => {
   it("assumptions are listed with the current question until retracted; confirmed ones stay", async () => {
     const a1 = (await rpc("record_assumption", [conv, "English-only specifications", "manual", U.stephen, randomUUID()])).assumption_id;
-    const a2 = (await rpc("record_assumption", [conv, "Cloud inference allowed", "ai", U.stephen, randomUUID()])).assumption_id;
+    const a2 = (await rpc("record_assumption", [conv, "Cloud inference allowed", "manual", U.stephen, randomUUID()])).assumption_id;
     await rpc("set_assumption_status", [a1, "confirmed", U.stephen, randomUUID()]);
     await rpc("set_assumption_status", [a2, "retracted", U.stephen, randomUUID()]);
     const c = await current();
@@ -56,25 +56,40 @@ describe("visible assumptions", () => {
 
 describe("proposals change only drafts", () => {
   it("applying a proposal on the current version saves a new draft version; approval tables untouched", async () => {
-    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "Rebuild CyberOS with SDD first" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "Rebuild CyberOS with SDD first" }), "manual", U.stephen, randomUUID()])).proposal_id;
     const r = await rpc("apply_proposal", [p, null, U.demo, randomUUID()]);
     expect(r).toMatchObject({ proposal_status: "applied", status: "saved", version: 2 });
     const v = await db.query<{ created_by: string }>(`select created_by from draft_versions where draft_id = $1 and version = 2`, [draft]);
     expect(v.rows[0].created_by).toBe(U.demo);   // the human who applied it is the author, not "AI"
   });
   it("an edited proposal applies the edited content", async () => {
-    const p = (await rpc("propose", [conv, 2, JSON.stringify({ intent: "draft text" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const p = (await rpc("propose", [conv, 2, JSON.stringify({ intent: "draft text" }), "manual", U.stephen, randomUUID()])).proposal_id;
     const r = await rpc("apply_proposal", [p, JSON.stringify({ intent: "edited by hand" }), U.stephen, randomUUID()]);
     expect(r.version).toBe(3);
     const v = await db.query<{ content: any }>(`select content from draft_versions where draft_id = $1 and version = 3`, [draft]);
     expect(v.rows[0].content.intent).toBe("edited by hand");
   });
   it("a stale proposal conflicts like any stale save: both kept, draft version unchanged, proposal marked conflicted", async () => {
-    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "built on v1" }), "ai", U.stephen, randomUUID()])).proposal_id;
+    const p = (await rpc("propose", [conv, 1, JSON.stringify({ intent: "built on v1" }), "manual", U.stephen, randomUUID()])).proposal_id;
     const r = await rpc("apply_proposal", [p, null, U.stephen, randomUUID()]);
     expect(r).toMatchObject({ proposal_status: "conflicted", status: "conflict" });
     expect(r.current.version).toBe(3);
     const s = await db.query<{ status: string }>(`select status from proposals where id = $1`, [p]); expect(s.rows[0].status).toBe("conflicted");
     await expect(rpc("apply_proposal", [p, null, U.stephen, randomUUID()])).rejects.toThrow(/already conflicted/);
+  });
+});
+
+describe("members file discovery records as manual (DEC-094, migration 0035)", () => {
+  it.each([
+    ["propose", () => [conv, 3, JSON.stringify({ intent: "labelled as AI" }), "ai", U.stephen, randomUUID()], "proposals"],
+    ["ask_question", () => [conv, "Labelled as AI?", "ai", U.stephen, randomUUID()], "questions"],
+    ["record_assumption", () => [conv, "Labelled as AI", "ai", U.stephen, randomUUID()], "assumptions"],
+  ] as const)("%s refuses source ai and stores nothing", async (fn, args, table) => {
+    const n = async () => (await db.query<{ n: number }>(`select count(*)::int as n from ${table} where conversation_id = $1`, [conv])).rows[0].n;
+    const before = await n();
+    await expect(rpc(fn, args())).rejects.toThrow(/ERR_UNPROCESSABLE: source must be manual/);
+    expect(await n()).toBe(before);
+    const ai = await db.query<{ n: number }>(`select count(*)::int as n from ${table} where conversation_id = $1 and source = 'ai'`, [conv]);
+    expect(ai.rows[0].n).toBe(0);
   });
 });

@@ -10,7 +10,12 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   return data as T;
 }
 export type Source = "manual" | "ai";
-export function requireSource(v: unknown): Source { return v === "ai" ? "ai" : "manual"; }
+// Members file discovery records as manual: source "ai" belongs to the connector's proposals (DEC-094; questions and assumptions
+// by the choice of PRG-486), so a member's "ai" is refused rather than stored with self-declared provenance (migration 0035).
+export function requireSource(v: unknown): "manual" {
+  if (v === "ai") throw new DomainError("UNPROCESSABLE", "source must be manual; AI output comes only from the connector");
+  return "manual";
+}
 
 export type CurrentQuestion = {
   question: { question_id: string; seq: number; text: string; source: Source } | null;
