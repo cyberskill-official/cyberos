@@ -16,7 +16,7 @@ const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", m
 const QWEN = { id: "qwen3-8b", object: "model", type: "llm", state: "loaded", max_context_length: 32768 };
 const SET = { id: "EVAL-FIXTURES-test", synthetic: true, fixtures: [
   { id: "FX-01", scenario: "S1", source_draft: { intent: "Northlake seat reservation (synthetic)" } },
-  { id: "FX-03", scenario: "S4", source_draft: { requirement: "R-7 staff block seats (synthetic)" }, selected_context: [{ ref_id: "FX-ctx-1", content: { note: "zones: silent, group, computer" } }] },
+  { id: "FX-03", scenario: "S4", source_draft: { intent: "R-7 staff block seats (synthetic)" }, selected_context: [{ ref_id: "FX-ctx-1", content: { note: "zones: silent, group, computer" } }] },
 ] };
 const notExposed = async () => ({ exposed: false, addresses: [] });
 function lmstudio(reply: () => unknown, opts: { authOff?: boolean } = {}) {

@@ -72,7 +72,7 @@ describe("LM Studio detection (plan §4.6: API token, models and context from th
     expect(d).toMatchObject({ model_present: true, context_length: null }); expect(d.warnings[0]).toMatch(/context length and quantization unknown/);
   });
   it("records stats and model instance when the runtime reports them", () => {
-    const o = lmstudio.readResponse({ model: "qwen3-8b", model_instance_id: "inst-1", stats: { tokens_per_second: 40 }, choices: [{ message: { content: "{\"proposal\":{\"a\":1}}" }, finish_reason: "stop" }] }, LM, "u");
+    const o = lmstudio.readResponse({ model: "qwen3-8b", model_instance_id: "inst-1", stats: { tokens_per_second: 40 }, choices: [{ message: { content: "{\"proposal\":{\"a\":1}}" }, finish_reason: "stop" }] }, LM, "u", { a: 0 });
     expect(o.observed).toMatchObject({ model_instance_id: "inst-1", stats: { tokens_per_second: 40 } });
   });
 });
@@ -101,10 +101,10 @@ describe("Ollama detection (plan §4.6: local manifest only, no :cloud, context 
     expect(ollama.buildBody(neutral(OL), { source_draft: {}, selected_context: [] }, OL, { context_length: 4096 } as Detection).options).toMatchObject({ num_ctx: 4096 });
   });
   it("reads the answer with usage counts; refuses tool calls and non-JSON content", () => {
-    const o = ollama.readResponse({ model: "gemma4:e4b", message: { role: "assistant", content: "{\"proposal\":{\"intent\":\"x\"}}" }, done: true, done_reason: "stop", prompt_eval_count: 30, eval_count: 9, total_duration: 5e9, load_duration: 1e9 }, OL, "u");
+    const o = ollama.readResponse({ model: "gemma4:e4b", message: { role: "assistant", content: "{\"proposal\":{\"intent\":\"x\"}}" }, done: true, done_reason: "stop", prompt_eval_count: 30, eval_count: 9, total_duration: 5e9, load_duration: 1e9 }, OL, "u", {});
     expect(o.proposal).toEqual({ intent: "x" }); expect(o.usage).toMatchObject({ prompt_tokens: 30, completion_tokens: 9 });
-    expect(() => ollama.readResponse({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: "x" } }] } }, OL, "u")).toThrow(JobRefused);
-    expect(() => ollama.readResponse({ message: { role: "assistant", content: "hello" } }, OL, "u")).toThrow(/not JSON/);
+    expect(() => ollama.readResponse({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: "x" } }] } }, OL, "u", {})).toThrow(JobRefused);
+    expect(() => ollama.readResponse({ message: { role: "assistant", content: "hello" } }, OL, "u", {})).toThrow(/not JSON/);
   });
 });
 

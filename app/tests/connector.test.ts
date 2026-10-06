@@ -59,7 +59,7 @@ describe("claim, lease, result", () => {
     const prop = await db.query<{ source: string; status: string; base_version: number }>(`select source, status, base_version from proposals where id = $1`, [res.proposal_id]);
     expect(prop.rows[0]).toEqual({ source: "ai", status: "proposed", base_version: 1 });   // editable proposal, not applied
     const cur = await db.query<{ current_version: number }>(`select current_version from drafts where id = $1`, [draft]); expect(cur.rows[0].current_version).toBe(1);
-    const res2 = await rpc("connector_result", [TOK2, c2.job_id, JSON.stringify({ observed: T1, proposal: {} }), randomUUID()]); expect(res2.status).toBe("stored");
+    const res2 = await rpc("connector_result", [TOK2, c2.job_id, JSON.stringify({ observed: T1, proposal: { intent: "kept" } }), randomUUID()]); expect(res2.status).toBe("stored");
   });
   it("stale draft: a result for a moved-on draft is stored for reconciliation and flagged, never applied; applying it conflicts", async () => {
     const r = await request(); const c = await rpc("connector_claim", [TOK]); expect(c.job_id).toBe(r.job_id);
@@ -71,7 +71,7 @@ describe("claim, lease, result", () => {
   it("tool-call outputs are rejected; result is idempotent by request id; a revoked device is refused", async () => {
     const r = await request(); const c = await rpc("connector_claim", [TOK]);
     await expect(rpc("connector_result", [TOK, c.job_id, JSON.stringify({ tool_calls: [{ name: "shell" }] }), randomUUID()])).rejects.toThrow(/tool-call outputs are rejected/);
-    const req = randomUUID(); const a = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { x: 1 } }), req]); const b = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { x: 1 } }), req]);
+    const req = randomUUID(); const a = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { intent: "x" } }), req]); const b = await rpc("connector_result", [TOK, c.job_id, JSON.stringify({ observed: T1, proposal: { intent: "x" } }), req]);
     expect(b).toEqual(a);
     const dev = await db.query<{ id: string }>(`select id from devices where token_hash = $1`, [TOK2]);
     await rpc("revoke_device", [dev.rows[0].id, U.demo, randomUUID()]);
