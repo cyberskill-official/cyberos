@@ -1,16 +1,9 @@
-from cyberos_ai.core.config import Settings
 from cyberos_ai.infrastructure.openai_client import build_openai_client
+from tests.conftest import make_settings
 
 
-def settings(**kw) -> Settings:
-    base = dict(
-        openai_api_key="ollama",
-        qdrant_url="http://q",
-        neo4j_uri="bolt://n",
-        neo4j_password="p",
-        reranker_url="http://r",
-    )
-    return Settings(_env_file=None, **(base | kw))
+def settings(**kw):
+    return make_settings(openai_api_key="ollama", **kw)
 
 
 def test_the_client_targets_openai_by_default_and_never_retries_on_its_own():

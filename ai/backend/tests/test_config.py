@@ -30,6 +30,7 @@ def required_env(monkeypatch, **overrides):
         "NEO4J_URI": "bolt://neo4j:7687",
         "NEO4J_PASSWORD": "graph-pass",
         "RERANKER_URL": "http://reranker:80",
+        "SUPABASE_URL": "https://project.supabase.co",
     } | overrides
     for name, value in values.items():
         if value is not None:
@@ -52,6 +53,15 @@ def test_settings_load_required_values_from_env(clean_env, monkeypatch):
     assert s.llm_model == "gpt-4o-mini"
     assert s.reranker_url == "http://reranker:80"
     assert s.openai_base_url is None  # the OpenAI API itself
+    assert s.supabase_url == "https://project.supabase.co"
+    assert s.supabase_jwt_secret is None  # projects on asymmetric signing keys need no secret
+
+
+def test_missing_supabase_url_is_refused(clean_env, monkeypatch):
+    required_env(monkeypatch, SUPABASE_URL=None)
+
+    with pytest.raises(ValidationError, match="supabase_url"):
+        Settings()
 
 
 @pytest.mark.parametrize(
@@ -81,7 +91,7 @@ def test_missing_openai_key_is_refused(clean_env, monkeypatch):
 def test_misspelled_key_in_env_file_is_refused(clean_env):
     (clean_env / ".env").write_text(
         "OPENAI_API_KEYY=sk-test\nQDRANT_URL=http://qdrant:6333\nNEO4J_URI=bolt://neo4j:7687\nNEO4J_PASSWORD=p\n"
-        "RERANKER_URL=http://reranker:80\n"
+        "RERANKER_URL=http://reranker:80\nSUPABASE_URL=https://p.supabase.co\n"
     )
 
     with pytest.raises(ValidationError, match="openai_api_key"):

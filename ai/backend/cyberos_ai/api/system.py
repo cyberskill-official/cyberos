@@ -6,9 +6,10 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from qdrant_client import AsyncQdrantClient
 
+from cyberos_ai.core.auth import current_user
 from cyberos_ai.infrastructure.qdrant import ensure_collection, get_qdrant
 
-router = APIRouter(prefix="/api/v1/system", tags=["system"])
+router = APIRouter(prefix="/api/v1/system", tags=["system"], dependencies=[Depends(current_user)])
 
 
 class InitDbResponse(BaseModel):

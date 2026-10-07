@@ -2,19 +2,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from qdrant_client import AsyncQdrantClient, models
 
-from cyberos_ai.core.config import Settings
 from cyberos_ai.main import create_app
+from tests.conftest import auth_headers, make_settings
 
 
-def settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        openai_api_key="sk-test",
-        qdrant_url="http://unused",
-        neo4j_uri="bolt://unused:7687",
-        neo4j_password="unused",
-        reranker_url="http://unused",
-    )
+def settings():
+    return make_settings()
 
 
 @pytest.fixture
@@ -31,9 +24,17 @@ def app(qdrant):
     return app
 
 
-async def request(app, method: str, path: str):
+async def request(app, method: str, path: str, headers=None):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        return await client.request(method, path)
+        return await client.request(method, path, headers=auth_headers() if headers is None else headers)
+
+
+async def test_init_db_needs_a_signed_in_user(app):
+    response = await request(app, "POST", "/api/v1/system/init-db", headers={})
+
+    assert response.status_code == 401
+    assert response.json()["error"] == "UNAUTHENTICATED"
+    assert response.headers["www-authenticate"] == "Bearer"
 
 
 async def test_init_db_creates_the_specs_collection_with_cosine_distance(app, qdrant):
