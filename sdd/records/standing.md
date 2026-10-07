@@ -69,7 +69,6 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - **SDD first** (DEC-101): SDD work (kit, distribution and updates, SDD process checks, revision v0.8) and the closure of every finding of REC-AUDIT-001..003 go ahead of other work; a finding is resolved only with evidence in the closure ledger (open: audit-closure-ledger); CyberOS operations items keep their dates. SDD is one CyberOS module; every module is to be exposed through CyberOS distribution channels (API, CLI, MCP and others).
 - Outside projects (any organization) get a **read-only GUI** generated from their own records with the kit; an interactive GUI only through a future hosted, multi-tenant CyberOS, which needs a baseline revision and is not authorized - DEC-102 (open: kit-viewer).
 - The kit is **distributed privately**, never as open source (monetizable later); access by grant, CyberOS records and code never in a release; separate private kit repository and signed archives proposed by the agent, customer terms needed - DEC-103 (open: kit-release-channel, kit-licence).
-- DEC-104 is withdrawn and nothing replaces it; the rules already in force apply as written to contributors' work (DEC-041, C-15, C-20..C-23, DEC-021, C-37, DEC-097) - DEC-105.
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
@@ -112,7 +111,6 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | agent-account-check | Seat cost of an agent machine account and whether Claude Code, Codex and Cursor can push and open pull requests as it; then B or A (DEC-098) | PRG-558 |
 | kit-release-channel | Confirm the proposed release channel: separate private kit repository, tagged releases, upgrade command, signed archives for projects without GitHub (DEC-103) | PRG-582 |
 | kit-licence | Customer terms for the privately distributed kit, before the first outside project receives it (DEC-103) | PRG-582 |
-| ryan-access | Ryan's role and GitHub access (pushed a branch into the repository after DEC-097) against DEC-097 (4), C-34 v0.6 and DEC-071 (PRG-585; kept when DEC-105 withdrew DEC-104) | PRG-586 |
 | member-write-access | No member gets the Write role until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then (DEC-097) | PRG-547 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
@@ -121,7 +119,7 @@ Push or merge; deploy or release; live pilot use; enable any inference profile o
 
 ## 8. Historical or superseded (recorded; nothing further to act on)
 
-DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody executed) · DEC-008 (v0.1 drafts) · DEC-009 (constitution v0.1 → v0.2 by DEC-047) · DEC-012 (provisional reviewer → DEC-013) · DEC-015 (observation of the old Supabase project) · DEC-016 (done — new project exists) · DEC-022 (done) · DEC-023 (PITR deferral reading superseded by DEC-026/DEC-027; working mode stands) · DEC-025 (drafting batch) · DEC-028, DEC-032 (custody complete) · DEC-033, DEC-034, DEC-035, DEC-037, DEC-038 (first Gate 1 readiness and review records) · DEC-043 (UI-pass rows, done) · DEC-048, DEC-049, DEC-050 (GOD-role readiness and review records) · DEC-054 (v0.3 path, done) · DEC-065 (superseded by DEC-066) · DEC-056, DEC-057, DEC-058, DEC-059, DEC-060 (v0.3 readiness and review records) · DEC-052 (tags created, branches retired, issues closed). · DEC-104 (route for Ryan's ai/ work and the rule-change clause; withdrawn by DEC-105, nothing replaces it; the instruction to Ryan is a comment on issue #266)
+DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody executed) · DEC-008 (v0.1 drafts) · DEC-009 (constitution v0.1 → v0.2 by DEC-047) · DEC-012 (provisional reviewer → DEC-013) · DEC-015 (observation of the old Supabase project) · DEC-016 (done — new project exists) · DEC-022 (done) · DEC-023 (PITR deferral reading superseded by DEC-026/DEC-027; working mode stands) · DEC-025 (drafting batch) · DEC-028, DEC-032 (custody complete) · DEC-033, DEC-034, DEC-035, DEC-037, DEC-038 (first Gate 1 readiness and review records) · DEC-043 (UI-pass rows, done) · DEC-048, DEC-049, DEC-050 (GOD-role readiness and review records) · DEC-054 (v0.3 path, done) · DEC-065 (superseded by DEC-066) · DEC-056, DEC-057, DEC-058, DEC-059, DEC-060 (v0.3 readiness and review records) · DEC-052 (tags created, branches retired, issues closed).
 
 ## Change log
 
@@ -186,5 +184,3 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-08 | Section 3 DEC-099 line: membership and activation marked as derived; dec-099-confirm added to section 6 (PRG-571, review 6043955950 M2) | Claude (analyst) |
 | 2026-10-08 | DEC-100 registered (approver list and activation confirmed, A) - section 3; dec-099-confirm removed from section 6 (PRG-575) | Claude (analyst) |
 | 2026-10-08 | DEC-101 (SDD first), DEC-102 (read-only GUI for outside projects), DEC-103 (private distribution) registered - section 3; kit-release-channel and kit-licence added to section 6 (PRG-582) | Claude (analyst) |
-| 2026-10-08 | DEC-104 registered (Gate 1 before ai/ merges; only Stephen changes the rules) - section 3; ryan-access and rule-paths added to section 6 (PRG-586) | Claude (analyst) |
-| 2026-10-08 | DEC-105 registered (DEC-104 withdrawn) - section 3; DEC-104 moved to section 8; rule-paths removed from section 6 (PRG-589) | Claude (analyst) |
