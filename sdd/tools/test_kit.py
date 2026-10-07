@@ -269,6 +269,45 @@ class Kit(unittest.TestCase):
         self.assertEqual(aside.get("README.md"), "sdd/README.md")
         self.assertFalse((self.tmp / "elsewhere.md").exists())
 
+    # findings of the follow-up review on PR #271 (6044508782: L-A, L-B, nits A-D)
+    def test_former_tables_above_the_keys_name_the_cause(self):   # L-A
+        self.edit("sdd/sdd.toml", 'approver = "Kit Tester"', '[[roles.former]]\nrole = "approver"\nname = "Old"\nuntil = "2099-01-01 10:00 +0700"\napprover = "Kit Tester"')
+        self.check(1, r"probably written below a \[\[roles\.former\]\] header")
+        text = (sdd_init.TEMPLATES / "sdd.toml").read_text(encoding="utf-8")
+        self.assertLess(text.index("god = @@GOD@@"), text.index("#   [[roles.former]]"))   # the example comes after the keys
+
+    def test_configure_sets_the_newer_keys_from_flags(self):   # L-B
+        p = self.root / "sdd/sdd.toml"
+        p.write_text(re.sub(r'\nschema_snapshot = [^\n]*', "", p.read_text(encoding="utf-8")).replace('package_prefix = "SDD"', ""), encoding="utf-8")
+        self.check(1, r"missing implementation\.schema_snapshot", r"missing ids\.package_prefix")
+        code = sdd_init.main(["configure", str(self.root), "--no-input", "--schema-snapshot", "none", "--package-prefix", "SDD"])
+        self.assertEqual(code, 0)
+        self.commit("sdd: configure the newer keys")
+        self.check(0)
+
+    def test_until_must_be_a_real_time(self):   # nit A
+        self.append("sdd/sdd.toml", '\n[[roles.former]]\nrole = "approver"\nname = "Old"\nuntil = "2026-13-45 25:99 +07"\n')
+        self.check(1, r"roles\.former: until '2026-13-45 25:99 \+07' is not a valid")
+        self.assertIsNone(sdd_config.parse_time("2026-02-30 10:00 +07"))
+        self.assertEqual(str(sdd_config.parse_time("2026-10-06 01:25")), "2026-10-06 01:25:00+07:00")   # no offset: +07
+
+    def test_a_recorder_is_never_taken_for_the_approver(self):   # nit B
+        self.verdict_by("Kit Tester (verdict); Claude (record, analyst)")
+        self.edit("sdd/sdd.toml", 'approver = "Kit Tester"', 'approver = "Claude"')
+        self.check(1, r"not signed by the designated approver Claude ")
+
+    def test_signers_parse_unusual_author_cells(self):   # nit C
+        self.assertEqual(sdd_config.signers("Stephen Cheng (decision (by chat)); Claude (record)", signing_only=True), ["stephen cheng"])
+        self.assertEqual(sdd_config.signers("Ann Lee / Bo  Chan (verdict)"), ["ann lee", "bo chan"])
+        self.assertEqual(sdd_config.signers("Jo and Ann (approver)", signing_only=True), ["jo", "ann"])
+
+    def test_paths_are_normalised_and_stay_inside(self):   # nit D
+        self.assertEqual(sdd_init.parse("dir", "./src/"), "src")
+        (self.root / "inside").mkdir(); os.symlink(self.tmp, self.root / "outside")
+        self.assertEqual(sdd_init.parse("dir", "inside", self.root), "inside")
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", "outside", self.root)
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", ".")
+
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
         self.check(1, r"missing ids\.package_prefix")

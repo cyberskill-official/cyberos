@@ -36,7 +36,7 @@ def verdict(reviews, author, head, approvers=()):
         if not login or login == author or r["state"] != "APPROVED":
             continue
         if allowed and login.casefold() not in allowed:
-            problems.append(f"{login}: not in [review] approvers in sdd/sdd.toml — an approval by a listed approver is needed (DEC-099)")
+            problems.append(f"{login}: not in [review] approvers in sdd/sdd.toml — an approval by a listed approver is needed")   # DEC-099
             continue
         if r.get("commit_id") != head:
             problems.append(f"{login}: approval is on {str(r.get('commit_id'))[:8]}, not on the head commit {head[:8]} — approve again")
@@ -46,7 +46,7 @@ def verdict(reviews, author, head, approvers=()):
             problems.append(f"{login}: approval still contains an unfilled template placeholder {slot.group(0)!r} — fill it in and approve again")
             continue
         m = CHECKED.search(r.get("body") or "")
-        passing.append((login, m.group(1) if m else "(no message — optional, DEC-077)"))
+        passing.append((login, m.group(1) if m else "(no message — optional)"))
     return passing, problems
 
 
@@ -55,7 +55,7 @@ def decide(reviews, author, head, optional_authors, approvers=()):
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
     if author.casefold() in {a.casefold() for a in optional_authors}:
-        return True, lines + [f"review-evidence: passed — approval optional for {author} (C-37 v0.6, DEC-086); a human review happens on request"]
+        return True, lines + [f"review-evidence: passed — approval optional for {author} ([review] approval_optional_authors); a human review happens on request"]   # C-37 v0.6, DEC-086
     if passing:
         return True, lines + ["review-evidence: passed"]
     who = f"by one of {', '.join(approvers)}, other than the author" if approvers else "by someone other than the author"

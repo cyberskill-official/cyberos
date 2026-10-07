@@ -18,7 +18,7 @@ keys, basic strings, integers, booleans, arrays of strings or integers over one 
 else with an error naming the line, rather than misparsing it. SDD_FORCE_TOML_FALLBACK=1 forces that parser (tests).
 """
 import copy, json, os, re, sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
@@ -278,7 +278,8 @@ def load(path=CONFIG_FILE):
                 ok = isinstance(v, list) and all(isinstance(b, dict) for b in v)
                 for b in v if ok else []:
                     if set(b) != {"role", "name", "until"} or not all(isinstance(x, str) for x in b.values()):
-                        problems.append(f"{path.name}: a [[roles.former]] table needs exactly role, name and until, all strings"); ok = False
+                        hint = " (the [roles] keys were probably written below a [[roles.former]] header; put the tables after them)" if set(b) & {"approver", "evidence_reviewer", "god"} else ""
+                        problems.append(f"{path.name}: a [[roles.former]] table needs exactly role, name and until, all strings{hint}"); ok = False
                 if not ok:
                     problems.append(f"{path.name}: roles.former must be an array of tables"); continue
             elif type(v) is not type(want) or (isinstance(v, list) and not all(isinstance(x, str) for x in v)):
@@ -313,7 +314,7 @@ def check_values(cfg, missing=()):
         if given(key) and not str(cfg[sec][k]).strip(): problems.append(f"{key} is empty — name it")
     r, rv = cfg["roles"], cfg["review"]
     if r["approver"].strip() and r["approver"].strip().casefold() == r["evidence_reviewer"].strip().casefold():
-        notes.append(f"roles.approver and roles.evidence_reviewer are the same person ({r['approver']}): the gates have no second reviewer (C-11)")
+        notes.append(f"roles.approver and roles.evidence_reviewer are the same person ({r['approver']}): the gates have no second reviewer")   # C-11
     god = [g.strip() for g in r["god"]]
     if any(not g for g in god): problems.append("roles.god holds an empty name")
     if len({g.casefold() for g in god}) != len(god): problems.append("roles.god names someone twice")
@@ -336,10 +337,10 @@ def check_values(cfg, missing=()):
     for f in r.get("former", []):
         if f.get("role") not in ("approver", "evidence_reviewer", "god"): problems.append(f"roles.former: role {f.get('role')!r} is not approver, evidence_reviewer or god")
         if not str(f.get("name", "")).strip(): problems.append("roles.former holds an empty name")
-        if not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?", str(f.get("until", ""))):
-            problems.append(f"roles.former: until {f.get('until')!r} is not 'YYYY-MM-DD HH:MM +hh'")
+        if parse_time(f.get("until")) is None:
+            problems.append(f"roles.former: until {f.get('until')!r} is not a valid 'YYYY-MM-DD HH:MM +hh'")
     snap = cfg["implementation"]["schema_snapshot"]
-    if snap and cfg["implementation"]["dir"] and not snap.startswith(cfg["implementation"]["dir"].strip("/") + "/"):
+    if snap and cfg["implementation"]["dir"] and not PurePosixPath(snap).is_relative_to(PurePosixPath(cfg["implementation"]["dir"])):
         notes.append(f"implementation.schema_snapshot {snap} lies outside implementation.dir")
     cid = cfg["docs"]["constitution_id"]
     if cid and not re.fullmatch(r"CONST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}", cid): problems.append(f"docs.constitution_id {cid!r} is not CONST-<KEY>-nnn")
@@ -369,11 +370,41 @@ def verify_paths(cfg, root=None):
     return problems
 
 
-def signers(cell):
+SIGNING = re.compile(r"verdict|approver|decision|override|god", re.I)
+
+
+def signers(cell, signing_only=False):
     """The names in a row's author cell: "Stephen Cheng (verdict); Claude (record)" -> ["stephen cheng", "claude"].
-    Whole names only, so "Demo" never matches "cyberskill-demo" and "Ann" never matches "Joanne" (L1, PR #271)."""
-    bare = re.sub(r"\([^()]*\)", "", cell)
-    return [part.strip().casefold() for part in re.split(r"[;,]", bare) if part.strip()]
+    Whole names only, so "Demo" never matches "cyberskill-demo" and "Ann" never matches "Joanne" (L1, PR #271). Parts
+    are separated by ";", ",", "/" or " and "; text in parentheses (nested too) is the part's role label and is dropped,
+    whitespace collapsed (nit C, review 6044508782). signing_only keeps the names whose label says they gave the
+    verdict, decision or override, or that carry no label, so a recorder ("Claude (record, analyst)") is never taken
+    for the approver (nit B)."""
+    out = []
+    for part in re.split(r";|/|(?<=\))\s*,|\s+and\s+", cell):
+        label, bare = "", part
+        while True:
+            labels = re.findall(r"\(([^()]*)\)", bare)
+            if not labels: break
+            label += " ".join(labels) + " "; bare = re.sub(r"\([^()]*\)", " ", bare)
+        for name in bare.split(","):
+            name = " ".join(name.split()).casefold()
+            if name and (not signing_only or not label.strip() or SIGNING.search(label)): out.append(name)
+    return out
+
+
+def parse_time(text):
+    """A row or `until` time 'YYYY-MM-DD HH:MM [+hh[:mm]]' (no offset = +07, the records' convention) as an aware
+    datetime, or None when it is not a real date and time (nit A, review 6044508782)."""
+    import datetime
+    m = re.fullmatch(r"(\d{4}-\d\d-\d\d \d\d:\d\d)(?: ([+-])(\d\d):?(\d\d)?)?", str(text or "").strip())
+    if not m: return None
+    try: t = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")
+    except ValueError: return None
+    sign = -1 if m.group(2) == "-" else 1
+    hours, minutes = (int(m.group(3)), int(m.group(4) or 0)) if m.group(3) else (7, 0)
+    if hours > 14 or minutes > 59: return None
+    return t.replace(tzinfo=datetime.timezone(sign * datetime.timedelta(hours=hours, minutes=minutes)))
 
 
 def missing_keys(problems):

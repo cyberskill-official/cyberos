@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""CyberOS status — derive the project's current state from the repository (read-only).
+r"""SDD status — derive the project's current state from the repository (read-only).
 
 Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch] [--check] [--all]
 It never writes to the repository.
@@ -280,7 +280,7 @@ if TASKS.exists():
         if untouched and not ALL and not (auth & set(authorized)):
             print(f"     {len(states)} tasks, none started"); continue
         for tid, letters, s, src in states: print(f"     {s:48} {tid}  ({src})")
-    print(f"  {started}/{total} tasks have any recorded status; the rest are not started. Reported completion is a report, never acceptance (C-15).")
+    print(f"  {started}/{total} tasks have any recorded status; the rest are not started. Reported completion is a report, never acceptance: only a Gate 2 accepts.")   # C-15
 else: warn("sdd/tasks/tasks.md missing — no task board")
 
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
@@ -333,10 +333,11 @@ for f_ in ROLES["former"]: print(f"  former {f_['role']}: {f_['name']} (until {f
 def held_by(role, cell, t):
     """True when the row's author cell names, as a whole name, the current holder of `role` (approver or god), or a
     former holder ([[roles.former]]) whose `until` is not before the row's time `t` (M1 and L1 of the review on PR #271)."""
-    names = sdd_config.signers(cell)
+    names = sdd_config.signers(cell, signing_only=True)
+    norm = lambda n: " ".join(n.split()).casefold()
     current = [ROLES["approver"]] if role == "approver" else ROLES["god"]
-    if any(n.strip() and n.strip().casefold() in names for n in current): return True
-    return any(f["role"] == role and f["name"].strip().casefold() in names and t and when(f["until"]) and t <= when(f["until"])
+    if any(n.strip() and norm(n) in names for n in current): return True
+    return any(f["role"] == role and norm(f["name"]) in names and t and sdd_config.parse_time(f["until"]) and t <= sdd_config.parse_time(f["until"])
                for f in ROLES["former"])
 if ROLES["approver"].strip():
     for i, c, line in decs:
@@ -408,7 +409,7 @@ for i, c, line in decs:
     impl = [x for x in inside if x[2] == "implementer"]
     why = f"inside implementer session {impl[-1][0]}" if impl else "outside any analyst session"
     if not why: continue
-    if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session (DEC-041, PRG-169)")
+    if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session")   # DEC-041, PRG-169
     else: hist.append(f"{i} {why}")
 
 # 9b. files named by rows exist in git (any commit) or the working tree
@@ -470,7 +471,7 @@ debt = {}
 for t, _, i, line in events:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
-        if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first (F-07)")
+        if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07
     for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
 
 # 9f. generated status blocks in the entry documents

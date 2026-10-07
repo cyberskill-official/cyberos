@@ -79,10 +79,6 @@ jobs:
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-      # Secret scan covers every commit of the SDD era: from the legacy tip ("chore: legacy") to HEAD. The legacy
-      # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage). Same value as
-      # repository.legacy_tip in sdd/sdd.toml (precheck.sh reads it there).
-      LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -125,7 +121,13 @@ jobs:
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
           tar xzf "${f}" gitleaks
-          ./gitleaks git . --no-banner --redact --exit-code 1 --log-opts="${LEGACY_TIP}..HEAD"
+          # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
+          # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
+          # legacy-secret-triage). A configuration problem makes `get` exit 1 and fails this step (fail closed).
+          tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
+          if [ -n "$tip" ]; then range="--log-opts=${tip}..HEAD"; else range=""; fi
+          echo "secret scan range: ${tip:-whole history}..HEAD"
+          ./gitleaks git . --no-banner --redact --exit-code 1 ${range:+"$range"}
       - name: App checks succeeded
         env:
           APP: ${{ needs.app.result }}
