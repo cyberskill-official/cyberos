@@ -35,7 +35,7 @@ Why a revision is needed: ADR-007 Decision 4 says the ruleset requires "no appro
 | `sdd/plan/plan.md` | Header 0.8. §1 table, delivery-controls row: "his pull requests merge on the required checks" becomes "…, and those that change `.github/` also need Demo's code-owner approval"; DEC-097 added to the citation | DEC-097 |
 | `sdd/tasks/tasks.md` | Header 0.8, plan v0.8. §17 common rules: the same change to the sentence on Stephen's pull requests; DEC-097 added | DEC-097 |
 
-Unchanged: specification v0.4, architecture, other ADRs, `review_evidence.py`, `sdd.toml` (`approval_optional_authors` stays `["zintaen"]`), no new identifiers.
+Unchanged by the DEC-097 rows: specification v0.4, architecture, other ADRs, `review_evidence.py`, `sdd.toml` (`approval_optional_authors` stays `["zintaen"]`), no new identifiers. The DEC-099 block below changes `sdd.toml` after the Gate 1 (§2 step 2).
 
 Added by DEC-099 (named approvers, 2026-10-08):
 
@@ -45,7 +45,7 @@ Added by DEC-099 (named approvers, 2026-10-08):
 | `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | **Decision 3**: `review-evidence` counts approvals only from `[review] approvers`, read from the base branch with the exempt-author list; Consequences: a member with Read access cannot satisfy the check | DEC-099 |
 | `sdd/plan/plan.md`, `sdd/tasks/tasks.md` | §1 row and §17 rule: "a non-author approval" becomes "a listed approver's approval" | DEC-099 |
 
-After the Gate 1 (with §2): set `approvers = ["zintaen", "cyberskill-demo"]` in `sdd/sdd.toml` in the same pull request as the CODEOWNERS change; the tool support lands before (kit-config-verify).
+After the Gate 1: §2 step 2 sets the approver list; the tool support landed before it (kit-config-verify, PR #271). The membership and the activation at this Gate 1 are the agent's derivation from C-36 v0.6 and the roster (DEC-010, DEC-013, DEC-067), recorded as such in PRG-571 and open for Stephen's confirmation (`dec-099-confirm`) before this package is frozen.
 
 DEC-098 (agent identity, 1C): C-37's "work reaches `impl/first-wave` only through pull requests opened by Stephen" changes only once `agent-account-check` is recorded and Stephen chooses the machine account. If that happens before this package is frozen, C-37, ADR-007 Decision 2 and `approval_optional_authors` are restated here; otherwise a later revision does it, and this revision states nothing about agent accounts.
 
@@ -53,11 +53,12 @@ DEC-098 (agent identity, 1C): C-37's "work reaches `impl/first-wave` only throug
 
 1. Pull request (Stephen) that adds `.github/CODEOWNERS` with `/.github/ @zintaen @cyberskill-demo` and an accurate comment, and deletes the root `CODEOWNERS`. It changes `.github/`, so it gets the independent agent review (C-37). It merges on the required checks while the rule is still off.
    - Done first because turning the rule on with the root `*` line would make every pull request of Stephen's need Demo.
-2. Ruleset `protect-impl-first-wave`, Stephen, one step at a time: Require review from Code Owners on. Everything else unchanged. Read back through `gh api repos/cyberskill-official/cyberos/rulesets/24409527` (`require_code_owner_review: true`).
-3. Probe: a pull request by Stephen that touches `.github/` shows the code-owner review requirement, and one that does not touch it merges on the checks. Read back and recorded.
-4. Records:
+2. Pull request (Stephen) that sets `approvers = ["zintaen", "cyberskill-demo"]` in `sdd/sdd.toml` (DEC-099, as confirmed under `dec-099-confirm`) and, in the same pull request, changes `test_review_evidence.test_repository_list_is_empty_until_the_v08_gate` to expect that list. It changes `sdd/tools/`, so it gets the independent agent review; it may ride with step 1.
+3. Ruleset `protect-impl-first-wave`, Stephen, one step at a time: Require review from Code Owners on. Everything else unchanged. Read back through `gh api repos/cyberskill-official/cyberos/rulesets/24409527` (`require_code_owner_review: true`).
+4. Probe: a pull request by Stephen that touches `.github/` shows the code-owner review requirement, and one that does not touch it merges on the checks. Read back and recorded.
+5. Records:
    - `resolves:spec-debt-DEC-097` at the Gate 1 row.
-   - `resolves:member-write-access` only after step 2's read-back.
+   - `resolves:member-write-access` only after step 3's read-back.
    - Comments in `review-evidence.yml` and `sdd.toml` and AGENTS.md's PR paragraph restated (the AGENTS.md change runs through `sdd_docs.py`).
 
 ## 3. What the reviewer should examine (RV8, Demo)
