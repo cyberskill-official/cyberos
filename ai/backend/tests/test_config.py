@@ -55,6 +55,7 @@ def test_settings_load_required_values_from_env(clean_env, monkeypatch):
     assert s.openai_base_url is None  # the OpenAI API itself
     assert s.supabase_url == "https://project.supabase.co"
     assert s.supabase_jwt_secret is None  # projects on asymmetric signing keys need no secret
+    assert s.llm_reasoning_effort is None  # not sent: gpt-4o-mini refuses it
 
 
 def test_missing_supabase_url_is_refused(clean_env, monkeypatch):

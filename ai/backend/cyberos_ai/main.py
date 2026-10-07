@@ -44,7 +44,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             qdrant=qdrant,
             collection=settings.qdrant_collection,
             term_extractor=QueryEntityExtractor(
-                openai_client, model=settings.llm_model, prompt=load_prompt("query_entities")
+                openai_client,
+                model=settings.llm_model,
+                prompt=load_prompt("query_entities"),
+                reasoning_effort=settings.llm_reasoning_effort,
             ),
             graph=Neo4jService(neo4j),
             reranker=TeiReranker(reranker_http),

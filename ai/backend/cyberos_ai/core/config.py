@@ -29,11 +29,13 @@ class Settings(BaseSettings):
     supabase_jwt_secret: SecretStr | None = None
     neo4j_user: str = "neo4j"
     llm_model: str = "gpt-4o-mini"
+    # sent only when set: "none" turns thinking off on Ollama (qwen3: ~0.7 s instead of ~3 s); gpt-4o-mini refuses it
+    llm_reasoning_effort: str | None = None
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
 
-    @field_validator("openai_base_url", "supabase_jwt_secret", mode="before")
+    @field_validator("openai_base_url", "supabase_jwt_secret", "llm_reasoning_effort", mode="before")
     @classmethod
     def _empty_means_unset(cls, value):
         return value or None

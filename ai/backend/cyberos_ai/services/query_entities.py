@@ -27,9 +27,17 @@ class QueryTerms(BaseModel):
 
 class QueryEntityExtractor:
     def __init__(
-        self, client: Any, *, model: str, prompt: Prompt, wait: wait_base | None = None, max_attempts: int = 3
+        self,
+        client: Any,
+        *,
+        model: str,
+        prompt: Prompt,
+        wait: wait_base | None = None,
+        max_attempts: int = 3,
+        reasoning_effort: str | None = None,
     ) -> None:
         self._client = client
+        self._reasoning_effort = reasoning_effort
         self._model = model
         self._prompt = prompt
         self._retrying = openai_retrying(wait, max_attempts)
@@ -44,6 +52,7 @@ class QueryEntityExtractor:
                 user=self._prompt.render_user(query=query),
                 output_model=QueryTerms,
                 name="query_terms",
+                reasoning_effort=self._reasoning_effort,
             )
         except InvalidModelOutput as exc:
             log.warning("[QueryEntityExtractor] no graph terms for the query: %s", exc)
