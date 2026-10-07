@@ -65,12 +65,31 @@ long_row = 2500           # characters; longer progress rows draw a warning
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
 # check fails when a cited digest is not stored here, when a stored file no longer has its manifest digest or has no
-# manifest row, and when a task of one of `packages` is reported complete (rows from from_prg on) without citing a
-# stored report. Store and re-verify with sdd/tools/archive_evidence.py.
+# manifest row, and when a task of one of `packages` is reported complete (rows from from_prg on, or from the package's
+# row in [evidence.package_from_prg]) without citing a stored report. Store and re-verify with sdd/tools/archive_evidence.py.
 dir = "sdd/records/evidence"
 manifest = "sdd/records/evidence/ci/MANIFEST.md"   # CI table, then the staging table; "" = no stored reports
 from_prg = 251                                      # the first row after T-EVID01-02 (PRG-250 was the last before it)
-packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]   # the revision v0.4 packages (tasks §17)
+# the revision v0.4 packages (tasks §17), then what the first Gate 2 covers (T-READY01-01: all GUI/PORT/ADAPT/AI-PORT
+# tasks; SDD-GOD-01 with it, tasks §15; SDD-SOURCE-01's coverage inventory feeds the generated-scope condition), added
+# by evidence-scope (REC-AUDIT-003 correction 6, PRG-399)
+packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01",
+            "SDD-GUI-01", "SDD-GUI-02", "SDD-GUI-03", "SDD-GUI-04", "SDD-PORT-01", "SDD-ADAPT-01", "SDD-AI-PORT-01",
+            "SDD-GOD-01", "SDD-SOURCE-01"]
+
+[evidence.package_from_prg]
+# packages added after T-EVID01-02 are enforced from the row where they joined: a report can only be cited before the
+# completing session ended, so earlier completions cannot satisfy the rule afterwards (their reports are stored and cited
+# by the custody row of the change instead)
+SDD-GUI-01 = 522
+SDD-GUI-02 = 522
+SDD-GUI-03 = 522
+SDD-GUI-04 = 522
+SDD-PORT-01 = 522
+SDD-ADAPT-01 = 522
+SDD-AI-PORT-01 = 522
+SDD-GOD-01 = 522
+SDD-SOURCE-01 = 522
 
 [review]
 # Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human

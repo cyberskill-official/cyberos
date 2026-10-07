@@ -457,10 +457,17 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with sdd/tools/archive_evidence.py")
-ev_tasks = {tid for pk, _, tasks in packages if set(pk) & set(EVID["packages"]) for tid, _, _ in tasks}
+# each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
+# later does not make completions recorded before it fail, since a report can only be cited before their session ended
+for p_ in sorted(set(EVID["package_from_prg"]) - set(EVID["packages"])):
+    fail(f"configuration: evidence.package_from_prg names {p_}, which is not in evidence.packages")
+ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
+for pk, _, tasks in packages:
+    starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]
+    for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
-    if not m or m.group(1) not in ev_tasks or num(i) < EVID["from_prg"] or not c[3].startswith("reported complete"): continue
+    if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
     tid, e = m.group(1), ends_after(num(i))
     if e is None: continue   # the session is still open: its binding row may follow
     cites = [j for j, c_, l_ in prg if num(i) <= num(j) <= e and REPORT_TOKEN.search(l_)

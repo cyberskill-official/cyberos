@@ -56,9 +56,9 @@ DEFAULTS = {
                     "live_session_hours": 6, "long_row": 2500},
     # stored test reports (ADR-007 §8, T-EVID01-02): rows cite them as report-sha256:<digest>; status.py fails on a
     # cited digest that is not stored, on a custody mismatch, and on a completion of a task of these packages (rows
-    # from from_prg on) that cites no stored report
+    # from from_prg on, or from the package's own row in package_from_prg) that cites no stored report
     "evidence": {"dir": "sdd/records/evidence", "manifest": "sdd/records/evidence/ci/MANIFEST.md",
-                 "from_prg": 251, "packages": ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"]},
+                 "from_prg": 251, "packages": ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"], "package_from_prg": {}},
     # pull requests whose author is listed here pass `review-evidence` without an approval (C-37 v0.6, DEC-086);
     # every other author still needs an approval by someone else on the head commit. The default is deliberately empty
     # (fail closed, RV6-F3): only an explicit, valid list in sdd/sdd.toml exempts anyone
@@ -256,6 +256,8 @@ def load(path=CONFIG_FILE):
                 v = [{"tag": "", "marker_id": "", "required": False, **b} for b in v]
             elif type(v) is not type(want) or (isinstance(v, list) and not all(isinstance(x, str) for x in v)):
                 problems.append(f"{path.name}: {sec}.{k} must be {type(want).__name__}"); continue
+            elif sec == "evidence" and k == "package_from_prg" and not all(type(x) is int and x > 0 for x in v.values()):
+                problems.append(f"{path.name}: evidence.package_from_prg values must be positive row numbers"); continue
             cfg[sec][k] = v
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*"); cfg["ids"]["package_prefix"] = DEFAULTS["ids"]["package_prefix"]

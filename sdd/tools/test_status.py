@@ -85,10 +85,10 @@ class StatusCheck(unittest.TestCase):
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         self.assertFails(r"no row before its session ended binds it to a commit")
 
-    def test_binding_row_satisfies_the_check(self):
+    def test_binding_row_satisfies_the_check(self):   # a task outside [evidence] packages: binding alone, no stored report
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-GUI01-01")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
@@ -169,13 +169,37 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
-    def test_pre_v04_completion_needs_no_stored_report(self):
+    def completion(self, tid, binding_note=""):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-GUI01-01")
+        self.prg(f"task:{tid} — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:{tid} {binding_note}".rstrip())
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+
+    def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
+        self.completion("T-PLAN02-05")   # SDD-PLAN-02 is not in [evidence] packages
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    # evidence-scope (REC-AUDIT-003 correction 6): packages added later are enforced from their own row (package_from_prg);
+    # the real ledger's earlier completions of them (T-AIPORT01-02…04, PRG-347…383) still pass test_00
+    def test_widened_package_completion_without_a_stored_report_fails(self):
+        self.completion("T-GUI01-01")
+        self.assertFails(r"task:T-GUI01-01 reported complete without a stored report")
+
+    def test_widened_package_completion_citing_a_stored_report_passes(self):
+        self.completion("T-GUI01-01", f"report-sha256:{self.stored_digest()}")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_package_start_for_an_unlisted_package_fails(self):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        try:
+            toml.write_text(saved.replace("SDD-SOURCE-01 = 522", "SDD-SOURCE-01 = 522\nSDD-PLAN-02 = 522"), encoding="utf-8")
+            self.assertFails(r"evidence.package_from_prg names SDD-PLAN-02, which is not in evidence.packages")
+            toml.write_text(saved.replace("SDD-SOURCE-01 = 522", "SDD-SOURCE-01 = 0"), encoding="utf-8")
+            self.assertFails(r"evidence.package_from_prg values must be positive row numbers")
+        finally:
+            toml.write_text(saved, encoding="utf-8")
 
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
