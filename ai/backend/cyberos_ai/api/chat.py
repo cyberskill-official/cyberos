@@ -4,9 +4,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
-from pydantic import BaseModel
+from pydantic import BaseModel, StringConstraints
 
 from cyberos_ai.core.auth import CurrentUser, current_user
+from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.services.session_memory import SessionMemoryManager
 
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -21,6 +22,23 @@ def get_memory(request: Request) -> SessionMemoryManager:
 
 
 Memory = Annotated[SessionMemoryManager, Depends(get_memory)]
+
+
+def get_agent(request: Request) -> ChatAgent:
+    return request.app.state.agent
+
+
+Agent = Annotated[ChatAgent, Depends(get_agent)]
+
+
+class ChatRequest(BaseModel):
+    session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class ChatResponse(BaseModel):
+    session_id: str
+    answer: str
 
 
 class ChatMessage(BaseModel):
@@ -69,3 +87,10 @@ async def session_history(session_id: SessionId, user: User, memory: Memory) -> 
 async def delete_session(session_id: SessionId, user: User, memory: Memory) -> Response:
     await memory.clear_session(user.id, session_id)
     return Response(status_code=204)
+
+
+@router.post("")
+async def chat(body: ChatRequest, request: Request, user: User, agent: Agent) -> ChatResponse:
+    """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
+    answer = await agent.ask(user.id, body.session_id, body.message, request.app.state.tool_context)
+    return ChatResponse(session_id=body.session_id, answer=str(answer.content))
