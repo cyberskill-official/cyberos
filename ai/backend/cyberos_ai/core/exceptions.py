@@ -17,7 +17,15 @@ class DependencyUnavailableError(Exception):
         self.dependency = dependency
 
 
+class CollectionMismatchError(Exception):
+    """An existing vector collection does not match the configured embedding size."""
+
+
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(CollectionMismatchError)
+    async def collection_mismatch(_: Request, exc: CollectionMismatchError) -> JSONResponse:
+        return JSONResponse(status_code=409, content={"error": "COLLECTION_MISMATCH", "message": str(exc)})
+
     @app.exception_handler(DependencyUnavailableError)
     async def dependency_unavailable(_: Request, exc: DependencyUnavailableError) -> JSONResponse:
         return JSONResponse(

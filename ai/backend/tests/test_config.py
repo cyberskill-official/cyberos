@@ -51,6 +51,17 @@ def test_settings_load_required_values_from_env(clean_env, monkeypatch):
     assert s.neo4j_password.get_secret_value() == "graph-pass"
     assert s.llm_model == "gpt-4o-mini"
     assert s.reranker_url == "http://reranker:80"
+    assert s.openai_base_url is None  # the OpenAI API itself
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("http://host.docker.internal:11434/v1", "http://host.docker.internal:11434/v1"), ("", None)],
+)
+def test_openai_base_url_points_at_a_compatible_server_or_is_empty(clean_env, monkeypatch, value, expected):
+    required_env(monkeypatch, OPENAI_BASE_URL=value)
+
+    assert Settings().openai_base_url == expected
 
 
 def test_missing_neo4j_password_is_refused(clean_env, monkeypatch):

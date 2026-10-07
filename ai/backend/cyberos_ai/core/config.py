@@ -6,7 +6,7 @@ so the server refuses to start instead of failing on the first request (issue 1.
 
 from functools import lru_cache
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -22,11 +22,18 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr = Field(min_length=1)
     reranker_url: str = Field(min_length=1)
 
+    # unset or empty: the OpenAI API; otherwise an OpenAI-compatible server such as Ollama or LM Studio
+    openai_base_url: str | None = None
     neo4j_user: str = "neo4j"
     llm_model: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
+
+    @field_validator("openai_base_url")
+    @classmethod
+    def _empty_means_openai(cls, value: str | None) -> str | None:
+        return value or None
 
 
 @lru_cache

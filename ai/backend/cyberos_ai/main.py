@@ -6,7 +6,6 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 from neo4j import AsyncGraphDatabase
-from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.api import memory, system
@@ -14,6 +13,7 @@ from cyberos_ai.core.config import Settings, get_settings
 from cyberos_ai.core.exceptions import register_exception_handlers
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.neo4j import Neo4jService
+from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
@@ -25,7 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value(), max_retries=0)
+        openai_client = build_openai_client(settings)
         qdrant = AsyncQdrantClient(url=settings.qdrant_url)
         # a search must fail fast when Neo4j is down, not retry for the driver's default 30 s
         neo4j = AsyncGraphDatabase.driver(

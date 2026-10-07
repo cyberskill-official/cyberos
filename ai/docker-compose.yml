@@ -9,6 +9,8 @@ services:
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687
       RERANKER_URL: http://reranker:80
+      # an OpenAI-compatible server on the host (Ollama, LM Studio) is reached through host.docker.internal
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL_DOCKER:-${OPENAI_BASE_URL:-}}
     ports:
       - "8000:8000"
     volumes:
