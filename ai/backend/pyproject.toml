@@ -1,0 +1,37 @@
+[project]
+name = "cyberos-ai"
+version = "0.1.0"
+description = "CyberOS AI core: memory fabric, agent orchestration and chat streaming (epics #266-#269)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.142.2",
+    "openai>=3.26.0",
+    "pydantic-settings>=2.15.0",
+    "qdrant-client>=1.19.1",
+    "tenacity>=9.2.1",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "ruff>=0.16.10",
+]
