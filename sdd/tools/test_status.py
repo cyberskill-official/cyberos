@@ -216,11 +216,17 @@ class StatusCheck(unittest.TestCase):
         self.v04_completion(f"commit:{commit} report-sha256:{digest}")   # binding row: commit:HEAD commit:<merge>
         self.assertFails(rf"cites no passing stored report of the bound commit {self.head[:8]}")
 
-    def test_report_of_a_commit_no_branch_holds_fails(self):
+    def test_report_of_a_commit_outside_the_history_fails(self):
         def body():
-            dangling = self.git_("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "test-merge stand-in")   # on no branch
+            # a stand-in for a pull request's test-merge commit: a child of HEAD, so never in HEAD's history; the identity is
+            # given explicitly because a CI runner has none (third review on PR #265, B1)
+            ident = {"GIT_AUTHOR_NAME": "fixture", "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                     "GIT_COMMITTER_NAME": "fixture", "GIT_COMMITTER_EMAIL": "fixture@example.invalid"}
+            r = subprocess.run(["git", "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "test-merge stand-in"], cwd=self.root,
+                               capture_output=True, text=True, env={**os.environ, **ident})
+            dangling = r.stdout.strip(); self.assertRegex(dangling, r"^[0-9a-f]{40}$", r.stderr)
             self.v04_completion(f"report-sha256:{self.archive_fixture(dangling)}")
-            self.assertFails(rf"cites the report of {dangling[:12]}, which no branch holds")
+            self.assertFails(rf"cites the report of {dangling[:12]}, which is not in the history of the checked commit")
         self.with_evidence_restored(body)
 
     def test_report_with_a_head_mismatch_does_not_count(self):

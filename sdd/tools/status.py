@@ -480,10 +480,11 @@ for pk, _, tasks in packages:
     for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
 for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_prg"]), EVID["tasks_from_prg"])
 # a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: head = name
-# "yes", 0 failed, success True; staging: 0 failed), if that commit is held on a branch (not only under refs/pull/*:
-# a pull-request run is named after GitHub's test-merge commit, which a later clone lacks, so a row citing it would pass
-# once and then fail for good), and if every commit the completion is bound to is that commit or one it contains (a pull
-# request's merge commit holds its task commits); the report's commit is the directory it is stored under
+# "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
+# pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
+# it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
+# any clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
+# commit holds its task commits); the report's commit is the directory it is stored under
 usable = set()
 if ev_manifest is not None and ev_manifest.exists():
     for kind, rows_ in archive_evidence.tables(ev_manifest.read_text(encoding="utf-8")).items():
@@ -491,13 +492,6 @@ if ev_manifest is not None and ev_manifest.exists():
             u = [archive_evidence.unquote(x) for x in c_]
             if kind == "ci" and len(u) >= 10 and u[1] == "yes" and u[8] == "0" and u[9] == "True": usable.add(u[5])
             if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
-_on_branches = None
-def on_branch(commit):   # reachable from a local or remote branch; computed once (one rev-list), not per commit
-    global _on_branches
-    if _on_branches is None:
-        _on_branches = set((git("rev-list", "--exclude=refs/remotes/pull/*", "--branches", "--remotes") or "").split())
-    full = commit if len(commit) == 40 else (git("rev-parse", "--verify", "-q", f"{commit}^{{commit}}") or "")
-    return full in _on_branches
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
 _holds = {}
@@ -505,6 +499,7 @@ def holds(report_commit, bound_commit):
     k = (report_commit, bound_commit)
     if k not in _holds: _holds[k] = git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
+def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
@@ -516,9 +511,9 @@ for i, c, line in prg:
     bound_c = {x for _, l_ in window for x in COMMIT_TOKEN.findall(l_)}
     if not cited: fail(f"{i} task:{tid} reported complete without a stored report — cite it as report-sha256:<digest> on the task row or its binding row (`commit:<sha> for:{tid}`) before the session ends"); continue
     good = [rc for d in cited if d in usable for rc in report_commits.get(d, ())]
-    lost = sorted({rc[:12] for rc in good if not on_branch(rc)})
-    if lost: fail(f"{i} task:{tid} cites the report of {', '.join(lost)}, which no branch holds (a pull request's test-merge commit?) — cite a staging report of the task commit, or a report of a commit on a branch")
-    uncovered = sorted(b[:8] for b in bound_c if not any(holds(rc, b) for rc in good if on_branch(rc)))
+    lost = sorted({rc[:12] for rc in good if not in_history(rc)})
+    if lost: fail(f"{i} task:{tid} cites the report of {', '.join(lost)}, which is not in the history of the checked commit (a pull request's test-merge commit?) — cite a staging report of the task commit")
+    uncovered = sorted(b[:8] for b in bound_c if not any(holds(rc, b) for rc in good if in_history(rc)))
     if bound_c and uncovered: fail(f"{i} task:{tid} cites no passing stored report of the bound commit {', '.join(uncovered)} or of a commit that contains it — every bound commit needs one (cite the report of the tested commit)")
 print(f"  stored test reports: {sum(len(v) for v in ev_index.values())} verified against {EVID['manifest'] or '(no manifest configured)'}")
 
