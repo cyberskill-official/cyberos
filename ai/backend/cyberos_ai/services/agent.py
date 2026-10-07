@@ -16,9 +16,12 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
+from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
+from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
 from cyberos_ai.services.session_memory import SessionMemoryManager, count_tokens
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
+from cyberos_ai.tools.sdd_knowledge import sources_in
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +29,16 @@ AGENT_NODE = "Agent_Thinking"
 TOOL_NODE = "Tool_Executor"
 MAX_TOOL_CALLS = 5
 RECURSION_LIMIT = 2 * MAX_TOOL_CALLS + 2  # each tool round is two steps, plus the first and the last thought
+
+CORRECTION = (
+    "Câu trả lời vừa rồi trích mã spec chưa được công cụ trả về: {ids}. Không được trả lời từ kiến thức có sẵn. "
+    "Hãy gọi search_sdd_knowledge (hoặc get_full_spec_content nếu đã có mã spec) rồi chỉ trả lời theo kết quả; "
+    "nếu không tìm thấy, nói rõ là Hệ thống không có Spec này."
+)
+NO_SPEC_ANSWER = (
+    "Hệ thống không có Spec nào về nội dung này, nên tôi không trả lời để tránh đưa thông tin sai. "
+    "Bạn có thể hỏi về một luồng nghiệp vụ, API hoặc bảng dữ liệu cụ thể."
+)
 
 
 class AgentState(TypedDict):
@@ -39,7 +52,15 @@ def build_agent_graph(model: BaseChatModel, tools: ToolRegistry, ctx: ToolContex
     bound = model.bind_tools(lc_tools, parallel_tool_calls=False) if lc_tools else model
 
     async def think(state: AgentState) -> dict:
-        reply = await bound.ainvoke([SystemMessage(persona), *state["messages"]])
+        prompt = [SystemMessage(persona), *state["messages"]]
+        reply = await bound.ainvoke(prompt)
+        if not reply.tool_calls and (unknown := unknown_citations(reply, state["messages"])):
+            # an answer citing specs nothing returned is invented (issue 2.4): ask once more, without keeping it
+            log.warning("[Citation] %s cited %s without a source: asked again", AGENT_NODE, ", ".join(unknown))
+            reply = await bound.ainvoke([*prompt, reply, HumanMessage(CORRECTION.format(ids=", ".join(unknown)))])
+            if not reply.tool_calls and unknown_citations(reply, state["messages"]):
+                log.warning("[Citation] still unsourced: answered that no spec covers it")
+                reply = AIMessage(NO_SPEC_ANSWER)
         if reply.tool_calls and state["tool_calls_made"] >= MAX_TOOL_CALLS:
             log.warning("[Agent] %s wanted a tool after %d calls: stopped", AGENT_NODE, MAX_TOOL_CALLS)
             return {
@@ -56,6 +77,7 @@ def build_agent_graph(model: BaseChatModel, tools: ToolRegistry, ctx: ToolContex
             call = reply.tool_calls[0]
             log.info("[Agent] %s -> %s: %s(%s)", AGENT_NODE, TOOL_NODE, call["name"], call["args"])
         else:
+            reply = _with_sources(reply, state["messages"])
             log.info("[Agent] %s -> END", AGENT_NODE)
         return {"messages": [reply]}
 
@@ -81,6 +103,23 @@ def build_agent_graph(model: BaseChatModel, tools: ToolRegistry, ctx: ToolContex
     return graph.compile()
 
 
+def _with_sources(reply: AIMessage, messages: Sequence[BaseMessage]) -> AIMessage:
+    """An answer built on specs read this turn but citing none gets a "Nguồn:" line in the citation syntax, so every
+    such answer stays traceable (issue 2.4) and the chat UI can render the badges (issue 3.4)."""
+    if cited_spec_ids(str(reply.content)):
+        return reply
+    turn_start = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1) + 1
+    sources: dict[str, str] = {}
+    for message in messages[turn_start:]:
+        if isinstance(message, ToolMessage):
+            for spec_id, title in sources_in(str(message.content)).items():
+                sources.setdefault(spec_id, title)
+    if not sources:
+        return reply
+    line = "Nguồn: " + ", ".join(f"[{title}]({spec_id})" for spec_id, title in sources.items())
+    return reply.model_copy(update={"content": f"{reply.content}\n\n{line}"})
+
+
 def _first_tool_call_only(reply: AIMessage) -> AIMessage:
     """Keep the first of several tool calls; the model asks again for the others, one turn each."""
     extra = {k: v for k, v in reply.additional_kwargs.items() if k != "tool_calls"}
@@ -104,12 +143,19 @@ class ChatAgent:
     async def ask(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AIMessage:
         if not text or not text.strip():
             raise ValueError("an empty question")
+        reason = blocked_reason(text)
+        if reason:  # refused before the graph: no tokens spent, nothing written to the session (issue 2.4)
+            log.warning("[Guardrail] refused (%s)", reason)
+            return AIMessage(REFUSAL)
         history = await self._memory.context_for_model(user_id, session_id)
         inputs = self.initial_state(history, text)
         log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
         result = await self.graph(ctx).ainvoke(inputs, config={"recursion_limit": RECURSION_LIMIT})
         new = result["messages"][len(history) :]
         await self._memory.add_messages(user_id, session_id, new)
+        unknown = unknown_citations(new[-1], new)
+        if unknown:
+            log.warning("[Citation] the answer cites spec ids no tool returned this turn: %s", ", ".join(unknown))
         return new[-1]
 
     @staticmethod

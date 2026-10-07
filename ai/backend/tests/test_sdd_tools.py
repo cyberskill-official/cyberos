@@ -84,3 +84,26 @@ async def test_full_spec_of_an_unknown_id_says_it_does_not_exist():
 def test_the_descriptions_tell_the_model_when_to_use_each_tool():
     assert "ĐẦU TIÊN" in SearchSddKnowledge().description
     assert "ĐÃ BIẾT CHẮC CHẮN" in GetFullSpecContent().description
+
+
+async def test_search_results_carry_the_document_titles_for_citations():
+    results = [SearchResult(text="API nội bộ", score=0.75, source="vector", spec_ids=["SPC-3"])]
+    docs = FakeDocuments({"SPC-3": SpecDocument("SPC-3", "Đăng ký tài khoản và email chào mừng", "...")})
+
+    answer = await SearchSddKnowledge().execute({"query": "q"}, ToolContext(FakeRetriever(results), docs))
+
+    assert "(SPC-3 «Đăng ký tài khoản và email chào mừng», vector, 0.75)" in answer
+
+
+def test_the_sources_of_tool_results_are_read_back_from_their_text():
+    from cyberos_ai.tools.sdd_knowledge import sources_in
+
+    full = "SPC-2 — Luồng thanh toán đơn hàng\n\n---\nid: SPC-2\n---"
+    search = (
+        "Kết quả tra cứu SDD cho: q\n\n"
+        "[1] (SPC-3 «Đăng ký tài khoản», graph, 0.79)\ntext\n\n"
+        "[2] (SPC-5, vector, 0.40)\nx"
+    )
+
+    assert sources_in(full) == {"SPC-2": "Luồng thanh toán đơn hàng"}
+    assert sources_in(search) == {"SPC-3": "Đăng ký tài khoản", "SPC-5": "SPC-5"}
