@@ -1,0 +1,71 @@
+---
+id: REV-SDD-008
+title: Revision v0.8 — change manifest and review guide (draft)
+date: 2026-10-07
+status: draft (living annex; not part of the approved subject). Change list only — no approved file is edited until Stephen asks for the package
+derives_from: DEC-097 (repository access control, B2 through revision v0.8); PRG-546 (read-back); DEC-086; DEC-071; spec-debt-DEC-097
+owner: Stephen Cheng
+---
+
+# Revision v0.8 — change manifest (draft, 2026-10-07)
+
+Revision v0.8 states DEC-097. Pull requests by anyone but Stephen keep needing another person's approval (`review-evidence`, DEC-086). What changes is that `review-evidence` can no longer be satisfied by the pull request itself. The ruleset requires code-owner review, and `CODEOWNERS` owns `/.github/` only, naming `@zintaen` and `@cyberskill-demo`. So any change to a workflow, including one that would fake `review-evidence` or `gate`, needs a code owner's approval. Stephen cannot approve his own pull requests, so his `.github/` pull requests then need Demo's approval. His other pull requests still merge on the required checks.
+
+The constitution changes (C-34, C-37), so constitution v0.7 needs adoption under C-31. ADR-007, plan §1 and tasks §17 govern only after a Gate 1 verdict names the package commit. No product requirement changes and no work package is added.
+
+Why a revision is needed: ADR-007 Decision 4 says the ruleset requires "no approving review and no code-owner review". C-37 says a pull request opened under Stephen's account "merges when the required checks `gate` and `review-evidence` pass". B2 contradicts both.
+
+## 0. Facts this draft rests on (read back 2026-10-07, PRG-546)
+
+- One ruleset, `protect-impl-first-wave` (24409527), on `refs/heads/impl/first-wave`. Its rules:
+  - `deletion` and `non_fast_forward`.
+  - Required checks `gate` and `review-evidence` from integration 15368 (GitHub Actions), strict.
+  - Pull-request rule: 0 approvals, `require_code_owner_review: false`, thread resolution on, `require_extra_approval_for_unattributed_changes: true`, merge only.
+  - No bypass actor.
+- `review-evidence.yml` runs on `pull_request`. It takes its workflow file from the pull request and checks out only `sdd/tools/` and `sdd/sdd.toml` from the base ref. So the rule script and the author list cannot be changed by the pull request they judge, but the job that runs them can.
+- A `CODEOWNERS` file exists at the repository root (80abdca9): `* @zintaen @cyberskill-demo`. GitHub reports no errors in it, so it already acts as the suggested-reviewer list on every path. Its comment says the ruleset requires a code-owner approval, which has been stale since PRG-417. There is no `.github/CODEOWNERS`.
+- Tags `baseline-*` and `gate1-*` and the branch `legacy/v1` get their own rulesets under DEC-097 now; those are settings, not part of this revision.
+
+## 1. Changes to the approved subject
+
+| File | Change | Source |
+|---|---|---|
+| `sdd/constitution.md` | Header 0.7, adoption "v0.7 proposed under DEC-097 (REV-SDD-008)". **C-37**: after "merges when the required checks `gate` and `review-evidence` pass", add "and, when it changes `.github/`, when a code owner other than its author approves its current head commit (Demo)". Replace "The branch ruleset has no bypass actor." with "The branch ruleset requires code-owner review and has no bypass actor; `.github/CODEOWNERS` owns `/.github/` and names Stephen and Demo, so a change to the workflows that produce the required checks always carries a second person's approval." Cite DEC-097. **C-34**: change "Pull requests opened by Stephen need no human approval (DEC-086)" to "Pull requests opened by Stephen need no human approval unless they change `.github/` (DEC-086, DEC-097)". Traceability rows for C-34 and C-37 gain DEC-097 | DEC-097 |
+| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | **Decision 2**: Stephen's pull requests merge on the required checks, except that a change to `.github/` also needs Demo's code-owner approval. **Decision 3**: correct "so a PR cannot change the rule that judges it". The rule script and list cannot be changed by the PR they judge, but the workflow file runs from the PR, and Decision 4 closes that. **Decision 4**: the ruleset requires code-owner review (approvals 0); `.github/CODEOWNERS` owns `/.github/` only (`@zintaen @cyberskill-demo`), including the `CODEOWNERS` file itself; the root `CODEOWNERS` is removed; elsewhere `review-evidence` alone decides. **Context**: add the gap. **Alternatives**: add A (native required approval plus an admin bypass for Stephen's merges: rejected because the bypass also skips `gate` and C-37 forbids a bypass actor) and "only the tag and legacy/v1 rules" (does not close the gap). **Consequences**: Stephen's `.github/` pull requests wait on Demo, and there is no fallback approver (approver-list); Dependabot's GitHub-Actions pull requests need Stephen's or Demo's approval, as they do now | DEC-097 |
+| `sdd/plan/plan.md` | Header 0.8. §1 table, delivery-controls row: "his pull requests merge on the required checks" becomes "…, and those that change `.github/` also need Demo's code-owner approval"; DEC-097 added to the citation | DEC-097 |
+| `sdd/tasks/tasks.md` | Header 0.8, plan v0.8. §17 common rules: the same change to the sentence on Stephen's pull requests; DEC-097 added | DEC-097 |
+
+Unchanged: specification v0.4, architecture, other ADRs, `review_evidence.py`, `sdd.toml` (`approval_optional_authors` stays `["zintaen"]`), no new identifiers.
+
+Open items that may change this list before the package is frozen (Stephen, PRG-547):
+
+- **`approver-list`**: limiting approvals to named accounts would add required reviewers or wider `CODEOWNERS` ownership to Decision 4.
+- **`agent-identity`**: separate agent accounts would change C-37's "opened by Stephen" and the `approval_optional_authors` reasoning.
+
+## 2. Follow-ups outside the approved subject, after the Gate 1 (order matters)
+
+1. Pull request (Stephen) that adds `.github/CODEOWNERS` with `/.github/ @zintaen @cyberskill-demo` and an accurate comment, and deletes the root `CODEOWNERS`. It changes `.github/`, so it gets the independent agent review (C-37). It merges on the required checks while the rule is still off.
+   - Done first because turning the rule on with the root `*` line would make every pull request of Stephen's need Demo.
+2. Ruleset `protect-impl-first-wave`, Stephen, one step at a time: Require review from Code Owners on. Everything else unchanged. Read back through `gh api repos/cyberskill-official/cyberos/rulesets/24409527` (`require_code_owner_review: true`).
+3. Probe: a pull request by Stephen that touches `.github/` shows the code-owner review requirement, and one that does not touch it merges on the checks. Read back and recorded.
+4. Records:
+   - `resolves:spec-debt-DEC-097` at the Gate 1 row.
+   - `resolves:member-write-access` only after step 2's read-back.
+   - Comments in `review-evidence.yml` and `sdd.toml` and AGENTS.md's PR paragraph restated (the AGENTS.md change runs through `sdd_docs.py`).
+
+## 3. What the reviewer should examine (RV8, Demo)
+
+1. C-34, C-37, ADR-007 Decisions 2–4, plan §1 and tasks §17 against DEC-097: nothing more and nothing less is decided.
+2. That every route to a passing `review-evidence` or `gate` check without a second person passes through `/.github/`. Test one route by hand that this draft has **not** verified: can a workflow on a side branch that is never merged (for example `on: push`) use its token to create a check run named `review-evidence` on another pull request's head commit through the Checks API? If it can, code-owner review does not close it, and the Write role stays the boundary (`member-write-access`). The ADR then says so.
+3. That `CODEOWNERS` in `.github/` covers itself, and that GitHub reads code owners from the base branch, so a pull request cannot remove its own requirement.
+4. That Dependabot's GitHub-Actions pull requests stay mergeable (they already need a non-author approval).
+5. Subject hashes: compute them yourself at the package commit (`git show <commit>:<path> | shasum -a 256`) and paste the output.
+
+## 4. Path to governing
+
+1. Stephen answers `approver-list` and `agent-identity` (or defers them explicitly). The agent then writes the package on a revision branch, edits only the files in §1, and records the subject hashes.
+2. Readiness: Stephen reads this annex and the diff.
+3. Adoption of constitution v0.7 (Stephen, C-31), recorded with the file's SHA-256 at the package commit.
+4. C-11 review RV8 by Demo at C-36 depth.
+5. Gate 1 verdict by Stephen naming the package commit; no new scope token.
+6. Merge, then the follow-ups in §2.
