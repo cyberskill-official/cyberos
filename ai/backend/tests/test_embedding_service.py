@@ -25,7 +25,11 @@ class FakeEmbeddingsAPI:
         self.errors = list(errors)
         self.calls = []
 
-    async def create(self, *, input, model, dimensions):
+    def create(self, **kwargs):
+        # like the real SDK: a plain method that returns a coroutine, not an `async def`
+        return self._create(**kwargs)
+
+    async def _create(self, *, input, model, dimensions):
         self.calls.append({"input": list(input), "model": model, "dimensions": dimensions})
         if self.errors:
             raise self.errors.pop(0)
