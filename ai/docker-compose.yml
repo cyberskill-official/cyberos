@@ -8,7 +8,8 @@ services:
     environment:
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687
-      RERANKER_URL: http://reranker:80
+      # the re-ranker: the cpu-reranker profile below, or a GPU one outside Docker (scripts/local_reranker.py on a Mac)
+      RERANKER_URL: ${RERANKER_URL_DOCKER:-http://reranker:80}
       # an OpenAI-compatible server on the host (Ollama, LM Studio) is reached through host.docker.internal
       OPENAI_BASE_URL: ${OPENAI_BASE_URL_DOCKER:-${OPENAI_BASE_URL:-}}
     ports:
@@ -18,7 +19,6 @@ services:
     depends_on:
       - qdrant
       - neo4j
-      - reranker
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
@@ -40,9 +40,14 @@ services:
 
   reranker:
     # Cross-encoder BAAI/bge-reranker-v2-m3 behind Text Embeddings Inference (issue 1.4), kept out of the api image.
+    # Optional (`docker compose --profile cpu-reranker up -d`): on CPU it takes about 4 s per pair, far from the
+    # < 2 s search target. During development on a Mac, run scripts/local_reranker.py on the GPU instead.
+    profiles: [cpu-reranker]
     # TEI_IMAGE_TAG: cpu-1.9 on x86_64, cpu-arm64-1.9 on Apple Silicon. The model needs about 3 GB of memory.
+    # --max-batch-tokens 2048: the default 16384 makes the warm-up batch alone exceed 8 GB (OOM, exit 137). A chunk is at
+    # most 800 tokens plus the query, so 2048 holds any single pair; longer inputs are truncated (auto-truncate).
     image: ghcr.io/huggingface/text-embeddings-inference:${TEI_IMAGE_TAG:-cpu-1.9}
-    command: ["--model-id", "BAAI/bge-reranker-v2-m3"]
+    command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--max-batch-tokens", "2048"]
     ports:
       - "8080:80"
     volumes:

@@ -40,3 +40,6 @@ dev = [
     "pytest-asyncio>=1.4.0",
     "ruff>=0.16.10",
 ]
+local-reranker = [
+    "flagembedding>=1.4.2",
+]
