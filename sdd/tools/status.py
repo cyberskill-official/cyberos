@@ -457,15 +457,64 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with sdd/tools/archive_evidence.py")
-ev_tasks = {tid for pk, _, tasks in packages if set(pk) & set(EVID["packages"]) for tid, _, _ in tasks}
+# each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
+# later does not make completions recorded before it fail, since a report can only be cited before their session ended.
+# `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
+# that would switch enforcement off without a message fails: an id the tasks file does not know, a start past the ledger.
+last_prg = max((num(i) for i, _, _ in prg), default=0)
+known_pk = {p_ for pk, _, _ in packages for p_ in pk}
+known_tid = {tid for _, _, tasks in packages for tid, _, _ in tasks}
+for p_ in sorted(set(EVID["package_from_prg"]) - set(EVID["packages"])):
+    fail(f"configuration: evidence.package_from_prg names {p_}, which is not in evidence.packages")
+for p_ in sorted(set(EVID["packages"]) - known_pk):
+    fail(f"configuration: evidence.packages names {p_}, which no work-package heading of the tasks file names")
+for t_ in sorted(set(EVID["tasks"]) - known_tid):
+    fail(f"configuration: evidence.tasks names {t_}, which is not a task of the tasks file")
+starts_cfg = [("from_prg", EVID["from_prg"]), *((f"package_from_prg.{k}", v) for k, v in EVID["package_from_prg"].items())]
+if EVID["tasks"]: starts_cfg.append(("tasks_from_prg", EVID["tasks_from_prg"]))
+for k, v in starts_cfg:
+    if v > last_prg + 1: fail(f"configuration: evidence.{k} = {v} lies past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
+for pk, _, tasks in packages:
+    starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]
+    for tid, _, _ in tasks if starts else []: ev_from[tid] = min(starts)
+for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_prg"]), EVID["tasks_from_prg"])
+# a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: head = name
+# "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
+# pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
+# it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
+# any clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
+# commit holds its task commits); the report's commit is the directory it is stored under
+usable = set()
+if ev_manifest is not None and ev_manifest.exists():
+    for kind, rows_ in archive_evidence.tables(ev_manifest.read_text(encoding="utf-8")).items():
+        for _, c_ in rows_:
+            u = [archive_evidence.unquote(x) for x in c_]
+            if kind == "ci" and len(u) >= 10 and u[1] == "yes" and u[8] == "0" and u[9] == "True": usable.add(u[5])
+            if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
+report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
+COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
+_holds = {}
+def holds(report_commit, bound_commit):
+    k = (report_commit, bound_commit)
+    if k not in _holds: _holds[k] = git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
+    return _holds[k]
+def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
-    if not m or m.group(1) not in ev_tasks or num(i) < EVID["from_prg"] or not c[3].startswith("reported complete"): continue
+    if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
     tid, e = m.group(1), ends_after(num(i))
     if e is None: continue   # the session is still open: its binding row may follow
-    cites = [j for j, c_, l_ in prg if num(i) <= num(j) <= e and REPORT_TOKEN.search(l_)
-             and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
-    if not cites: fail(f"{i} task:{tid} reported complete without a stored report — cite it as report-sha256:<digest> on the task row or its binding row (`commit:<sha> for:{tid}`) before the session ends")
+    window = [(j, l_) for j, c_, l_ in prg if num(i) <= num(j) <= e
+              and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
+    cited = [d for _, l_ in window for d in REPORT_TOKEN.findall(l_)]
+    bound_c = {x for _, l_ in window for x in COMMIT_TOKEN.findall(l_)}
+    if not cited: fail(f"{i} task:{tid} reported complete without a stored report — cite it as report-sha256:<digest> on the task row or its binding row (`commit:<sha> for:{tid}`) before the session ends"); continue
+    good = [rc for d in cited if d in usable for rc in report_commits.get(d, ())]
+    lost = sorted({rc[:12] for rc in good if not in_history(rc)})
+    if lost: fail(f"{i} task:{tid} cites the report of {', '.join(lost)}, which is not in the history of the checked commit (a pull request's test-merge commit?) — cite a staging report of the task commit")
+    uncovered = sorted(b[:8] for b in bound_c if not any(holds(rc, b) for rc in good if in_history(rc)))
+    if bound_c and uncovered: fail(f"{i} task:{tid} cites no passing stored report of the bound commit {', '.join(uncovered)} or of a commit that contains it — every bound commit needs one (cite the report of the tested commit)")
 print(f"  stored test reports: {sum(len(v) for v in ev_index.values())} verified against {EVID['manifest'] or '(no manifest configured)'}")
 
 for x in hist: print("  historical:", x)
