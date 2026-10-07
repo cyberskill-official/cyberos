@@ -47,11 +47,19 @@ The target must be new, empty, or hold only `.git`. Python 3.10 or later, standa
 | `sdd/constitution.md`, `sdd/specs/<slug>/spec.md`, `sdd/plan/plan.md`, `sdd/plan/adr/README.md`, `sdd/tasks/tasks.md` | templates with the header fields and section skeletons the tools read (approval is never written in a header; the spec ends with a `Still open:` paragraph; tasks use `T-<KEY><nn>-<nn>` under a `SDD-<KEY>-<nn>` heading) |
 | `sdd/records/decisions.md`, `progress.md`, `standing.md` | the append-only logs and the standing register; `progress.md` starts with a `session:start` / `session:end` pair |
 | `AGENTS.md`, `README.md`, `CLAUDE.md` | arrival protocol and conventions; `AGENTS.md` and `README.md` carry the generated status block |
-| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py`, `archive_evidence.py`, `review_evidence.py` and `templates/`, byte-identical to the kit |
+| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py`, `archive_evidence.py`, `review_evidence.py`, `sdd_view.py` and `templates/`, byte-identical to the kit |
 | `.github/workflows/sdd-gate.yml` | CI template: records check, generated-docs check, tool tests (no application job — add one with the implementation) |
 | `.github/workflows/review-evidence.yml`, `review-evidence-rerun.yml` | the approval check: reads `[review]` from the base branch, so a pull request cannot change the rule that judges it; make `gate` and `review-evidence` required checks of the working branch on GitHub |
 
 Then follow the scaffold's `AGENTS.md`: draft the constitution and record its adoption (`CONSTITUTION v0.1 — ADOPTED` in a decision row, inside an analyst session, registered in `standing.md`), write the specification, plan and tasks, and record Gate 1 as `gate:1 verdict:approve subject:<commit> scope:SDD-<KEY>-nn,…`. Run `python3 sdd/tools/sdd_docs.py --write` after each decision that changes the generated block.
+
+### The read-only view (DEC-102)
+
+`python3 sdd/tools/sdd_view.py [--out PATH]` writes one self-contained HTML page (default `.sdd-view/index.html`, ignored by git):
+- the check summary, task board, open items, gates and sessions first;
+- then the decision log (newest first), the standing register and every other section of `status.py`.
+
+It needs no server, sign-in or database, carries no script, loads nothing from the network, and escapes everything taken from the records. It shows the records; it changes nothing. The kit's CI template generates it on every run and uploads it as the artifact `sdd-view-<commit>`, so people without the tools can read a project's state.
 
 ## 2. What `sdd/sdd.toml` holds
 

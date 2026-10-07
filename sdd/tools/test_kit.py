@@ -336,6 +336,21 @@ class Kit(unittest.TestCase):
         git(self.root, "reset", "-q", "--hard", base)
         out = self.check(0, r"branch origin/elsewhere has an open session PRG-003 started 0\.\d h ago — POSSIBLY LIVE elsewhere")
 
+    def test_read_only_view_is_generated_and_escapes_the_records(self):   # DEC-102, kit-viewer
+        self.append("sdd/records/decisions.md", f"| DEC-001 | {T0.format(5)} | **A <b>bold</b> decision.** <script>alert(1)</script> | Kit Tester | fixture |\n")
+        self.append("sdd/records/standing.md", "\n- A <img src=x> decision — DEC-001\n")
+        out = self.tmp / "view" / "index.html"
+        code, log = tool("sdd_view.py", self.root, "--out", str(out), tools_dir=self.root / "sdd/tools")
+        self.assertEqual(code, 0, log)
+        page = out.read_text(encoding="utf-8")
+        self.assertIn("<title>Kit Pilot — SDD view</title>", page)
+        for section in ("Check summary", "Task board", "Open items", "Decisions (newest first)", "Standing register"):
+            self.assertIn(section, page)
+        self.assertNotIn("<script", page); self.assertNotIn("<img", page); self.assertNotIn("<b>bold", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
+        self.assertIn("approver: Kit Tester", page)
+        self.assertIn(".sdd-view/", (self.root / ".gitignore").read_text(encoding="utf-8"))
+
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
         self.check(1, r"missing ids\.package_prefix")

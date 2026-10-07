@@ -31,7 +31,7 @@ Written by init and adopt:
                                   log headers; progress.md opens with a session:start / session:end pair
   AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (adopt writes the kit's
                                   AGENTS.md and README.md under sdd/ when the repository already has its own)
-  sdd/tools/                      an unmodified copy of the kit's tools and templates/
+  sdd/tools/                      an unmodified copy of the kit's tools (sdd_view.py: the read-only view) and templates/
   .github/workflows/sdd-gate.yml, review-evidence.yml, review-evidence-rerun.yml
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
@@ -44,7 +44,8 @@ from pathlib import Path, PurePosixPath
 HERE = Path(__file__).resolve().parent
 KIT_ROOT = HERE.parents[1]
 TEMPLATES = HERE / "templates"
-TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py"]
+TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py",
+         "sdd_view.py"]
 WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
