@@ -14,6 +14,7 @@ from neo4j.exceptions import ServiceUnavailable
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.services.graph_models import ID_PREFIX, GraphExtraction, RelationType
+from cyberos_ai.services.graph_text import display_name, relation_line
 
 _ADD_SPEC = (
     "coalesce({var}.spec_ids, []) + CASE WHEN $spec_id IN coalesce({var}.spec_ids, []) THEN [] ELSE [$spec_id] END"
@@ -114,12 +115,12 @@ async def _write(tx: AsyncManagedTransaction, graph: GraphExtraction, spec_id: s
 
 
 def _fact(record) -> GraphFact:
-    lines = [f"{record['label']} {record['name']}"]
+    head = display_name(record["label"], record["name"])
+    lines = []
     spec_ids = list(record["spec_ids"])
     for link in record["links"]:
-        if link["outgoing"]:
-            lines.append(f"- {link['type']} -> {link['other_label']} {link['other_name']}")
-        else:
-            lines.append(f"- <- {link['type']} from {link['other_label']} {link['other_name']}")
+        other = display_name(link["other_label"], link["other_name"])
+        lines.append(relation_line(link["type"], link["outgoing"], other))
         spec_ids += [s for s in link["spec_ids"] if s not in spec_ids]
-    return GraphFact(node_id=record["id"], text="\n".join(lines), spec_ids=spec_ids)
+    text = "\n".join([f"{head}:", *lines]) if lines else head
+    return GraphFact(node_id=record["id"], text=text, spec_ids=spec_ids)

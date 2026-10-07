@@ -8,18 +8,8 @@ from cyberos_ai.core.config import Settings
 def clean_env(monkeypatch, tmp_path):
     """Run in an empty directory with no settings in the process environment."""
     monkeypatch.chdir(tmp_path)
-    for name in (
-        "OPENAI_API_KEY",
-        "QDRANT_URL",
-        "NEO4J_URI",
-        "NEO4J_USER",
-        "NEO4J_PASSWORD",
-        "EMBEDDING_MODEL",
-        "EMBEDDING_DIMENSIONS",
-        "QDRANT_COLLECTION",
-        "LLM_MODEL",
-    ):
-        monkeypatch.delenv(name, raising=False)
+    for field in Settings.model_fields:
+        monkeypatch.delenv(field.upper(), raising=False)
     return tmp_path
 
 

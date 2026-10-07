@@ -155,3 +155,16 @@ async def test_the_semantic_and_relational_sides_run_concurrently(qdrant):
     results = await asyncio.wait_for(r.search("q"), timeout=2)
 
     assert results
+
+
+async def test_each_search_logs_the_time_of_every_stage(qdrant, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    await add_chunks(qdrant, "a chunk")
+
+    await retriever(qdrant, terms=["t"]).search("q")
+
+    line = next(r.getMessage() for r in caplog.records if "[HybridRetriever]" in r.getMessage())
+    for stage in ("semantic", "relational", "rerank", "total"):
+        assert f"{stage} " in line and " ms" in line

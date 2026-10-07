@@ -91,3 +91,11 @@ async def test_init_db_refuses_an_existing_collection_of_another_size(app, qdran
     assert response.status_code == 409
     assert response.json()["error"] == "COLLECTION_MISMATCH"
     assert "1024" in response.json()["message"] and "1536" in response.json()["message"]
+
+
+def test_the_app_logs_its_own_info_messages():
+    import logging
+
+    create_app(settings())
+
+    assert logging.getLogger("cyberos_ai.services.retrieval").isEnabledFor(logging.INFO)
