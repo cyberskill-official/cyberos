@@ -99,3 +99,17 @@ def test_the_app_logs_its_own_info_messages():
     create_app(settings())
 
     assert logging.getLogger("cyberos_ai.services.retrieval").isEnabledFor(logging.INFO)
+
+
+def test_startup_logs_the_tools_as_an_openai_schema_array(caplog):
+    import json
+    import logging
+
+    caplog.set_level(logging.INFO)
+
+    app = create_app(settings())
+
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("[ToolRegistry]"))
+    schemas = json.loads(line.split(" ", 2)[2])
+    assert {s["function"]["name"] for s in schemas} == set(app.state.tools.names)
+    assert all(s["type"] == "function" for s in schemas)

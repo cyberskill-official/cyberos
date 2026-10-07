@@ -14,6 +14,7 @@ from typing import Protocol
 
 from qdrant_client import AsyncQdrantClient, models
 
+from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.services.chunking import SpecChunk, chunk_markdown, parse_frontmatter
 
 BATCH_SIZE = 100
@@ -48,9 +49,16 @@ def embedding_text(chunk: SpecChunk) -> str:
 
 
 async def ingest_documents(
-    paths: Sequence[Path], *, embedder: Embedder, qdrant: AsyncQdrantClient, collection: str
+    paths: Sequence[Path],
+    *,
+    embedder: Embedder,
+    qdrant: AsyncQdrantClient,
+    collection: str,
+    documents: DocumentStore | None = None,
 ) -> IngestReport:
+    """Chunks to `collection`; with `documents`, each whole file too, for get_full_spec_content (issue 2.2)."""
     per_spec: dict[str, list[SpecChunk]] = {}
+    whole: dict[str, tuple[str, str]] = {}
     for path in paths:
         chunks = load_chunks(path)
         spec_id = chunks[0].spec_id if chunks else None
@@ -58,6 +66,8 @@ async def ingest_documents(
             raise ValueError(f"spec id {spec_id} appears in more than one document ({path})")
         if spec_id:
             per_spec[spec_id] = chunks
+            text = path.read_text(encoding="utf-8")
+            whole[spec_id] = (str(parse_frontmatter(text)[0].get("title") or spec_id), text)
 
     all_chunks = [chunk for chunks in per_spec.values() for chunk in chunks]
     limit = asyncio.Semaphore(CONCURRENCY)
@@ -74,6 +84,9 @@ async def ingest_documents(
     await asyncio.gather(*(store(all_chunks[i : i + BATCH_SIZE]) for i in range(0, len(all_chunks), BATCH_SIZE)))
     for spec_id, chunks in per_spec.items():
         await _delete_from(qdrant, collection, spec_id, first_stale_index=len(chunks))
+    if documents is not None:
+        for spec_id, (title, text) in whole.items():
+            await documents.put(spec_id, title=title, content=text)
     return IngestReport(documents=len(per_spec), chunks=len(all_chunks))
 
 

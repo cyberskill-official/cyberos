@@ -1,0 +1,45 @@
+import pytest
+from qdrant_client import AsyncQdrantClient
+
+from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.infrastructure.document_store import DocumentStore
+
+
+@pytest.fixture
+async def store():
+    client = AsyncQdrantClient(location=":memory:")
+    s = DocumentStore(client, collection="sdd_documents")
+    await s.ensure()
+    yield s
+    await client.close()
+
+
+async def test_a_spec_is_stored_whole_and_read_back_by_id(store):
+    await store.put("SPC-2", title="Luồng thanh toán", content="---\nid: SPC-2\n---\n# 1. Tổng quan\n| a | b |\n")
+
+    doc = await store.get("SPC-2")
+
+    assert doc.spec_id == "SPC-2" and doc.title == "Luồng thanh toán"
+    assert doc.content == "---\nid: SPC-2\n---\n# 1. Tổng quan\n| a | b |\n"
+
+
+async def test_storing_again_replaces_the_previous_text(store):
+    await store.put("SPC-2", title="v1", content="old")
+    await store.put("SPC-2", title="v2", content="new")
+
+    assert (await store.get("SPC-2")).content == "new"
+
+
+async def test_an_unknown_spec_is_none(store):
+    assert await store.get("SPC-404") is None
+
+
+async def test_ensure_is_idempotent(store):
+    await store.ensure()
+
+
+async def test_an_unreachable_qdrant_is_reported_as_unavailable():
+    client = AsyncQdrantClient(url="http://127.0.0.1:9", timeout=1, check_compatibility=False)
+    with pytest.raises(DependencyUnavailableError):
+        await DocumentStore(client, collection="sdd_documents").get("SPC-1")
+    await client.close()
