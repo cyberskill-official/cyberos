@@ -8,8 +8,9 @@ import httpx
 from fastapi import FastAPI
 from neo4j import AsyncGraphDatabase
 from qdrant_client import AsyncQdrantClient
+from redis.asyncio import Redis
 
-from cyberos_ai.api import memory, system
+from cyberos_ai.api import chat, memory, system
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
 from cyberos_ai.core.exceptions import register_exception_handlers
@@ -20,6 +21,8 @@ from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
 from cyberos_ai.services.retrieval import HybridRetriever
+from cyberos_ai.services.session_memory import SessionMemoryManager
+from cyberos_ai.services.summarizer import LlmSummarizer
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -56,7 +59,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             graph=Neo4jService(neo4j),
             reranker=TeiReranker(reranker_http),
         )
+        redis = Redis.from_url(settings.redis_url)
+        app.state.memory = SessionMemoryManager(
+            redis,
+            summarizer=LlmSummarizer(
+                openai_client,
+                model=settings.llm_model,
+                prompt=load_prompt("session_summary"),
+                reasoning_effort=settings.llm_reasoning_effort,
+            ),
+        )
         yield
+        await app.state.memory.wait_idle()
+        await redis.aclose()
         await reranker_http.aclose()
         await neo4j.close()
         await qdrant.close()
@@ -71,4 +86,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.include_router(system.router)
     app.include_router(memory.router)
+    app.include_router(chat.router)
     return app

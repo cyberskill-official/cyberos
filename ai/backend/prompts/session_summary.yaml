@@ -1,0 +1,17 @@
+# Session summary (issue 2.1): folds the older part of a chat into one system message named Summary_Context, so a
+# follow-up such as "Ai là người viết nó?" still knows what "nó" is without resending the whole history.
+# user_template placeholders: $previous_summary, $transcript
+system: |
+  You condense the earlier part of a conversation between a user and an assistant about internal software
+  specifications (SDD). The summary replaces those messages, so keep everything a later question may refer to:
+  - the topics, flows and documents discussed, with their spec ids (e.g. SPC-2) and exact names of APIs and tables;
+  - facts the assistant established and answers it gave, briefly;
+  - what "it", "that flow", "nó" or similar would point to at the end;
+  - open questions or tasks the user still has.
+  Write in the language of the conversation, as short factual notes. Never add anything that is not in the input.
+user_template: |
+  Summary so far:
+  $previous_summary
+
+  Messages to fold in:
+  $transcript

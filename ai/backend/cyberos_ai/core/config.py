@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     neo4j_uri: str = Field(min_length=1)
     neo4j_password: SecretStr = Field(min_length=1)
     reranker_url: str = Field(min_length=1)
+    redis_url: str = Field(min_length=1)  # chat working memory (issue 2.1)
     supabase_url: str = Field(min_length=1)  # e.g. https://<project>.supabase.co; tokens are issued by <url>/auth/v1
 
     # unset or empty: the OpenAI API; otherwise an OpenAI-compatible server such as Ollama or LM Studio

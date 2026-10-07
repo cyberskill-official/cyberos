@@ -31,6 +31,7 @@ def make_settings(**overrides) -> Settings:
         "neo4j_uri": "bolt://unused:7687",
         "neo4j_password": "unused",
         "reranker_url": "http://unused",
+        "redis_url": "redis://unused:6379/0",
         "supabase_url": SUPABASE_URL,
         "supabase_jwt_secret": JWT_SECRET,
     } | overrides
