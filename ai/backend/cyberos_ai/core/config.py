@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
+    documents_collection: str = "sdd_documents"  # whole specs, vectorless (issue 2.2)
 
     @field_validator("openai_base_url", "supabase_jwt_secret", "llm_reasoning_effort", mode="before")
     @classmethod

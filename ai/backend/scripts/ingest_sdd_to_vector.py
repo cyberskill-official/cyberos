@@ -15,6 +15,7 @@ from pathlib import Path
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.config import get_settings
+from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.infrastructure.qdrant import ensure_collection
 from cyberos_ai.services.embedding import EmbeddingService
@@ -31,7 +32,11 @@ async def main(paths: list[Path]) -> None:
     started = time.perf_counter()
     try:
         await ensure_collection(qdrant, settings.qdrant_collection, settings.embedding_dimensions)
-        report = await ingest_documents(paths, embedder=embedder, qdrant=qdrant, collection=settings.qdrant_collection)
+        documents = DocumentStore(qdrant, collection=settings.documents_collection)
+        await documents.ensure()
+        report = await ingest_documents(
+            paths, embedder=embedder, qdrant=qdrant, collection=settings.qdrant_collection, documents=documents
+        )
         total = (await qdrant.count(settings.qdrant_collection, exact=True)).count
     finally:
         await qdrant.close()

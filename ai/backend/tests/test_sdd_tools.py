@@ -1,0 +1,86 @@
+from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.infrastructure.document_store import SpecDocument
+from cyberos_ai.services.retrieval import SearchResult
+from cyberos_ai.tools.base import ToolContext
+from cyberos_ai.tools.sdd_knowledge import GetFullSpecContent, SearchSddKnowledge
+
+
+class FakeRetriever:
+    def __init__(self, results=(), error=None):
+        self.results, self.error, self.queries = list(results), error, []
+
+    async def search(self, query):
+        self.queries.append(query)
+        if self.error:
+            raise self.error
+        return self.results
+
+
+class FakeDocuments:
+    def __init__(self, docs=None, error=None):
+        self.docs, self.error = docs or {}, error
+
+    async def get(self, spec_id):
+        if self.error:
+            raise self.error
+        return self.docs.get(spec_id)
+
+
+async def test_search_lists_results_with_their_spec_ids_for_citations():
+    results = [
+        SearchResult(
+            text="API POST /api/v1/notifications/email:\n- ghi vào bảng email_outbox (MODIFIES)",
+            score=0.79,
+            source="graph",
+            spec_ids=["SPC-3"],
+        ),
+        SearchResult(
+            text="API nội bộ của dịch vụ Notification",
+            score=0.75,
+            source="vector",
+            spec_ids=["SPC-3"],
+            headings=["# 2. API", "## 2.2 POST /api/v1/notifications/email"],
+        ),
+    ]
+    retriever = FakeRetriever(results)
+
+    answer = await SearchSddKnowledge().execute(
+        {"query": "API gửi mail"}, ToolContext(retriever=retriever, documents=None)
+    )
+
+    assert retriever.queries == ["API gửi mail"]
+    assert "[1] (SPC-3, graph, 0.79)" in answer and "email_outbox" in answer
+    assert "[2] (SPC-3, vector, 0.75) # 2. API > ## 2.2 POST /api/v1/notifications/email" in answer
+
+
+async def test_search_says_so_when_nothing_matches():
+    answer = await SearchSddKnowledge().execute({"query": "tên lửa"}, ToolContext(FakeRetriever([]), None))
+
+    assert "Không tìm thấy" in answer
+
+
+async def test_search_with_the_store_down_answers_with_text():
+    retriever = FakeRetriever(error=DependencyUnavailableError("qdrant", "connection refused"))
+
+    answer = await SearchSddKnowledge().execute({"query": "x"}, ToolContext(retriever, None))
+
+    assert answer.startswith("Lỗi:") and "kho dữ liệu SDD" in answer
+
+
+async def test_full_spec_returns_the_whole_markdown():
+    docs = FakeDocuments({"SPC-2": SpecDocument("SPC-2", "Luồng thanh toán", "# 1. Tổng quan\n```sql\nUPDATE x;\n```")})
+
+    answer = await GetFullSpecContent().execute({"spec_id": "SPC-2"}, ToolContext(None, docs))
+
+    assert "SPC-2 — Luồng thanh toán" in answer and "```sql\nUPDATE x;\n```" in answer
+
+
+async def test_full_spec_of_an_unknown_id_says_it_does_not_exist():
+    answer = await GetFullSpecContent().execute({"spec_id": "SPC-999"}, ToolContext(None, FakeDocuments()))
+
+    assert "Không tìm thấy spec SPC-999" in answer
+
+
+def test_the_descriptions_tell_the_model_when_to_use_each_tool():
+    assert "ĐẦU TIÊN" in SearchSddKnowledge().description
+    assert "ĐÃ BIẾT CHẮC CHẮN" in GetFullSpecContent().description

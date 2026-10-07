@@ -103,3 +103,18 @@ async def test_two_documents_with_the_same_spec_id_are_refused(tmp_path, qdrant)
     with pytest.raises(ValueError, match="SDD-DUP"):
         await ingest(docs, qdrant)
     assert await count(qdrant) == 0
+
+
+async def test_whole_documents_go_to_the_document_store(tmp_path, qdrant):
+    from cyberos_ai.infrastructure.document_store import DocumentStore
+
+    documents = DocumentStore(qdrant, collection="sdd_documents")
+    await documents.ensure()
+    doc = tmp_path / "pay.md"
+    doc.write_text("---\nid: SPC-2\ntitle: Luồng thanh toán\n---\n# 1. Tổng quan\nText.\n")
+
+    await ingest_documents([doc], embedder=FakeEmbedder(), qdrant=qdrant, collection=COLLECTION, documents=documents)
+
+    stored = await documents.get("SPC-2")
+    assert stored.title == "Luồng thanh toán"
+    assert stored.content == doc.read_text()
