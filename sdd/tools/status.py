@@ -504,7 +504,7 @@ for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_p
 # "yes", 0 failed, success True; staging: 0 failed), if that commit is in the history of the checked commit (HEAD; a
 # pull-request run is named after GitHub's test-merge commit, which is never in a later HEAD's history, so a row citing
 # it would pass once at most and then fail for good; the rule reads history, not refs, so it gives the same answer in
-# any clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
+# any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
 # commit holds its task commits); the report's commit is the directory it is stored under
 usable = set()
 if ev_manifest is not None and ev_manifest.exists():

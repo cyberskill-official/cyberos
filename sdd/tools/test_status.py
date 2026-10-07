@@ -209,7 +209,7 @@ class StatusCheck(unittest.TestCase):
         self.v04_completion(f"report-sha256:{digest}")
         self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
 
-    # second review on PR #265: N1 every bound commit needs a report; N2 a report of a commit no branch holds is refused;
+    # second review on PR #265: N1 every bound commit needs a report; N2 a report of a commit outside the checked commit's history is refused (the rule after the third review, M1);
     # N3 a report whose manifest row shows a failed or head-mismatched run does not count
     def test_every_bound_commit_needs_a_report(self):
         commit, digest = self.stored_report()   # covers its own commit, not HEAD
