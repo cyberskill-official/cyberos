@@ -1,4 +1,4 @@
-# CyberOS AI core — development stack (issue 1.1). Run from this directory: docker compose up -d
+# CyberOS AI core — development stack (issues 1.1–1.3). Run from this directory: docker compose up -d
 name: cyberos-ai
 
 services:
@@ -7,12 +7,14 @@ services:
     env_file: .env
     environment:
       QDRANT_URL: http://qdrant:6333
+      NEO4J_URI: bolt://neo4j:7687
     ports:
       - "8000:8000"
     volumes:
       - ./backend:/app
     depends_on:
       - qdrant
+      - neo4j
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
@@ -22,5 +24,16 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
+  neo4j:
+    image: neo4j:2026.09.0-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in ai/.env}
+    ports:
+      - "7474:7474" # Neo4j Browser
+      - "7687:7687" # Bolt
+    volumes:
+      - neo4j_data:/data
+
 volumes:
   qdrant_data:
+  neo4j_data:

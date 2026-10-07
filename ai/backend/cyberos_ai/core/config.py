@@ -18,7 +18,11 @@ class Settings(BaseSettings):
 
     openai_api_key: SecretStr = Field(min_length=1)
     qdrant_url: str = Field(min_length=1)
+    neo4j_uri: str = Field(min_length=1)
+    neo4j_password: SecretStr = Field(min_length=1)
 
+    neo4j_user: str = "neo4j"
+    llm_model: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"

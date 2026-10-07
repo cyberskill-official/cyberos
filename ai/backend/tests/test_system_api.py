@@ -7,7 +7,13 @@ from cyberos_ai.main import create_app
 
 
 def settings() -> Settings:
-    return Settings(_env_file=None, openai_api_key="sk-test", qdrant_url="http://unused")
+    return Settings(
+        _env_file=None,
+        openai_api_key="sk-test",
+        qdrant_url="http://unused",
+        neo4j_uri="bolt://unused:7687",
+        neo4j_password="unused",
+    )
 
 
 @pytest.fixture
