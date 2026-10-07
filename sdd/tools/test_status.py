@@ -128,14 +128,18 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
     # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
-    def stored_digest(self):
-        m = re.search(r"\| `([0-9a-f]{64})` \| \d+ \| \d+ \| \d+ \| True \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"))
-        return m.group(1)
+    def stored_report(self, newest=True):
+        """(full commit, digest) of a stored CI report: the newest row, or the oldest (a stale report for HEAD)."""
+        rows = re.findall(r"^\| `([0-9a-f]{7,40})` \| yes \| [^|]+ \| \d+ \| \d+ \| `([0-9a-f]{64})` \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), re.M)
+        commit, digest = rows[-1] if newest else rows[0]
+        return subprocess.run(["git", "rev-parse", commit], cwd=self.root, capture_output=True, text=True).stdout.strip(), digest
 
-    def v04_completion(self, report_note):
+    def stored_digest(self): return self.stored_report()[1]
+
+    def v04_completion(self, report_note, commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg("task:T-EVID01-02 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-EVID01-02 checks:vitest 1/1 {report_note}")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:T-EVID01-02 checks:vitest 1/1 {report_note}")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_cited_report_that_is_not_stored_fails(self):
@@ -165,14 +169,28 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"task:T-EVID01-02 reported complete without a stored report")
 
     def test_v04_completion_citing_a_stored_report_passes(self):
-        self.v04_completion(f"report-sha256:{self.stored_digest()}")
+        commit, digest = self.stored_report()
+        self.v04_completion(f"report-sha256:{digest}", commit)
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
-    def completion(self, tid, binding_note=""):
+    # review on PR #265, finding 2: a cited report must be of the bound commit or of a commit that contains it
+    def test_report_of_a_commit_that_contains_the_bound_commit_passes(self):
+        commit, digest = self.stored_report()   # a merge commit; its second parent is the pull request's head
+        head_of_pr = subprocess.run(["git", "rev-parse", f"{commit}^2"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        self.v04_completion(f"report-sha256:{digest}", head_of_pr)
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_stale_report_for_the_bound_commit_fails(self):
+        _, digest = self.stored_report(newest=False)   # the 2026-10-01 report; HEAD is not in that commit
+        self.v04_completion(f"report-sha256:{digest}")
+        self.assertFails(r"task:T-EVID01-02 cites stored reports none of which is of the bound commit")
+
+    def completion(self, tid, binding_note="", commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg(f"task:{tid} — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:{tid} {binding_note}".rstrip())
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} {binding_note}".rstrip())
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
@@ -187,9 +205,15 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"task:T-GUI01-01 reported complete without a stored report")
 
     def test_widened_package_completion_citing_a_stored_report_passes(self):
-        self.completion("T-GUI01-01", f"report-sha256:{self.stored_digest()}")
+        commit, digest = self.stored_report()
+        self.completion("T-GUI01-01", f"report-sha256:{digest}", commit)
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    # review on PR #265, finding 1: a single task outside the listed packages (T-PLAN03-06) is enforced from tasks_from_prg
+    def test_listed_single_task_completion_without_a_stored_report_fails(self):
+        self.completion("T-PLAN03-06")
+        self.assertFails(r"task:T-PLAN03-06 reported complete without a stored report")
 
     def test_package_start_for_an_unlisted_package_fails(self):
         toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
@@ -198,6 +222,21 @@ class StatusCheck(unittest.TestCase):
             self.assertFails(r"evidence.package_from_prg names SDD-PLAN-02, which is not in evidence.packages")
             toml.write_text(saved.replace("SDD-SOURCE-01 = 522", "SDD-SOURCE-01 = 0"), encoding="utf-8")
             self.assertFails(r"evidence.package_from_prg values must be positive row numbers")
+        finally:
+            toml.write_text(saved, encoding="utf-8")
+
+    # review on PR #265, finding 3: configurations that would switch enforcement off without a message
+    def test_configuration_that_silently_disables_enforcement_fails(self):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        try:
+            for edit, needle in (
+                (("SDD-GUI-01 = 522", "SDD-GUI-01 = 999999"), r"evidence.package_from_prg.SDD-GUI-01 = 999999 lies past the last progress row"),
+                (('"SDD-GUI-01", "SDD-GUI-02"', '"SDD-GUI-1", "SDD-GUI-02"'), r"evidence.packages names SDD-GUI-1, which no work-package heading"),
+                (('tasks = ["T-PLAN03-06"]', 'tasks = ["T-PLAN03-6"]'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
+                (("tasks_from_prg = 529", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
+                self.assertIn(edit[0], saved)
+                toml.write_text(saved.replace(*edit), encoding="utf-8")
+                self.assertFails(needle)
         finally:
             toml.write_text(saved, encoding="utf-8")
 
