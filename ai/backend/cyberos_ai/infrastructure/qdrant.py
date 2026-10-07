@@ -22,3 +22,14 @@ async def ensure_collection(client: AsyncQdrantClient, name: str, dimensions: in
         return True
     except ResponseHandlingException as exc:
         raise DependencyUnavailableError("qdrant", str(exc)) from exc
+
+
+async def search_chunks(
+    client: AsyncQdrantClient, collection: str, vector: list[float], limit: int
+) -> list[models.ScoredPoint]:
+    """The `limit` chunks nearest to `vector`, with their payloads."""
+    try:
+        response = await client.query_points(collection, query=vector, limit=limit, with_payload=True)
+    except ResponseHandlingException as exc:
+        raise DependencyUnavailableError("qdrant", str(exc)) from exc
+    return response.points

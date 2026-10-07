@@ -31,6 +31,18 @@ The extraction prompt is `backend/prompts/graph_extraction.yaml`; the ontology (
 `Database_Table`, `API_Endpoint`, `Role`; relations `DEFINES`, `CALLS`, `MODIFIES`, `DEPENDS_ON`) is enforced by
 `backend/cyberos_ai/services/graph_models.py`. A chunk the model answers badly is logged as a warning and skipped.
 
+Search both memories (issue 1.4). Qdrant and Neo4j are queried concurrently, results are re-ranked by
+`BAAI/bge-reranker-v2-m3` (the `reranker` service), scores below 0.3 dropped, the best 5 returned with their `spec_ids`:
+
+```sh
+curl -X POST localhost:8000/api/v1/memory/search -H 'content-type: application/json' \
+  -d '{"query": "API gửi mail đăng ký ảnh hưởng đến bảng nào?"}'
+```
+
+The re-ranker needs about 3 GB of memory: give Docker Desktop at least 8 GB (Settings → Resources → Memory), or the
+`reranker` container is killed (exit code 137) and searches answer 503 `RERANKER_UNAVAILABLE`. On Apple Silicon set
+`TEI_IMAGE_TAG=cpu-arm64-1.9` in `.env`. The first start downloads the model (about 2.2 GB) into a volume.
+
 The api container validates its settings before starting: a missing, empty or misspelled required variable stops it
 with a pydantic `ValidationError` (`docker compose logs api`).
 

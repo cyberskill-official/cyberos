@@ -6,10 +6,13 @@ Labels and relationship types cannot be Cypher parameters; they are formatted in
 """
 
 from collections import defaultdict
+from dataclasses import dataclass
 from typing import get_args
 
 from neo4j import AsyncDriver, AsyncManagedTransaction
+from neo4j.exceptions import ServiceUnavailable
 
+from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.services.graph_models import ID_PREFIX, GraphExtraction, RelationType
 
 _ADD_SPEC = (
@@ -31,6 +34,31 @@ SET r.spec_ids = {add_spec}
 """
 
 
+_NEIGHBORHOODS = """
+MATCH (n) WHERE n.name IS NOT NULL AND any(t IN $terms WHERE n.name CONTAINS t)
+WITH n, size([t IN $terms WHERE n.name CONTAINS t]) AS hits
+ORDER BY hits DESC, n.id
+LIMIT $limit
+OPTIONAL MATCH (n)-[r]-(m)
+WITH n, hits, r, m ORDER BY startNode(r) = n DESC, type(r), m.id
+WITH n, hits, collect(CASE WHEN r IS NULL THEN NULL ELSE {
+    type: type(r), outgoing: startNode(r) = n, other_label: labels(m)[0], other_name: m.name,
+    spec_ids: coalesce(r.spec_ids, [])
+} END) AS links
+RETURN n.id AS id, labels(n)[0] AS label, n.name AS name, coalesce(n.spec_ids, []) AS spec_ids, links
+ORDER BY hits DESC, id
+"""
+
+
+@dataclass(frozen=True)
+class GraphFact:
+    """A matched node and its one-hop links, as text a re-ranker and an LLM can read."""
+
+    node_id: str
+    text: str
+    spec_ids: list[str]
+
+
 class Neo4jService:
     def __init__(self, driver: AsyncDriver, database: str = "neo4j") -> None:
         self._driver = driver
@@ -43,6 +71,18 @@ class Neo4jService:
                 f"CREATE CONSTRAINT {label.lower()}_id_unique IF NOT EXISTS FOR (n:{label}) REQUIRE n.id IS UNIQUE",
                 database_=self._database,
             )
+
+    async def neighborhoods(self, terms: list[str], limit: int = 10) -> list[GraphFact]:
+        """Nodes whose name contains any term (most terms first), each with its one-hop neighborhood (issue 1.4)."""
+        if not terms:
+            return []
+        try:
+            records, _, _ = await self._driver.execute_query(
+                _NEIGHBORHOODS, terms=terms, limit=limit, database_=self._database
+            )
+        except ServiceUnavailable as exc:
+            raise DependencyUnavailableError("neo4j", str(exc)) from exc
+        return [_fact(record) for record in records]
 
     async def upsert(self, graph: GraphExtraction, *, spec_id: str) -> None:
         """Write one extraction in a single transaction."""
@@ -71,3 +111,15 @@ async def _write(tx: AsyncManagedTransaction, graph: GraphExtraction, spec_id: s
             source_label=source_label, relation=relation, target_label=target_label, add_spec=_ADD_SPEC.format(var="r")
         )
         await tx.run(query, rows=rows, spec_id=spec_id)
+
+
+def _fact(record) -> GraphFact:
+    lines = [f"{record['label']} {record['name']}"]
+    spec_ids = list(record["spec_ids"])
+    for link in record["links"]:
+        if link["outgoing"]:
+            lines.append(f"- {link['type']} -> {link['other_label']} {link['other_name']}")
+        else:
+            lines.append(f"- <- {link['type']} from {link['other_label']} {link['other_name']}")
+        spec_ids += [s for s in link["spec_ids"] if s not in spec_ids]
+    return GraphFact(node_id=record["id"], text="\n".join(lines), spec_ids=spec_ids)

@@ -22,14 +22,19 @@ ID_PREFIX: dict[str, str] = {
 }
 
 
+def to_snake(text: str) -> str:
+    """Lowercase ASCII snake_case, Vietnamese diacritics dropped: 'Gửi Mail' -> 'gui_mail'."""
+    ascii_text = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D"))
+    ascii_text = ascii_text.encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", ascii_text.lower()).strip("_")
+
+
 def normalize_id(raw: str) -> str:
     """'<prefix>:<name>' with the name in ASCII snake_case: 'api:POST /api/v1/login' -> 'api:post_api_v1_login'."""
     prefix, separator, name = raw.partition(":")
     if not separator:
         raise ValueError(f"id {raw!r} must look like '<prefix>:<name>'")
-    ascii_name = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
-    ascii_name = ascii_name.encode("ascii", "ignore").decode()
-    snake = re.sub(r"[^a-z0-9]+", "_", ascii_name.lower()).strip("_")
+    snake = to_snake(name)
     if not snake:
         raise ValueError(f"id {raw!r} has an empty name")
     return f"{prefix.strip().lower()}:{snake}"

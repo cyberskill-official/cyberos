@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     qdrant_url: str = Field(min_length=1)
     neo4j_uri: str = Field(min_length=1)
     neo4j_password: SecretStr = Field(min_length=1)
+    reranker_url: str = Field(min_length=1)
 
     neo4j_user: str = "neo4j"
     llm_model: str = "gpt-4o-mini"

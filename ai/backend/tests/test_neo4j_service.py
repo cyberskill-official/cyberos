@@ -110,3 +110,45 @@ async def test_relationships_record_the_specs_that_state_them(neo4j, tag):
         "MATCH (:Feature {id: $f})-[r:MODIFIES]->() RETURN r.spec_ids AS specs", f=f"feature:{tag}_login"
     )
     assert sorted(records[0]["specs"]) == ["SPC-1", "SPC-5"]
+
+
+async def test_neighborhoods_describe_matched_nodes_with_their_one_hop_links(neo4j, tag):
+    service = Neo4jService(neo4j)
+    email = f"api:{tag}_post_notifications_email"
+    register = f"api:{tag}_post_auth_register"
+    extraction = GraphExtraction(
+        nodes=[
+            Node(id=email, label="API_Endpoint"),
+            Node(id=register, label="API_Endpoint"),
+            Node(id=f"db_table:{tag}_email_outbox", label="Database_Table"),
+        ],
+        edges=[
+            Edge(source_id=register, target_id=email, relation_type="CALLS"),
+            Edge(source_id=email, target_id=f"db_table:{tag}_email_outbox", relation_type="MODIFIES"),
+        ],
+    )
+    await service.upsert(extraction, spec_id="SPC-3")
+
+    facts = await service.neighborhoods([f"{tag}_post_notifications", "nothing_matches_this"])
+
+    assert [f.node_id for f in facts] == [email]
+    assert facts[0].spec_ids == ["SPC-3"]
+    assert facts[0].text == (
+        f"API_Endpoint {tag}_post_notifications_email\n"
+        f"- MODIFIES -> Database_Table {tag}_email_outbox\n"
+        f"- <- CALLS from API_Endpoint {tag}_post_auth_register"
+    )
+
+
+async def test_neighborhoods_rank_nodes_matching_more_terms_first_and_respect_the_limit(neo4j, tag):
+    service = Neo4jService(neo4j)
+    nodes = [Node(id=f"db_table:{tag}_{name}", label="Database_Table") for name in ("users", "user_roles", "orders")]
+    await service.upsert(GraphExtraction(nodes=nodes, edges=[]), spec_id="SPC-5")
+
+    facts = await service.neighborhoods([f"{tag}_user", f"{tag}_user_roles"], limit=2)
+
+    assert [f.node_id for f in facts] == [f"db_table:{tag}_user_roles", f"db_table:{tag}_users"]
+
+
+async def test_no_terms_means_no_neighborhoods(neo4j):
+    assert await Neo4jService(neo4j).neighborhoods([]) == []

@@ -13,6 +13,7 @@ def settings() -> Settings:
         qdrant_url="http://unused",
         neo4j_uri="bolt://unused:7687",
         neo4j_password="unused",
+        reranker_url="http://unused",
     )
 
 

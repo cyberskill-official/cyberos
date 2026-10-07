@@ -1,7 +1,12 @@
 """Errors the API maps to fixed responses, so callers can rely on status codes and error names."""
 
+import logging
+
+import openai
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
+log = logging.getLogger(__name__)
 
 
 class DependencyUnavailableError(Exception):
@@ -18,4 +23,14 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=503,
             content={"error": f"{exc.dependency.upper()}_UNAVAILABLE", "message": str(exc)},
+        )
+
+    @app.exception_handler(openai.APIError)
+    async def openai_failed(_: Request, exc: openai.APIError) -> JSONResponse:
+        # the upstream message can quote part of the API key: log the type and status only, never echo it
+        log.error(
+            "OpenAI call failed after retries: %s (status %s)", type(exc).__name__, getattr(exc, "status_code", "-")
+        )
+        return JSONResponse(
+            status_code=503, content={"error": "OPENAI_UNAVAILABLE", "message": "the language model service failed"}
         )
