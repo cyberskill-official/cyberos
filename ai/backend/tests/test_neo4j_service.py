@@ -133,10 +133,11 @@ async def test_neighborhoods_describe_matched_nodes_with_their_one_hop_links(neo
 
     assert [f.node_id for f in facts] == [email]
     assert facts[0].spec_ids == ["SPC-3"]
+    # readable for a Vietnamese query (the re-ranker scored this form 0.65 against 0.19 for "A -[MODIFIES]-> B")
     assert facts[0].text == (
-        f"API_Endpoint {tag}_post_notifications_email\n"
-        f"- MODIFIES -> Database_Table {tag}_email_outbox\n"
-        f"- <- CALLS from API_Endpoint {tag}_post_auth_register"
+        f"API {tag.upper()} /post/notifications/email:\n"
+        f"- ghi vào bảng {tag}_email_outbox (MODIFIES)\n"
+        f"- được gọi bởi API {tag.upper()} /post/auth/register (CALLS)"
     )
 
 

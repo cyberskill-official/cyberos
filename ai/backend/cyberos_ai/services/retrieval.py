@@ -6,15 +6,19 @@ spec ids a citation needs.
 """
 
 import asyncio
-from collections.abc import Sequence
+import logging
+import time
+from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TypeVar
 
 from pydantic import BaseModel
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.infrastructure.neo4j import GraphFact
 from cyberos_ai.infrastructure.qdrant import search_chunks
+
+log = logging.getLogger(__name__)
 
 SEMANTIC_LIMIT = 15
 GRAPH_LIMIT = 10
@@ -71,9 +75,21 @@ class HybridRetriever:
         self._reranker = reranker
 
     async def search(self, query: str) -> list[SearchResult]:
-        semantic, relational = await asyncio.gather(self._semantic(query), self._relational(query))
+        started = time.perf_counter()
+        (semantic, semantic_ms), (relational, relational_ms) = await asyncio.gather(
+            _timed(self._semantic(query)), _timed(self._relational(query))
+        )
         candidates = list({c.rerank_text: c for c in [*semantic, *relational]}.values())
-        scores = await self._reranker.score(query, [c.rerank_text for c in candidates])
+        scores, rerank_ms = await _timed(self._reranker.score(query, [c.rerank_text for c in candidates]))
+        # the two sides overlap: total is about max(semantic, relational) + rerank, not their sum
+        log.info(
+            "[HybridRetriever] semantic %d ms, relational %d ms, rerank %d ms (%d candidates), total %d ms",
+            semantic_ms,
+            relational_ms,
+            rerank_ms,
+            len(candidates),
+            (time.perf_counter() - started) * 1000,
+        )
         ranked = sorted(
             (c.result.model_copy(update={"score": s}) for c, s in zip(candidates, scores, strict=True)),
             key=lambda r: r.score,
@@ -108,3 +124,12 @@ class HybridRetriever:
             )
             for f in facts
         ]
+
+
+T = TypeVar("T")
+
+
+async def _timed(work: Awaitable[T]) -> tuple[T, float]:
+    started = time.perf_counter()
+    result = await work
+    return result, (time.perf_counter() - started) * 1000

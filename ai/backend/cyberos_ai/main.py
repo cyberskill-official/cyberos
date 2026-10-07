@@ -1,5 +1,6 @@
 """Application factory. Run with: uvicorn cyberos_ai.main:create_app --factory"""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -23,6 +24,9 @@ from cyberos_ai.services.retrieval import HybridRetriever
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()  # fail-fast: invalid settings stop the server here
+    # uvicorn configures only its own loggers; without this the app's INFO lines (search timings) are dropped
+    logging.getLogger("cyberos_ai").setLevel(logging.INFO)
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

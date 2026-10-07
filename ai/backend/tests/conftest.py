@@ -14,24 +14,14 @@ JWT_SECRET = "test-jwt-secret-at-least-32-bytes-long!!"
 # Variables the app reads from the environment. Tests build their settings explicitly, so values exported for a local
 # run (`uv run --env-file ../.env pytest`, e.g. Ollama's OPENAI_BASE_URL) must not leak in. NEO4J_* stay: the Neo4j
 # integration tests use them.
-_APP_ENV = (
-    "OPENAI_API_KEY",
-    "OPENAI_BASE_URL",
-    "LLM_MODEL",
-    "EMBEDDING_MODEL",
-    "EMBEDDING_DIMENSIONS",
-    "QDRANT_URL",
-    "QDRANT_COLLECTION",
-    "RERANKER_URL",
-    "SUPABASE_URL",
-    "SUPABASE_JWT_SECRET",
-)
+_KEEP = {"NEO4J_URI", "NEO4J_PASSWORD"}
 
 
 @pytest.fixture(autouse=True)
 def _isolate_app_settings(monkeypatch):
-    for name in _APP_ENV:
-        monkeypatch.delenv(name, raising=False)
+    for field in Settings.model_fields:
+        if field.upper() not in _KEEP:
+            monkeypatch.delenv(field.upper(), raising=False)
 
 
 def make_settings(**overrides) -> Settings:
