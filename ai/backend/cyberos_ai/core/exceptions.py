@@ -6,6 +6,8 @@ import openai
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from cyberos_ai.core.auth import AuthenticationError, unauthenticated_response
+
 log = logging.getLogger(__name__)
 
 
@@ -22,6 +24,10 @@ class CollectionMismatchError(Exception):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AuthenticationError)
+    async def unauthenticated(_: Request, exc: AuthenticationError) -> JSONResponse:
+        return unauthenticated_response(exc)
+
     @app.exception_handler(CollectionMismatchError)
     async def collection_mismatch(_: Request, exc: CollectionMismatchError) -> JSONResponse:
         return JSONResponse(status_code=409, content={"error": "COLLECTION_MISMATCH", "message": str(exc)})

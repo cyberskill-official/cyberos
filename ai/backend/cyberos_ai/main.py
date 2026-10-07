@@ -9,6 +9,7 @@ from neo4j import AsyncGraphDatabase
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.api import memory, system
+from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
 from cyberos_ai.core.exceptions import register_exception_handlers
 from cyberos_ai.core.prompts import load_prompt
@@ -56,6 +57,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="CyberOS AI Core", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+    secret = settings.supabase_jwt_secret
+    app.state.auth = SupabaseJwtVerifier(
+        supabase_url=settings.supabase_url, jwt_secret=secret.get_secret_value() if secret else None
+    )
     register_exception_handlers(app)
     app.include_router(system.router)
     app.include_router(memory.router)

@@ -10,6 +10,7 @@ dependencies = [
     "neo4j>=6.4.0",
     "openai>=3.26.0",
     "pydantic-settings>=2.15.0",
+    "pyjwt[crypto]>=2.15.1",
     "pyyaml>=6.0.3",
     "qdrant-client>=1.19.1",
     "tenacity>=9.2.1",

@@ -7,11 +7,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
 
+from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.retrieval import HybridRetriever, SearchResult
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/memory", tags=["memory"])
+router = APIRouter(prefix="/api/v1/memory", tags=["memory"], dependencies=[Depends(current_user)])
 
 
 class SearchRequest(BaseModel):

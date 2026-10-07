@@ -21,18 +21,21 @@ class Settings(BaseSettings):
     neo4j_uri: str = Field(min_length=1)
     neo4j_password: SecretStr = Field(min_length=1)
     reranker_url: str = Field(min_length=1)
+    supabase_url: str = Field(min_length=1)  # e.g. https://<project>.supabase.co; tokens are issued by <url>/auth/v1
 
     # unset or empty: the OpenAI API; otherwise an OpenAI-compatible server such as Ollama or LM Studio
     openai_base_url: str | None = None
+    # only for projects still signing with the legacy JWT secret (HS256); asymmetric keys come from the JWKS endpoint
+    supabase_jwt_secret: SecretStr | None = None
     neo4j_user: str = "neo4j"
     llm_model: str = "gpt-4o-mini"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
 
-    @field_validator("openai_base_url")
+    @field_validator("openai_base_url", "supabase_jwt_secret", mode="before")
     @classmethod
-    def _empty_means_openai(cls, value: str | None) -> str | None:
+    def _empty_means_unset(cls, value):
         return value or None
 
 
