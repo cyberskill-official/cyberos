@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import httpx
+from langchain_openai import ChatOpenAI
 from neo4j import AsyncGraphDatabase
 from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
@@ -12,6 +13,7 @@ from redis.asyncio import Redis
 
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
+from cyberos_ai.infrastructure.chat_model import build_chat_model
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.openai_client import build_openai_client
@@ -31,6 +33,7 @@ class Services:
     retriever: HybridRetriever
     tool_context: ToolContext
     memory: SessionMemoryManager
+    chat_model: ChatOpenAI
 
 
 @asynccontextmanager
@@ -72,7 +75,14 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
     )
     documents = DocumentStore(qdrant, collection=settings.documents_collection)
     try:
-        yield Services(openai_client, qdrant, retriever, ToolContext(retriever=retriever, documents=documents), memory)
+        yield Services(
+            openai_client,
+            qdrant,
+            retriever,
+            ToolContext(retriever=retriever, documents=documents),
+            memory,
+            build_chat_model(settings),
+        )
     finally:
         await memory.wait_idle()
         await redis.aclose()

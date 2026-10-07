@@ -5,6 +5,8 @@ import importlib
 import pkgutil
 from collections.abc import Sequence
 
+from langchain_core.tools import StructuredTool
+
 from cyberos_ai.tools.base import BaseAgentTool, ToolContext
 
 PACKAGE = "cyberos_ai.tools"
@@ -49,6 +51,11 @@ class ToolRegistry:
             for tool in self._tools.values()
         ]
 
+    def as_langchain_tools(self, ctx: ToolContext) -> list[StructuredTool]:
+        """The tools as LangChain tools, for bind_tools and so LangGraph emits on_tool_start / on_tool_end (3.1).
+        They keep the registry's contract: any failure, bad arguments included, comes back as text."""
+        return [_as_langchain(tool, ctx) for tool in self._tools.values()]
+
     async def execute(self, name: str, args: dict, ctx: ToolContext) -> str:
         tool = self._tools.get(name)
         if tool is None:
@@ -61,3 +68,16 @@ def _subclasses(cls: type) -> list[type]:
     for sub in cls.__subclasses__():
         found += [sub, *_subclasses(sub)]
     return found
+
+
+def _as_langchain(tool: BaseAgentTool, ctx: ToolContext) -> StructuredTool:
+    async def run(**kwargs) -> str:
+        return await tool.execute(kwargs, ctx)
+
+    return StructuredTool.from_function(
+        coroutine=run,
+        name=tool.name,
+        description=tool.description,
+        args_schema=tool.args_schema,
+        handle_validation_error=lambda exc: f"Lỗi: tham số không hợp lệ cho {tool.name}. Hãy gọi lại với tham số đúng.",
+    )
