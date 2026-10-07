@@ -150,14 +150,18 @@ describe("negative route tests (plan §4.6)", () => {
   it("the server refuses the posted result (422): the job ends failed invalid_output with the server's message; nothing proposed, no rethrow", async () => {
     // agent review on PR #262, finding 1: a 422 on result was rethrown, and `connector run` (pollLoop) exited
     const job = await queueJob(); const c = await claimed();
-    const message = "invalid_output: proposal does not match the draft's fields: estimate is a null, expected a number";
-    const base = serverFetch();
-    const refusing = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) =>
-      new URL(String(input)).pathname.endsWith("/result") ? new Response(JSON.stringify({ error: "UNPROCESSABLE", message }), { status: 422 }) : base(input, init)) as typeof fetch);
-    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: refusing, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "refused" } }))).fetchFn, sleep: async () => {} });
-    expect(o).toMatchObject({ kind: "failed", reason: "invalid_output", detail: message });
-    const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toEqual({ reason: "invalid_output", detail: message });
-    expect(await proposalsFor(job)).toBe(0);
+    try {
+      const message = "invalid_output: proposal does not match the draft's fields: estimate is a null, expected a number";
+      const base = serverFetch();
+      const refusing = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) =>
+        new URL(String(input)).pathname.endsWith("/result") ? new Response(JSON.stringify({ error: "UNPROCESSABLE", message }), { status: 422 }) : base(input, init)) as typeof fetch);
+      const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: refusing, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "refused" } }))).fetchFn, sleep: async () => {} });
+      expect(o).toMatchObject({ kind: "failed", reason: "invalid_output", detail: message });
+      const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toEqual({ reason: "invalid_output", detail: message });
+      expect(await proposalsFor(job)).toBe(0);
+    } finally {
+      if ((await jobRow(job)).status === "claimed") await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());   // see finding 8 below
+    }
   });
   it("any other 422 on the result (a failed fetch to the database, a timeout) is rethrown as before: the job is not failed and its lease lapses", async () => {
     // second agent review on PR #262, finding 1: the API maps every RPC error it does not name to 422 (fromPostgres)
@@ -176,19 +180,27 @@ describe("negative route tests (plan §4.6)", () => {
   it.each([
     ["an extra result field", (b: Record<string, unknown>) => ({ ...b, extra: 1 }), "invalid_output", /^unknown result field extra$/],
     ["a nested {type: \"tool_use\"}", (b: Record<string, unknown>) => ({ ...b, warnings: [{ type: "tool_use" }] }), "tool_call_output", /^tool-call outputs are rejected/],
+    ["a proposal that is not an object", (b: Record<string, unknown>) => ({ ...b, proposal: "x" }), "invalid_output", /^proposal must be an object$/],
+    ["a proposal off the draft's shape (DEC-093)", (b: Record<string, unknown>) => ({ ...b, proposal: { intent: 5 } }), "invalid_output", /^invalid_output: proposal does not match the draft's fields: /],
   ] as const)("connector_result's own refusal of %s, through the real route, ends the job failed with its reason; nothing proposed", async (_what, mutate, reason, message) => {
-    // third agent review on PR #262, point 1 (result-refusal-route-test): resultRefusal must match what connector_result really raises,
-    // so a migration that rewords a refusal fails here instead of rethrowing at run time and ending `connector run`
+    // third agent review on PR #262, point 1 (result-refusal-route-test), and the review on PR #265, finding 5: resultRefusal must
+    // match what connector_result really raises, so a migration that rewords a refusal fails here instead of rethrowing at run time
+    // and ending `connector run`
     const job = await queueJob(); const c = await claimed();
-    const base = serverFetch();
-    const rewriting = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (!new URL(String(input)).pathname.endsWith("/result")) return base(input, init);
-      return base(input, { ...init, body: JSON.stringify(mutate(JSON.parse(String(init?.body)))) });
-    }) as typeof fetch);
-    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: rewriting, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
-    expect(o).toMatchObject({ kind: "failed", reason }); expect((o as { detail: string }).detail).toMatch(message);
-    const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toMatchObject({ reason }); expect(String(row.failure!.detail)).toMatch(message);
-    expect(await proposalsFor(job)).toBe(0);
+    try {
+      const base = serverFetch();
+      const rewriting = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (!new URL(String(input)).pathname.endsWith("/result")) return base(input, init);
+        return base(input, { ...init, body: JSON.stringify(mutate(JSON.parse(String(init?.body)))) });
+      }) as typeof fetch);
+      const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: rewriting, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
+      expect(o).toMatchObject({ kind: "failed", reason }); expect((o as { detail: string }).detail).toMatch(message);
+      const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toMatchObject({ reason }); expect(String(row.failure!.detail)).toMatch(message);
+      expect(await proposalsFor(job)).toBe(0);
+    } finally {
+      // on a mismatch the refusal is rethrown and the job stays claimed; end it so the later tests claim afresh (review on PR #265, finding 8)
+      if ((await jobRow(job)).status === "claimed") await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
+    }
   });
   it("a dropped connection after the server stored the result: the retry reuses the key and yields one proposal", async () => {
     const job = await queueJob(); const c = await claimed();
