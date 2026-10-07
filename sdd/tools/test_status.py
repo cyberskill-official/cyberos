@@ -304,6 +304,8 @@ class StatusCheck(unittest.TestCase):
         for placeholder, value in (("<ACCEPTED\\|REJECTED>", "ACCEPTED"), ("<accept\\|reject>", "accept"),
                                    ("<delivered commit, 40-hex>", self.head), ("<64-hex>", "d" * 64), ("<SDD-XXX-nn,…>", "SDD-GOD-01")):
             self.assertIn(placeholder, row); row = row.replace(placeholder, value)
+        import sdd_config   # the verdict is signed by the designated approver the fixture's sdd.toml names (roles.approver)
+        row = row.replace("<approver>", sdd_config.load(self.root / "sdd/sdd.toml")[0]["roles"]["approver"])
         return re.sub(r"<[^<>]*>", "x", row)
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):

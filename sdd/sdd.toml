@@ -1,8 +1,9 @@
 # SDD kit configuration for this repository (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13).
 # Read by sdd/tools/status.py and sdd/tools/sdd_docs.py through sdd/tools/sdd_config.py. Living record: any session
 # may change it, but a change here changes what the records check enforces — record why in progress.md.
-# Every key is optional; an absent key keeps the tool default (which equals the values below). docs/guide/kit.md
-# explains each key. Check the effective values with: python3 sdd/tools/sdd_config.py
+# The tools hold no project's values: every project value below must be set here (a missing one fails the records
+# check); only the SDD method's own layout and tuning have kit defaults. docs/guide/kit.md explains each key. Check
+# the values with: python3 sdd/tools/sdd_init.py verify (python3 sdd/tools/sdd_config.py prints them)
 
 [project]
 name = "CyberOS"
@@ -104,6 +105,19 @@ SDD-SOURCE-01 = 522
 # review happens when the author requests one (C-37 v0.6, DEC-086). Every other author, Dependabot included, still needs
 # an approval by someone other than the author on the head commit. Read from the base branch by review_evidence.py.
 approval_optional_authors = ["zintaen"]
+# Only approvals by these accounts count for review-evidence; [] = any account other than the author (C-36 v0.6).
+# DEC-099: ["zintaen", "cyberskill-demo"] is set when revision v0.8 is approved at Gate 1, not before (C-36 v0.6 counts
+# any non-author approval until then).
+approvers = []
+
+[roles]
+# The designated approver signs Gate 1 and Gate 2 verdicts (DEC-010); the evidence reviewer is the second person at the
+# gates and approves evidence (C-11, DEC-013, DEC-067). god: holders of the GOD role (D-026) — none: no grant before the
+# GOD-role Gate 2 (DEC-051); "GOD" in Stephen's own words is his approval exemption above (DEC-097), not a grant.
+approver = "Stephen Cheng"
+evidence_reviewer = "Demo"
+god = []
+
 [docs]
 # Files carrying the generated status block (sdd_docs.py --write); the check fails when one is missing or stale.
 targets = ["README.md", "AGENTS.md", "app/README.md"]

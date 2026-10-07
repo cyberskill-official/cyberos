@@ -10,7 +10,8 @@ It never writes to the repository.
 Set SDD_ROOT to point the tool at another checkout (default: the repository containing this file).
 Repository-specific values (record paths, frozen baselines and their pins, approved paths, implementation and
 migrations directories, package-id prefix, enforcement cut-over ids, generated-doc targets) come from sdd/sdd.toml
-via sdd_config.py; without the file the defaults are CyberOS's. A new repository starts from sdd/tools/sdd_init.py.
+via sdd_config.py; the tools hold no project's values, so a project value missing from that file fails --check. A
+new or existing repository is set up with sdd/tools/sdd_init.py.
 Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present, else sdd_config's subset parser). Conventions it relies on are documented in AGENTS.md:
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
@@ -39,7 +40,7 @@ import datetime, hashlib, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
-import sdd_config  # sdd/sdd.toml (KIT-01); defaults are this repository's values
+import sdd_config  # sdd/sdd.toml (KIT-01): project values required, kit layout defaults only
 import archive_evidence  # stored test reports and their manifest (T-EVID01-02)
 
 ROOT = sdd_config.ROOT
@@ -113,6 +114,8 @@ NOW = datetime.datetime.now(datetime.timezone.utc)
 # 1. Repository
 h("Repository")
 for p_ in sdd_config.PROBLEMS: fail(f"configuration: {p_}")
+CFG_PROBLEMS, CFG_NOTES = sdd_config.check_values(CFG, sdd_config.missing_keys(sdd_config.PROBLEMS))
+for p_ in CFG_PROBLEMS + sdd_config.verify_paths(CFG, ROOT): fail(f"configuration: {p_}")
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -318,13 +321,31 @@ for i, c, line in prg:
 if not cav: print("  none found")
 else: print("  → each is either tokenized in a new row (caveat:<PRG-id> pending:<id>) or stated closed (caveat:<PRG-id>); prose alone is not tracked")
 
-# 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34).
+# 8a. Roles and approvers (sdd/sdd.toml [roles], [review]): shown on arrival, checked against the records.
+h("Roles and approvers (sdd/sdd.toml)")
+ROLES, REVIEW = CFG["roles"], CFG["review"]
+print(f"  designated approver: {ROLES['approver'] or '(not set)'}; evidence reviewer: {ROLES['evidence_reviewer'] or '(not set)'}")
+print(f"  GOD role holders: {', '.join(ROLES['god']) or 'none'}")
+print(f"  approvers (GitHub): {', '.join(REVIEW['approvers']) or 'any account other than the author'}; "
+      f"exempt from approval: {', '.join(REVIEW['approval_optional_authors']) or 'nobody'}")
+for n_ in CFG_NOTES: print("  note:", n_)
+def signed_by(cell, names): return any(n.strip() and n.strip().casefold() in cell.casefold() for n in names)
+if ROLES["approver"].strip():
+    for i, c, line in decs:
+        if num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line) and not signed_by(c[3], [ROLES["approver"]]):
+            fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver) — its author cell reads {short(c[3], 60)!r}")
+
+# 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
+# recorded by a holder named in roles.god.
 h("GOD overrides recorded (override:<rule>)")
 ovs = []
 for i, c, line in decs + prg:
     for m in re.finditer(r"override:(C-\d+[A-Za-z0-9-]*)", line):
         sub = re.search(r"subject:([0-9a-f]{7,64})", line)
         ovs.append((i, m.group(1), sub.group(1)[:12] if sub else "?", c[1][:16]))
+        by = c[3] if i.startswith("DEC") else c[4]
+        if not signed_by(by, ROLES["god"]):
+            fail(f"{i} records override:{m.group(1)} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 

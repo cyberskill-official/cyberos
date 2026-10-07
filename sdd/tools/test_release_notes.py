@@ -32,6 +32,7 @@ class ReleaseNotes(unittest.TestCase):
         (r / "sdd/records").mkdir(parents=True); (r / "sdd/tasks").mkdir(parents=True)
         (r / "app/supabase/migrations").mkdir(parents=True)
         (r / "sdd/tasks/tasks.md").write_text(TASKS)
+        shutil.copy2(Path(__file__).resolve().parents[1] / "sdd.toml", r / "sdd/sdd.toml")   # project values: no tool default holds them
         (r / "sdd/records/progress.md").write_text(PRG_HEAD + "| PRG-001 | 2026-10-01 10:00 +07 | session:start | in progress | x | start |\n")
         (r / "sdd/records/decisions.md").write_text(DEC_HEAD + "| DEC-001 | 2026-10-01 10:00 +07 | **Old decision** before the range | S | x |\n")
         (r / "app/supabase/migrations/0001_old.sql").write_text("create table t (id int);\n")

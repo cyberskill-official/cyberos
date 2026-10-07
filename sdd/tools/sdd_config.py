@@ -2,12 +2,14 @@
 """Repository configuration for the SDD tools (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13).
 
 Every value that ties status.py and sdd_docs.py to one repository (paths, frozen baselines, enforcement cut-over
-ids, generated-doc targets, package-id prefix, implementation directory) is read from `sdd/sdd.toml` under the
-repository root (SDD_ROOT, or the repository containing this file). A key that the file does not set keeps the
-default below, and the defaults are this repository's (CyberOS) values, so the tools behave identically with the
-file absent or present with these values. A new repository gets its own file from sdd/tools/sdd_init.py.
+ids, generated-doc targets, roles, approvers, implementation directory) is read from `sdd/sdd.toml` under the
+repository root (SDD_ROOT, or the repository containing this file). The tools carry no project's values: only the
+SDD method's own layout and tuning have defaults (KIT_DEFAULTS); every project value (REQUIRED) must be set in the
+file, and a missing one is a configuration problem that fails `status.py --check` — the tools then run on the strict
+placeholder shown in REQUIRED, never on another project's value. `sdd_init.py` asks for the project values when it
+initializes or adopts a repository, fills the ones an existing file lacks (`configure`) and verifies them (`verify`).
 
-  python3 sdd/tools/sdd_config.py                  print the effective configuration (defaults merged with the file)
+  python3 sdd/tools/sdd_config.py                  print the effective configuration (kit defaults merged with the file)
   python3 sdd/tools/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
 
 Standard library only, Python 3.10+. The file is read with tomllib where it exists (3.11+); otherwise with the small
@@ -21,56 +23,68 @@ from pathlib import Path
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
 
-# Defaults = CyberOS values. Sections and keys are documented in docs/guide/kit.md.
-DEFAULTS = {
-    "project": {"name": "CyberOS", "owner": "Stephen Cheng"},
+# Kit defaults: the SDD method's own layout and tuning, the same in every repository that uses the kit. Not any
+# project's values; a repository may still set them. Sections and keys are documented in docs/guide/kit.md.
+KIT_DEFAULTS = {
     "paths": {
         "decisions": "sdd/records/decisions.md",
         "progress": "sdd/records/progress.md",
         "standing": "sdd/records/standing.md",
         "tasks": "sdd/tasks/tasks.md",
-        "spec": "sdd/specs/sdd-first-gui/spec.md",
     },
     # approved subject: immutable once a Gate 1 names it (drift is checked across these paths)
     "approved": {"paths": ["sdd/constitution.md", "sdd/specs", "sdd/plan/plan.md", "sdd/plan/architecture.md",
                           "sdd/plan/adr", "sdd/tasks"]},
     # living records and annexes: the first entry is the records directory
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
-    # frozen accepted records: the subject between the markers must match the record's frontmatter
-    # (accepted_subject_sha256 / accepted_subject_bytes) and, when set here, the pinned sha256 / bytes
-    "custody": {"baselines": [
-        {"version": "v0.1", "path": "docs/product/baseline.md", "tag": "baseline-v0.1-accepted",
-         "marker_id": "BASELINE-SDD-001", "required": True,
-         "sha256": "7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e", "bytes": 99880},
-        {"version": "v0.2", "path": "docs/product/baseline-v0.2.md", "tag": "baseline-v0.2-accepted",
-         "marker_id": "BASELINE-SDD-001", "required": False,
-         "sha256": "2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba", "bytes": 102176},
-    ]},
-    "implementation": {"dir": "app", "migrations": "app/supabase/migrations", "branch": "impl/first-wave"},
-    "repository": {
-        "default_branch_note": "legacy main — T-BOOT-06",   # appended to the default-branch warning; "" for none
-        "legacy_tip": "8ea47c620bb1c3b124c732c3118faf2d38206454",   # secret scan covers legacy_tip..HEAD; "" = all
-    },
     "ids": {"package_prefix": "SDD"},   # work-package ids: <prefix>-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*
-    "enforcement": {"from_prg": 178, "from_dec": 66,   # PLAN-RW-001 conventions hold from these rows on
-                    "live_session_hours": 6, "long_row": 2500},
+    "enforcement": {"live_session_hours": 6, "long_row": 2500},
+    # stored test reports (ADR-007 §8, T-EVID01-02): per-package start rows and single tasks are optional refinements
+    "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
+}
+
+# Project values: every repository sets these in sdd/sdd.toml (sdd_init.py asks for them). A missing key is a
+# configuration problem; the value shown is only the strict placeholder the tools run on meanwhile (an empty list of
+# exempt authors exempts nobody, enforcement from row 1 holds every row to the conventions).
+REQUIRED = {
+    "project": {"name": "", "owner": ""},
+    "paths": {"spec": ""},   # specification whose "Still open:" paragraph is shown with the open items
+    # frozen accepted records: the subject between the markers must match the record's frontmatter
+    # (accepted_subject_sha256 / accepted_subject_bytes) and, when set here, the pinned sha256 / bytes; [] for none
+    "custody": {"baselines": []},
+    "implementation": {"dir": "", "migrations": "", "branch": ""},
+    "repository": {
+        "default_branch_note": "",   # appended to the default-branch warning; "" for none
+        "legacy_tip": "",            # secret scan covers legacy_tip..HEAD; "" = all history
+    },
+    "enforcement": {"from_prg": 1, "from_dec": 1},   # the ledger conventions hold from these rows on
     # stored test reports (ADR-007 §8, T-EVID01-02): rows cite them as report-sha256:<digest>; status.py fails on a
     # cited digest that is not stored, on a custody mismatch, and on a completion of a task of these packages (rows
     # from from_prg on, or from the package's own row in package_from_prg) that cites no stored report
-    "evidence": {"dir": "sdd/records/evidence", "manifest": "sdd/records/evidence/ci/MANIFEST.md",
-                 "from_prg": 251, "packages": ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01"], "package_from_prg": {},
-                 "tasks": [], "tasks_from_prg": 1},   # single tasks outside the listed packages, enforced from tasks_from_prg
-    # pull requests whose author is listed here pass `review-evidence` without an approval (C-37 v0.6, DEC-086);
-    # every other author still needs an approval by someone else on the head commit. The default is deliberately empty
-    # (fail closed, RV6-F3): only an explicit, valid list in sdd/sdd.toml exempts anyone
-    "review": {"approval_optional_authors": []},
+    "evidence": {"manifest": "", "from_prg": 1, "packages": []},
+    # people: the designated approver signs the gate verdicts; the evidence reviewer is the second person at the gates
+    # (C-11); god lists the holders of the GOD role (D-026), [] when nobody holds it — override: rows must be theirs
+    "roles": {"approver": "", "evidence_reviewer": "", "god": []},
+    # GitHub logins. approval_optional_authors: pull requests by these pass `review-evidence` without an approval
+    # (C-37 v0.6, DEC-086). approvers: only these count as approvers; [] = any non-author (DEC-099). Both are read from
+    # the base branch by review_evidence.py and fail closed: with a configuration problem nobody is exempt
+    "review": {"approval_optional_authors": [], "approvers": []},
     "docs": {
-        "targets": ["README.md", "AGENTS.md", "app/README.md"],
-        "constitution_id": "CONST-SDD-001",
-        "database_label": "Main Supabase project schema",   # "" omits the database line
-        "database_note": "pushes only with Stephen's per-push authorization — see the standing register",
+        "targets": [],          # files carrying the generated status block
+        "constitution_id": "",
+        "database_label": "",   # "" omits the database line
+        "database_note": "",
     },
 }
+
+
+def _merge(a, b):
+    out = copy.deepcopy(a)
+    for sec, vals in b.items(): out.setdefault(sec, {}).update(copy.deepcopy(vals))
+    return out
+
+
+DEFAULTS = _merge(KIT_DEFAULTS, REQUIRED)   # every known key with its type; project values only as placeholders
 class TomlSubsetError(ValueError):
     """The file uses TOML outside the subset the fallback parser reads."""
 
@@ -229,7 +243,8 @@ BASELINE_KEYS = {"version": str, "path": str, "tag": str, "marker_id": str, "req
 def load(path=CONFIG_FILE):
     """(config, problems): defaults merged key by key with the file; unknown or mistyped keys are problems."""
     cfg, problems = copy.deepcopy(DEFAULTS), []
-    if not path.exists(): return cfg, problems
+    if not path.exists():
+        return cfg, [f"{path.name} not found — every project value is missing; create it with sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
         data = loads(path.read_text(encoding="utf-8"))
@@ -262,9 +277,81 @@ def load(path=CONFIG_FILE):
             elif sec == "evidence" and k in ("from_prg", "tasks_from_prg") and v <= 0:
                 problems.append(f"{path.name}: evidence.{k} must be a positive row number"); continue
             cfg[sec][k] = v
+    for sec, keys in REQUIRED.items():
+        given = data.get(sec) if isinstance(data.get(sec), dict) else {}
+        for k in keys:
+            if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (sdd_init.py configure)")
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*"); cfg["ids"]["package_prefix"] = DEFAULTS["ids"]["package_prefix"]
     return cfg, problems
+
+
+# GitHub login: letters, digits, single inner hyphens, at most 39 characters; a bot account ends in [bot]
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?")
+
+
+def check_values(cfg, missing=()):
+    """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
+    approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
+    problems, notes = [], []
+    def given(key): return key not in missing
+    for key in ("project.name", "project.owner", "roles.approver", "roles.evidence_reviewer", "implementation.branch",
+                "docs.constitution_id"):
+        sec, k = key.split(".")
+        if given(key) and not str(cfg[sec][k]).strip(): problems.append(f"{key} is empty — name it")
+    r, rv = cfg["roles"], cfg["review"]
+    if r["approver"].strip() and r["approver"].strip().casefold() == r["evidence_reviewer"].strip().casefold():
+        notes.append(f"roles.approver and roles.evidence_reviewer are the same person ({r['approver']}): the gates have no second reviewer (C-11)")
+    god = [g.strip() for g in r["god"]]
+    if any(not g for g in god): problems.append("roles.god holds an empty name")
+    if len({g.casefold() for g in god}) != len(god): problems.append("roles.god names someone twice")
+    if given("roles.god") and not god: notes.append("roles.god is empty: nobody holds the GOD role, so no override: row is valid")
+    for key in ("approval_optional_authors", "approvers"):
+        logins = rv[key]
+        for x in logins:
+            if not LOGIN.fullmatch(x): problems.append(f"review.{key}: {x!r} is not a GitHub login")
+        if len({x.casefold() for x in logins}) != len(logins): problems.append(f"review.{key} names a login twice")
+    approvers = {x.casefold() for x in rv["approvers"]}
+    exempt = {x.casefold() for x in rv["approval_optional_authors"]}
+    if not approvers:
+        if given("review.approvers"): notes.append("review.approvers is empty: an approval by any non-author counts (list the approvers to restrict it)")
+    else:
+        for x in rv["approval_optional_authors"]:
+            if x.casefold() not in approvers: problems.append(f"review.approval_optional_authors: {x} is exempt from approval but is not in review.approvers")
+        for x in rv["approvers"]:
+            if x.casefold() not in exempt and not approvers - {x.casefold()}:
+                problems.append(f"review.approvers: {x}'s own pull requests can never be approved — no other approver, and {x} is not exempt")
+    cid = cfg["docs"]["constitution_id"]
+    if cid and not re.fullmatch(r"CONST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}", cid): problems.append(f"docs.constitution_id {cid!r} is not CONST-<KEY>-nnn")
+    tip = cfg["repository"]["legacy_tip"]
+    if tip and not re.fullmatch(r"[0-9a-f]{7,40}", tip): problems.append(f"repository.legacy_tip {tip!r} is not a commit id (or \"\" for all history)")
+    br = cfg["implementation"]["branch"]
+    if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):
+        problems.append(f"implementation.branch {br!r} is not a valid branch name")
+    if cfg["implementation"]["migrations"] and not cfg["implementation"]["dir"]:
+        notes.append("implementation.migrations is set but implementation.dir is empty")
+    return problems, notes
+
+
+def verify_paths(cfg, root=None):
+    """Problems with the files the project values name: the specification, the implementation and migrations
+    directories, the evidence manifest and the generated-doc targets must exist where they are set."""
+    root = Path(root) if root else ROOT
+    problems = []
+    named = [("paths.spec", cfg["paths"]["spec"], "file"), ("implementation.dir", cfg["implementation"]["dir"], "dir"),
+             ("implementation.migrations", cfg["implementation"]["migrations"], "dir"),
+             ("evidence.manifest", cfg["evidence"]["manifest"], "file")]
+    named += [("docs.targets", t, "file") for t in cfg["docs"]["targets"]]
+    for key, rel, kind in named:
+        if not rel: continue
+        p = root / rel
+        if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
+    return problems
+
+
+def missing_keys(problems):
+    """The "section.key" names that load() reported missing."""
+    return [m.group(1) for p in problems for m in [re.search(r"missing (\w+\.\w+) — a project value", p)] if m]
 
 
 CONFIG, PROBLEMS = load()
