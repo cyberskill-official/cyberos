@@ -127,3 +127,17 @@ async def test_rate_limit_is_retried():
 
     assert await extractor(api).extract(CHUNK) is not None
     assert len(api.calls) == 2
+
+
+async def test_reasoning_effort_is_sent_only_when_configured():
+    plain, local = FakeChatAPI(json.dumps(VALID)), FakeChatAPI(json.dumps(VALID))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=local))
+    prompt = load_prompt("graph_extraction")
+
+    await extractor(plain).extract(CHUNK)
+    await GraphExtractor(client, model="qwen3:8b", prompt=prompt, wait=wait_none(), reasoning_effort="none").extract(
+        CHUNK
+    )
+
+    assert "reasoning_effort" not in plain.calls[0]  # gpt-4o-mini refuses the parameter
+    assert local.calls[0]["reasoning_effort"] == "none"  # Ollama: no thinking, several times faster

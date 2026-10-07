@@ -30,7 +30,12 @@ async def main(paths: list[Path]) -> None:
     chunks = [chunk for path in paths for chunk in load_chunks(path)]
     openai_client = build_openai_client(settings)
     auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
-    extractor = GraphExtractor(openai_client, model=settings.llm_model, prompt=load_prompt("graph_extraction"))
+    extractor = GraphExtractor(
+        openai_client,
+        model=settings.llm_model,
+        prompt=load_prompt("graph_extraction"),
+        reasoning_effort=settings.llm_reasoning_effort,
+    )
     started = time.perf_counter()
     try:
         async with AsyncGraphDatabase.driver(settings.neo4j_uri, auth=auth) as driver:

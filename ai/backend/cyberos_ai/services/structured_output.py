@@ -22,15 +22,21 @@ def response_format(output_model: type[BaseModel], name: str) -> dict:
 
 
 async def structured_completion(
-    client: Any, retrying: AsyncRetrying, *, model: str, system: str, user: str, output_model: type[M], name: str
+    client: Any,
+    retrying: AsyncRetrying,
+    *,
+    model: str,
+    system: str,
+    user: str,
+    output_model: type[M],
+    name: str,
+    reasoning_effort: str | None = None,
 ) -> M:
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    completion = await call_with_retries(
-        retrying,
-        lambda: client.chat.completions.create(
-            model=model, temperature=0, response_format=response_format(output_model, name), messages=messages
-        ),
-    )
+    params = {"model": model, "temperature": 0, "response_format": response_format(output_model, name)}
+    if reasoning_effort:  # only when configured: "none" turns thinking off on Ollama; gpt-4o-mini refuses the field
+        params["reasoning_effort"] = reasoning_effort
+    completion = await call_with_retries(retrying, lambda: client.chat.completions.create(messages=messages, **params))
     message = completion.choices[0].message
     if getattr(message, "refusal", None):
         raise InvalidModelOutput(f"the model refused ({message.refusal})")

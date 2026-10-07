@@ -51,3 +51,14 @@ async def test_invalid_output_gives_no_terms_instead_of_an_error(caplog):
 
     assert await extractor(FakeChatAPI("not json")).terms("q") == []
     assert "QueryEntityExtractor" in caplog.text
+
+
+async def test_reasoning_effort_reaches_the_request_when_configured():
+    api = FakeChatAPI(json.dumps({"terms": ["login"]}))
+    client = SimpleNamespace(chat=SimpleNamespace(completions=api))
+
+    await QueryEntityExtractor(
+        client, model="qwen3:8b", prompt=load_prompt("query_entities"), wait=wait_none(), reasoning_effort="none"
+    ).terms("q")
+
+    assert api.calls[0]["reasoning_effort"] == "none"

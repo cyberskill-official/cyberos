@@ -20,9 +20,17 @@ log = logging.getLogger(__name__)
 
 class GraphExtractor:
     def __init__(
-        self, client: Any, *, model: str, prompt: Prompt, wait: wait_base | None = None, max_attempts: int = 6
+        self,
+        client: Any,
+        *,
+        model: str,
+        prompt: Prompt,
+        wait: wait_base | None = None,
+        max_attempts: int = 6,
+        reasoning_effort: str | None = None,
     ) -> None:
         self._client = client
+        self._reasoning_effort = reasoning_effort
         self._model = model
         self._prompt = prompt
         self._retrying = openai_retrying(wait, max_attempts)
@@ -43,6 +51,7 @@ class GraphExtractor:
                 user=user,
                 output_model=GraphExtraction,
                 name="graph_extraction",
+                reasoning_effort=self._reasoning_effort,
             )
         except InvalidModelOutput as exc:
             log.warning("[GraphExtractor] %s chunk %d skipped: %s", chunk.spec_id, chunk.chunk_index, exc)

@@ -7,17 +7,23 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 import openai
-from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_random_exponential
+from tenacity import AsyncRetrying, retry_if_exception, stop_after_attempt, wait_random_exponential
 from tenacity.wait import wait_base
 
 RETRYABLE = (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError)
+
+
+def _is_transient(exc: BaseException) -> bool:
+    # 501: the server does not implement the request (a local model without structured output); retrying cannot help
+    return isinstance(exc, RETRYABLE) and getattr(exc, "status_code", None) != 501
+
 
 T = TypeVar("T")
 
 
 def openai_retrying(wait: wait_base | None = None, max_attempts: int = 6) -> AsyncRetrying:
     return AsyncRetrying(
-        retry=retry_if_exception_type(RETRYABLE),
+        retry=retry_if_exception(_is_transient),
         wait=wait or wait_random_exponential(multiplier=1, max=30),
         stop=stop_after_attempt(max_attempts),
         reraise=True,
