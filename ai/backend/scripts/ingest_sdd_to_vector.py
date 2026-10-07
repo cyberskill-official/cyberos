@@ -12,10 +12,10 @@ import logging
 import time
 from pathlib import Path
 
-from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.config import get_settings
+from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.infrastructure.qdrant import ensure_collection
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.ingestion import ingest_documents
@@ -25,7 +25,7 @@ log = logging.getLogger("ingest")
 
 async def main(paths: list[Path]) -> None:
     settings = get_settings()
-    openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value(), max_retries=0)
+    openai_client = build_openai_client(settings)
     qdrant = AsyncQdrantClient(url=settings.qdrant_url)
     embedder = EmbeddingService(openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
     started = time.perf_counter()

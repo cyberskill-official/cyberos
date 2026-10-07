@@ -13,11 +13,11 @@ import time
 from pathlib import Path
 
 from neo4j import AsyncGraphDatabase
-from openai import AsyncOpenAI
 
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.neo4j import Neo4jService
+from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.services.graph_extraction import GraphExtractor
 from cyberos_ai.services.graph_ingestion import ingest_graph
 from cyberos_ai.services.ingestion import load_chunks
@@ -28,7 +28,7 @@ log = logging.getLogger("ingest_graph")
 async def main(paths: list[Path]) -> None:
     settings = get_settings()
     chunks = [chunk for path in paths for chunk in load_chunks(path)]
-    openai_client = AsyncOpenAI(api_key=settings.openai_api_key.get_secret_value(), max_retries=0)
+    openai_client = build_openai_client(settings)
     auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
     extractor = GraphExtractor(openai_client, model=settings.llm_model, prompt=load_prompt("graph_extraction"))
     started = time.perf_counter()

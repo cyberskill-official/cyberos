@@ -21,8 +21,15 @@ class EmbeddingService:
         """One vector per text, in the order of `texts`."""
         if not texts:
             return []
+        # no `dimensions` parameter: Ollama and LM Studio do not take it, and text-embedding-3-small gives 1536 anyway
         response = await call_with_retries(
-            self._retrying,
-            lambda: self._client.embeddings.create(input=list(texts), model=self._model, dimensions=self._dimensions),
+            self._retrying, lambda: self._client.embeddings.create(input=list(texts), model=self._model)
         )
-        return [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+        vectors = [item.embedding for item in sorted(response.data, key=lambda item: item.index)]
+        for vector in vectors:
+            if len(vector) != self._dimensions:
+                raise ValueError(
+                    f"embedding model {self._model} returned {len(vector)} dimensions, "
+                    f"EMBEDDING_DIMENSIONS is {self._dimensions}"
+                )
+        return vectors

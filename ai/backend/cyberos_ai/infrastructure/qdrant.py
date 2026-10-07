@@ -4,7 +4,7 @@ from fastapi import Request
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException
 
-from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
 
 
 def get_qdrant(request: Request) -> AsyncQdrantClient:
@@ -12,9 +12,18 @@ def get_qdrant(request: Request) -> AsyncQdrantClient:
 
 
 async def ensure_collection(client: AsyncQdrantClient, name: str, dimensions: int) -> bool:
-    """Create the collection with cosine distance if it is missing; True when it was created."""
+    """Create the collection with cosine distance if it is missing; True when it was created.
+
+    An existing collection of another vector size (a different embedding model) is refused: drop it and re-ingest.
+    """
     try:
         if await client.collection_exists(name):
+            size = (await client.get_collection(name)).config.params.vectors.size
+            if size != dimensions:
+                raise CollectionMismatchError(
+                    f"collection {name} holds {size}-dimensional vectors but EMBEDDING_DIMENSIONS is {dimensions}; "
+                    "delete the collection and ingest again"
+                )
             return False
         await client.create_collection(
             name, vectors_config=models.VectorParams(size=dimensions, distance=models.Distance.COSINE)

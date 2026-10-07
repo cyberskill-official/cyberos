@@ -78,3 +78,15 @@ def test_app_refuses_to_start_without_settings(monkeypatch, tmp_path):
 
     with pytest.raises(Exception, match="openai_api_key"):
         create_app()
+
+
+async def test_init_db_refuses_an_existing_collection_of_another_size(app, qdrant):
+    await qdrant.create_collection(
+        "sdd_specs", vectors_config=models.VectorParams(size=1024, distance=models.Distance.COSINE)
+    )
+
+    response = await request(app, "POST", "/api/v1/system/init-db")
+
+    assert response.status_code == 409
+    assert response.json()["error"] == "COLLECTION_MISMATCH"
+    assert "1024" in response.json()["message"] and "1536" in response.json()["message"]
