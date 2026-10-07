@@ -83,6 +83,8 @@ FIELDS = {
     "implementation.branch": ("branch", "Working branch (pull requests target it; the CI push trigger)", "ref", ("init", "adopt")),
     "implementation.dir": ("impl_dir", "Implementation directory ('none' if there is none yet)", "dir", ("init", "adopt")),
     "implementation.migrations": ("migrations", "Database migrations directory ('none' if there are none)", "dir", ("init", "adopt")),
+    "implementation.schema_snapshot": ("schema_snapshot", "Schema dump compared between releases ('none' if there is none)", "text_or_none", ()),
+    "ids.package_prefix": ("package_prefix", "Work-package id prefix (the kit's own is SDD)", "prefix", ()),
     "repository.legacy_tip": ("legacy_tip", "Last commit before SDD; the secret scan starts after it ('none' scans the whole history)", "sha", ("adopt",)),
     "repository.default_branch_note": ("default_branch_note", "Note added to the default-branch warning ('none' for no note)", "text_or_none", ()),
     "paths.spec": ("spec", "Specification file (its 'Still open:' paragraph is shown with the open items)", "path", ()),
@@ -144,13 +146,18 @@ def parse(kind, raw, root=None):
         if not re.fullmatch(r"[A-Za-z0-9._/-]+", raw) or ".." in raw or raw.startswith(("-", "/")) or raw.endswith(("/", ".lock")):
             raise Invalid(f"not a valid branch name: {raw}")
         return raw
+    if kind == "prefix":
+        if not re.fullmatch(r"[A-Z][A-Z0-9]*", raw): raise Invalid("an upper-case id such as SDD")
+        return raw
     if kind in ("dir", "path", "path_or_none"):
         if kind != "path" and none: return ""
         if not raw: raise Invalid("an answer is needed" + ("" if kind == "path" else ", or 'none'"))
-        rel = raw.strip("/")
-        if root is not None:
+        if raw.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", raw) or ".." in re.split(r"[/\\]", raw):
+            raise Invalid(f"{raw}: give a path inside the repository, without a leading / or '..'")
+        rel = raw.rstrip("/")
+        if root is not None:   # init passes no root: its directories are created with the scaffold
             p = Path(root) / rel
-            if kind == "dir" and p.exists() and not p.is_dir(): raise Invalid(f"{rel} exists and is not a directory")
+            if kind == "dir" and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
             if kind in ("path", "path_or_none") and not p.is_file(): raise Invalid(f"{rel} does not exist")
         return rel
     if kind == "sha":
@@ -189,14 +196,15 @@ def collect(names, given, defaults, root, interactive, ask=input, out=print):
                 if not interactive: errors.append(f"{FLAGS.get(n, n)} {given[n]!r}: {e}"); continue
                 out(f"  {FLAGS.get(n, n)} {given[n]!r}: {e}")
         if interactive:
-            d = defaults.get(n)
+            d = defaults[n][0] if n in defaults else None
             while True:
-                a = ask(f"{question}{f' [{shown(d)}]' if d is not None else ''}: ")
-                if not a.strip() and d is not None: values[n] = d; break
+                try: a = ask(f"{question}{f' [{shown(d)}]' if d is not None else ''}: ")
+                except EOFError: raise SystemExit(f"\ninput ended before {key} was answered; pass {FLAGS.get(n, 'it in sdd/sdd.toml')} or run again")
+                if not a.strip() and n in defaults: values[n] = d; break
                 try: values[n] = parse(kind, a, root); break
                 except Invalid as e: out(f"  {e}")
         elif n in defaults:
-            values[n] = defaults[n]; out(f"  {key} = {shown(defaults[n])} (from the repository; pass {FLAGS.get(n, '')} to change it)")
+            values[n], source = defaults[n]; out(f"  {key} = {shown(values[n])} ({source}; pass {FLAGS.get(n, '')} to change it)")
         else:
             errors.append(f"{key} is needed: " + (f"pass {FLAGS[n]}" if n in FLAGS else "set it in sdd/sdd.toml") + " (or run with a terminal to be asked)")
     if errors: raise SystemExit("missing or invalid project values:\n  " + "\n  ".join(errors))
@@ -236,15 +244,16 @@ def asked(mode): return [FIELDS[k][0] for k in FIELDS if mode in FIELDS[k][3]]
 
 
 def derived_defaults(mode, target):
-    d = {"name": target.name}
-    if mode == "init":
-        d.update(branch="main", impl_dir="", migrations="")
-    else:
+    """{field: (value, where it comes from)}: only what the target itself shows, never another project's value."""
+    d = {"name": (target.name, "the directory name")}
+    if (target / ".git").exists():
         cur = git_out(target, "symbolic-ref", "-q", "--short", "HEAD")
-        if cur: d["branch"] = cur
+        if cur: d["branch"] = (cur, "the repository's current branch")
+    if mode == "init":
+        d.update(impl_dir=("", "a new directory has no implementation yet"), migrations=("", "a new directory has no migrations yet"))
+    else:
         head = git_out(target, "rev-parse", "-q", "--verify", "HEAD")
-        if head: d["legacy_tip"] = head
-        else: d["legacy_tip"] = ""
+        d["legacy_tip"] = (head, "the repository's last commit") if head else ("", "the repository has no commit")
     return d
 
 
@@ -261,7 +270,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if not target.is_dir(): raise SystemExit(f"{target} is not a directory; use `sdd_init.py init` for a new one")
         if (target / "sdd/sdd.toml").exists(): raise SystemExit(f"{target} already has sdd/sdd.toml; use `sdd_init.py configure` and `verify`")
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
-    v = collect(asked(mode), given, derived_defaults(mode, target), target, interactive, ask, out)
+    v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
     if mode == "init": v["legacy_tip"] = ""
     slug = slugify(v["name"])
     now = now or datetime.datetime.now().astimezone()
@@ -270,9 +279,9 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     if mode == "adopt":
         for src, dst in LAYOUT.items():
             d = dst.replace("@@SLUG@@", slug)
-            if (target / d).exists():
+            if os.path.lexists(target / d):   # a dangling symlink counts as taken: never write through it
                 alt = ADOPT_ASIDE.get(d)
-                if alt and not (target / alt).exists(): dests[src] = alt; aside[d] = alt
+                if alt and not os.path.lexists(target / alt): dests[src] = alt; aside[d] = alt
                 else: dests[src] = None; skipped.append(d)
     targets = [dests[s] for s in ("README.md", "AGENTS.md") if dests[s]]
     if not targets: raise SystemExit("adopt: no place for the generated status block (README.md, AGENTS.md and their sdd/ alternatives all exist)")
@@ -289,9 +298,12 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         out_p = target / rel
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(text, encoding="utf-8"); written.append(rel)
+    for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
+        if d and not (target / d).exists():
+            (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8"); written.append(f"{d}/.gitkeep")
     tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
     for t in TOOLS:
-        if (tools / t).exists() and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
+        if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
         shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
     if not (tools / "templates").exists():
         shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__")); written.append("sdd/tools/templates/")
@@ -299,7 +311,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     for w in WORKFLOWS:
         src = KIT_ROOT / ".github/workflows" / w
         if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
-        if (wf / w).exists(): skipped.append(f".github/workflows/{w}"); continue
+        if os.path.lexists(wf / w): skipped.append(f".github/workflows/{w}"); continue
         wf.mkdir(parents=True, exist_ok=True); shutil.copy2(src, wf / w); written.append(f".github/workflows/{w}")
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
     r = subprocess.run([sys.executable, "-B", str(tools / "sdd_docs.py"), "--write"], capture_output=True, text=True,
@@ -353,7 +365,7 @@ def configure(root=None, values=None, interactive=False, ask=input, out=print):
     given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
     defaults = {}
     cur = git_out(root, "symbolic-ref", "-q", "--short", "HEAD")
-    if cur: defaults["branch"] = cur
+    if cur: defaults["branch"] = (cur, "the repository's current branch")
     got = collect([FIELDS[k][0] for k in missing], given, defaults, root, interactive, ask, out)
     updates = {}
     for key in missing:
@@ -414,7 +426,7 @@ def add_value_flags(ap):
     ap.add_argument("--god", help="GOD role holders, comma-separated, or none")
     ap.add_argument("--approvers", help="GitHub logins whose approval counts, comma-separated, or any")
     ap.add_argument("--exempt-authors", dest="exempt", help="GitHub logins whose pull requests need no approval, or none")
-    ap.add_argument("--branch", help="working branch")
+    ap.add_argument("--branch", help="working branch (default asked; a git repository's current branch is offered)")
     ap.add_argument("--impl-dir", dest="impl_dir", help="implementation directory, or none")
     ap.add_argument("--migrations", help="migrations directory, or none")
     ap.add_argument("--legacy-tip", dest="legacy_tip", help="adopt: last commit before SDD, or none")

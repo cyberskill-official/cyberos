@@ -3,7 +3,14 @@
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from review_evidence import decide, optional_authors, review_config, verdict
+import contextlib, io
+import review_evidence
+def quiet(f):   # review_config explains a refused configuration on stdout; keep the test log readable (nit 4, PR #271)
+    def g(*a):
+        with contextlib.redirect_stdout(io.StringIO()): return f(*a)
+    return g
+optional_authors, review_config = quiet(review_evidence.optional_authors), quiet(review_evidence.review_config)
+from review_evidence import decide, verdict
 REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 
 H, OLD = "a" * 40, "b" * 40
@@ -91,6 +98,9 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
 
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author
+    def test_exempt_authors_compare_without_case(self):   # nit 1 of the review on PR #271
+        passed, _ = decide([], "Zintaen", H, ["zintaen"], self.LIST); self.assertTrue(passed)
+
     LIST = ["zintaen", "cyberskill-demo"]
 
     def test_listed_approver_counts(self):

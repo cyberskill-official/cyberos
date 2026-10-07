@@ -28,7 +28,7 @@ ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
 DECISIONS, PROGRESS, TASKS = CFG["paths"]["decisions"], CFG["paths"]["progress"], CFG["paths"]["tasks"]
 MIGRATIONS = CFG["implementation"]["migrations"].strip("/")
-SNAPSHOT = f"{CFG['implementation']['dir'].strip('/')}/supabase/schema.snapshot.sql" if CFG["implementation"]["dir"] else ""
+SNAPSHOT = CFG["implementation"]["schema_snapshot"].strip("/")   # "" = no schema dump to compare (sdd.toml)
 TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
 TITLE_WIDTH = 160
 

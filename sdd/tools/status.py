@@ -329,11 +329,20 @@ print(f"  GOD role holders: {', '.join(ROLES['god']) or 'none'}")
 print(f"  approvers (GitHub): {', '.join(REVIEW['approvers']) or 'any account other than the author'}; "
       f"exempt from approval: {', '.join(REVIEW['approval_optional_authors']) or 'nobody'}")
 for n_ in CFG_NOTES: print("  note:", n_)
-def signed_by(cell, names): return any(n.strip() and n.strip().casefold() in cell.casefold() for n in names)
+for f_ in ROLES["former"]: print(f"  former {f_['role']}: {f_['name']} (until {f_['until']})")
+def held_by(role, cell, t):
+    """True when the row's author cell names, as a whole name, the current holder of `role` (approver or god), or a
+    former holder ([[roles.former]]) whose `until` is not before the row's time `t` (M1 and L1 of the review on PR #271)."""
+    names = sdd_config.signers(cell)
+    current = [ROLES["approver"]] if role == "approver" else ROLES["god"]
+    if any(n.strip() and n.strip().casefold() in names for n in current): return True
+    return any(f["role"] == role and f["name"].strip().casefold() in names and t and when(f["until"]) and t <= when(f["until"])
+               for f in ROLES["former"])
 if ROLES["approver"].strip():
     for i, c, line in decs:
-        if num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line) and not signed_by(c[3], [ROLES["approver"]]):
-            fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver) — its author cell reads {short(c[3], 60)!r}")
+        if num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line) and not held_by("approver", c[3], when(c[1])):
+            fail(f"{i} records a gate verdict not signed by the designated approver {ROLES['approver']} (roles.approver, or a"
+                 f" [[roles.former]] approver at that time) — its author cell reads {short(c[3], 60)!r}")
 
 # 8b. GOD overrides (T-GOD-02): every recorded override is listed on arrival — none is silent (AC-34) — and must be
 # recorded by a holder named in roles.god.
@@ -344,7 +353,7 @@ for i, c, line in decs + prg:
         sub = re.search(r"subject:([0-9a-f]{7,64})", line)
         ovs.append((i, m.group(1), sub.group(1)[:12] if sub else "?", c[1][:16]))
         by = c[3] if i.startswith("DEC") else c[4]
-        if not signed_by(by, ROLES["god"]):
+        if not held_by("god", by, when(c[1])):
             fail(f"{i} records override:{m.group(1)} but its author cell names no GOD holder (roles.god: {', '.join(ROLES['god']) or 'none'})")
 if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in the app's overrides table and its views)")
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086).
 
-A pull request into impl/first-wave whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
+A pull request into the working branch whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
 passes without an approval (C-37 v0.6, DEC-086): a human review happens when that author requests one. Any other pull
 request passes when, for its current head commit, at least one person other than its author has approved it; when
 [review] approvers lists accounts, only their approvals count (DEC-099), and an empty list counts any non-author. The review message is optional (DEC-077); a `Checked: …` line, when present, is echoed in the
@@ -54,7 +54,7 @@ def decide(reviews, author, head, optional_authors, approvers=()):
     """(passed, lines): the check's verdict and the log lines explaining it."""
     passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
-    if author in optional_authors:
+    if author.casefold() in {a.casefold() for a in optional_authors}:
         return True, lines + [f"review-evidence: passed — approval optional for {author} (C-37 v0.6, DEC-086); a human review happens on request"]
     if passing:
         return True, lines + ["review-evidence: passed"]

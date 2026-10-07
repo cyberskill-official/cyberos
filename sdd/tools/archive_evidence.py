@@ -122,7 +122,7 @@ def insert_row(manifest, kind, row):
     header = CI_HEADER if kind == "ci" else STAGING_HEADER
     start = next((i for i, l in enumerate(lines) if l.startswith(header)), None)
     if start is None:
-        if kind == "staging": lines += ["", "## Staging-branch runs (remote mode, run on Stephen's machine)", ""]
+        if kind == "staging": lines += ["", "## Staging-branch runs (remote mode)", ""]
         lines += ["", CI_COLUMNS if kind == "ci" else STAGING_COLUMNS, "|" + "---|" * (10 if kind == "ci" else 8)]
         start = len(lines) - 2
     end = start + 1

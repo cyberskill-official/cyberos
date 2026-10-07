@@ -49,6 +49,7 @@ bytes = 102176
 dir = "app"                              # "" when the repository has no implementation yet
 migrations = "app/supabase/migrations"   # *.sql files counted in the status and the generated block; "" for none
 branch = "impl/first-wave"               # working (default) branch; the CI template's push trigger (DEC-041, DEC-053)
+schema_snapshot = "app/supabase/schema.snapshot.sql"   # schema dump compared between releases (release_notes.py)
 
 [repository]
 default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-branch warning

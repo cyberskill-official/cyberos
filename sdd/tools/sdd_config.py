@@ -2,7 +2,7 @@
 """Repository configuration for the SDD tools (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13).
 
 Every value that ties status.py and sdd_docs.py to one repository (paths, frozen baselines, enforcement cut-over
-ids, generated-doc targets, roles, approvers, implementation directory) is read from `sdd/sdd.toml` under the
+ids, generated-doc targets, roles, approvers, implementation directories, package-id prefix) is read from `sdd/sdd.toml` under the
 repository root (SDD_ROOT, or the repository containing this file). The tools carry no project's values: only the
 SDD method's own layout and tuning have defaults (KIT_DEFAULTS); every project value (REQUIRED) must be set in the
 file, and a missing one is a configuration problem that fails `status.py --check` — the tools then run on the strict
@@ -37,8 +37,10 @@ KIT_DEFAULTS = {
                           "sdd/plan/adr", "sdd/tasks"]},
     # living records and annexes: the first entry is the records directory
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
-    "ids": {"package_prefix": "SDD"},   # work-package ids: <prefix>-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*
     "enforcement": {"live_session_hours": 6, "long_row": 2500},
+    # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
+    # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
+    "roles": {"former": []},
     # stored test reports (ADR-007 §8, T-EVID01-02): per-package start rows and single tasks are optional refinements
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
 }
@@ -52,7 +54,9 @@ REQUIRED = {
     # frozen accepted records: the subject between the markers must match the record's frontmatter
     # (accepted_subject_sha256 / accepted_subject_bytes) and, when set here, the pinned sha256 / bytes; [] for none
     "custody": {"baselines": []},
-    "implementation": {"dir": "", "migrations": "", "branch": ""},
+    # schema_snapshot: the schema dump release_notes.py compares between releases; "" for none
+    "implementation": {"dir": "", "migrations": "", "branch": "", "schema_snapshot": ""},
+    "ids": {"package_prefix": ""},   # work-package ids: <prefix>-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]* (the kit's own: SDD)
     "repository": {
         "default_branch_note": "",   # appended to the default-branch warning; "" for none
         "legacy_tip": "",            # secret scan covers legacy_tip..HEAD; "" = all history
@@ -270,6 +274,13 @@ def load(path=CONFIG_FILE):
                 if not ok:
                     problems.append(f"{path.name}: custody.baselines must be an array of tables"); continue
                 v = [{"tag": "", "marker_id": "", "required": False, **b} for b in v]
+            elif sec == "roles" and k == "former":
+                ok = isinstance(v, list) and all(isinstance(b, dict) for b in v)
+                for b in v if ok else []:
+                    if set(b) != {"role", "name", "until"} or not all(isinstance(x, str) for x in b.values()):
+                        problems.append(f"{path.name}: a [[roles.former]] table needs exactly role, name and until, all strings"); ok = False
+                if not ok:
+                    problems.append(f"{path.name}: roles.former must be an array of tables"); continue
             elif type(v) is not type(want) or (isinstance(v, list) and not all(isinstance(x, str) for x in v)):
                 problems.append(f"{path.name}: {sec}.{k} must be {type(want).__name__}"); continue
             elif sec == "evidence" and k == "package_from_prg" and not all(type(x) is int and x > 0 for x in v.values()):
@@ -282,7 +293,8 @@ def load(path=CONFIG_FILE):
         for k in keys:
             if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (sdd_init.py configure)")
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
-        problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*"); cfg["ids"]["package_prefix"] = DEFAULTS["ids"]["package_prefix"]
+        if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
+        cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
     return cfg, problems
 
 
@@ -317,10 +329,18 @@ def check_values(cfg, missing=()):
         if given("review.approvers"): notes.append("review.approvers is empty: an approval by any non-author counts (list the approvers to restrict it)")
     else:
         for x in rv["approval_optional_authors"]:
-            if x.casefold() not in approvers: problems.append(f"review.approval_optional_authors: {x} is exempt from approval but is not in review.approvers")
+            if x.casefold() not in approvers: notes.append(f"review.approval_optional_authors: {x} is exempt from approval but is not in review.approvers (cannot approve others)")
         for x in rv["approvers"]:
             if x.casefold() not in exempt and not approvers - {x.casefold()}:
                 problems.append(f"review.approvers: {x}'s own pull requests can never be approved — no other approver, and {x} is not exempt")
+    for f in r.get("former", []):
+        if f.get("role") not in ("approver", "evidence_reviewer", "god"): problems.append(f"roles.former: role {f.get('role')!r} is not approver, evidence_reviewer or god")
+        if not str(f.get("name", "")).strip(): problems.append("roles.former holds an empty name")
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?", str(f.get("until", ""))):
+            problems.append(f"roles.former: until {f.get('until')!r} is not 'YYYY-MM-DD HH:MM +hh'")
+    snap = cfg["implementation"]["schema_snapshot"]
+    if snap and cfg["implementation"]["dir"] and not snap.startswith(cfg["implementation"]["dir"].strip("/") + "/"):
+        notes.append(f"implementation.schema_snapshot {snap} lies outside implementation.dir")
     cid = cfg["docs"]["constitution_id"]
     if cid and not re.fullmatch(r"CONST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}", cid): problems.append(f"docs.constitution_id {cid!r} is not CONST-<KEY>-nnn")
     tip = cfg["repository"]["legacy_tip"]
@@ -347,6 +367,13 @@ def verify_paths(cfg, root=None):
         p = root / rel
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
     return problems
+
+
+def signers(cell):
+    """The names in a row's author cell: "Stephen Cheng (verdict); Claude (record)" -> ["stephen cheng", "claude"].
+    Whole names only, so "Demo" never matches "cyberskill-demo" and "Ann" never matches "Joanne" (L1, PR #271)."""
+    bare = re.sub(r"\([^()]*\)", "", cell)
+    return [part.strip().casefold() for part in re.split(r"[;,]", bare) if part.strip()]
 
 
 def missing_keys(problems):

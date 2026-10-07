@@ -41,6 +41,7 @@ baselines = []
 dir = "@@IMPL_DIR@@"          # "" until there is an implementation, e.g. "src"
 migrations = "@@MIGRATIONS@@"   # "" for none, e.g. "db/migrations"
 branch = "@@BRANCH@@"
+schema_snapshot = ""   # schema dump compared between releases (release_notes.py), e.g. "db/schema.sql"; "" for none
 
 [repository]
 default_branch_note = ""
@@ -70,7 +71,12 @@ approvers = @@APPROVERS@@
 
 [roles]
 # approver: signs the Gate 1 and Gate 2 verdicts. evidence_reviewer: the second person at the gates. god: holders of
-# the GOD role, whose recorded overrides (override:<rule>) are the only valid ones; [] = nobody holds it.
+# the GOD role, whose recorded overrides (override:<rule>) are the only valid ones; [] = nobody holds it. When a role
+# changes hands, keep the earlier holder's rows valid with a table per holder:
+#   [[roles.former]]
+#   role = "approver"            # approver, evidence_reviewer or god
+#   name = "Earlier Approver"
+#   until = "YYYY-MM-DD HH:MM +hh"   # time of the last row they held the role at
 approver = "@@APPROVER@@"
 evidence_reviewer = "@@EVIDENCE_REVIEWER@@"
 god = @@GOD@@
