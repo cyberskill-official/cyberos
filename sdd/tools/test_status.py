@@ -128,11 +128,33 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
     # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
+    def git_(self, *args):
+        return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True).stdout.strip()
+
     def stored_report(self, newest=True):
-        """(full commit, digest) of a stored CI report: the newest row, or the oldest (a stale report for HEAD)."""
+        """(full commit, digest) of a stored CI report: the newest row of a merge commit (one with two parents), or the
+        oldest row (a stale report for HEAD)."""
         rows = re.findall(r"^\| `([0-9a-f]{7,40})` \| yes \| [^|]+ \| \d+ \| \d+ \| `([0-9a-f]{64})` \|", (self.root / "sdd/records/evidence/ci/MANIFEST.md").read_text(encoding="utf-8"), re.M)
-        commit, digest = rows[-1] if newest else rows[0]
-        return subprocess.run(["git", "rev-parse", commit], cwd=self.root, capture_output=True, text=True).stdout.strip(), digest
+        rows = [(self.git_("rev-parse", c), d) for c, d in rows]
+        if not newest: return rows[0]
+        return next((c, d) for c, d in reversed(rows) if len(self.git_("rev-list", "--parents", "-n", "1", c).split()) == 3)
+
+    def archive_fixture(self, commit, head_matches="yes"):
+        """Store a fresh report (new bytes, new digest) for `commit` in the clone with archive_evidence.py; returns the digest."""
+        src = next((self.root / "sdd/records/evidence/ci").glob("*/vitest.json"))
+        f = self.tmp / f"fixture-{commit[:8]}-{head_matches}.json"; f.write_bytes(src.read_bytes() + b"\n")
+        r = subprocess.run([sys.executable, "-B", str(TOOL.parent / "archive_evidence.py"), "archive", "--kind", "ci", "--commit", commit,
+                            "--report", str(f), "--head-matches", head_matches], env={**os.environ, "SDD_ROOT": str(self.root)}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return re.search(r"report-sha256:([0-9a-f]{64})", r.stdout + r.stderr).group(1)
+
+    def with_evidence_restored(self, body):
+        manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"; saved = manifest.read_text(encoding="utf-8")
+        before = {p for p in (self.root / "sdd/records/evidence/ci").iterdir()}
+        try: body()
+        finally:
+            manifest.write_text(saved, encoding="utf-8")
+            for p in set((self.root / "sdd/records/evidence/ci").iterdir()) - before: shutil.rmtree(p)
 
     def stored_digest(self): return self.stored_report()[1]
 
@@ -185,7 +207,34 @@ class StatusCheck(unittest.TestCase):
     def test_stale_report_for_the_bound_commit_fails(self):
         _, digest = self.stored_report(newest=False)   # the 2026-10-01 report; HEAD is not in that commit
         self.v04_completion(f"report-sha256:{digest}")
-        self.assertFails(r"task:T-EVID01-02 cites stored reports none of which is of the bound commit")
+        self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+
+    # second review on PR #265: N1 every bound commit needs a report; N2 a report of a commit no branch holds is refused;
+    # N3 a report whose manifest row shows a failed or head-mismatched run does not count
+    def test_every_bound_commit_needs_a_report(self):
+        commit, digest = self.stored_report()   # covers its own commit, not HEAD
+        self.v04_completion(f"commit:{commit} report-sha256:{digest}")   # binding row: commit:HEAD commit:<merge>
+        self.assertFails(rf"cites no passing stored report of the bound commit {self.head[:8]}")
+
+    def test_report_of_a_commit_no_branch_holds_fails(self):
+        def body():
+            dangling = self.git_("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "test-merge stand-in")   # on no branch
+            self.v04_completion(f"report-sha256:{self.archive_fixture(dangling)}")
+            self.assertFails(rf"cites the report of {dangling[:12]}, which no branch holds")
+        self.with_evidence_restored(body)
+
+    def test_report_with_a_head_mismatch_does_not_count(self):
+        def body():
+            self.v04_completion(f"report-sha256:{self.archive_fixture(self.head, head_matches='no')}")
+            self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
+        self.with_evidence_restored(body)
+
+    def test_fresh_report_of_the_bound_commit_passes(self):   # the control for the two tests above
+        def body():
+            self.v04_completion(f"report-sha256:{self.archive_fixture(self.head)}")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-3000:])
+        self.with_evidence_restored(body)
 
     def completion(self, tid, binding_note="", commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
@@ -232,7 +281,7 @@ class StatusCheck(unittest.TestCase):
             for edit, needle in (
                 (("SDD-GUI-01 = 522", "SDD-GUI-01 = 999999"), r"evidence.package_from_prg.SDD-GUI-01 = 999999 lies past the last progress row"),
                 (('"SDD-GUI-01", "SDD-GUI-02"', '"SDD-GUI-1", "SDD-GUI-02"'), r"evidence.packages names SDD-GUI-1, which no work-package heading"),
-                (('tasks = ["T-PLAN03-06"]', 'tasks = ["T-PLAN03-6"]'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
+                (('tasks = ["T-PLAN03-06", "T-PLAN03-08"]', 'tasks = ["T-PLAN03-6", "T-PLAN03-08"]'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
                 (("tasks_from_prg = 529", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
                 self.assertIn(edit[0], saved)
                 toml.write_text(saved.replace(*edit), encoding="utf-8")

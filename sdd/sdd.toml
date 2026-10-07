@@ -77,10 +77,12 @@ from_prg = 251                                      # the first row after T-EVID
 packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01",
             "SDD-GUI-01", "SDD-GUI-02", "SDD-GUI-03", "SDD-GUI-04", "SDD-PORT-01", "SDD-ADAPT-01", "SDD-AI-PORT-01",
             "SDD-GOD-01", "SDD-SOURCE-01"]
-# single tasks outside those packages that deliver code: T-PLAN03-06 built the evaluation harness on the connector's
-# job path (connector/eval.ts, cli.ts, worker.ts). The rest of SDD-PLAN-03 are decisions and attestations, which leave
-# no CI report (review on PR #265, finding 1)
-tasks = ["T-PLAN03-06"]
+# single tasks outside those packages whose work is code or connector tests: T-PLAN03-06 built the evaluation harness
+# on the connector's job path (connector/eval.ts, cli.ts, worker.ts); T-PLAN03-08 runs the candidates with the negative
+# tests of plan §4.6, which are connector tests, for the AC-06/AC-27 evidence. Not listed: T-PLAN03-01, -04, -05, -07 and
+# -09 are decisions, a threshold contract and attestations; T-PLAN03-02 authored the fixtures and T-PLAN03-03 ran the dry
+# run, both recorded under sdd/plan/eval (reviews on PR #265: finding 1, N5)
+tasks = ["T-PLAN03-06", "T-PLAN03-08"]
 tasks_from_prg = 529
 
 [evidence.package_from_prg]
