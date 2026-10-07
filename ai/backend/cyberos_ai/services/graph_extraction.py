@@ -7,20 +7,15 @@ hallucinated answer never stops a whole ingestion run.
 import logging
 from typing import Any
 
-from pydantic import ValidationError
 from tenacity.wait import wait_base
 
 from cyberos_ai.core.prompts import Prompt
 from cyberos_ai.services.chunking import SpecChunk
 from cyberos_ai.services.graph_models import GraphExtraction, spec_node_id
-from cyberos_ai.services.openai_retry import call_with_retries, openai_retrying
+from cyberos_ai.services.openai_retry import openai_retrying
+from cyberos_ai.services.structured_output import InvalidModelOutput, structured_completion
 
 log = logging.getLogger(__name__)
-
-RESPONSE_FORMAT = {
-    "type": "json_schema",
-    "json_schema": {"name": "graph_extraction", "strict": True, "schema": GraphExtraction.model_json_schema()},
-}
 
 
 class GraphExtractor:
@@ -39,20 +34,16 @@ class GraphExtractor:
             headings=" > ".join(chunk.headings) or "(none)",
             content=chunk.content,
         )
-        messages = [{"role": "system", "content": self._prompt.system}, {"role": "user", "content": user}]
-        completion = await call_with_retries(
-            self._retrying,
-            lambda: self._client.chat.completions.create(
-                model=self._model, temperature=0, response_format=RESPONSE_FORMAT, messages=messages
-            ),
-        )
-        message = completion.choices[0].message
-        where = f"{chunk.spec_id} chunk {chunk.chunk_index}"
-        if getattr(message, "refusal", None):
-            log.warning("[GraphExtractor] %s skipped: the model refused (%s)", where, message.refusal)
-            return None
         try:
-            return GraphExtraction.model_validate_json(message.content or "")
-        except ValidationError as exc:
-            log.warning("[GraphExtractor] %s skipped: invalid extraction (%d errors)", where, exc.error_count())
+            return await structured_completion(
+                self._client,
+                self._retrying,
+                model=self._model,
+                system=self._prompt.system,
+                user=user,
+                output_model=GraphExtraction,
+                name="graph_extraction",
+            )
+        except InvalidModelOutput as exc:
+            log.warning("[GraphExtractor] %s chunk %d skipped: %s", chunk.spec_id, chunk.chunk_index, exc)
             return None

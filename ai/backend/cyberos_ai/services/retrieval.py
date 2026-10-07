@@ -1,0 +1,110 @@
+"""Hybrid retrieval: semantic (Qdrant) and relational (Neo4j) memory, re-ranked by a cross-encoder (issue 1.4).
+
+The two sides run concurrently: embed the query -> top chunks from Qdrant, and LLM terms -> one-hop neighborhoods
+from Neo4j. Their texts are de-duplicated, scored together, and the best few above a threshold are returned with the
+spec ids a citation needs.
+"""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
+
+from pydantic import BaseModel
+from qdrant_client import AsyncQdrantClient
+
+from cyberos_ai.infrastructure.neo4j import GraphFact
+from cyberos_ai.infrastructure.qdrant import search_chunks
+
+SEMANTIC_LIMIT = 15
+GRAPH_LIMIT = 10
+TOP_K = 5
+MIN_SCORE = 0.3
+
+
+class Embedder(Protocol):
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class TermExtractor(Protocol):
+    async def terms(self, query: str) -> list[str]: ...
+
+
+class Graph(Protocol):
+    async def neighborhoods(self, terms: list[str], limit: int = ...) -> list[GraphFact]: ...
+
+
+class Reranker(Protocol):
+    async def score(self, query: str, texts: Sequence[str]) -> list[float]: ...
+
+
+class SearchResult(BaseModel):
+    text: str
+    score: float
+    source: Literal["vector", "graph"]
+    spec_ids: list[str]
+    headings: list[str] = []
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    rerank_text: str  # what the cross-encoder reads: a chunk with its headings, or a graph fact
+    result: SearchResult
+
+
+class HybridRetriever:
+    def __init__(
+        self,
+        *,
+        embedder: Embedder,
+        qdrant: AsyncQdrantClient,
+        collection: str,
+        term_extractor: TermExtractor,
+        graph: Graph,
+        reranker: Reranker,
+    ) -> None:
+        self._embedder = embedder
+        self._qdrant = qdrant
+        self._collection = collection
+        self._term_extractor = term_extractor
+        self._graph = graph
+        self._reranker = reranker
+
+    async def search(self, query: str) -> list[SearchResult]:
+        semantic, relational = await asyncio.gather(self._semantic(query), self._relational(query))
+        candidates = list({c.rerank_text: c for c in [*semantic, *relational]}.values())
+        scores = await self._reranker.score(query, [c.rerank_text for c in candidates])
+        ranked = sorted(
+            (c.result.model_copy(update={"score": s}) for c, s in zip(candidates, scores, strict=True)),
+            key=lambda r: r.score,
+            reverse=True,
+        )
+        return [r for r in ranked if r.score >= MIN_SCORE][:TOP_K]
+
+    async def _semantic(self, query: str) -> list[_Candidate]:
+        [vector] = await self._embedder.embed([query])
+        points = await search_chunks(self._qdrant, self._collection, vector, SEMANTIC_LIMIT)
+        return [
+            _Candidate(
+                rerank_text="\n".join([*p.payload["headings"], p.payload["content"]]),
+                result=SearchResult(
+                    text=p.payload["content"],
+                    score=p.score,
+                    source="vector",
+                    spec_ids=[p.payload["spec_id"]],
+                    headings=p.payload["headings"],
+                ),
+            )
+            for p in points
+        ]
+
+    async def _relational(self, query: str) -> list[_Candidate]:
+        terms = await self._term_extractor.terms(query)
+        facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT) if terms else []
+        return [
+            _Candidate(
+                rerank_text=f.text,
+                result=SearchResult(text=f.text, score=0.0, source="graph", spec_ids=f.spec_ids),
+            )
+            for f in facts
+        ]

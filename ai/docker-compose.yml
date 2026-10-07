@@ -1,4 +1,4 @@
-# CyberOS AI core — development stack (issues 1.1–1.3). Run from this directory: docker compose up -d
+# CyberOS AI core — development stack (issues 1.1–1.4). Run from this directory: docker compose up -d
 name: cyberos-ai
 
 services:
@@ -8,6 +8,7 @@ services:
     environment:
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687
+      RERANKER_URL: http://reranker:80
     ports:
       - "8000:8000"
     volumes:
@@ -15,6 +16,7 @@ services:
     depends_on:
       - qdrant
       - neo4j
+      - reranker
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
@@ -34,6 +36,17 @@ services:
     volumes:
       - neo4j_data:/data
 
+  reranker:
+    # Cross-encoder BAAI/bge-reranker-v2-m3 behind Text Embeddings Inference (issue 1.4), kept out of the api image.
+    # TEI_IMAGE_TAG: cpu-1.9 on x86_64, cpu-arm64-1.9 on Apple Silicon. The model needs about 3 GB of memory.
+    image: ghcr.io/huggingface/text-embeddings-inference:${TEI_IMAGE_TAG:-cpu-1.9}
+    command: ["--model-id", "BAAI/bge-reranker-v2-m3"]
+    ports:
+      - "8080:80"
+    volumes:
+      - reranker_models:/data
+
 volumes:
   qdrant_data:
   neo4j_data:
+  reranker_models:
