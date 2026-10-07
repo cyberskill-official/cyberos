@@ -308,6 +308,34 @@ class Kit(unittest.TestCase):
         with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", "outside", self.root)
         with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", ".")
 
+    # process checks (closure ledger step 2): LSN-003, LSN-017, LSN-010, REC-AUDIT-001 F-11
+    def test_an_untracked_strong_caveat_fails_until_a_row_takes_it(self):   # LSN-003
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | The export page returns 404 in this build | reported complete | Kit Tester | none |\n")
+        self.check(1, r"PRG-003 states a caveat \('returns 404'\) that no item tracks")
+        self.append("sdd/records/progress.md", f"| PRG-004 | {T0.format(2)} | Caveat taken over | in progress | Kit Tester | caveat:PRG-003 pending:export-404 owner Kit Tester due 2099-02-01 |\n")
+        self.check(0)
+
+    def test_a_quoted_time_later_than_its_row_fails(self):   # LSN-017
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Read back: merged 2099-01-01T05:00:00Z | reported complete | Kit Tester | none |\n")
+        self.check(1, r"PRG-003 quotes 2099-01-01T05:00:00Z later than its own time")
+        self.edit("sdd/records/progress.md", "merged 2099-01-01T05:00:00Z", "merged 2099-01-01T02:00:00Z, token expiring 2099-03-01 10:00 +07")
+        self.check(0, r"no quoted time later than its row")
+
+    def test_a_main_push_row_names_authorization_hashes_and_digest(self):   # LSN-010
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Main migrated | reported complete | Kit Tester | main-schema:0001_init |\n")
+        self.check(1, r"PRG-003 records a main-database push \(main-schema:\) without the authorization, a file SHA-256, the configuration digest")
+        self.edit("sdd/records/progress.md", "| Main migrated |", f"| Main migrated under the owner's per-push authorization: 0001_init.sql SHA-256 {'a' * 64}, config digest {'b' * 64} |")
+        self.check(0)
+
+    def test_an_open_session_on_another_branch_is_reported(self):   # REC-AUDIT-001 F-11
+        base = git(self.root, "rev-parse", "HEAD")
+        now = __import__("datetime").datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %z")
+        self.append("sdd/records/progress.md", f"| PRG-003 | {now} | session:start — implementer session elsewhere | in progress | Kit Tester | fixture |\n")
+        other = self.commit("records: a session on another branch")
+        git(self.root, "update-ref", "refs/remotes/origin/elsewhere", other)
+        git(self.root, "reset", "-q", "--hard", base)
+        out = self.check(0, r"branch origin/elsewhere has an open session PRG-003 started 0\.\d h ago — POSSIBLY LIVE elsewhere")
+
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
         self.check(1, r"missing ids\.package_prefix")

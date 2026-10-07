@@ -318,6 +318,10 @@ for i, c, line in prg:
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and "caveat:" not in line   # a caveat: row is itself the tracking row
     if strong or (caveat and "pending:" not in line and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
+        # LSN-003: a strong caveat (not in scope, no page, 404, TODO, follow-up needed) on an enforced row fails until a
+        # later row takes it over (caveat:<PRG-id> with pending:<id>) or states it closed (caveat:<PRG-id>)
+        if strong and num(i) >= ENFORCE_PRG:
+            fail(f"{i} states a caveat ({STRONG.search(c[2] + ' ' + c[5]).group(0)!r}) that no item tracks — open it in a later row (caveat:{i} pending:<id>) or state it closed (caveat:{i})")
 if not cav: print("  none found")
 else: print("  → each is either tokenized in a new row (caveat:<PRG-id> pending:<id>) or stated closed (caveat:<PRG-id>); prose alone is not tracked")
 
@@ -376,6 +380,26 @@ nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in p
      or [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs if re.search(r"next:", line)]
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
 
+# F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
+# default branch only on merge): look at remote branches committed within the live window for an open session:start
+# whose row is not on this branch.
+here = {line for _, _, line in prg}
+rel = PROGRESS.relative_to(ROOT).as_posix()
+cutoff = NOW.timestamp() - LIVE_SESSION_HOURS * 3600
+for ref_line in (git("for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
+    ref, _, ts = ref_line.rpartition(" ")
+    if not ts.isdigit() or int(ts) < cutoff or ref.endswith("/HEAD") or ref == up: continue
+    other = git("show", f"{ref}:{rel}") or ""
+    open_s = None
+    for row in other.splitlines():
+        if row.startswith("| PRG-") and "session:start" in row: open_s = row
+        elif row.startswith("| PRG-") and "session:end" in row: open_s = None
+    if open_s and open_s not in here:
+        cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+        t = when(cells[1]) if len(cells) > 1 else None
+        if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
+            warn(f"branch {ref} has an open session {cells[0]} started {(NOW - t).total_seconds() / 3600:.1f} h ago — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
+
 h("Time sanity (append-only rows should not travel back in time)")
 bad = 0
 for name, rs in (("DEC", decs), ("PRG", prg)):
@@ -387,6 +411,24 @@ for name, rs in (("DEC", decs), ("PRG", prg)):
         prev = (i, t)
 if not bad: print("  all rows in order")
 else: print(f"  {bad} anomalies — append-only, so they stay; take new timestamps from `date '+%Y-%m-%d %H:%M %z'`, never from memory")
+# LSN-017: a time quoted inside a row ("answer in session … 02:23 +07", a read-back "2026-10-07T18:50:40Z") cannot be
+# later than the row itself, unless it is announced as a future point (expiry, due, until, valid, scheduled, next …).
+QUOTED = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d)(?::\d\d)?Z| (\d\d:\d\d)(?: ?([+-]\d\d(?::?\d\d)?))?)")
+FUTURE = re.compile(r"expir|until|due|valid|deadline|renew|schedul|planned|next|by |before the|lapse|from ", re.I)
+quoted_bad = 0
+for name, rs, floor in (("DEC", decs, ENFORCE_DEC), ("PRG", prg, ENFORCE_PRG)):
+    for i, c, _ in rs:
+        t = when(c[1])
+        if t is None or num(i) < floor: continue
+        text = " | ".join(c[2:])
+        for m in QUOTED.finditer(text):
+            if m.group(2): q = sdd_config.parse_time(f"{m.group(1)} {m.group(2)} +00")
+            elif m.group(3): q = sdd_config.parse_time(f"{m.group(1)} {m.group(3)}" + (f" {m.group(4)}" if m.group(4) else ""))
+            else: continue
+            if q and q > t + datetime.timedelta(minutes=1) and not FUTURE.search(text[max(0, m.start() - 40):m.start()]):
+                quoted_bad += 1
+                fail(f"{i} quotes {m.group(0)} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory")
+if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
 h(f"Ledger integrity (enforced from PRG-{ENFORCE_PRG:03d} / DEC-{ENFORCE_DEC:03d})")
@@ -559,6 +601,13 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
+# LSN-010: a row that moves the main database names the authorization, each file's SHA-256 and the configuration digest
+MAIN_FROM = CFG["enforcement"]["main_push_from_prg"]
+for i, c, l in prg:
+    if num(i) < MAIN_FROM or not re.search(r"main-schema:[0-9]{4}", l): continue
+    missing = [what for what, rx in (("the authorization", r"authori[sz]"), ("a file SHA-256", r"\b[0-9a-f]{64}\b"), ("the configuration digest", r"digest"))
+               if not re.search(rx, l, re.I)]
+    if missing: fail(f"{i} records a main-database push (main-schema:) without {', '.join(missing)}")
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 

@@ -73,7 +73,8 @@ The tools hold **no project's values**. Each key is either a *project value* —
 | `repository.legacy_tip` | secret scan covers `legacy_tip..HEAD` (`precheck.sh`; CI mirrors it in `LEGACY_TIP`) | required (`""` = whole history) · `8ea47c62…` |
 | `ids.package_prefix` | work-package ids `<prefix>-<KEY>[-<KEY>…]-nn`, KEY = `[A-Z][A-Z0-9]*` (so `SDD-GATE2-01` parses) | required · `SDD` |
 | `enforcement.from_prg`, `.from_dec` | rows from these numbers on are held to the ledger conventions (`files:`/`deviations:`/`docs:`, commit binding, analyst-only decisions, …) | required · 178, 66 |
-| `enforcement.live_session_hours`, `.long_row` | possibly-live session window; long-row warning | kit default · 6, 2500 |
+| `enforcement.live_session_hours`, `.long_row` | possibly-live session window (also applied to remote branches: an open `session:start` on a branch committed within the window is reported, so a cloud session on its own branch is visible); long-row warning | kit default · 6, 2500 |
+| `enforcement.main_push_from_prg` | from this row on, a row carrying `main-schema:<migration>` must name the authorization, each file's SHA-256 and the configuration digest | kit default 1 · 184 (PRG-183 is a backfill pointer) |
 | `evidence.dir`, `.manifest` | stored test reports (`<dir>/{ci,staging}/<commit>/`) and the manifest holding each one's SHA-256 (`sdd/tools/archive_evidence.py` stores and verifies them); an empty manifest disables the evidence checks | `dir` kit default, `manifest` required (`""` for none) · `sdd/records/evidence`, `sdd/records/evidence/ci/MANIFEST.md` |
 | `review.approval_optional_authors` | GitHub accounts whose pull requests pass `review-evidence` without an approval (`sdd/tools/review_evidence.py`); everyone else needs an approval | required · `["zintaen"]` (DEC-086); fails closed: a missing or invalid file exempts nobody (RV6-F3) |
 | `review.approvers` | GitHub accounts whose approval counts for `review-evidence`; `[]` = any account other than the author. Read from the base branch with the exempt list; every exempt author must be listed when the list is not empty | required · `[]` until the revision v0.8 Gate 1, then `["zintaen", "cyberskill-demo"]` (DEC-099) |
@@ -86,6 +87,13 @@ The tools hold **no project's values**. Each key is either a *project value* —
 | `docs.targets` | files carrying the generated status block | required · README.md, AGENTS.md, app/README.md |
 | `docs.constitution_id` | id shown in the block's constitution line | required · `CONST-SDD-001` |
 | `docs.database_label`, `.database_note` | the block's database line (from `main-schema:` tokens); empty label omits it | required (`""` omits the line) · Main Supabase project schema, … |
+
+### Checks on the records (all fail `status.py --check` from `enforcement.from_prg` / `.from_dec` on)
+
+- **Untracked strong caveats:** a row saying something is not in scope, has no page, returns 404, is a TODO or needs a follow-up fails until a later row takes it over (`caveat:<PRG-id> pending:<id>`) or states it closed (`caveat:<PRG-id>`). Weaker caveats are listed, not failed.
+- **Quoted times:** a time quoted inside a row (`2026-10-08 02:23 +07`, a read-back `2026-10-07T18:50:40Z`) may not be later than the row's own time, unless the words just before it announce a future point (expiring, until, due, valid, scheduled, next, by …).
+- **Main-database pushes:** see `enforcement.main_push_from_prg` above.
+- **Signers:** gate verdicts must be signed by `roles.approver` (or a `[[roles.former]]` approver at that time), overrides by a `roles.god` holder.
 
 ## 3. What stays convention, not configuration
 

@@ -37,7 +37,9 @@ KIT_DEFAULTS = {
                           "sdd/plan/adr", "sdd/tasks"]},
     # living records and annexes: the first entry is the records directory
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
-    "enforcement": {"live_session_hours": 6, "long_row": 2500},
+    # main_push_from_prg: rows carrying main-schema:<migration> from this row on must name the authorization, each
+    # file's SHA-256 and the configuration digest (LSN-010); a project starts at 1
+    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     "roles": {"former": []},

@@ -63,6 +63,7 @@ from_prg = 178            # PLAN-RW-001 conventions are enforced for PRG rows fr
 from_dec = 66             # … and for DEC rows from this number on (DEC-066)
 live_session_hours = 6    # an unclosed session:start younger than this is reported as possibly live
 long_row = 2500           # characters; longer progress rows draw a warning
+main_push_from_prg = 184  # main-push rows name authorization, file SHA-256s and config digest (LSN-010); PRG-183 is a backfill pointer
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
