@@ -28,6 +28,7 @@ class Archive(unittest.TestCase):
         self.root = self.tmp / "repo"
         shutil.copytree(REPO / "sdd/records/evidence", self.root / "sdd/records/evidence")   # the real manifest format and files
         self.manifest = self.root / "sdd/records/evidence/ci/MANIFEST.md"
+        shutil.copy2(REPO / "sdd/sdd.toml", self.root / "sdd/sdd.toml")   # the project values (no tool default holds them)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -209,7 +209,7 @@ class StatusCheck(unittest.TestCase):
         self.v04_completion(f"report-sha256:{digest}")
         self.assertFails(r"task:T-EVID01-02 cites no passing stored report of the bound commit")
 
-    # second review on PR #265: N1 every bound commit needs a report; N2 a report of a commit no branch holds is refused;
+    # second review on PR #265: N1 every bound commit needs a report; N2 a report of a commit outside the checked commit's history is refused (the rule after the third review, M1);
     # N3 a report whose manifest row shows a failed or head-mismatched run does not count
     def test_every_bound_commit_needs_a_report(self):
         commit, digest = self.stored_report()   # covers its own commit, not HEAD
@@ -304,6 +304,8 @@ class StatusCheck(unittest.TestCase):
         for placeholder, value in (("<ACCEPTED\\|REJECTED>", "ACCEPTED"), ("<accept\\|reject>", "accept"),
                                    ("<delivered commit, 40-hex>", self.head), ("<64-hex>", "d" * 64), ("<SDD-XXX-nn,…>", "SDD-GOD-01")):
             self.assertIn(placeholder, row); row = row.replace(placeholder, value)
+        import sdd_config   # the verdict is signed by the designated approver the fixture's sdd.toml names (roles.approver)
+        row = row.replace("<approver>", sdd_config.load(self.root / "sdd/sdd.toml")[0]["roles"]["approver"])
         return re.sub(r"<[^<>]*>", "x", row)
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):

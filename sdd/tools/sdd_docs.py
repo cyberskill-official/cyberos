@@ -12,7 +12,7 @@ README.md, AGENTS.md and app/README.md. Hand-written prose around the markers st
 sdd/tools/status.py --check runs the same comparison, so a stale block fails CI. Standard library only; reads
 SDD_ROOT like status.py. Facts are chosen to change only when the records change, never with the clock.
 Targets, record paths, the constitution id, the implementation/migrations directories and the database line come
-from sdd/sdd.toml (sdd_config.py; defaults are CyberOS's).
+from sdd/sdd.toml (sdd_config.py; project values have no defaults, a missing one fails --check).
 """
 import re, sys
 from pathlib import Path

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Kit tests (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13, acceptance: the unmodified tool passes on a second repository).
+"""Kit tests (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13, acceptance: the unmodified tool passes on a second repository;
+DEC-099: project values are asked for, never taken from CyberOS, and verified).
 
 Each test scaffolds a fresh repository with sdd_init.py in a temporary directory, commits it with a throw-away
 identity given on the commit command only, and runs this directory's status.py and sdd_docs.py against it through
@@ -23,6 +24,10 @@ try:
 except ImportError:   # Python 3.10: the tools read sdd.toml with sdd_config's subset parser
     tomllib = None
 
+# the project values a scaffold is asked for (sdd_init.FIELDS); none comes from CyberOS
+VALUES = {"name": "Kit Pilot", "owner": "Kit Tester", "approver": "Kit Tester", "evidence_reviewer": "Kit Reviewer",
+          "god": "none", "approvers": "kit-tester,kit-reviewer", "exempt": "kit-tester", "branch": "main"}
+QUIET = lambda *_: None   # sdd_init reports derived values; the tests check them instead
 IDENTITY = ["-c", "user.name=kit-test", "-c", "user.email=kit@test.invalid", "-c", "commit.gpgsign=false"]
 T0 = "2099-01-01 10:0{} +0700"   # fixture rows sit after the scaffold's own rows
 
@@ -41,7 +46,7 @@ def git(root, *args):
 class Kit(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sdd-kit-"))
-        self.root, _ = sdd_init.init(self.tmp / "pilot", name="Kit Pilot", owner="Kit Tester")
+        self.root, _ = sdd_init.init(self.tmp / "pilot", VALUES, out=QUIET)
         git(self.root, "init", "-q")
         self.commit("sdd: scaffold")
 
@@ -138,7 +143,189 @@ class Kit(unittest.TestCase):
 
     def test_init_refuses_a_non_empty_directory(self):
         with self.assertRaises(SystemExit):
-            sdd_init.init(self.root)
+            sdd_init.init(self.root, VALUES, out=QUIET)
+
+    # (c) project values: asked for, never taken from CyberOS, verified afterwards (DEC-099)
+    def test_scaffold_holds_the_given_values_and_no_cyberos_value(self):
+        cfg, problems = sdd_config.load(self.root / "sdd/sdd.toml")
+        self.assertEqual(problems, [])
+        self.assertEqual((cfg["roles"]["approver"], cfg["roles"]["evidence_reviewer"], cfg["roles"]["god"]), ("Kit Tester", "Kit Reviewer", []))
+        self.assertEqual((cfg["review"]["approvers"], cfg["review"]["approval_optional_authors"]), (["kit-tester", "kit-reviewer"], ["kit-tester"]))
+        text = (self.root / "sdd/sdd.toml").read_text(encoding="utf-8")
+        for cyberos in ("Stephen", "zintaen", "cyberskill", "impl/first-wave", "CONST-SDD-001", "app/supabase"):
+            self.assertNotIn(cyberos, text)
+        self.check(0, r"designated approver: Kit Tester; evidence reviewer: Kit Reviewer", r"GOD role holders: none",
+                   r"approvers \(GitHub\): kit-tester, kit-reviewer; exempt from approval: kit-tester")
+
+    def test_missing_project_value_fails_instead_of_a_default(self):
+        self.edit("sdd/sdd.toml", 'approver = "Kit Tester"\n', "")
+        self.edit("sdd/sdd.toml", 'name = "Kit Pilot"\n', "")
+        self.check(1, r"configuration: sdd\.toml: missing roles\.approver", r"configuration: sdd\.toml: missing project\.name")
+        (self.root / "sdd/sdd.toml").unlink()
+        self.check(1, r"configuration: sdd\.toml not found")
+
+    def test_invalid_values_fail(self):
+        self.edit("sdd/sdd.toml", 'approvers = ["kit-tester", "kit-reviewer"]', 'approvers = ["kit-reviewer", "bad login!"]')
+        self.check(1, r"review\.approvers: 'bad login!' is not a GitHub login",
+                   r"note: review\.approval_optional_authors: kit-tester is exempt from approval but is not in review\.approvers")
+        self.edit("sdd/sdd.toml", 'approvers = ["kit-reviewer", "bad login!"]', 'approvers = ["kit-reviewer"]')
+        self.edit("sdd/sdd.toml", 'approval_optional_authors = ["kit-tester"]', 'approval_optional_authors = []')
+        self.check(1, r"kit-reviewer's own pull requests can never be approved")
+        self.edit("sdd/sdd.toml", 'evidence_reviewer = "Kit Reviewer"', 'evidence_reviewer = ""')
+        self.check(1, r"roles\.evidence_reviewer is empty")
+
+    def test_gate_verdict_must_be_signed_by_the_approver(self):
+        subject = git(self.root, "rev-parse", "HEAD")
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(0)} | session:start — analyst session, kit test | in progress | Kit Tester | fixture |\n")
+        self.append("sdd/records/decisions.md", f"| DEC-001 | {T0.format(5)} | **Gate 1.** gate:1 verdict:approve subject:{subject} scope:SDD-CORE-01 | Somebody Else (verdict) | fixture |\n")
+        self.append("sdd/records/standing.md", "\n- Gate 1 (fixture) — DEC-001\n")
+        self.append("sdd/records/progress.md", f"| PRG-004 | {T0.format(7)} | session:end — kit test | reported complete | Kit Tester | next: none |\n")
+        tool("sdd_docs.py", self.root, "--write")
+        self.check(1, r"DEC-001 records a gate verdict not signed by the designated approver Kit Tester")
+        self.edit("sdd/records/decisions.md", "Somebody Else (verdict)", "Kit Tester (verdict)")
+        tool("sdd_docs.py", self.root, "--write")
+        self.check(0)
+
+    def test_override_must_be_recorded_by_a_god_holder(self):
+        self.append("sdd/records/progress.md",
+                    f"| PRG-003 | {T0.format(0)} | Fixture override:C-11 subject:{'a' * 12} | reported complete | Kit Tester | fixture |\n")
+        self.check(1, r"PRG-003 records override:C-11 but its author cell names no GOD holder \(roles\.god: none\)")
+        self.edit("sdd/sdd.toml", "god = []", 'god = ["Kit Tester"]')
+        self.check(0, r"PRG-003 C-11 overridden by GOD")
+
+    def test_init_without_values_names_what_is_missing(self):
+        with self.assertRaises(SystemExit) as e:
+            sdd_init.init(self.tmp / "bare", {"name": "Bare"}, out=QUIET)
+        for need in ("--owner", "--approver", "--evidence-reviewer", "--god", "--approvers", "--exempt-authors"):
+            self.assertIn(need, str(e.exception))
+
+    def test_init_asks_and_re_asks_on_an_invalid_answer(self):
+        answers = iter(["", "Ann", "Ann", "Bo", "none", "not a login!", "ann-x,bo-y", "none", "", "main", "none", "none"])
+        asked = []
+        def ask(q): asked.append(q); return next(answers)
+        root, _ = sdd_init.init(self.tmp / "asked", {}, interactive=True, ask=ask, out=QUIET)
+        cfg, problems = sdd_config.load(root / "sdd/sdd.toml")
+        self.assertEqual(problems, [])
+        self.assertEqual(cfg["project"]["name"], "asked")   # the offered default: the directory name
+        self.assertEqual(cfg["review"]["approvers"], ["ann-x", "bo-y"])
+        self.assertEqual(sum("approval counts" in q for q in asked), 2)   # asked again after the invalid login
+        self.assertEqual(sum("Working branch" in q for q in asked), 2)   # no default branch in a directory without git (L4)
+        self.assertEqual(cfg["implementation"]["branch"], "main")
+        with self.assertRaises(SystemExit) as e:   # input ends: a message, not a traceback (nit 3)
+            sdd_init.init(self.tmp / "eof", {}, interactive=True, ask=lambda q: (_ for _ in ()).throw(EOFError()), out=QUIET)
+        self.assertIn("input ended before project.name", str(e.exception))
+
+    # findings of the agent review on PR #271 (M1, L1-L4, nits 2 and 7)
+    def verdict_by(self, who, t="2099-01-01 10:05 +0700"):
+        subject = git(self.root, "rev-parse", "HEAD")
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(0)} | session:start — analyst session, kit test | in progress | Kit Tester | fixture |\n")
+        self.append("sdd/records/decisions.md", f"| DEC-001 | {t} | **Gate 1.** gate:1 verdict:approve subject:{subject} scope:SDD-CORE-01 | {who} | fixture |\n")
+        self.append("sdd/records/standing.md", "\n- Gate 1 (fixture) — DEC-001\n")
+        self.append("sdd/records/progress.md", f"| PRG-004 | {T0.format(7)} | session:end — kit test | reported complete | Kit Tester | next: none |\n")
+        tool("sdd_docs.py", self.root, "--write")
+
+    def test_a_former_approver_keeps_their_verdicts_valid(self):   # M1
+        self.verdict_by("Kit Tester (verdict); Claude (record, analyst)")
+        self.check(0)
+        self.edit("sdd/sdd.toml", 'approver = "Kit Tester"', 'approver = "Next Approver"')
+        self.check(1, r"DEC-001 records a gate verdict not signed by the designated approver Next Approver")
+        self.append("sdd/sdd.toml", '\n[[roles.former]]\nrole = "approver"\nname = "Kit Tester"\nuntil = "2099-01-01 10:05 +0700"\n')
+        self.check(0, r"former approver: Kit Tester \(until 2099-01-01 10:05 \+0700\)")
+        self.edit("sdd/sdd.toml", 'until = "2099-01-01 10:05 +0700"', 'until = "2099-01-01 10:04 +0700"')
+        self.check(1, r"DEC-001 records a gate verdict not signed")   # the verdict is after their term ended
+        self.edit("sdd/sdd.toml", 'until = "2099-01-01 10:04 +0700"', 'until = "yesterday"')
+        self.check(1, r"roles\.former: until 'yesterday' is not")
+
+    def test_signers_are_whole_names(self):   # L1
+        self.verdict_by("Kit Tester (verdict); Claude (record, analyst)")
+        self.edit("sdd/sdd.toml", 'approver = "Kit Tester"', 'approver = "Kit"')
+        self.check(1, r"not signed by the designated approver Kit ")
+        self.edit("sdd/sdd.toml", 'approver = "Kit"', 'approver = "analyst"')   # text inside the parentheses is no name
+        self.check(1, r"not signed by the designated approver analyst ")
+        self.assertEqual(sdd_config.signers("Stephen Cheng (verdict); Claude (record, analyst)"), ["stephen cheng", "claude"])
+
+    def test_directory_answers_stay_inside_the_repository(self):   # L3
+        for bad in ("../outside", "/abs/x", "a/../b"):
+            with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", bad)
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", "nowhere", self.root)   # adopt/configure: must exist
+        root, written = sdd_init.init(self.tmp / "withsrc", {**VALUES, "impl_dir": "src", "migrations": "src/db"}, out=QUIET)
+        self.assertIn("src/.gitkeep", written); self.assertTrue((root / "src/db/.gitkeep").exists())
+        self.assertEqual(sdd_init.verify(root, out=QUIET), 0)
+
+    def test_branch_comes_from_git_or_is_asked(self):   # L4
+        with self.assertRaises(SystemExit) as e:
+            sdd_init.init(self.tmp / "nogit", {k: v for k, v in VALUES.items() if k != "branch"}, out=QUIET)
+        self.assertIn("--branch", str(e.exception))
+        d = self.tmp / "withgit"; d.mkdir(); git(d, "init", "-q", "-b", "trunk")
+        lines = []
+        root, _ = sdd_init.init(d, {k: v for k, v in VALUES.items() if k != "branch"}, out=lines.append)
+        self.assertEqual(sdd_config.load(root / "sdd/sdd.toml")[0]["implementation"]["branch"], "trunk")
+        self.assertTrue(any("the repository's current branch" in l for l in lines), lines)
+
+    def test_adopt_never_writes_through_a_dangling_symlink(self):   # nit 2
+        legacy = self.tmp / "linked"; legacy.mkdir()
+        os.symlink(self.tmp / "elsewhere.md", legacy / "README.md")
+        _, _, aside, _ = sdd_init.adopt(legacy, {**VALUES, "impl_dir": "none", "migrations": "none", "legacy_tip": "none"}, out=QUIET)
+        self.assertEqual(aside.get("README.md"), "sdd/README.md")
+        self.assertFalse((self.tmp / "elsewhere.md").exists())
+
+    def test_package_prefix_is_a_project_value(self):   # nit 7
+        self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
+        self.check(1, r"missing ids\.package_prefix")
+
+    def test_adopt_keeps_existing_files_and_passes(self):
+        legacy = self.tmp / "legacy"; (legacy / "src").mkdir(parents=True)
+        (legacy / "README.md").write_text("# Legacy\n", encoding="utf-8"); (legacy / "AGENTS.md").write_text("old\n", encoding="utf-8")
+        (legacy / "src/a.py").write_text("x = 1\n", encoding="utf-8")
+        git(legacy, "init", "-q"); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "legacy")
+        tip = git(legacy, "rev-parse", "HEAD")
+        _, written, aside, _ = sdd_init.adopt(legacy, {**{k: v for k, v in VALUES.items() if k != "branch"}, "impl_dir": "src", "migrations": "none"}, out=QUIET)
+        self.assertEqual((legacy / "README.md").read_text(encoding="utf-8"), "# Legacy\n")
+        self.assertEqual((legacy / "AGENTS.md").read_text(encoding="utf-8"), "old\n")
+        self.assertEqual(aside, {"AGENTS.md": "sdd/AGENTS.md", "README.md": "sdd/README.md"})
+        cfg, problems = sdd_config.load(legacy / "sdd/sdd.toml")
+        self.assertEqual((problems, cfg["repository"]["legacy_tip"], cfg["docs"]["targets"]), ([], tip, ["sdd/README.md", "sdd/AGENTS.md"]))
+        git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: kit")
+        code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
+        with self.assertRaises(SystemExit): sdd_init.adopt(legacy, VALUES, out=QUIET)   # already adopted: configure, not adopt
+
+    def test_configure_fills_missing_keys_of_an_older_file(self):
+        p = self.root / "sdd/sdd.toml"
+        text = p.read_text(encoding="utf-8")
+        text = re.sub(r"\n\[roles\].*?(?=\n\[docs\])", "", text, flags=re.S).replace('approvers = ["kit-tester", "kit-reviewer"]\n', "")
+        p.write_text(text, encoding="utf-8")
+        self.check(1, r"missing roles\.god", r"missing review\.approvers")
+        with self.assertRaises(SystemExit): sdd_init.configure(self.root, {"approver": "Kit Tester"}, out=QUIET)
+        keys = sdd_init.configure(self.root, {"approver": "Kit Tester", "evidence_reviewer": "Kit Reviewer", "god": "none",
+                                              "approvers": "kit-tester,kit-reviewer"}, out=QUIET)
+        self.assertEqual(sorted(keys), ["review.approvers", "roles.approver", "roles.evidence_reviewer", "roles.god"])
+        self.commit("sdd: configure")
+        self.check(0)
+        self.assertEqual(sdd_init.verify(self.root, out=QUIET), 0)
+
+    def test_names_with_quotes_stay_valid_toml(self):
+        root, _ = sdd_init.init(self.tmp / "quoted", {**VALUES, "name": 'Acme "Q" Portal', "owner": 'Jo "J" Doe'}, out=QUIET)
+        cfg, problems = sdd_config.load(root / "sdd/sdd.toml")
+        self.assertEqual((problems, cfg["project"]["name"], cfg["project"]["owner"]), ([], 'Acme "Q" Portal', 'Jo "J" Doe'))
+
+    def test_set_keys_inserts_inside_the_section_not_under_the_next_ones_comment(self):
+        text = '[review]\napproval_optional_authors = []\n\n# comment of the next section\n[docs]\ntargets = []\n'
+        out = sdd_init.set_keys(text, {"review": {"approvers": []}, "roles": {"god": []}})
+        self.assertIn("approval_optional_authors = []\napprovers = []\n\n# comment of the next section\n[docs]", out)
+        self.assertTrue(out.endswith("[roles]\ngod = []\n"))
+
+    def test_verify_checks_logins_on_github_when_asked(self):
+        class R:
+            def __init__(self, code, out="", err=""): self.returncode, self.stdout, self.stderr = code, out, err
+        def runner(args):
+            if args[0] == "users/kit-reviewer": return R(1, err="gh: Not Found (HTTP 404)")
+            if args[0].startswith("users/"): return R(0, "{}")
+            return R(0, "none\n" if "kit-tester" in args[0] else "write\n")
+        lines = []
+        n = sdd_init.verify(self.root, github="acme/pilot", out=lines.append, runner=runner)
+        self.assertEqual(n, 2, lines)
+        self.assertTrue(any("kit-reviewer: no such GitHub account" in l for l in lines), lines)
+        self.assertTrue(any("kit-tester has no access to acme/pilot" in l for l in lines), lines)
 
 
 class PackageIds(unittest.TestCase):
@@ -198,14 +385,19 @@ OUTSIDE = {
 
 
 class TomlFallback(unittest.TestCase):
-    FILES = [HERE.parent / "sdd.toml", HERE / "templates/sdd.toml"]
+    FILES = [HERE.parent / "sdd.toml"]
 
     @unittest.skipIf(tomllib is None, "tomllib absent (Python 3.10): nothing to compare against")
     def test_subset_parser_matches_tomllib(self):
-        for f in self.FILES:
-            self.assertTrue(f.exists(), f)
-            text = f.read_text(encoding="utf-8")
-            self.assertEqual(sdd_config.loads_subset(text), tomllib.loads(text), f)
+        tmp = Path(tempfile.mkdtemp(prefix="sdd-kit-"))
+        try:
+            root, _ = sdd_init.init(tmp / "toml", VALUES, out=QUIET)   # the template as written: placeholders filled
+            for f in self.FILES + [root / "sdd/sdd.toml"]:
+                self.assertTrue(f.exists(), f)
+                text = f.read_text(encoding="utf-8")
+                self.assertEqual(sdd_config.loads_subset(text), tomllib.loads(text), f)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
         self.assertEqual(sdd_config.loads_subset(SAMPLE), tomllib.loads(SAMPLE))
 
     def test_subset_parser_rejects_what_it_does_not_read(self):

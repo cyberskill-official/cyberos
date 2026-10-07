@@ -1,28 +1,51 @@
 #!/usr/bin/env python3
-"""Scaffold a new SDD repository from this kit (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13).
+"""Set up the SDD kit in a repository, ask for its project values, and verify them (PLAN-RW-001 KIT-01;
+REC-AUDIT-002 F-13; DEC-099).
 
-  python3 sdd/tools/sdd_init.py <target-dir> [--name NAME] [--owner OWNER] [--branch BRANCH]
+  python3 sdd/tools/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
+  python3 sdd/tools/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
+                                                             changed; a kit file whose path is taken is written beside it
+  python3 sdd/tools/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
+                                                             write it (a repository set up with an older kit)
+  python3 sdd/tools/sdd_init.py verify [<repo>] [--github OWNER/REPO]
+                                                             check the project values; with --github also that each
+                                                             GitHub login exists and has access to the repository
+  values: --name --owner --approver --evidence-reviewer --god --approvers --exempt-authors --branch --impl-dir
+          --migrations --legacy-tip  (lists comma-separated; "none" for an empty list, "any" for approvers = any
+          non-author); --no-input never prompts
+  (the form `sdd_init.py <new-dir> --name … --owner …` still works and means `init`)
 
-The target must be new, empty, or contain only `.git`. It receives:
-  sdd/sdd.toml                    configuration for the tools (every key set, values for the new repository)
+The project values are those no repository can inherit from another: who owns the project, who signs the gate
+verdicts, who reviews evidence, who holds the GOD role, whose GitHub approvals count, whose pull requests are exempt
+from approval, the working branch and the implementation directories. When a terminal is attached each missing value
+is asked for; a default is offered only where it comes from the repository itself (its directory name, current branch
+or last commit), never from another project. Without a terminal (or with --no-input) a missing value is an error that
+names the flag to pass. Every command ends by verifying the configuration: missing or invalid values are listed and
+the command exits 1. `status.py --check` runs the same verification on every run, so CI catches a later change.
+
+Written by init and adopt:
+  sdd/sdd.toml                    configuration for the tools (every project value set)
   sdd/constitution.md, sdd/specs/<slug>/spec.md, sdd/plan/plan.md, sdd/plan/adr/README.md, sdd/tasks/tasks.md
                                   templates with the header fields and section skeletons the tools expect
   sdd/records/decisions.md, progress.md, standing.md
                                   log headers; progress.md opens with a session:start / session:end pair
-  AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (block written here)
-  sdd/tools/                      an unmodified copy of status.py, sdd_docs.py, sdd_config.py, sdd_init.py,
-                                  test_kit.py, archive_evidence.py and templates/
-  .github/workflows/sdd-gate.yml  CI template: records check, generated-docs check, tool tests
+  AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (adopt writes the kit's
+                                  AGENTS.md and README.md under sdd/ when the repository already has its own)
+  sdd/tools/                      an unmodified copy of the kit's tools and templates/
+  .github/workflows/sdd-gate.yml, review-evidence.yml, review-evidence-rerun.yml
+                                  CI: records check, generated-docs check, tool tests; the approval check that reads
+                                  [review] from the base branch
   .gitignore
-It does not run git: initialize and commit yourself, then `python3 sdd/tools/status.py --check` passes.
-Templates live in sdd/tools/templates/ (placeholders @@NAME@@). Standard library only.
+It does not run git: commit yourself, then `python3 sdd/tools/status.py --check` passes. Standard library only.
 """
-import argparse, datetime, os, re, shutil, subprocess, sys
+import argparse, datetime, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+KIT_ROOT = HERE.parents[1]
 TEMPLATES = HERE / "templates"
-TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py"]
+TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py"]
+WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
     "sdd.toml": "sdd/sdd.toml",
@@ -40,8 +63,50 @@ LAYOUT = {
     "gitignore": ".gitignore",
     "sdd-gate.yml": ".github/workflows/sdd-gate.yml",
 }
+# adopt: where a kit file goes when the repository already has a file at its path ("" = leave it out and say so)
+ADOPT_ASIDE = {"AGENTS.md": "sdd/AGENTS.md", "README.md": "sdd/README.md", "CLAUDE.md": "", ".gitignore": ""}
 sys.path.insert(0, str(HERE))
 from sdd_docs import BEGIN, END   # the generated-status markers, one definition
+import sdd_config
+
+# The values asked for. kind: text | names | logins | any_logins | ref | dir | sha | int | path | lines
+# (names/logins are lists; "none" = [], and for any_logins "any" = []). `modes` = the commands that ask for it; the
+# others derive it from the kit's own layout (configure asks for every missing key, whatever it is).
+FIELDS = {
+    "project.name": ("name", "Project name", "text", ("init", "adopt")),
+    "project.owner": ("owner", "Owner (adopts the constitution, owns the decision log)", "text", ("init", "adopt")),
+    "roles.approver": ("approver", "Designated approver (signs the Gate 1 and Gate 2 verdicts)", "text", ("init", "adopt")),
+    "roles.evidence_reviewer": ("evidence_reviewer", "Evidence reviewer (the second person at the gates; should not be the approver)", "text", ("init", "adopt")),
+    "roles.god": ("god", "GOD role holders (names, comma-separated; 'none' if nobody holds it)", "names", ("init", "adopt")),
+    "review.approvers": ("approvers", "GitHub logins whose approval counts (comma-separated; 'any' = any account other than the author)", "any_logins", ("init", "adopt")),
+    "review.approval_optional_authors": ("exempt", "GitHub logins whose pull requests merge without an approval (comma-separated; 'none' = nobody)", "logins", ("init", "adopt")),
+    "implementation.branch": ("branch", "Working branch (pull requests target it; the CI push trigger)", "ref", ("init", "adopt")),
+    "implementation.dir": ("impl_dir", "Implementation directory ('none' if there is none yet)", "dir", ("init", "adopt")),
+    "implementation.migrations": ("migrations", "Database migrations directory ('none' if there are none)", "dir", ("init", "adopt")),
+    "implementation.schema_snapshot": ("schema_snapshot", "Schema dump compared between releases ('none' if there is none)", "text_or_none", ()),
+    "ids.package_prefix": ("package_prefix", "Work-package id prefix (the kit's own is SDD)", "prefix", ()),
+    "repository.legacy_tip": ("legacy_tip", "Last commit before SDD; the secret scan starts after it ('none' scans the whole history)", "sha", ("adopt",)),
+    "repository.default_branch_note": ("default_branch_note", "Note added to the default-branch warning ('none' for no note)", "text_or_none", ()),
+    "paths.spec": ("spec", "Specification file (its 'Still open:' paragraph is shown with the open items)", "path", ()),
+    "custody.baselines": ("baselines", "Frozen accepted records are [[custody.baselines]] tables you add by hand; type 'none' to record that there are none yet", "none_only", ()),
+    "enforcement.from_prg": ("from_prg", "First progress row (PRG number) held to the ledger conventions", "int", ()),
+    "enforcement.from_dec": ("from_dec", "First decision row (DEC number) held to the ledger conventions", "int", ()),
+    "evidence.manifest": ("manifest", "Manifest of stored test reports ('none' if reports are not stored yet)", "path_or_none", ()),
+    "evidence.from_prg": ("evidence_from_prg", "First progress row from which listed packages must cite a stored report", "int", ()),
+    "evidence.packages": ("packages", "Work packages whose completions must cite a stored report (comma-separated; 'none')", "lines", ()),
+    "docs.targets": ("targets", "Files carrying the generated status block (comma-separated)", "paths", ()),
+    "docs.constitution_id": ("constitution_id", "Constitution id (CONST-<KEY>-001)", "text", ()),
+    "docs.database_label": ("database_label", "Label of the generated database line ('none' omits the line)", "text_or_none", ()),
+    "docs.database_note": ("database_note", "Note on the database line ('none' for no note)", "text_or_none", ()),
+}
+BY_NAME = {f[0]: key for key, f in FIELDS.items()}
+FLAGS = {"name": "--name", "owner": "--owner", "approver": "--approver", "evidence_reviewer": "--evidence-reviewer",
+         "god": "--god", "approvers": "--approvers", "exempt": "--exempt-authors", "branch": "--branch",
+         "impl_dir": "--impl-dir", "migrations": "--migrations", "legacy_tip": "--legacy-tip"}
+
+
+class Invalid(ValueError):
+    pass
 
 
 def slugify(name):
@@ -49,57 +114,353 @@ def slugify(name):
     return s or "project"
 
 
-def init(target, name=None, owner=None, branch="main", now=None):
-    target = Path(target).resolve()
-    if target.exists():
-        if not target.is_dir(): raise SystemExit(f"{target} exists and is not a directory")
-        extra = [p.name for p in target.iterdir() if p.name != ".git"]
-        if extra: raise SystemExit(f"{target} is not empty ({', '.join(sorted(extra)[:5])}); sdd_init only scaffolds a new or empty directory")
-    name = (name or target.name).strip()
-    slug = slugify(name)
+def git_out(root, *args):
+    try:
+        r = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, timeout=30)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def parse(kind, raw, root=None):
+    """The value of one answer or flag, or Invalid with the reason."""
+    raw = (raw or "").strip()
+    none = raw.casefold() == "none"
+    def items(): return [] if none or not raw else [x.strip() for x in raw.split(",") if x.strip()]
+    if kind == "text":
+        if not raw: raise Invalid("an answer is needed")
+        return raw
+    if kind == "text_or_none": return "" if none else raw
+    if kind == "names":
+        if not raw: raise Invalid("name them, or answer 'none'")
+        return items()
+    if kind in ("logins", "any_logins"):
+        if not raw: raise Invalid("list the logins, or answer " + ("'any'" if kind == "any_logins" else "'none'"))
+        if kind == "any_logins" and raw.casefold() == "any": return []
+        if kind == "any_logins" and none: raise Invalid("'none' would let nobody approve; answer 'any' for any account other than the author")
+        bad = [x for x in items() if not sdd_config.LOGIN.fullmatch(x)]
+        if bad: raise Invalid(f"not a GitHub login: {', '.join(bad)}")
+        return items()
+    if kind == "ref":
+        if not raw: raise Invalid("an answer is needed")
+        if not re.fullmatch(r"[A-Za-z0-9._/-]+", raw) or ".." in raw or raw.startswith(("-", "/")) or raw.endswith(("/", ".lock")):
+            raise Invalid(f"not a valid branch name: {raw}")
+        return raw
+    if kind == "prefix":
+        if not re.fullmatch(r"[A-Z][A-Z0-9]*", raw): raise Invalid("an upper-case id such as SDD")
+        return raw
+    if kind in ("dir", "path", "path_or_none"):
+        if kind != "path" and none: return ""
+        if not raw: raise Invalid("an answer is needed" + ("" if kind == "path" else ", or 'none'"))
+        if raw.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", raw) or ".." in re.split(r"[/\\]", raw):
+            raise Invalid(f"{raw}: give a path inside the repository, without a leading / or '..'")
+        rel = raw.rstrip("/")
+        if root is not None:   # init passes no root: its directories are created with the scaffold
+            p = Path(root) / rel
+            if kind == "dir" and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
+            if kind in ("path", "path_or_none") and not p.is_file(): raise Invalid(f"{rel} does not exist")
+        return rel
+    if kind == "sha":
+        if none: return ""
+        if not re.fullmatch(r"[0-9a-f]{7,40}", raw): raise Invalid("not a commit id (or 'none')")
+        if root is not None and (Path(root) / ".git").exists() and not git_out(root, "rev-parse", "-q", "--verify", raw + "^{commit}"):
+            raise Invalid(f"{raw} is not a commit of this repository")
+        return git_out(root, "rev-parse", raw) if root is not None and (Path(root) / ".git").exists() else raw
+    if kind == "int":
+        if not re.fullmatch(r"[1-9][0-9]*", raw): raise Invalid("a positive row number is needed")
+        return int(raw)
+    if kind == "none_only":
+        if not none: raise Invalid("add the [[custody.baselines]] tables by hand, or answer 'none'")
+        return []
+    if kind == "lines": return items()
+    if kind == "paths":
+        if not raw: raise Invalid("name at least one file")
+        return items()
+    raise Invalid(f"unknown kind {kind}")
+
+
+def shown(v):
+    if isinstance(v, list): return ", ".join(v) if v else "none"
+    return "none" if v == "" else str(v)
+
+
+def collect(names, given, defaults, root, interactive, ask=input, out=print):
+    """Values for `names` (field names): a given flag is checked, otherwise the user is asked (when interactive) with a
+    derived default offered; without a terminal a missing value is an error naming its flag."""
+    values, errors = {}, []
+    for n in names:
+        key = BY_NAME[n]; _, question, kind, _ = FIELDS[key]
+        if given.get(n) is not None:
+            try: values[n] = parse(kind, given[n], root); continue
+            except Invalid as e:
+                if not interactive: errors.append(f"{FLAGS.get(n, n)} {given[n]!r}: {e}"); continue
+                out(f"  {FLAGS.get(n, n)} {given[n]!r}: {e}")
+        if interactive:
+            d = defaults[n][0] if n in defaults else None
+            while True:
+                try: a = ask(f"{question}{f' [{shown(d)}]' if d is not None else ''}: ")
+                except EOFError: raise SystemExit(f"\ninput ended before {key} was answered; pass {FLAGS.get(n, 'it in sdd/sdd.toml')} or run again")
+                if not a.strip() and n in defaults: values[n] = d; break
+                try: values[n] = parse(kind, a, root); break
+                except Invalid as e: out(f"  {e}")
+        elif n in defaults:
+            values[n], source = defaults[n]; out(f"  {key} = {shown(values[n])} ({source}; pass {FLAGS.get(n, '')} to change it)")
+        else:
+            errors.append(f"{key} is needed: " + (f"pass {FLAGS[n]}" if n in FLAGS else "set it in sdd/sdd.toml") + " (or run with a terminal to be asked)")
+    if errors: raise SystemExit("missing or invalid project values:\n  " + "\n  ".join(errors))
+    return values
+
+
+def toml_value(v):
+    if isinstance(v, bool): return "true" if v else "false"
+    if isinstance(v, int): return str(v)
+    if isinstance(v, list): return "[" + ", ".join(toml_value(x) for x in v) + "]"
+    return json.dumps(v, ensure_ascii=False)   # a JSON string is a TOML basic string
+
+
+def render(text, values):
+    for k, v in values.items(): text = text.replace(k, v)
+    left = re.findall(r"@@[A-Z_]+@@", text)
+    if left: raise SystemExit(f"template placeholder without a value: {left[0]}")
+    return text
+
+
+def placeholders(v, slug, targets, now):
     upper = slug.upper()
-    now = now or datetime.datetime.now().astimezone()
-    values = {
-        "@@TITLE@@": name, "@@SLUG@@": slug, "@@UPPER@@": upper, "@@OWNER@@": owner or "Owner",
-        "@@CONST_ID@@": f"CONST-{upper}-001", "@@BRANCH@@": branch,
+    return {
+        "@@TITLE@@": v["name"], "@@SLUG@@": slug, "@@UPPER@@": upper, "@@OWNER@@": v["owner"],
+        "@@CONST_ID@@": f"CONST-{upper}-001", "@@BRANCH@@": v["branch"],
+        "@@APPROVER@@": json.dumps(v["approver"], ensure_ascii=False)[1:-1],
+        "@@EVIDENCE_REVIEWER@@": json.dumps(v["evidence_reviewer"], ensure_ascii=False)[1:-1],
+        "@@GOD@@": toml_value(v["god"]), "@@APPROVERS@@": toml_value(v["approvers"]), "@@EXEMPT@@": toml_value(v["exempt"]),
+        "@@IMPL_DIR@@": v["impl_dir"], "@@MIGRATIONS@@": v["migrations"], "@@LEGACY_TIP@@": v.get("legacy_tip", ""),
+        "@@TARGETS@@": toml_value(targets),
         "@@DATE@@": now.strftime("%Y-%m-%d"), "@@NOW@@": now.strftime("%Y-%m-%d %H:%M %z"),
         "@@STATUS_BLOCK@@": BEGIN + "\n" + END,
     }
-    def fill(text):
-        for k, v in values.items(): text = text.replace(k, v)
-        left = re.findall(r"@@[A-Z_]+@@", text)
-        if left: raise SystemExit(f"template placeholder without a value: {left[0]}")
-        return text
+
+
+def asked(mode): return [FIELDS[k][0] for k in FIELDS if mode in FIELDS[k][3]]
+
+
+def derived_defaults(mode, target):
+    """{field: (value, where it comes from)}: only what the target itself shows, never another project's value."""
+    d = {"name": (target.name, "the directory name")}
+    if (target / ".git").exists():
+        cur = git_out(target, "symbolic-ref", "-q", "--short", "HEAD")
+        if cur: d["branch"] = (cur, "the repository's current branch")
+    if mode == "init":
+        d.update(impl_dir=("", "a new directory has no implementation yet"), migrations=("", "a new directory has no migrations yet"))
+    else:
+        head = git_out(target, "rev-parse", "-q", "--verify", "HEAD")
+        d["legacy_tip"] = (head, "the repository's last commit") if head else ("", "the repository has no commit")
+    return d
+
+
+def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print):
+    """init or adopt `target`; returns (target, written, aside). `values` maps field names to answers (strings, as on the
+    command line) or to final values (lists for lists)."""
+    target = Path(target).resolve()
+    if mode == "init":
+        if target.exists():
+            if not target.is_dir(): raise SystemExit(f"{target} exists and is not a directory")
+            extra = [p.name for p in target.iterdir() if p.name != ".git"]
+            if extra: raise SystemExit(f"{target} is not empty ({', '.join(sorted(extra)[:5])}); use `sdd_init.py adopt` for an existing repository")
+    else:
+        if not target.is_dir(): raise SystemExit(f"{target} is not a directory; use `sdd_init.py init` for a new one")
+        if (target / "sdd/sdd.toml").exists(): raise SystemExit(f"{target} already has sdd/sdd.toml; use `sdd_init.py configure` and `verify`")
+    given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
+    v = collect(asked(mode), given, derived_defaults(mode, target), None if mode == "init" else target, interactive, ask, out)
+    if mode == "init": v["legacy_tip"] = ""
+    slug = slugify(v["name"])
+    now = now or datetime.datetime.now().astimezone()
+    dests = {src: dst for src, dst in LAYOUT.items()}
+    aside, skipped = {}, []
+    if mode == "adopt":
+        for src, dst in LAYOUT.items():
+            d = dst.replace("@@SLUG@@", slug)
+            if os.path.lexists(target / d):   # a dangling symlink counts as taken: never write through it
+                alt = ADOPT_ASIDE.get(d)
+                if alt and not os.path.lexists(target / alt): dests[src] = alt; aside[d] = alt
+                else: dests[src] = None; skipped.append(d)
+    targets = [dests[s] for s in ("README.md", "AGENTS.md") if dests[s]]
+    if not targets: raise SystemExit("adopt: no place for the generated status block (README.md, AGENTS.md and their sdd/ alternatives all exist)")
+    ph = placeholders(v, slug, targets, now)
     written = []
     for src, dst in LAYOUT.items():
-        out = target / fill(dst)
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(fill((TEMPLATES / src).read_text(encoding="utf-8")), encoding="utf-8")
-        written.append(out.relative_to(target).as_posix())
+        if dests[src] is None: continue
+        rel = render(dests[src], ph)
+        tph = {**ph, **{k: json.dumps(ph[k], ensure_ascii=False)[1:-1] for k in ("@@TITLE@@", "@@OWNER@@")}} if src == "sdd.toml" else ph
+        text = render((TEMPLATES / src).read_text(encoding="utf-8"), tph)   # sdd.toml: names escaped as TOML strings
+        if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
+            text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
+        if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
+        out_p = target / rel
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(text, encoding="utf-8"); written.append(rel)
+    for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
+        if d and not (target / d).exists():
+            (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8"); written.append(f"{d}/.gitkeep")
     tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
     for t in TOOLS:
+        if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
         shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
-    shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__"))
-    written.append("sdd/tools/templates/")
+    if not (tools / "templates").exists():
+        shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__")); written.append("sdd/tools/templates/")
+    wf = target / ".github/workflows"
+    for w in WORKFLOWS:
+        src = KIT_ROOT / ".github/workflows" / w
+        if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
+        if os.path.lexists(wf / w): skipped.append(f".github/workflows/{w}"); continue
+        wf.mkdir(parents=True, exist_ok=True); shutil.copy2(src, wf / w); written.append(f".github/workflows/{w}")
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
     r = subprocess.run([sys.executable, "-B", str(tools / "sdd_docs.py"), "--write"], capture_output=True, text=True,
                        env={**os.environ, "SDD_ROOT": str(target)})
     if r.returncode != 0: raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}")
-    return target, written
+    return target, written, aside, skipped
+
+
+def toml_list_text(v, name=""):
+    """A list given programmatically, as it would be typed: [] is "none", or "any" for the approvers."""
+    return ",".join(v) if v else ("any" if name == "approvers" else "none")
+
+
+def init(target, values=None, now=None, **kw):
+    """Scaffold a new or empty directory. Returns (target, written)."""
+    t, written, _, _ = scaffold(target, "init", values, now, **kw)
+    return t, written
+
+
+def adopt(target, values=None, now=None, **kw):
+    """Add the kit to an existing repository without changing any existing file. Returns (target, written, aside, skipped)."""
+    return scaffold(target, "adopt", values, now, **kw)
+
+
+def set_keys(text, updates):
+    """Insert `key = value` lines into their [section] (created at the end when absent). updates: {sec: {key: value}}."""
+    lines = text.splitlines()
+    for sec, kv in updates.items():
+        start = next((i for i, l in enumerate(lines) if re.fullmatch(rf"\[{re.escape(sec)}\]\s*(#.*)?", l.strip())), None)
+        new = [f"{k} = {toml_value(val)}" for k, val in kv.items()]
+        if start is None:
+            if lines and lines[-1].strip(): lines.append("")
+            lines += [f"[{sec}]"] + new; continue
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")), len(lines))
+        # before the blank lines and comments that lead into the next section
+        while end > start + 1 and (not lines[end - 1].strip() or lines[end - 1].lstrip().startswith("#")): end -= 1
+        lines[end:end] = new
+    return "\n".join(lines) + "\n"
+
+
+def configure(root=None, values=None, interactive=False, ask=input, out=print):
+    """Ask for every project value missing from root/sdd/sdd.toml and write it. Returns the keys written."""
+    root = Path(root).resolve() if root else sdd_config.ROOT
+    path = root / "sdd/sdd.toml"
+    if not path.exists(): raise SystemExit(f"{path} not found; use `sdd_init.py adopt` (existing repository) or `init` (new)")
+    _, problems = sdd_config.load(path)
+    other = [p for p in problems if " — a project value" not in p]
+    if other: raise SystemExit("fix these first:\n  " + "\n  ".join(other))
+    missing = sdd_config.missing_keys(problems)
+    if not missing: out("every project value is set"); return []
+    given = {k: (toml_list_text(v, k) if isinstance(v, list) else v) for k, v in (values or {}).items()}
+    defaults = {}
+    cur = git_out(root, "symbolic-ref", "-q", "--short", "HEAD")
+    if cur: defaults["branch"] = (cur, "the repository's current branch")
+    got = collect([FIELDS[k][0] for k in missing], given, defaults, root, interactive, ask, out)
+    updates = {}
+    for key in missing:
+        sec, k = key.split(".")
+        updates.setdefault(sec, {})[k] = got[FIELDS[key][0]]
+    path.write_text(set_keys(path.read_text(encoding="utf-8"), updates), encoding="utf-8")
+    return missing
+
+
+def github_checks(cfg, repo, runner=None):
+    """(problems, notes): each login in [review] exists on GitHub and has access to `repo` (gh api)."""
+    run = runner or (lambda args: subprocess.run(["gh", "api", *args], capture_output=True, text=True, timeout=30))
+    problems, notes = [], []
+    logins = sorted({*cfg["review"]["approvers"], *cfg["review"]["approval_optional_authors"]}, key=str.casefold)
+    for login in logins:
+        if login.endswith("[bot]"): continue
+        try: r = run([f"users/{login}"])
+        except Exception as e: notes.append(f"could not check {login} on GitHub ({e})"); continue
+        if r.returncode != 0:
+            (problems if "Not Found" in (r.stdout + r.stderr) else notes).append(
+                f"{login}: " + ("no such GitHub account" if "Not Found" in (r.stdout + r.stderr) else f"could not check ({(r.stderr or r.stdout).strip()[:80]})"))
+            continue
+        r = run([f"repos/{repo}/collaborators/{login}/permission", "--jq", ".permission"])
+        if r.returncode != 0: notes.append(f"{login}: could not read the access to {repo} ({(r.stderr or r.stdout).strip()[:80]})")
+        elif r.stdout.strip() in ("", "none"): problems.append(f"{login} has no access to {repo}")
+        else: notes.append(f"{login}: {r.stdout.strip()} access to {repo}")
+    return problems, notes
+
+
+def verify(root=None, github=None, out=print, runner=None):
+    """Print the project values and every problem with them; returns the number of problems."""
+    root = Path(root).resolve() if root else sdd_config.ROOT
+    path = root / "sdd/sdd.toml"
+    cfg, problems = sdd_config.load(path)
+    vp, notes = sdd_config.check_values(cfg, sdd_config.missing_keys(problems))
+    problems = problems + vp + (sdd_config.verify_paths(cfg, root) if path.exists() else [])
+    if github and path.exists():
+        gp, gn = github_checks(cfg, github, runner); problems += gp; notes += gn
+    r, rv = cfg["roles"], cfg["review"]
+    out(f"project values in {path}:")
+    out(f"  project: {cfg['project']['name'] or '(not set)'}, owner {cfg['project']['owner'] or '(not set)'}")
+    out(f"  designated approver: {r['approver'] or '(not set)'}; evidence reviewer: {r['evidence_reviewer'] or '(not set)'}")
+    out(f"  GOD role holders: {', '.join(r['god']) or 'none'}")
+    out(f"  approvers (GitHub): {', '.join(rv['approvers']) or 'any account other than the author'}; exempt from approval: {', '.join(rv['approval_optional_authors']) or 'nobody'}")
+    im = cfg["implementation"]
+    out(f"  working branch: {im['branch'] or '(not set)'}; implementation: {im['dir'] or 'none'}; migrations: {im['migrations'] or 'none'}")
+    for n in notes: out(f"  note: {n}")
+    for p in problems: out(f"  PROBLEM: {p}")
+    out(f"{len(problems)} problem(s)" + (" — fix them in sdd/sdd.toml (or run `sdd_init.py configure` for missing ones)" if problems else ""))
+    return len(problems)
+
+
+def add_value_flags(ap):
+    ap.add_argument("--name", help="project name (default asked; the directory name is offered)")
+    ap.add_argument("--owner", help="owner of the project (adopts the constitution)")
+    ap.add_argument("--approver", help="designated approver: signs the gate verdicts")
+    ap.add_argument("--evidence-reviewer", dest="evidence_reviewer", help="evidence reviewer: the second person at the gates")
+    ap.add_argument("--god", help="GOD role holders, comma-separated, or none")
+    ap.add_argument("--approvers", help="GitHub logins whose approval counts, comma-separated, or any")
+    ap.add_argument("--exempt-authors", dest="exempt", help="GitHub logins whose pull requests need no approval, or none")
+    ap.add_argument("--branch", help="working branch (default asked; a git repository's current branch is offered)")
+    ap.add_argument("--impl-dir", dest="impl_dir", help="implementation directory, or none")
+    ap.add_argument("--migrations", help="migrations directory, or none")
+    ap.add_argument("--legacy-tip", dest="legacy_tip", help="adopt: last commit before SDD, or none")
+    ap.add_argument("--no-input", action="store_true", help="never prompt; a missing value is an error")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Scaffold a new SDD repository from this kit.")
-    ap.add_argument("target", help="new or empty directory (may contain only .git)")
-    ap.add_argument("--name", help="project name (default: the directory name); its slug names the spec directory")
-    ap.add_argument("--owner", help="owner and approver named in the headers (default: Owner)")
-    ap.add_argument("--branch", default="main", help="working branch for the CI template's push trigger (default: main)")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] not in ("init", "adopt", "configure", "verify", "-h", "--help"): argv.insert(0, "init")
+    ap = argparse.ArgumentParser(description="Set up the SDD kit, ask for the project values and verify them.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, hlp in (("init", "scaffold a new or empty directory"), ("adopt", "add the kit to an existing repository")):
+        p = sub.add_parser(name, help=hlp); p.add_argument("target"); add_value_flags(p)
+    p = sub.add_parser("configure", help="ask for the project values missing from sdd/sdd.toml")
+    p.add_argument("target", nargs="?"); add_value_flags(p)
+    p = sub.add_parser("verify", help="check the project values")
+    p.add_argument("target", nargs="?"); p.add_argument("--github", metavar="OWNER/REPO", help="also check the logins on GitHub (gh api)")
     a = ap.parse_args(argv)
-    target, written = init(a.target, a.name, a.owner, a.branch)
-    print(f"scaffolded {target}:")
+    if a.cmd == "verify": return 1 if verify(a.target, a.github) else 0
+    interactive = sys.stdin.isatty() and not a.no_input
+    values = {n: getattr(a, n) for n in FLAGS if getattr(a, n, None) is not None}
+    if a.cmd == "configure":
+        keys = configure(a.target, values, interactive)
+        if keys: print("written:", ", ".join(keys))
+        return 1 if verify(a.target) else 0
+    target, written, aside, skipped = scaffold(a.target, a.cmd, values, interactive=interactive)
+    print(f"{'scaffolded' if a.cmd == 'init' else 'adopted'} {target}:")
     for w in written: print("  ", w)
-    print("next: git init && git add -A && git commit -m 'sdd: scaffold'; then python3 sdd/tools/status.py --check")
-    return 0
+    for d, alt in aside.items(): print(f"   kept your {d}; the kit's version is {alt} — link it from yours")
+    for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (" (add __pycache__/ and *.pyc)" if s == ".gitignore" else ""))
+    problems = verify(target)
+    print("next: git add -A && git commit -m 'sdd: kit'; then python3 sdd/tools/status.py --check; on GitHub make `gate`"
+          " and `review-evidence` required checks of the working branch")
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":

@@ -1,15 +1,43 @@
-# Guide — the SDD kit: starting a new SDD repository
+# Guide — the SDD kit: new and existing repositories
 
 The records conventions and the tools that check them (`status.py`, `sdd_docs.py`) are reusable outside CyberOS (PLAN-RW-001 KIT-01; REC-AUDIT-002 F-13). Everything that ties them to one repository lives in `sdd/sdd.toml`; the tools themselves are copied unmodified.
 
-## 1. Start a repository
+## 1. Start a repository, or add the kit to one
 
 ```sh
-python3 sdd/tools/sdd_init.py ~/Projects/acme-portal --name "Acme Portal" --owner "Jane Doe" [--branch main]
-cd ~/Projects/acme-portal
-git init && git add -A && git commit -m "sdd: scaffold"
+# a new project: a new or empty directory (it may hold only .git)
+python3 sdd/tools/sdd_init.py init ~/Projects/acme-portal
+# an existing project: nothing that exists is changed
+python3 sdd/tools/sdd_init.py adopt ~/Projects/legacy-app
+# a repository set up with an older kit: asks only for the values its sdd/sdd.toml lacks
+python3 sdd/tools/sdd_init.py configure
+# any time: the project values and every problem with them (exit 1 on a problem)
+python3 sdd/tools/sdd_init.py verify [--github OWNER/REPO]
+```
+
+`init` and `adopt` ask for the **project values** — the ones no repository can inherit from another:
+
+| Asked | Key | Answer |
+|---|---|---|
+| Project name | `project.name` | text (the directory name is offered) |
+| Owner | `project.owner` | the person who adopts the constitution |
+| Designated approver | `roles.approver` | signs every Gate 1 and Gate 2 verdict; the records check fails a verdict row that does not name them |
+| Evidence reviewer | `roles.evidence_reviewer` | the second person at the gates (C-11); the same person as the approver draws a note |
+| GOD role holders | `roles.god` | names, or `none`; an `override:` row not recorded by a holder fails the check |
+| Approvers | `review.approvers` | GitHub logins whose approval counts for `review-evidence`, or `any` (any account other than the author) |
+| Exempt authors | `review.approval_optional_authors` | GitHub logins whose pull requests pass without an approval, or `none`; one outside a non-empty approver list draws a note (they cannot approve others) |
+| Working branch | `implementation.branch` | the current branch when the directory is a git repository; otherwise no default |
+| Implementation, migrations | `implementation.dir`, `.migrations` | directories inside the repository (no leading `/`, no `..`), or `none`; `adopt` and `configure` need them to exist, `init` creates them with a `.gitkeep` |
+| Last commit before SDD (`adopt` only) | `repository.legacy_tip` | the secret scan starts after it; the current `HEAD` is offered |
+
+With a terminal each value is asked for, with a default only where it comes from the repository itself (its directory name, current branch or last commit; the output names the source); an invalid answer (a malformed login, a missing directory, `none` for approvers) is asked again. Without a terminal, or with `--no-input`, the values come from flags (`--name --owner --approver --evidence-reviewer --god --approvers --exempt-authors --branch --impl-dir --migrations --legacy-tip`; lists comma-separated) and a missing one is an error naming its flag — nothing is filled in from another project. Every command ends by verifying the values. Then commit and run the records check:
+
+```sh
+git add -A && git commit -m "sdd: kit"
 python3 sdd/tools/status.py --check      # passes on the scaffold
 ```
+
+`adopt` refuses a repository that already has `sdd/sdd.toml` (use `configure`). It never changes an existing file: when `README.md` or `AGENTS.md` exists, the kit's version is written as `sdd/README.md` or `sdd/AGENTS.md` (link it from yours) and carries the generated status block; an existing `CLAUDE.md`, `.gitignore`, workflow or SDD file is kept and listed.
 
 The target must be new, empty, or hold only `.git`. Python 3.10 or later, standard library only: `sdd/sdd.toml` is read with `tomllib` on 3.11+ and otherwise with a built-in parser for the TOML subset the kit uses (comments, `[table]`, `[[array.of.tables]]`, bare keys, `"basic strings"`, integers, booleans, arrays of strings or integers); anything outside it fails the check with the line named. `SDD_FORCE_TOML_FALLBACK=1` forces that parser. The scaffold contains:
 
@@ -19,40 +47,45 @@ The target must be new, empty, or hold only `.git`. Python 3.10 or later, standa
 | `sdd/constitution.md`, `sdd/specs/<slug>/spec.md`, `sdd/plan/plan.md`, `sdd/plan/adr/README.md`, `sdd/tasks/tasks.md` | templates with the header fields and section skeletons the tools read (approval is never written in a header; the spec ends with a `Still open:` paragraph; tasks use `T-<KEY><nn>-<nn>` under a `SDD-<KEY>-<nn>` heading) |
 | `sdd/records/decisions.md`, `progress.md`, `standing.md` | the append-only logs and the standing register; `progress.md` starts with a `session:start` / `session:end` pair |
 | `AGENTS.md`, `README.md`, `CLAUDE.md` | arrival protocol and conventions; `AGENTS.md` and `README.md` carry the generated status block |
-| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py`, `archive_evidence.py` and `templates/`, byte-identical to the kit |
+| `sdd/tools/` | `status.py`, `sdd_docs.py`, `sdd_config.py`, `sdd_init.py`, `test_kit.py`, `archive_evidence.py`, `review_evidence.py` and `templates/`, byte-identical to the kit |
 | `.github/workflows/sdd-gate.yml` | CI template: records check, generated-docs check, tool tests (no application job — add one with the implementation) |
+| `.github/workflows/review-evidence.yml`, `review-evidence-rerun.yml` | the approval check: reads `[review]` from the base branch, so a pull request cannot change the rule that judges it; make `gate` and `review-evidence` required checks of the working branch on GitHub |
 
 Then follow the scaffold's `AGENTS.md`: draft the constitution and record its adoption (`CONSTITUTION v0.1 — ADOPTED` in a decision row, inside an analyst session, registered in `standing.md`), write the specification, plan and tasks, and record Gate 1 as `gate:1 verdict:approve subject:<commit> scope:SDD-<KEY>-nn,…`. Run `python3 sdd/tools/sdd_docs.py --write` after each decision that changes the generated block.
 
 ## 2. What `sdd/sdd.toml` holds
 
-A key the file does not set keeps the tool default, and the defaults are CyberOS's values — so this repository behaves the same with or without its file, and a new repository must set every key (the scaffold does). `python3 sdd/tools/sdd_config.py` prints the effective values; `… get <section.key>` prints one. An unknown section or key, or a value of the wrong type, fails `status.py --check`.
+The tools hold **no project's values**. Each key is either a *project value* — required: a missing one is a configuration problem that fails `status.py --check`, `sdd_docs.py --check` and `sdd_init.py verify`, and the tools run meanwhile on a strict placeholder (enforcement from row 1, nobody exempt from approval), never on CyberOS's value — or a *kit default*: the SDD method's own layout and tuning, the same in every repository, which a file may still set. Besides presence and type, the values are checked for sense: names not empty, GitHub logins well-formed, `CONST-<KEY>-nnn`, a commit id or `""` for `legacy_tip`, a valid branch name, the named files and directories present, no approver whose own pull requests could never be approved, and `[[roles.former]]` tables well-formed (an exempt author outside a non-empty approver list is a note). `--github OWNER/REPO` on `verify` also asks GitHub whether each login exists and has access. An unknown section or key, or a value of the wrong type, fails as before. `python3 sdd/tools/sdd_config.py` prints the effective values; `… get <section.key>` prints one.
 
-| Section.key | Meaning | CyberOS value |
+| Section.key | Meaning | Required? · CyberOS value |
 |---|---|---|
-| `project.name`, `project.owner` | names used by the kit | CyberOS, Stephen Cheng |
-| `paths.decisions` / `progress` / `standing` / `tasks` | the logs, the register, the tasks file | `sdd/records/…`, `sdd/tasks/tasks.md` |
-| `paths.spec` | specification whose `Still open:` paragraph is shown with the open items | `sdd/specs/sdd-first-gui/spec.md` |
-| `approved.paths` | approved subject; drift since the latest Gate 1 commit is checked across exactly these paths | constitution, specs, plan, architecture, adr, tasks |
-| `living.paths` | living records and annexes (first entry = records directory) | `sdd/records`, `sdd/plan/ops`, `sdd/plan/eval`, `sdd/tools` |
-| `custody.baselines` | frozen accepted records: `version`, `path`, `tag`, `marker_id`, `required`, and pins `sha256`, `bytes`; the subject between `<!-- BEGIN/END ACCEPTED SUBJECT: <marker_id> <version> -->` must match both the record's frontmatter and the pins | baseline v0.1 (required) and v0.2 |
-| `implementation.dir`, `.migrations`, `.branch` | implementation directory, its `*.sql` migrations (counted in the status and the block), working branch (CI template trigger) | `app`, `app/supabase/migrations`, `impl/first-wave` |
-| `repository.default_branch_note` | text added to the "origin's default branch is …" warning | `legacy main — T-BOOT-06` |
-| `repository.legacy_tip` | secret scan covers `legacy_tip..HEAD` (`precheck.sh`; CI mirrors it in `LEGACY_TIP`) | `8ea47c62…` |
-| `ids.package_prefix` | work-package ids `<prefix>-<KEY>[-<KEY>…]-nn`, KEY = `[A-Z][A-Z0-9]*` (so `SDD-GATE2-01` parses) | `SDD` |
-| `enforcement.from_prg`, `.from_dec` | rows from these numbers on are held to the ledger conventions (`files:`/`deviations:`/`docs:`, commit binding, analyst-only decisions, …) | 178, 66 |
-| `enforcement.live_session_hours`, `.long_row` | possibly-live session window; long-row warning | 6, 2500 |
-| `evidence.dir`, `.manifest` | stored test reports (`<dir>/{ci,staging}/<commit>/`) and the manifest holding each one's SHA-256 (`sdd/tools/archive_evidence.py` stores and verifies them); an empty manifest disables the evidence checks | `sdd/records/evidence`, `sdd/records/evidence/ci/MANIFEST.md` |
-| `review.approval_optional_authors` | GitHub accounts whose pull requests pass `review-evidence` without an approval (`sdd/tools/review_evidence.py`); everyone else needs a non-author approval | `[]` — fails closed: a missing or invalid file exempts nobody (RV6-F3); this repository sets `["zintaen"]` (DEC-086); the scaffold writes `[]` |
-| `evidence.from_prg`, `.packages` | from this row on, a task of these packages reported complete must cite a stored report (`report-sha256:<digest>`) on its row or binding row; any row from `enforcement.from_prg` on that cites a digest must cite a stored one | 251; the v0.4 packages SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 and the first Gate 2's packages |
-| `[evidence.package_from_prg]` | per package, the row from which its completions need a stored report, overriding `evidence.from_prg` for a package added to the list later (a report can only be cited before the completing session ended); every key must be in `evidence.packages` | the nine packages of the first Gate 2 added by evidence-scope: 522 |
-| `evidence.tasks`, `.tasks_from_prg` | single tasks outside the listed packages whose completions also need a stored report, from this row on | `T-PLAN03-06`, `T-PLAN03-08` (connector code and connector tests), 529 |
-| (rule) | a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: `head = name` yes, 0 failed, success True; staging: 0 failed), that commit is in the history of the checked commit (a pull-request run is named after GitHub's test-merge commit, which is never in a later checked commit's history, so it is refused; the rule reads history, not refs, and gives the same answer in any clone), and every commit the completion is bound to (`commit:<sha>` on the task or binding row) is that commit or one it contains, such as the pull request's merge commit; an id the tasks file does not know, or a start past the last progress row, fails the check | |
+| `project.name`, `project.owner` | names used by the kit | required · CyberOS, Stephen Cheng |
+| `roles.approver`, `roles.evidence_reviewer` | the designated approver (every `gate:` verdict row from `enforcement.from_dec` on must name them in its author cell) and the second person at the gates | required · Stephen Cheng, Demo (DEC-010, DEC-013, DEC-067) |
+| `roles.god` | holders of the GOD role (D-026); an `override:<rule>` row whose author cell names none of them fails the check. Names are compared whole: the author cell is split at `;` and `,`, text in parentheses is dropped | required · `[]`: no grant before the GOD-role Gate 2 (DEC-051) |
+| `[[roles.former]]` | earlier holders of a role: `role` (`approver`, `evidence_reviewer` or `god`), `name`, `until` (`YYYY-MM-DD HH:MM +hh`, the time of the last row they held it at); their verdicts and overrides up to `until` stay valid after the role changes hands | kit default `[]` · none |
+| `paths.decisions` / `progress` / `standing` / `tasks` | the logs, the register, the tasks file | kit default · `sdd/records/…`, `sdd/tasks/tasks.md` |
+| `paths.spec` | specification whose `Still open:` paragraph is shown with the open items; must exist | required · `sdd/specs/sdd-first-gui/spec.md` |
+| `approved.paths` | approved subject; drift since the latest Gate 1 commit is checked across exactly these paths | kit default · constitution, specs, plan, architecture, adr, tasks |
+| `living.paths` | living records and annexes (first entry = records directory) | kit default · `sdd/records`, `sdd/plan/ops`, `sdd/plan/eval`, `sdd/tools` |
+| `custody.baselines` | frozen accepted records: `version`, `path`, `tag`, `marker_id`, `required`, and pins `sha256`, `bytes`; the subject between `<!-- BEGIN/END ACCEPTED SUBJECT: <marker_id> <version> -->` must match both the record's frontmatter and the pins | required (`[]` for none) · baseline v0.1 (required) and v0.2 |
+| `implementation.dir`, `.migrations`, `.branch`, `.schema_snapshot` | implementation directory, its `*.sql` migrations (counted in the status and the block), working branch (CI template trigger), the schema dump `release_notes.py` compares (`""` for none) | required · `app`, `app/supabase/migrations`, `impl/first-wave`, `app/supabase/schema.snapshot.sql` |
+| `repository.default_branch_note` | text added to the "origin's default branch is …" warning | required (`""` for none) · `legacy main — T-BOOT-06` |
+| `repository.legacy_tip` | secret scan covers `legacy_tip..HEAD` (`precheck.sh`; CI mirrors it in `LEGACY_TIP`) | required (`""` = whole history) · `8ea47c62…` |
+| `ids.package_prefix` | work-package ids `<prefix>-<KEY>[-<KEY>…]-nn`, KEY = `[A-Z][A-Z0-9]*` (so `SDD-GATE2-01` parses) | required · `SDD` |
+| `enforcement.from_prg`, `.from_dec` | rows from these numbers on are held to the ledger conventions (`files:`/`deviations:`/`docs:`, commit binding, analyst-only decisions, …) | required · 178, 66 |
+| `enforcement.live_session_hours`, `.long_row` | possibly-live session window; long-row warning | kit default · 6, 2500 |
+| `evidence.dir`, `.manifest` | stored test reports (`<dir>/{ci,staging}/<commit>/`) and the manifest holding each one's SHA-256 (`sdd/tools/archive_evidence.py` stores and verifies them); an empty manifest disables the evidence checks | `dir` kit default, `manifest` required (`""` for none) · `sdd/records/evidence`, `sdd/records/evidence/ci/MANIFEST.md` |
+| `review.approval_optional_authors` | GitHub accounts whose pull requests pass `review-evidence` without an approval (`sdd/tools/review_evidence.py`); everyone else needs an approval | required · `["zintaen"]` (DEC-086); fails closed: a missing or invalid file exempts nobody (RV6-F3) |
+| `review.approvers` | GitHub accounts whose approval counts for `review-evidence`; `[]` = any account other than the author. Read from the base branch with the exempt list; every exempt author must be listed when the list is not empty | required · `[]` until the revision v0.8 Gate 1, then `["zintaen", "cyberskill-demo"]` (DEC-099) |
+| `evidence.from_prg`, `.packages` | from this row on, a task of these packages reported complete must cite a stored report (`report-sha256:<digest>`) on its row or binding row; any row from `enforcement.from_prg` on that cites a digest must cite a stored one | required · 251; the v0.4 packages SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 and the first Gate 2's packages |
+| `[evidence.package_from_prg]` | per package, the row from which its completions need a stored report, overriding `evidence.from_prg` for a package added to the list later (a report can only be cited before the completing session ended); every key must be in `evidence.packages` | kit default `{}` · the nine packages of the first Gate 2 added by evidence-scope: 522 |
+| `evidence.tasks`, `.tasks_from_prg` | single tasks outside the listed packages whose completions also need a stored report, from this row on | kit default `[]`, 1 · `T-PLAN03-06`, `T-PLAN03-08` (connector code and connector tests), 529 |
+| (rule) | a cited report counts only if its manifest row shows a passing run of the commit it is named after (CI: `head = name` yes, 0 failed, success True; staging: 0 failed), that commit is in the history of the checked commit (a pull-request run is named after GitHub's test-merge commit, which is never in a later checked commit's history, so it is refused; the rule reads history, not refs, and gives the same answer in any full-history clone; a shallow clone cannot see the report commits), and every commit the completion is bound to (`commit:<sha>` on the task or binding row) is that commit or one it contains, such as the pull request's merge commit; an id the tasks file does not know, or a start past the last progress row, fails the check | |
 | (what to cite) | the completing session must cite a report before it ends, and CI runs only after the push, so a new completion cites a staging report of its task commit (remote suite, `archive_evidence.py archive --kind staging`); a CI report of the pull request's merge commit exists only after the merge, so only a later session can cite it, and a citation after the completing session ended does not count for that completion (the check would accept such a report inside the session; it is stored and cited afterwards as custody) | |
 | (limits) | the check proves that a passing report is stored for a commit that holds the bound code, not that the bound code was what ran: the link from report to commit is the manifest row and the directory name, which `archive_evidence.py` writes as told and a hand edit could change (a reviewer sees it in the diff); and removing a package or task from `[evidence]`, or the whole list, narrows enforcement without a message, while `sdd/sdd.toml` lies outside C-37's agent-review paths, so a pull request changing it is reviewed only when Stephen asks | |
-| `docs.targets` | files carrying the generated status block | README.md, AGENTS.md, app/README.md |
-| `docs.constitution_id` | id shown in the block's constitution line | `CONST-SDD-001` |
-| `docs.database_label`, `.database_note` | the block's database line (from `main-schema:` tokens); empty label omits it | Main Supabase project schema, … |
+| `docs.targets` | files carrying the generated status block | required · README.md, AGENTS.md, app/README.md |
+| `docs.constitution_id` | id shown in the block's constitution line | required · `CONST-SDD-001` |
+| `docs.database_label`, `.database_note` | the block's database line (from `main-schema:` tokens); empty label omits it | required (`""` omits the line) · Main Supabase project schema, … |
 
 ## 3. What stays convention, not configuration
 
@@ -60,4 +93,4 @@ Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`
 
 ## 4. Checking the kit
 
-`python3 -m unittest sdd/tools/test_kit.py` scaffolds a repository in a temporary directory, commits it with a throw-away identity, and runs the unmodified tools against it: the clean scaffold passes; a decision missing from the register, a stale generated block, an unknown config key, an approved file edited after a Gate 1 and a tampered frozen baseline each fail. It also compares the subset parser with `tomllib` on this repository's and the template's `sdd.toml`, and re-runs itself and the records check with the subset parser forced. It runs in the `gate` job and in `sdd/tools/precheck.sh`.
+`python3 -m unittest sdd/tools/test_kit.py` scaffolds a repository in a temporary directory, commits it with a throw-away identity, and runs the unmodified tools against it: the clean scaffold passes and holds only the values it was given (no CyberOS name, login, branch or path); a decision missing from the register, a stale generated block, an unknown config key, a missing or invalid project value, a gate verdict not signed by the approver, an override not recorded by a GOD holder, an approved file edited after a Gate 1 and a tampered frozen baseline each fail. It also asks for values interactively (an invalid login is asked again), adopts an existing repository without changing its files, fills the keys an older file lacks with `configure`, checks logins against a stubbed GitHub, compares the subset parser with `tomllib` on this repository's and a scaffold's `sdd.toml`, and re-runs itself and the records check with the subset parser forced. It runs in the `gate` job and in `sdd/tools/precheck.sh`.

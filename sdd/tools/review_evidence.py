@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086).
 
-A pull request into impl/first-wave whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
+A pull request into the working branch whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
 passes without an approval (C-37 v0.6, DEC-086): a human review happens when that author requests one. Any other pull
-request passes when, for its current head commit, at least one person other than its author has approved it. The review message is optional (DEC-077); a `Checked: …` line, when present, is echoed in the
+request passes when, for its current head commit, at least one person other than its author has approved it; when
+[review] approvers lists accounts, only their approvals count (DEC-099), and an empty list counts any non-author. The review message is optional (DEC-077); a `Checked: …` line, when present, is echoed in the
 log. Only each reviewer's latest decisive review counts (approve / request changes / dismissed); an approval on an
 older commit does not count. An approval whose text still contains an unfilled template slot (text in angle brackets
 with a space, such as `<paste my actual output>`) does not count (PRG-239) — an empty approval is fine. Run by
@@ -22,8 +23,10 @@ CHECKED = re.compile(r"^\s*\**\s*Checked\s*:\s*\**\s*(.+?)\s*$", re.M | re.I)
 PLACEHOLDER = re.compile(r"<[a-z][^<>\n=\"']*\s[^<>\n=\"']*>")
 
 
-def verdict(reviews, author, head):
-    """reviews: GitHub review objects in chronological order. Returns (passing [(login, text)], problems [str])."""
+def verdict(reviews, author, head, approvers=()):
+    """reviews: GitHub review objects in chronological order; approvers: the logins whose approval counts (empty = any
+    non-author). Returns (passing [(login, text)], problems [str])."""
+    allowed = {a.casefold() for a in approvers}
     latest = {}
     for r in reviews:
         if r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
@@ -31,6 +34,9 @@ def verdict(reviews, author, head):
     passing, problems = [], []
     for login, r in latest.items():
         if not login or login == author or r["state"] != "APPROVED":
+            continue
+        if allowed and login.casefold() not in allowed:
+            problems.append(f"{login}: not in [review] approvers in sdd/sdd.toml — an approval by a listed approver is needed (DEC-099)")
             continue
         if r.get("commit_id") != head:
             problems.append(f"{login}: approval is on {str(r.get('commit_id'))[:8]}, not on the head commit {head[:8]} — approve again")
@@ -44,29 +50,38 @@ def verdict(reviews, author, head):
     return passing, problems
 
 
-def decide(reviews, author, head, optional_authors):
+def decide(reviews, author, head, optional_authors, approvers=()):
     """(passed, lines): the check's verdict and the log lines explaining it."""
-    passing, problems = verdict(reviews, author, head)
+    passing, problems = verdict(reviews, author, head, approvers)
     lines = [f"ok: {login} — {text}" for login, text in passing] + [f"not counted: {p}" for p in problems]
-    if author in optional_authors:
+    if author.casefold() in {a.casefold() for a in optional_authors}:
         return True, lines + [f"review-evidence: passed — approval optional for {author} (C-37 v0.6, DEC-086); a human review happens on request"]
     if passing:
         return True, lines + ["review-evidence: passed"]
-    return False, lines + ["review-evidence: waiting for an approval on the head commit, by someone other than the author"]
+    who = f"by one of {', '.join(approvers)}, other than the author" if approvers else "by someone other than the author"
+    return False, lines + [f"review-evidence: waiting for an approval on the head commit, {who}"]
 
 
-def optional_authors(path=None):
-    """Authors exempt from the approval, read from sdd/sdd.toml as on the base branch (the workflow checks out the base
-    branch). Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody."""
+def review_config(path=None):
+    """(exempt authors, approvers), read from sdd/sdd.toml as on the base branch (the workflow checks out the base branch).
+    Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody. The approver list is then not
+    applied either (any non-author approval counts): a broken base configuration must not block the pull request that
+    repairs it, and a pull request cannot break it on the base, because its own records check fails first."""
     import sdd_config
     path = Path(path) if path else sdd_config.CONFIG_FILE
     if not path.exists():
-        print(f"config: {path.name} not found — no author is exempt from the approval"); return []
+        print(f"config: {path.name} not found — no author is exempt from the approval; any non-author approval counts"); return [], []
     cfg, problems = sdd_config.load(path)
+    problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
     if problems:
         for p in problems: print(f"config: {p}")
-        print("config: problems found — no author is exempt from the approval"); return []
-    return list(cfg["review"]["approval_optional_authors"])
+        print("config: problems found — no author is exempt from the approval; any non-author approval counts"); return [], []
+    return list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"])
+
+
+def optional_authors(path=None):
+    """Authors exempt from the approval (see review_config)."""
+    return review_config(path)[0]
 
 
 def main():
@@ -74,7 +89,8 @@ def main():
     out = subprocess.run(["gh", "api", "--paginate", f"repos/{repo}/pulls/{pr}/reviews", "--jq", ".[]"],
                          capture_output=True, text=True, check=True).stdout
     reviews = [json.loads(line) for line in out.splitlines() if line.strip()]
-    passed, lines = decide(reviews, author, head, optional_authors())
+    exempt, approvers = review_config()
+    passed, lines = decide(reviews, author, head, exempt, approvers)
     for line in lines: print(line)
     return 0 if passed else 1
 

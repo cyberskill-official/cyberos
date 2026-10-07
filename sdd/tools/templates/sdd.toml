@@ -1,8 +1,9 @@
 # SDD kit configuration for @@TITLE@@ (written by sdd/tools/sdd_init.py on @@DATE@@).
-# Read by sdd/tools/status.py and sdd/tools/sdd_docs.py through sdd/tools/sdd_config.py. Every key is set here on
-# purpose: an absent key falls back to the kit's built-in defaults, which belong to the repository the kit came from.
-# docs/guide/kit.md in the kit's repository explains each key; check the effective values with
-#   python3 sdd/tools/sdd_config.py
+# Read by sdd/tools/status.py, sdd_docs.py and review_evidence.py through sdd/tools/sdd_config.py. The tools hold no
+# project's values: every project value here must stay set (a missing one fails `status.py --check`); only the SDD
+# method's own layout and tuning have kit defaults. docs/guide/kit.md in the kit's repository explains each key.
+# Verify after any change with
+#   python3 sdd/tools/sdd_init.py verify
 # A change here changes what the records check enforces — record why in progress.md.
 
 [project]
@@ -37,13 +38,14 @@ paths = ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]
 baselines = []
 
 [implementation]
-dir = ""          # e.g. "app" once there is an implementation
-migrations = ""   # e.g. "app/supabase/migrations"
+dir = "@@IMPL_DIR@@"          # "" until there is an implementation, e.g. "src"
+migrations = "@@MIGRATIONS@@"   # "" for none, e.g. "db/migrations"
 branch = "@@BRANCH@@"
+schema_snapshot = ""   # schema dump compared between releases (release_notes.py), e.g. "db/schema.sql"; "" for none
 
 [repository]
 default_branch_note = ""
-legacy_tip = ""   # secret scan range legacy_tip..HEAD; "" = whole history
+legacy_tip = "@@LEGACY_TIP@@"   # secret scan range legacy_tip..HEAD; "" = whole history (an adopted repository: its last commit before SDD)
 
 [ids]
 package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*; tasks T-<KEY><nn>-<nn>
@@ -61,11 +63,26 @@ from_prg = 1
 packages = []     # work packages whose completions must cite a stored report (report-sha256:<digest>)
 
 [review]
-# GitHub accounts whose pull requests pass `review-evidence` without an approval (review_evidence.py); empty = every
-# pull request needs an approval by someone other than its author.
-approval_optional_authors = []
+# GitHub logins. approval_optional_authors: pull requests by these pass `review-evidence` without an approval
+# (review_evidence.py); [] = every pull request needs an approval by someone other than its author. approvers: only
+# approvals by these count; [] = any account other than the author. Every exempt author must be an approver.
+approval_optional_authors = @@EXEMPT@@
+approvers = @@APPROVERS@@
+
+[roles]
+# approver: signs the Gate 1 and Gate 2 verdicts. evidence_reviewer: the second person at the gates. god: holders of
+# the GOD role, whose recorded overrides (override:<rule>) are the only valid ones; [] = nobody holds it. When a role
+# changes hands, keep the earlier holder's rows valid with a table per holder:
+#   [[roles.former]]
+#   role = "approver"            # approver, evidence_reviewer or god
+#   name = "Earlier Approver"
+#   until = "YYYY-MM-DD HH:MM +hh"   # time of the last row they held the role at
+approver = "@@APPROVER@@"
+evidence_reviewer = "@@EVIDENCE_REVIEWER@@"
+god = @@GOD@@
+
 [docs]
-targets = ["README.md", "AGENTS.md"]
+targets = @@TARGETS@@
 constitution_id = "@@CONST_ID@@"
 database_label = ""   # e.g. "Main database schema" once migrations reach a shared database (main-schema:<migration> rows)
 database_note = ""
