@@ -21,6 +21,7 @@ def required_env(monkeypatch, **overrides):
         "NEO4J_PASSWORD": "graph-pass",
         "RERANKER_URL": "http://reranker:80",
         "SUPABASE_URL": "https://project.supabase.co",
+        "REDIS_URL": "redis://redis:6379/0",
     } | overrides
     for name, value in values.items():
         if value is not None:
@@ -82,7 +83,7 @@ def test_missing_openai_key_is_refused(clean_env, monkeypatch):
 def test_misspelled_key_in_env_file_is_refused(clean_env):
     (clean_env / ".env").write_text(
         "OPENAI_API_KEYY=sk-test\nQDRANT_URL=http://qdrant:6333\nNEO4J_URI=bolt://neo4j:7687\nNEO4J_PASSWORD=p\n"
-        "RERANKER_URL=http://reranker:80\nSUPABASE_URL=https://p.supabase.co\n"
+        "RERANKER_URL=http://reranker:80\nSUPABASE_URL=https://p.supabase.co\nREDIS_URL=redis://r:6379/0\n"
     )
 
     with pytest.raises(ValidationError, match="openai_api_key"):

@@ -1,4 +1,4 @@
-# CyberOS AI core — development stack (issues 1.1–1.4). Run from this directory: docker compose up -d
+# CyberOS AI core — development stack (epics 1–2). Run from this directory: docker compose up -d
 name: cyberos-ai
 
 services:
@@ -8,6 +8,7 @@ services:
     environment:
       QDRANT_URL: http://qdrant:6333
       NEO4J_URI: bolt://neo4j:7687
+      REDIS_URL: redis://redis:6379/0
       # the re-ranker: the cpu-reranker profile below, or a GPU one outside Docker (scripts/local_reranker.py on a Mac)
       RERANKER_URL: ${RERANKER_URL_DOCKER:-http://reranker:80}
       # an OpenAI-compatible server on the host (Ollama, LM Studio) is reached through host.docker.internal
@@ -19,6 +20,7 @@ services:
     depends_on:
       - qdrant
       - neo4j
+      - redis
 
   qdrant:
     image: qdrant/qdrant:v1.19.2
@@ -38,6 +40,15 @@ services:
     volumes:
       - neo4j_data:/data
 
+  redis:
+    # Chat working memory (issue 2.1). Append-only file on a volume: sessions survive a restart of either container.
+    image: redis:8.8.3
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
   reranker:
     # Cross-encoder BAAI/bge-reranker-v2-m3 behind Text Embeddings Inference (issue 1.4), kept out of the api image.
     # Optional (`docker compose --profile cpu-reranker up -d`): on CPU it takes about 4 s per pair, far from the
@@ -56,4 +67,5 @@ services:
 volumes:
   qdrant_data:
   neo4j_data:
+  redis_data:
   reranker_models:
