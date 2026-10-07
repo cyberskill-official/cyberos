@@ -173,6 +173,23 @@ describe("negative route tests (plan §4.6)", () => {
     const row = await jobRow(job); expect(row.status).not.toBe("failed"); expect(row.failure).toBeNull(); expect(await proposalsFor(job)).toBe(0);
     await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());   // the next tests claim afresh
   });
+  it.each([
+    ["an extra result field", (b: Record<string, unknown>) => ({ ...b, extra: 1 }), "invalid_output", /^unknown result field extra$/],
+    ["a nested {type: \"tool_use\"}", (b: Record<string, unknown>) => ({ ...b, warnings: [{ type: "tool_use" }] }), "tool_call_output", /^tool-call outputs are rejected/],
+  ] as const)("connector_result's own refusal of %s, through the real route, ends the job failed with its reason; nothing proposed", async (_what, mutate, reason, message) => {
+    // third agent review on PR #262, point 1 (result-refusal-route-test): resultRefusal must match what connector_result really raises,
+    // so a migration that rewords a refusal fails here instead of rethrowing at run time and ending `connector run`
+    const job = await queueJob(); const c = await claimed();
+    const base = serverFetch();
+    const rewriting = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!new URL(String(input)).pathname.endsWith("/result")) return base(input, init);
+      return base(input, { ...init, body: JSON.stringify(mutate(JSON.parse(String(init?.body)))) });
+    }) as typeof fetch);
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: rewriting, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
+    expect(o).toMatchObject({ kind: "failed", reason }); expect((o as { detail: string }).detail).toMatch(message);
+    const row = await jobRow(job); expect(row.status).toBe("failed"); expect(row.failure).toMatchObject({ reason }); expect(String(row.failure!.detail)).toMatch(message);
+    expect(await proposalsFor(job)).toBe(0);
+  });
   it("a dropped connection after the server stored the result: the retry reuses the key and yields one proposal", async () => {
     const job = await queueJob(); const c = await claimed();
     let dropped = 0;
