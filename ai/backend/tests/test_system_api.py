@@ -113,3 +113,9 @@ def test_startup_logs_the_tools_as_an_openai_schema_array(caplog):
     schemas = json.loads(line.split(" ", 2)[2])
     assert {s["function"]["name"] for s in schemas} == set(app.state.tools.names)
     assert all(s["type"] == "function" for s in schemas)
+
+
+async def test_health_answers_without_a_token_for_container_healthchecks(app):
+    response = await request(app, "GET", "/health", headers={})
+
+    assert response.status_code == 200 and response.json() == {"status": "ok"}

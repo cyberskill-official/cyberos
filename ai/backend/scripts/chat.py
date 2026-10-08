@@ -1,6 +1,6 @@
 """Ask the agent from the terminal (issues 2.3, 2.4): same services, memory and tools as the API.
 
-Usage:  docker compose exec api python -m scripts.chat [--session ID] [--user ID] "câu hỏi"
+Usage:  docker compose exec ai-backend python -m scripts.chat [--session ID] [--user ID] "câu hỏi"
 The log traces the graph: "[Agent] Agent_Thinking -> Tool_Executor: …", "[Agent] Tool_Executor ran …", "-> END".
 """
 

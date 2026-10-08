@@ -1,6 +1,6 @@
 """Print the agent's LangGraph as Mermaid (issue 2.3: the graph diagram for the pull request).
 
-Usage:  docker compose exec api python -m scripts.agent_graph
+Usage:  docker compose exec ai-backend python -m scripts.agent_graph
 """
 
 from cyberos_ai.core.config import get_settings

@@ -1,7 +1,7 @@
 """Ingest SDD Markdown files into Qdrant (issue 1.2).
 
 Usage (SOURCE_DIR defaults to mock_data):
-  in the api container:  docker compose exec api python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
+  in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
   from ai/backend:       uv run --env-file ../.env python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
 Running it again is safe: points are upserted by (spec_id, chunk_index) and stale chunks are removed.
 """

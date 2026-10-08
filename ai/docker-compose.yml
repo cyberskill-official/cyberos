@@ -1,68 +1,143 @@
-# CyberOS AI core — development stack (epics 1–2). Run from this directory: docker compose up -d
+# CyberOS AI core — the handover stack (issue 4.3). From this directory, with a .env made from .env.example:
+#   docker compose up -d --build        then open http://localhost:3000
+# Only the chat UI (3000) and the API it calls (8000) are published; the databases sit on an internal network.
+# Development adds docker-compose.dev.yml (COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml in .env).
 name: cyberos-ai
 
 services:
-  api:
-    build: ./backend
+  ai-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.backend
+      target: runtime
     env_file: .env
     environment:
-      QDRANT_URL: http://qdrant:6333
-      NEO4J_URI: bolt://neo4j:7687
-      REDIS_URL: redis://redis:6379/0
-      # the re-ranker: the cpu-reranker profile below, or a GPU one outside Docker (scripts/local_reranker.py on a Mac)
+      QDRANT_URL: http://vector-db:6333
+      NEO4J_URI: bolt://graph-db:7687
+      REDIS_URL: redis://memory-redis:6379/0
+      # the re-ranker: the cpu-reranker profile below, a GPU server, or none (the search then keeps the vector order)
       RERANKER_URL: ${RERANKER_URL_DOCKER:-http://reranker:80}
       # an OpenAI-compatible server on the host (Ollama, LM Studio) is reached through host.docker.internal
       OPENAI_BASE_URL: ${OPENAI_BASE_URL_DOCKER:-${OPENAI_BASE_URL:-}}
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Linux; Docker Desktop resolves it already
     ports:
       - "8000:8000"
-    volumes:
-      - ./backend:/app
+    networks: [data, web]
     depends_on:
-      - qdrant
-      - neo4j
-      - redis
+      vector-db:
+        condition: service_healthy
+      graph-db:
+        condition: service_healthy
+      memory-redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import sys, urllib.request as u; sys.exit(u.urlopen('http://127.0.0.1:8000/health', timeout=3).status != 200)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
-  qdrant:
-    image: qdrant/qdrant:v1.19.2
+  ai-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.frontend
+      # NEXT_PUBLIC_* are fixed in the browser bundle at build time: rebuild the image for another API URL
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+        NEXT_PUBLIC_DEV_LOGIN: ${NEXT_PUBLIC_DEV_LOGIN:-}
     ports:
-      - "6333:6333" # REST + dashboard
-      - "6334:6334" # gRPC
+      - "3000:3000"
+    networks: [web]
+    depends_on:
+      ai-backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  vector-db:
+    image: qdrant/qdrant:v1.19.2
     volumes:
       - qdrant_data:/qdrant/storage
+    networks: [data]
+    healthcheck:
+      # the image has bash but no curl: GET /readyz over /dev/tcp
+      test:
+        - CMD
+        - bash
+        - -c
+        - "exec 3<>/dev/tcp/127.0.0.1/6333 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q ' 200 ' <&3"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
 
-  neo4j:
+  graph-db:
     image: neo4j:2026.09.0-community
     environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in ai/.env}
-    ports:
-      - "7474:7474" # Neo4j Browser
-      - "7687:7687" # Bolt
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD (at least 8 characters) in ai/.env}
     volumes:
       - neo4j_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p \"$${NEO4J_AUTH#neo4j/}\" 'RETURN 1' > /dev/null"]
+      interval: 10s
+      timeout: 20s
+      retries: 10
+      start_period: 60s
+    restart: unless-stopped
 
-  redis:
-    # Chat working memory (issue 2.1). Append-only file on a volume: sessions survive a restart of either container.
+  memory-redis:
+    # Chat working memory (issue 2.1). Append-only file on a volume: sessions survive a restart.
     image: redis:8.8.3
     command: ["redis-server", "--appendonly", "yes"]
-    ports:
-      - "6379:6379"
     volumes:
       - redis_data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
   reranker:
     # Cross-encoder BAAI/bge-reranker-v2-m3 behind Text Embeddings Inference (issue 1.4), kept out of the api image.
     # Optional (`docker compose --profile cpu-reranker up -d`): on CPU it takes about 4 s per pair, far from the
-    # < 2 s search target. During development on a Mac, run scripts/local_reranker.py on the GPU instead.
+    # < 2 s search target; without it the search keeps the vector order. During development on a Mac, run
+    # scripts/local_reranker.py on the GPU instead (RERANKER_URL_DOCKER=http://host.docker.internal:8081).
     profiles: [cpu-reranker]
     # TEI_IMAGE_TAG: cpu-1.9 on x86_64, cpu-arm64-1.9 on Apple Silicon. The model needs about 3 GB of memory.
     # --max-batch-tokens 2048: the default 16384 makes the warm-up batch alone exceed 8 GB (OOM, exit 137). A chunk is at
     # most 800 tokens plus the query, so 2048 holds any single pair; longer inputs are truncated (auto-truncate).
     image: ghcr.io/huggingface/text-embeddings-inference:${TEI_IMAGE_TAG:-cpu-1.9}
     command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--max-batch-tokens", "2048"]
-    ports:
-      - "8080:80"
     volumes:
       - reranker_models:/data
+    networks: [data, web] # web: the model is downloaded on first start
+    restart: unless-stopped
+
+networks:
+  data:
+    internal: true # no route outside: the databases are reached by the backend only
+  web: {}
 
 volumes:
   qdrant_data:

@@ -82,7 +82,12 @@ class HybridRetriever:
             _timed(self._semantic(query)), _timed(self._relational(query))
         )
         candidates = list({c.rerank_text: c for c in [*semantic, *relational]}.values())
-        scores, rerank_ms = await _timed(self._reranker.score(query, [c.rerank_text for c in candidates]))
+        try:
+            scores, rerank_ms = await _timed(self._reranker.score(query, [c.rerank_text for c in candidates]))
+        except DependencyUnavailableError as error:
+            # no re-ranker (down, too slow on a CPU, not deployed): the search still answers, unranked (issue 4.3)
+            log.warning("[HybridRetriever] reranker unavailable (%s): vector hits by score, then graph facts", error)
+            return [c.result for c in candidates][:TOP_K]
         # the two sides overlap: total is about max(semantic, relational) + rerank, not their sum
         log.info(
             "[HybridRetriever] semantic %d ms, relational %d ms, rerank %d ms (%d candidates), total %d ms",

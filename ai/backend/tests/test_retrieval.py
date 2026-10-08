@@ -195,3 +195,30 @@ async def test_a_failing_graph_side_leaves_the_vector_results(qdrant, caplog, si
         results = await retriever(qdrant, **side).search("bảng users")
     assert [r.source for r in results] == ["vector"]
     assert "graph side unavailable" in caplog.text
+
+
+class DownReranker:
+    async def score(self, query, texts):
+        from cyberos_ai.core.exceptions import DependencyUnavailableError
+
+        raise DependencyUnavailableError("reranker", "connection refused")
+
+
+async def test_without_a_reranker_the_search_keeps_the_vector_then_graph_order(qdrant, caplog):
+    await add_chunks(qdrant, *(f"chunk {i}" for i in range(7)))
+    fact = GraphFact(node_id="api:x", text="API x\n- MODIFIES -> Database_Table y", spec_ids=["SPC-3"])
+
+    results = await retriever(qdrant, terms=["x"], facts=[fact], reranker=DownReranker()).search("q")
+
+    assert [r.source for r in results] == ["vector"] * 5  # the best 5 by Qdrant score, graph facts after them
+    assert [r.text for r in results] == [f"chunk {i}" for i in range(5)]
+    assert "reranker unavailable" in caplog.text
+
+
+async def test_without_a_reranker_graph_facts_fill_the_results_after_the_vector_hits(qdrant):
+    await add_chunks(qdrant, "only chunk")
+    fact = GraphFact(node_id="api:x", text="API x", spec_ids=["SPC-3"])
+
+    results = await retriever(qdrant, terms=["x"], facts=[fact], reranker=DownReranker()).search("q")
+
+    assert [(r.source, r.text) for r in results] == [("vector", "only chunk"), ("graph", "API x")]

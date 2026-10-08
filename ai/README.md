@@ -1,20 +1,35 @@
 # CyberOS AI core
 
-AI memory, agent and chat services for the epics #266–#269. Backend: FastAPI (Python 3.11, `uv`) in `backend/`.
+AI memory, agent and chat services for the epics #266–#269. Backend: FastAPI (Python 3.11, `uv`) in `backend/`,
+chat UI: Next.js in `frontend/`.
 
 ## Run
 
+The handover stack (issue 4.3) needs only Docker:
+
 ```sh
-cp .env.example .env          # fill OPENAI_API_KEY; never commit .env
-docker compose up -d          # api on :8000 (Swagger UI at /docs), Qdrant on :6333 (dashboard at /dashboard)
-TOKEN=$(docker compose exec -T api python -m scripts.dev_token)   # every API call needs a token (see below)
-curl -X POST localhost:8000/api/v1/system/init-db -H "Authorization: Bearer $TOKEN"   # sdd_specs collection, idempotent
+cp .env.example .env          # fill OPENAI_API_KEY, NEO4J_PASSWORD, SUPABASE_*; never commit .env
+docker compose up -d --build  # chat UI on :3000, API on :8000 (Swagger UI at /docs); the databases stay internal
+```
+
+Services: `ai-frontend`, `ai-backend`, `vector-db` (Qdrant), `graph-db` (Neo4j), `memory-redis`, and the optional
+`reranker` (`--profile cpu-reranker`). The backend starts once the databases are healthy; their data lives in named
+volumes, so `docker compose down` then `up` keeps the chats, vectors and graph. For development, add
+`COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml` to `.env`: the backend then runs from the mounted source
+with reload, the databases are published on the host (Qdrant dashboard on :6333/dashboard, Neo4j Browser on :7474,
+Redis on :6379), and the UI runs with `npm run dev` on :3001 (see `frontend/README.md`).
+
+Create the collection once (idempotent; every API call needs a token, see below):
+
+```sh
+TOKEN=$(docker compose exec -T ai-backend python -m scripts.dev_token)
+curl -X POST localhost:8000/api/v1/system/init-db -H "Authorization: Bearer $TOKEN"
 ```
 
 Ingest the SDD Markdown files of `backend/mock_data` (or another directory) into Qdrant; safe to run again:
 
 ```sh
-docker compose exec api python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
 ```
 
 Each file needs an `id:` in its frontmatter (the file name is used otherwise). Chunks are split on `#`/`##`/`###`,
@@ -23,8 +38,8 @@ at most 800 tokens each; tables and code blocks are never cut.
 Extract the knowledge graph (gpt-4o-mini, Structured Outputs) into Neo4j; also safe to run again:
 
 ```sh
-docker compose exec api python -m scripts.setup_neo4j                  # uniqueness constraints on id
-docker compose exec api python -m scripts.ingest_sdd_to_graph [PATH ...]  # files or directories; default mock_data
+docker compose exec ai-backend python -m scripts.setup_neo4j                  # uniqueness constraints on id
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph [PATH ...]  # files or directories; default mock_data
 ```
 
 Neo4j Browser: http://localhost:7474 (user `neo4j`, password `NEO4J_PASSWORD` from `.env`); try `MATCH (n) RETURN n`.
@@ -48,9 +63,10 @@ development on a Mac run it on the GPU (first start downloads the model, about 2
 cd backend && uv run --group local-reranker python -m scripts.local_reranker   # port 8081
 ```
 
-The CPU container stays available with `docker compose --profile cpu-reranker up -d` (port 8080). Which re-ranker
-production uses (a GPU server or Cohere Rerank) is open on #266. Each search logs its stage timings:
-`[HybridRetriever] semantic … ms, relational … ms, rerank … ms, total … ms`.
+The CPU container stays available with `docker compose --profile cpu-reranker up -d` (port 8080 in development).
+Which re-ranker production uses (a GPU server or Cohere Rerank) is open on #266. Without a reachable re-ranker the
+search still answers, vector hits by score then graph facts, and logs `reranker unavailable`. Each search logs its
+stage timings: `[HybridRetriever] semantic … ms, relational … ms, rerank … ms, total … ms`.
 
 Chat with the agent (epics #267–#268): `POST /api/v1/chat` answers once done; `POST /api/v1/chat/stream` streams
 the answer as Server-Sent Events, one JSON object per event: `status` (what the agent is doing, sent first),
@@ -68,8 +84,8 @@ curl -N -X POST localhost:8000/api/v1/chat/stream -H "Authorization: Bearer $TOK
   -d '{"session_id": "demo", "message": "Khi nhận IPN từ VNPay, hệ thống chống xử lý trùng như thế nào?"}'
 ```
 
-The api container validates its settings before starting: a missing, empty or misspelled required variable stops it
-with a pydantic `ValidationError` (`docker compose logs api`).
+The ai-backend container validates its settings before starting: a missing, empty or misspelled required variable stops it
+with a pydantic `ValidationError` (`docker compose logs ai-backend`).
 
 ## Develop
 

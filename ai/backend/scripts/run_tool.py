@@ -1,7 +1,7 @@
 """Run one agent tool by name with JSON arguments, against the real services (issue 2.2; playbook of 4.4).
 
-Usage:  docker compose exec api python -m scripts.run_tool search_sdd_knowledge '{"query": "API gửi mail"}'
-        docker compose exec api python -m scripts.run_tool --list
+Usage:  docker compose exec ai-backend python -m scripts.run_tool search_sdd_knowledge '{"query": "API gửi mail"}'
+        docker compose exec ai-backend python -m scripts.run_tool --list
 A tool never raises: whatever fails comes back as text starting with "Lỗi:".
 """
 

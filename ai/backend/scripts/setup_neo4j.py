@@ -1,6 +1,6 @@
 """Create the uniqueness constraints of the knowledge graph in Neo4j (issue 1.3); safe to run again.
 
-Usage:  docker compose exec api python -m scripts.setup_neo4j
+Usage:  docker compose exec ai-backend python -m scripts.setup_neo4j
 """
 
 import asyncio

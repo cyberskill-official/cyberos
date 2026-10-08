@@ -1,7 +1,7 @@
 """Context truncation QA for issue 2.1: send 20 very long chat turns into one session and check that what would be
 sent to the main model never exceeds 4,000 tokens, while background summaries fold the older turns away.
 
-Usage:  docker compose exec api python -m scripts.memory_stress [--turns 20]
+Usage:  docker compose exec ai-backend python -m scripts.memory_stress [--turns 20]
 Logs show "[MemoryManager] Context > 3000 tokens. Triggering background summarization..."; exits 1 if the cap broke.
 """
 

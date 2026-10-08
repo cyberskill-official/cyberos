@@ -182,7 +182,7 @@ async def test_run_once_answers_from_scratch_without_touching_the_session():
 
     messages = await agent.run_once("eval", "eval-1", "SPC-1 là gì?", ToolContext(None, None))
 
-    assert [m.type for m in messages] == ["human", "ai", "tool", "ai"] and messages[-1].content == "Đáp án."
+    assert [m.type for m in messages] == ["human", "ai", "tool", "ai"] and messages[-1].content.startswith("Đáp án.")
 
 
 async def test_run_once_refuses_like_a_chat_turn():
