@@ -530,7 +530,7 @@ for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PR
             quoted_bad += 1
             fail(f"{i} quotes {shown} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory"
                  + ("" if re.match(r"\d{4}-", shown) else "; if it is from another day, write its date")   # nit 3
-                 + ("; if this is a range, write it 09:40-10:00" if re.search(r"\s-\d\d:(?:00|30)$", shown) else ""))   # nit a, review 6057732754
+                 + ("; if this is a range, write it 09:40-10:00" if re.search(r"\s-\d\d:(?:00|30|45)$", shown) else ""))   # nit a, review 6057732754
 if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
@@ -720,6 +720,7 @@ for name_ in migs:
     MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
 for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
 AUTH_ITEM = re.compile(r"(?:push\s+)?authori[sz](?:ation|ed)(?:\s+(?:push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+))?", re.I)   # an allow-list (Q-L2)
+AUTH_QUALIFIER = re.compile(r"push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+", re.I)
 # … and no item of that person's labels, nested groups included, may contain a withholding word (R-L2, review
 # 6056200062; S-L1, review 6057732754): searched as a word, not matched as a whole item
 WITHHELD = re.compile(r"\b(?:withheld|withdrawn|pending|requested|refused|rejected|denied|declined|revoked|rescinded|cancell?ed|"
@@ -765,11 +766,17 @@ for i, c, l in prg:
     found = set(re.findall(r"\b[0-9a-f]{64}\b", l))
     missing = []
     t = when(c[1])
-    by_person = {}
-    for nm, lab in sdd_config.labelled(c[4]): by_person.setdefault(nm, []).append(lab)
-    if not any(any(AUTH_ITEM.fullmatch(label_items(lab)[0]) for lab in labs)
-               and not any(WITHHELD.search(it) for lab in labs for it in label_items(lab))
-               and (held_by("approver", nm, t) or held_by("god", nm, t))
+    # T-L2, review 6059142156: the authorizing label is an allow-list throughout - each of its items, nested ones
+    # included, is an AUTH_ITEM or an AUTH_QUALIFIER - the person's other labels carry no withholding word, and no
+    # text follows the person's last label ("Stephen Cheng (authorization) withheld")
+    by_person, trailing = {}, set()
+    for part in sdd_config._parts(c[4]):
+        for nm, lab in sdd_config.labelled(part): by_person.setdefault(nm, []).append(lab)
+        if re.search(r"\)[^()]*[^()\s][^()]*$", part): trailing.add(sdd_config.labelled(part)[0][0])
+    def authorizes(lab): return all(AUTH_ITEM.fullmatch(it) or AUTH_QUALIFIER.fullmatch(it) for it in label_items(lab)) and bool(AUTH_ITEM.fullmatch(label_items(lab)[0]))
+    if not any(any(authorizes(lab) for lab in labs)
+               and not any(WITHHELD.search(it) for lab in labs if not authorizes(lab) for it in label_items(lab))
+               and nm not in trailing and (held_by("approver", nm, t) or held_by("god", nm, t))
                for nm, labs in by_person.items()):
         missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
     present = [n for n in nums if n in MIG_FILES]
@@ -781,7 +788,7 @@ for i, c, l in prg:
     # an extension; nit b, review 6057732754: "no …", "not …" or "without …" just before "digest" is not a digest
     DIGEST = r"\bdigest(?:\s+\(?SHA-?256\)?)?(?:\s+of\s+[\w./-]*\w\.\w+(?:\s+at\s+[0-9a-f]{7,40})?)?\s*[:=,]?\s*`?\b([0-9a-f]{64})\b`?"
     digests = [m_.group(1) for m_ in re.finditer(DIGEST, l, re.I)
-               if m_.group(1) not in mig_hashes and not re.search(r"\b(?:no|not|without)\b[\w\s-]{0,30}$", l[max(0, m_.start() - 40):m_.start()], re.I)]
+               if m_.group(1) not in mig_hashes and not re.search(r"\b(?:no|not|never|without|lacking|missing)\b[\w\s-]{0,40}$", l[max(0, m_.start() - 50):m_.start()], re.I)]
     if not digests: missing.append("the configuration digest (a SHA-256 after \"digest\")")
     not_in_tree = len(nums) - len(present)
     if not_in_tree and len(others - set(digests[:1])) < not_in_tree:

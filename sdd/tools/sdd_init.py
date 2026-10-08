@@ -170,7 +170,10 @@ def parse(kind, raw, root=None):
         if not re.fullmatch(r"[0-9a-f]{7,40}", raw): raise Invalid("not a commit id (or 'none')")
         if root is not None and (Path(root) / ".git").exists() and not git_out(root, "rev-parse", "-q", "--verify", raw + "^{commit}"):
             raise Invalid(f"{raw} is not a commit of this repository")
-        full = git_out(root, "rev-parse", raw) if root is not None and (Path(root) / ".git").exists() else raw
+        repo = root is not None and (Path(root) / ".git").exists()
+        if repo and len(raw) < 40 and any(git_out(root, "rev-parse", "-q", "--verify", f"{ns}{raw}") for ns in ("refs/tags/", "refs/heads/")):
+            raise Invalid(f"{raw} is also the name of a branch or tag - give the full 40-digit commit id")   # nit a, review 6059142156
+        full = git_out(root, "rev-parse", "-q", "--verify", "--end-of-options", raw + "^{commit}") if repo else raw
         if not re.fullmatch(r"[0-9a-f]{40}", full or ""): raise Invalid("a full 40-digit commit id is needed here")   # nit d, review 6057732754
         return full
     if kind == "int":

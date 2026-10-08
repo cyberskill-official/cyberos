@@ -82,6 +82,14 @@ class StatusCheck(unittest.TestCase):
         self.assertIn("git clone -q --bare --no-local . ", scan)
         for flag in ("--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"): self.assertIn(flag, scan)
         self.assertNotIn("./gitleaks git . ", scan)
+        # T-M1, T-L1 and nit b, review 6059142156: merges' own diffs, the repository's rules, a full 40-digit tip
+        self.assertIn("--diff-merges=first-parent", scan)
+        self.assertIn("cp .github/gitleaks.toml", scan)
+        self.assertIn("grep -Eqx '[0-9a-f]{40}'", scan)
+        rules = (REPO / ".github/gitleaks.toml").read_text(encoding="utf-8")
+        head = rules[:rules.index("[[rules]]")]
+        paths = re.findall(r"^paths = .*$", head, re.M)   # the global path allow-list holds only this file
+        self.assertEqual(len(paths), 1, paths); self.assertIn(r"^\.github/gitleaks\.toml$", paths[0]); self.assertNotIn(",", paths[0])
 
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)

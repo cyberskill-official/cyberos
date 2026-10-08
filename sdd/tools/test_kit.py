@@ -431,6 +431,18 @@ class Kit(unittest.TestCase):
                 p.write_text(keep, encoding="utf-8")
                 self.assertEqual(code, expect, out[-1500:])
 
+    def test_an_ambiguous_spaced_minus_says_how_to_write_a_range(self):   # nit b, review 6059142156
+        code, out = self.quoted("read 2099-01-01 09:15 -09:45")
+        self.assertEqual(code, 1, out[-1500:]); self.assertIn("if this is a range, write it 09:40-10:00", out)
+
+    def test_init_refuses_a_short_commit_id_that_names_a_ref(self):   # nit a, review 6059142156
+        first = git(self.root, "rev-parse", "HEAD")
+        self.append("README.md", "\nsecond\n"); second = self.commit("second")
+        git(self.root, *IDENTITY, "tag", "-a", "-m", "t", second[:7], first)   # a tag named like the second commit's short id
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("sha", second[:7], self.root)
+        self.assertEqual(sdd_init.parse("sha", second, self.root), second)
+        self.assertEqual(sdd_init.parse("sha", first[:9], self.root), first)   # a short id that names no ref resolves to its commit
+
     def test_an_impossible_quoted_date_fails_with_its_row(self):   # P-L1, review 6054409610
         code, out = self.quoted("the ruleset was read 2099-02-30 10:00 +07")
         self.assertEqual(code, 1, out[-1500:]); self.assertIn("PRG-003 quotes an impossible date 2099-02-30 10:00 +07", out)
@@ -461,7 +473,7 @@ class Kit(unittest.TestCase):
         self.append(log, f"| PRG-003 | {T0.format(1)} | Main migrated: plan file sha256 {'d' * 64}, configuration digest {'e' * 64} | reported complete | Kit Tester (no authorization); Claude (push) | main-schema:0001_init |\n")
         self.check(1, r"PRG-003 .* without who authorized it .*; the SHA-256 of migration\(s\) 0001 as they read in the tree")
         self.edit(log, f"plan file sha256 {'d' * 64}", f"0001_init.sql SHA-256 {real}")
-        self.edit(log, "Kit Tester (no authorization)", "Kit Tester (authorization (owner's push rule))")   # a nested label counts
+        self.edit(log, "Kit Tester (no authorization)", "Kit Tester (authorization, push)")
         tool("sdd_docs.py", self.root, "--write")   # the generated block names the new migration
         self.commit("db: first migration")
         self.check(0)
@@ -474,8 +486,8 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (awaiting authorization)", 1), ("Claude (authorization, push); Kit Tester (record)", 1),
                              ("Random Person (authorization)", 1), ("Kit Tester (authorization, push)", 0),
                              ("Kit Tester (authorization requested)", 1), ("Kit Tester (authorization: none)", 1),   # Q-L2: an allow-list
-                             ("Kit Tester (authorization to follow)", 1), ("Kit Tester (authorization, push (no dry run))", 0),
-                             ("Kit Tester (authorization in session, no screenshot)", 0), ("Kit Tester (record) (authorization)", 0),
+                             ("Kit Tester (authorization to follow)", 1), ("Kit Tester (authorization, push (no dry run))", 1),   # T-L2: fails closed, an item outside the allow-list
+                             ("Kit Tester (authorization in session, no screenshot)", 1), ("Kit Tester (record) (authorization)", 0),
                              # R-L2, review 6056200062: no item of the person's labels may withhold it
                              ("Kit Tester (authorization, withheld)", 1), ("Kit Tester (authorization, not given)", 1),
                              ("Kit Tester (authorization, pending)", 1), ("Kit Tester (authorization, push, refused)", 1),
@@ -486,7 +498,11 @@ class Kit(unittest.TestCase):
                              # S-L1, review 6057732754: nested groups walked by depth, withholding words searched
                              ("Kit Tester (authorization (push) (withheld))", 1), ("Kit Tester (authorization (in session) (pending))", 1),
                              ("Kit Tester (authorization, not yet given)", 1), ("Kit Tester (authorization, push pending)", 1),
-                             ("Kit Tester (authorization, withdrawn)", 1), ("Kit Tester (authorization, TBD)", 1)):
+                             ("Kit Tester (authorization, withdrawn)", 1), ("Kit Tester (authorization, TBD)", 1),
+                             # T-L2, review 6059142156: every item of the authorizing label is allowed, nothing trails it
+                             ("Kit Tester (authorization, never given)", 1), ("Kit Tester (authorization, deferred)", 1),
+                             ("Kit Tester (authorization, outstanding)", 1), ("Kit Tester (authorization, n/a)", 1),
+                             ("Kit Tester (authorization) withheld", 1), ("Kit Tester (authorization, push, in session)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")
@@ -501,7 +517,8 @@ class Kit(unittest.TestCase):
                              (f"configuration digest `{'b' * 64}`", 0), (f"digest (SHA-256) {'b' * 64}", 0),
                              (f"configuration digest SHA-256 of app/config.toml at f9f95323, {'b' * 64}", 0),
                              (f"no configuration digest {'b' * 64}", 1), (f"without digest {'b' * 64}", 1),   # nit b, review 6057732754
-                             (f"no-digest {'b' * 64}", 1), (f"digest of n/a {'b' * 64}", 1)):
+                             (f"no-digest {'b' * 64}", 1), (f"digest of n/a {'b' * 64}", 1),
+                             (f"never a digest {'b' * 64}", 1), (f"missing digest {'b' * 64}", 1)):   # nit c, review 6059142156
             with self.subTest(text=text):
                 self.append(log, row.format(text))
                 code, out = tool("status.py", self.root, "--check")

@@ -86,8 +86,8 @@ jobs:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
       # First, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
-      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here, and gitleaks reads no
-      # configuration from the pull request's tree (S-M1, review 6057732754).
+      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here; gitleaks takes its rules from
+      # .github/gitleaks.toml and none of its configuration from the rest of the tree (S-M1, T-L1).
       - name: Secret scan (gitleaks, checksum-verified release binary)
         env:
           EVENT: ${{ github.event_name }}
@@ -136,16 +136,18 @@ jobs:
           fi
           if [ -n "$tip" ]; then
             git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
-            range="--log-opts=${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
+            # --diff-merges=first-parent: a merge commit's own resolution is scanned too (T-M1, review 6059142156)
+            range="--log-opts=--diff-merges=first-parent ${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
           else
-            range=""; echo "secret scan range: the whole history"
+            range="--log-opts=--diff-merges=first-parent HEAD"; echo "secret scan range: the whole history"
           fi
           # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
-          # make every file diff as text, so a NUL byte does not hide one; use the default rules from a config this
-          # workflow writes; ignore inline gitleaks:allow (S-M1, review 6057732754). An allow-list, if ever needed,
-          # lives under /.github/ and is passed with --config.
+          # make every file diff as text, so a NUL byte does not hide one; ignore inline gitleaks:allow (S-M1, review
+          # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without its global path
+          # allow-list, so no path the pull request picks (a lockfile, node_modules/, a .pdf) hides a secret (T-L1,
+          # review 6059142156). What a pull request adds is still read; only its configuration of gitleaks is not.
           scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
-          printf '[extend]\nuseDefault = true\n' > "$scan/gitleaks.toml"
+          cp .github/gitleaks.toml "$scan/gitleaks.toml"
           mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
           ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
