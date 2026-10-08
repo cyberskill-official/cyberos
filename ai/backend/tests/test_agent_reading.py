@@ -191,3 +191,40 @@ async def test_the_stream_shows_the_reads_then_that_the_thorough_model_may_take_
     assert [s.split()[0] for s in statuses] == ["🤔", "⚙️", "⚙️", "🧭", "⚙️", "🧠"]
     assert "vài phút" in statuses[-1]
     assert events[-1] == {"type": "done"}
+
+
+class HelloArgs(BaseModel):
+    name: str
+
+
+class HelloTool(FakeSpecTool):
+    name: str = "hello_world"
+    description: str = "Chào một người theo tên, chỉ dùng khi người dùng yêu cầu rõ công cụ chào hỏi này."
+    args_schema: type[BaseModel] = HelloArgs
+
+    async def run(self, args, ctx):
+        return f"Hello World, {args.name}!"
+
+
+async def test_a_tool_outside_the_sdd_knowledge_reads_no_spec():
+    selector = FakeSelector(["SPC-1"])
+    model = ScriptedModel(
+        script=[
+            AIMessage("", tool_calls=[{"id": "h1", "name": "hello_world", "args": {"name": "An"}}]),
+            AIMessage("Hello World, An!"),
+        ]
+    )
+    memory = SessionMemoryManager(fakeredis.FakeAsyncRedis(), summarizer=None, threshold_tokens=100_000)
+    spec_tool = FakeSpecTool()
+    agent = ChatAgent(
+        model=model,
+        tools=ToolRegistry([spec_tool, FakeCatalog(), HelloTool()]),
+        memory=memory,
+        persona="p",
+        selector=selector,
+    )
+
+    answer = await ask(agent, "Dùng công cụ hello_world để chào An")
+
+    assert answer.content == "Hello World, An!"
+    assert selector.asked == [] and spec_tool.calls == []
