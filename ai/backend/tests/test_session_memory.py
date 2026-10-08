@@ -5,7 +5,7 @@ import fakeredis
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, count_tokens
+from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, TranscriptEntry, count_tokens
 
 USER, OTHER = "user-a", "user-b"
 
@@ -77,9 +77,9 @@ async def test_sessions_are_listed_per_user_most_recent_first_and_cleared(redis)
     await m.add_messages(USER, "new", [HumanMessage("b")])
     await m.add_messages(OTHER, "theirs", [HumanMessage("c")])
 
-    assert await m.list_sessions(USER) == ["new", "old"]
+    assert [s.session_id for s in await m.list_sessions(USER)] == ["new", "old"]
     await m.clear_session(USER, "new")
-    assert await m.list_sessions(USER) == ["old"]
+    assert [s.session_id for s in await m.list_sessions(USER)] == ["old"]
     assert await m.get_history(USER, "new") == []
 
 
@@ -205,3 +205,42 @@ def test_the_kept_tail_starts_at_a_question_so_the_latest_question_is_never_summ
 
     assert _tail_groups(earlier + latest, 4) == len(latest)
     assert _tail_groups(earlier + earlier, 4) == 4  # plain turns: the last four messages, as before
+
+
+async def test_the_transcript_keeps_every_turn_even_after_a_summary(redis):
+    m = manager(redis)
+    for i in range(4):
+        await m.add_messages(USER, "s1", [HumanMessage(words(20, f"q{i}")), AIMessage(words(20, f"a{i}"))])
+        await m.add_to_transcript(USER, "s1", [TranscriptEntry("user", f"q{i}"), TranscriptEntry("assistant", f"a{i}")])
+    await m.wait_idle()
+
+    assert isinstance((await m.get_history(USER, "s1"))[0], SystemMessage)  # working memory was summarized
+    assert [e.content for e in await m.transcript(USER, "s1")] == ["q0", "a0", "q1", "a1", "q2", "a2", "q3", "a3"]
+    assert 7 * 24 * 3600 - 5 <= await redis.ttl("transcript_user-a:s1") <= 7 * 24 * 3600
+
+
+async def test_sessions_are_listed_with_their_first_question_as_title(redis):
+    m = manager(redis, threshold_tokens=10_000)
+    await m.add_messages(USER, "old", [HumanMessage("a")])
+    await m.add_to_transcript(USER, "old", [TranscriptEntry("user", "Luồng thanh toán dùng cổng nào?")])
+    await asyncio.sleep(0.01)
+    await m.add_messages(USER, "new", [HumanMessage("b")])
+    await m.add_to_transcript(USER, "new", [TranscriptEntry("user", "x" * 200)])
+
+    sessions = await m.list_sessions(USER)
+
+    assert [(s.session_id, s.title) for s in sessions] == [
+        ("new", "x" * 80 + "…"),
+        ("old", "Luồng thanh toán dùng cổng nào?"),
+    ]
+    assert sessions[0].updated_at > sessions[1].updated_at
+
+
+async def test_clearing_a_session_removes_its_transcript(redis):
+    m = manager(redis)
+    await m.add_messages(USER, "s1", [HumanMessage("a")])
+    await m.add_to_transcript(USER, "s1", [TranscriptEntry("user", "a")])
+
+    await m.clear_session(USER, "s1")
+
+    assert await m.transcript(USER, "s1") == [] and await m.list_sessions(USER) == []

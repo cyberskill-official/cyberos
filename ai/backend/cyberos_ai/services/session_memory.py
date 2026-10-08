@@ -5,6 +5,9 @@ user, so nobody reads another user's session), expiring 7 days after its last wr
 user's sessions by last use. When the history passes threshold_tokens, a background task folds everything but the
 last keep_last messages into one system message named Summary_Context.
 
+Beside it, `transcript_{user_id}:{session_id}` keeps what the chat window shows, every question and answer and never
+summarized, so a reloaded page shows the whole conversation (issue 3.2); same expiry, cleared with the session.
+
 A tool call and its results are one group that is never split (a ToolMessage without its AIMessage, or the reverse,
 is an HTTP 400 at OpenAI). A summary written while new messages arrived keeps them. context_for_model() caps what is
 sent to the model at max_context_tokens even before a summary lands.
@@ -15,7 +18,8 @@ import json
 import logging
 import time
 from collections.abc import Sequence
-from typing import Protocol
+from dataclasses import asdict, dataclass
+from typing import Literal, Protocol
 
 import tiktoken
 from langchain_core.messages import (
@@ -37,6 +41,21 @@ SESSION_TTL_SECONDS = 7 * 24 * 3600
 _ENCODING = tiktoken.get_encoding("o200k_base")  # gpt-4o-mini's tokenizer
 _MESSAGE_OVERHEAD = 4  # role and separators per message, as OpenAI counts them
 _MAX_SUMMARY_ROUNDS = 5
+_TITLE_CHARS = 80
+
+
+@dataclass(frozen=True)
+class TranscriptEntry:
+    role: Literal["user", "assistant"]
+    content: str
+    stopped: bool = False  # the user stopped the answer: content is what was shown
+
+
+@dataclass(frozen=True)
+class SessionInfo:
+    session_id: str
+    title: str  # the first question
+    updated_at: float  # unix time of the last write
 
 
 class Summarizer(Protocol):
@@ -142,22 +161,47 @@ class SessionMemoryManager:
             task.add_done_callback(lambda _t, k=key: self._running.pop(k, None))
 
     async def clear_session(self, user_id: str, session_id: str) -> None:
-        await self._redis.delete(self.key(user_id, session_id))
+        await self._redis.delete(self.key(user_id, session_id), self.transcript_key(user_id, session_id))
         await self._redis.zrem(self._index(user_id), session_id)
 
-    async def list_sessions(self, user_id: str) -> list[str]:
-        """The user's live session ids, most recently used first."""
-        ids = [
-            i.decode() if isinstance(i, bytes) else i for i in await self._redis.zrevrange(self._index(user_id), 0, -1)
+    @staticmethod
+    def transcript_key(user_id: str, session_id: str) -> str:
+        return f"transcript_{user_id}:{session_id}"
+
+    async def add_to_transcript(self, user_id: str, session_id: str, entries: Sequence[TranscriptEntry]) -> None:
+        key = self.transcript_key(user_id, session_id)
+        async with self._redis.pipeline(transaction=True) as pipe:
+            pipe.rpush(key, *(json.dumps(asdict(e), ensure_ascii=False) for e in entries))
+            pipe.expire(key, self._ttl)
+            pipe.zadd(self._index(user_id), {session_id: time.time()})
+            pipe.expire(self._index(user_id), self._ttl)
+            await pipe.execute()
+
+    async def transcript(self, user_id: str, session_id: str) -> list[TranscriptEntry]:
+        return [
+            TranscriptEntry(**json.loads(raw))
+            for raw in await self._redis.lrange(self.transcript_key(user_id, session_id), 0, -1)
         ]
-        alive = [
-            i
-            for i, exists in zip(
-                ids, await asyncio.gather(*(self._redis.exists(self.key(user_id, i)) for i in ids)), strict=True
-            )
-            if exists
+
+    async def list_sessions(self, user_id: str) -> list[SessionInfo]:
+        """The user's live sessions, most recently used first, titled by their first question."""
+        ranked = [
+            (i.decode() if isinstance(i, bytes) else i, score)
+            for i, score in await self._redis.zrevrange(self._index(user_id), 0, -1, withscores=True)
         ]
-        return alive
+        async with self._redis.pipeline(transaction=False) as pipe:
+            for session_id, _ in ranked:
+                pipe.exists(self.key(user_id, session_id), self.transcript_key(user_id, session_id))
+                pipe.lindex(self.transcript_key(user_id, session_id), 0)
+            replies = await pipe.execute()
+        sessions = []
+        for (session_id, score), exists, first in zip(ranked, replies[::2], replies[1::2], strict=True):
+            if exists:
+                title = json.loads(first)["content"] if first else ""
+                if len(title) > _TITLE_CHARS:
+                    title = title[:_TITLE_CHARS] + "…"
+                sessions.append(SessionInfo(session_id, title, score))
+        return sessions
 
     async def context_for_model(self, user_id: str, session_id: str) -> list[BaseMessage]:
         """The history to send: summary first, then the newest whole groups within max_context_tokens."""

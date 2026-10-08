@@ -8,35 +8,22 @@ Usage:  TOKEN=$(docker compose exec -T api python -m scripts.dev_token)
 """
 
 import argparse
-import time
-import uuid
 
-import jwt
-
-from cyberos_ai.core.auth import AUDIENCE
 from cyberos_ai.core.config import Settings, get_settings
+from cyberos_ai.core.dev_tokens import DEV_EMAIL, DEV_USER_ID, mint_dev_token
 
 
 def mint(settings: Settings, *, user_id: str, email: str | None, minutes: int) -> str:
-    if settings.supabase_jwt_secret is None:
-        raise SystemExit("SUPABASE_JWT_SECRET is not set: dev tokens need a local JWT secret")
-    now = int(time.time())
-    claims = {
-        "sub": user_id,
-        "email": email,
-        "role": "authenticated",
-        "aud": AUDIENCE,
-        "iss": f"{settings.supabase_url.rstrip('/')}/auth/v1",
-        "iat": now,
-        "exp": now + minutes * 60,
-    }
-    return jwt.encode(claims, settings.supabase_jwt_secret.get_secret_value(), algorithm="HS256")
+    try:
+        return mint_dev_token(settings, user_id=user_id, email=email, minutes=minutes)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--user-id", default=str(uuid.UUID(int=1)))
-    parser.add_argument("--email", default="dev@cyberskill.world")
+    parser.add_argument("--user-id", default=DEV_USER_ID)
+    parser.add_argument("--email", default=DEV_EMAIL)
     parser.add_argument("--minutes", type=int, default=60)
     args = parser.parse_args()
     print(mint(get_settings(), user_id=args.user_id, email=args.email, minutes=args.minutes))

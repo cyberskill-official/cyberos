@@ -20,7 +20,7 @@ from langgraph.graph.message import add_messages
 
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
-from cyberos_ai.services.session_memory import SessionMemoryManager, count_tokens
+from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry, count_tokens
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
 from cyberos_ai.tools.sdd_knowledge import sources_in
@@ -248,6 +248,11 @@ class ChatAgent:
 
     async def _finish(self, user_id: str, session_id: str, new: Sequence[BaseMessage]) -> None:
         await self._memory.add_messages(user_id, session_id, new)
+        await self._memory.add_to_transcript(
+            user_id,
+            session_id,
+            [TranscriptEntry("user", str(new[0].content)), TranscriptEntry("assistant", str(new[-1].content))],
+        )
         unknown = unknown_citations(new[-1], new)
         if unknown:
             log.warning("[Citation] the answer cites spec ids no tool returned this turn: %s", ", ".join(unknown))
@@ -257,6 +262,11 @@ class ChatAgent:
         try:
             await self._memory.add_messages(
                 user_id, session_id, [HumanMessage(question), *([AIMessage(shown)] if shown else [])]
+            )
+            await self._memory.add_to_transcript(
+                user_id,
+                session_id,
+                [TranscriptEntry("user", question), TranscriptEntry("assistant", shown, stopped=True)],
             )
         except Exception:
             log.exception("[Agent] the stopped turn could not be saved")

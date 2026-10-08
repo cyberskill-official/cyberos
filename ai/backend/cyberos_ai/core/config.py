@@ -5,9 +5,12 @@ so the server refuses to start instead of failing on the first request (issue 1.
 """
 
 from functools import lru_cache
+from urllib.parse import urlparse
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 class Settings(BaseSettings):
@@ -41,6 +44,22 @@ class Settings(BaseSettings):
     documents_collection: str = "sdd_documents"  # whole specs, vectorless (issue 2.2)
     # tool calls the agent may make per question (issue 2.3, point 7 on #266: 5); at most 50, a backstop for loops
     agent_max_tool_calls: int = Field(default=5, ge=1, le=50)
+    # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
+    cors_origins: str = ""
+    # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret
+    dev_login: bool = False
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @model_validator(mode="after")
+    def _dev_login_only_locally(self):
+        if self.dev_login and (
+            self.supabase_jwt_secret is None or urlparse(self.supabase_url).hostname not in _LOCAL_HOSTS
+        ):
+            raise ValueError("DEV_LOGIN needs a local SUPABASE_URL (localhost) and SUPABASE_JWT_SECRET")
+        return self
 
     @field_validator("openai_base_url", "supabase_jwt_secret", "llm_reasoning_effort", mode="before")
     @classmethod
