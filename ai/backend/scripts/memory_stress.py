@@ -76,7 +76,8 @@ async def main(turns: int) -> int:
     finally:
         await redis.aclose()
         await client.close()
-    log.info(
+    # token counts, not credentials: Semgrep's python-logger-credential-disclosure matches the word "tokens"
+    log.info(  # nosemgrep
         "session %s: %d turns, peak %d tokens to the model (cap %d), history now %d tokens, summary: %s",
         session_id,
         report.turns,
