@@ -1,5 +1,6 @@
 """Integration tests against a real Neo4j: run with `uv run --env-file ../.env pytest` while docker compose is up.
-They skip when NEO4J_URI / NEO4J_PASSWORD are not set or the server cannot be reached."""
+They skip when NEO4J_URI / NEO4J_PASSWORD are not set or the server cannot be reached, and fail instead with
+NEO4J_REQUIRED=1 (CI)."""
 
 import os
 import uuid
@@ -14,15 +15,17 @@ from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
 
 @pytest.fixture
 async def neo4j():
+    # NEO4J_REQUIRED=1 (CI) turns a missing Neo4j into a failure, so a green run always includes these tests
+    unavailable = pytest.fail if os.environ.get("NEO4J_REQUIRED") == "1" else pytest.skip
     uri, password = os.environ.get("NEO4J_URI"), os.environ.get("NEO4J_PASSWORD")
     if not uri or not password:
-        pytest.skip("NEO4J_URI / NEO4J_PASSWORD not set")
+        unavailable("NEO4J_URI / NEO4J_PASSWORD not set")
     driver = AsyncGraphDatabase.driver(uri, auth=("neo4j", password))
     try:
         await driver.verify_connectivity()
     except (ServiceUnavailable, OSError):
         await driver.close()
-        pytest.skip(f"Neo4j not reachable at {uri}")
+        unavailable(f"Neo4j not reachable at {uri}")
     yield driver
     await driver.close()
 
