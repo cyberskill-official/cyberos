@@ -1,5 +1,5 @@
-# Spec selection (efforts Kỹ and Rất kỹ, issue 2.3 follow-up): picks from the catalog the specs a question needs, so the
-# agent reads them whole before answering. user_template placeholders: $question, $catalog, $limit
+# Spec selection (issue 2.3 follow-up): picks from the catalog the specs a question needs, so the agent reads them
+# whole before answering. user_template placeholders: $question, $catalog, $limit
 system: |
   You pick, from a catalog of software specification documents, the ones needed to answer a question fully.
   The catalog lists one spec per line as "- ID: title". A question may describe a scenario across several business

@@ -1,8 +1,8 @@
-"""The specs a question needs, picked by the LLM from the catalog (efforts Kỹ and Rất kỹ of the agent).
+"""The specs a question needs, picked by the LLM from the catalog, read whole on the agent's first tool round.
 
 qwen3:8b, told in its prompt to read the relevant specs whole, kept searching step by step instead; given the specs
-to read, it answered far better. So for the thorough efforts the specs are picked here and read by code. A failed
-selection reads nothing: the agent then works as on the quick effort.
+to read, it answered far better. So the specs are picked here and read by code. A failed selection reads nothing: the
+agent then works with what its own tool calls return.
 """
 
 import logging

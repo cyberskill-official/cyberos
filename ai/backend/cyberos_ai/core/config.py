@@ -35,8 +35,8 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     # sent only when set: "none" turns thinking off on Ollama (qwen3: ~0.7 s instead of ~3 s); gpt-4o-mini refuses it
     llm_reasoning_effort: str | None = None
-    # the answering model of the most thorough effort (Rất kỹ); unset: the same as llm_model. Measured on six hard
-    # questions: qwen3:14b with thinking 75%, qwen3:8b without 48% (ai/evidence/judge-experiment)
+    # the model that answers once the specs are read; unset: llm_model. Measured on six hard questions: qwen3:14b
+    # with thinking 75%, qwen3:8b without 48% (ai/evidence/judge-experiment)
     llm_model_thorough: str | None = None
     # sent with llm_model_thorough only when set; unset lets qwen3 think, and suits models that refuse the field
     llm_reasoning_effort_thorough: str | None = None
@@ -44,9 +44,9 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
     documents_collection: str = "sdd_documents"  # whole specs, vectorless (issue 2.2)
-    # the ceiling of tool calls per question over every effort (Nhanh 5, as agreed on #266 point 7; Kỹ 10; Rất kỹ 20);
-    # at most 50, a backstop for loops
-    agent_max_tool_calls: int = Field(default=20, ge=1, le=50)
+    # tool calls per question, the catalog and the specs read included (12 proposed on #268; the 5 agreed on #266,
+    # point 7, was for an agent that only searched); at most 50, a backstop for loops
+    agent_max_tool_calls: int = Field(default=12, ge=1, le=50)
     # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
     cors_origins: str = ""
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret

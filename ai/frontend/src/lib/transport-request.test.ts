@@ -16,13 +16,8 @@ describe("CyberosChatTransport", () => {
   const send = (body?: object) =>
     new CyberosChatTransport().sendMessages({ trigger: "submit-message", chatId: "s1", messageId: undefined, messages: [question], abortSignal: undefined, body });
 
-  it("posts only the new question, with the chosen effort", async () => {
-    await send({ effort: "high" });
-    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ session_id: "s1", message: "Luồng thanh toán?", effort: "high" });
-  });
-
-  it("asks for the quick effort by default", async () => {
+  it("posts only the new question: the API keeps the history and decides how much to read", async () => {
     await send();
-    expect(JSON.parse(apiFetch.mock.calls[0][1].body).effort).toBe("low");
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body)).toEqual({ session_id: "s1", message: "Luồng thanh toán?" });
   });
 });

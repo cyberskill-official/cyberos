@@ -1,14 +1,13 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { ChatInput } from "@/components/chat/chat-input";
 import { MessageItem } from "@/components/chat/message-item";
 import { useSessions } from "@/components/chat/sessions-context";
 import { StatusIndicator } from "@/components/chat/status-indicator";
 import { useAutoScroll } from "@/hooks/use-auto-scroll";
-import { saveEffort, savedEffort, type Effort } from "@/lib/effort";
 import { answerText, CyberosChatTransport, type ChatMessage } from "@/lib/transport";
 
 // shown the moment a question is sent, before the API's first status arrives (issue 3.4)
@@ -19,7 +18,6 @@ export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; 
   const { refresh, handleError } = useSessions();
   const transport = useMemo(() => new CyberosChatTransport(), []);
   const { viewport, content, scrollToBottom } = useAutoScroll();
-  const [effort, setEffort] = useState<Effort>(savedEffort);
   const { messages, setMessages, sendMessage, status, stop, error } = useChat<ChatMessage>({
     id: sessionId,
     messages: initialMessages,
@@ -63,14 +61,9 @@ export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; 
         <ChatInput
           busy={busy}
           onStop={stop}
-          effort={effort}
-          onEffortChange={(value) => {
-            setEffort(value);
-            saveEffort(value);
-          }}
           onSend={(text) => {
             scrollToBottom();
-            void sendMessage({ text }, { body: { effort } });
+            void sendMessage({ text });
           }}
         />
         <p className="mt-1.5 hidden text-center text-xs text-muted-foreground md:block">

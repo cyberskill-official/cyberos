@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response
 from fastapi.responses import StreamingResponse
@@ -42,8 +42,6 @@ Agent = Annotated[ChatAgent, Depends(get_agent)]
 class ChatRequest(BaseModel):
     session_id: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
-    # Nhanh / Kỹ / Rất kỹ: tool calls 5 / 10 / 20 (under AGENT_MAX_TOOL_CALLS); Kỹ and Rất kỹ read specs whole
-    effort: Literal["low", "medium", "high"] = "low"
 
 
 class ChatResponse(BaseModel):
@@ -132,14 +130,14 @@ async def delete_session(session_id: SessionId, user: User, memory: Memory) -> R
 @router.post("")
 async def chat(body: ChatRequest, request: Request, user: User, agent: Agent) -> ChatResponse:
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
-    answer = await agent.ask(user.id, body.session_id, body.message, request.app.state.tool_context, body.effort)
+    answer = await agent.ask(user.id, body.session_id, body.message, request.app.state.tool_context)
     return ChatResponse(session_id=body.session_id, answer=str(answer.content))
 
 
 @router.post("/stream")
 async def chat_stream(body: ChatRequest, request: Request, user: User, agent: Agent) -> StreamingResponse:
     """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
-    events = agent.stream(user.id, body.session_id, body.message, request.app.state.tool_context, body.effort)
+    events = agent.stream(user.id, body.session_id, body.message, request.app.state.tool_context)
     return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
 
 

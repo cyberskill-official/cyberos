@@ -21,7 +21,7 @@ def build_chat_model(settings: Settings) -> ChatOpenAI:
 
 
 def build_thorough_chat_model(settings: Settings) -> ChatOpenAI | None:
-    """The answering model of the most thorough effort, when one is configured (LLM_MODEL_THOROUGH)."""
+    """The model that answers once the specs are read, when one is configured (LLM_MODEL_THOROUGH)."""
     if not settings.llm_model_thorough:
         return None
     options: dict = {

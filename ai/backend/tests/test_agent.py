@@ -137,10 +137,10 @@ async def test_parallel_tool_calls_are_taken_one_at_a_time():
 
 
 async def test_a_model_that_keeps_calling_tools_is_stopped_without_an_error():
-    script = [AIMessage("", tool_calls=[call(f"SPC-{i}", f"c{i}")]) for i in range(20)]
+    script = [AIMessage("", tool_calls=[call(f"SPC-{i}", f"c{i}")]) for i in range(30)]
     graph, _, tool = graph_with(script)
 
-    nodes, final = await visited(graph, [HumanMessage("vòng lặp")])
+    nodes, final = await visited(graph, [HumanMessage("vòng lặp")], recursion_limit=RECURSION_LIMIT)
 
     assert len(tool.calls) == MAX_TOOL_CALLS
     assert isinstance(final, AIMessage) and not final.tool_calls

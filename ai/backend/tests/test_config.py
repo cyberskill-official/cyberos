@@ -107,9 +107,9 @@ def test_validation_error_does_not_print_the_api_key(clean_env, monkeypatch):
     assert "sk-secret-value" not in str(excinfo.value)
 
 
-def test_the_agents_tool_call_ceiling_defaults_to_twenty_and_stays_bounded(clean_env, monkeypatch):
+def test_the_agents_tool_call_limit_defaults_to_twelve_and_stays_bounded(clean_env, monkeypatch):
     required_env(monkeypatch)
-    assert Settings().agent_max_tool_calls == 20  # the ceiling of every effort; "low" stays at 5
+    assert Settings().agent_max_tool_calls == 12  # the specs read included
 
     monkeypatch.setenv("AGENT_MAX_TOOL_CALLS", "50")
     assert Settings().agent_max_tool_calls == 50
