@@ -17,12 +17,14 @@ from cyberos_ai.tools.registry import ToolRegistry
 
 
 async def main(user_id: str, session_id: str, question: str) -> None:
-    async with services(get_settings()) as built:
+    settings = get_settings()
+    async with services(settings) as built:
         agent = ChatAgent(
             model=built.chat_model,
             tools=ToolRegistry.discover(),
             memory=built.memory,
             persona=load_prompt("agent_persona").system,
+            max_tool_calls=settings.agent_max_tool_calls,
         )
         answer = await agent.ask(user_id, session_id, question, built.tool_context)
     print(f"\n[session {session_id}]\n{answer.content}")

@@ -105,3 +105,15 @@ def test_validation_error_does_not_print_the_api_key(clean_env, monkeypatch):
 
     assert "qdrant_url" in str(excinfo.value)
     assert "sk-secret-value" not in str(excinfo.value)
+
+
+def test_the_agents_tool_call_limit_defaults_to_five_and_stays_bounded(clean_env, monkeypatch):
+    required_env(monkeypatch)
+    assert Settings().agent_max_tool_calls == 5
+
+    monkeypatch.setenv("AGENT_MAX_TOOL_CALLS", "50")
+    assert Settings().agent_max_tool_calls == 50
+    for bad in ("0", "51"):
+        monkeypatch.setenv("AGENT_MAX_TOOL_CALLS", bad)
+        with pytest.raises(ValidationError):
+            Settings()

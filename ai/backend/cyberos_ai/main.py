@@ -35,7 +35,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.tool_context = built.tool_context
             app.state.memory = built.memory
             app.state.agent = ChatAgent(
-                model=built.chat_model, tools=tools, memory=built.memory, persona=load_prompt("agent_persona").system
+                model=built.chat_model,
+                tools=tools,
+                memory=built.memory,
+                persona=load_prompt("agent_persona").system,
+                max_tool_calls=settings.agent_max_tool_calls,
             )
             yield
 
