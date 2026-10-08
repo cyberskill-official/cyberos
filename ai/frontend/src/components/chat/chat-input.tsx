@@ -41,7 +41,7 @@ export function ChatInput({ busy, onSend, onStop }: { busy: boolean; onSend: (te
         rows={1}
         value={text}
         aria-label="Câu hỏi"
-        placeholder="Hỏi về nghiệp vụ, API hay bảng dữ liệu… (Enter để gửi, Shift+Enter xuống dòng)"
+        placeholder="Hỏi về nghiệp vụ, API hay bảng dữ liệu…"
         className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
         onChange={(e) => {
           setText(e.target.value);

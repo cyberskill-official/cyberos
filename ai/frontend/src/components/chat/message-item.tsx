@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 
+import { Markdown } from "@/components/markdown/markdown";
 import { answerText, type ChatMessage } from "@/lib/transport";
 
 export const MessageItem = memo(function MessageItem({ message }: { message: ChatMessage }) {
@@ -14,8 +15,8 @@ export const MessageItem = memo(function MessageItem({ message }: { message: Cha
     );
   }
   return (
-    <div className="min-w-0 text-sm leading-relaxed">
-      <div className="whitespace-pre-wrap">{text}</div>
+    <div className="min-w-0">
+      <Markdown text={text} />
       {message.metadata?.stopped && <p className="mt-1 text-xs text-muted-foreground">Đã dừng</p>}
     </div>
   );
