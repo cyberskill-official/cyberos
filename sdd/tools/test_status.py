@@ -66,6 +66,31 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(code, 1, out[-3000:])
         self.assertRegex(out, needle)
 
+    def test_secret_scan_runs_before_any_pull_request_code(self):   # R-L1, review 6056200062
+        """The gate's first step after checkout is the secret scan, and it runs no repository code: only git, the
+        gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data."""
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        gate = wf[wf.index("\n  gate:\n"):]
+        steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", gate)
+        self.assertTrue(steps[0][1].startswith("actions/checkout@"), steps[:2])
+        self.assertTrue(steps[1][0].startswith("Secret scan"), steps[:2])
+        scan = gate[gate.index("- name: Secret scan"):gate.index("\n      - ", gate.index("- name: Secret scan") + 1)]
+        self.assertNotIn("sdd/tools", scan)
+        self.assertIn("python3 -I", scan)
+        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', gate[:gate.index("steps:")])
+        # S-M1, review 6057732754: gitleaks reads no configuration from the pull request's tree
+        self.assertIn("git clone -q --bare --no-local . ", scan)
+        for flag in ("--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"): self.assertIn(flag, scan)
+        self.assertNotIn("./gitleaks git . ", scan)
+        # T-M1, T-L1 and nit b, review 6059142156: merges' own diffs, the repository's rules, a full 40-digit tip
+        self.assertIn("--diff-merges=first-parent", scan)
+        self.assertIn("cp .github/gitleaks.toml", scan)
+        self.assertIn("grep -Eqx '[0-9a-f]{40}'", scan)
+        rules = (REPO / ".github/gitleaks.toml").read_text(encoding="utf-8")
+        head = rules[:rules.index("[[rules]]")]
+        paths = re.findall(r"^paths = .*$", head, re.M)   # the global path allow-list holds only this file
+        self.assertEqual(len(paths), 1, paths); self.assertIn(r"^\.github/gitleaks\.toml$", paths[0]); self.assertNotIn(",", paths[0])
+
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])

@@ -347,7 +347,8 @@ def check_values(cfg, missing=()):
     cid = cfg["docs"]["constitution_id"]
     if cid and not re.fullmatch(r"CONST-[A-Z0-9]+(?:-[A-Z0-9]+)*-\d{3}", cid): problems.append(f"docs.constitution_id {cid!r} is not CONST-<KEY>-nnn")
     tip = cfg["repository"]["legacy_tip"]
-    if tip and not re.fullmatch(r"[0-9a-f]{7,40}", tip): problems.append(f"repository.legacy_tip {tip!r} is not a commit id (or \"\" for all history)")
+    if tip and not re.fullmatch(r"[0-9a-f]{40}", tip):   # a short id can be shadowed by a tag (nit d, review 6057732754)
+        problems.append(f"repository.legacy_tip {tip!r} is not a full 40-digit commit id (or \"\" for all history)")
     br = cfg["implementation"]["branch"]
     if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")

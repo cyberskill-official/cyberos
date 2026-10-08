@@ -2,9 +2,9 @@
 # Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
 #   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
 #          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
-#   gate — records check, stored-report verification, status/evidence/kit fixture tests, generated-docs check,
-#          dependency audit, ESLint and Semgrep (T-QUAL01-01), schema snapshot (T-QUAL01-02), secret scan; then fails
-#          unless `app` succeeded.
+#   gate — secret scan first (before any code from the pull request runs), then records check, stored-report
+#          verification, status/evidence/kit fixture tests, generated-docs check, dependency audit, ESLint and Semgrep
+#          (T-QUAL01-01), schema snapshot (T-QUAL01-02); then fails unless `app` succeeded.
 #          `gate` is the one required status check of the branch ruleset (RW-ENF-03).
 # Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
 # the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
@@ -79,11 +79,78 @@ jobs:
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
+      # First, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
+      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here; gitleaks takes its rules from
+      # .github/gitleaks.toml and none of its configuration from the rest of the tree (S-M1, T-L1).
+      - name: Secret scan (gitleaks, checksum-verified release binary)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks
+          # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
+          # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
+          # legacy-secret-triage). The tip must be a commit and an ancestor of the commit the scan starts from: on a pull
+          # request of its base, so every commit of the pull request stays in the range and a value that could block
+          # later merges never merges (N-M1, review 6053628761); on a push of HEAD. On a pull request it also may not
+          # move past the base's own value, so no pull request narrows later scans (P-L3, review 6054409610). Both values
+          # are read as data from the commits' trees by an isolated python3 -I, never by the repository's own tools
+          # (Q-L1, review 6055432905; R-L1, review 6056200062). The comparison is skipped only when the base's file
+          # cannot be read, so a broken value can still be repaired; status.py --check judges the value's form.
+          read_tip() {   # the legacy_tip of sdd/sdd.toml at commit $1; exit 1 when absent, not a string or unreadable
+            git show "$1:sdd/sdd.toml" | python3 -I -c 'import sys, tomllib
+          v = tomllib.load(sys.stdin.buffer).get("repository", {}).get("legacy_tip")
+          sys.exit(1) if not isinstance(v, str) else print(v)'
+          }
+          tip="$(read_tip HEAD)" || { echo "repository.legacy_tip could not be read from sdd/sdd.toml"; exit 1; }
+          if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "repository.legacy_tip ${tip} is not a full 40-digit commit id"; exit 1   # a short id can be shadowed by a tag (nit d)
+          fi
+          if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
+            echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            anchor="$PR_BASE"
+            if base_tip="$(read_tip "$PR_BASE" 2>/dev/null)" \
+               && { [ -z "$base_tip" ] || git merge-base --is-ancestor "$base_tip" "$PR_BASE" 2>/dev/null; }; then
+              if [ -z "$base_tip" ] && [ -n "$tip" ]; then
+                echo "repository.legacy_tip: the base scans the whole history; this pull request may not narrow it to ${tip}"; exit 1
+              fi
+              if [ -n "$base_tip" ] && [ -n "$tip" ] && ! git merge-base --is-ancestor "$tip" "$base_tip"; then
+                echo "repository.legacy_tip ${tip} moves past the base's value ${base_tip}; later scans would skip that history"; exit 1
+              fi
+            else
+              echo "::warning::the base's repository.legacy_tip is unusable; this pull request's value is checked against the base commit only"
+            fi
+          else
+            anchor=HEAD
+          fi
+          if [ -n "$tip" ]; then
+            git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
+            # --diff-merges=first-parent: a merge commit's own resolution is scanned too (T-M1, review 6059142156)
+            range="--log-opts=--diff-merges=first-parent ${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
+          else
+            range="--log-opts=--diff-merges=first-parent HEAD"; echo "secret scan range: the whole history"
+          fi
+          # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
+          # make every file diff as text, so a NUL byte does not hide one; ignore inline gitleaks:allow (S-M1, review
+          # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without its global path
+          # allow-list, so no path the pull request picks (a lockfile, node_modules/, a .pdf) hides a secret (T-L1,
+          # review 6059142156). What a pull request adds is still read; only its configuration of gitleaks is not.
+          scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
+          cp .github/gitleaks.toml "$scan/gitleaks.toml"
+          mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
+          ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
+            --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
@@ -115,53 +182,6 @@ jobs:
           "$RUNNER_TEMP/semgrep/bin/semgrep" scan --metrics=off --error --disable-version-check \
             --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
             --config p/python app sdd/tools
-      - name: Secret scan (gitleaks, checksum-verified release binary)
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
-          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
-          tar xzf "${f}" gitleaks
-          # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
-          # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
-          # legacy-secret-triage). The tip must be an ancestor of the commit the scan starts from: on a pull request of
-          # its base, so every commit of the pull request stays in the range and a value that could block later merges
-          # never merges (N-M1, review 6053628761); on a push of HEAD. On a pull request it also may not move past the
-          # base's own value, so no pull request narrows later scans (P-L3, review 6054409610). The base's value is read
-          # by the base's own sdd/tools, never by code the pull request controls (Q-L1, review 6055432905); the
-          # comparison is skipped only when the base itself cannot give a usable value, so a broken value can still be
-          # repaired. A configuration problem makes `get` exit 1 and fails this step (fail closed).
-          tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
-          if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
-            echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
-          fi
-          if [ "$EVENT" = pull_request ]; then
-            anchor="$PR_BASE"
-            base_cfg="$RUNNER_TEMP/base-cfg"; mkdir -p "$base_cfg"
-            if git archive "$PR_BASE" sdd/sdd.toml sdd/tools 2>/dev/null | tar -x -C "$base_cfg" \
-               && base_tip="$(SDD_ROOT="$base_cfg" python3 "$base_cfg/sdd/tools/sdd_config.py" get repository.legacy_tip 2>/dev/null)" \
-               && { [ -z "$base_tip" ] || git merge-base --is-ancestor "$base_tip" "$PR_BASE" 2>/dev/null; }; then
-              if [ -z "$base_tip" ] && [ -n "$tip" ]; then
-                echo "repository.legacy_tip: the base scans the whole history; this pull request may not narrow it to ${tip}"; exit 1
-              fi
-              if [ -n "$base_tip" ] && [ -n "$tip" ] && ! git merge-base --is-ancestor "$tip" "$base_tip"; then
-                echo "repository.legacy_tip ${tip} moves past the base's value ${base_tip}; later scans would skip that history"; exit 1
-              fi
-            else
-              echo "::warning::the base's repository.legacy_tip is unusable; this pull request's value is checked against the base commit only"
-            fi
-          else
-            anchor=HEAD
-          fi
-          if [ -n "$tip" ]; then
-            git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
-            range="--log-opts=${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
-          else
-            range=""; echo "secret scan range: the whole history"
-          fi
-          ./gitleaks git . --no-banner --redact --exit-code 1 ${range:+"$range"}
       - name: App checks succeeded
         env:
           APP: ${{ needs.app.result }}
