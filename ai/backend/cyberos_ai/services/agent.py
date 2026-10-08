@@ -24,7 +24,7 @@ from langgraph.graph.message import add_messages
 
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
-from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry, count_tokens
+from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, TranscriptEntry, count_tokens
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
 from cyberos_ai.tools.sdd_knowledge import sources_in
@@ -59,9 +59,14 @@ EFFORTS = {
     "medium": Effort(10, reads=4, stop_hint=" hoặc chọn mức Rất kỹ để tra cứu sâu hơn"),
     "high": Effort(20, reads=8, stop_hint="", thorough_model=True),
 }
+# the session summary condenses earlier turns; read as fact, a wrong answer kept in it was repeated by later turns
+SUMMARY_NOTICE = (
+    "Tóm tắt hội thoại trước, chỉ để hiểu ngữ cảnh (người dùng đã hỏi gì, nói về spec nào). Đây không phải nguồn "
+    "thông tin kỹ thuật và có thể sai: mọi thông tin kỹ thuật phải lấy từ nội dung spec do công cụ trả về.\n\n"
+)
 THOROUGH = (
     "Chế độ kỹ: ngay sau câu hỏi dưới đây, các spec liên quan được đọc nguyên văn. Trả lời dựa trên nội dung đó, đối "
-    "chiếu từng ý với spec; chỉ gọi thêm công cụ khi còn thiếu thông tin."
+    "chiếu từng ý với spec, không chép lại câu trả lời trước; chỉ gọi thêm công cụ khi còn thiếu thông tin."
 )
 
 
@@ -112,7 +117,11 @@ def build_agent_graph(
     bound = model.bind_tools(lc_tools, parallel_tool_calls=False) if lc_tools else model
 
     async def think(state: AgentState) -> dict:
-        prompt = [SystemMessage(persona), *state["messages"]]
+        messages = [_labelled(m) for m in state["messages"]]
+        if thorough:  # derive the answer again from the specs: an earlier answer in view was copied, errors and all
+            turn_start = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+            messages = [_hidden(m) for m in messages[:turn_start]] + messages[turn_start:]
+        prompt = [SystemMessage(persona), *messages]
         if thorough:  # right before the question: a small model heeds it there, not at the end of the persona
             question = max(i for i, m in enumerate(prompt) if isinstance(m, HumanMessage))
             prompt.insert(question, SystemMessage(THOROUGH))
@@ -391,3 +400,18 @@ def _text_of(chunk: BaseMessage) -> str:
     if isinstance(content, str):
         return content
     return "".join(part.get("text", "") for part in content if isinstance(part, dict))
+
+
+def _hidden(message: BaseMessage) -> BaseMessage:
+    """An earlier answer as the thorough efforts see it: which specs it cited, not what it said."""
+    if isinstance(message, AIMessage) and message.content:
+        cited = ", ".join(cited_spec_ids(str(message.content))) or "không trích spec nào"
+        return message.model_copy(update={"content": f"(Câu trả lời trước, đã ẩn ở chế độ kỹ; đã trích: {cited})"})
+    return message
+
+
+def _labelled(message: BaseMessage) -> BaseMessage:
+    """The session summary as the model sees it: marked as context, not as a source (the stored one is untouched)."""
+    if isinstance(message, SystemMessage) and message.name == SUMMARY_NAME:
+        return SystemMessage(SUMMARY_NOTICE + str(message.content), name=SUMMARY_NAME)
+    return message

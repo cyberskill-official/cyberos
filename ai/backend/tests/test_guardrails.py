@@ -73,11 +73,18 @@ def test_the_users_own_words_do_not_back_a_citation():
     assert unknown_citations(answer, [HumanMessage("SPC-1 dùng ngôn ngữ gì?")]) == ["SPC-1"]
 
 
-def test_a_summary_or_an_earlier_answer_backs_a_citation():
+def test_neither_the_summary_nor_an_earlier_answer_backs_a_citation():
+    answer = AIMessage("Lần thứ 6 đăng nhập thành công [Luồng đăng nhập](SPC-1).")
+    summary = SystemMessage("Đã trả lời: lần 6 trả 200 OK [Luồng đăng nhập](SPC-1).", name="Summary_Context")
+    earlier = AIMessage("Lần 6 trả 200 OK [Luồng đăng nhập](SPC-1).")
 
-    answer = AIMessage("Như đã nói [Luồng thanh toán](SPC-2).")
-    assert unknown_citations(answer, [SystemMessage("Đã bàn về SPC-2 (thanh toán).", name="Summary_Context")]) == []
-    assert unknown_citations(answer, [AIMessage("Đó là [Luồng thanh toán](SPC-2)."), answer]) == []
+    assert unknown_citations(answer, [summary]) == ["SPC-1"]  # a summary or an answer may be wrong: not a source
+    assert unknown_citations(answer, [earlier, answer]) == ["SPC-1"]
+
+
+def test_a_spec_read_in_an_earlier_turn_still_backs_a_citation():
+    read = ToolMessage("SPC-1 — Luồng đăng nhập\n...", tool_call_id="c1", name="get_full_spec_content")
+    assert unknown_citations(AIMessage("Như spec [Luồng đăng nhập](SPC-1)."), [read]) == []
 
 
 def test_spec_ids_in_brackets_or_parentheses_are_citations_too():

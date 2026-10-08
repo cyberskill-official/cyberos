@@ -63,7 +63,7 @@ async def test_bad_input_is_refused_with_422(app, agent, body):
 
 
 class RedisDownAgent:
-    async def ask(self, user_id, session_id, text, ctx):
+    async def ask(self, *args, **kwargs):
         from redis.exceptions import ConnectionError as RedisConnectionError
 
         raise RedisConnectionError("Error 111 connecting to memory-redis:6379. Connection refused.")
