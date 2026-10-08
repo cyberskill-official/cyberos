@@ -25,6 +25,9 @@ dependencies = [
 ]
 
 [tool.uv]
+# ragas (eval group) needs instructor, which caps jiter below what openai 3.26 needs; jiter's API (from_json) is the
+# same across these versions, so the cap is lifted rather than pinning openai back for an evaluation tool (4.2)
+override-dependencies = ["jiter>=0.16"]
 package = false
 
 [tool.ruff]
@@ -50,6 +53,10 @@ dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "ruff>=0.16.10",
+]
+eval = [
+    "langchain-community==0.4.1",
+    "ragas>=0.4,<0.5",
 ]
 local-reranker = [
     "flagembedding>=1.4.2",
