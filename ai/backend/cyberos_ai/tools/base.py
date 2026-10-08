@@ -8,6 +8,7 @@ and turns into an answer, so one failing tool never crashes a chat.
 
 import asyncio
 import logging
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,6 +37,8 @@ class BaseAgentTool(BaseModel):
     description: str
     args_schema: type[BaseModel]
     timeout_seconds: float = 30
+    # what the chat shows while the tool runs (issue 3.1); {argument} placeholders are filled from the call
+    status: str = "⚙️ Đang chạy công cụ {tool}..."
 
     @field_validator("description")
     @classmethod
@@ -49,6 +52,11 @@ class BaseAgentTool(BaseModel):
 
     async def run(self, args: Any, ctx: ToolContext) -> str:
         raise NotImplementedError
+
+    def status_text(self, args: dict) -> str:
+        """The status with the call's arguments filled in; a placeholder the call lacks is left empty."""
+        values = defaultdict(str, {k: v for k, v in args.items() if isinstance(v, str | int | float)}, tool=self.name)
+        return self.status.format_map(values)
 
     async def execute(self, raw_args: dict, ctx: ToolContext) -> str:
         try:

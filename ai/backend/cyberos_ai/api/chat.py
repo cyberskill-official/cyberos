@@ -1,8 +1,13 @@
-"""Chat sessions of the signed-in user: list, read and delete their working memory (issue 2.1; sidebar of 3.2)."""
+"""Chat of the signed-in user: ask (2.3), stream the answer (3.1), list, read and delete sessions (2.1; 3.2)."""
 
+import asyncio
+import json
+import logging
+from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request, Response
+from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, StringConstraints
 
@@ -10,7 +15,10 @@ from cyberos_ai.core.auth import CurrentUser, current_user
 from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.services.session_memory import SessionMemoryManager
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
+# no-cache and no proxy buffering: each event must reach the client as soon as it is written
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 
 # letters, digits, - and _ only: a session id becomes part of a Redis key
 SessionId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
@@ -94,3 +102,32 @@ async def chat(body: ChatRequest, request: Request, user: User, agent: Agent) ->
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
     answer = await agent.ask(user.id, body.session_id, body.message, request.app.state.tool_context)
     return ChatResponse(session_id=body.session_id, answer=str(answer.content))
+
+
+@router.post("/stream")
+async def chat_stream(body: ChatRequest, request: Request, user: User, agent: Agent) -> StreamingResponse:
+    """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
+    events = agent.stream(user.id, body.session_id, body.message, request.app.state.tool_context)
+    return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
+
+
+async def relay(events: AsyncIterator[dict]) -> AsyncIterator[str]:
+    """Runs the agent in its own task and forwards its events. When the client goes away, Starlette stops this
+    generator (cancelled while waiting, or closed): the agent's task is cancelled with it, so the model stops."""
+    queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+    async def pump() -> None:
+        try:
+            async for event in events:
+                queue.put_nowait(event)
+        finally:
+            queue.put_nowait(None)
+
+    task = asyncio.create_task(pump())
+    try:
+        while (event := await queue.get()) is not None:
+            yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
+    finally:
+        if not task.done():
+            log.warning("Client disconnected. Cancelling LLM run...")
+            task.cancel()

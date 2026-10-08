@@ -158,3 +158,11 @@ async def test_an_empty_catalog_says_so():
             return []
 
     assert await ListSddSpecs().execute({}, ToolContext(None, Empty())) == "Kho SDD chưa có tài liệu nào."
+
+
+def test_each_tool_says_what_it_is_doing_with_its_arguments():
+    from cyberos_ai.tools.sdd_knowledge import GetFullSpecContent, SearchSddKnowledge
+
+    assert SearchSddKnowledge().status_text({"query": "IPN VNPay"}) == "🔍 Đang tìm kiếm trong kho Spec: “IPN VNPay”..."
+    assert GetFullSpecContent().status_text({"spec_id": "SPC-2"}) == "📄 Đang đọc tài liệu SPC-2..."
+    assert GetFullSpecContent().status_text({}) == "📄 Đang đọc tài liệu ..."  # a missing argument stays empty

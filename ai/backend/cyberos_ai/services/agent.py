@@ -7,8 +7,10 @@ question (AGENT_MAX_TOOL_CALLS, 5 by default): past that the agent stops with an
 instead of LangGraph's recursion error). RECURSION_LIMIT leaves room for the highest limit settings allow.
 """
 
+import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import aclosing
 from typing import Annotated, Any, TypedDict
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -37,6 +39,12 @@ CORRECTION = (
     "nếu không tìm thấy, nói rõ là Hệ thống không có Spec này."
 )
 NO_SPEC_PREFIX = "Hệ thống không có Spec"  # how the persona's hard rule tells the model to say it
+# streaming (issue 3.1): what the client shows while the agent works
+THINKING = "🤔 Đang phân tích câu hỏi..."
+SYNTHESIZING = "🧠 Đang tổng hợp câu trả lời..."
+STREAM_ERROR = "Xin lỗi, hệ thống AI đang gặp sự cố hoặc phản hồi quá lâu. Hãy thử lại sau ít phút."
+RESET = {"type": "reset"}  # drop the text streamed so far: it was a draft (text before a tool call, a replaced answer)
+DONE = {"type": "done"}
 NO_SPEC_ANSWER = (
     "Hệ thống không có Spec nào về nội dung này, nên tôi không trả lời để tránh đưa thông tin sai. "
     "Bạn có thể hỏi về một luồng nghiệp vụ, API hoặc bảng dữ liệu cụ thể."
@@ -171,12 +179,103 @@ class ChatAgent:
         log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
         result = await self.graph(ctx).ainvoke(inputs, config={"recursion_limit": RECURSION_LIMIT})
         new = result["messages"][len(history) :]
+        await self._finish(user_id, session_id, new)
+        return new[-1]
+
+    async def stream(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AsyncIterator[dict]:
+        """The same turn as ask(), as events for Server-Sent Events (issue 3.1): status, text_delta, reset, error, done.
+
+        A status goes out before anything else, so the first byte never waits for the model. Text streams as the
+        model writes it; when a reply turns into a tool call, or the citation check replaces an answer, the client
+        is told to reset. The saved answer is the reference: whatever differs from what was streamed is sent last.
+        Cancelled (the client left), the run stops and the question is kept with the text the user saw.
+        """
+        if not text or not text.strip():
+            raise ValueError("an empty question")
+        yield _status(THINKING)
+        reason = blocked_reason(text)
+        if reason:
+            log.warning("[Guardrail] refused (%s)", reason)
+            yield _delta(REFUSAL)
+            yield DONE
+            return
+        history = await self._memory.context_for_model(user_id, session_id)
+        inputs = self.initial_state(history, text)
+        log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
+        shown, model_run, final = "", None, None
+        try:
+            events = self.graph(ctx).astream_events(inputs, config={"recursion_limit": RECURSION_LIMIT}, version="v2")
+            async with aclosing(events):
+                async for event in events:
+                    kind = event["event"]
+                    if kind == "on_chat_model_stream" and event["metadata"].get("langgraph_node") == AGENT_NODE:
+                        piece = _text_of(event["data"]["chunk"])
+                        if not piece:
+                            continue
+                        if event["run_id"] != model_run:
+                            model_run = event["run_id"]
+                            if shown:  # a new reply (the citation check asked again) replaces the last one
+                                shown = ""
+                                yield RESET
+                        shown += piece
+                        yield _delta(piece)
+                    elif kind == "on_tool_start":
+                        if shown:  # text written before a tool call was not the answer
+                            shown = ""
+                            yield RESET
+                        yield _status(self._tools.status_text(event["name"], event["data"].get("input") or {}))
+                    elif kind == "on_tool_end":
+                        yield _status(SYNTHESIZING)
+                    elif kind == "on_chain_end" and not event.get("parent_ids"):
+                        final = event["data"]["output"]
+        except asyncio.CancelledError:
+            log.warning("[Agent] run cancelled after %d characters of the answer", len(shown))
+            await self._keep_unfinished(user_id, session_id, text.strip(), shown)
+            raise
+        except Exception:
+            log.exception("[Agent] streaming run failed")
+            yield {"type": "error", "message": STREAM_ERROR}
+            return
+        new = final["messages"][len(history) :]
+        answer = str(new[-1].content)
+        if not answer.startswith(shown):
+            shown = ""
+            yield RESET
+        if answer[len(shown) :]:
+            yield _delta(answer[len(shown) :])
+        await self._finish(user_id, session_id, new)
+        yield DONE
+
+    async def _finish(self, user_id: str, session_id: str, new: Sequence[BaseMessage]) -> None:
         await self._memory.add_messages(user_id, session_id, new)
         unknown = unknown_citations(new[-1], new)
         if unknown:
             log.warning("[Citation] the answer cites spec ids no tool returned this turn: %s", ", ".join(unknown))
-        return new[-1]
+
+    async def _keep_unfinished(self, user_id: str, session_id: str, question: str, shown: str) -> None:
+        """A stopped turn keeps the question and the part of the answer the user saw, so the next turn has them."""
+        try:
+            await self._memory.add_messages(
+                user_id, session_id, [HumanMessage(question), *([AIMessage(shown)] if shown else [])]
+            )
+        except Exception:
+            log.exception("[Agent] the stopped turn could not be saved")
 
     @staticmethod
     def initial_state(history: Sequence[BaseMessage], text: str) -> AgentState:
         return {"messages": [*history, HumanMessage(text.strip())], "tool_calls_made": 0}
+
+
+def _status(message: str) -> dict:
+    return {"type": "status", "message": message}
+
+
+def _delta(text: str) -> dict:
+    return {"type": "text_delta", "delta": text}
+
+
+def _text_of(chunk: BaseMessage) -> str:
+    content = chunk.content
+    if isinstance(content, str):
+        return content
+    return "".join(part.get("text", "") for part in content if isinstance(part, dict))

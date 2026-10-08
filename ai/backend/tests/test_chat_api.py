@@ -17,6 +17,12 @@ class FakeAgent:
         self.asked.append((user_id, session_id, text))
         return AIMessage("Luồng thanh toán dùng VNPay [Luồng thanh toán](SPC-2).")
 
+    async def stream(self, user_id, session_id, text, ctx):
+        self.asked.append((user_id, session_id, text))
+        yield {"type": "status", "message": "🤔 Đang phân tích câu hỏi..."}
+        yield {"type": "text_delta", "delta": "Hệ "}
+        yield {"type": "done"}
+
 
 @pytest.fixture
 def agent():
@@ -70,3 +76,26 @@ async def test_a_down_redis_is_a_503_not_a_500():
 
     assert response.status_code == 503
     assert response.json()["error"] == "REDIS_UNAVAILABLE"
+
+
+async def test_the_stream_is_server_sent_events_for_the_signed_in_user(app, agent):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/chat/stream", json={"session_id": "s1", "message": "hi"}, headers=auth_headers()
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.text.split("\n\n")[:2] == [
+        'event: status\ndata: {"type": "status", "message": "🤔 Đang phân tích câu hỏi..."}',
+        'event: text_delta\ndata: {"type": "text_delta", "delta": "Hệ "}',
+    ]
+    assert agent.asked == [(ME, "s1", "hi")]
+
+
+async def test_the_stream_needs_a_signed_in_user(app, agent):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/v1/chat/stream", json={"session_id": "s1", "message": "hi"})
+
+    assert response.status_code == 401 and agent.asked == []
