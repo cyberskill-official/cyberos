@@ -4,6 +4,7 @@ import re
 
 from pydantic import BaseModel, Field
 
+from cyberos_ai.services.chunking import parse_frontmatter
 from cyberos_ai.tools.base import BaseAgentTool, ToolContext
 
 # A query covering several points matches every chunk only in part: the re-ranker scores them all below its threshold
@@ -63,6 +64,42 @@ class GetFullSpecContent(BaseAgentTool):
         if doc is None:
             return f"Không tìm thấy spec {args.spec_id} trong kho SDD."
         return f"{doc.spec_id} — {doc.title}\n\n{doc.content}"
+
+
+class NoArgs(BaseModel):
+    pass
+
+
+MAX_CATALOG = 200
+
+
+class ListSddSpecs(BaseAgentTool):
+    """The spec catalog. With five tool calls per question, a scenario across many flows cannot search each step and
+    read each spec; listing the specs once lets the agent read the ones that matter."""
+
+    name: str = "list_sdd_specs"
+    description: str = (
+        "Liệt kê mã, tên và người viết của mọi tài liệu Spec (SDD) trong kho, không kèm nội dung. Dùng khi câu hỏi "
+        "là một kịch bản nhiều bước hoặc trải rộng nhiều luồng nghiệp vụ, để chọn các spec cần đọc nguyên văn bằng "
+        "get_full_spec_content."
+    )
+    args_schema: type[BaseModel] = NoArgs
+    status: str = "📚 Đang xem danh mục tài liệu Spec..."
+
+    async def run(self, args: NoArgs, ctx: ToolContext) -> str:
+        docs = await ctx.documents.all()
+        if not docs:
+            return "Kho SDD chưa có tài liệu nào."
+        lines = [
+            f"Danh mục tài liệu SDD ({len(docs)}). Đây chỉ là danh mục: muốn biết nội dung, đọc spec bằng "
+            "get_full_spec_content."
+        ]
+        for doc in docs[:MAX_CATALOG]:
+            owner = parse_frontmatter(doc.content)[0].get("owner")
+            lines.append(f"- {doc.spec_id}: {doc.title or doc.spec_id}" + (f" (người viết: {owner})" if owner else ""))
+        if len(docs) > MAX_CATALOG:
+            lines.append(f"… và {len(docs) - MAX_CATALOG} spec khác: tra cứu bằng search_sdd_knowledge.")
+        return "\n".join(lines)
 
 
 async def _titles(ctx: ToolContext, spec_ids: set[str]) -> dict[str, str]:

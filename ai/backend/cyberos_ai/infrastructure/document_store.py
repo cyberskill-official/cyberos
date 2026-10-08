@@ -43,6 +43,21 @@ class DocumentStore:
         payload = points[0].payload
         return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"])
 
+    async def all(self) -> list[SpecDocument]:
+        """Every stored spec, by id (the catalog of list_sdd_specs)."""
+        docs, offset = [], None
+        async with _unavailable_as_error():
+            while True:
+                points, offset = await self._client.scroll(
+                    self._collection, limit=256, offset=offset, with_payload=True, with_vectors=False
+                )
+                docs += [
+                    SpecDocument(p.payload["spec_id"], p.payload.get("title", ""), p.payload["content"]) for p in points
+                ]
+                if offset is None:
+                    break
+        return sorted(docs, key=lambda d: d.spec_id)
+
 
 def _point_id(spec_id: str) -> str:
     return str(uuid.uuid5(_NAMESPACE, spec_id))
