@@ -16,8 +16,9 @@ WORKDIR /app
 FROM base AS deps
 COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
-# the tokenizer the session memory counts with is otherwise downloaded on first use: fetched here, at build time
-RUN python -c "import tiktoken; tiktoken.get_encoding('o200k_base')"
+# tiktoken downloads a tokenizer on first use, and the runtime user cannot write its cache: both are fetched here,
+# o200k_base (session memory, gpt-4o-mini) and cl100k_base (chunking, text-embedding-3-small)
+RUN python -c "import tiktoken; [tiktoken.get_encoding(e) for e in ('o200k_base', 'cl100k_base')]"
 
 FROM deps AS dev
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-install-project

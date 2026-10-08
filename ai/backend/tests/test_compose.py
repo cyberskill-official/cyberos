@@ -1,5 +1,6 @@
 """The handover stack (issue 4.3) as docker-compose.yml declares it: names, networks, healthchecks, volumes."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -58,3 +59,15 @@ def test_the_images_are_built_by_the_files_the_issue_names(stack):
     assert builds["ai-backend"]["dockerfile"] == "Dockerfile.backend" and builds["ai-backend"]["target"] == "runtime"
     assert builds["ai-frontend"]["dockerfile"] == "Dockerfile.frontend"
     assert (AI / "backend" / "Dockerfile.backend").exists() and (AI / "frontend" / "Dockerfile.frontend").exists()
+
+
+def test_the_runtime_image_holds_every_tokenizer_the_code_loads():
+    # the runtime user cannot write the tokenizer cache: an encoding not fetched at build time stops the app at import
+    used = {
+        name
+        for path in (AI / "backend" / "cyberos_ai").rglob("*.py")
+        for name in re.findall(r"get_encoding\(\"(\w+)\"\)", path.read_text(encoding="utf-8"))
+    }
+    dockerfile = (AI / "backend" / "Dockerfile.backend").read_text(encoding="utf-8")
+
+    assert used and all(f"'{name}'" in dockerfile for name in used), used
