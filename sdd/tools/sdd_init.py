@@ -170,7 +170,9 @@ def parse(kind, raw, root=None):
         if not re.fullmatch(r"[0-9a-f]{7,40}", raw): raise Invalid("not a commit id (or 'none')")
         if root is not None and (Path(root) / ".git").exists() and not git_out(root, "rev-parse", "-q", "--verify", raw + "^{commit}"):
             raise Invalid(f"{raw} is not a commit of this repository")
-        return git_out(root, "rev-parse", raw) if root is not None and (Path(root) / ".git").exists() else raw
+        full = git_out(root, "rev-parse", raw) if root is not None and (Path(root) / ".git").exists() else raw
+        if not re.fullmatch(r"[0-9a-f]{40}", full or ""): raise Invalid("a full 40-digit commit id is needed here")   # nit d, review 6057732754
+        return full
     if kind == "int":
         if not re.fullmatch(r"[1-9][0-9]*", raw): raise Invalid("a positive row number is needed")
         return int(raw)

@@ -397,7 +397,8 @@ class Kit(unittest.TestCase):
                "expired 2099-01-01 10:30 +07", "scheduled run passed 2099-01-01 10:30 +07", "planned and merged 2099-01-01 10:30 +07",
                "Answer in session ≈ 10:58 +07: Recommend A",                   # Q-M2: a colon after the zone
                "read 2099-01-01 09:40-10:20",                                  # guard: a hyphen range's end is checked (Q-M1)
-               "merged 2099-01-01 10:30 UTC +7"]                               # guard: "UTC +h" is read (nit 4)
+               "merged 2099-01-01 10:30 UTC +7",                               # guard: "UTC +h" is read (nit 4)
+               "read 2098-12-31 23:50 -03:30"]                                 # guard: a real negative zone (nit a, review 6057732754)
         for text in bad:
             with self.subTest(text=text):
                 code, out = self.quoted(text)
@@ -410,6 +411,7 @@ class Kit(unittest.TestCase):
                 "merged 2099-01-01 03:30 UTC +7", "tokens expire 2099-02-01 10:00 +07", "grace lapsing 2099-02-01 10:00 +07",
                 "the 03:30 UTCtime field",                                     # nit 4: not a zone
                 "read 2099-01-01 09:40 -09:50",                                # nit 2, review 6056200062: a spaced range, not an offset
+                "read 2098-12-31 23:00 -03:30",                                # guard: a real negative zone (nit a, review 6057732754)
                 "merged 2099-01-01 09:50 GMT+7", "merged 09:50+07 today", "read 2099-01-01 09:40–09:59"]   # P-L5
         for text in good:
             with self.subTest(text=text):
@@ -480,7 +482,11 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization (not given))", 1), ("Kit Tester (authorization) (withheld)", 1),
                              ("Kit Tester (authorization, requested)", 1), ("Kit Tester (authorization, none)", 1),
                              ("Kit Tester (authorization via screenshot)", 0), ("Kit Tester (authorization in chat)", 0),
-                             ("Kit Tester (authorization per DEC-066)", 0), ("Kit Tester (push authorization)", 0)):
+                             ("Kit Tester (authorization per DEC-066)", 0), ("Kit Tester (push authorization)", 0),
+                             # S-L1, review 6057732754: nested groups walked by depth, withholding words searched
+                             ("Kit Tester (authorization (push) (withheld))", 1), ("Kit Tester (authorization (in session) (pending))", 1),
+                             ("Kit Tester (authorization, not yet given)", 1), ("Kit Tester (authorization, push pending)", 1),
+                             ("Kit Tester (authorization, withdrawn)", 1), ("Kit Tester (authorization, TBD)", 1)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")
@@ -493,7 +499,9 @@ class Kit(unittest.TestCase):
         p = self.root / log; keep = p.read_text(encoding="utf-8")
         for text, expect in ((f"digest not taken, plan {'b' * 64}", 1), (f"no digest {'b' * 64}", 1), (f"digest of nothing {'b' * 64}", 1),
                              (f"configuration digest `{'b' * 64}`", 0), (f"digest (SHA-256) {'b' * 64}", 0),
-                             (f"configuration digest SHA-256 of app/config.toml at f9f95323, {'b' * 64}", 0)):
+                             (f"configuration digest SHA-256 of app/config.toml at f9f95323, {'b' * 64}", 0),
+                             (f"no configuration digest {'b' * 64}", 1), (f"without digest {'b' * 64}", 1),   # nit b, review 6057732754
+                             (f"no-digest {'b' * 64}", 1), (f"digest of n/a {'b' * 64}", 1)):
             with self.subTest(text=text):
                 self.append(log, row.format(text))
                 code, out = tool("status.py", self.root, "--check")
@@ -564,8 +572,11 @@ class Kit(unittest.TestCase):
     def test_get_refuses_an_invalid_value(self):   # M2, review 6051592185
         self.edit("sdd/sdd.toml", 'legacy_tip = ""', 'legacy_tip = "HEAD"')
         code, out = tool("sdd_config.py", self.root, "get", "repository.legacy_tip")
-        self.assertEqual(code, 1, out); self.assertIn("is not a commit id", out)
+        self.assertEqual(code, 1, out); self.assertIn("is not a full 40-digit commit id", out)
         self.assertEqual(tool("sdd_config.py", self.root, "get", "project.name")[0], 0)   # other keys still read
+        self.edit("sdd/sdd.toml", 'legacy_tip = "HEAD"', 'legacy_tip = "8ea47c6"')   # nit d, review 6057732754: a short id
+        code, out = tool("sdd_config.py", self.root, "get", "repository.legacy_tip")
+        self.assertEqual(code, 1, out); self.assertIn("is not a full 40-digit commit id", out)
 
     def test_legacy_tip_must_be_an_ancestor_of_head(self):   # N-M1, review 6053628761
         base = git(self.root, "rev-parse", "HEAD")

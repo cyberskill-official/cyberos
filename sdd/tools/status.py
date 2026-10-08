@@ -529,7 +529,8 @@ for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PR
                 print(f"  {i} quotes {shown} later than its own time {c[1][:20]} (historical, before the cut-over)"); continue
             quoted_bad += 1
             fail(f"{i} quotes {shown} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory"
-                 + ("" if re.match(r"\d{4}-", shown) else "; if it is from another day, write its date"))   # nit 3
+                 + ("" if re.match(r"\d{4}-", shown) else "; if it is from another day, write its date")   # nit 3
+                 + ("; if this is a range, write it 09:40-10:00" if re.search(r"\s-\d\d:(?:00|30)$", shown) else ""))   # nit a, review 6057732754
 if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
@@ -719,14 +720,31 @@ for name_ in migs:
     MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
 for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
 AUTH_ITEM = re.compile(r"(?:push\s+)?authori[sz](?:ation|ed)(?:\s+(?:push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+))?", re.I)   # an allow-list (Q-L2)
-# … and no item of that person's labels, nested ones included, may withhold it (R-L2, review 6056200062)
-WITHHELD = re.compile(r"(?:not\s+(?:given|granted|yet)|none|withheld|refused|pending|requested|awaiting|denied|declined|revoked|to follow)", re.I)
+# … and no item of that person's labels, nested groups included, may contain a withholding word (R-L2, review
+# 6056200062; S-L1, review 6057732754): searched as a word, not matched as a whole item
+WITHHELD = re.compile(r"\b(?:withheld|withdrawn|pending|requested|refused|rejected|denied|declined|revoked|rescinded|cancell?ed|"
+                      r"expired|missing|awaited|awaiting|on\s+hold|tbd|to\s+follow|none|not)\b", re.I)
+def groups(text):
+    """(text without its parenthesised groups, [each top-level group's inner text]), walked with a depth count."""
+    outer, inner, depth, cur = "", [], 0, ""
+    for ch in text:
+        if ch == "(":
+            if depth: cur += ch
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+            if depth: cur += ch
+            else: inner.append(cur); cur = ""
+        elif depth: cur += ch
+        else: outer += ch
+    if depth: inner.append(cur)   # an unclosed group still counts
+    return outer, inner
+
 def label_items(label):
-    """Every item of a label: its top-level items and, recursively, the items of each nested group."""
-    out = []
-    for item in top_items(label):
-        out.append(re.sub(r"\s*\(.*\)\s*$", "", item).strip())
-        for inner in re.findall(r"\((.*)\)", item): out += label_items(inner)
+    """Every item of a label: its top-level items (nested groups stripped) and, recursively, each nested group's."""
+    outer, inner = groups(label)
+    out = [x.strip() for x in outer.split(",")]
+    for g in inner: out += label_items(g)
     return out
 def top_items(label):
     """A label's items, split at commas outside nested parentheses."""
@@ -750,7 +768,7 @@ for i, c, l in prg:
     by_person = {}
     for nm, lab in sdd_config.labelled(c[4]): by_person.setdefault(nm, []).append(lab)
     if not any(any(AUTH_ITEM.fullmatch(label_items(lab)[0]) for lab in labs)
-               and not any(WITHHELD.fullmatch(it) for lab in labs for it in label_items(lab))
+               and not any(WITHHELD.search(it) for lab in labs for it in label_items(lab))
                and (held_by("approver", nm, t) or held_by("god", nm, t))
                for nm, labs in by_person.items()):
         missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
@@ -759,10 +777,11 @@ for i, c, l in prg:
     if absent_hash: missing.append(f"the SHA-256 of migration(s) {', '.join(absent_hash)} as they read in the tree")
     mig_hashes = {MIG_FILES[n] for n in present}
     others = found - mig_hashes
-    # nit 3, review 6056200062: backticks, "(SHA-256)" and a comma before the value; "of <file>" must name a file;
-    # "no digest" or "not … digest" is not a digest
-    digests = [h_ for h_ in re.findall(r"(?<!\bno )(?<!\bnot )digest(?:\s+\(?SHA-?256\)?)?(?:\s+of\s+[^\s|;,]*[./][^\s|;,]*(?:\s+at\s+[0-9a-f]{7,40})?)?\s*[:=,]?\s*`?\b([0-9a-f]{64})\b`?", l, re.I)
-               if h_ not in mig_hashes]
+    # nit 3, review 6056200062: backticks, "(SHA-256)" and a comma before the value; "of <file>" must name a file with
+    # an extension; nit b, review 6057732754: "no …", "not …" or "without …" just before "digest" is not a digest
+    DIGEST = r"\bdigest(?:\s+\(?SHA-?256\)?)?(?:\s+of\s+[\w./-]*\w\.\w+(?:\s+at\s+[0-9a-f]{7,40})?)?\s*[:=,]?\s*`?\b([0-9a-f]{64})\b`?"
+    digests = [m_.group(1) for m_ in re.finditer(DIGEST, l, re.I)
+               if m_.group(1) not in mig_hashes and not re.search(r"\b(?:no|not|without)\b[\w\s-]{0,30}$", l[max(0, m_.start() - 40):m_.start()], re.I)]
     if not digests: missing.append("the configuration digest (a SHA-256 after \"digest\")")
     not_in_tree = len(nums) - len(present)
     if not_in_tree and len(others - set(digests[:1])) < not_in_tree:

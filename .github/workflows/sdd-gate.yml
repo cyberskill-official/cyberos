@@ -86,7 +86,8 @@ jobs:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
       # First, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
-      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here.
+      # release and an isolated python3 -I that parses sdd/sdd.toml as data run here, and gitleaks reads no
+      # configuration from the pull request's tree (S-M1, review 6057732754).
       - name: Secret scan (gitleaks, checksum-verified release binary)
         env:
           EVENT: ${{ github.event_name }}
@@ -111,8 +112,8 @@ jobs:
           sys.exit(1) if not isinstance(v, str) else print(v)'
           }
           tip="$(read_tip HEAD)" || { echo "repository.legacy_tip could not be read from sdd/sdd.toml"; exit 1; }
-          if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{7,40}'; then
-            echo "repository.legacy_tip ${tip} is not a commit id"; exit 1
+          if [ -n "$tip" ] && ! printf '%s' "$tip" | grep -Eqx '[0-9a-f]{40}'; then
+            echo "repository.legacy_tip ${tip} is not a full 40-digit commit id"; exit 1   # a short id can be shadowed by a tag (nit d)
           fi
           if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
             echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
@@ -139,7 +140,15 @@ jobs:
           else
             range=""; echo "secret scan range: the whole history"
           fi
-          ./gitleaks git . --no-banner --redact --exit-code 1 ${range:+"$range"}
+          # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
+          # make every file diff as text, so a NUL byte does not hide one; use the default rules from a config this
+          # workflow writes; ignore inline gitleaks:allow (S-M1, review 6057732754). An allow-list, if ever needed,
+          # lives under /.github/ and is passed with --config.
+          scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
+          printf '[extend]\nuseDefault = true\n' > "$scan/gitleaks.toml"
+          mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
+          ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
+            --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current

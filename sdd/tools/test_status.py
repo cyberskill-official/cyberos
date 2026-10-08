@@ -78,6 +78,10 @@ class StatusCheck(unittest.TestCase):
         self.assertNotIn("sdd/tools", scan)
         self.assertIn("python3 -I", scan)
         self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', gate[:gate.index("steps:")])
+        # S-M1, review 6057732754: gitleaks reads no configuration from the pull request's tree
+        self.assertIn("git clone -q --bare --no-local . ", scan)
+        for flag in ("--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"): self.assertIn(flag, scan)
+        self.assertNotIn("./gitleaks git . ", scan)
 
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)
