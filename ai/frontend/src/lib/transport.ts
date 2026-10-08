@@ -68,13 +68,12 @@ function toStream<T>(items: AsyncGenerator<T>): ReadableStream<T> {
 /** useChat's transport for the CyberOS API: the chat id is the session id, only the new question is sent (the API
  * keeps the history), and aborting (Stop) closes the connection, which cancels the run on the server. */
 export class CyberosChatTransport implements ChatTransport<ChatMessage> {
-  async sendMessages({ chatId, messages, abortSignal, body }: Parameters<ChatTransport<ChatMessage>["sendMessages"]>[0]) {
+  async sendMessages({ chatId, messages, abortSignal }: Parameters<ChatTransport<ChatMessage>["sendMessages"]>[0]) {
     const question = messages.at(-1);
-    const effort = (body as { effort?: string } | undefined)?.effort ?? "low";
     const response = await apiFetch("/api/v1/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: chatId, message: question ? answerText(question) : "", effort }),
+      body: JSON.stringify({ session_id: chatId, message: question ? answerText(question) : "" }),
       signal: abortSignal,
     });
     if (!response.ok || !response.body) throw new Error(await errorMessage(response));

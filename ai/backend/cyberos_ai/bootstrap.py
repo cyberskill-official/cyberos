@@ -35,8 +35,8 @@ class Services:
     tool_context: ToolContext
     memory: SessionMemoryManager
     chat_model: ChatOpenAI
-    spec_selector: SpecSelector  # the specs efforts Kỹ and Rất kỹ read whole
-    thorough_chat_model: ChatOpenAI | None  # answers Rất kỹ when LLM_MODEL_THOROUGH is set
+    spec_selector: SpecSelector  # the specs a question needs, read whole on its first tool round
+    thorough_chat_model: ChatOpenAI | None  # answers once the specs are read, when LLM_MODEL_THOROUGH is set
 
 
 @asynccontextmanager

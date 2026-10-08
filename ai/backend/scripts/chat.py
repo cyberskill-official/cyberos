@@ -16,7 +16,7 @@ from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.tools.registry import ToolRegistry
 
 
-async def main(user_id: str, session_id: str, question: str, effort: str = "low") -> None:
+async def main(user_id: str, session_id: str, question: str) -> None:
     settings = get_settings()
     async with services(settings) as built:
         agent = ChatAgent(
@@ -28,7 +28,7 @@ async def main(user_id: str, session_id: str, question: str, effort: str = "low"
             selector=built.spec_selector,
             thorough_model=built.thorough_chat_model,
         )
-        answer = await agent.ask(user_id, session_id, question, built.tool_context, effort)
+        answer = await agent.ask(user_id, session_id, question, built.tool_context)
     print(f"\n[session {session_id}]\n{answer.content}")
 
 
@@ -39,6 +39,5 @@ if __name__ == "__main__":
     parser.add_argument("question")
     parser.add_argument("--session", default=f"cli-{uuid.uuid4().hex[:8]}")
     parser.add_argument("--user", default="cli-user")
-    parser.add_argument("--effort", choices=["low", "medium", "high"], default="low", help="Nhanh / Kỹ / Rất kỹ")
     options = parser.parse_args()
-    asyncio.run(main(options.user, options.session, options.question, options.effort))
+    asyncio.run(main(options.user, options.session, options.question))

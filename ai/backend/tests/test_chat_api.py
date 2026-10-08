@@ -13,14 +13,12 @@ class FakeAgent:
     def __init__(self):
         self.asked = []
 
-    async def ask(self, user_id, session_id, text, ctx, effort="low"):
+    async def ask(self, user_id, session_id, text, ctx):
         self.asked.append((user_id, session_id, text))
-        self.effort = effort
         return AIMessage("Luồng thanh toán dùng VNPay [Luồng thanh toán](SPC-2).")
 
-    async def stream(self, user_id, session_id, text, ctx, effort="low"):
+    async def stream(self, user_id, session_id, text, ctx):
         self.asked.append((user_id, session_id, text))
-        self.effort = effort
         yield {"type": "status", "message": "🤔 Đang phân tích câu hỏi..."}
         yield {"type": "text_delta", "delta": "Hệ "}
         yield {"type": "done"}
@@ -103,11 +101,7 @@ async def test_the_stream_needs_a_signed_in_user(app, agent):
     assert response.status_code == 401 and agent.asked == []
 
 
-async def test_the_effort_is_low_unless_asked_and_must_be_known(app, agent):
-    await post(app, {"session_id": "s1", "message": "hi"})
-    assert agent.effort == "low"
+async def test_an_effort_sent_by_an_older_chat_ui_is_ignored(app, agent):
+    response = await post(app, {"session_id": "s1", "message": "hi", "effort": "high"})
 
-    await post(app, {"session_id": "s1", "message": "hi", "effort": "high"})
-    assert agent.effort == "high"
-
-    assert (await post(app, {"session_id": "s1", "message": "hi", "effort": "max"})).status_code == 422
+    assert response.status_code == 200 and agent.asked == [(ME, "s1", "hi")]
