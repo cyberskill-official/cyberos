@@ -126,21 +126,14 @@ jobs:
           tar xzf "${f}" gitleaks
           # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
           # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
-          # legacy-secret-triage). On a pull request the tip and the tool that reads it come from the base commit, so the
-          # pull request cannot narrow its own scan (M2, review 6051592185); a changed value takes effect once merged.
-          # A configuration problem makes `get` exit 1 and fails this step (fail closed).
-          cfg_root="$PWD"
-          if [ "$EVENT" = pull_request ]; then
-            cfg_root="$RUNNER_TEMP/base"; mkdir -p "$cfg_root"
-            git archive "$PR_BASE" sdd/sdd.toml sdd/tools | tar -x -C "$cfg_root"
-            pr_tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
-          fi
-          tip="$(SDD_ROOT="$cfg_root" python3 "$cfg_root/sdd/tools/sdd_config.py" get repository.legacy_tip)"
-          if [ "$EVENT" = pull_request ] && [ "$pr_tip" != "$tip" ]; then
-            echo "::notice::this pull request changes repository.legacy_tip to '${pr_tip}'; the base value '${tip}' applies until it merges"
-          fi
+          # legacy-secret-triage). The tip must be an ancestor of the commit the scan starts from: on a pull request of
+          # its base, so every commit of the pull request stays in the range and a value that could block later merges
+          # never merges (N-M1, review 6053628761); on a push of HEAD. A configuration problem makes `get` exit 1 and
+          # fails this step (fail closed).
+          tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
+          if [ "$EVENT" = pull_request ]; then anchor="$PR_BASE"; else anchor=HEAD; fi
           if [ -n "$tip" ]; then
-            git merge-base --is-ancestor "$tip" HEAD || { echo "repository.legacy_tip ${tip} is not an ancestor of HEAD"; exit 1; }
+            git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
             range="--log-opts=${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
           else
             range=""; echo "secret scan range: the whole history"

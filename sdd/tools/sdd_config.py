@@ -372,7 +372,8 @@ def verify_paths(cfg, root=None):
     return problems
 
 
-SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es)|decisions?|decided|override|god)\b", re.I)
+SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept\w*|reject\w*|sign(?:ed|s)?|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
+NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not the approver", "no authorization"
 
 
 def _parts(cell):
@@ -403,10 +404,11 @@ def signers(cell, signing_only=False):
             labels = re.findall(r"\(([^()]*)\)", bare)
             if not labels: break
             label += " ".join(labels) + " "; bare = re.sub(r"\([^()]*\)", " ", bare)
-        bare = bare.replace("(", " ").replace(")", " ")   # an unbalanced parenthesis is not part of a name
+        if "(" in bare: bare, _, rest = bare.partition("("); label += rest + " "   # an unclosed label still labels (nit 2)
+        bare = bare.replace(")", " ")
         for name in bare.split(","):
             name = " ".join(name.split()).casefold()
-            signs = SIGNING.search(re.sub(r"\bnot\s+(?:the\s+|a\s+|an\s+)?\w+", " ", label, flags=re.I))   # "not the approver"
+            signs = SIGNING.search(NEGATED.sub(" ", label))
             if name and (not signing_only or not label.strip() or signs): out.append(name)
     return out
 

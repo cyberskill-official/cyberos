@@ -116,6 +116,14 @@ h("Repository")
 for p_ in sdd_config.PROBLEMS: fail(f"configuration: {p_}")
 CFG_PROBLEMS, CFG_NOTES = sdd_config.check_values(CFG, sdd_config.missing_keys(sdd_config.PROBLEMS))
 for p_ in CFG_PROBLEMS + sdd_config.verify_paths(CFG, ROOT): fail(f"configuration: {p_}")
+# repository.legacy_tip must name a commit HEAD descends from, or the secret scan's range breaks (N-M1, review 6053628761)
+LEGACY_TIP = CFG["repository"]["legacy_tip"]
+if LEGACY_TIP and re.fullmatch(r"[0-9a-f]{7,40}", LEGACY_TIP) and git("rev-parse", "--verify", "-q", "HEAD"):
+    shallow = git("rev-parse", "--is-shallow-repository") == "true"
+    if git("cat-file", "-e", f"{LEGACY_TIP}^{{commit}}") is None: problem = "is not a commit in this repository"
+    elif git("merge-base", "--is-ancestor", LEGACY_TIP, "HEAD") is None: problem = "is not an ancestor of HEAD"
+    else: problem = None
+    if problem: (warn if shallow else fail)(f"configuration: repository.legacy_tip {LEGACY_TIP} {problem}" + (" (shallow clone: not decided)" if shallow else ""))
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -428,45 +436,68 @@ if not bad: print("  all rows in order")
 else: print(f"  {bad} anomalies — append-only, so they stay; take new timestamps from `date '+%Y-%m-%d %H:%M %z'`, never from memory")
 # LSN-017: a time quoted inside a row ("answer in session ≈ 13:58 +07", a read-back "2026-10-07T18:50:40Z") cannot be
 # later than the row itself, unless it is announced as a future point (expiry, due, until, scheduled … or future:).
-# A time without a date takes the row's date (the day before when that is closer); an offset-less time is the row's.
-QUOTED = re.compile(r"(?<![\d:.-])(?:(\d{4}-\d\d-\d\d)[T ])?(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?"
-                    r"(?:(Z)|(?<=\d)(?: ?([+-])(\d\d)(?::?(\d\d))?(?![\d.])))?(?![\d:]|\.\d)")
-FUTURE = re.compile(r"\b(?:expir\w*|until|due|deadline|valid|lapse\w*|renew\w*|scheduled|planned|set for|before the)\b|future:", re.I)
-RANGE_END = re.compile(r"\d\d:\d\d(?::\d\d)?\s*(?:-|–|—|to)\s*$")
+# A time without a date takes the row's date, or the day before or after when that is closer to the row; a dated time
+# without a zone is in the row's offset; a time with neither date nor zone ("took 12:30") is not read. Both ends of a
+# range "13:40–14:20 +07" are read, with the zone written after the end (N-M2, N-L1, N-L2, review 6053628761).
+TIME = re.compile(r"(?<![\d:.])(?:(\d{4}-\d\d-\d\d)([T ]))?(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(?![\d:]|\.\d)")
+ZONE = re.compile(r"Z\b|\s(?:UTC|GMT)\b|\s([+-])(\d\d)(?::?(\d\d))?(?![\d.:])")   # an offset after a space: "13:58 +07"
+ISO_ZONE = re.compile(r"([+-])(\d\d):?(\d\d)(?![\d.:])")                              # attached only in ISO form: "…T23:30:53+07:00"
+RANGE_SEP = re.compile(r"\s*(?:-|–|—|to)\s*")
+FUTURE = re.compile(r"\b(?:expir\w*|until|due(?!\s+to\b)|deadline|valid|lapse\w*|renew\w*|scheduled|planned|set for|before the)\b|future:", re.I)
+CLAUSE_END = re.compile(r"[;|]|\.\s")
 QUOTED_PRG, QUOTED_DEC = CFG["enforcement"]["quoted_time_from_prg"], CFG["enforcement"]["quoted_time_from_dec"]
 
+def zone_at(text, m):
+    """(tzinfo or None, end of the zone text) for the zone written right after time match m."""
+    z = ZONE.match(text, m.end()) or (ISO_ZONE.match(text, m.end()) if m.group(2) == "T" else None)
+    if not z: return None, m.end()
+    if z.group(0) == "Z" or z.group(0).strip() in ("UTC", "GMT"): return datetime.timezone.utc, z.end()
+    sign, oh, om = z.groups()
+    if int(oh) > 14: return None, m.end()
+    return datetime.timezone((-1 if sign == "-" else 1) * datetime.timedelta(hours=int(oh), minutes=int(om or 0))), z.end()
+
 def quoted_times(text, t):
-    """(match, aware time) for each time quoted in text; t (the row's time) supplies a missing date or offset."""
-    for m in QUOTED.finditer(text):
-        day, hh, mm, z, sign, oh, om = m.groups()
-        if not day and not (z or sign): continue          # a bare "10:30" is too often a duration or a version
+    """(start, end, shown text, aware time) for each time quoted in text; t (the row's time) supplies a missing date
+    or zone. start is the range's start for a range end, so a marker before the range covers both ends."""
+    ms = list(TIME.finditer(text))
+    zones = [zone_at(text, m) for m in ms]
+    span_start = [m.start() for m in ms]
+    for k in range(len(ms) - 2, -1, -1):   # a range start without a zone takes the zone (and position) of its end
+        sep = RANGE_SEP.fullmatch(text, ms[k].end(), ms[k + 1].start())
+        if sep and zones[k][0] is None: zones[k] = (zones[k + 1][0], ms[k].end())
+        if sep: span_start[k + 1] = span_start[k]
+    for k, m in enumerate(ms):
+        day, _, hh, mm = m.groups()
+        tz, end = zones[k]
+        if not day and tz is None: continue   # neither date nor zone: too often a duration or a version
         if int(hh) > 23 or int(mm) > 59: continue
-        if z: tz = datetime.timezone.utc
-        elif sign:
-            if int(oh) > 14: continue
-            tz = datetime.timezone((-1 if sign == "-" else 1) * datetime.timedelta(hours=int(oh), minutes=int(om or 0)))
-        else: tz = t.tzinfo
-        base = datetime.datetime.strptime(day, "%Y-%m-%d").date() if day else t.astimezone(tz).date()
-        q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
-        if not day and q - t > datetime.timedelta(hours=12): q -= datetime.timedelta(days=1)   # "23:58" in a row at 00:05
-        yield m, q
+        tz = tz or t.tzinfo
+        if day:
+            base = datetime.datetime.strptime(day, "%Y-%m-%d").date()
+            q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
+        else:
+            base = t.astimezone(tz).date()
+            cands = [datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz) + datetime.timedelta(days=d) for d in (-1, 0, 1)]
+            q = min(cands, key=lambda x: abs(x - t))   # "23:58" in a row at 00:05 is the day before; "00:20" at 23:50 the day after
+        yield span_start[k], end, text[m.start():end], q
 
 quoted_bad = 0
 for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PRG", prg, ENFORCE_PRG, QUOTED_PRG)):
     for i, c, _ in rs:
         t = when(c[1])
         if t is None or num(i) < floor: continue
-        text, seen = " | ".join(c[2:]), set()
-        for m, q in quoted_times(text, t):
-            if m.group(0) in seen: continue
-            seen.add(m.group(0))
-            before = text[max(0, m.start() - 40):m.start()]
-            if q <= t + datetime.timedelta(minutes=1) or FUTURE.search(before) or text[m.end():m.end() + 9].startswith(" (future)"): continue
-            if RANGE_END.search(before): continue   # the end of a span "10:10-10:27 +07" is checked through its start
+        text, said = " | ".join(c[2:]), set()
+        for start, end, shown, q in quoted_times(text, t):
+            before = text[max(0, start - 40):start]
+            cut = list(CLAUSE_END.finditer(before))
+            if cut: before = before[cut[-1].end():]   # the marker must sit in the same clause (N-L3)
+            if q <= t + datetime.timedelta(minutes=1) or FUTURE.search(before) or text.startswith(" (future)", end): continue
+            if shown in said: continue
+            said.add(shown)
             if num(i) < hist_floor:
-                print(f"  {i} quotes {m.group(0)} later than its own time {c[1][:20]} (historical, before the cut-over)"); continue
+                print(f"  {i} quotes {shown} later than its own time {c[1][:20]} (historical, before the cut-over)"); continue
             quoted_bad += 1
-            fail(f"{i} quotes {m.group(0)} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory")
+            fail(f"{i} quotes {shown} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory")
 if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
@@ -641,9 +672,15 @@ print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
 # LSN-010: a row that moves the main database names who authorized it (an "(authorization …)" label in the author
-# cell), a SHA-256 for each migration since the previous main-schema: row plus the configuration digest (a 64-hex
-# value after "digest"); the words alone are not enough (L3, review 6051592185).
+# cell, not negated), the SHA-256 of each migration since the previous main-schema: row as the file reads in the tree
+# (a count of any hashes when the files are not in the tree), and the configuration digest: a further SHA-256 after
+# "digest" (L3, review 6051592185; N-L5, review 6053628761).
 MAIN_FROM = CFG["enforcement"]["main_push_from_prg"]
+MIG_FILES = {}   # migration number -> file SHA-256, from the tree
+for name_ in migs:
+    m_ = re.match(r"(\d{4})", name_)
+    if m_: MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
+AUTH_LABEL = re.compile(r"\(([^()]*)\)")
 prev_ver = None
 for i, c, l in prg:
     vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
@@ -651,12 +688,20 @@ for i, c, l in prg:
     ver, before = max(vers), prev_ver
     prev_ver = max(ver, prev_ver or 0)
     if num(i) < MAIN_FROM: continue
-    files = ver - before if before is not None and ver > before else 1
-    hashes = len(set(re.findall(r"\b[0-9a-f]{64}\b", l)))
+    nums = list(range(before + 1, ver + 1)) if before is not None and ver > before else [ver]
+    found = set(re.findall(r"\b[0-9a-f]{64}\b", l))
     missing = []
-    if not re.search(r"\([^()]*\bauthori[sz]ation\b[^()]*\)", c[4], re.I): missing.append("who authorized it (an \"(authorization)\" label in the author cell)")
-    if not re.search(r"digest[^|;]{0,120}?\b[0-9a-f]{64}\b", l, re.I): missing.append("the configuration digest (a SHA-256 after \"digest\")")
-    if hashes < files + 1: missing.append(f"a SHA-256 for each of its {files} migration file(s) besides the digest ({hashes} found)")
+    if not any(re.search(r"\bauthori[sz]ation\b", sdd_config.NEGATED.sub(" ", lab), re.I) for lab in AUTH_LABEL.findall(c[4])):
+        missing.append("who authorized it (an \"(authorization)\" label in the author cell)")
+    if all(n in MIG_FILES for n in nums):
+        absent = [f"{n:04d}" for n in nums if MIG_FILES[n] not in found]
+        if absent: missing.append(f"the SHA-256 of migration(s) {', '.join(absent)} as they read in the tree")
+        mig_hashes = {MIG_FILES[n] for n in nums}
+    else:
+        if len(found) < len(nums) + 1: missing.append(f"a SHA-256 for each of its {len(nums)} migration file(s) besides the digest ({len(found)} found)")
+        mig_hashes = set()
+    digests = [h_ for h_ in re.findall(r"digest[^|;]{0,120}?\b([0-9a-f]{64})\b", l, re.I) if h_ not in mig_hashes]
+    if not digests: missing.append("the configuration digest (a SHA-256 after \"digest\")")
     if missing: fail(f"{i} records a main-database push (main-schema:) without {'; '.join(missing)}")
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
