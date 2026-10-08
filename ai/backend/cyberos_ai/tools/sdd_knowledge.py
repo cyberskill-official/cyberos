@@ -35,6 +35,7 @@ class SearchSddKnowledge(BaseAgentTool):
         "tài liệu Spec (SDD)."
     )
     args_schema: type[BaseModel] = SearchArgs
+    status: str = "🔍 Đang tìm kiếm trong kho Spec: “{query}”..."
 
     async def run(self, args: SearchArgs, ctx: ToolContext) -> str:
         if len(args.query) > MAX_QUERY_CHARS:
@@ -58,6 +59,7 @@ class GetFullSpecContent(BaseAgentTool):
         "tài liệu đó để phân tích chuyên sâu."
     )
     args_schema: type[BaseModel] = SpecIdArgs
+    status: str = "📄 Đang đọc tài liệu {spec_id}..."
 
     async def run(self, args: SpecIdArgs, ctx: ToolContext) -> str:
         doc = await ctx.documents.get(args.spec_id)

@@ -56,6 +56,10 @@ class ToolRegistry:
         They keep the registry's contract: any failure, bad arguments included, comes back as text."""
         return [_as_langchain(tool, ctx) for tool in self._tools.values()]
 
+    def status_text(self, name: str, args: dict) -> str:
+        tool = self._tools.get(name)
+        return tool.status_text(args) if tool else f"⚙️ Đang chạy công cụ {name}..."
+
     async def execute(self, name: str, args: dict, ctx: ToolContext) -> str:
         tool = self._tools.get(name)
         if tool is None:

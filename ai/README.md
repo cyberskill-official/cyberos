@@ -52,6 +52,16 @@ The CPU container stays available with `docker compose --profile cpu-reranker up
 production uses (a GPU server or Cohere Rerank) is open on #266. Each search logs its stage timings:
 `[HybridRetriever] semantic … ms, relational … ms, rerank … ms, total … ms`.
 
+Chat with the agent (epics #267–#268): `POST /api/v1/chat` answers once done; `POST /api/v1/chat/stream` streams
+the answer as Server-Sent Events, one JSON object per event: `status` (what the agent is doing, sent first),
+`text_delta`, `reset` (drop the text streamed so far: it was a draft), `error` and `done`. Closing the connection
+cancels the run (`Client disconnected. Cancelling LLM run...` in the log) and keeps the question with the text shown.
+
+```sh
+curl -N -X POST localhost:8000/api/v1/chat/stream -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{"session_id": "demo", "message": "Khi nhận IPN từ VNPay, hệ thống chống xử lý trùng như thế nào?"}'
+```
+
 The api container validates its settings before starting: a missing, empty or misspelled required variable stops it
 with a pydantic `ValidationError` (`docker compose logs api`).
 
