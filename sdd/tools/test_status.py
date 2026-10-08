@@ -90,12 +90,21 @@ class StatusCheck(unittest.TestCase):
         head = rules[:rules.index("[[rules]]")]
         paths = re.findall(r"^paths = .*$", head, re.M)   # the global path allow-list holds only this file
         self.assertEqual(len(paths), 1, paths); self.assertIn(r"^\.github/gitleaks\.toml$", paths[0]); self.assertNotIn(",", paths[0])
-        # U-L1 and U-L3, review 6063180672: no per-rule allow-list keyed on a path or the whole line; messages scanned
+        # U-L1 and U-L3, review 6063180672: no per-rule allow-list keyed on a path or the whole line; messages scanned;
+        # V-L2, review 6064260444: nor on the whole match, so every per-rule allow-list keys on the secret itself
         for block in re.split(r"(?m)^(?=\[\[rules\]\]|\[\[rules\.allowlists\]\])", rules):
             if block.startswith("[[rules.allowlists]]"):
-                self.assertNotRegex(block, r"(?m)^paths\s*="); self.assertNotRegex(block, r'(?m)^regexTarget\s*=\s*"line"')
+                self.assertNotRegex(block, r"(?m)^paths\s*="); self.assertNotRegex(block, r'(?m)^regexTarget\s*=\s*"(?!secret")')
         self.assertIn("gitleaks stdin", scan)
         self.assertEqual(scan.count('--gitleaks-ignore-path "$scan"'), 2)
+        # V-L1, V-L4 and nit a, review 6064260444: a fixed prefix no file-type sniff mistakes for binary; file names and
+        # identities in the stream; UTF-16 files refused; a failing git log fails the step
+        pre = (REPO / "sdd/tools/precheck.sh").read_text(encoding="utf-8")
+        for text in (scan, pre):
+            self.assertIn("printf '%0999d\\n' $(seq 101)", text)
+            self.assertIn("--name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B'", text)
+            self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
+        self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
 
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)
@@ -373,6 +382,65 @@ class StatusCheck(unittest.TestCase):
         p = self.root / "README.md"
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
+
+
+def scan_command(start, end):
+    """The text of the gate's secret-scan step from `start` to the end of `end`, with the YAML indentation removed."""
+    wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+    i = wf.index("- name: Secret scan")
+    script = "\n".join(l[10:] for l in wf[wf.index("run: |\n", i) + 7:wf.index("\n      - ", i + 1)].split("\n"))
+    a = script.index(start)
+    return script[a:script.index(end, a) + len(end)]
+
+
+class SecretScanCommands(unittest.TestCase):
+    """The gate's message and UTF-16 commands, run as written in the workflow on a throw-away repository
+    (V-L1 and V-L4, review 6064260444)."""
+    ENV = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "T",
+           "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@t"}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sdd-scan-")); self.repo = self.tmp / "r.git"
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True, env=self.ENV)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def commit(self, rel, data, msg="fixture"):
+        (self.repo / rel).write_bytes(data)
+        subprocess.run(["git", "-C", str(self.repo), "add", "-A"], check=True, env=self.ENV)
+        subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", msg], check=True, env=self.ENV)
+        return subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True, text=True, env=self.ENV).stdout.strip()
+
+    def bash(self, cmd, tip=""):
+        return subprocess.run(["bash", "-c", "set -eo pipefail\n" + cmd], cwd=self.tmp, capture_output=True, text=True,
+                              env={**self.ENV, "scan": str(self.tmp), "tip": tip}, timeout=120)
+
+    def test_a_tar_header_in_a_message_does_not_switch_the_message_scan_off(self):
+        exe = shutil.which("gitleaks")
+        if not exe: self.skipTest("gitleaks not installed")
+        os.symlink(exe, self.tmp / "gitleaks"); shutil.copy(REPO / ".github/gitleaks.toml", self.tmp / "gitleaks.toml")
+        # the stream reads "<40-digit id>\nT <t@t>\nT <t@t>\n<message>": 57 bytes, so "ustar" lands at byte 257
+        self.commit("a.txt", b"fixture\n", "x" * 200 + "ustar\n\nleak " + "ghp" + "_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6")
+        cmd = scan_command("{ printf '%0999d", "--ignore-gitleaks-allow")
+        r = self.bash(cmd)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
+        if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
+            r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_a_utf16_file_in_the_range_is_refused(self):
+        cmd = scan_command('git -C "$scan/r.git" log --diff-merges=first-parent --no-renames', "sys.exit(1 if bad else 0)' \"$scan/r.git\"")
+        base = self.commit("w.ps1", b"\xff\xfe" + "fixture\n".encode("utf-16-le"))
+        r = self.bash(cmd)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("w.ps1: UTF-16", r.stdout)
+        self.commit("a.txt", b"fixture\n")
+        r = self.bash(cmd, tip=base)   # the UTF-16 file is below the range now
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.commit("w.ps1", b"\xfe\xff" + "fixture\n".encode("utf-16-be"))
+        r = self.bash(cmd, tip=base)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("w.ps1: UTF-16", r.stdout)
 
 
 if __name__ == "__main__":

@@ -496,7 +496,7 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization (not given))", 1), ("Kit Tester (authorization) (withheld)", 1),
                              ("Kit Tester (authorization, requested)", 1), ("Kit Tester (authorization, none)", 1),
                              ("Kit Tester (authorization via screenshot)", 0), ("Kit Tester (authorization in chat)", 0),
-                             ("Kit Tester (authorization per DEC-066)", 0), ("Kit Tester (push authorization)", 0),
+                             ("Kit Tester (authorization per PRG-001)", 0), ("Kit Tester (push authorization)", 0),
                              # S-L1, review 6057732754: nested groups walked by depth, withholding words searched
                              ("Kit Tester (authorization (push) (withheld))", 1), ("Kit Tester (authorization (in session) (pending))", 1),
                              ("Kit Tester (authorization, not yet given)", 1), ("Kit Tester (authorization, push pending)", 1),
@@ -509,7 +509,21 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization), withheld", 1), ("Kit Tester (authorization); deferred", 1),
                              ("Kit Tester (authorization) / pending", 1), ("Kit Tester (authorization) (deferred)", 1),
                              ("Kit Tester (record) (authorization) (unconfirmed)", 1), ("Kit Tester (authorization); Kit Tester (deferred)", 1),
-                             ("Kit Tester (authorization), Claude (push)", 0)):
+                             ("Kit Tester (authorization), Claude (push)", 0),
+                             # V-L3, review 6064260444: every part is "Name (label) …" with nothing outside its labels,
+                             # and no withholding word anywhere in the cell
+                             ("Kit Tester (authorization), (not given)", 1), ("Kit Tester (authorization); (withdrawn)", 1),
+                             ("Kit Tester (authorization) and (revoked)", 1), ("Kit Tester (authorization) / (pending)", 1),
+                             ("Kit Tester (authorization) withheld (record)", 1), ("Kit Tester (authorization) not given (record)", 1),
+                             ("Kit Tester (authorization) — revoked by Kit Tester at 10:05 (record)", 1),
+                             ("Kit Tester (authorization), withheld (see chat)", 1), ("Kit Tester (authorization); not given (by Kit Tester)", 1),
+                             ("Kit Tester (authorization); Kit (withdrawn)", 1), ("Kit Tester (authorization); Kit Tester. (withdrawn)", 1),
+                             ("Kit Tester (authorization), Claude (push withheld by Kit Tester)", 1),
+                             ("Kit Tester (authorization) (record)", 0), ("Kit Tester (record) (authorization)", 0),
+                             ("Kit Tester (authorization, push); Claude (dry run and verification via Remote Control, record)", 0),
+                             # nit d, review 6064260444: "per <ID>" cites a DEC or PRG row that exists
+                             ("Kit Tester (authorization per DEC-999)", 1), ("Kit Tester (authorization, per PRG-999)", 1),
+                             ("Kit Tester (authorization, per PRG-002)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")

@@ -93,6 +93,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          set -o pipefail   # nit a, review 6064260444: a failing git log may not hand gitleaks a partial stream
           f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
@@ -144,17 +145,38 @@ jobs:
           # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
           # make every file diff as text, so a NUL byte does not hide one; ignore inline gitleaks:allow (S-M1, review
           # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without the global path
-          # allow-list and without the per-rule path and line allow-lists (T-L1, review 6059142156; U-L1, review
-          # 6063180672). No gitleaks configuration comes from the pull request; everything it adds is scanned.
+          # allow-list and without any per-rule allow-list keyed on a path, the line or the match (T-L1, review
+          # 6059142156; U-L1, review 6063180672; V-L2, review 6064260444). No gitleaks configuration comes from the pull
+          # request. Scanned: the lines each commit of the range adds (a merge's own diff too) and the range's commit
+          # messages, file names and author and committer names and emails. Not scanned: content Git LFS keeps outside
+          # the repository, and text the regexes cannot read (UTF-16 without a byte-order mark, UTF-32, compressed or
+          # encoded data); a file that starts with a UTF-16 byte-order mark is refused below.
           scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
           cp .github/gitleaks.toml "$scan/gitleaks.toml"
           mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
           ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
-          # Commit messages are history too: scan them with the same rules (U-L3, review 6063180672)
-          git -C "$scan/r.git" log --format='%H%n%B' ${tip:+"${tip}..HEAD"} \
+          # Commit messages, file names and identities are history too (U-L3, review 6063180672; V-L4, review
+          # 6064260444). gitleaks stdin skips the whole stream when its first 100,000 bytes look like a binary file type
+          # (tar's "ustar" at byte 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
+          { printf '%0999d\n' $(seq 101)
+            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
             | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
                 --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
+          # The regexes cannot read UTF-16: refuse each file the range adds or changes that starts with a UTF-16
+          # byte-order mark, FF FE or FE FF (V-L4, review 6064260444)
+          git -C "$scan/r.git" log --diff-merges=first-parent --no-renames --raw --no-abbrev --format= ${tip:+"${tip}..HEAD"} \
+            | python3 -I -c 'import subprocess, sys
+          blobs = {}   # each added or changed blob once, with a path that holds it; a submodule (160000) is no blob
+          for ln in sys.stdin:
+              meta, _, path = ln.rstrip("\n").partition("\t"); f = meta.split()
+              if len(f) == 5 and f[1] != "160000" and f[4] != "D": blobs.setdefault(f[3], path)
+          cat, bad = subprocess.Popen(["git", "-C", sys.argv[1], "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE), []
+          for blob, path in blobs.items():
+              cat.stdin.write(blob.encode() + b"\n"); cat.stdin.flush()
+              if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
+          for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
+          sys.exit(1 if bad else 0)' "$scan/r.git"
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
