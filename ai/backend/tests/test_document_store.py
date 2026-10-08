@@ -43,3 +43,10 @@ async def test_an_unreachable_qdrant_is_reported_as_unavailable():
     with pytest.raises(DependencyUnavailableError):
         await DocumentStore(client, collection="sdd_documents").get("SPC-1")
     await client.close()
+
+
+async def test_all_specs_are_listed_by_id(store):
+    await store.put("SPC-2", title="Thanh toán", content="b")
+    await store.put("SPC-1", title="Đăng nhập", content="a")
+
+    assert [(d.spec_id, d.title) for d in await store.all()] == [("SPC-1", "Đăng nhập"), ("SPC-2", "Thanh toán")]

@@ -2,7 +2,7 @@ from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure.document_store import SpecDocument
 from cyberos_ai.services.retrieval import SearchResult
 from cyberos_ai.tools.base import ToolContext
-from cyberos_ai.tools.sdd_knowledge import GetFullSpecContent, SearchSddKnowledge
+from cyberos_ai.tools.sdd_knowledge import GetFullSpecContent, SearchSddKnowledge, sources_in
 
 
 class FakeRetriever:
@@ -125,3 +125,36 @@ async def test_a_short_query_is_searched():
     await SearchSddKnowledge().execute({"query": "IPN VNPay gửi 2 lần"}, ToolContext(retriever, None))
 
     assert retriever.queries == ["IPN VNPay gửi 2 lần"]
+
+
+async def test_the_catalog_lists_every_spec_with_its_title_and_owner_but_no_content():
+    from cyberos_ai.tools.sdd_knowledge import ListSddSpecs
+
+    class Catalog(FakeDocuments):
+        async def all(self):
+            return sorted(self.docs.values(), key=lambda d: d.spec_id)
+
+    docs = Catalog(
+        {
+            "SPC-2": SpecDocument(
+                "SPC-2", "Luồng thanh toán đơn hàng", "---\nid: SPC-2\nowner: Trần Quốc Bảo\n---\nVNPay"
+            ),
+            "SPC-1": SpecDocument("SPC-1", "Luồng đăng nhập", "---\nid: SPC-1\n---\nArgon2id"),
+        }
+    )
+
+    out = await ListSddSpecs().execute({}, ToolContext(None, docs))
+
+    assert "- SPC-1: Luồng đăng nhập\n- SPC-2: Luồng thanh toán đơn hàng (người viết: Trần Quốc Bảo)" in out
+    assert "VNPay" not in out and "Argon2id" not in out
+    assert sources_in(out) == {}  # a listed spec is not a source of the answer
+
+
+async def test_an_empty_catalog_says_so():
+    from cyberos_ai.tools.sdd_knowledge import ListSddSpecs
+
+    class Empty(FakeDocuments):
+        async def all(self):
+            return []
+
+    assert await ListSddSpecs().execute({}, ToolContext(None, Empty())) == "Kho SDD chưa có tài liệu nào."

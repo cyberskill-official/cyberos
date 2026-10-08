@@ -246,3 +246,7 @@ async def test_no_sources_line_without_tools_or_when_the_answer_already_cites():
 
     assert greeting.content == "Chào bạn!"
     assert cited.content == "Dùng VNPay [X](SPC-2)."
+
+
+def test_the_persona_points_scenarios_to_the_catalog():
+    assert "list_sdd_specs" in load_prompt("agent_persona").system
