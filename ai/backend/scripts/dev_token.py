@@ -3,7 +3,7 @@
 It is signed HS256 with SUPABASE_JWT_SECRET, so it is accepted only by an API configured with that same secret: use a
 local secret in ai/.env, never a real project's. Against a real project, sign in through the app and use its token.
 
-Usage:  TOKEN=$(docker compose exec -T api python -m scripts.dev_token)
+Usage:  TOKEN=$(docker compose exec -T ai-backend python -m scripts.dev_token)
         curl -H "Authorization: Bearer $TOKEN" ...
 """
 

@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .env
+tests/
+Dockerfile*
+evaluation_report*.csv

@@ -1,7 +1,7 @@
 """Extract a knowledge graph from SDD Markdown files with gpt-4o-mini and merge it into Neo4j (issue 1.3).
 
 Usage (PATH is a Markdown file or a directory of them; default: mock_data):
-  in the api container:  docker compose exec api python -m scripts.ingest_sdd_to_graph [PATH ...]
+  in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph [PATH ...]
   from ai/backend:       uv run --env-file ../.env python -m scripts.ingest_sdd_to_graph [PATH ...]
 Running it again is safe: nodes and relationships are MERGEd. Chunks the model answers badly are logged and skipped.
 """

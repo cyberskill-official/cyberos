@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from cyberos_ai.api import chat, dev, memory, specs, system
+from cyberos_ai.api import chat, dev, health, memory, specs, system
 from cyberos_ai.bootstrap import build_chat_agent, services
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
@@ -52,6 +52,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_methods=["GET", "POST", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
         )
+    app.include_router(health.router)
     app.include_router(system.router)
     app.include_router(memory.router)
     app.include_router(chat.router)
