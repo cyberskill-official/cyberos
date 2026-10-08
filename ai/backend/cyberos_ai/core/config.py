@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
     documents_collection: str = "sdd_documents"  # whole specs, vectorless (issue 2.2)
+    # tool calls the agent may make per question (issue 2.3, point 7 on #266: 5); at most 50, a backstop for loops
+    agent_max_tool_calls: int = Field(default=5, ge=1, le=50)
 
     @field_validator("openai_base_url", "supabase_jwt_secret", "llm_reasoning_effort", mode="before")
     @classmethod

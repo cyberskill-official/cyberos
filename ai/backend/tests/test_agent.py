@@ -6,7 +6,14 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import BaseModel, Field
 
 from cyberos_ai.core.prompts import load_prompt
-from cyberos_ai.services.agent import AGENT_NODE, MAX_TOOL_CALLS, TOOL_NODE, ChatAgent, build_agent_graph
+from cyberos_ai.services.agent import (
+    AGENT_NODE,
+    MAX_TOOL_CALLS,
+    RECURSION_LIMIT,
+    TOOL_NODE,
+    ChatAgent,
+    build_agent_graph,
+)
 from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.tools.base import BaseAgentTool, ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
@@ -52,17 +59,19 @@ def call(spec_id: str, call_id: str) -> dict:
     return {"id": call_id, "name": "get_full_spec_content", "args": {"spec_id": spec_id}}
 
 
-def graph_with(script, tool=None):
+def graph_with(script, tool=None, **options):
     tool = tool or FakeSpecTool()
     model = ScriptedModel(script=script)
-    graph = build_agent_graph(model, ToolRegistry([tool]), ToolContext(None, None), persona="Bạn là kiến trúc sư.")
+    graph = build_agent_graph(
+        model, ToolRegistry([tool]), ToolContext(None, None), persona="Bạn là kiến trúc sư.", **options
+    )
     return graph, model, tool
 
 
-async def visited(graph, messages):
+async def visited(graph, messages, recursion_limit=12):
     nodes, final = [], None
     async for update in graph.astream(
-        {"messages": messages, "tool_calls_made": 0}, config={"recursion_limit": 12}, stream_mode="updates"
+        {"messages": messages, "tool_calls_made": 0}, config={"recursion_limit": recursion_limit}, stream_mode="updates"
     ):
         for node, change in update.items():
             nodes.append(node)
@@ -250,3 +259,14 @@ async def test_no_sources_line_without_tools_or_when_the_answer_already_cites():
 
 def test_the_persona_points_scenarios_to_the_catalog():
     assert "list_sdd_specs" in load_prompt("agent_persona").system
+
+
+@pytest.mark.parametrize("limit", [2, 12])
+async def test_the_tool_call_limit_is_configurable(limit):
+    script = [AIMessage("", tool_calls=[call(f"SPC-{i}", f"c{i}")]) for i in range(30)]
+    graph, _, tool = graph_with(script, max_tool_calls=limit)
+
+    nodes, final = await visited(graph, [HumanMessage("vòng lặp")], recursion_limit=RECURSION_LIMIT)
+
+    assert len(tool.calls) == limit
+    assert f"sau {limit} lần tra cứu" in final.content

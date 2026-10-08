@@ -2,9 +2,9 @@
 
 Agent_Thinking sends the persona, the history and the bound tools to the model. If the model asks for a tool, the
 flow goes to Tool_Executor, which runs it and comes back; if it answers in text, the run ends. One tool call per turn
-(parallel_tool_calls=False, and a reply that still carries several is cut to the first), at most MAX_TOOL_CALLS per
-question: past that the agent stops with an explanation instead of looping (and instead of LangGraph's recursion
-error). RECURSION_LIMIT leaves room for that many round trips.
+(parallel_tool_calls=False, and a reply that still carries several is cut to the first), at most max_tool_calls per
+question (AGENT_MAX_TOOL_CALLS, 5 by default): past that the agent stops with an explanation instead of looping (and
+instead of LangGraph's recursion error). RECURSION_LIMIT leaves room for the highest limit settings allow.
 """
 
 import logging
@@ -27,8 +27,9 @@ log = logging.getLogger(__name__)
 
 AGENT_NODE = "Agent_Thinking"
 TOOL_NODE = "Tool_Executor"
-MAX_TOOL_CALLS = 5
-RECURSION_LIMIT = 2 * MAX_TOOL_CALLS + 2  # each tool round is two steps, plus the first and the last thought
+MAX_TOOL_CALLS = 5  # the default of AGENT_MAX_TOOL_CALLS (point 7 on #266)
+MAX_TOOL_CALLS_CEILING = 50  # the highest AGENT_MAX_TOOL_CALLS settings accept
+RECURSION_LIMIT = 2 * MAX_TOOL_CALLS_CEILING + 2  # a backstop: each tool round is two steps, plus the first and last
 
 CORRECTION = (
     "Câu trả lời vừa rồi trích mã spec chưa được công cụ trả về: {ids}. Không được trả lời từ kiến thức có sẵn. "
@@ -46,7 +47,14 @@ class AgentState(TypedDict):
     tool_calls_made: int
 
 
-def build_agent_graph(model: BaseChatModel, tools: ToolRegistry, ctx: ToolContext, *, persona: str):
+def build_agent_graph(
+    model: BaseChatModel,
+    tools: ToolRegistry,
+    ctx: ToolContext,
+    *,
+    persona: str,
+    max_tool_calls: int = MAX_TOOL_CALLS,
+):
     lc_tools = tools.as_langchain_tools(ctx)
     by_name = {t.name: t for t in lc_tools}
     bound = model.bind_tools(lc_tools, parallel_tool_calls=False) if lc_tools else model
@@ -61,12 +69,12 @@ def build_agent_graph(model: BaseChatModel, tools: ToolRegistry, ctx: ToolContex
             if not reply.tool_calls and unknown_citations(reply, state["messages"]):
                 log.warning("[Citation] still unsourced: answered that no spec covers it")
                 reply = AIMessage(NO_SPEC_ANSWER)
-        if reply.tool_calls and state["tool_calls_made"] >= MAX_TOOL_CALLS:
-            log.warning("[Agent] %s wanted a tool after %d calls: stopped", AGENT_NODE, MAX_TOOL_CALLS)
+        if reply.tool_calls and state["tool_calls_made"] >= max_tool_calls:
+            log.warning("[Agent] %s wanted a tool after %d calls: stopped", AGENT_NODE, max_tool_calls)
             return {
                 "messages": [
                     AIMessage(
-                        f"Tôi đã dừng sau {MAX_TOOL_CALLS} lần tra cứu (giới hạn an toàn) mà chưa đủ dữ liệu "
+                        f"Tôi đã dừng sau {max_tool_calls} lần tra cứu (giới hạn an toàn) mà chưa đủ dữ liệu "
                         "để trả lời chắc chắn. Hãy hỏi cụ thể hơn, ví dụ nêu rõ mã spec."
                     )
                 ]
@@ -130,15 +138,24 @@ class ChatAgent:
     """One question in a session: memory in, graph run, the new messages (question, tool turns, answer) saved."""
 
     def __init__(
-        self, *, model: BaseChatModel, tools: ToolRegistry, memory: SessionMemoryManager | Any, persona: str
+        self,
+        *,
+        model: BaseChatModel,
+        tools: ToolRegistry,
+        memory: SessionMemoryManager | Any,
+        persona: str,
+        max_tool_calls: int = MAX_TOOL_CALLS,
     ) -> None:
         self._model = model
         self._tools = tools
         self._memory = memory
         self._persona = persona
+        self._max_tool_calls = max_tool_calls
 
     def graph(self, ctx: ToolContext):
-        return build_agent_graph(self._model, self._tools, ctx, persona=self._persona)
+        return build_agent_graph(
+            self._model, self._tools, ctx, persona=self._persona, max_tool_calls=self._max_tool_calls
+        )
 
     async def ask(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AIMessage:
         if not text or not text.strip():
