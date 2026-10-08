@@ -9,10 +9,14 @@ instead of LangGraph's recursion error). RECURSION_LIMIT leaves room for the hig
 
 import asyncio
 import logging
+import re
+import uuid
 from collections.abc import AsyncIterator, Sequence
 from contextlib import aclosing
-from typing import Annotated, Any, TypedDict
+from dataclasses import dataclass
+from typing import Annotated, Any, Protocol, TypedDict
 
+from langchain_core.callbacks.manager import adispatch_custom_event
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, StateGraph
@@ -29,9 +33,40 @@ log = logging.getLogger(__name__)
 
 AGENT_NODE = "Agent_Thinking"
 TOOL_NODE = "Tool_Executor"
-MAX_TOOL_CALLS = 5  # the default of AGENT_MAX_TOOL_CALLS (point 7 on #266)
+READER_NODE = "Spec_Reader"  # efforts Kỹ and Rất kỹ: picks and reads the relevant specs before the agent thinks
+CATALOG_TOOL, READ_TOOL = "list_sdd_specs", "get_full_spec_content"
+CHOOSING = "🧭 Đang chọn các spec liên quan để đọc nguyên văn..."
+MAX_TOOL_CALLS = 5  # the tool calls of the default effort (point 7 on #266)
 MAX_TOOL_CALLS_CEILING = 50  # the highest AGENT_MAX_TOOL_CALLS settings accept
 RECURSION_LIMIT = 2 * MAX_TOOL_CALLS_CEILING + 2  # a backstop: each tool round is two steps, plus the first and last
+
+
+@dataclass(frozen=True)
+class Effort:
+    """How hard the agent works on a question, chosen per question in the chat (Nhanh, Kỹ, Rất kỹ)."""
+
+    tool_calls: int
+    reads: int  # specs read whole before the agent thinks, picked from the catalog (0: none, the agent searches)
+    stop_hint: str  # what the stop message suggests when the tool calls run out
+
+
+# Measured on a six-step scenario with qwen3:8b: more tool calls alone kept the answer as poor (1.25/10, the agent
+# still searched step by step), and so did telling it to read the specs whole; given the specs to read, it covered
+# far more (4.25/10). So the thorough efforts pick and read the specs in code (Spec_Reader), then let the agent think.
+EFFORTS = {
+    "low": Effort(MAX_TOOL_CALLS, reads=0, stop_hint=" hoặc chọn mức Kỹ / Rất kỹ để tra cứu sâu hơn"),
+    "medium": Effort(10, reads=4, stop_hint=" hoặc chọn mức Rất kỹ để tra cứu sâu hơn"),
+    "high": Effort(20, reads=8, stop_hint=""),
+}
+THOROUGH = (
+    "Chế độ kỹ: ngay sau câu hỏi dưới đây, các spec liên quan được đọc nguyên văn. Trả lời dựa trên nội dung đó, đối "
+    "chiếu từng ý với spec; chỉ gọi thêm công cụ khi còn thiếu thông tin."
+)
+
+
+class Selector(Protocol):
+    async def select(self, question: str, catalog: str, limit: int) -> list[str]: ...
+
 
 CORRECTION = (
     "Câu trả lời vừa rồi trích mã spec chưa được công cụ trả về: {ids}. Không được trả lời từ kiến thức có sẵn. "
@@ -62,13 +97,20 @@ def build_agent_graph(
     *,
     persona: str,
     max_tool_calls: int = MAX_TOOL_CALLS,
+    reads: int = 0,
+    selector: Selector | None = None,
+    stop_hint: str = "",
 ):
+    thorough = reads > 0 and selector is not None
     lc_tools = tools.as_langchain_tools(ctx)
     by_name = {t.name: t for t in lc_tools}
     bound = model.bind_tools(lc_tools, parallel_tool_calls=False) if lc_tools else model
 
     async def think(state: AgentState) -> dict:
         prompt = [SystemMessage(persona), *state["messages"]]
+        if thorough:  # right before the question: a small model heeds it there, not at the end of the persona
+            question = max(i for i, m in enumerate(prompt) if isinstance(m, HumanMessage))
+            prompt.insert(question, SystemMessage(THOROUGH))
         reply = await bound.ainvoke(prompt)
         if not reply.tool_calls and (unknown := unknown_citations(reply, state["messages"])):
             # an answer citing specs nothing returned is invented (issue 2.4): ask once more, without keeping it
@@ -83,7 +125,7 @@ def build_agent_graph(
                 "messages": [
                     AIMessage(
                         f"Tôi đã dừng sau {max_tool_calls} lần tra cứu (giới hạn an toàn) mà chưa đủ dữ liệu "
-                        "để trả lời chắc chắn. Hãy hỏi cụ thể hơn, ví dụ nêu rõ mã spec."
+                        f"để trả lời chắc chắn. Hãy hỏi cụ thể hơn, ví dụ nêu rõ mã spec{stop_hint}."
                     )
                 ]
             }
@@ -107,13 +149,44 @@ def build_agent_graph(
             results.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
         return {"messages": results, "tool_calls_made": state["tool_calls_made"] + len(last.tool_calls)}
 
+    async def read_specs(state: AgentState) -> dict:
+        """Kỹ / Rất kỹ: the catalog, the specs the selector picks from it for the question, each read whole; recorded
+        as the agent's own tool calls so the agent, the citation check and the session see them as tool results."""
+        catalog_tool, read_tool = by_name.get(CATALOG_TOOL), by_name.get(READ_TOOL)
+        if not (catalog_tool and read_tool):
+            return {}
+        question = next(str(m.content) for m in reversed(state["messages"]) if isinstance(m, HumanMessage))
+        messages: list[BaseMessage] = []
+
+        async def run(tool, args: dict) -> str:
+            call_id = f"reader_{uuid.uuid4().hex[:12]}"
+            messages.append(AIMessage("", tool_calls=[{"id": call_id, "name": tool.name, "args": args}]))
+            content = await tool.ainvoke(args)
+            messages.append(ToolMessage(content=content, tool_call_id=call_id, name=tool.name))
+            return content
+
+        catalog = await run(catalog_tool, {})
+        listed = set(re.findall(r"^- ([A-Za-z0-9_.-]{1,64}): ", catalog, re.MULTILINE))
+        await adispatch_custom_event("status", {"message": CHOOSING})
+        chosen = [i for i in await selector.select(question, catalog, reads) if i in listed][:reads]
+        log.info("[Agent] %s reads %s", READER_NODE, ", ".join(chosen) or "nothing")
+        for spec_id in chosen:
+            await run(read_tool, {"spec_id": spec_id})
+        await adispatch_custom_event("status", {"message": SYNTHESIZING})
+        return {"messages": messages, "tool_calls_made": state["tool_calls_made"] + 1 + len(chosen)}
+
     def route(state: AgentState) -> str:
         return TOOL_NODE if state["messages"][-1].tool_calls else END
 
     graph = StateGraph(AgentState)
     graph.add_node(AGENT_NODE, think)
     graph.add_node(TOOL_NODE, run_tools)
-    graph.add_edge(START, AGENT_NODE)
+    if thorough:
+        graph.add_node(READER_NODE, read_specs)
+        graph.add_edge(START, READER_NODE)
+        graph.add_edge(READER_NODE, AGENT_NODE)
+    else:
+        graph.add_edge(START, AGENT_NODE)
     graph.add_conditional_edges(AGENT_NODE, route, {TOOL_NODE: TOOL_NODE, END: END})
     graph.add_edge(TOOL_NODE, AGENT_NODE)
     return graph.compile()
@@ -152,20 +225,32 @@ class ChatAgent:
         tools: ToolRegistry,
         memory: SessionMemoryManager | Any,
         persona: str,
-        max_tool_calls: int = MAX_TOOL_CALLS,
+        max_tool_calls: int = EFFORTS["high"].tool_calls,
+        selector: Selector | None = None,
     ) -> None:
         self._model = model
         self._tools = tools
         self._memory = memory
         self._persona = persona
-        self._max_tool_calls = max_tool_calls
+        self._max_tool_calls = max_tool_calls  # the server's ceiling over every effort (AGENT_MAX_TOOL_CALLS)
+        self._selector = selector  # picks the specs Kỹ and Rất kỹ read whole; without it they only get more calls
 
-    def graph(self, ctx: ToolContext):
+    def graph(self, ctx: ToolContext, effort: str = "low"):
+        level = EFFORTS[effort]
         return build_agent_graph(
-            self._model, self._tools, ctx, persona=self._persona, max_tool_calls=self._max_tool_calls
+            self._model,
+            self._tools,
+            ctx,
+            persona=self._persona,
+            max_tool_calls=min(level.tool_calls, self._max_tool_calls),
+            reads=min(level.reads, max(self._max_tool_calls - 1, 0)),
+            selector=self._selector,
+            stop_hint=level.stop_hint,
         )
 
-    async def ask(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AIMessage:
+    async def ask(
+        self, user_id: str, session_id: str, text: str | None, ctx: ToolContext, effort: str = "low"
+    ) -> AIMessage:
         if not text or not text.strip():
             raise ValueError("an empty question")
         reason = blocked_reason(text)
@@ -175,12 +260,14 @@ class ChatAgent:
         history = await self._memory.context_for_model(user_id, session_id)
         inputs = self.initial_state(history, text)
         log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
-        result = await self.graph(ctx).ainvoke(inputs, config={"recursion_limit": RECURSION_LIMIT})
+        result = await self.graph(ctx, effort).ainvoke(inputs, config={"recursion_limit": RECURSION_LIMIT})
         new = result["messages"][len(history) :]
         await self._finish(user_id, session_id, new)
         return new[-1]
 
-    async def stream(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AsyncIterator[dict]:
+    async def stream(
+        self, user_id: str, session_id: str, text: str | None, ctx: ToolContext, effort: str = "low"
+    ) -> AsyncIterator[dict]:
         """The same turn as ask(), as events for Server-Sent Events (issue 3.1): status, text_delta, reset, error, done.
 
         A status goes out before anything else, so the first byte never waits for the model. Text streams as the
@@ -202,7 +289,9 @@ class ChatAgent:
         log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
         shown, model_run, final = "", None, None
         try:
-            events = self.graph(ctx).astream_events(inputs, config={"recursion_limit": RECURSION_LIMIT}, version="v2")
+            events = self.graph(ctx, effort).astream_events(
+                inputs, config={"recursion_limit": RECURSION_LIMIT}, version="v2"
+            )
             async with aclosing(events):
                 async for event in events:
                     kind = event["event"]
@@ -222,8 +311,10 @@ class ChatAgent:
                             shown = ""
                             yield RESET
                         yield _status(self._tools.status_text(event["name"], event["data"].get("input") or {}))
-                    elif kind == "on_tool_end":
-                        yield _status(SYNTHESIZING)
+                    elif kind == "on_custom_event" and event["name"] == "status":
+                        yield _status(event["data"]["message"])
+                    elif kind == "on_tool_end" and event["metadata"].get("langgraph_node") == TOOL_NODE:
+                        yield _status(SYNTHESIZING)  # Spec_Reader's tools say so once, when all are read
                     elif kind == "on_chain_end" and not event.get("parent_ids"):
                         final = event["data"]["output"]
         except asyncio.CancelledError:

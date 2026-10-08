@@ -39,3 +39,20 @@ describe("ChatInput", () => {
     expect(screen.queryByLabelText("Gửi")).toBeNull();
   });
 });
+
+describe("effort", () => {
+  it("offers Nhanh, Kỹ and Rất kỹ and reports the choice", () => {
+    const onEffortChange = vi.fn();
+    render(<ChatInput busy={false} onSend={vi.fn()} onStop={vi.fn()} effort="low" onEffortChange={onEffortChange} />);
+    const select = screen.getByLabelText("Mức độ") as HTMLSelectElement;
+
+    expect([...select.options].map((o) => o.value)).toEqual(["low", "medium", "high"]);
+    fireEvent.change(select, { target: { value: "high" } });
+    expect(onEffortChange).toHaveBeenCalledWith("high");
+  });
+
+  it("cannot change while an answer streams", () => {
+    render(<ChatInput busy onSend={vi.fn()} onStop={vi.fn()} effort="medium" onEffortChange={vi.fn()} />);
+    expect((screen.getByLabelText("Mức độ") as HTMLSelectElement).disabled).toBe(true);
+  });
+});
