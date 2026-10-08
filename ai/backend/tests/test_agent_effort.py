@@ -33,7 +33,7 @@ class FakeSelector:
         return self.ids[:limit]
 
 
-def agent_with(script, ceiling=20, selector=None, model_class=ScriptedModel):
+def agent_with(script, ceiling=20, selector=None, model_class=ScriptedModel, thorough_model=None):
     model, tool = model_class(script=script), FakeSpecTool()
     memory = SessionMemoryManager(fakeredis.FakeAsyncRedis(), summarizer=None, threshold_tokens=100_000)
     agent = ChatAgent(
@@ -43,6 +43,7 @@ def agent_with(script, ceiling=20, selector=None, model_class=ScriptedModel):
         persona="p",
         max_tool_calls=ceiling,
         selector=selector,
+        thorough_model=thorough_model,
     )
     return agent, model, tool
 
@@ -157,3 +158,29 @@ def test_the_reader_is_a_node_of_the_graph():
     from cyberos_ai.tools.base import ToolContext as Ctx
 
     assert READER_NODE in agent.graph(Ctx(None, None), "high").get_graph().draw_mermaid()
+
+
+@pytest.mark.parametrize(("effort", "thorough_answers"), [("low", False), ("medium", False), ("high", True)])
+async def test_only_the_most_thorough_effort_answers_with_the_thorough_model(effort, thorough_answers):
+    thorough = ScriptedModel(script=[AIMessage("Suy luận kỹ.")])
+    agent, quick, _ = agent_with([AIMessage("Trả lời nhanh.")], thorough_model=thorough)
+
+    answer = await agent.ask("u", "s", "q", ToolContext(None, None), effort=effort)
+
+    assert answer.content == ("Suy luận kỹ." if thorough_answers else "Trả lời nhanh.")
+    assert bool(thorough.seen) is thorough_answers and bool(quick.seen) is not thorough_answers
+
+
+async def test_without_a_thorough_model_the_most_thorough_effort_uses_the_quick_one():
+    agent, quick, _ = agent_with([AIMessage("Trả lời nhanh.")])
+
+    assert (await agent.ask("u", "s", "q", ToolContext(None, None), effort="high")).content == "Trả lời nhanh."
+
+
+async def test_the_stream_says_the_thorough_model_may_take_minutes():
+    thorough = StreamingModel(script=[AIMessage("Đáp án.")])
+    agent, _, _ = agent_with([], selector=FakeSelector(["SPC-1"]), model_class=StreamingModel, thorough_model=thorough)
+
+    events = [e async for e in agent.stream("u", "s", "Kịch bản", ToolContext(None, None), effort="high")]
+
+    assert any("vài phút" in e["message"] for e in events if e["type"] == "status")

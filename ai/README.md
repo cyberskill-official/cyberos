@@ -59,7 +59,8 @@ cancels the run (`Client disconnected. Cancelling LLM run...` in the log) and ke
 Both take an `effort` per question, chosen in the chat as Nhanh / Kỹ / Rất kỹ: `low` (default) allows 5 tool calls
 (as agreed on #266); `medium` 10 and `high` 20, and these first pick the relevant specs from the catalog (one LLM
 call, `prompts/spec_selection.yaml`) and read them whole (node `Spec_Reader`) before the agent thinks.
-`AGENT_MAX_TOOL_CALLS` (default 20) caps every effort.
+`AGENT_MAX_TOOL_CALLS` (default 20) caps every effort. `LLM_MODEL_THOROUGH` (optional) answers `high` with another
+model, e.g. `qwen3:14b` thinking (`ollama pull qwen3:14b`): slower, minutes per question, but it reasons far better.
 `GET /api/v1/specs/{spec_id}` returns the card a citation badge shows (title, owner, status). The chat UI is in
 `frontend/` (see its README).
 

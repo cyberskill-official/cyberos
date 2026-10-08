@@ -13,7 +13,7 @@ from redis.asyncio import Redis
 
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
-from cyberos_ai.infrastructure.chat_model import build_chat_model
+from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.openai_client import build_openai_client
@@ -36,6 +36,7 @@ class Services:
     memory: SessionMemoryManager
     chat_model: ChatOpenAI
     spec_selector: SpecSelector  # the specs efforts Kỹ and Rất kỹ read whole
+    thorough_chat_model: ChatOpenAI | None  # answers Rất kỹ when LLM_MODEL_THOROUGH is set
 
 
 @asynccontextmanager
@@ -90,6 +91,7 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 prompt=load_prompt("spec_selection"),
                 reasoning_effort=settings.llm_reasoning_effort,
             ),
+            build_thorough_chat_model(settings),
         )
     finally:
         await memory.wait_idle()

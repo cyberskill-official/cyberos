@@ -26,6 +26,7 @@ async def main(user_id: str, session_id: str, question: str, effort: str = "low"
             persona=load_prompt("agent_persona").system,
             max_tool_calls=settings.agent_max_tool_calls,
             selector=built.spec_selector,
+            thorough_model=built.thorough_chat_model,
         )
         answer = await agent.ask(user_id, session_id, question, built.tool_context, effort)
     print(f"\n[session {session_id}]\n{answer.content}")

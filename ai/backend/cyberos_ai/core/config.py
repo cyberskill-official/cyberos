@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # one call to the model or embedding server gives up after this (the SDK default is 10 minutes); the retry policy
     # then tries again, so a hung server cannot hold a search or an ingestion for long
     openai_timeout_seconds: float = Field(default=60, gt=0)
+    # the answering model of the most thorough effort (Rất kỹ); unset: the same as llm_model. Measured on six hard
+    # questions: qwen3:14b with thinking 75%, qwen3:8b without 48% (ai/evidence/judge-experiment)
+    llm_model_thorough: str | None = None
+    # sent with llm_model_thorough only when set; unset lets qwen3 think, and suits models that refuse the field
+    llm_reasoning_effort_thorough: str | None = None
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
@@ -62,7 +67,14 @@ class Settings(BaseSettings):
             raise ValueError("DEV_LOGIN needs a local SUPABASE_URL (localhost) and SUPABASE_JWT_SECRET")
         return self
 
-    @field_validator("openai_base_url", "supabase_jwt_secret", "llm_reasoning_effort", mode="before")
+    @field_validator(
+        "openai_base_url",
+        "supabase_jwt_secret",
+        "llm_reasoning_effort",
+        "llm_model_thorough",
+        "llm_reasoning_effort_thorough",
+        mode="before",
+    )
     @classmethod
     def _empty_means_unset(cls, value):
         return value or None

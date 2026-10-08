@@ -5,7 +5,7 @@ export type Effort = "low" | "medium" | "high";
 export const EFFORTS: { value: Effort; label: string; hint: string }[] = [
   { value: "low", label: "⚡ Nhanh", hint: "tối đa 5 lượt tra cứu, khoảng 30 giây" },
   { value: "medium", label: "🔎 Kỹ", hint: "tối đa 10 lượt, đọc nguyên văn spec liên quan, 1–2 phút" },
-  { value: "high", label: "🧠 Rất kỹ", hint: "tối đa 20 lượt, đọc nguyên văn spec liên quan, 2–4 phút" },
+  { value: "high", label: "🧠 Rất kỹ", hint: "đọc nguyên văn spec, model suy luận kỹ hơn, 2–5 phút" },
 ];
 
 const KEY = "cyberos.effort";

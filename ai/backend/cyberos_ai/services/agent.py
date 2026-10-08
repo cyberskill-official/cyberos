@@ -48,6 +48,7 @@ class Effort:
     tool_calls: int
     reads: int  # specs read whole before the agent thinks, picked from the catalog (0: none, the agent searches)
     stop_hint: str  # what the stop message suggests when the tool calls run out
+    thorough_model: bool = False  # answered by LLM_MODEL_THOROUGH when one is configured
 
 
 # Measured on a six-step scenario with qwen3:8b: more tool calls alone kept the answer as poor (1.25/10, the agent
@@ -56,7 +57,7 @@ class Effort:
 EFFORTS = {
     "low": Effort(MAX_TOOL_CALLS, reads=0, stop_hint=" hoặc chọn mức Kỹ / Rất kỹ để tra cứu sâu hơn"),
     "medium": Effort(10, reads=4, stop_hint=" hoặc chọn mức Rất kỹ để tra cứu sâu hơn"),
-    "high": Effort(20, reads=8, stop_hint=""),
+    "high": Effort(20, reads=8, stop_hint="", thorough_model=True),
 }
 THOROUGH = (
     "Chế độ kỹ: ngay sau câu hỏi dưới đây, các spec liên quan được đọc nguyên văn. Trả lời dựa trên nội dung đó, đối "
@@ -77,6 +78,7 @@ NO_SPEC_PREFIX = "Hệ thống không có Spec"  # how the persona's hard rule t
 # streaming (issue 3.1): what the client shows while the agent works
 THINKING = "🤔 Đang phân tích câu hỏi..."
 SYNTHESIZING = "🧠 Đang tổng hợp câu trả lời..."
+REASONING = "🧠 Đang suy luận kỹ, có thể mất vài phút..."  # the thorough model thinks before its first word
 STREAM_ERROR = "Xin lỗi, hệ thống AI đang gặp sự cố hoặc phản hồi quá lâu. Hãy thử lại sau ít phút."
 RESET = {"type": "reset"}  # drop the text streamed so far: it was a draft (text before a tool call, a replaced answer)
 DONE = {"type": "done"}
@@ -101,8 +103,10 @@ def build_agent_graph(
     reads: int = 0,
     selector: Selector | None = None,
     stop_hint: str = "",
+    synthesizing: str = "",
 ):
     thorough = reads > 0 and selector is not None
+    synthesizing = synthesizing or SYNTHESIZING
     lc_tools = tools.as_langchain_tools(ctx)
     by_name = {t.name: t for t in lc_tools}
     bound = model.bind_tools(lc_tools, parallel_tool_calls=False) if lc_tools else model
@@ -173,7 +177,7 @@ def build_agent_graph(
         log.info("[Agent] %s reads %s", READER_NODE, ", ".join(chosen) or "nothing")
         for spec_id in chosen:
             await run(read_tool, {"spec_id": spec_id})
-        await adispatch_custom_event("status", {"message": SYNTHESIZING})
+        await adispatch_custom_event("status", {"message": synthesizing})
         return {"messages": messages, "tool_calls_made": state["tool_calls_made"] + 1 + len(chosen)}
 
     def route(state: AgentState) -> str:
@@ -229,6 +233,7 @@ class ChatAgent:
         persona: str,
         max_tool_calls: int = EFFORTS["high"].tool_calls,
         selector: Selector | None = None,
+        thorough_model: BaseChatModel | None = None,
     ) -> None:
         self._model = model
         self._tools = tools
@@ -236,11 +241,15 @@ class ChatAgent:
         self._persona = persona
         self._max_tool_calls = max_tool_calls  # the server's ceiling over every effort (AGENT_MAX_TOOL_CALLS)
         self._selector = selector  # picks the specs Kỹ and Rất kỹ read whole; without it they only get more calls
+        self._thorough_model = thorough_model  # answers Rất kỹ (LLM_MODEL_THOROUGH); without it, the quick model does
+
+    def _uses_thorough_model(self, effort: str) -> bool:
+        return EFFORTS[effort].thorough_model and self._thorough_model is not None
 
     def graph(self, ctx: ToolContext, effort: str = "low"):
         level = EFFORTS[effort]
         return build_agent_graph(
-            self._model,
+            self._thorough_model if self._uses_thorough_model(effort) else self._model,
             self._tools,
             ctx,
             persona=self._persona,
@@ -248,6 +257,7 @@ class ChatAgent:
             reads=min(level.reads, max(self._max_tool_calls - 1, 0)),
             selector=self._selector,
             stop_hint=level.stop_hint,
+            synthesizing=REASONING if self._uses_thorough_model(effort) else SYNTHESIZING,
         )
 
     async def ask(
@@ -316,7 +326,8 @@ class ChatAgent:
                     elif kind == "on_custom_event" and event["name"] == "status":
                         yield _status(event["data"]["message"])
                     elif kind == "on_tool_end" and event["metadata"].get("langgraph_node") == TOOL_NODE:
-                        yield _status(SYNTHESIZING)  # Spec_Reader's tools say so once, when all are read
+                        # Spec_Reader's tools say so once, when all are read
+                        yield _status(REASONING if self._uses_thorough_model(effort) else SYNTHESIZING)
                     elif kind == "on_chain_end" and not event.get("parent_ids"):
                         final = event["data"]["output"]
         except asyncio.CancelledError:
