@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from cyberos_ai.api import chat, dev, memory, system
+from cyberos_ai.api import chat, dev, memory, specs, system
 from cyberos_ai.bootstrap import services
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(system.router)
     app.include_router(memory.router)
     app.include_router(chat.router)
+    app.include_router(specs.router)
     if settings.dev_login:
         log.warning("[Auth] DEV_LOGIN is on: POST /api/v1/dev/token signs in a dev user (local only)")
         app.include_router(dev.router)

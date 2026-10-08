@@ -6,8 +6,12 @@ import { useMemo } from "react";
 import { ChatInput } from "@/components/chat/chat-input";
 import { MessageItem } from "@/components/chat/message-item";
 import { useSessions } from "@/components/chat/sessions-context";
+import { StatusIndicator } from "@/components/chat/status-indicator";
 import { useAutoScroll } from "@/hooks/use-auto-scroll";
 import { answerText, CyberosChatTransport, type ChatMessage } from "@/lib/transport";
+
+// shown the moment a question is sent, before the API's first status arrives (issue 3.4)
+const SENDING = "🔄 Đang tìm kiếm trong kho Spec...";
 
 /** One session: the API streams the answer (issue 3.1) into useChat; the session id is the chat id. */
 export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; initialMessages: ChatMessage[] }) {
@@ -42,10 +46,10 @@ export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; 
               <p className="mt-1 text-sm">Hỏi về luồng nghiệp vụ, API, bảng dữ liệu; câu trả lời dẫn nguồn spec.</p>
             </div>
           )}
-          {messages.map((m) => (
-            <MessageItem key={m.id} message={m} />
+          {messages.map((m, i) => (
+            <MessageItem key={m.id} message={m} streaming={busy && i === messages.length - 1} />
           ))}
-          {waiting && <p className="animate-pulse text-sm text-muted-foreground">{status_ ?? "Đang gửi câu hỏi…"}</p>}
+          {waiting && <StatusIndicator message={status_ ?? SENDING} />}
           {error && !busy && (
             <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
               Không nhận được câu trả lời: {error.message}

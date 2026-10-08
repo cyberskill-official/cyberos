@@ -2,10 +2,11 @@
 
 import { memo } from "react";
 
+import { RenderGuard } from "@/components/chat/render-guard";
 import { Markdown } from "@/components/markdown/markdown";
 import { answerText, type ChatMessage } from "@/lib/transport";
 
-export const MessageItem = memo(function MessageItem({ message }: { message: ChatMessage }) {
+export const MessageItem = memo(function MessageItem({ message, streaming = false }: { message: ChatMessage; streaming?: boolean }) {
   const text = answerText(message);
   if (message.role === "user") {
     return (
@@ -16,7 +17,9 @@ export const MessageItem = memo(function MessageItem({ message }: { message: Cha
   }
   return (
     <div className="min-w-0">
-      <Markdown text={text} />
+      <RenderGuard text={text}>
+        <Markdown text={text} streaming={streaming} />
+      </RenderGuard>
       {message.metadata?.stopped && <p className="mt-1 text-xs text-muted-foreground">Đã dừng</p>}
     </div>
   );

@@ -5,12 +5,30 @@ import { Children, isValidElement, memo, useMemo, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { CitationBadge } from "@/components/chat/citation-badge";
 import { CodeBlock } from "@/components/markdown/code-block";
 
 /** Top-level Markdown blocks (paragraph, list, table, code fence…), as written. While an answer streams only the last
  * block changes, so the others keep their rendering (issue 3.3: no lag on long answers). */
 export function splitBlocks(text: string): string[] {
   return marked.lexer(text).map((token) => token.raw);
+}
+
+/** A citation's target: a spec id such as SPC-2 or SDD_CORE_002, not a URL or a path (the agent's syntax, 2.4). */
+export function isSpecId(href: string | undefined): href is string {
+  return !!href && /^(?=.*\d)[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(href);
+}
+
+/** While an answer streams, a citation arrives a few characters at a time: hide an unfinished `[…` or `[…](SPC-` at
+ * the very end, so raw brackets never flash before the badge appears. */
+export function withoutUnfinishedLink(text: string): string {
+  return text.replace(/\[[^\]\n]*(\]\(?[A-Za-z0-9_.-]*)?$/, "");
+}
+
+function plainText(children: ReactNode): string {
+  return Children.toArray(children)
+    .map((child) => (typeof child === "string" || typeof child === "number" ? String(child) : isValidElement<{ children?: ReactNode }>(child) ? plainText(child.props.children) : ""))
+    .join("");
 }
 
 function codeOf(children: ReactNode): { language?: string; code: string } {
@@ -43,11 +61,14 @@ export const markdownComponents: Components = {
       {children}
     </td>
   ),
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
-      {children}
-    </a>
-  ),
+  a: ({ href, children }) =>
+    isSpecId(href) ? (
+      <CitationBadge specId={href} title={plainText(children)} />
+    ) : (
+      <a href={href} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">
+        {children}
+      </a>
+    ),
   p: ({ children }) => <p className="my-2 leading-relaxed">{children}</p>,
   ul: ({ children }) => <ul className="my-2 list-disc space-y-1 pl-6">{children}</ul>,
   ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-6">{children}</ol>,
@@ -70,9 +91,17 @@ const Block = memo(
   (a, b) => a.content === b.content && a.components === b.components,
 );
 
-/** Renders an answer as GitHub-flavoured Markdown, block by block. `components` overrides elements (citations, 3.4). */
-export const Markdown = memo(function Markdown({ text, components = markdownComponents }: { text: string; components?: Components }) {
-  const blocks = useMemo(() => splitBlocks(text), [text]);
+/** Renders an answer as GitHub-flavoured Markdown, block by block; citations become badges (3.4). */
+export const Markdown = memo(function Markdown({
+  text,
+  streaming = false,
+  components = markdownComponents,
+}: {
+  text: string;
+  streaming?: boolean;
+  components?: Components;
+}) {
+  const blocks = useMemo(() => splitBlocks(streaming ? withoutUnfinishedLink(text) : text), [text, streaming]);
   return (
     <div className="min-w-0 text-sm">
       {blocks.map((block, i) => (
