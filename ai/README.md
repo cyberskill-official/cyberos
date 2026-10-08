@@ -3,6 +3,10 @@
 AI memory, agent and chat services for the epics #266–#269. Backend: FastAPI (Python 3.11, `uv`) in `backend/`,
 chat UI: Next.js in `frontend/`.
 
+Docs (issue 4.4): [architecture](docs/architecture.md) (components, a chat turn, ingestion, deployment),
+[add a tool](docs/add-a-tool.md) (step by step, with a Hello World tool), [prompt dictionary](docs/prompts.md)
+(every prompt, for PO/SA), [handover](docs/handover.md) (accounts, settings, runbook, backup, Langfuse, evaluation).
+
 ## Run
 
 The handover stack (issue 4.3) needs only Docker:
@@ -84,8 +88,13 @@ curl -N -X POST localhost:8000/api/v1/chat/stream -H "Authorization: Bearer $TOK
   -d '{"session_id": "demo", "message": "Khi nhận IPN từ VNPay, hệ thống chống xử lý trùng như thế nào?"}'
 ```
 
-The ai-backend container validates its settings before starting: a missing, empty or misspelled required variable stops it
-with a pydantic `ValidationError` (`docker compose logs ai-backend`).
+The ai-backend container validates its settings before starting: a missing, empty or misspelled required variable
+stops it with a pydantic `ValidationError` (`docker compose logs ai-backend`).
+
+Tracing (issue 4.1): with `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` set, every chat turn is a Langfuse trace
+grouped by session, with tokens, latency, tool arguments and cost; secrets are masked first, and a Langfuse that is
+down never stops a chat. Evaluation (issue 4.2): `scripts/evaluate_ai.py` scores the agent on
+`backend/qa_golden_dataset.csv` with Ragas (see [handover](docs/handover.md#evaluation)).
 
 ## Develop
 
@@ -94,4 +103,5 @@ cd backend
 uv sync
 uv run --env-file ../.env pytest   # the Neo4j tests skip without NEO4J_URI / NEO4J_PASSWORD
 uv run ruff check . && uv run ruff format --check .
+uv run --group eval --env-file ../.env python scripts/evaluate_ai.py --limit 3   # a quick evaluation (EVAL_* judge)
 ```
