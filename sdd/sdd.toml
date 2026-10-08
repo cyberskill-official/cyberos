@@ -64,6 +64,8 @@ from_dec = 66             # … and for DEC rows from this number on (DEC-066)
 live_session_hours = 6    # an unclosed session:start younger than this is reported as possibly live
 long_row = 2500           # characters; longer progress rows draw a warning
 main_push_from_prg = 184  # main-push rows name authorization, file SHA-256s and config digest (LSN-010); PRG-183 is a backfill pointer
+quoted_time_from_prg = 474  # a time quoted in a row later than the row fails from here on (LSN-017); PRG-473 is reported
+quoted_time_from_dec = 75   # … and from DEC-075 on; DEC-072..074, the lesson's source rows, are reported
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records

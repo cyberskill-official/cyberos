@@ -116,6 +116,9 @@ jobs:
             --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
             --config p/python app sdd/tools
       - name: Secret scan (gitleaks, checksum-verified release binary)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
@@ -123,10 +126,25 @@ jobs:
           tar xzf "${f}" gitleaks
           # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
           # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
-          # legacy-secret-triage). A configuration problem makes `get` exit 1 and fails this step (fail closed).
-          tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
-          if [ -n "$tip" ]; then range="--log-opts=${tip}..HEAD"; else range=""; fi
-          echo "secret scan range: ${tip:-whole history}..HEAD"
+          # legacy-secret-triage). On a pull request the tip and the tool that reads it come from the base commit, so the
+          # pull request cannot narrow its own scan (M2, review 6051592185); a changed value takes effect once merged.
+          # A configuration problem makes `get` exit 1 and fails this step (fail closed).
+          cfg_root="$PWD"
+          if [ "$EVENT" = pull_request ]; then
+            cfg_root="$RUNNER_TEMP/base"; mkdir -p "$cfg_root"
+            git archive "$PR_BASE" sdd/sdd.toml sdd/tools | tar -x -C "$cfg_root"
+            pr_tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
+          fi
+          tip="$(SDD_ROOT="$cfg_root" python3 "$cfg_root/sdd/tools/sdd_config.py" get repository.legacy_tip)"
+          if [ "$EVENT" = pull_request ] && [ "$pr_tip" != "$tip" ]; then
+            echo "::notice::this pull request changes repository.legacy_tip to '${pr_tip}'; the base value '${tip}' applies until it merges"
+          fi
+          if [ -n "$tip" ]; then
+            git merge-base --is-ancestor "$tip" HEAD || { echo "repository.legacy_tip ${tip} is not an ancestor of HEAD"; exit 1; }
+            range="--log-opts=${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
+          else
+            range=""; echo "secret scan range: the whole history"
+          fi
           ./gitleaks git . --no-banner --redact --exit-code 1 ${range:+"$range"}
       - name: App checks succeeded
         env:

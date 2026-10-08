@@ -208,9 +208,9 @@ else:
     if git("cat-file", "-e", f"{pkg}^{{commit}}") is None: warn(f"approved commit {pkg[:8]} not available locally — fetch first (drift not checked)")
     else:
         changed = git("diff", "--name-status", pkg, "--", *APPROVED_PATHS)
-        if changed:
+        if changed:   # C-13
             fail(f"approved content EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in changed.splitlines())
-                 + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work (C-13). Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
+                 + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work. Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
         else: print(f"  unchanged since Gate 1 ({pkg[:8]}) across: {', '.join(APPROVED_PATHS)}")
         print("  note: approved files keep the frontmatter they had when hashed (they may still say 'draft'); approval state is the gate rows above, not the file header")
 
@@ -219,7 +219,7 @@ h("Standing register (sdd/records/standing.md)")
 if not STANDING.exists(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
 else:
     st = STANDING.read_text(encoding="utf-8")
-    reg = set(re.findall(r"\bDEC-\d{3}\b", st)); log_ids = {i for i, _, _ in decs}
+    reg = set(re.findall(r"\bDEC-\d+\b", st)); log_ids = {i for i, _, _ in decs}
     missing = sorted(log_ids - reg, key=num); unknown = sorted(reg - log_ids, key=num)
     print(f"  registered: {len(log_ids & reg)}/{len(log_ids)} decisions")
     if missing: fail(f"decisions not in the standing register (add them as in force, superseded or historical): {missing}")
@@ -310,13 +310,14 @@ if SPEC.exists():
     if m: print(f"  (spec {'§' + sec[-1] if sec else '“Still open:”'} as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
 
 h("Untracked caveats (heuristic: a caveat in prose with no pending: token in the same row)")
-handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d{3})", line)}  # a later row took the caveat over
+handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d+)\b", line)}  # a later row took the caveat over
 cav = 0
 STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up needed", re.I)   # flagged even when the row opens other items
 for i, c, line in prg:
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and "caveat:" not in line   # a caveat: row is itself the tracking row
-    if strong or (caveat and "pending:" not in line and i not in handled):
+    opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
+    strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
+    if strong or (caveat and not opens and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
         # LSN-003: a strong caveat (not in scope, no page, 404, TODO, follow-up needed) on an enforced row fails until a
         # later row takes it over (caveat:<PRG-id> with pending:<id>) or states it closed (caveat:<PRG-id>)
@@ -386,19 +387,33 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 here = {line for _, _, line in prg}
 rel = PROGRESS.relative_to(ROOT).as_posix()
 cutoff = NOW.timestamp() - LIVE_SESSION_HOURS * 3600
+recent = []
 for ref_line in (git("for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
     ref, _, ts = ref_line.rpartition(" ")
-    if not ts.isdigit() or int(ts) < cutoff or ref.endswith("/HEAD") or ref == up: continue
-    other = git("show", f"{ref}:{rel}") or ""
+    if ts.isdigit() and int(ts) >= cutoff and not ref.endswith("/HEAD") and ref != up: recent.append(ref)
+blobs = {}   # one blob per distinct progress file, read once however many branches carry it (nit 3, review 6051592185)
+if recent:
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch-check=%(objectname) %(objecttype)"], cwd=ROOT, env=ENV, timeout=30,
+                           input="".join(f"{ref}:{rel}\n" for ref in recent).encode(), capture_output=True)
+        for ref, out in zip(recent, r.stdout.decode().splitlines()):
+            oid, _, kind = out.partition(" ")
+            if kind == "blob": blobs.setdefault(oid, []).append(ref)
+    except Exception:
+        blobs = {}
+live = {}   # open session row -> branches
+for oid, refs in blobs.items():
     open_s = None
-    for row in other.splitlines():
+    for row in (git("cat-file", "blob", oid) or "").splitlines():
         if row.startswith("| PRG-") and "session:start" in row: open_s = row
         elif row.startswith("| PRG-") and "session:end" in row: open_s = None
-    if open_s and open_s not in here:
-        cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
-        t = when(cells[1]) if len(cells) > 1 else None
-        if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
-            warn(f"branch {ref} has an open session {cells[0]} started {(NOW - t).total_seconds() / 3600:.1f} h ago — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
+    if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
+for open_s, refs in live.items():
+    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    t = when(cells[1]) if len(cells) > 1 else None
+    if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
+        where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
+        warn(f"{where} has an open session {cells[0]} started {(NOW - t).total_seconds() / 3600:.1f} h ago — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
 
 h("Time sanity (append-only rows should not travel back in time)")
 bad = 0
@@ -411,23 +426,47 @@ for name, rs in (("DEC", decs), ("PRG", prg)):
         prev = (i, t)
 if not bad: print("  all rows in order")
 else: print(f"  {bad} anomalies — append-only, so they stay; take new timestamps from `date '+%Y-%m-%d %H:%M %z'`, never from memory")
-# LSN-017: a time quoted inside a row ("answer in session … 02:23 +07", a read-back "2026-10-07T18:50:40Z") cannot be
-# later than the row itself, unless it is announced as a future point (expiry, due, until, valid, scheduled, next …).
-QUOTED = re.compile(r"(\d{4}-\d\d-\d\d)(?:T(\d\d:\d\d)(?::\d\d)?Z| (\d\d:\d\d)(?: ?([+-]\d\d(?::?\d\d)?))?)")
-FUTURE = re.compile(r"expir|until|due|valid|deadline|renew|schedul|planned|next|by |before the|lapse|from ", re.I)
+# LSN-017: a time quoted inside a row ("answer in session ≈ 13:58 +07", a read-back "2026-10-07T18:50:40Z") cannot be
+# later than the row itself, unless it is announced as a future point (expiry, due, until, scheduled … or future:).
+# A time without a date takes the row's date (the day before when that is closer); an offset-less time is the row's.
+QUOTED = re.compile(r"(?<![\d:.-])(?:(\d{4}-\d\d-\d\d)[T ])?(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?"
+                    r"(?:(Z)|(?<=\d)(?: ?([+-])(\d\d)(?::?(\d\d))?(?![\d.])))?(?![\d:]|\.\d)")
+FUTURE = re.compile(r"\b(?:expir\w*|until|due|deadline|valid|lapse\w*|renew\w*|scheduled|planned|set for|before the)\b|future:", re.I)
+RANGE_END = re.compile(r"\d\d:\d\d(?::\d\d)?\s*(?:-|–|—|to)\s*$")
+QUOTED_PRG, QUOTED_DEC = CFG["enforcement"]["quoted_time_from_prg"], CFG["enforcement"]["quoted_time_from_dec"]
+
+def quoted_times(text, t):
+    """(match, aware time) for each time quoted in text; t (the row's time) supplies a missing date or offset."""
+    for m in QUOTED.finditer(text):
+        day, hh, mm, z, sign, oh, om = m.groups()
+        if not day and not (z or sign): continue          # a bare "10:30" is too often a duration or a version
+        if int(hh) > 23 or int(mm) > 59: continue
+        if z: tz = datetime.timezone.utc
+        elif sign:
+            if int(oh) > 14: continue
+            tz = datetime.timezone((-1 if sign == "-" else 1) * datetime.timedelta(hours=int(oh), minutes=int(om or 0)))
+        else: tz = t.tzinfo
+        base = datetime.datetime.strptime(day, "%Y-%m-%d").date() if day else t.astimezone(tz).date()
+        q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
+        if not day and q - t > datetime.timedelta(hours=12): q -= datetime.timedelta(days=1)   # "23:58" in a row at 00:05
+        yield m, q
+
 quoted_bad = 0
-for name, rs, floor in (("DEC", decs, ENFORCE_DEC), ("PRG", prg, ENFORCE_PRG)):
+for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PRG", prg, ENFORCE_PRG, QUOTED_PRG)):
     for i, c, _ in rs:
         t = when(c[1])
         if t is None or num(i) < floor: continue
-        text = " | ".join(c[2:])
-        for m in QUOTED.finditer(text):
-            if m.group(2): q = sdd_config.parse_time(f"{m.group(1)} {m.group(2)} +00")
-            elif m.group(3): q = sdd_config.parse_time(f"{m.group(1)} {m.group(3)}" + (f" {m.group(4)}" if m.group(4) else ""))
-            else: continue
-            if q and q > t + datetime.timedelta(minutes=1) and not FUTURE.search(text[max(0, m.start() - 40):m.start()]):
-                quoted_bad += 1
-                fail(f"{i} quotes {m.group(0)} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory")
+        text, seen = " | ".join(c[2:]), set()
+        for m, q in quoted_times(text, t):
+            if m.group(0) in seen: continue
+            seen.add(m.group(0))
+            before = text[max(0, m.start() - 40):m.start()]
+            if q <= t + datetime.timedelta(minutes=1) or FUTURE.search(before) or text[m.end():m.end() + 9].startswith(" (future)"): continue
+            if RANGE_END.search(before): continue   # the end of a span "10:10-10:27 +07" is checked through its start
+            if num(i) < hist_floor:
+                print(f"  {i} quotes {m.group(0)} later than its own time {c[1][:20]} (historical, before the cut-over)"); continue
+            quoted_bad += 1
+            fail(f"{i} quotes {m.group(0)} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory")
 if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
@@ -601,20 +640,31 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
-# LSN-010: a row that moves the main database names the authorization, each file's SHA-256 and the configuration digest
+# LSN-010: a row that moves the main database names who authorized it (an "(authorization …)" label in the author
+# cell), a SHA-256 for each migration since the previous main-schema: row plus the configuration digest (a 64-hex
+# value after "digest"); the words alone are not enough (L3, review 6051592185).
 MAIN_FROM = CFG["enforcement"]["main_push_from_prg"]
+prev_ver = None
 for i, c, l in prg:
-    if num(i) < MAIN_FROM or not re.search(r"main-schema:[0-9]{4}", l): continue
-    missing = [what for what, rx in (("the authorization", r"authori[sz]"), ("a file SHA-256", r"\b[0-9a-f]{64}\b"), ("the configuration digest", r"digest"))
-               if not re.search(rx, l, re.I)]
-    if missing: fail(f"{i} records a main-database push (main-schema:) without {', '.join(missing)}")
+    vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
+    if not vers: continue
+    ver, before = max(vers), prev_ver
+    prev_ver = max(ver, prev_ver or 0)
+    if num(i) < MAIN_FROM: continue
+    files = ver - before if before is not None and ver > before else 1
+    hashes = len(set(re.findall(r"\b[0-9a-f]{64}\b", l)))
+    missing = []
+    if not re.search(r"\([^()]*\bauthori[sz]ation\b[^()]*\)", c[4], re.I): missing.append("who authorized it (an \"(authorization)\" label in the author cell)")
+    if not re.search(r"digest[^|;]{0,120}?\b[0-9a-f]{64}\b", l, re.I): missing.append("the configuration digest (a SHA-256 after \"digest\")")
+    if hashes < files + 1: missing.append(f"a SHA-256 for each of its {files} migration file(s) besides the digest ({hashes} found)")
+    if missing: fail(f"{i} records a main-database push (main-schema:) without {'; '.join(missing)}")
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 h("Rules for this session")
 for r in ("Status is what the logs say; there is no handoff file. Append, never edit, DEC-/PRG- rows; a literal '|' in a cell is written \\|.",
           "Approved subject paths are immutable; propose changes as a new revision for a new Gate 1.",
-          "Decisions the log resolves are not re-asked; the standing register says what is in force. Ask exactly one question when one is needed.",
+          "Decisions the log resolves are not re-asked; the standing register says what is in force. When a decision is needed, ask it with options, trade-offs and a recommendation.",
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",
           "pending:<id> opens exactly one id (a task id, F-nn, P0x-n or a slug defined in that row); resolves:<id> closes the same id.",
           "One writing session per clone at a time. Read-only sessions run git with GIT_OPTIONAL_LOCKS=0.",

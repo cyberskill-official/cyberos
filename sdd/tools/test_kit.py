@@ -12,7 +12,7 @@ SDD_ROOT, unmodified. A clean scaffold must pass; each seeded fault must fail. N
 Python 3.10+, standard library only. TomlFallback checks the built-in TOML subset parser against tomllib (where
 it exists) and re-runs this whole file and the repository's own records check with the parser forced.
 """
-import hashlib, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -280,8 +280,9 @@ class Kit(unittest.TestCase):
         p = self.root / "sdd/sdd.toml"
         p.write_text(re.sub(r'\nschema_snapshot = [^\n]*', "", p.read_text(encoding="utf-8")).replace('package_prefix = "SDD"', ""), encoding="utf-8")
         self.check(1, r"missing implementation\.schema_snapshot", r"missing ids\.package_prefix")
-        code = sdd_init.main(["configure", str(self.root), "--no-input", "--schema-snapshot", "none", "--package-prefix", "SDD"])
-        self.assertEqual(code, 0)
+        with contextlib.redirect_stdout(io.StringIO()) as said:   # nit 1, review 6051592185: keep the gate log quiet
+            code = sdd_init.main(["configure", str(self.root), "--no-input", "--schema-snapshot", "none", "--package-prefix", "SDD"])
+        self.assertEqual(code, 0, said.getvalue())
         self.commit("sdd: configure the newer keys")
         self.check(0)
 
@@ -300,6 +301,20 @@ class Kit(unittest.TestCase):
         self.assertEqual(sdd_config.signers("Stephen Cheng (decision (by chat)); Claude (record)", signing_only=True), ["stephen cheng"])
         self.assertEqual(sdd_config.signers("Ann Lee / Bo  Chan (verdict)"), ["ann lee", "bo chan"])
         self.assertEqual(sdd_config.signers("Jo and Ann (approver)", signing_only=True), ["jo", "ann"])
+        # M3, review 6051592185: separators inside a label never split the name; labels match as whole words
+        self.assertEqual(sdd_config.signers("Stephen Cheng (verdict; in session); Claude (record)", signing_only=True), ["stephen cheng"])
+        self.assertEqual(sdd_config.signers("Stephen Cheng (verdict/approve); Claude (record)"), ["stephen cheng", "claude"])
+        self.assertEqual(sdd_config.signers("Claude (implementer per DEC-041; record)"), ["claude"])
+        self.assertEqual(sdd_config.signers("Claude (implementer per DEC-041; record)", signing_only=True), [])
+        self.assertEqual(sdd_config.signers("Stephen Cheng (Gate 1 approve); Claude (record)", signing_only=True), ["stephen cheng"])
+        self.assertEqual(sdd_config.signers("Ann (approval in session), Bo (record)", signing_only=True), ["ann"])
+        self.assertEqual(sdd_config.signers("Claude (record, not the approver)", signing_only=True), [])
+        self.assertEqual(sdd_config.signers("Claude (good record)", signing_only=True), [])
+
+    def test_a_verdict_with_separators_in_its_label_is_signed(self):   # M3, review 6051592185
+        self.verdict_by("Kit Tester (verdict; in session); Claude (record)")
+        self.commit("records: gate 1")
+        self.check(0)
 
     def test_paths_are_normalised_and_stay_inside(self):   # nit D
         self.assertEqual(sdd_init.parse("dir", "./src/"), "src")
@@ -315,17 +330,58 @@ class Kit(unittest.TestCase):
         self.append("sdd/records/progress.md", f"| PRG-004 | {T0.format(2)} | Caveat taken over | in progress | Kit Tester | caveat:PRG-003 pending:export-404 owner Kit Tester due 2099-02-01 |\n")
         self.check(0)
 
+    def test_caveat_tracking_rules(self):   # L2 and nit 4, review 6051592185
+        log = "sdd/records/progress.md"
+        self.append(log, f"| PRG-003 | {T0.format(1)} | The export page returns 404 | reported complete | Kit Tester | caveat:PRG-002 |\n")
+        self.check(1, r"PRG-003 states a caveat")   # naming another row's caveat does not track this row's own
+        self.append(log, f"| PRG-004 | {T0.format(2)} | Closed: the page is gone by design | reported complete | Kit Tester | caveat:PRG-003 |\n")
+        self.check(0)   # caveat:<id> alone states it closed
+        self.append(log, f"| PRG-005 | {T0.format(3)} | The import page returns 404 | in progress | Kit Tester | pending:import-404 owner Kit Tester due 2099-02-01 |\n")
+        self.check(0)   # a pending: in the same row tracks it
+        self.append(log, f"| PRG-006 | {T0.format(4)} | The help page returns 404; a pending: token follows later | in progress | Kit Tester | none |\n")
+        self.check(1, r"PRG-006 states a caveat")   # the word in prose is not a token
+        handled = __import__("re").findall(r"caveat:(PRG-\d+)\b", "caveat:PRG-1000 and caveat:PRG-100")
+        self.assertEqual(handled, ["PRG-1000", "PRG-100"])
+
     def test_a_quoted_time_later_than_its_row_fails(self):   # LSN-017
         self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Read back: merged 2099-01-01T05:00:00Z | reported complete | Kit Tester | none |\n")
         self.check(1, r"PRG-003 quotes 2099-01-01T05:00:00Z later than its own time")
         self.edit("sdd/records/progress.md", "merged 2099-01-01T05:00:00Z", "merged 2099-01-01T02:00:00Z, token expiring 2099-03-01 10:00 +07")
         self.check(0, r"no quoted time later than its row")
 
-    def test_a_main_push_row_names_authorization_hashes_and_digest(self):   # LSN-010
-        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Main migrated | reported complete | Kit Tester | main-schema:0001_init |\n")
-        self.check(1, r"PRG-003 records a main-database push \(main-schema:\) without the authorization, a file SHA-256, the configuration digest")
-        self.edit("sdd/records/progress.md", "| Main migrated |", f"| Main migrated under the owner's per-push authorization: 0001_init.sql SHA-256 {'a' * 64}, config digest {'b' * 64} |")
+    def test_quoted_times_without_a_date_or_in_iso_form(self):   # M1, L1 and nit 4, review 6051592185
+        log, row = "sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | {{}} | reported complete | Kit Tester | none |\n"   # row at 10:01 +07
+        bad = ['Answer in session ≈ 10:58 +07 (Recommend A)',            # DEC-072's shape: a time with no date
+               "Answer in session 2099-01-01 10:30",                      # local time, no offset: the row's
+               "read back 2099-01-01T03:30:53+00:00",                     # ISO with an offset
+               "read back 2099-01-01T03:30:53.250Z",                      # ISO with fractions
+               "merged by zintaen 2099-01-01T05:00:00Z", "Read back from the API: 2099-01-01T05:00:00Z",
+               "Answer in the next message 2099-01-01 11:00 +07"]
+        for text in bad:
+            with self.subTest(text=text):
+                p = self.root / log; keep = p.read_text(encoding="utf-8")
+                self.append(log, row.format(text))
+                self.check(1, r"PRG-003 quotes .* later than its own time")
+                p.write_text(keep, encoding="utf-8")
+        good = ["drill set for 2099-01-12 09:00 +07", "token valid until 2099-02-01 10:00 +07", "future: 2099-01-02 09:00 +07",
+                "read 09:40-10:20 +07", "answer ≈ 09:58 +07", "answer 03:00 +00", "run 2099-01-01T02:59:59.5Z", "took 12:30 of runtime"]
+        self.append(log, row.format("; ".join(good)))
+        self.check(0, r"no quoted time later than its row")
+
+    def test_a_quoted_time_before_the_cut_over_is_reported_only(self):   # M1, review 6051592185
+        self.edit("sdd/sdd.toml", "[enforcement]", "[enforcement]\nquoted_time_from_prg = 4")
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Answer in session ≈ 10:58 +07 | reported complete | Kit Tester | none |\n")
+        self.check(0, r"PRG-003 quotes 10:58 \+07 later than its own time .* \(historical, before the cut-over\)")
+
+    def test_a_main_push_row_names_authorization_hashes_and_digest(self):   # LSN-010; L3, review 6051592185
+        log = "sdd/records/progress.md"
+        self.append(log, f"| PRG-003 | {T0.format(1)} | Main migrated | reported complete | Kit Tester | main-schema:0001_init |\n")
+        self.check(1, r"PRG-003 records a main-database push \(main-schema:\) without who authorized it .*; the configuration digest .*; a SHA-256 for each of its 1 migration file\(s\)")
+        self.edit(log, "| Main migrated | reported complete | Kit Tester |", f"| Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest SHA-256 {'b' * 64} | reported complete | Kit Tester (authorization); Claude (push) |")
         self.check(0)
+        # the words alone are not enough: two files, one hash, no digest value, nobody labelled as authorizing
+        self.append(log, f"| PRG-004 | {T0.format(2)} | Main pushed 0002 and 0003 with no authorization recorded; digest not taken; 0002 SHA-256 {'c' * 64} | reported complete | Kit Tester | main-schema:0003_more |\n")
+        self.check(1, r"PRG-004 .* without who authorized it .*; the configuration digest .*; a SHA-256 for each of its 2 migration file\(s\) besides the digest \(1 found\)")
 
     def test_an_open_session_on_another_branch_is_reported(self):   # REC-AUDIT-001 F-11
         base = git(self.root, "rev-parse", "HEAD")
@@ -335,6 +391,19 @@ class Kit(unittest.TestCase):
         git(self.root, "update-ref", "refs/remotes/origin/elsewhere", other)
         git(self.root, "reset", "-q", "--hard", base)
         out = self.check(0, r"branch origin/elsewhere has an open session PRG-003 started 0\.\d h ago — POSSIBLY LIVE elsewhere")
+        git(self.root, "update-ref", "refs/remotes/origin/elsewhere-too", other)   # nit 3: one warning per session row
+        out = self.check(0, r"branch origin/elsewhere(-too)? and 1 other branch\(es\) has an open session PRG-003")
+        self.assertEqual(out.count("has an open session PRG-003"), 1, out)
+        git(self.root, "merge", "-q", "--ff-only", other)   # the row is on this branch too: nothing elsewhere
+        self.assertNotIn("POSSIBLY LIVE elsewhere", self.check(0))
+
+    def test_an_old_open_session_on_another_branch_is_not_reported(self):   # nit 3, review 6051592185
+        base = git(self.root, "rev-parse", "HEAD")
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1).replace('2099', '2020')} | session:start — implementer session long ago | in progress | Kit Tester | fixture |\n")
+        other = self.commit("records: an old session elsewhere")
+        git(self.root, "update-ref", "refs/remotes/origin/old", other)
+        git(self.root, "reset", "-q", "--hard", base)
+        self.assertNotIn("POSSIBLY LIVE elsewhere", self.check(0))
 
     def test_read_only_view_is_generated_and_escapes_the_records(self):   # DEC-102, kit-viewer
         self.append("sdd/records/decisions.md", f"| DEC-001 | {T0.format(5)} | **A <b>bold</b> decision.** <script>alert(1)</script> | Kit Tester | fixture |\n")
@@ -350,6 +419,27 @@ class Kit(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page)
         self.assertIn("approver: Kit Tester", page)
         self.assertIn(".sdd-view/", (self.root / ".gitignore").read_text(encoding="utf-8"))
+
+    def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
+        import sdd_view
+        self.assertEqual(sdd_view.inline("**a `b** c`"), "**a <code>b** c</code>")   # tags never overlap
+        self.assertEqual(sdd_view.cells(r"| a \| b | c |"), ["a | b", "c"])
+        tools = self.root / "sdd/tools"
+        (tools / "status.py").write_text("raise SystemExit('boom')\n", encoding="utf-8")
+        out = self.tmp / "view" / "index.html"
+        code, log = tool("sdd_view.py", self.root, "--out", str(out), tools_dir=tools)
+        self.assertEqual(code, 1, log)
+        self.assertIn('class="pill fail">status.py failed', out.read_text(encoding="utf-8"))
+
+    def test_get_refuses_an_invalid_value(self):   # M2, review 6051592185
+        self.edit("sdd/sdd.toml", 'legacy_tip = ""', 'legacy_tip = "HEAD"')
+        code, out = tool("sdd_config.py", self.root, "get", "repository.legacy_tip")
+        self.assertEqual(code, 1, out); self.assertIn("is not a commit id", out)
+        self.assertEqual(tool("sdd_config.py", self.root, "get", "project.name")[0], 0)   # other keys still read
+
+    def test_a_schema_snapshot_outside_the_implementation_is_a_note(self):   # nit 4, review 6051592185
+        cfg = {**sdd_config.CONFIG, "implementation": {**sdd_config.CONFIG["implementation"], "dir": "app", "schema_snapshot": "db/schema.sql"}}
+        self.assertIn("implementation.schema_snapshot db/schema.sql lies outside implementation.dir", sdd_config.check_values(cfg)[1])
 
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")

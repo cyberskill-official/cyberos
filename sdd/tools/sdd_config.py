@@ -39,7 +39,7 @@ KIT_DEFAULTS = {
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
     # main_push_from_prg: rows carrying main-schema:<migration> from this row on must name the authorization, each
     # file's SHA-256 and the configuration digest (LSN-010); a project starts at 1
-    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1},
+    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     "roles": {"former": []},
@@ -372,26 +372,42 @@ def verify_paths(cfg, root=None):
     return problems
 
 
-SIGNING = re.compile(r"verdict|approver|decision|override|god", re.I)
+SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es)|decisions?|decided|override|god)\b", re.I)
+
+
+def _parts(cell):
+    """The author cell split at ";", "/", " and " and a "," after a closing parenthesis, outside parentheses only, so a
+    label such as "(verdict; in session)" stays whole (M3, review 6051592185)."""
+    parts, cur, depth, i = [], "", 0, 0
+    while i < len(cell):
+        ch = cell[i]
+        depth += (ch == "(") - (ch == ")" and depth > 0)
+        if depth == 0:
+            m = re.match(r";|/|\s+and\s+", cell[i:]) or (re.match(r"\s*,", cell[i:]) if cur.rstrip().endswith(")") else None)
+            if m: parts.append(cur); cur = ""; i += len(m.group(0)); continue
+        cur += ch; i += 1
+    return parts + [cur]
 
 
 def signers(cell, signing_only=False):
     """The names in a row's author cell: "Stephen Cheng (verdict); Claude (record)" -> ["stephen cheng", "claude"].
     Whole names only, so "Demo" never matches "cyberskill-demo" and "Ann" never matches "Joanne" (L1, PR #271). Parts
-    are separated by ";", ",", "/" or " and "; text in parentheses (nested too) is the part's role label and is dropped,
-    whitespace collapsed (nit C, review 6044508782). signing_only keeps the names whose label says they gave the
-    verdict, decision or override, or that carry no label, so a recorder ("Claude (record, analyst)") is never taken
-    for the approver (nit B)."""
+    are separated by ";", ",", "/" or " and " outside parentheses; text in parentheses (nested too) is the part's role
+    label and is dropped, whitespace collapsed (nit C, review 6044508782; M3, review 6051592185). signing_only keeps
+    the names whose label says, as a whole word, that they gave the verdict, approval, decision or override, or hold
+    GOD, or that carry no label, so a recorder ("Claude (record, analyst)") is never taken for the approver (nit B)."""
     out = []
-    for part in re.split(r";|/|(?<=\))\s*,|\s+and\s+", cell):
+    for part in _parts(cell):
         label, bare = "", part
         while True:
             labels = re.findall(r"\(([^()]*)\)", bare)
             if not labels: break
             label += " ".join(labels) + " "; bare = re.sub(r"\([^()]*\)", " ", bare)
+        bare = bare.replace("(", " ").replace(")", " ")   # an unbalanced parenthesis is not part of a name
         for name in bare.split(","):
             name = " ".join(name.split()).casefold()
-            if name and (not signing_only or not label.strip() or SIGNING.search(label)): out.append(name)
+            signs = SIGNING.search(re.sub(r"\bnot\s+(?:the\s+|a\s+|an\s+)?\w+", " ", label, flags=re.I))   # "not the approver"
+            if name and (not signing_only or not label.strip() or signs): out.append(name)
     return out
 
 
@@ -434,6 +450,9 @@ if __name__ == "__main__":
         sec, _, key = sys.argv[2].partition(".")
         v = CONFIG.get(sec, {}).get(key)
         if v is None: sys.exit(f"no such key: {sys.argv[2]}")
+        bad = [p for p in check_values(CONFIG, missing_keys(PROBLEMS))[0] if p.startswith(sys.argv[2])]   # M2, review 6051592185
+        for p in bad: print("config problem:", p, file=sys.stderr)
+        if bad: sys.exit(1)
         print(v if isinstance(v, str) else json.dumps(v))
     else: print(json.dumps(CONFIG, indent=2, ensure_ascii=False))
     sys.exit(1 if PROBLEMS else 0)
