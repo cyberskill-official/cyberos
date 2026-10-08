@@ -69,3 +69,29 @@ def test_a_summary_or_an_earlier_answer_backs_a_citation():
     answer = AIMessage("Như đã nói [Luồng thanh toán](SPC-2).")
     assert unknown_citations(answer, [SystemMessage("Đã bàn về SPC-2 (thanh toán).", name="Summary_Context")]) == []
     assert unknown_citations(answer, [AIMessage("Đó là [Luồng thanh toán](SPC-2)."), answer]) == []
+
+
+def test_spec_ids_in_brackets_or_parentheses_are_citations_too():
+    answer = "Gọi webhook [SPC-4]. Khoá tài khoản (SPC-5) và đăng ký [SPC-1, SPC-3]. Xem [Luồng thanh toán](SPC-2)."
+    assert sorted(cited_spec_ids(answer)) == ["SPC-1", "SPC-2", "SPC-3", "SPC-4", "SPC-5"]
+
+
+def test_ordinary_brackets_and_parentheses_are_not_citations():
+    text = "- [x] xong [1] (HTTP 401) [Luồng] (xem phần 2) `arr[0]` (tối đa 3 lần)"
+    assert cited_spec_ids(text) == []
+
+
+def test_an_invented_answer_citing_a_bare_spec_id_is_flagged():
+    tools = [ToolMessage("SPC-1 — Luồng đăng nhập\n...", tool_call_id="c1")]
+    answer = AIMessage("Thanh toán gọi POST /api/v1/payments/create [SPC-4], đăng nhập dùng Argon2id (SPC-1).")
+
+    assert unknown_citations(answer, tools) == ["SPC-4"]
+
+
+def test_the_spec_catalog_does_not_back_a_citation():
+    catalog = ToolMessage(
+        "Danh mục tài liệu SDD (2):\n- SPC-1: Luồng đăng nhập\n- SPC-4: Hồ sơ", tool_call_id="c1", name="list_sdd_specs"
+    )
+    answer = AIMessage("Admin khoá tài khoản bằng POST /users/block [Hồ sơ](SPC-4).")
+
+    assert unknown_citations(answer, [catalog]) == ["SPC-4"]
