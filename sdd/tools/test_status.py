@@ -90,6 +90,12 @@ class StatusCheck(unittest.TestCase):
         head = rules[:rules.index("[[rules]]")]
         paths = re.findall(r"^paths = .*$", head, re.M)   # the global path allow-list holds only this file
         self.assertEqual(len(paths), 1, paths); self.assertIn(r"^\.github/gitleaks\.toml$", paths[0]); self.assertNotIn(",", paths[0])
+        # U-L1 and U-L3, review 6063180672: no per-rule allow-list keyed on a path or the whole line; messages scanned
+        for block in re.split(r"(?m)^(?=\[\[rules\]\]|\[\[rules\.allowlists\]\])", rules):
+            if block.startswith("[[rules.allowlists]]"):
+                self.assertNotRegex(block, r"(?m)^paths\s*="); self.assertNotRegex(block, r'(?m)^regexTarget\s*=\s*"line"')
+        self.assertIn("gitleaks stdin", scan)
+        self.assertEqual(scan.count('--gitleaks-ignore-path "$scan"'), 2)
 
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)

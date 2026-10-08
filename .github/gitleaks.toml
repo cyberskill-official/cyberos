@@ -1,10 +1,13 @@
 # CyberOS secret-scan rules: gitleaks v8.30.1's default configuration (config/gitleaks.toml at tag v8.30.1,
-# SHA-256 e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf) with ONE change: the global
-# `paths = [...]` allow-list is replaced by this file's own path, so no other file path - a lockfile, node_modules/, an image, a .pdf or a name
-# containing "gitleaks.toml" - hides a secret (T-L1, agent review 6059142156). The rules and
-# the global value regexes are unchanged. Upgrading gitleaks: take the new default file, remove the same list,
-# update the version and digest here. A narrow [[allowlists]] path for a real false positive goes here, under
-# /.github/, never in a file the scanned tree provides.
+# SHA-256 e163e53b9e7e8a8511e77271e2b323ed057759542a6d988258afe3a1fa329caf) with these changes only:
+#   - the global `paths = [...]` allow-list is replaced by this file's own path (its rules hold sample secrets);
+#   - four per-rule allow-lists keyed on a path or on the whole line are removed: github-app-token and github-pat
+#     (`@octokit/auth-token/README.md`), generic-api-key (`import … from`, `--mount=type=secret,` lines; `.bb`/`.inc`
+#     files with SRC/LICENSE lines) (T-L1, review 6059142156; U-L1, review 6063180672).
+# So no path or neighbouring text a pull request picks hides a secret; the rules and the value-based allow-lists
+# (regexes and stopwords on the secret itself) are unchanged. Upgrading gitleaks: take the new default file, make the
+# same removals, update the version and digest here; test_status checks no path- or line-keyed allow-list is left.
+# A narrow allow-list for a real false positive goes here, under /.github/, never in a file the scanned tree provides.
 # This file has been auto-generated. Do not edit manually.
 # If you would like to contribute new rules, please use
 # cmd/generate/config/main.go and follow the contributing guidelines
@@ -2091,23 +2094,6 @@ stopwords = [
     "zsh.",
     "zsh_",
 ]
-[[rules.allowlists]]
-regexTarget = "line"
-regexes = [
-    '''--mount=type=secret,''',
-    '''import[ \t]+{[ \t\w,]+}[ \t]+from[ \t]+['"][^'"]+['"]''',
-]
-[[rules.allowlists]]
-condition = "AND"
-paths = [
-    '''\.bb$''','''\.bbappend$''','''\.bbclass$''','''\.inc$''',
-]
-regexTarget = "line"
-regexes = [
-    '''LICENSE[^=]*=\s*"[^"]+''',
-    '''LIC_FILES_CHKSUM[^=]*=\s*"[^"]+''',
-    '''SRC[^=]*=\s*"[a-zA-Z0-9]+''',
-]
 
 [[rules]]
 id = "github-app-token"
@@ -2117,10 +2103,6 @@ entropy = 3
 keywords = [
     "ghu_",
     "ghs_",
-]
-[[rules.allowlists]]
-paths = [
-    '''(?:^|/)@octokit/auth-token/README\.md$''',
 ]
 
 [[rules]]
@@ -2143,10 +2125,6 @@ description = "Uncovered a GitHub Personal Access Token, potentially leading to 
 regex = '''ghp_[0-9a-zA-Z]{36}'''
 entropy = 3
 keywords = ["ghp_"]
-[[rules.allowlists]]
-paths = [
-    '''(?:^|/)@octokit/auth-token/README\.md$''',
-]
 
 [[rules]]
 id = "github-refresh-token"

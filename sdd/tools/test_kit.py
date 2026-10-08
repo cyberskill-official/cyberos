@@ -442,6 +442,8 @@ class Kit(unittest.TestCase):
         with self.assertRaises(sdd_init.Invalid): sdd_init.parse("sha", second[:7], self.root)
         self.assertEqual(sdd_init.parse("sha", second, self.root), second)
         self.assertEqual(sdd_init.parse("sha", first[:9], self.root), first)   # a short id that names no ref resolves to its commit
+        git(self.root, "update-ref", f"refs/remotes/{first[:8]}", second)   # nit b, review 6063180672: any ref namespace
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("sha", first[:8], self.root)
 
     def test_an_impossible_quoted_date_fails_with_its_row(self):   # P-L1, review 6054409610
         code, out = self.quoted("the ruleset was read 2099-02-30 10:00 +07")
@@ -502,7 +504,12 @@ class Kit(unittest.TestCase):
                              # T-L2, review 6059142156: every item of the authorizing label is allowed, nothing trails it
                              ("Kit Tester (authorization, never given)", 1), ("Kit Tester (authorization, deferred)", 1),
                              ("Kit Tester (authorization, outstanding)", 1), ("Kit Tester (authorization, n/a)", 1),
-                             ("Kit Tester (authorization) withheld", 1), ("Kit Tester (authorization, push, in session)", 0)):
+                             ("Kit Tester (authorization) withheld", 1), ("Kit Tester (authorization, push, in session)", 0),
+                             # U-L2, review 6063180672: no unlabelled part, the person's other labels only say "record"
+                             ("Kit Tester (authorization), withheld", 1), ("Kit Tester (authorization); deferred", 1),
+                             ("Kit Tester (authorization) / pending", 1), ("Kit Tester (authorization) (deferred)", 1),
+                             ("Kit Tester (record) (authorization) (unconfirmed)", 1), ("Kit Tester (authorization); Kit Tester (deferred)", 1),
+                             ("Kit Tester (authorization), Claude (push)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")

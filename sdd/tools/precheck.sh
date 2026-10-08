@@ -28,9 +28,12 @@ fi
 if command -v gitleaks >/dev/null; then
   tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"   # sdd/sdd.toml; CI reads it the same way
   # as in CI (nit d, review 6059142156): a bare clone, .github/gitleaks.toml, no gitleaks:allow, merges' own diffs
-  scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"; mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
+  scan="$(mktemp -d)"; trap 'rm -rf "$scan"' EXIT   # nit e, review 6063180672: the temporary clone goes on exit
+  git clone -q --bare --no-local . "$scan/r.git"; mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
   step "secret scan";            gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config .github/gitleaks.toml \
                                    --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent ${tip:+${tip}..}HEAD"
+  step "secret scan (commit messages)"; git -C "$scan/r.git" log --format='%H%n%B' ${tip:+"${tip}..HEAD"} \
+                                   | gitleaks stdin --no-banner --redact --exit-code 1 --config .github/gitleaks.toml --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
 else
   step "secret scan";            echo "gitleaks not installed (brew install gitleaks) — CI will still scan"
 fi
