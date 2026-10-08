@@ -22,6 +22,7 @@ from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
 from cyberos_ai.services.retrieval import HybridRetriever
 from cyberos_ai.services.session_memory import SessionMemoryManager
+from cyberos_ai.services.spec_selector import SpecSelector
 from cyberos_ai.services.summarizer import LlmSummarizer
 from cyberos_ai.tools.base import ToolContext
 
@@ -34,6 +35,7 @@ class Services:
     tool_context: ToolContext
     memory: SessionMemoryManager
     chat_model: ChatOpenAI
+    spec_selector: SpecSelector  # the specs efforts Kỹ and Rất kỹ read whole
 
 
 @asynccontextmanager
@@ -82,6 +84,12 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
             ToolContext(retriever=retriever, documents=documents),
             memory,
             build_chat_model(settings),
+            SpecSelector(
+                openai_client,
+                model=settings.llm_model,
+                prompt=load_prompt("spec_selection"),
+                reasoning_effort=settings.llm_reasoning_effort,
+            ),
         )
     finally:
         await memory.wait_idle()

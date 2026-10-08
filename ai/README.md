@@ -56,6 +56,10 @@ Chat with the agent (epics #267–#268): `POST /api/v1/chat` answers once done; 
 the answer as Server-Sent Events, one JSON object per event: `status` (what the agent is doing, sent first),
 `text_delta`, `reset` (drop the text streamed so far: it was a draft), `error` and `done`. Closing the connection
 cancels the run (`Client disconnected. Cancelling LLM run...` in the log) and keeps the question with the text shown.
+Both take an `effort` per question, chosen in the chat as Nhanh / Kỹ / Rất kỹ: `low` (default) allows 5 tool calls
+(as agreed on #266); `medium` 10 and `high` 20, and these first pick the relevant specs from the catalog (one LLM
+call, `prompts/spec_selection.yaml`) and read them whole (node `Spec_Reader`) before the agent thinks.
+`AGENT_MAX_TOOL_CALLS` (default 20) caps every effort.
 `GET /api/v1/specs/{spec_id}` returns the card a citation badge shows (title, owner, status). The chat UI is in
 `frontend/` (see its README).
 

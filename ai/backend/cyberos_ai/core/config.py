@@ -42,8 +42,9 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
     documents_collection: str = "sdd_documents"  # whole specs, vectorless (issue 2.2)
-    # tool calls the agent may make per question (issue 2.3, point 7 on #266: 5); at most 50, a backstop for loops
-    agent_max_tool_calls: int = Field(default=5, ge=1, le=50)
+    # the ceiling of tool calls per question over every effort (Nhanh 5, as agreed on #266 point 7; Kỹ 10; Rất kỹ 20);
+    # at most 50, a backstop for loops
+    agent_max_tool_calls: int = Field(default=20, ge=1, le=50)
     # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
     cors_origins: str = ""
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret
