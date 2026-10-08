@@ -184,3 +184,30 @@ async def test_the_stream_says_the_thorough_model_may_take_minutes():
     events = [e async for e in agent.stream("u", "s", "Kịch bản", ToolContext(None, None), effort="high")]
 
     assert any("vài phút" in e["message"] for e in events if e["type"] == "status")
+
+
+async def test_thorough_efforts_hide_earlier_answers_so_they_are_derived_again_not_copied():
+    earlier = [
+        HumanMessage("Lần 6 trả gì?"),
+        AIMessage("Lần 6 trả 200 OK [Luồng đăng nhập](SPC-1)."),
+    ]
+    agent, model, _ = agent_with(
+        [AIMessage("Lần 6 vẫn 423 [Luồng đăng nhập](SPC-1).")], selector=FakeSelector(["SPC-1"])
+    )
+    await agent._memory.add_messages("u", "s", earlier)
+
+    await agent.ask("u", "s", "Lần 6 trả gì?", ToolContext(None, None), effort="high")
+
+    sent = [str(m.content) for m in model.seen[0] if isinstance(m, AIMessage)]
+    assert not any("200 OK" in c for c in sent)
+    assert any("đã ẩn" in c and "SPC-1" in c for c in sent)
+    assert any(m.type == "tool" for m in model.seen[0])  # this turn's reads are untouched
+
+
+async def test_the_quick_effort_keeps_earlier_answers_for_follow_ups():
+    agent, model, _ = agent_with([AIMessage("Ý 2 là…")])
+    await agent._memory.add_messages("u", "s", [HumanMessage("Liệt kê"), AIMessage("1. A\n2. B [X](SPC-1)")])
+
+    await agent.ask("u", "s", "Giải thích ý 2", ToolContext(None, None), effort="low")
+
+    assert any(isinstance(m, AIMessage) and "2. B" in str(m.content) for m in model.seen[0])

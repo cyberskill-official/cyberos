@@ -270,3 +270,21 @@ async def test_the_tool_call_limit_is_configurable(limit):
 
     assert len(tool.calls) == limit
     assert f"sau {limit} lần tra cứu" in final.content
+
+
+async def test_the_session_summary_reaches_the_model_labelled_as_context_not_as_a_source():
+    from cyberos_ai.services.agent import SUMMARY_NOTICE
+    from cyberos_ai.services.session_memory import SUMMARY_NAME
+
+    summary = SystemMessage("Đã trả lời: lần 6 trả 200 OK.", name=SUMMARY_NAME)
+    graph, model, _ = graph_with([AIMessage("ok")])
+
+    await visited(graph, [summary, HumanMessage("Lần 6 trả gì?")])
+
+    sent = [m for m in model.seen[0] if isinstance(m, SystemMessage) and m.name == SUMMARY_NAME]
+    assert sent[0].content == SUMMARY_NOTICE + "Đã trả lời: lần 6 trả 200 OK."
+    assert summary.content == "Đã trả lời: lần 6 trả 200 OK."  # the stored summary is left as it was
+
+
+def test_the_persona_says_earlier_answers_are_not_a_source():
+    assert "Câu trả lời trước" in load_prompt("agent_persona").system
