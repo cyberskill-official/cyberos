@@ -1,0 +1,67 @@
+# SDD kit release (DEC-105, DEC-107, DEC-108): Stephen pushes a tag kit-vX.Y.Z on a commit of impl/first-wave; this
+# workflow checks that commit, builds the kit archive (sdd/tools/kit_release.py: tools, templates, approval workflows,
+# signer key, kit guide; never CyberOS's records), signs it with the release key (secret SDD_KIT_SIGNING_KEY, an
+# OpenSSH ed25519 private key without a passphrase) and pushes it to ghcr.io/cyberskill-official/sdd-kit under the tag
+# X.Y.Z. The signature is verified against sdd/tools/kit-signer.pub before the push, and a version already published is
+# refused. Projects then pin the printed version and SHA-256. Only this workflow holds the signing key, and only a tag
+# push starts it; no pull request can.
+name: sdd kit release
+on:
+  push:
+    tags: ["kit-v*"]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: sdd-kit-release
+  cancel-in-progress: false
+jobs:
+  release:
+    name: kit release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The tag names a version and a commit of impl/first-wave
+        id: tag
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#kit-v}"
+          if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
+            echo "::error::tag $GITHUB_REF_NAME is not kit-vX.Y.Z"; exit 1
+          fi
+          git fetch --no-tags origin impl/first-wave
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/impl/first-wave; then
+            echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Kit tests and records check on the tagged commit
+        run: |
+          set -euo pipefail
+          python3 -m unittest sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_kit.py sdd/tools/test_status.py
+          python3 sdd/tools/status.py --check
+      - name: Build the archive
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: python3 sdd/tools/kit_release.py build --version "$VERSION" --out "$RUNNER_TEMP/release"
+      - name: Sign it with the release key
+        env:
+          SIGNING_KEY: ${{ secrets.SDD_KIT_SIGNING_KEY }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY" ]; then echo "::error::secret SDD_KIT_SIGNING_KEY is not set"; exit 1; fi
+          umask 077
+          key="$RUNNER_TEMP/signing-key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          ssh-keygen -Y sign -n sdd-kit -f "$key" "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz"
+      - name: Verify and push to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          python3 sdd/tools/kit_release.py push --version "$VERSION" --revision "$GITHUB_SHA" \
+            --archive "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz" --signature "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz.sig"

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Build and publish a release of the SDD kit (DEC-105, DEC-107, DEC-108). CyberOS only: projects never run this.
+
+  python3 sdd/tools/kit_release.py build --version X.Y.Z [--out DIR]
+      write DIR/sdd-kit-X.Y.Z.tar.gz (default DIR: .sdd-release) and print its SHA-256. The archive is reproducible:
+      the same tree gives the same bytes (sorted members, fixed times and owners, gzip without a timestamp).
+  python3 sdd/tools/kit_release.py push --version X.Y.Z --archive A --signature S [--package P] [--revision SHA]
+      verify S (ssh-keygen -Y sign -n sdd-kit) against sdd/tools/kit-signer.pub, then push the archive, the signature
+      and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
+      refused: a release is never replaced, so a pinned SHA-256 stays valid.
+
+The archive holds the tools, their templates, the approval workflows, the signer's public key and docs/guide/kit.md;
+never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
+manifest format come from kit.py, so release and install cannot disagree.
+"""
+import argparse, gzip, hashlib, io, os, sys, tarfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import kit
+from sdd_init import TOOLS, WORKFLOWS, INSTALLER, SIGNER
+
+PACKAGE = "ghcr.io/cyberskill-official/sdd-kit"
+SOURCE = "https://github.com/cyberskill-official/cyberos"
+
+
+def members(signer, version):
+    """(archive path, bytes, executable) for every file of a release, in archive order. The version is a member, so the
+    signature covers it: a registry cannot serve an older signed archive under a newer tag (kit.py checks it)."""
+    files = [(f"sdd/tools/{t}", HERE / t) for t in TOOLS + [INSTALLER]]
+    files += [(f"sdd/tools/templates/{p.relative_to(HERE / 'templates').as_posix()}", p)
+              for p in (HERE / "templates").rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    files += [(f".github/workflows/{w}", ROOT / ".github/workflows" / w) for w in WORKFLOWS]
+    files.append(("docs/guide/kit.md", ROOT / "docs/guide/kit.md"))
+    out = [(name, p.read_bytes(), os.access(p, os.X_OK)) for name, p in files]
+    out.append((f"sdd/tools/{SIGNER}", signer.strip().encode() + b"\n", False))
+    out.append(("sdd/tools/kit-version", version.encode() + b"\n", False))
+    return sorted(out)
+
+
+def build_archive(signer, version):
+    """The release archive's bytes for the current tree, with `signer` (an OpenSSH public key line) and `version` inside it."""
+    if not kit.SIGNER_RE.fullmatch(signer.strip()): raise SystemExit("the signer is not an OpenSSH ed25519 public key line")
+    if not kit.VERSION_RE.fullmatch(version): raise SystemExit(f"{version!r} is not X.Y.Z")
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        for name, data, exe in members(signer, version):
+            ti = tarfile.TarInfo(name)
+            ti.size, ti.mtime, ti.mode, ti.uid, ti.gid, ti.uname, ti.gname = len(data), 0, 0o755 if exe else 0o644, 0, 0, "", ""
+            tar.addfile(ti, io.BytesIO(data))
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", filename="", mtime=0, compresslevel=9) as gz: gz.write(raw.getvalue())
+    return out.getvalue()
+
+
+def publish(registry, version, archive, signature, signer, revision=""):
+    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published."""
+    kit.verify_signature(archive, signature, signer)
+    if version in registry.tags(): raise kit.KitError(f"{version} is already published; a release is never replaced")
+    manifest = kit.build_manifest(archive, signature, {
+        "org.opencontainers.image.version": version, "org.opencontainers.image.source": SOURCE,
+        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+    for blob in (kit.EMPTY_CONFIG, archive, signature): registry.push_blob(blob)
+    registry.push_manifest(version, manifest)
+    return "sha256:" + hashlib.sha256(manifest).hexdigest()
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Build and publish an SDD kit release.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build"); b.add_argument("--version", required=True); b.add_argument("--out", default=".sdd-release")
+    p = sub.add_parser("push"); p.add_argument("--version", required=True); p.add_argument("--archive", required=True)
+    p.add_argument("--signature", required=True); p.add_argument("--package", default=PACKAGE); p.add_argument("--revision", default="")
+    a = ap.parse_args(argv)
+    if not kit.VERSION_RE.fullmatch(a.version): ap.error(f"--version {a.version!r} is not X.Y.Z")
+    key = HERE / SIGNER
+    if not key.is_file(): raise SystemExit(f"{key.relative_to(ROOT)} is missing: commit the release signer's public key first")
+    signer = key.read_text(encoding="utf-8").strip()
+    try:
+        if a.cmd == "build":
+            data = build_archive(signer, a.version)
+            out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
+            (out / f"sdd-kit-{a.version}.tar.gz").write_bytes(data)
+            print(f"sdd-kit-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
+        else:
+            reg = kit.Registry(a.package, os.environ.get("GITHUB_TOKEN", ""))
+            archive, sig = Path(a.archive).read_bytes(), Path(a.signature).read_bytes()
+            digest = publish(reg, a.version, archive, sig, signer, a.revision)
+            print(f"published {a.package}:{a.version} (manifest {digest}); pin: version = \"{a.version}\", "
+                  f"sha256 = \"{hashlib.sha256(archive).hexdigest()}\"")
+    except kit.KitError as e:
+        print(f"kit_release: {e}", file=sys.stderr); return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

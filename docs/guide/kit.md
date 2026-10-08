@@ -111,3 +111,28 @@ Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`
 ## 4. Checking the kit
 
 `python3 -m unittest sdd/tools/test_kit.py` scaffolds a repository in a temporary directory, commits it with a throw-away identity, and runs the unmodified tools against it: the clean scaffold passes and holds only the values it was given (no CyberOS name, login, branch or path); a decision missing from the register, a stale generated block, an unknown config key, a missing or invalid project value, a gate verdict not signed by the approver, an override not recorded by a GOD holder, an approved file edited after a Gate 1 and a tampered frozen baseline each fail. It also asks for values interactively (an invalid login is asked again), adopts an existing repository without changing its files, fills the keys an older file lacks with `configure`, checks logins against a stubbed GitHub, compares the subset parser with `tomllib` on this repository's and a scaffold's `sdd.toml`, and re-runs itself and the records check with the subset parser forced. It runs in the `gate` job and in `sdd/tools/precheck.sh`.
+
+## 5. The installed kit: releases, pins and updates (DEC-105, DEC-107, DEC-108)
+
+Projects do not commit the tools. They commit their records, `sdd/sdd.toml` and one small installer, `sdd/kit.py` (standard library only: it fetches, verifies and unpacks, and holds none of the kit's logic). The tools are fetched into `.sdd/kit/`, which git ignores, and run from there: `python3 .sdd/kit/sdd/tools/status.py --check`.
+
+The pin lives under `[kit]` in `sdd/sdd.toml`; its four values are set together or not at all (the kit's own repository sets none and runs the tools from source):
+
+| Key | Meaning |
+|---|---|
+| `kit.package` | the registry package, `ghcr.io/cyberskill-official/sdd-kit` |
+| `kit.version` | the release, `X.Y.Z`; it is also the package tag |
+| `kit.sha256` | SHA-256 of the release archive; the installer refuses any other bytes |
+| `kit.signer` | the release signer's OpenSSH ed25519 public key line; the installer refuses an archive it did not sign |
+
+`python3 sdd/kit.py install` reads the pin, fetches the manifest, the archive and its signature from the registry, checks the archive against the pin's SHA-256 and the signature against the pinned signer, and unpacks it into `.sdd/kit/`. A second run with the same pin and an untouched `.sdd/kit/` does nothing; a changed file there is replaced. The token is `SDD_KIT_TOKEN`, else `GITHUB_TOKEN`: CyberSkill repositories read the package through the access the package grants their repository, outside customers with a read-only token stored as the secret `SDD_KIT_TOKEN`.
+
+What `sdd_init.py init` and `adopt` write depends on where they run. From an installed release (`.sdd/kit/sdd/tools/sdd_init.py`) they pin that same release, write `sdd/kit.py`, `.github/workflows/kit-update.yml` and the installed form of the CI template, and copy no tools. From the kit's own repository they write a vendored copy of the tools, as before; that form exists for the kit's tests.
+
+CI in an installed project:
+- `gate` installs the kit before the records check. On a pull request it uses the base branch's `sdd/kit.py` and `[kit]` pin, so a pull request cannot swap the tools that judge it; a pull request that bumps the pin is therefore checked with the old release, and the new one runs first on the merge. The pull request that adopts the kit, whose base has no installer, uses its own.
+- `review-evidence` installs the base branch's pin as well and runs its `review_evidence.py`.
+- `kit-update` runs every Monday and on demand: when the registry holds a newer `X.Y.Z` release, it downloads and verifies it with the pinned signer, bumps `version` and `sha256`, refreshes `sdd/kit.py` from the release and opens a pull request (branch `sdd-kit/<version>`). A pull request opened with the workflow's own token starts no other workflow; push to it, or close and reopen it, to run the gate, or store a token allowed to open pull requests as `SDD_KIT_PR_TOKEN`. The signer key is never changed by an update: a new signer is a reviewed edit of `kit.signer`.
+- A pull request from a fork gets no token and cannot install the kit.
+
+Releases are made in the kit's repository only. Stephen pushes a tag `kit-vX.Y.Z` on a commit of `impl/first-wave`; `.github/workflows/kit-release.yml` checks that the commit is on that branch, runs the kit's tests and the records check, builds the archive with `sdd/tools/kit_release.py build` (reproducible: the same tree gives the same bytes), signs it with the secret `SDD_KIT_SIGNING_KEY` (`ssh-keygen -Y sign -n sdd-kit`), verifies the signature against `sdd/tools/kit-signer.pub` and pushes the archive, the signature and the manifest under the tag `X.Y.Z`. A version that is already published is refused, so a pinned SHA-256 never changes meaning. The archive holds `sdd/tools/` (tools, installer, templates, signer key), the two approval workflows and this guide, never the kit repository's records.

@@ -1,0 +1,51 @@
+# SDD kit updates (kit template written by sdd_init.py; DEC-105): every Monday, and on demand, asks the registry for a
+# newer release of the kit pinned under [kit] in sdd/sdd.toml. A newer one is downloaded and verified with the PINNED
+# signer; then version and sha256 are bumped, sdd/kit.py is refreshed from the release, and a pull request is opened,
+# so the change of tools is reviewed like any other. Nothing from the new release runs here.
+# A pull request opened with the workflow's own token starts no other workflow: push to it, or close and reopen it, to
+# run the gate; or store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN.
+name: sdd kit update
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  packages: read
+concurrency:
+  group: sdd-kit-update
+jobs:
+  update:
+    name: kit update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          ref: @@BRANCH@@
+      - name: Newer release, verified with the pinned signer
+        id: up
+        env:
+          SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -I sdd/kit.py update | tee "$RUNNER_TEMP/update.txt"
+          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Open the pull request
+        if: steps.up.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SDD_KIT_PR_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          v=$(python3 -I -c 'import tomllib; print(tomllib.load(open("sdd/sdd.toml", "rb"))["kit"]["version"])')
+          branch="sdd-kit/$v"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "$branch exists: its pull request is open or was declined"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add sdd/sdd.toml sdd/kit.py
+          git commit -m "sdd: kit $v"
+          git push origin "$branch"
+          gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/update.txt"

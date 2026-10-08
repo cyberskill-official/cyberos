@@ -20,7 +20,10 @@ else with an error naming the line, rather than misparsing it. SDD_FORCE_TOML_FA
 import copy, json, os, re, sys
 from pathlib import Path, PurePosixPath
 
-ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else Path(__file__).resolve().parents[2]
+_HERE = Path(__file__).resolve()
+# an installed kit runs from <project>/.sdd/kit/sdd/tools/ (sdd/kit.py install): the project is four levels up, not two
+_INSTALLED = _HERE.parents[2].name == "kit" and _HERE.parents[3].name == ".sdd"
+ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else _HERE.parents[4 if _INSTALLED else 2]
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
 
 # Kit defaults: the SDD method's own layout and tuning, the same in every repository that uses the kit. Not any
@@ -45,6 +48,10 @@ KIT_DEFAULTS = {
     "roles": {"former": []},
     # stored test reports (ADR-007 §8, T-EVID01-02): per-package start rows and single tasks are optional refinements
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
+    # the installed kit release (sdd/kit.py install fetches it into .sdd/kit/): registry package, version (the OCI tag),
+    # SHA-256 of the release archive and the release signer's OpenSSH public key; all "" in the kit's own repository,
+    # which runs the tools from source. Set together or not at all (DEC-105, DEC-107, DEC-108)
+    "kit": {"package": "", "version": "", "sha256": "", "signer": ""},
 }
 
 # Project values: every repository sets these in sdd/sdd.toml (sdd_init.py asks for them). A missing key is a
@@ -354,7 +361,24 @@ def check_values(cfg, missing=()):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")
     if cfg["implementation"]["migrations"] and not cfg["implementation"]["dir"]:
         notes.append("implementation.migrations is set but implementation.dir is empty")
+    problems += kit_problems(cfg["kit"])
     return problems, notes
+
+
+KIT_FORMS = {   # what each [kit] value must look like; kit.py checks the same before it fetches anything
+    "package": (re.compile(r"[a-z0-9.-]+(?::[0-9]+)?/[a-z0-9._-]+(?:/[a-z0-9._-]+)+"), "a registry package such as ghcr.io/<owner>/sdd-kit"),
+    "version": (re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"), "a release version X.Y.Z"),
+    "sha256": (re.compile(r"[0-9a-f]{64}"), "the release archive's SHA-256, 64 lowercase hex digits"),
+    "signer": (re.compile(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [^\n]*)?"), "the signer's OpenSSH ed25519 public key line"),
+}
+
+
+def kit_problems(kit):
+    """[kit] is all set (a project that installs the kit) or all empty (the kit's own repository)."""
+    if not any(kit.values()): return []
+    out = [f"kit.{k} is empty — [kit] is set together or not at all" for k, v in kit.items() if not v]
+    out += [f"kit.{k} {kit[k]!r} is not {why}" for k, (rx, why) in KIT_FORMS.items() if kit[k] and not rx.fullmatch(kit[k])]
+    return out
 
 
 def verify_paths(cfg, root=None):
@@ -366,6 +390,7 @@ def verify_paths(cfg, root=None):
              ("implementation.migrations", cfg["implementation"]["migrations"], "dir"),
              ("evidence.manifest", cfg["evidence"]["manifest"], "file")]
     named += [("docs.targets", t, "file") for t in cfg["docs"]["targets"]]
+    if cfg["kit"]["package"]: named.append(("kit", "sdd/kit.py", "file"))   # the installer that fetches the pinned release
     for key, rel, kind in named:
         if not rel: continue
         p = root / rel
