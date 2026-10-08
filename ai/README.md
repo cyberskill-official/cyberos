@@ -56,6 +56,8 @@ Chat with the agent (epics #267–#268): `POST /api/v1/chat` answers once done; 
 the answer as Server-Sent Events, one JSON object per event: `status` (what the agent is doing, sent first),
 `text_delta`, `reset` (drop the text streamed so far: it was a draft), `error` and `done`. Closing the connection
 cancels the run (`Client disconnected. Cancelling LLM run...` in the log) and keeps the question with the text shown.
+`GET /api/v1/specs/{spec_id}` returns the card a citation badge shows (title, owner, status). The chat UI is in
+`frontend/` (see its README).
 
 ```sh
 curl -N -X POST localhost:8000/api/v1/chat/stream -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \

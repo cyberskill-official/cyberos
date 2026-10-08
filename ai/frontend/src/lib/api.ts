@@ -3,6 +3,7 @@ import { API_URL } from "@/lib/config";
 
 export type SessionSummary = { session_id: string; title: string; updated_at: number };
 export type TranscriptMessage = { role: "user" | "assistant"; content: string; stopped: boolean };
+export type SpecCard = { spec_id: string; title: string; owner: string | null; status: string };
 
 /** fetch() against the API as the signed-in user; a missing or refused token is an AuthError. */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -44,4 +45,17 @@ export async function getTranscript(id: string): Promise<TranscriptMessage[]> {
 export async function deleteSession(id: string): Promise<void> {
   const response = await apiFetch(sessionPath(id), { method: "DELETE" });
   if (!response.ok) throw new Error(await errorMessage(response));
+}
+
+const specCards = new Map<string, Promise<SpecCard>>();
+
+/** A spec's card for a citation badge (issue 3.4), fetched once per page; a failed fetch is retried next time. */
+export function getSpecCard(specId: string): Promise<SpecCard> {
+  let card = specCards.get(specId);
+  if (!card) {
+    card = apiFetch(`/api/v1/specs/${encodeURIComponent(specId)}`).then((r) => json<SpecCard>(r));
+    card.catch(() => specCards.delete(specId));
+    specCards.set(specId, card);
+  }
+  return card;
 }
