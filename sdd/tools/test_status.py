@@ -66,6 +66,19 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(code, 1, out[-3000:])
         self.assertRegex(out, needle)
 
+    def test_secret_scan_runs_before_any_pull_request_code(self):   # R-L1, review 6056200062
+        """The gate's first step after checkout is the secret scan, and it runs no repository code: only git, the
+        gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data."""
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        gate = wf[wf.index("\n  gate:\n"):]
+        steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", gate)
+        self.assertTrue(steps[0][1].startswith("actions/checkout@"), steps[:2])
+        self.assertTrue(steps[1][0].startswith("Secret scan"), steps[:2])
+        scan = gate[gate.index("- name: Secret scan"):gate.index("\n      - ", gate.index("- name: Secret scan") + 1)]
+        self.assertNotIn("sdd/tools", scan)
+        self.assertIn("python3 -I", scan)
+        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', gate[:gate.index("steps:")])
+
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])

@@ -396,8 +396,8 @@ class Kit(unittest.TestCase):
                "valid 2099-01-09 10:00 +07, merged 2099-01-01T05:00:00Z",                     # nit 2: a comma ends the clause
                "expired 2099-01-01 10:30 +07", "scheduled run passed 2099-01-01 10:30 +07", "planned and merged 2099-01-01 10:30 +07",
                "Answer in session ≈ 10:58 +07: Recommend A",                   # Q-M2: a colon after the zone
-               "read 2099-01-01 09:40-10:20",                                  # Q-M1: a hyphen range, read as a range
-               "merged 2099-01-01 10:30 UTC +7"]                               # nit 4: "UTC +h"
+               "read 2099-01-01 09:40-10:20",                                  # guard: a hyphen range's end is checked (Q-M1)
+               "merged 2099-01-01 10:30 UTC +7"]                               # guard: "UTC +h" is read (nit 4)
         for text in bad:
             with self.subTest(text=text):
                 code, out = self.quoted(text)
@@ -409,6 +409,7 @@ class Kit(unittest.TestCase):
                 "session 2099-01-01 09:40-10:00 +07", "gh api 2099-01-01 09:40-10:00.",   # Q-M1: no offset read from a hyphen range
                 "merged 2099-01-01 03:30 UTC +7", "tokens expire 2099-02-01 10:00 +07", "grace lapsing 2099-02-01 10:00 +07",
                 "the 03:30 UTCtime field",                                     # nit 4: not a zone
+                "read 2099-01-01 09:40 -09:50",                                # nit 2, review 6056200062: a spaced range, not an offset
                 "merged 2099-01-01 09:50 GMT+7", "merged 09:50+07 today", "read 2099-01-01 09:40–09:59"]   # P-L5
         for text in good:
             with self.subTest(text=text):
@@ -472,16 +473,32 @@ class Kit(unittest.TestCase):
                              ("Random Person (authorization)", 1), ("Kit Tester (authorization, push)", 0),
                              ("Kit Tester (authorization requested)", 1), ("Kit Tester (authorization: none)", 1),   # Q-L2: an allow-list
                              ("Kit Tester (authorization to follow)", 1), ("Kit Tester (authorization, push (no dry run))", 0),
-                             ("Kit Tester (authorization in session, no screenshot)", 0), ("Kit Tester (record) (authorization)", 0)):
+                             ("Kit Tester (authorization in session, no screenshot)", 0), ("Kit Tester (record) (authorization)", 0),
+                             # R-L2, review 6056200062: no item of the person's labels may withhold it
+                             ("Kit Tester (authorization, withheld)", 1), ("Kit Tester (authorization, not given)", 1),
+                             ("Kit Tester (authorization, pending)", 1), ("Kit Tester (authorization, push, refused)", 1),
+                             ("Kit Tester (authorization (not given))", 1), ("Kit Tester (authorization) (withheld)", 1),
+                             ("Kit Tester (authorization, requested)", 1), ("Kit Tester (authorization, none)", 1),
+                             ("Kit Tester (authorization via screenshot)", 0), ("Kit Tester (authorization in chat)", 0),
+                             ("Kit Tester (authorization per DEC-066)", 0), ("Kit Tester (push authorization)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")
                 p.write_text(keep, encoding="utf-8")
                 self.assertEqual(code, expect, out[-1500:])
 
-    def test_a_negated_digest_is_not_a_digest(self):   # nit 2, review 6055432905
-        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}; digest not taken, plan {'b' * 64} | reported complete | Kit Tester (authorization) | main-schema:0001_init |\n")
-        self.check(1, r"PRG-003 .* the configuration digest")
+    def test_a_negated_digest_is_not_a_digest(self):   # nit 2, review 6055432905; nit 3, review 6056200062
+        log = "sdd/records/progress.md"
+        row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}; {{}} | reported complete | Kit Tester (authorization) | main-schema:0001_init |\n"
+        p = self.root / log; keep = p.read_text(encoding="utf-8")
+        for text, expect in ((f"digest not taken, plan {'b' * 64}", 1), (f"no digest {'b' * 64}", 1), (f"digest of nothing {'b' * 64}", 1),
+                             (f"configuration digest `{'b' * 64}`", 0), (f"digest (SHA-256) {'b' * 64}", 0),
+                             (f"configuration digest SHA-256 of app/config.toml at f9f95323, {'b' * 64}", 0)):
+            with self.subTest(text=text):
+                self.append(log, row.format(text))
+                code, out = tool("status.py", self.root, "--check")
+                p.write_text(keep, encoding="utf-8")
+                self.assertEqual(code, expect, out[-1500:])
 
     def test_main_push_hashes_are_checked_per_file_and_numbers_are_unique(self):   # nit 4, review 6054409610
         mig = self.root / "db/migrations"; mig.mkdir(parents=True)
