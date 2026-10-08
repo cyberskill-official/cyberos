@@ -171,9 +171,13 @@ def parse(kind, raw, root=None):
         if root is not None and (Path(root) / ".git").exists() and not git_out(root, "rev-parse", "-q", "--verify", raw + "^{commit}"):
             raise Invalid(f"{raw} is not a commit of this repository")
         repo = root is not None and (Path(root) / ".git").exists()
-        if repo and len(raw) < 40 and any(git_out(root, "rev-parse", "-q", "--verify", f"{ns}{raw}") for ns in ("refs/tags/", "refs/heads/")):
-            raise Invalid(f"{raw} is also the name of a branch or tag - give the full 40-digit commit id")   # nit a, review 6059142156
         full = git_out(root, "rev-parse", "-q", "--verify", "--end-of-options", raw + "^{commit}") if repo else raw
+        if repo and len(raw) < 40:   # objects only, never refs: the prefix must name exactly one commit, and no ref (any
+            # namespace) may resolve the name elsewhere (nit a, review 6059142156; nit b, review 6063180672)
+            objs = git_out(root, "rev-parse", f"--disambiguate={raw}").split()
+            commits = [o for o in objs if git_out(root, "cat-file", "-t", o) == "commit"]
+            if len(commits) != 1 or full != commits[0]:
+                raise Invalid(f"{raw} does not name exactly one commit, or is also a ref name - give the full 40-digit commit id")
         if not re.fullmatch(r"[0-9a-f]{40}", full or ""): raise Invalid("a full 40-digit commit id is needed here")   # nit d, review 6057732754
         return full
     if kind == "int":

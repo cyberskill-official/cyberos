@@ -143,14 +143,18 @@ jobs:
           fi
           # Scan a bare clone, so the pull request's .gitleaks.toml, .gitleaksignore and .gitattributes are not read;
           # make every file diff as text, so a NUL byte does not hide one; ignore inline gitleaks:allow (S-M1, review
-          # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without its global path
-          # allow-list, so no path the pull request picks (a lockfile, node_modules/, a .pdf) hides a secret (T-L1,
-          # review 6059142156). What a pull request adds is still read; only its configuration of gitleaks is not.
+          # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without the global path
+          # allow-list and without the per-rule path and line allow-lists (T-L1, review 6059142156; U-L1, review
+          # 6063180672). No gitleaks configuration comes from the pull request; everything it adds is scanned.
           scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
           cp .github/gitleaks.toml "$scan/gitleaks.toml"
           mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
           ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
+          # Commit messages are history too: scan them with the same rules (U-L3, review 6063180672)
+          git -C "$scan/r.git" log --format='%H%n%B' ${tip:+"${tip}..HEAD"} \
+            | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
+                --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current

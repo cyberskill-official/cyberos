@@ -721,10 +721,6 @@ for name_ in migs:
 for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
 AUTH_ITEM = re.compile(r"(?:push\s+)?authori[sz](?:ation|ed)(?:\s+(?:push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+))?", re.I)   # an allow-list (Q-L2)
 AUTH_QUALIFIER = re.compile(r"push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+", re.I)
-# … and no item of that person's labels, nested groups included, may contain a withholding word (R-L2, review
-# 6056200062; S-L1, review 6057732754): searched as a word, not matched as a whole item
-WITHHELD = re.compile(r"\b(?:withheld|withdrawn|pending|requested|refused|rejected|denied|declined|revoked|rescinded|cancell?ed|"
-                      r"expired|missing|awaited|awaiting|on\s+hold|tbd|to\s+follow|none|not)\b", re.I)
 def groups(text):
     """(text without its parenthesised groups, [each top-level group's inner text]), walked with a depth count."""
     outer, inner, depth, cur = "", [], 0, ""
@@ -747,14 +743,6 @@ def label_items(label):
     out = [x.strip() for x in outer.split(",")]
     for g in inner: out += label_items(g)
     return out
-def top_items(label):
-    """A label's items, split at commas outside nested parentheses."""
-    items, depth, cur = [], 0, ""
-    for ch in label:
-        depth += (ch == "(") - (ch == ")" and depth > 0)
-        if ch == "," and depth == 0: items.append(cur.strip()); cur = ""
-        else: cur += ch
-    return items + [cur.strip()]
 prev_ver = None
 for i, c, l in prg:
     vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
@@ -766,16 +754,18 @@ for i, c, l in prg:
     found = set(re.findall(r"\b[0-9a-f]{64}\b", l))
     missing = []
     t = when(c[1])
-    # T-L2, review 6059142156: the authorizing label is an allow-list throughout - each of its items, nested ones
-    # included, is an AUTH_ITEM or an AUTH_QUALIFIER - the person's other labels carry no withholding word, and no
-    # text follows the person's last label ("Stephen Cheng (authorization) withheld")
+    # The authorizing label is an allow-list throughout: each of its items, nested ones included, is an AUTH_ITEM or an
+    # AUTH_QUALIFIER (T-L2, review 6059142156); the person's other labels only say "record"; no text follows a label,
+    # and no part of the cell is unlabelled, so "(authorization); deferred" or "(authorization) (deferred)" never
+    # authorizes (U-L2, review 6063180672)
     by_person, trailing = {}, set()
     for part in sdd_config._parts(c[4]):
         for nm, lab in sdd_config.labelled(part): by_person.setdefault(nm, []).append(lab)
         if re.search(r"\)[^()]*[^()\s][^()]*$", part): trailing.add(sdd_config.labelled(part)[0][0])
     def authorizes(lab): return all(AUTH_ITEM.fullmatch(it) or AUTH_QUALIFIER.fullmatch(it) for it in label_items(lab)) and bool(AUTH_ITEM.fullmatch(label_items(lab)[0]))
-    if not any(any(authorizes(lab) for lab in labs)
-               and not any(WITHHELD.search(it) for lab in labs if not authorizes(lab) for it in label_items(lab))
+    bare = any("(" not in part for part in sdd_config._parts(c[4]))   # ", withheld" split off as a part of its own
+    if bare or not any(any(authorizes(lab) for lab in labs)
+               and all(authorizes(lab) or all(it.casefold() == "record" for it in label_items(lab)) for lab in labs)
                and nm not in trailing and (held_by("approver", nm, t) or held_by("god", nm, t))
                for nm, labs in by_person.items()):
         missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
