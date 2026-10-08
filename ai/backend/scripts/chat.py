@@ -9,25 +9,16 @@ import asyncio
 import logging
 import uuid
 
-from cyberos_ai.bootstrap import services
+from cyberos_ai.bootstrap import build_chat_agent, services
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
-from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.tools.registry import ToolRegistry
 
 
 async def main(user_id: str, session_id: str, question: str) -> None:
     settings = get_settings()
     async with services(settings) as built:
-        agent = ChatAgent(
-            model=built.chat_model,
-            tools=ToolRegistry.discover(),
-            memory=built.memory,
-            persona=load_prompt("agent_persona").system,
-            max_tool_calls=settings.agent_max_tool_calls,
-            selector=built.spec_selector,
-            thorough_model=built.thorough_chat_model,
-        )
+        agent = build_chat_agent(built, settings, ToolRegistry.discover(), load_prompt("agent_persona").system)
         answer = await agent.ask(user_id, session_id, question, built.tool_context)
     print(f"\n[session {session_id}]\n{answer.content}")
 

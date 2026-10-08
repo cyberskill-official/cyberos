@@ -9,12 +9,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from cyberos_ai.api import chat, dev, memory, specs, system
-from cyberos_ai.bootstrap import services
+from cyberos_ai.bootstrap import build_chat_agent, services
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
 from cyberos_ai.core.exceptions import register_exception_handlers
 from cyberos_ai.core.prompts import load_prompt
-from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.tools.registry import ToolRegistry
 
 
@@ -35,15 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.retriever = built.retriever
             app.state.tool_context = built.tool_context
             app.state.memory = built.memory
-            app.state.agent = ChatAgent(
-                model=built.chat_model,
-                tools=tools,
-                memory=built.memory,
-                persona=load_prompt("agent_persona").system,
-                max_tool_calls=settings.agent_max_tool_calls,
-                selector=built.spec_selector,
-                thorough_model=built.thorough_chat_model,
-            )
+            app.state.agent = build_chat_agent(built, settings, tools, load_prompt("agent_persona").system)
             yield
 
     app = FastAPI(title="CyberOS AI Core", version="0.1.0", lifespan=lifespan)

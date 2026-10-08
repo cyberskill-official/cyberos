@@ -1,5 +1,7 @@
 """Builds the backing services from settings, for the API (main.py) and the scripts alike."""
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -17,6 +19,8 @@ from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thoroug
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.openai_client import build_openai_client
+from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing, build_tracing
+from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
@@ -25,11 +29,15 @@ from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.services.spec_selector import SpecSelector
 from cyberos_ai.services.summarizer import LlmSummarizer
 from cyberos_ai.tools.base import ToolContext
+from cyberos_ai.tools.registry import ToolRegistry
+
+log = logging.getLogger(__name__)
+TRACING_SHUTDOWN_SECONDS = 5  # flushing the last traces must not hold a stopping server
 
 
 @dataclass(frozen=True)
 class Services:
-    openai: AsyncOpenAI
+    openai: AsyncOpenAI | TracedOpenAI
     qdrant: AsyncQdrantClient
     retriever: HybridRetriever
     tool_context: ToolContext
@@ -37,11 +45,13 @@ class Services:
     chat_model: ChatOpenAI
     spec_selector: SpecSelector  # the specs a question needs, read whole on its first tool round
     thorough_chat_model: ChatOpenAI | None  # answers once the specs are read, when LLM_MODEL_THOROUGH is set
+    tracing: Tracing  # Langfuse when LANGFUSE_* keys are set (issue 4.1)
 
 
 @asynccontextmanager
 async def services(settings: Settings) -> AsyncIterator[Services]:
-    openai_client = build_openai_client(settings)
+    tracing = build_tracing(settings)
+    openai_client = build_openai_client(settings, tracing)
     qdrant = AsyncQdrantClient(url=settings.qdrant_url)
     # a search must fail fast when Neo4j is down, not retry for the driver's default 30 s
     neo4j = AsyncGraphDatabase.driver(
@@ -92,6 +102,7 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 reasoning_effort=settings.llm_reasoning_effort,
             ),
             build_thorough_chat_model(settings),
+            tracing,
         )
     finally:
         await memory.wait_idle()
@@ -100,3 +111,23 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
         await neo4j.close()
         await qdrant.close()
         await openai_client.close()
+        try:  # the SDK exports in the background; what is left is flushed here, within a bound
+            await asyncio.wait_for(asyncio.to_thread(tracing.shutdown), TRACING_SHUTDOWN_SECONDS)
+        except TimeoutError:
+            log.warning(
+                "[Tracing] Langfuse took over %d s to flush: the last traces may be lost", TRACING_SHUTDOWN_SECONDS
+            )
+
+
+def build_chat_agent(built: Services, settings: Settings, tools: ToolRegistry, persona: str) -> ChatAgent:
+    """The chat agent over the built services, the same for the API and the scripts."""
+    return ChatAgent(
+        model=built.chat_model,
+        tools=tools,
+        memory=built.memory,
+        persona=persona,
+        max_tool_calls=settings.agent_max_tool_calls,
+        selector=built.spec_selector,
+        thorough_model=built.thorough_chat_model,
+        tracing=built.tracing,
+    )

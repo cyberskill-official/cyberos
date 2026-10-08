@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     cors_origins: str = ""
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret
     dev_login: bool = False
+    # Langfuse tracing (issue 4.1), on when both keys are set; base URL unset: Langfuse Cloud (EU)
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: str | None = None
+    langfuse_environment: str | None = None  # e.g. development, production: traces are filtered by it
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -64,12 +69,26 @@ class Settings(BaseSettings):
             raise ValueError("DEV_LOGIN needs a local SUPABASE_URL (localhost) and SUPABASE_JWT_SECRET")
         return self
 
+    @model_validator(mode="after")
+    def _langfuse_keys_come_together(self):
+        if (self.langfuse_public_key is None) != (self.langfuse_secret_key is None):
+            raise ValueError("LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are set together, or neither")
+        return self
+
+    @property
+    def tracing_enabled(self) -> bool:
+        return self.langfuse_public_key is not None and self.langfuse_secret_key is not None
+
     @field_validator(
         "openai_base_url",
         "supabase_jwt_secret",
         "llm_reasoning_effort",
         "llm_model_thorough",
         "llm_reasoning_effort_thorough",
+        "langfuse_public_key",
+        "langfuse_secret_key",
+        "langfuse_base_url",
+        "langfuse_environment",
         mode="before",
     )
     @classmethod
