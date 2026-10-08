@@ -321,6 +321,19 @@ class ChatAgent:
             turn.finish(str(new[-1].content))
             return new[-1]
 
+    async def run_once(
+        self, user_id: str, session_id: str, text: str, ctx: ToolContext, tags: Sequence[str] = ("eval",)
+    ) -> list[BaseMessage]:
+        """One question answered from scratch, the session neither read nor written: the turn's messages (question,
+        tool calls and results, answer), for the evaluation of issue 4.2."""
+        with self._tracing.turn(user_id=user_id, session_id=session_id, question=text.strip(), tags=tags) as turn:
+            if blocked_reason(text):
+                turn.finish(REFUSAL)
+                return [HumanMessage(text.strip()), AIMessage(REFUSAL)]
+            result = await self.graph(ctx).ainvoke(self.initial_state([], text), config=self._config())
+            turn.finish(str(result["messages"][-1].content))
+            return result["messages"]
+
     async def stream(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AsyncIterator[dict]:
         """The same turn as ask(), as events for Server-Sent Events (issue 3.1): status, text_delta, reset, error, done.
 

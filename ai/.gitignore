@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 backend/tests/reports/
+backend/evaluation_report*.csv
