@@ -117,3 +117,9 @@ def test_the_agents_tool_call_ceiling_defaults_to_twenty_and_stays_bounded(clean
         monkeypatch.setenv("AGENT_MAX_TOOL_CALLS", bad)
         with pytest.raises(ValidationError):
             Settings()
+
+
+def test_the_thorough_model_is_optional_and_an_empty_value_means_unset(clean_env, monkeypatch):
+    required_env(monkeypatch, LLM_MODEL_THOROUGH="", LLM_REASONING_EFFORT_THOROUGH="")
+    s = Settings()
+    assert s.llm_model_thorough is None and s.llm_reasoning_effort_thorough is None

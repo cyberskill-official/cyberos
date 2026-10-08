@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 persona=load_prompt("agent_persona").system,
                 max_tool_calls=settings.agent_max_tool_calls,
                 selector=built.spec_selector,
+                thorough_model=built.thorough_chat_model,
             )
             yield
 
