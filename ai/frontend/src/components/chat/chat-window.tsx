@@ -62,6 +62,9 @@ export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; 
             void sendMessage({ text });
           }}
         />
+        <p className="mt-1.5 hidden text-center text-xs text-muted-foreground md:block">
+          Enter để gửi · Shift+Enter xuống dòng
+        </p>
       </div>
     </div>
   );
