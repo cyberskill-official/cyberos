@@ -5,7 +5,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from cyberos_ai.api.chat import get_memory
 from cyberos_ai.main import create_app
-from cyberos_ai.services.session_memory import SessionMemoryManager
+from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry
 from tests.conftest import auth_headers, make_settings
 
 ME = "7b1e0000-0000-4000-8000-000000000001"  # the subject of auth_headers()
@@ -73,12 +73,32 @@ async def test_another_users_token_sees_nothing(app, memory):
     assert response.json()["messages"] == []
 
 
-async def test_sessions_are_listed_and_deleted(app, memory):
+async def test_sessions_are_listed_with_titles_and_deleted(app, memory):
     await memory.add_messages(ME, "s1", [HumanMessage("a")])
+    await memory.add_to_transcript(ME, "s1", [TranscriptEntry("user", "Luồng thanh toán?")])
 
-    assert (await call(app, "GET", "/api/v1/chat/sessions")).json() == {"sessions": ["s1"]}
+    sessions = (await call(app, "GET", "/api/v1/chat/sessions")).json()["sessions"]
+    assert [(s["session_id"], s["title"]) for s in sessions] == [("s1", "Luồng thanh toán?")]
+    assert isinstance(sessions[0]["updated_at"], float)
     assert (await call(app, "DELETE", "/api/v1/chat/sessions/s1")).status_code == 204
     assert (await call(app, "GET", "/api/v1/chat/sessions")).json() == {"sessions": []}
+
+
+async def test_the_transcript_is_what_the_chat_window_shows(app, memory):
+    entries = [TranscriptEntry("user", "Tìm luồng thanh toán"), TranscriptEntry("assistant", "Đó là", stopped=True)]
+    await memory.add_to_transcript(ME, "s1", entries)
+
+    body = (await call(app, "GET", "/api/v1/chat/sessions/s1/transcript")).json()
+
+    assert body == {
+        "session_id": "s1",
+        "messages": [
+            {"role": "user", "content": "Tìm luồng thanh toán", "stopped": False},
+            {"role": "assistant", "content": "Đó là", "stopped": True},
+        ],
+    }
+    other = await call(app, "GET", "/api/v1/chat/sessions/s1/transcript", headers=auth_headers(sub="someone-else"))
+    assert other.json()["messages"] == []
 
 
 @pytest.mark.parametrize("session_id", ["a:b", "x" * 65, "space here"])

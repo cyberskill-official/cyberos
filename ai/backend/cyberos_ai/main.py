@@ -6,8 +6,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from cyberos_ai.api import chat, memory, system
+from cyberos_ai.api import chat, dev, memory, system
 from cyberos_ai.bootstrap import services
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
@@ -51,7 +52,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         supabase_url=settings.supabase_url, jwt_secret=secret.get_secret_value() if secret else None
     )
     register_exception_handlers(app)
+    if settings.cors_origin_list:  # the chat UI is served from another origin (issue 3.2)
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Authorization", "Content-Type"],
+        )
     app.include_router(system.router)
     app.include_router(memory.router)
     app.include_router(chat.router)
+    if settings.dev_login:
+        log.warning("[Auth] DEV_LOGIN is on: POST /api/v1/dev/token signs in a dev user (local only)")
+        app.include_router(dev.router)
     return app

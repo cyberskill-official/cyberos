@@ -62,8 +62,25 @@ class SessionHistory(BaseModel):
     messages: list[ChatMessage]
 
 
+class SessionSummary(BaseModel):
+    session_id: str
+    title: str
+    updated_at: float
+
+
 class SessionList(BaseModel):
-    sessions: list[str]
+    sessions: list[SessionSummary]
+
+
+class TranscriptMessage(BaseModel):
+    role: str
+    content: str
+    stopped: bool
+
+
+class Transcript(BaseModel):
+    session_id: str
+    messages: list[TranscriptMessage]
 
 
 def to_chat_message(message: BaseMessage) -> ChatMessage:
@@ -82,7 +99,20 @@ def to_chat_message(message: BaseMessage) -> ChatMessage:
 
 @router.get("/sessions")
 async def list_sessions(user: User, memory: Memory) -> SessionList:
-    return SessionList(sessions=await memory.list_sessions(user.id))
+    sessions = await memory.list_sessions(user.id)
+    return SessionList(
+        sessions=[SessionSummary(session_id=s.session_id, title=s.title, updated_at=s.updated_at) for s in sessions]
+    )
+
+
+@router.get("/sessions/{session_id}/transcript")
+async def session_transcript(session_id: SessionId, user: User, memory: Memory) -> Transcript:
+    """Every question and answer of the session as the chat window shows them, never summarized (issue 3.2)."""
+    entries = await memory.transcript(user.id, session_id)
+    return Transcript(
+        session_id=session_id,
+        messages=[TranscriptMessage(role=e.role, content=e.content, stopped=e.stopped) for e in entries],
+    )
 
 
 @router.get("/sessions/{session_id}/messages")

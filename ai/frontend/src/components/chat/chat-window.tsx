@@ -1,0 +1,68 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { useMemo } from "react";
+
+import { ChatInput } from "@/components/chat/chat-input";
+import { MessageItem } from "@/components/chat/message-item";
+import { useSessions } from "@/components/chat/sessions-context";
+import { useAutoScroll } from "@/hooks/use-auto-scroll";
+import { answerText, CyberosChatTransport, type ChatMessage } from "@/lib/transport";
+
+/** One session: the API streams the answer (issue 3.1) into useChat; the session id is the chat id. */
+export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; initialMessages: ChatMessage[] }) {
+  const { refresh, handleError } = useSessions();
+  const transport = useMemo(() => new CyberosChatTransport(), []);
+  const { viewport, content, scrollToBottom } = useAutoScroll();
+  const { messages, setMessages, sendMessage, status, stop, error } = useChat<ChatMessage>({
+    id: sessionId,
+    messages: initialMessages,
+    transport,
+    throttle: 40, // batch token updates into frames: smooth text, no re-render per token
+    onError: handleError,
+    onFinish: ({ message, isAbort }) => {
+      if (isAbort) {
+        setMessages((all) => all.map((m) => (m.id === message.id ? { ...m, metadata: { stopped: true } } : m)));
+      }
+      void refresh();
+    },
+  });
+  const busy = status === "submitted" || status === "streaming";
+  const last = messages.at(-1);
+  const waiting = busy && (last?.role !== "assistant" || !answerText(last));
+  const status_ = last?.role === "assistant" ? last.parts.findLast((p) => p.type === "data-status")?.data.message : undefined;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div ref={viewport} className="min-h-0 flex-1 overflow-y-auto">
+        <div ref={content} className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
+          {messages.length === 0 && (
+            <div className="mt-24 text-center text-muted-foreground">
+              <p className="text-lg font-medium text-foreground">Hỏi đáp tài liệu đặc tả (SDD)</p>
+              <p className="mt-1 text-sm">Hỏi về luồng nghiệp vụ, API, bảng dữ liệu; câu trả lời dẫn nguồn spec.</p>
+            </div>
+          )}
+          {messages.map((m) => (
+            <MessageItem key={m.id} message={m} />
+          ))}
+          {waiting && <p className="animate-pulse text-sm text-muted-foreground">{status_ ?? "Đang gửi câu hỏi…"}</p>}
+          {error && !busy && (
+            <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              Không nhận được câu trả lời: {error.message}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+        <ChatInput
+          busy={busy}
+          onStop={stop}
+          onSend={(text) => {
+            scrollToBottom();
+            void sendMessage({ text });
+          }}
+        />
+      </div>
+    </div>
+  );
+}

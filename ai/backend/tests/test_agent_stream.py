@@ -95,6 +95,11 @@ async def test_a_tool_call_streams_its_status_and_the_sources_line_arrives_at_th
     saved = await mem.get_history("u", "s")
     assert [type(m).__name__ for m in saved] == ["HumanMessage", "AIMessage", "ToolMessage", "AIMessage"]
     assert saved[-1].content == answer_of(events)
+    shown = await mem.transcript("u", "s")
+    assert [(e.role, e.content) for e in shown] == [
+        ("user", "Thanh toán dùng cổng nào?"),
+        ("assistant", answer_of(events)),
+    ]
 
 
 async def test_text_written_before_a_tool_call_is_reset():
@@ -160,6 +165,9 @@ async def test_a_disconnected_client_cancels_the_run_and_keeps_what_was_shown(ca
     assert len(model.sent) == produced < 200  # the model stopped
     saved = await mem.get_history("u", "s")
     assert saved[0] == HumanMessage("Viết thật dài") and saved[1].content.startswith("từ0 từ1")
+    shown = await mem.transcript("u", "s")
+    assert [(e.role, e.stopped) for e in shown] == [("user", False), ("assistant", True)]
+    assert shown[1].content == saved[1].content
 
 
 async def test_relay_formats_server_sent_events():
