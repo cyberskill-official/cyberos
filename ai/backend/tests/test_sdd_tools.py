@@ -107,3 +107,21 @@ def test_the_sources_of_tool_results_are_read_back_from_their_text():
 
     assert sources_in(full) == {"SPC-2": "Luồng thanh toán đơn hàng"}
     assert sources_in(search) == {"SPC-3": "Đăng ký tài khoản", "SPC-5": "SPC-5"}
+
+
+async def test_a_long_multi_part_query_is_sent_back_to_be_split_instead_of_searched():
+    retriever = FakeRetriever(results=[SearchResult(text="x", score=0.9, source="vector", spec_ids=["SPC-1"])])
+    scenario = "Kịch bản: chị Hà đăng ký bằng gmail, nhập sai mật khẩu 5 lần, thanh toán đơn qua VNPay. " * 3
+
+    out = await SearchSddKnowledge().execute({"query": scenario}, ToolContext(retriever, None))
+
+    assert out.startswith("Lỗi:") and "tách" in out
+    assert retriever.queries == []
+
+
+async def test_a_short_query_is_searched():
+    retriever = FakeRetriever(results=[])
+
+    await SearchSddKnowledge().execute({"query": "IPN VNPay gửi 2 lần"}, ToolContext(retriever, None))
+
+    assert retriever.queries == ["IPN VNPay gửi 2 lần"]

@@ -159,7 +159,9 @@ async def test_the_chat_agent_answers_from_memory_and_saves_the_turn():
 
 
 def test_the_persona_lives_in_a_yaml_file():
-    assert "Principal Solution Architect" in load_prompt("agent_persona").system
+    persona = load_prompt("agent_persona").system
+    assert "Principal Solution Architect" in persona
+    assert "tách" in persona  # multi-part questions are searched one point at a time
 
 
 @pytest.mark.parametrize("bad", [None, ""])
