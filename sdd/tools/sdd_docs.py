@@ -68,7 +68,7 @@ def block():
              f"- Constitution: {d['constitution_id']} v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",
              "- Gate 1 verdicts: " + ("; ".join(f"{i} {v} `{s}`" + (f" (scope {sc.replace(',', ', ')})" if sc else "") for i, _, v, s, sc in g1) if g1 else "none") + ".",
              f"- Governing approved subject: `{g1[-1][3]}` ({g1[-1][0]}); approval state lives in these rows, never in file headers." if g1 else "- Governing approved subject: none.",
-             "- Gate 2 verdicts: " + ("; ".join(f"{i} {v} `{s}`" for i, _, v, s, _ in g2) if g2 else "none yet — nothing is accepted; implementation is *reported complete* only (C-15)") + ".",
+             "- Gate 2 verdicts: " + ("; ".join(f"{i} {v} `{s}`" for i, _, v, s, _ in g2) if g2 else "none yet — nothing is accepted; implementation is *reported complete* only") + ".",   # C-15
              f"- Implementation: `{impl}/` with {len(migs)} migrations (latest `{migs[-1]}`)." if migs else "- Implementation: none.",
              None if not d["database_label"] else
              f"- {d['database_label']}: `{main[0]}` ({main[1]})" + (f"; {d['database_note']}." if d["database_note"] else ".") if main

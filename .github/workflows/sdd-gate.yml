@@ -79,10 +79,6 @@ jobs:
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-      # Secret scan covers every commit of the SDD era: from the legacy tip ("chore: legacy") to HEAD. The legacy
-      # CyberOS v1 history below it is triaged separately (open item legacy-secret-triage). Same value as
-      # repository.legacy_tip in sdd/sdd.toml (precheck.sh reads it there).
-      LEGACY_TIP: 8ea47c620bb1c3b124c732c3118faf2d38206454
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -120,12 +116,52 @@ jobs:
             --config .github/semgrep.yml --config p/typescript --config p/react --config p/nextjs --config p/secrets \
             --config p/python app sdd/tools
       - name: Secret scan (gitleaks, checksum-verified release binary)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
           echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
           tar xzf "${f}" gitleaks
-          ./gitleaks git . --no-banner --redact --exit-code 1 --log-opts="${LEGACY_TIP}..HEAD"
+          # Every commit of the SDD era: from repository.legacy_tip in sdd/sdd.toml (one place, also read by precheck.sh)
+          # to HEAD; "" scans the whole history. The legacy CyberOS v1 history below it is triaged separately (open item
+          # legacy-secret-triage). The tip must be an ancestor of the commit the scan starts from: on a pull request of
+          # its base, so every commit of the pull request stays in the range and a value that could block later merges
+          # never merges (N-M1, review 6053628761); on a push of HEAD. On a pull request it also may not move past the
+          # base's own value, so no pull request narrows later scans (P-L3, review 6054409610). The base's value is read
+          # by the base's own sdd/tools, never by code the pull request controls (Q-L1, review 6055432905); the
+          # comparison is skipped only when the base itself cannot give a usable value, so a broken value can still be
+          # repaired. A configuration problem makes `get` exit 1 and fails this step (fail closed).
+          tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
+          if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
+            echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
+          fi
+          if [ "$EVENT" = pull_request ]; then
+            anchor="$PR_BASE"
+            base_cfg="$RUNNER_TEMP/base-cfg"; mkdir -p "$base_cfg"
+            if git archive "$PR_BASE" sdd/sdd.toml sdd/tools 2>/dev/null | tar -x -C "$base_cfg" \
+               && base_tip="$(SDD_ROOT="$base_cfg" python3 "$base_cfg/sdd/tools/sdd_config.py" get repository.legacy_tip 2>/dev/null)" \
+               && { [ -z "$base_tip" ] || git merge-base --is-ancestor "$base_tip" "$PR_BASE" 2>/dev/null; }; then
+              if [ -z "$base_tip" ] && [ -n "$tip" ]; then
+                echo "repository.legacy_tip: the base scans the whole history; this pull request may not narrow it to ${tip}"; exit 1
+              fi
+              if [ -n "$base_tip" ] && [ -n "$tip" ] && ! git merge-base --is-ancestor "$tip" "$base_tip"; then
+                echo "repository.legacy_tip ${tip} moves past the base's value ${base_tip}; later scans would skip that history"; exit 1
+              fi
+            else
+              echo "::warning::the base's repository.legacy_tip is unusable; this pull request's value is checked against the base commit only"
+            fi
+          else
+            anchor=HEAD
+          fi
+          if [ -n "$tip" ]; then
+            git merge-base --is-ancestor "$tip" "$anchor" || { echo "repository.legacy_tip ${tip} is not an ancestor of ${anchor}"; exit 1; }
+            range="--log-opts=${tip}..HEAD"; echo "secret scan range: ${tip}..HEAD"
+          else
+            range=""; echo "secret scan range: the whole history"
+          fi
+          ./gitleaks git . --no-banner --redact --exit-code 1 ${range:+"$range"}
       - name: App checks succeeded
         env:
           APP: ${{ needs.app.result }}

@@ -26,7 +26,7 @@ else
   step "Semgrep";                echo "semgrep not installed (pipx install semgrep==1.179.0) — CI will still scan"
 fi
 if command -v gitleaks >/dev/null; then
-  tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"   # sdd/sdd.toml; CI mirrors it in LEGACY_TIP
+  tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"   # sdd/sdd.toml; CI reads it the same way
   step "secret scan";            gitleaks git . --no-banner --redact --exit-code 1 ${tip:+--log-opts="${tip}..HEAD"}
 else
   step "secret scan";            echo "gitleaks not installed (brew install gitleaks) — CI will still scan"

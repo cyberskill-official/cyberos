@@ -31,7 +31,7 @@ Written by init and adopt:
                                   log headers; progress.md opens with a session:start / session:end pair
   AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (adopt writes the kit's
                                   AGENTS.md and README.md under sdd/ when the repository already has its own)
-  sdd/tools/                      an unmodified copy of the kit's tools and templates/
+  sdd/tools/                      an unmodified copy of the kit's tools (sdd_view.py: the read-only view) and templates/
   .github/workflows/sdd-gate.yml, review-evidence.yml, review-evidence-rerun.yml
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
@@ -39,12 +39,13 @@ Written by init and adopt:
 It does not run git: commit yourself, then `python3 sdd/tools/status.py --check` passes. Standard library only.
 """
 import argparse, datetime, json, os, re, shutil, subprocess, sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
 KIT_ROOT = HERE.parents[1]
 TEMPLATES = HERE / "templates"
-TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py"]
+TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py",
+         "sdd_view.py"]
 WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
@@ -102,7 +103,8 @@ FIELDS = {
 BY_NAME = {f[0]: key for key, f in FIELDS.items()}
 FLAGS = {"name": "--name", "owner": "--owner", "approver": "--approver", "evidence_reviewer": "--evidence-reviewer",
          "god": "--god", "approvers": "--approvers", "exempt": "--exempt-authors", "branch": "--branch",
-         "impl_dir": "--impl-dir", "migrations": "--migrations", "legacy_tip": "--legacy-tip"}
+         "impl_dir": "--impl-dir", "migrations": "--migrations", "legacy_tip": "--legacy-tip",
+         "schema_snapshot": "--schema-snapshot", "package_prefix": "--package-prefix"}
 
 
 class Invalid(ValueError):
@@ -154,9 +156,12 @@ def parse(kind, raw, root=None):
         if not raw: raise Invalid("an answer is needed" + ("" if kind == "path" else ", or 'none'"))
         if raw.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", raw) or ".." in re.split(r"[/\\]", raw):
             raise Invalid(f"{raw}: give a path inside the repository, without a leading / or '..'")
-        rel = raw.rstrip("/")
+        rel = PurePosixPath(raw.replace("\\", "/")).as_posix()   # "./src/" -> "src" (nit D, review 6044508782)
+        if rel in ("", "."): raise Invalid("give a directory inside the repository, not its root")
         if root is not None:   # init passes no root: its directories are created with the scaffold
             p = Path(root) / rel
+            try: p.resolve().relative_to(Path(root).resolve())
+            except ValueError: raise Invalid(f"{rel} leads outside the repository (a symbolic link?)")
             if kind == "dir" and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
             if kind in ("path", "path_or_none") and not p.is_file(): raise Invalid(f"{rel} does not exist")
         return rel
@@ -430,6 +435,8 @@ def add_value_flags(ap):
     ap.add_argument("--impl-dir", dest="impl_dir", help="implementation directory, or none")
     ap.add_argument("--migrations", help="migrations directory, or none")
     ap.add_argument("--legacy-tip", dest="legacy_tip", help="adopt: last commit before SDD, or none")
+    ap.add_argument("--schema-snapshot", dest="schema_snapshot", help="configure: schema dump compared between releases, or none")
+    ap.add_argument("--package-prefix", dest="package_prefix", help="configure: work-package id prefix (the kit's own: SDD)")
     ap.add_argument("--no-input", action="store_true", help="never prompt; a missing value is an error")
 
 

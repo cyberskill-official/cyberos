@@ -23,7 +23,7 @@ class StatusCheck(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp(prefix="sdd-status-"))
         cls.root = cls.tmp / "repo"
-        subprocess.run(["git", "clone", "-q", str(REPO), str(cls.root)], check=True)
+        subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "-q", str(REPO), str(cls.root)], check=True)   # nit 3, review 6053628761: no advice in the log
         for rel in COPY:   # the working tree, so uncommitted edits are tested too
             src, dst = REPO / rel, cls.root / rel
             if src.is_dir():

@@ -118,7 +118,7 @@ def counts(report):
 
 def insert_row(manifest, kind, row):
     """Append a row at the end of the CI or staging table (the table is created at the end when absent)."""
-    lines = manifest.read_text(encoding="utf-8").splitlines() if manifest.exists() else ["# CI test reports in custody (RW-SAFE-03)", ""]
+    lines = manifest.read_text(encoding="utf-8").splitlines() if manifest.exists() else ["# CI test reports in custody", ""]   # RW-SAFE-03
     header = CI_HEADER if kind == "ci" else STAGING_HEADER
     start = next((i for i, l in enumerate(lines) if l.startswith(header)), None)
     if start is None:
@@ -192,7 +192,7 @@ def verify(root=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Store CI and staging test reports with their SHA-256 (ADR-007 §8).")
+    ap = argparse.ArgumentParser(description="Store CI and staging test reports with their SHA-256.")   # ADR-007 §8
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("archive", help="store one report for a commit")
     a.add_argument("--kind", choices=["ci", "staging"], required=True)

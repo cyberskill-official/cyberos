@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""CyberOS status — derive the project's current state from the repository (read-only).
+r"""SDD status — derive the project's current state from the repository (read-only).
 
 Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch] [--check] [--all]
 It never writes to the repository.
@@ -116,6 +116,14 @@ h("Repository")
 for p_ in sdd_config.PROBLEMS: fail(f"configuration: {p_}")
 CFG_PROBLEMS, CFG_NOTES = sdd_config.check_values(CFG, sdd_config.missing_keys(sdd_config.PROBLEMS))
 for p_ in CFG_PROBLEMS + sdd_config.verify_paths(CFG, ROOT): fail(f"configuration: {p_}")
+# repository.legacy_tip must name a commit HEAD descends from, or the secret scan's range breaks (N-M1, review 6053628761)
+LEGACY_TIP = CFG["repository"]["legacy_tip"]
+if LEGACY_TIP and re.fullmatch(r"[0-9a-f]{7,40}", LEGACY_TIP) and git("rev-parse", "--verify", "-q", "HEAD"):
+    shallow = git("rev-parse", "--is-shallow-repository") == "true"
+    if git("cat-file", "-e", f"{LEGACY_TIP}^{{commit}}") is None: problem = "is not a commit in this repository"
+    elif git("merge-base", "--is-ancestor", LEGACY_TIP, "HEAD") is None: problem = "is not an ancestor of HEAD"
+    else: problem = None
+    if problem: (warn if shallow else fail)(f"configuration: repository.legacy_tip {LEGACY_TIP} {problem}" + (" (shallow clone: not decided)" if shallow else ""))
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -208,9 +216,9 @@ else:
     if git("cat-file", "-e", f"{pkg}^{{commit}}") is None: warn(f"approved commit {pkg[:8]} not available locally — fetch first (drift not checked)")
     else:
         changed = git("diff", "--name-status", pkg, "--", *APPROVED_PATHS)
-        if changed:
+        if changed:   # C-13
             fail(f"approved content EDITED since Gate 1 ({pkg[:8]}):\n" + "\n".join("   " + l for l in changed.splitlines())
-                 + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work (C-13). Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
+                 + f"\n  → a NEW REVISION: it needs renewed Gate 1 before it governs work. Living records/annexes ({', '.join(p.removeprefix('sdd/') + '/' for p in LIVING_PATHS)}) may change freely.")
         else: print(f"  unchanged since Gate 1 ({pkg[:8]}) across: {', '.join(APPROVED_PATHS)}")
         print("  note: approved files keep the frontmatter they had when hashed (they may still say 'draft'); approval state is the gate rows above, not the file header")
 
@@ -219,7 +227,7 @@ h("Standing register (sdd/records/standing.md)")
 if not STANDING.exists(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
 else:
     st = STANDING.read_text(encoding="utf-8")
-    reg = set(re.findall(r"\bDEC-\d{3}\b", st)); log_ids = {i for i, _, _ in decs}
+    reg = set(re.findall(r"\bDEC-\d+\b", st)); log_ids = {i for i, _, _ in decs}
     missing = sorted(log_ids - reg, key=num); unknown = sorted(reg - log_ids, key=num)
     print(f"  registered: {len(log_ids & reg)}/{len(log_ids)} decisions")
     if missing: fail(f"decisions not in the standing register (add them as in force, superseded or historical): {missing}")
@@ -280,7 +288,7 @@ if TASKS.exists():
         if untouched and not ALL and not (auth & set(authorized)):
             print(f"     {len(states)} tasks, none started"); continue
         for tid, letters, s, src in states: print(f"     {s:48} {tid}  ({src})")
-    print(f"  {started}/{total} tasks have any recorded status; the rest are not started. Reported completion is a report, never acceptance (C-15).")
+    print(f"  {started}/{total} tasks have any recorded status; the rest are not started. Reported completion is a report, never acceptance: only a Gate 2 accepts.")   # C-15
 else: warn("sdd/tasks/tasks.md missing — no task board")
 
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
@@ -310,14 +318,19 @@ if SPEC.exists():
     if m: print(f"  (spec {'§' + sec[-1] if sec else '“Still open:”'} as frozen at Gate 1 — may be stale; the token ledger above is authoritative:", short(m.group(1).strip(), 220) + ")")
 
 h("Untracked caveats (heuristic: a caveat in prose with no pending: token in the same row)")
-handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d{3})", line)}  # a later row took the caveat over
+handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d+)\b", line)}  # a later row took the caveat over
 cav = 0
 STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up needed", re.I)   # flagged even when the row opens other items
 for i, c, line in prg:
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
-    strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and "caveat:" not in line   # a caveat: row is itself the tracking row
-    if strong or (caveat and "pending:" not in line and i not in handled):
+    opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
+    strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
+    if strong or (caveat and not opens and i not in handled):
         cav += 1; print(f"  {i} [{c[3][:40]}] {short(c[2], 60)} — {short(c[5], 80)}")
+        # LSN-003: a strong caveat (not in scope, no page, 404, TODO, follow-up needed) on an enforced row fails until a
+        # later row takes it over (caveat:<PRG-id> with pending:<id>) or states it closed (caveat:<PRG-id>)
+        if strong and num(i) >= ENFORCE_PRG:
+            fail(f"{i} states a caveat ({STRONG.search(c[2] + ' ' + c[5]).group(0)!r}) that no item tracks — open it in a later row (caveat:{i} pending:<id>) or state it closed (caveat:{i})")
 if not cav: print("  none found")
 else: print("  → each is either tokenized in a new row (caveat:<PRG-id> pending:<id>) or stated closed (caveat:<PRG-id>); prose alone is not tracked")
 
@@ -333,10 +346,11 @@ for f_ in ROLES["former"]: print(f"  former {f_['role']}: {f_['name']} (until {f
 def held_by(role, cell, t):
     """True when the row's author cell names, as a whole name, the current holder of `role` (approver or god), or a
     former holder ([[roles.former]]) whose `until` is not before the row's time `t` (M1 and L1 of the review on PR #271)."""
-    names = sdd_config.signers(cell)
+    names = sdd_config.signers(cell, signing_only=True)
+    norm = lambda n: " ".join(n.split()).casefold()
     current = [ROLES["approver"]] if role == "approver" else ROLES["god"]
-    if any(n.strip() and n.strip().casefold() in names for n in current): return True
-    return any(f["role"] == role and f["name"].strip().casefold() in names and t and when(f["until"]) and t <= when(f["until"])
+    if any(n.strip() and norm(n) in names for n in current): return True
+    return any(f["role"] == role and norm(f["name"]) in names and t and sdd_config.parse_time(f["until"]) and t <= sdd_config.parse_time(f["until"])
                for f in ROLES["former"])
 if ROLES["approver"].strip():
     for i, c, line in decs:
@@ -375,6 +389,40 @@ nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in p
      or [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs if re.search(r"next:", line)]
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
 
+# F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
+# default branch only on merge): look at remote branches committed within the live window for an open session:start
+# whose row is not on this branch.
+here = {line for _, _, line in prg}
+rel = PROGRESS.relative_to(ROOT).as_posix()
+cutoff = NOW.timestamp() - LIVE_SESSION_HOURS * 3600
+recent = []
+for ref_line in (git("for-each-ref", "--format=%(refname:short) %(committerdate:unix)", "refs/remotes/origin") or "").splitlines():
+    ref, _, ts = ref_line.rpartition(" ")
+    if ts.isdigit() and int(ts) >= cutoff and not ref.endswith("/HEAD") and ref != up: recent.append(ref)
+blobs = {}   # one blob per distinct progress file, read once however many branches carry it (nit 3, review 6051592185)
+if recent:
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch-check=%(objectname) %(objecttype)"], cwd=ROOT, env=ENV, timeout=30,
+                           input="".join(f"{ref}:{rel}\n" for ref in recent).encode(), capture_output=True)
+        for ref, out in zip(recent, r.stdout.decode().splitlines()):
+            oid, _, kind = out.partition(" ")
+            if kind == "blob": blobs.setdefault(oid, []).append(ref)
+    except Exception:
+        blobs = {}
+live = {}   # open session row -> branches
+for oid, refs in blobs.items():
+    open_s = None
+    for row in (git("cat-file", "blob", oid) or "").splitlines():
+        if row.startswith("| PRG-") and "session:start" in row: open_s = row
+        elif row.startswith("| PRG-") and "session:end" in row: open_s = None
+    if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
+for open_s, refs in live.items():
+    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    t = when(cells[1]) if len(cells) > 1 else None
+    if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
+        where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
+        warn(f"{where} has an open session {cells[0]} started {(NOW - t).total_seconds() / 3600:.1f} h ago — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
+
 h("Time sanity (append-only rows should not travel back in time)")
 bad = 0
 for name, rs in (("DEC", decs), ("PRG", prg)):
@@ -386,6 +434,102 @@ for name, rs in (("DEC", decs), ("PRG", prg)):
         prev = (i, t)
 if not bad: print("  all rows in order")
 else: print(f"  {bad} anomalies — append-only, so they stay; take new timestamps from `date '+%Y-%m-%d %H:%M %z'`, never from memory")
+# LSN-017: a time quoted inside a row ("answer in session ≈ 13:58 +07", a read-back "2026-10-07T18:50:40Z") cannot be
+# later than the row itself, unless it is announced as a future point (expiry, due, until, scheduled … or future:).
+# A time without a date takes the row's date, or the day before or after when that is closer to the row; a dated time
+# without a zone is in the row's offset; a time with neither date nor zone ("took 12:30") is not read. Both ends of a
+# range "13:40–14:20 +07" are read, with the zone written after the end (N-M2, N-L1, N-L2, review 6053628761).
+TIME = re.compile(r"(?<![\d:.])(?:(\d{4}-\d\d-\d\d)([T ]))?(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(?![\d:]|\.\d)")
+# a zone after the time: Z, UTC or GMT (any case, with an optional offset: "UTC+7"), or an offset after a space
+# ("13:58 +07"), attached only in ISO form or as "+hh" before a word boundary ("13:20+07", never "09:40-10:20"); a full
+# stop or a colon may follow ("+07.", "+07: Recommend A") (P-M1, P-L5; Q-M1, Q-M2 and nit 4, review 6055432905)
+END = r"(?!\d|[:.]\d)"
+ZONE = re.compile(r"Z\b|\s(?i:UTC|GMT)(?:\s?([+-])(\d{1,2})(?::?(\d\d))?" + END + r"|\b)|\s?([+-])(\d\d)(?::?(\d\d))?" + END)
+RANGE_SEP = re.compile(r"\s*(?:-|–|—|to)\s*")
+FUTURE = re.compile(r"\b(?:expir(?:e|es|ing|y|ation)|until|due(?!\s+to\b)|deadline|valid|laps(?:e|es|ing)|renew(?:s|al|ing)?|scheduled|planned|set for|before the)\b|future:", re.I)
+CLAUSE_END = re.compile(r"[;|,]|\.\s")
+QUOTED_PRG, QUOTED_DEC = CFG["enforcement"]["quoted_time_from_prg"], CFG["enforcement"]["quoted_time_from_dec"]
+
+def zone_at(text, m):
+    """(tzinfo or None, end of the zone text) for the zone written right after time match m."""
+    z = ZONE.match(text, m.end())
+    if not z: return None, m.end()
+    g = z.groups()
+    if z.group(0) == "Z" or z.group(0)[1:4].upper() in ("UTC", "GMT"):
+        sign, oh, om = g[0], g[1], g[2]
+        if not sign: return datetime.timezone.utc, z.end()
+    else:
+        sign, oh, om = g[3], g[4], g[5]
+        if not z.group(0)[0].isspace() and m.group(2) != "T" and (sign == "-" or re.match(r"\w", text[z.end():z.end() + 1])):
+            return None, m.end()   # "09:40-10:20" is a range, not an offset (Q-M1)
+    if int(oh) > 14 or int(om or 0) > 59: return None, m.end()
+    return datetime.timezone((-1 if sign == "-" else 1) * datetime.timedelta(hours=int(oh), minutes=int(om or 0))), z.end()
+
+def quoted_times(text, t):
+    """(start, end, shown text, aware time or None for an impossible date) for each time quoted in text; t (the row's
+    time) supplies a missing date or zone. For a range, start and end are the span's, so a marker before the range or
+    "(future)" after it covers both ends; an end without a zone takes the start's, a start the end's zone, and an end
+    without a date the start's date, a day later when it would otherwise come before the start (Q-L3)."""
+    ms = list(TIME.finditer(text))
+    zones = [zone_at(text, m) for m in ms]
+    days = [m.group(1) for m in ms]
+    span = [[m.start(), zones[k][1]] for k, m in enumerate(ms)]
+    range_start = {}   # range end index -> its start index, for an end without its own date
+    for k in range(len(ms) - 1):   # forward: an end without its own date inherits from the start
+        if RANGE_SEP.fullmatch(text, zones[k][1], ms[k + 1].start()) and not days[k + 1]:
+            range_start[k + 1] = k
+            if zones[k + 1][0] is None: zones[k + 1] = (zones[k][0], zones[k + 1][1])
+    for k in range(len(ms) - 2, -1, -1):   # backward: a start without a zone takes the end's; both share the span
+        if RANGE_SEP.fullmatch(text, zones[k][1] if zones[k][0] else ms[k].end(), ms[k + 1].start()):
+            if zones[k][0] is None: zones[k] = (zones[k + 1][0], ms[k].end())
+            span[k + 1][0] = span[k][0]; span[k][1] = span[k + 1][1]
+    qs = {}
+    for k, m in enumerate(ms):
+        _, _, hh, mm = m.groups()
+        day, (tz, zend) = days[k], zones[k]
+        if k in range_start and qs.get(range_start[k]) is not None and int(hh) <= 23 and int(mm) <= 59:
+            q0 = qs[range_start[k]]; tz = tz or q0.tzinfo; base = q0.astimezone(tz).date()
+            q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
+            if q < q0: q += datetime.timedelta(days=1)   # "23:40–00:20" ends the next day
+            qs[k] = q; yield span[k][0], span[k][1], text[m.start():zend], q; continue
+        if not day and tz is None: continue   # neither date nor zone: too often a duration or a version
+        if int(hh) > 23 or int(mm) > 59: continue
+        shown = text[m.start():zend]
+        tz = tz or t.tzinfo
+        if day:
+            try: base = datetime.datetime.strptime(day, "%Y-%m-%d").date()
+            except ValueError: yield span[k][0], span[k][1], shown, None; continue   # P-L1: "2026-02-30"
+            q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
+        else:
+            base = t.astimezone(tz).date()
+            cands = [datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz) + datetime.timedelta(days=d) for d in (-1, 0, 1)]
+            # the one in (t - 18 h, t + 6 h]: "00:20" at 23:50 is the next day, "09:05" at 23:10 the same day (P-L2)
+            q = next(x for x in cands if t - datetime.timedelta(hours=18) < x <= t + datetime.timedelta(hours=6))
+        qs[k] = q
+        yield span[k][0], span[k][1], shown, q
+
+quoted_bad = 0
+for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PRG", prg, ENFORCE_PRG, QUOTED_PRG)):
+    for i, c, _ in rs:
+        t = when(c[1])
+        if t is None or num(i) < floor: continue
+        text, said = " | ".join(c[2:]), set()
+        for start, end, shown, q in quoted_times(text, t):
+            if q is None:
+                quoted_bad += 1; fail(f"{i} quotes an impossible date {shown}"); continue
+            before = text[max(0, start - 40):start]
+            cut = list(CLAUSE_END.finditer(before))
+            if cut: before = before[cut[-1].end():]   # the marker must sit in the same clause (N-L3, nit 2)
+            before = " ".join(before.split()[-2:])     # … and within two words of the time (nit 2)
+            if q <= t + datetime.timedelta(minutes=1) or FUTURE.search(before) or text.startswith(" (future)", end): continue
+            if shown in said: continue
+            said.add(shown)
+            if num(i) < hist_floor:
+                print(f"  {i} quotes {shown} later than its own time {c[1][:20]} (historical, before the cut-over)"); continue
+            quoted_bad += 1
+            fail(f"{i} quotes {shown} later than its own time {c[1][:20]} — a time inside a row comes from the clock or a read-back, never from memory"
+                 + ("" if re.match(r"\d{4}-", shown) else "; if it is from another day, write its date"))   # nit 3
+if not quoted_bad: print("  no quoted time later than its row")
 
 # 9. Remediation-wave checks (REC-AUDIT-002, PLAN-RW-001: RW-ENF-04). Rows before the cut-over are reported, not failed.
 h(f"Ledger integrity (enforced from PRG-{ENFORCE_PRG:03d} / DEC-{ENFORCE_DEC:03d})")
@@ -408,7 +552,7 @@ for i, c, line in decs:
     impl = [x for x in inside if x[2] == "implementer"]
     why = f"inside implementer session {impl[-1][0]}" if impl else "outside any analyst session"
     if not why: continue
-    if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session (DEC-041, PRG-169)")
+    if num(i) >= ENFORCE_DEC: fail(f"{i} written {why} — decisions are recorded by an analyst session")   # DEC-041, PRG-169
     else: hist.append(f"{i} {why}")
 
 # 9b. files named by rows exist in git (any commit) or the working tree
@@ -470,7 +614,7 @@ debt = {}
 for t, _, i, line in events:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
-        if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first (F-07)")
+        if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07
     for m in re.finditer(r"(pending|resolves):(spec-debt-[A-Za-z0-9_.-]+)", line): debt[m.group(2)] = m.group(1) == "pending"
 
 # 9f. generated status blocks in the entry documents
@@ -558,13 +702,63 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
+# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time,
+# whose label begins with "authoriz…" and is not negated ("Stephen Cheng (authorization, push)"); the SHA-256 of each
+# migration since the previous main-schema: row as the file reads in the tree (one SHA-256 for each file the tree does
+# not hold); and the configuration digest: a further SHA-256 right after "digest" and its label words (L3, review
+# 6051592185; N-L5, review 6053628761; P-L4 and nit 4, review 6054409610; Q-L2 and nit 2, review 6055432905).
+# The label's first item, outside nested parentheses, is "authorization" or "authorized", optionally "… push",
+# "… in session" or "… by chat"; anything else (requested, to follow, none) does not authorize.
+MAIN_FROM = CFG["enforcement"]["main_push_from_prg"]
+MIG_FILES, MIG_DUPES = {}, set()   # migration number -> file SHA-256, from the tree
+for name_ in migs:
+    m_ = re.match(r"(\d{4})", name_)
+    if not m_: continue
+    if int(m_.group(1)) in MIG_FILES: MIG_DUPES.add(int(m_.group(1)))
+    MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
+for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
+AUTH_ITEM = re.compile(r"authori[sz](?:ation|ed)(?:\s+(?:push|in session|by chat))?", re.I)   # an allow-list (Q-L2)
+def top_items(label):
+    """A label's items, split at commas outside nested parentheses."""
+    items, depth, cur = [], 0, ""
+    for ch in label:
+        depth += (ch == "(") - (ch == ")" and depth > 0)
+        if ch == "," and depth == 0: items.append(cur.strip()); cur = ""
+        else: cur += ch
+    return items + [cur.strip()]
+prev_ver = None
+for i, c, l in prg:
+    vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
+    if not vers: continue
+    ver, before = max(vers), prev_ver
+    prev_ver = max(ver, prev_ver or 0)
+    if num(i) < MAIN_FROM: continue
+    nums = list(range(before + 1, ver + 1)) if before is not None and ver > before else [ver]
+    found = set(re.findall(r"\b[0-9a-f]{64}\b", l))
+    missing = []
+    t = when(c[1])
+    if not any(AUTH_ITEM.fullmatch(re.sub(r"\s*\(.*\)\s*$", "", top_items(lab)[0])) and (held_by("approver", nm, t) or held_by("god", nm, t))
+               for nm, lab in sdd_config.labelled(c[4])):
+        missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
+    present = [n for n in nums if n in MIG_FILES]
+    absent_hash = [f"{n:04d}" for n in present if MIG_FILES[n] not in found]
+    if absent_hash: missing.append(f"the SHA-256 of migration(s) {', '.join(absent_hash)} as they read in the tree")
+    mig_hashes = {MIG_FILES[n] for n in present}
+    others = found - mig_hashes
+    digests = [h_ for h_ in re.findall(r"digest(?:\s+SHA-?256)?(?:\s+of\s+[^\s|;,]+(?:\s+at\s+[0-9a-f]{7,40})?)?\s*[:=]?\s*\b([0-9a-f]{64})\b", l, re.I)
+               if h_ not in mig_hashes]
+    if not digests: missing.append("the configuration digest (a SHA-256 after \"digest\")")
+    not_in_tree = len(nums) - len(present)
+    if not_in_tree and len(others - set(digests[:1])) < not_in_tree:
+        missing.append(f"a SHA-256 for each of its {not_in_tree} migration file(s) not in the tree besides the digest ({len(others - set(digests[:1]))} found)")
+    if missing: fail(f"{i} records a main-database push (main-schema:) without {'; '.join(missing)}")
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")
 
 h("Rules for this session")
 for r in ("Status is what the logs say; there is no handoff file. Append, never edit, DEC-/PRG- rows; a literal '|' in a cell is written \\|.",
           "Approved subject paths are immutable; propose changes as a new revision for a new Gate 1.",
-          "Decisions the log resolves are not re-asked; the standing register says what is in force. Ask exactly one question when one is needed.",
+          "Decisions the log resolves are not re-asked; the standing register says what is in force. When a decision is needed, ask it with options, trade-offs and a recommendation.",
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",
           "pending:<id> opens exactly one id (a task id, F-nn, P0x-n or a slug defined in that row); resolves:<id> closes the same id.",
           "One writing session per clone at a time. Read-only sessions run git with GIT_OPTIONAL_LOCKS=0.",
