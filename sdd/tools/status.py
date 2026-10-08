@@ -440,46 +440,61 @@ else: print(f"  {bad} anomalies — append-only, so they stay; take new timestam
 # without a zone is in the row's offset; a time with neither date nor zone ("took 12:30") is not read. Both ends of a
 # range "13:40–14:20 +07" are read, with the zone written after the end (N-M2, N-L1, N-L2, review 6053628761).
 TIME = re.compile(r"(?<![\d:.])(?:(\d{4}-\d\d-\d\d)([T ]))?(\d\d):(\d\d)(?::\d\d(?:\.\d+)?)?(?![\d:]|\.\d)")
-ZONE = re.compile(r"Z\b|\s(?:UTC|GMT)\b|\s([+-])(\d\d)(?::?(\d\d))?(?![\d.:])")   # an offset after a space: "13:58 +07"
-ISO_ZONE = re.compile(r"([+-])(\d\d):?(\d\d)(?![\d.:])")                              # attached only in ISO form: "…T23:30:53+07:00"
+# a zone after the time: Z, UTC or GMT (any case, with an optional offset: "UTC+7"), or an offset after a space
+# ("13:58 +07"), attached only in ISO form or before a word boundary ("13:20+07"); a full stop may follow (P-M1, P-L5)
+END = r"(?![\d:]|\.\d)"
+ZONE = re.compile(r"Z\b|\s(?i:UTC|GMT)(?:([+-])(\d{1,2})(?::?(\d\d))?)?" + END + r"|\s?([+-])(\d\d)(?::?(\d\d))?" + END)
 RANGE_SEP = re.compile(r"\s*(?:-|–|—|to)\s*")
-FUTURE = re.compile(r"\b(?:expir\w*|until|due(?!\s+to\b)|deadline|valid|lapse\w*|renew\w*|scheduled|planned|set for|before the)\b|future:", re.I)
-CLAUSE_END = re.compile(r"[;|]|\.\s")
+FUTURE = re.compile(r"\b(?:expir(?:es|ing|y|ation)|until|due(?!\s+to\b)|deadline|valid|lapses?|renew(?:s|al|ing)?|scheduled|planned|set for|before the)\b|future:", re.I)
+CLAUSE_END = re.compile(r"[;|,]|\.\s")
 QUOTED_PRG, QUOTED_DEC = CFG["enforcement"]["quoted_time_from_prg"], CFG["enforcement"]["quoted_time_from_dec"]
 
 def zone_at(text, m):
     """(tzinfo or None, end of the zone text) for the zone written right after time match m."""
-    z = ZONE.match(text, m.end()) or (ISO_ZONE.match(text, m.end()) if m.group(2) == "T" else None)
+    z = ZONE.match(text, m.end())
     if not z: return None, m.end()
-    if z.group(0) == "Z" or z.group(0).strip() in ("UTC", "GMT"): return datetime.timezone.utc, z.end()
-    sign, oh, om = z.groups()
-    if int(oh) > 14: return None, m.end()
+    g = z.groups()
+    if z.group(0) == "Z" or z.group(0)[1:4].upper() in ("UTC", "GMT"):
+        sign, oh, om = g[0], g[1], g[2]
+        if not sign: return datetime.timezone.utc, z.end()
+    else:
+        sign, oh, om = g[3], g[4], g[5]
+        if not z.group(0)[0].isspace() and m.group(2) != "T" and re.match(r"\w", text[z.end():z.end() + 1]): return None, m.end()
+    if int(oh) > 14 or int(om or 0) > 59: return None, m.end()
     return datetime.timezone((-1 if sign == "-" else 1) * datetime.timedelta(hours=int(oh), minutes=int(om or 0))), z.end()
 
 def quoted_times(text, t):
-    """(start, end, shown text, aware time) for each time quoted in text; t (the row's time) supplies a missing date
-    or zone. start is the range's start for a range end, so a marker before the range covers both ends."""
+    """(start, end, shown text, aware time or None for an impossible date) for each time quoted in text; t (the row's
+    time) supplies a missing date or zone. For a range, start and end are the span's, so a marker before the range or
+    "(future)" after it covers both ends; an end without date or zone takes the start's, a start the end's zone."""
     ms = list(TIME.finditer(text))
     zones = [zone_at(text, m) for m in ms]
-    span_start = [m.start() for m in ms]
-    for k in range(len(ms) - 2, -1, -1):   # a range start without a zone takes the zone (and position) of its end
-        sep = RANGE_SEP.fullmatch(text, ms[k].end(), ms[k + 1].start())
-        if sep and zones[k][0] is None: zones[k] = (zones[k + 1][0], ms[k].end())
-        if sep: span_start[k + 1] = span_start[k]
+    days = [m.group(1) for m in ms]
+    span = [[m.start(), zones[k][1]] for k, m in enumerate(ms)]
+    for k in range(len(ms) - 1):   # forward: an end without its own date or zone inherits the start's
+        if RANGE_SEP.fullmatch(text, zones[k][1], ms[k + 1].start()) and not days[k + 1] and zones[k + 1][0] is None:
+            days[k + 1] = days[k]; zones[k + 1] = (zones[k][0], zones[k + 1][1])
+    for k in range(len(ms) - 2, -1, -1):   # backward: a start without a zone takes the end's; both share the span
+        if RANGE_SEP.fullmatch(text, zones[k][1] if zones[k][0] else ms[k].end(), ms[k + 1].start()):
+            if zones[k][0] is None: zones[k] = (zones[k + 1][0], ms[k].end())
+            span[k + 1][0] = span[k][0]; span[k][1] = span[k + 1][1]
     for k, m in enumerate(ms):
-        day, _, hh, mm = m.groups()
-        tz, end = zones[k]
+        _, _, hh, mm = m.groups()
+        day, (tz, zend) = days[k], zones[k]
         if not day and tz is None: continue   # neither date nor zone: too often a duration or a version
         if int(hh) > 23 or int(mm) > 59: continue
+        shown = text[m.start():zend]
         tz = tz or t.tzinfo
         if day:
-            base = datetime.datetime.strptime(day, "%Y-%m-%d").date()
+            try: base = datetime.datetime.strptime(day, "%Y-%m-%d").date()
+            except ValueError: yield span[k][0], span[k][1], shown, None; continue   # P-L1: "2026-02-30"
             q = datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz)
         else:
             base = t.astimezone(tz).date()
             cands = [datetime.datetime(base.year, base.month, base.day, int(hh), int(mm), tzinfo=tz) + datetime.timedelta(days=d) for d in (-1, 0, 1)]
-            q = min(cands, key=lambda x: abs(x - t))   # "23:58" in a row at 00:05 is the day before; "00:20" at 23:50 the day after
-        yield span_start[k], end, text[m.start():end], q
+            # the one in (t - 18 h, t + 6 h]: "00:20" at 23:50 is the next day, "09:05" at 23:10 the same day (P-L2)
+            q = next(x for x in cands if t - datetime.timedelta(hours=18) < x <= t + datetime.timedelta(hours=6))
+        yield span[k][0], span[k][1], shown, q
 
 quoted_bad = 0
 for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PRG", prg, ENFORCE_PRG, QUOTED_PRG)):
@@ -488,9 +503,12 @@ for name, rs, floor, hist_floor in (("DEC", decs, ENFORCE_DEC, QUOTED_DEC), ("PR
         if t is None or num(i) < floor: continue
         text, said = " | ".join(c[2:]), set()
         for start, end, shown, q in quoted_times(text, t):
+            if q is None:
+                quoted_bad += 1; fail(f"{i} quotes an impossible date {shown}"); continue
             before = text[max(0, start - 40):start]
             cut = list(CLAUSE_END.finditer(before))
-            if cut: before = before[cut[-1].end():]   # the marker must sit in the same clause (N-L3)
+            if cut: before = before[cut[-1].end():]   # the marker must sit in the same clause (N-L3, nit 2)
+            before = " ".join(before.split()[-2:])     # … and within two words of the time (nit 2)
             if q <= t + datetime.timedelta(minutes=1) or FUTURE.search(before) or text.startswith(" (future)", end): continue
             if shown in said: continue
             said.add(shown)
@@ -671,16 +689,20 @@ if ages: print(f"  open items: {len(ages)}; median age {ages[len(ages) // 2]} d;
 print(f"  spec debt open: {sum(1 for k in open_items if k.startswith('spec-debt-'))}")
 print(f"  corrections recorded (escaped defects in the ledger): {sum(1 for i, c, l in prg if re.match(r'Correction', c[2]))}")
 ms = [(m.group(1), i) for i, c, l in prg for m in re.finditer(r"main-schema:([0-9]{4}[A-Za-z0-9_]*)", l)]
-# LSN-010: a row that moves the main database names who authorized it (an "(authorization …)" label in the author
-# cell, not negated), the SHA-256 of each migration since the previous main-schema: row as the file reads in the tree
-# (a count of any hashes when the files are not in the tree), and the configuration digest: a further SHA-256 after
-# "digest" (L3, review 6051592185; N-L5, review 6053628761).
+# LSN-010: a row that moves the main database names who authorized it: the approver or a GOD holder at the row's time,
+# whose label begins with "authoriz…" and is not negated ("Stephen Cheng (authorization, push)"); the SHA-256 of each
+# migration since the previous main-schema: row as the file reads in the tree (one SHA-256 for each file the tree does
+# not hold); and the configuration digest: a further SHA-256 after "digest" (L3, review 6051592185; N-L5, review
+# 6053628761; P-L4 and nit 4, review 6054409610).
 MAIN_FROM = CFG["enforcement"]["main_push_from_prg"]
-MIG_FILES = {}   # migration number -> file SHA-256, from the tree
+MIG_FILES, MIG_DUPES = {}, set()   # migration number -> file SHA-256, from the tree
 for name_ in migs:
     m_ = re.match(r"(\d{4})", name_)
-    if m_: MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
-AUTH_LABEL = re.compile(r"\(([^()]*)\)")
+    if not m_: continue
+    if int(m_.group(1)) in MIG_FILES: MIG_DUPES.add(int(m_.group(1)))
+    MIG_FILES.setdefault(int(m_.group(1)), sha256((ROOT / MIGRATIONS / name_).read_bytes()))
+for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
+REFUSED = re.compile(r"\b(?:no|not|without|withheld|refused|pending|awaiting|denied|declined|revoked)\b", re.I)
 prev_ver = None
 for i, c, l in prg:
     vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
@@ -691,17 +713,20 @@ for i, c, l in prg:
     nums = list(range(before + 1, ver + 1)) if before is not None and ver > before else [ver]
     found = set(re.findall(r"\b[0-9a-f]{64}\b", l))
     missing = []
-    if not any(re.search(r"\bauthori[sz]ation\b", sdd_config.NEGATED.sub(" ", lab), re.I) for lab in AUTH_LABEL.findall(c[4])):
-        missing.append("who authorized it (an \"(authorization)\" label in the author cell)")
-    if all(n in MIG_FILES for n in nums):
-        absent = [f"{n:04d}" for n in nums if MIG_FILES[n] not in found]
-        if absent: missing.append(f"the SHA-256 of migration(s) {', '.join(absent)} as they read in the tree")
-        mig_hashes = {MIG_FILES[n] for n in nums}
-    else:
-        if len(found) < len(nums) + 1: missing.append(f"a SHA-256 for each of its {len(nums)} migration file(s) besides the digest ({len(found)} found)")
-        mig_hashes = set()
+    t = when(c[1])
+    if not any(re.match(r"authori[sz]", lab, re.I) and not REFUSED.search(lab) and (held_by("approver", nm, t) or held_by("god", nm, t))
+               for nm, lab in sdd_config.labelled(c[4])):
+        missing.append("who authorized it (the approver or a GOD holder labelled \"(authorization …)\" in the author cell)")
+    present = [n for n in nums if n in MIG_FILES]
+    absent_hash = [f"{n:04d}" for n in present if MIG_FILES[n] not in found]
+    if absent_hash: missing.append(f"the SHA-256 of migration(s) {', '.join(absent_hash)} as they read in the tree")
+    mig_hashes = {MIG_FILES[n] for n in present}
+    others = found - mig_hashes
     digests = [h_ for h_ in re.findall(r"digest[^|;]{0,120}?\b([0-9a-f]{64})\b", l, re.I) if h_ not in mig_hashes]
     if not digests: missing.append("the configuration digest (a SHA-256 after \"digest\")")
+    not_in_tree = len(nums) - len(present)
+    if not_in_tree and len(others - set(digests[:1])) < not_in_tree:
+        missing.append(f"a SHA-256 for each of its {not_in_tree} migration file(s) not in the tree besides the digest ({len(others - set(digests[:1]))} found)")
     if missing: fail(f"{i} records a main-database push (main-schema:) without {'; '.join(missing)}")
 g2 = [v for v in verdicts if v[1] == "2"]
 print(f"  main database schema: {ms[-1][0] + ' (' + ms[-1][1] + ')' if ms else 'not recorded'}; Gate 2 verdicts: {len(g2)}; accepted releases: {'none' if not g2 else 'see the app'}")

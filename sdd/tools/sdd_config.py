@@ -372,7 +372,7 @@ def verify_paths(cfg, root=None):
     return problems
 
 
-SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept\w*|reject\w*|sign(?:ed|s)?|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
+SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept(?:s|ed)?|reject(?:s|ed)?|sign(?:ed|s)?(?![-\s]in\b)|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
 NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not the approver", "no authorization"
 
 
@@ -388,6 +388,17 @@ def _parts(cell):
             if m: parts.append(cur); cur = ""; i += len(m.group(0)); continue
         cur += ch; i += 1
     return parts + [cur]
+
+
+def labelled(cell):
+    """(name, label) for each part of an author cell: the label is the text of the part's outer parentheses, nested
+    ones kept ("Stephen Cheng (authorization (DEC-066))" -> ("stephen cheng", "authorization (DEC-066)"))."""
+    out = []
+    for part in _parts(cell):
+        name, _, rest = part.partition("(")
+        label = rest[:rest.rfind(")")] if ")" in rest else rest
+        out.append((" ".join(name.split()).casefold(), label.strip()))
+    return out
 
 
 def signers(cell, signing_only=False):

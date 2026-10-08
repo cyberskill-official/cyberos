@@ -315,6 +315,10 @@ class Kit(unittest.TestCase):
             self.assertEqual(sdd_config.signers(cell, signing_only=True), ["stephen cheng"], cell)
         self.assertEqual(sdd_config.signers("Stephen Cheng (verdict", signing_only=True), ["stephen cheng"])   # nit 2: unclosed label
         self.assertEqual(sdd_config.signers("Stephen Cheng (no decision)", signing_only=True), [])
+        for cell in ("Stephen Cheng (sign-in)", "Stephen Cheng (present, signed in)", "Demo (acceptance)"):   # nit 3, review 6054409610
+            self.assertEqual(sdd_config.signers(cell, signing_only=True), [], cell)
+        self.assertEqual(sdd_config.labelled("Stephen Cheng (authorization (DEC-066)); Claude (push)"),
+                         [("stephen cheng", "authorization (DEC-066)"), ("claude", "push")])
 
     def test_a_gate_2_verdict_worded_accept_is_signed(self):   # N-L4, review 6053628761
         self.verdict_by("Kit Tester (verdict); Claude (record)")
@@ -385,14 +389,21 @@ class Kit(unittest.TestCase):
                "merged at 2099-01-01 03:30 UTC",                          # UTC as a word
                "valid 2099-01-09 10:00 +07; merged 2099-01-01T05:00:00Z",  # the marker sits in another clause
                "re-run due to a flake, passed 2099-01-01 10:30 +07",
-               "token valid until 2099-01-01 11:00 +07; merged 2099-01-01 11:00 +07"]   # the same text twice, judged each time
+               "token valid until 2099-01-01 11:00 +07; merged 2099-01-01 11:00 +07",   # the same text twice, judged each time
+               "Answer in session ≈ 10:58 +07.", "Answer in session 09:55–10:20 +07.",       # P-M1: a full stop after the zone
+               "read back 2099-01-01T03:30:53+00:00.", "read 2099-01-01 09:40–10:20",          # P-L5: the end takes the start's date
+               "merged at 2099-01-01 03:30 utc", "merged 10:30+07 today",                     # P-L5: lower case, attached offset
+               "valid 2099-01-09 10:00 +07, merged 2099-01-01T05:00:00Z",                     # nit 2: a comma ends the clause
+               "expired 2099-01-01 10:30 +07", "scheduled run passed 2099-01-01 10:30 +07", "planned and merged 2099-01-01 10:30 +07"]
         for text in bad:
             with self.subTest(text=text):
                 code, out = self.quoted(text)
                 self.assertEqual(code, 1, out[-1500:]); self.assertRegex(out, r"PRG-003 quotes .* later than its own time")
         good = ["drill set for 2099-01-12 09:00 +07", "token valid until 2099-02-01 10:00 +07", "future: 2099-01-02 09:00 +07",
                 "the drill 2099-01-02 09:00 +07 (future)", "read 09:40–10:00 +07", "read 09:40-10:00 +07", "answer ≈ 09:58 +07",
-                "answer 03:00 +00", "run 2099-01-01T02:59:59.5Z", "took 12:30 of runtime", "valid 09:00–12:00 +07"]
+                "answer 03:00 +00", "run 2099-01-01T02:59:59.5Z", "took 12:30 of runtime", "valid 09:00–12:00 +07",
+                "the drill 09:40–10:30 +07 (future)",                          # nit 1: (future) after a range covers both ends
+                "merged 2099-01-01 09:50 GMT+7", "merged 09:50+07 today", "read 2099-01-01 09:40–09:59"]   # P-L5
         for text in good:
             with self.subTest(text=text):
                 code, out = self.quoted(text)
@@ -401,12 +412,18 @@ class Kit(unittest.TestCase):
         p = self.root / "sdd/records/progress.md"; keep = p.read_text(encoding="utf-8")
         for row_t, text, expect in (("2099-01-01 23:50 +0700", "Answer in session ≈ 00:20 +07", 1),
                                     ("2099-01-02 06:40 +0700", "read back 00:30Z", 1),
-                                    ("2099-01-02 00:05 +0700", "Answer in session ≈ 23:58 +07", 0)):
+                                    ("2099-01-02 00:05 +0700", "Answer in session ≈ 23:58 +07", 0),
+                                    ("2099-01-01 23:10 +0700", "Stephen answered in session ≈ 09:05 +07", 0)):   # P-L2
             with self.subTest(row=row_t, text=text):
                 self.append("sdd/records/progress.md", f"| PRG-003 | {row_t} | {text} | reported complete | Kit Tester | none |\n")
                 code, out = tool("status.py", self.root, "--check")
                 p.write_text(keep, encoding="utf-8")
                 self.assertEqual(code, expect, out[-1500:])
+
+    def test_an_impossible_quoted_date_fails_with_its_row(self):   # P-L1, review 6054409610
+        code, out = self.quoted("the ruleset was read 2099-02-30 10:00 +07")
+        self.assertEqual(code, 1, out[-1500:]); self.assertIn("PRG-003 quotes an impossible date 2099-02-30 10:00 +07", out)
+        self.assertNotIn("Traceback", out)
 
     def test_a_quoted_time_before_the_cut_over_is_reported_only(self):   # M1, review 6051592185
         self.edit("sdd/sdd.toml", "[enforcement]", "[enforcement]\nquoted_time_from_prg = 4")
@@ -416,12 +433,12 @@ class Kit(unittest.TestCase):
     def test_a_main_push_row_names_authorization_hashes_and_digest(self):   # LSN-010; L3 (6051592185), N-L5 (6053628761)
         log = "sdd/records/progress.md"
         self.append(log, f"| PRG-003 | {T0.format(1)} | Main migrated | reported complete | Kit Tester | main-schema:0001_init |\n")
-        self.check(1, r"PRG-003 records a main-database push \(main-schema:\) without who authorized it .*; a SHA-256 for each of its 1 migration file\(s\).*; the configuration digest")
+        self.check(1, r"PRG-003 records a main-database push \(main-schema:\) without who authorized it .*; the configuration digest .*; a SHA-256 for each of its 1 migration file\(s\) not in the tree")
         self.edit(log, "| Main migrated | reported complete | Kit Tester |", f"| Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest SHA-256 {'b' * 64} | reported complete | Kit Tester (authorization); Claude (push) |")
         self.check(0)
         # the words alone are not enough: two files, one hash, no digest value, nobody labelled as authorizing
         self.append(log, f"| PRG-004 | {T0.format(2)} | Main pushed 0002 and 0003 with no authorization recorded; digest not taken; 0002 SHA-256 {'c' * 64} | reported complete | Kit Tester | main-schema:0003_more |\n")
-        self.check(1, r"PRG-004 .* without who authorized it .*; a SHA-256 for each of its 2 migration file\(s\) besides the digest \(1 found\); the configuration digest")
+        self.check(1, r"PRG-004 .* without who authorized it .*; the configuration digest .*; a SHA-256 for each of its 2 migration file\(s\) not in the tree besides the digest \(1 found\)")
 
     def test_a_main_push_row_carries_the_real_migration_hashes(self):   # N-L5, review 6053628761
         mig = self.root / "db/migrations"; mig.mkdir(parents=True)
@@ -433,10 +450,36 @@ class Kit(unittest.TestCase):
         self.append(log, f"| PRG-003 | {T0.format(1)} | Main migrated: plan file sha256 {'d' * 64}, configuration digest {'e' * 64} | reported complete | Kit Tester (no authorization); Claude (push) | main-schema:0001_init |\n")
         self.check(1, r"PRG-003 .* without who authorized it .*; the SHA-256 of migration\(s\) 0001 as they read in the tree")
         self.edit(log, f"plan file sha256 {'d' * 64}", f"0001_init.sql SHA-256 {real}")
-        self.edit(log, "Kit Tester (no authorization)", "Kit Tester (authorization)")
+        self.edit(log, "Kit Tester (no authorization)", "Kit Tester (authorization (owner's push rule))")   # a nested label counts
         tool("sdd_docs.py", self.root, "--write")   # the generated block names the new migration
         self.commit("db: first migration")
         self.check(0)
+
+    def test_main_push_authorization_must_be_the_approvers_and_not_withheld(self):   # P-L4, review 6054409610
+        log = "sdd/records/progress.md"
+        row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
+        p = self.root / log; keep = p.read_text(encoding="utf-8")
+        for cell, expect in (("Kit Tester (without authorization); Claude (push)", 1), ("Kit Tester (authorization withheld)", 1),
+                             ("Kit Tester (awaiting authorization)", 1), ("Claude (authorization, push); Kit Tester (record)", 1),
+                             ("Random Person (authorization)", 1), ("Kit Tester (authorization, push)", 0)):
+            with self.subTest(cell=cell):
+                self.append(log, row.format(cell))
+                code, out = tool("status.py", self.root, "--check")
+                p.write_text(keep, encoding="utf-8")
+                self.assertEqual(code, expect, out[-1500:])
+
+    def test_main_push_hashes_are_checked_per_file_and_numbers_are_unique(self):   # nit 4, review 6054409610
+        mig = self.root / "db/migrations"; mig.mkdir(parents=True)
+        (mig / "0001_init.sql").write_text("create table a ();\n", encoding="utf-8")
+        self.edit("sdd/sdd.toml", 'migrations = ""', 'migrations = "db/migrations"')
+        self.edit("sdd/sdd.toml", 'dir = ""', 'dir = "db"')
+        log = "sdd/records/progress.md"
+        self.append(log, f"| PRG-003 | {T0.format(1)} | Main pushed: 0000_base.sql SHA-256 {'c' * 64} | reported complete | Kit Tester (authorization) | main-schema:0000_base |\n")
+        # 0001 is in the tree with a wrong hash, 0002 is not in the tree: the present file is still compared
+        self.append(log, f"| PRG-004 | {T0.format(2)} | Main pushed: 0001 SHA-256 {'d' * 64}, 0002 SHA-256 {'e' * 64}, configuration digest {'f' * 64} | reported complete | Kit Tester (authorization) | main-schema:0002_two |\n")
+        self.check(1, r"PRG-004 .* the SHA-256 of migration\(s\) 0001 as they read in the tree")
+        (mig / "0001_again.sql").write_text("select 1;\n", encoding="utf-8")
+        self.check(1, r"two migration files share the number 0001")
 
     def test_an_open_session_on_another_branch_is_reported(self):   # REC-AUDIT-001 F-11
         base = git(self.root, "rev-parse", "HEAD")
