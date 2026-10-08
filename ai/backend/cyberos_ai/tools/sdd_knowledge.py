@@ -6,9 +6,21 @@ from pydantic import BaseModel, Field
 
 from cyberos_ai.tools.base import BaseAgentTool, ToolContext
 
+# A query covering several points matches every chunk only in part: the re-ranker scores them all below its threshold
+# and the search finds nothing (a 6-step scenario scored 0.28; each of its points alone 0.66-0.87).
+MAX_QUERY_CHARS = 200
+SPLIT_QUERY = (
+    "Lỗi: câu truy vấn dài {n} ký tự và gồm nhiều ý nên không tra cứu chính xác được (tối đa {max} ký tự). "
+    'Hãy tách thành từng ý và gọi lại với một câu ngắn cho mỗi ý, ví dụ "IPN VNPay gửi 2 lần"; khi đã biết mã spec, '
+    "đọc nguyên văn bằng get_full_spec_content."
+)
+
 
 class SearchArgs(BaseModel):
-    query: str = Field(min_length=1, description="Câu hỏi hoặc từ khoá cần tra trong kho tài liệu SDD")
+    query: str = Field(
+        min_length=1,
+        description="Một ý cần tra, viết ngắn (dưới 15 từ). Câu hỏi nhiều ý thì tra từng ý, mỗi lần một câu ngắn",
+    )
 
 
 class SpecIdArgs(BaseModel):
@@ -24,6 +36,8 @@ class SearchSddKnowledge(BaseAgentTool):
     args_schema: type[BaseModel] = SearchArgs
 
     async def run(self, args: SearchArgs, ctx: ToolContext) -> str:
+        if len(args.query) > MAX_QUERY_CHARS:
+            return SPLIT_QUERY.format(n=len(args.query), max=MAX_QUERY_CHARS)
         results = await ctx.retriever.search(args.query)
         if not results:
             return f"Không tìm thấy tài liệu SDD nào liên quan đến: {args.query}"
