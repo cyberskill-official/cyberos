@@ -6,10 +6,11 @@ flow goes to Tool_Executor, which runs it and comes back; if it answers in text,
 question (AGENT_MAX_TOOL_CALLS): past that the agent stops with an explanation instead of looping (and instead of
 LangGraph's recursion error). RECURSION_LIMIT leaves room for the highest limit settings allow.
 
-The first tool round of a question also reads whole the specs it needs, picked from the catalog. Measured on a
-six-step scenario with qwen3:8b: more tool calls alone kept the answer as poor (1.25/10, the agent searched step by
-step) and so did telling it to read the specs whole; given the specs to read, it covered far more. A greeting calls no
-tool, so it reads nothing; once the specs are read, the answering model (LLM_MODEL_THOROUGH when set) takes over.
+When a question's first tool call goes to the SDD knowledge, that round also reads whole the specs the question
+needs, picked from the catalog. Measured on a six-step scenario with qwen3:8b: more tool calls alone kept the answer
+as poor (1.25/10, the agent searched step by step) and so did telling it to read the specs whole; given the specs to
+read, it covered far more. A greeting calls no tool, so it reads nothing; once the tools have run, the answering model
+(LLM_MODEL_THOROUGH when set) takes over.
 """
 
 import asyncio
@@ -40,6 +41,9 @@ log = logging.getLogger(__name__)
 AGENT_NODE = "Agent_Thinking"
 TOOL_NODE = "Tool_Executor"
 CATALOG_TOOL, READ_TOOL = "list_sdd_specs", "get_full_spec_content"
+# a call to one of these is a question about the specs: its first tool round also reads them whole; a tool added for
+# something else (a Jira lookup, an HR API) runs alone (docs/add-a-tool.md)
+SDD_TOOLS = {"search_sdd_knowledge", READ_TOOL, CATALOG_TOOL}
 CHOOSING = "🧭 Đang chọn các spec liên quan để đọc nguyên văn..."
 # per question, the catalog and the specs read included: answers graded right used 3-7 (proposed on #268; the 5
 # agreed on #266, point 7, was for an agent that only searched)
@@ -186,7 +190,7 @@ def build_agent_graph(
             log.info("[Agent] %s ran %s", TOOL_NODE, call["name"])
             results.append(ToolMessage(content=content, tool_call_id=call["id"], name=call["name"]))
         made = state["tool_calls_made"] + len(last.tool_calls)
-        if reading and first_round:
+        if reading and first_round and any(call["name"] in SDD_TOOLS for call in last.tool_calls):
             read, made = await read_relevant_specs(state["messages"], results, made)
             results += read
         return {"messages": results, "tool_calls_made": made}
