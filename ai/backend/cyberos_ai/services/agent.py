@@ -23,6 +23,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
+from cyberos_ai.services.grounding import unsupported_terms
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
 from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, TranscriptEntry, count_tokens
 from cyberos_ai.tools.base import ToolContext
@@ -80,10 +81,17 @@ CORRECTION = (
     "nếu không tìm thấy, nói rõ là Hệ thống không có Spec này."
 )
 NO_SPEC_PREFIX = "Hệ thống không có Spec"  # how the persona's hard rule tells the model to say it
+GROUNDING = (
+    "Câu trả lời vừa rồi dùng {terms}, nhưng nội dung spec đã đọc không có. Không tự đặt ra mã lỗi, mã HTTP, trạng "
+    "thái, API hay bảng. Viết lại câu trả lời, không gọi thêm công cụ: bỏ các tên đó; điểm nào spec không quy định "
+    'thì ghi rõ "spec không quy định".'
+)
+UNVERIFIED = "\n\n⚠️ Chưa kiểm chứng: {terms} không có trong nội dung spec đã đọc, có thể không đúng."
 # streaming (issue 3.1): what the client shows while the agent works
 THINKING = "🤔 Đang phân tích câu hỏi..."
 SYNTHESIZING = "🧠 Đang tổng hợp câu trả lời..."
 REASONING = "🧠 Đang suy luận kỹ, có thể mất vài phút..."  # the thorough model thinks before its first word
+CHECKING = "🔎 Đang đối chiếu mã lỗi, API và bảng với spec..."
 STREAM_ERROR = "Xin lỗi, hệ thống AI đang gặp sự cố hoặc phản hồi quá lâu. Hãy thử lại sau ít phút."
 RESET = {"type": "reset"}  # drop the text streamed so far: it was a draft (text before a tool call, a replaced answer)
 DONE = {"type": "done"}
@@ -133,6 +141,8 @@ def build_agent_graph(
             if not reply.tool_calls and unknown_citations(reply, state["messages"]):
                 log.warning("[Citation] still unsourced: answered that no spec covers it")
                 reply = AIMessage(NO_SPEC_ANSWER)
+        if not reply.tool_calls and (invented := unsupported_terms(reply, state["messages"])):
+            reply = await grounded(prompt, reply, invented, state["messages"])
         if reply.tool_calls and state["tool_calls_made"] >= max_tool_calls:
             log.warning("[Agent] %s wanted a tool after %d calls: stopped", AGENT_NODE, max_tool_calls)
             return {
@@ -152,6 +162,22 @@ def build_agent_graph(
             reply = _with_sources(reply, state["messages"])
             log.info("[Agent] %s -> END", AGENT_NODE)
         return {"messages": [reply]}
+
+    async def grounded(prompt: list, reply: AIMessage, invented: list[str], context: list) -> AIMessage:
+        """An answer naming codes, statuses, APIs or tables no spec read states (issue 2.4) is rewritten once, without
+        more tools and without keeping it. A rewrite that asks for a tool, cites unread specs or comes back empty is
+        not taken; whatever the answer kept still invents is flagged to the reader."""
+        log.warning("[Grounding] %s used %s, not in the specs read: asked again", AGENT_NODE, ", ".join(invented))
+        await adispatch_custom_event("status", {"message": CHECKING})
+        retry = await bound.ainvoke([*prompt, reply, HumanMessage(GROUNDING.format(terms=_listed(invented)))])
+        if retry.tool_calls or not str(retry.content).strip() or unknown_citations(retry, context):
+            retry, still = reply, invented
+        else:
+            still = unsupported_terms(retry, context)
+        if not still:
+            return retry
+        log.warning("[Grounding] still not in the specs read: %s (flagged)", ", ".join(still))
+        return AIMessage(str(retry.content) + UNVERIFIED.format(terms=_listed(still)))
 
     async def run_tools(state: AgentState) -> dict:
         last = state["messages"][-1]
@@ -222,6 +248,10 @@ def _with_sources(reply: AIMessage, messages: Sequence[BaseMessage]) -> AIMessag
         return reply
     line = "Nguồn: " + ", ".join(f"[{title}]({spec_id})" for spec_id, title in sources.items())
     return reply.model_copy(update={"content": f"{reply.content}\n\n{line}"})
+
+
+def _listed(terms: Sequence[str]) -> str:
+    return ", ".join(f"`{term}`" for term in terms)
 
 
 def _first_tool_call_only(reply: AIMessage) -> AIMessage:

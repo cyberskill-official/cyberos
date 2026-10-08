@@ -302,3 +302,64 @@ async def test_the_session_summary_reaches_the_model_labelled_as_context_not_as_
 
 def test_the_persona_says_earlier_answers_are_not_a_source():
     assert "Câu trả lời trước" in load_prompt("agent_persona").system
+
+
+class LoginSpecTool(FakeSpecTool):
+    async def run(self, args, ctx):
+        return f"{args.spec_id} — Luồng đăng nhập\n\n| 401 | INVALID_CREDENTIALS | Sai email hoặc mật khẩu |"
+
+
+def read_then(*answers):
+    replies = [AIMessage(a) if isinstance(a, str) else a for a in answers]
+    return [AIMessage("", tool_calls=[call("SPC-1", "c1")]), *replies]
+
+
+async def test_an_answer_naming_an_error_code_no_spec_has_is_rewritten_without_tools():
+    script = read_then(
+        "Tự đổi role trả `UNAUTHORIZED_ROLE_CHANGE` [Luồng đăng nhập](SPC-1).",
+        "Spec không quy định mã lỗi khi tự đổi role [Luồng đăng nhập](SPC-1).",
+    )
+    graph, model, _ = graph_with(script, tool=LoginSpecTool())
+
+    nodes, final = await visited(graph, [HumanMessage("Tự đổi role thì API trả gì?")])
+
+    assert nodes == [AGENT_NODE, TOOL_NODE, AGENT_NODE]
+    correction = model.seen[2][-1].content
+    assert "`UNAUTHORIZED_ROLE_CHANGE`" in correction and "không gọi thêm công cụ" in correction
+    assert final.content == "Spec không quy định mã lỗi khi tự đổi role [Luồng đăng nhập](SPC-1)."
+
+
+async def test_names_the_specs_state_need_no_second_pass():
+    answer = "Sai mật khẩu trả 401 `INVALID_CREDENTIALS` [Luồng đăng nhập](SPC-1)."
+    graph, model, _ = graph_with(read_then(answer), tool=LoginSpecTool())
+
+    _, final = await visited(graph, [HumanMessage("Sai mật khẩu thì sao?")])
+
+    assert len(model.seen) == 2 and final.content == answer
+
+
+async def test_a_rewrite_still_naming_invented_codes_is_kept_with_a_warning():
+    script = read_then("Trả `UNAUTHORIZED_ROLE_CHANGE` [Luồng đăng nhập](SPC-1).", "Trả 403 [Luồng đăng nhập](SPC-1).")
+    graph, _, _ = graph_with(script, tool=LoginSpecTool())
+
+    _, final = await visited(graph, [HumanMessage("Tự đổi role thì sao?")])
+
+    assert final.content.startswith("Trả 403 [Luồng đăng nhập](SPC-1).")
+    assert final.content.endswith("⚠️ Chưa kiểm chứng: `403` không có trong nội dung spec đã đọc, có thể không đúng.")
+
+
+async def test_a_rewrite_asking_for_a_tool_is_not_taken():
+    script = read_then(
+        "Trả `UNAUTHORIZED_ROLE_CHANGE` [Luồng đăng nhập](SPC-1).", AIMessage("", tool_calls=[call("SPC-4", "c2")])
+    )
+    graph, _, _ = graph_with(script, tool=LoginSpecTool())
+
+    nodes, final = await visited(graph, [HumanMessage("Tự đổi role thì sao?")])
+
+    assert nodes == [AGENT_NODE, TOOL_NODE, AGENT_NODE]
+    assert final.content.startswith("Trả `UNAUTHORIZED_ROLE_CHANGE` [Luồng đăng nhập](SPC-1).")
+    assert "⚠️ Chưa kiểm chứng: `UNAUTHORIZED_ROLE_CHANGE`" in final.content
+
+
+def test_the_persona_forbids_inventing_codes_apis_and_tables():
+    assert "spec không quy định" in load_prompt("agent_persona").system

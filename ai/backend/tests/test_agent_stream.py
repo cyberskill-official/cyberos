@@ -186,3 +186,19 @@ async def test_an_empty_question_is_refused(bad):
     agent, _ = agent_with([])
     with pytest.raises(ValueError):
         await collect(agent, bad)
+
+
+async def test_an_answer_rewritten_by_the_grounding_check_replaces_the_streamed_one():
+    from cyberos_ai.services.agent import CHECKING
+
+    script = [
+        AIMessage("", tool_calls=[call("SPC-2", "c1")]),
+        AIMessage("IPN lệch tiền trả `RspCode = 04` [Luồng thanh toán đơn hàng](SPC-2)."),
+        AIMessage("Spec không quy định IPN lệch tiền [Luồng thanh toán đơn hàng](SPC-2)."),
+    ]
+    agent, _ = agent_with(script, tool=TitledSpecTool())
+
+    events = await collect(agent, "IPN lệch tiền thì sao?")
+
+    assert {"type": "status", "message": CHECKING} in events
+    assert answer_of(events) == "Spec không quy định IPN lệch tiền [Luồng thanh toán đơn hàng](SPC-2)."
