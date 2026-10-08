@@ -394,7 +394,10 @@ class Kit(unittest.TestCase):
                "read back 2099-01-01T03:30:53+00:00.", "read 2099-01-01 09:40–10:20",          # P-L5: the end takes the start's date
                "merged at 2099-01-01 03:30 utc", "merged 10:30+07 today",                     # P-L5: lower case, attached offset
                "valid 2099-01-09 10:00 +07, merged 2099-01-01T05:00:00Z",                     # nit 2: a comma ends the clause
-               "expired 2099-01-01 10:30 +07", "scheduled run passed 2099-01-01 10:30 +07", "planned and merged 2099-01-01 10:30 +07"]
+               "expired 2099-01-01 10:30 +07", "scheduled run passed 2099-01-01 10:30 +07", "planned and merged 2099-01-01 10:30 +07",
+               "Answer in session ≈ 10:58 +07: Recommend A",                   # Q-M2: a colon after the zone
+               "read 2099-01-01 09:40-10:20",                                  # Q-M1: a hyphen range, read as a range
+               "merged 2099-01-01 10:30 UTC +7"]                               # nit 4: "UTC +h"
         for text in bad:
             with self.subTest(text=text):
                 code, out = self.quoted(text)
@@ -402,7 +405,10 @@ class Kit(unittest.TestCase):
         good = ["drill set for 2099-01-12 09:00 +07", "token valid until 2099-02-01 10:00 +07", "future: 2099-01-02 09:00 +07",
                 "the drill 2099-01-02 09:00 +07 (future)", "read 09:40–10:00 +07", "read 09:40-10:00 +07", "answer ≈ 09:58 +07",
                 "answer 03:00 +00", "run 2099-01-01T02:59:59.5Z", "took 12:30 of runtime", "valid 09:00–12:00 +07",
-                "the drill 09:40–10:30 +07 (future)",                          # nit 1: (future) after a range covers both ends
+                "the drill 10:40–11:30 +07 (future)",                          # nit 1: (future) after a range covers both ends
+                "session 2099-01-01 09:40-10:00 +07", "gh api 2099-01-01 09:40-10:00.",   # Q-M1: no offset read from a hyphen range
+                "merged 2099-01-01 03:30 UTC +7", "tokens expire 2099-02-01 10:00 +07", "grace lapsing 2099-02-01 10:00 +07",
+                "the 03:30 UTCtime field",                                     # nit 4: not a zone
                 "merged 2099-01-01 09:50 GMT+7", "merged 09:50+07 today", "read 2099-01-01 09:40–09:59"]   # P-L5
         for text in good:
             with self.subTest(text=text):
@@ -413,7 +419,9 @@ class Kit(unittest.TestCase):
         for row_t, text, expect in (("2099-01-01 23:50 +0700", "Answer in session ≈ 00:20 +07", 1),
                                     ("2099-01-02 06:40 +0700", "read back 00:30Z", 1),
                                     ("2099-01-02 00:05 +0700", "Answer in session ≈ 23:58 +07", 0),
-                                    ("2099-01-01 23:10 +0700", "Stephen answered in session ≈ 09:05 +07", 0)):   # P-L2
+                                    ("2099-01-01 23:10 +0700", "Stephen answered in session ≈ 09:05 +07", 0),   # P-L2
+                                    ("2099-01-02 10:01 +0700", "Stephen's run 2099-01-01 09:40–10:20 +07", 0),  # Q-L3: the end takes the start's date
+                                    ("2099-01-02 00:10 +0700", "run 2099-01-01 23:40–00:20", 1)):               # Q-L3: … a day later past midnight
             with self.subTest(row=row_t, text=text):
                 self.append("sdd/records/progress.md", f"| PRG-003 | {row_t} | {text} | reported complete | Kit Tester | none |\n")
                 code, out = tool("status.py", self.root, "--check")
@@ -461,12 +469,19 @@ class Kit(unittest.TestCase):
         p = self.root / log; keep = p.read_text(encoding="utf-8")
         for cell, expect in (("Kit Tester (without authorization); Claude (push)", 1), ("Kit Tester (authorization withheld)", 1),
                              ("Kit Tester (awaiting authorization)", 1), ("Claude (authorization, push); Kit Tester (record)", 1),
-                             ("Random Person (authorization)", 1), ("Kit Tester (authorization, push)", 0)):
+                             ("Random Person (authorization)", 1), ("Kit Tester (authorization, push)", 0),
+                             ("Kit Tester (authorization requested)", 1), ("Kit Tester (authorization: none)", 1),   # Q-L2: an allow-list
+                             ("Kit Tester (authorization to follow)", 1), ("Kit Tester (authorization, push (no dry run))", 0),
+                             ("Kit Tester (authorization in session, no screenshot)", 0), ("Kit Tester (record) (authorization)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")
                 p.write_text(keep, encoding="utf-8")
                 self.assertEqual(code, expect, out[-1500:])
+
+    def test_a_negated_digest_is_not_a_digest(self):   # nit 2, review 6055432905
+        self.append("sdd/records/progress.md", f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}; digest not taken, plan {'b' * 64} | reported complete | Kit Tester (authorization) | main-schema:0001_init |\n")
+        self.check(1, r"PRG-003 .* the configuration digest")
 
     def test_main_push_hashes_are_checked_per_file_and_numbers_are_unique(self):   # nit 4, review 6054409610
         mig = self.root / "db/migrations"; mig.mkdir(parents=True)

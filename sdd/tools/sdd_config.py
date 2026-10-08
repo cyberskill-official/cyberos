@@ -391,13 +391,22 @@ def _parts(cell):
 
 
 def labelled(cell):
-    """(name, label) for each part of an author cell: the label is the text of the part's outer parentheses, nested
-    ones kept ("Stephen Cheng (authorization (DEC-066))" -> ("stephen cheng", "authorization (DEC-066)"))."""
+    """(name, label) for each top-level parenthesised group of each part of an author cell, nested parentheses kept:
+    "Stephen Cheng (authorization (DEC-066)); Claude (push)" -> [("stephen cheng", "authorization (DEC-066)"),
+    ("claude", "push")]; "Ann (record) (authorization)" gives two pairs for ann (Q-L2, review 6055432905)."""
     out = []
     for part in _parts(cell):
-        name, _, rest = part.partition("(")
-        label = rest[:rest.rfind(")")] if ")" in rest else rest
-        out.append((" ".join(name.split()).casefold(), label.strip()))
+        name, depth, start, groups = part.split("(", 1)[0], 0, None, []
+        for j, ch in enumerate(part):
+            if ch == "(":
+                if depth == 0: start = j + 1
+                depth += 1
+            elif ch == ")" and depth:
+                depth -= 1
+                if depth == 0: groups.append(part[start:j].strip())
+        if depth and start is not None: groups.append(part[start:].strip())   # an unclosed label still labels
+        name = " ".join(name.split()).casefold()
+        out += [(name, g) for g in groups] or [(name, "")]
     return out
 
 

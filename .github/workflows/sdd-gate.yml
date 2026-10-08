@@ -129,15 +129,19 @@ jobs:
           # legacy-secret-triage). The tip must be an ancestor of the commit the scan starts from: on a pull request of
           # its base, so every commit of the pull request stays in the range and a value that could block later merges
           # never merges (N-M1, review 6053628761); on a push of HEAD. On a pull request it also may not move past the
-          # base's own value, so no pull request narrows later scans (P-L3, review 6054409610); that comparison is
-          # skipped only when the base's value is unusable, so a broken value can still be repaired. A configuration
-          # problem makes `get` exit 1 and fails this step (fail closed).
+          # base's own value, so no pull request narrows later scans (P-L3, review 6054409610). The base's value is read
+          # by the base's own sdd/tools, never by code the pull request controls (Q-L1, review 6055432905); the
+          # comparison is skipped only when the base itself cannot give a usable value, so a broken value can still be
+          # repaired. A configuration problem makes `get` exit 1 and fails this step (fail closed).
           tip="$(python3 sdd/tools/sdd_config.py get repository.legacy_tip)"
+          if [ -n "$tip" ] && ! git cat-file -e "${tip}^{commit}" 2>/dev/null; then
+            echo "repository.legacy_tip ${tip} is not a commit in this repository"; exit 1
+          fi
           if [ "$EVENT" = pull_request ]; then
             anchor="$PR_BASE"
-            base_cfg="$RUNNER_TEMP/base-cfg"; mkdir -p "$base_cfg/sdd"
-            if git show "$PR_BASE:sdd/sdd.toml" > "$base_cfg/sdd/sdd.toml" 2>/dev/null \
-               && base_tip="$(SDD_ROOT="$base_cfg" python3 sdd/tools/sdd_config.py get repository.legacy_tip 2>/dev/null)" \
+            base_cfg="$RUNNER_TEMP/base-cfg"; mkdir -p "$base_cfg"
+            if git archive "$PR_BASE" sdd/sdd.toml sdd/tools 2>/dev/null | tar -x -C "$base_cfg" \
+               && base_tip="$(SDD_ROOT="$base_cfg" python3 "$base_cfg/sdd/tools/sdd_config.py" get repository.legacy_tip 2>/dev/null)" \
                && { [ -z "$base_tip" ] || git merge-base --is-ancestor "$base_tip" "$PR_BASE" 2>/dev/null; }; then
               if [ -z "$base_tip" ] && [ -n "$tip" ]; then
                 echo "repository.legacy_tip: the base scans the whole history; this pull request may not narrow it to ${tip}"; exit 1
