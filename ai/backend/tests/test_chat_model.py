@@ -25,3 +25,11 @@ def test_the_thorough_reasoning_effort_can_be_set_explicitly():
     settings = make_settings(llm_model_thorough="o4-mini", llm_reasoning_effort_thorough="high")
 
     assert build_thorough_chat_model(settings).reasoning_effort == "high"
+
+
+def test_both_models_ask_for_token_usage_while_streaming():  # tokens and cost of streamed answers (4.1)
+    # through another base URL (Ollama), ChatOpenAI does not ask for usage unless told to
+    settings = make_settings(llm_model_thorough="qwen3:14b", openai_base_url="http://localhost:11434/v1")
+
+    assert build_chat_model(settings).stream_usage is True
+    assert build_thorough_chat_model(settings).stream_usage is True

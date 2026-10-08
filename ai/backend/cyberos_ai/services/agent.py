@@ -26,6 +26,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
+from cyberos_ai.infrastructure.tracing import Tracing
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
 from cyberos_ai.services.grounding import unsupported_terms
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
@@ -281,6 +282,7 @@ class ChatAgent:
         max_tool_calls: int = MAX_TOOL_CALLS,
         selector: Selector | None = None,
         thorough_model: BaseChatModel | None = None,
+        tracing: Tracing | None = None,
     ) -> None:
         self._model = model
         self._tools = tools
@@ -289,6 +291,7 @@ class ChatAgent:
         self._max_tool_calls = max_tool_calls  # AGENT_MAX_TOOL_CALLS, the specs read included
         self._selector = selector  # picks the specs a question needs, read whole; without it, nothing is read up front
         self._thorough_model = thorough_model  # answers once the specs are read (LLM_MODEL_THOROUGH); else model does
+        self._tracing = tracing or Tracing()  # Langfuse (issue 4.1); off: no callbacks, nothing recorded
 
     def graph(self, ctx: ToolContext):
         return build_agent_graph(
@@ -301,20 +304,27 @@ class ChatAgent:
             answer_model=self._thorough_model,
         )
 
+    def _config(self) -> dict:
+        # run_name names the chain in a trace; callbacks: Langfuse's handler when tracing is on (issue 4.1)
+        return {"recursion_limit": RECURSION_LIMIT, "run_name": "agent_chain", "callbacks": self._tracing.callbacks()}
+
     async def ask(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AIMessage:
         if not text or not text.strip():
             raise ValueError("an empty question")
-        reason = blocked_reason(text)
-        if reason:  # refused before the graph: no tokens spent, nothing written to the session (issue 2.4)
-            log.warning("[Guardrail] refused (%s)", reason)
-            return AIMessage(REFUSAL)
-        history = await self._memory.context_for_model(user_id, session_id)
-        inputs = self.initial_state(history, text)
-        log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
-        result = await self.graph(ctx).ainvoke(inputs, config={"recursion_limit": RECURSION_LIMIT})
-        new = result["messages"][len(history) :]
-        await self._finish(user_id, session_id, new)
-        return new[-1]
+        with self._tracing.turn(user_id=user_id, session_id=session_id, question=text.strip()) as turn:
+            reason = blocked_reason(text)
+            if reason:  # refused before the graph: no tokens spent, nothing written to the session (issue 2.4)
+                log.warning("[Guardrail] refused (%s)", reason)
+                turn.finish(REFUSAL)
+                return AIMessage(REFUSAL)
+            history = await self._memory.context_for_model(user_id, session_id)
+            inputs = self.initial_state(history, text)
+            log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
+            result = await self.graph(ctx).ainvoke(inputs, config=self._config())
+            new = result["messages"][len(history) :]
+            await self._finish(user_id, session_id, new)
+            turn.finish(str(new[-1].content))
+            return new[-1]
 
     async def stream(self, user_id: str, session_id: str, text: str | None, ctx: ToolContext) -> AsyncIterator[dict]:
         """The same turn as ask(), as events for Server-Sent Events (issue 3.1): status, text_delta, reset, error, done.
@@ -327,73 +337,79 @@ class ChatAgent:
         if not text or not text.strip():
             raise ValueError("an empty question")
         yield _status(THINKING)
-        reason = blocked_reason(text)
-        if reason:
-            log.warning("[Guardrail] refused (%s)", reason)
-            yield _delta(REFUSAL)
-            yield DONE
-            return
-        try:
-            history = await self._memory.context_for_model(user_id, session_id)
-        except Exception:
-            log.exception("[Agent] the session history could not be read")
-            yield {"type": "error", "message": STREAM_ERROR}
-            return
-        inputs = self.initial_state(history, text)
-        log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
-        shown, model_run, final = "", None, None
-        try:
-            events = self.graph(ctx).astream_events(inputs, config={"recursion_limit": RECURSION_LIMIT}, version="v2")
-            async with aclosing(events):
-                async for event in events:
-                    kind = event["event"]
-                    if kind == "on_chat_model_stream" and event["metadata"].get("langgraph_node") == AGENT_NODE:
-                        piece = _text_of(event["data"]["chunk"])
-                        if not piece:
-                            continue
-                        if event["run_id"] != model_run:
-                            model_run = event["run_id"]
-                            if shown:  # a new reply (the citation check asked again) replaces the last one
+        with self._tracing.turn(user_id=user_id, session_id=session_id, question=text.strip()) as turn:
+            reason = blocked_reason(text)
+            if reason:
+                log.warning("[Guardrail] refused (%s)", reason)
+                turn.finish(REFUSAL)
+                yield _delta(REFUSAL)
+                yield DONE
+                return
+            try:
+                history = await self._memory.context_for_model(user_id, session_id)
+            except Exception as error:
+                log.exception("[Agent] the session history could not be read")
+                turn.fail(error)
+                yield {"type": "error", "message": STREAM_ERROR}
+                return
+            inputs = self.initial_state(history, text)
+            log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
+            shown, model_run, final = "", None, None
+            try:
+                events = self.graph(ctx).astream_events(inputs, config=self._config(), version="v2")
+                async with aclosing(events):
+                    async for event in events:
+                        kind = event["event"]
+                        if kind == "on_chat_model_stream" and event["metadata"].get("langgraph_node") == AGENT_NODE:
+                            piece = _text_of(event["data"]["chunk"])
+                            if not piece:
+                                continue
+                            if event["run_id"] != model_run:
+                                model_run = event["run_id"]
+                                if shown:  # a new reply (the citation check asked again) replaces the last one
+                                    shown = ""
+                                    yield RESET
+                            shown += piece
+                            yield _delta(piece)
+                        elif kind == "on_tool_start":
+                            if shown:  # text written before a tool call was not the answer
                                 shown = ""
                                 yield RESET
-                        shown += piece
-                        yield _delta(piece)
-                    elif kind == "on_tool_start":
-                        if shown:  # text written before a tool call was not the answer
-                            shown = ""
-                            yield RESET
-                        yield _status(self._tools.status_text(event["name"], event["data"].get("input") or {}))
-                    elif kind == "on_custom_event" and event["name"] == "status":
-                        if shown:  # the answer is being checked and rewritten: show the status, not the draft
-                            shown = ""
-                            yield RESET
-                        yield _status(event["data"]["message"])
-                    elif kind == "on_chain_end" and event["name"] == TOOL_NODE:  # once, the specs read included
-                        yield _status(REASONING if self._thorough_model is not None else SYNTHESIZING)
-                    elif kind == "on_chain_end" and not event.get("parent_ids"):
-                        final = event["data"]["output"]
-        except asyncio.CancelledError:
-            log.warning("[Agent] run cancelled after %d characters of the answer", len(shown))
-            await self._keep_unfinished(user_id, session_id, text.strip(), shown)
-            raise
-        except Exception:
-            log.exception("[Agent] streaming run failed")
-            yield {"type": "error", "message": STREAM_ERROR}
-            return
-        new = final["messages"][len(history) :]
-        answer = str(new[-1].content)
-        if not answer.startswith(shown):
-            shown = ""
-            yield RESET
-        if answer[len(shown) :]:
-            yield _delta(answer[len(shown) :])
-        try:
-            await self._finish(user_id, session_id, new)
-        except Exception:
-            log.exception("[Agent] the turn could not be saved")
-            yield {"type": "error", "message": NOT_SAVED}
-            return
-        yield DONE
+                            yield _status(self._tools.status_text(event["name"], event["data"].get("input") or {}))
+                        elif kind == "on_custom_event" and event["name"] == "status":
+                            if shown:  # the answer is being checked and rewritten: show the status, not the draft
+                                shown = ""
+                                yield RESET
+                            yield _status(event["data"]["message"])
+                        elif kind == "on_chain_end" and event["name"] == TOOL_NODE:  # once, the specs read included
+                            yield _status(REASONING if self._thorough_model is not None else SYNTHESIZING)
+                        elif kind == "on_chain_end" and not event.get("parent_ids"):
+                            final = event["data"]["output"]
+            except asyncio.CancelledError:
+                log.warning("[Agent] run cancelled after %d characters of the answer", len(shown))
+                await self._keep_unfinished(user_id, session_id, text.strip(), shown)
+                raise
+            except Exception as error:
+                log.exception("[Agent] streaming run failed")
+                turn.fail(error)
+                yield {"type": "error", "message": STREAM_ERROR}
+                return
+            new = final["messages"][len(history) :]
+            answer = str(new[-1].content)
+            if not answer.startswith(shown):
+                shown = ""
+                yield RESET
+            if answer[len(shown) :]:
+                yield _delta(answer[len(shown) :])
+            try:
+                await self._finish(user_id, session_id, new)
+            except Exception as error:
+                log.exception("[Agent] the turn could not be saved")
+                turn.fail(error)
+                yield {"type": "error", "message": NOT_SAVED}
+                return
+            turn.finish(answer)
+            yield DONE
 
     async def _finish(self, user_id: str, session_id: str, new: Sequence[BaseMessage]) -> None:
         await self._memory.add_messages(user_id, session_id, new)

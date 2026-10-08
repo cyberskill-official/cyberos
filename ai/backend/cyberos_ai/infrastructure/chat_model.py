@@ -14,6 +14,7 @@ def build_chat_model(settings: Settings) -> ChatOpenAI:
         "base_url": settings.openai_base_url,
         "temperature": 0,
         "max_retries": 2,
+        "stream_usage": True,  # through another base URL (Ollama) usage is only streamed when asked: tokens, cost (4.1)
     }
     if settings.llm_reasoning_effort:  # "none" turns qwen3's thinking off on Ollama; gpt-4o-mini refuses the field
         options["reasoning_effort"] = settings.llm_reasoning_effort
@@ -31,6 +32,7 @@ def build_thorough_chat_model(settings: Settings) -> ChatOpenAI | None:
         "temperature": 0,
         "max_retries": 2,
         "timeout": THOROUGH_TIMEOUT_SECONDS,
+        "stream_usage": True,
     }
     if settings.llm_reasoning_effort_thorough:
         options["reasoning_effort"] = settings.llm_reasoning_effort_thorough

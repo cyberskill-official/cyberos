@@ -3,13 +3,16 @@
 from openai import AsyncOpenAI
 
 from cyberos_ai.core.config import Settings
+from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing
 
 
-def build_openai_client(settings: Settings) -> AsyncOpenAI:
+def build_openai_client(settings: Settings, tracing: Tracing | None = None) -> AsyncOpenAI | TracedOpenAI:
     # max_retries=0: services/openai_retry.py is the only retry layer
-    return AsyncOpenAI(
+    client = AsyncOpenAI(
         api_key=settings.openai_api_key.get_secret_value(),
         base_url=settings.openai_base_url,
         max_retries=0,
         timeout=settings.openai_timeout_seconds,
     )
+    # traced: each completion and embedding is a generation of the current trace (issue 4.1)
+    return TracedOpenAI(client, tracing) if tracing is not None and tracing.enabled else client
