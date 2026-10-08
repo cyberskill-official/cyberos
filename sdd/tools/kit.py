@@ -17,7 +17,8 @@ lives at sdd/tools/kit.py). Everything else comes from the release, unpacked int
 
 A release is an OCI artifact: an empty config, the archive (gzip tar) and an SSHSIG signature over the archive made
 with `ssh-keygen -Y sign -n sdd-kit`. The archive is trusted only when its SHA-256 equals both the manifest's
-descriptor and the pin, and the signature verifies with the pinned key. Ed25519 is implemented here because the
+descriptor and the pin, the signature verifies with the pinned key, and its sdd/tools/kit-version member names the
+version that was asked for. Ed25519 is implemented here because the
 installer may use nothing but the standard library (Python 3.10+): no ssh-keygen, oras or openssl at run time.
 Registry credentials come from SDD_KIT_TOKEN, else GITHUB_TOKEN, else anonymous; they are sent only to the
 registry's own origin and its token endpoint, never across a redirect. Exit 0 ok, 1 refused or failed (one line).
@@ -39,7 +40,11 @@ ARCHIVE_MEDIA_TYPE = "application/vnd.cyberskill.sdd-kit.archive.v1.tar+gzip"
 SIGNATURE_MEDIA_TYPE = "application/vnd.cyberskill.sdd-kit.signature.v1"
 SIG_NAMESPACE = "sdd-kit"
 INSTALLER_MEMBER = "sdd/tools/kit.py"   # the archive member `update` copies over the running installer
+# The signature covers the archive, not the tag: this member ("X.Y.Z\n") binds the archive to its version, so a
+# registry writer cannot tag an older signed archive as a newer release.
+VERSION_MEMBER = "sdd/tools/kit-version"
 KIT_DIR = ".sdd/kit"
+KIT_ARCHIVE = ".archive.tar.gz"   # the verified archive, kept in .sdd/kit so a re-install can check the tree offline
 CONFIG_PATH = "sdd/sdd.toml"
 
 MANIFEST_MAX = 1 << 20          # download caps: a hostile registry cannot fill memory or disk
@@ -430,6 +435,10 @@ class Registry:
         params = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
         if not params.get("realm"):
             raise KitError("registry Bearer challenge has no realm")
+        # the credential goes only to the registry's own origin (ghcr.io's realm is https://ghcr.io/token)
+        if _origin(params["realm"]) != _origin(self.base):
+            raise KitError(f"registry token realm is on another host ({urllib.parse.urlsplit(params['realm']).hostname});"
+                           " refusing to send credentials there")
         query = {k: params[k] for k in ("service", "scope") if params.get(k)}
         url = params["realm"] + ("&" if "?" in params["realm"] else "?") + urllib.parse.urlencode(query)
         basic = "Basic " + base64.b64encode(f"token:{self.token}".encode()).decode() if self.token else None
@@ -532,15 +541,27 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
     return "sha256:" + _sha256(manifest)
 
 
-def fetch_release(reg: Registry, version: str, signer: str, pin_sha256: str | None = None) -> tuple[bytes, str]:
-    """Download and verify one release; returns (archive bytes, archive sha256)."""
+def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):
     archive_desc, sig_desc = _check_manifest(reg.get_manifest(version))
+    if pin_sha256 is not None and archive_desc.get("digest") != "sha256:" + pin_sha256:
+        # refused before downloading: the manifest is untrusted, the pin is not
+        raise KitError(f"archive descriptor {archive_desc.get('digest')} does not match the pin sha256:{pin_sha256}")
     archive = reg.get_blob(archive_desc, ARCHIVE_MAX)   # checked against the descriptor digest and size
     sha = _sha256(archive)
     if pin_sha256 is not None and sha != pin_sha256:
         raise KitError(f"archive sha256 {sha} does not match the pin {pin_sha256}")
     verify_sshsig(archive, reg.get_blob(sig_desc, SIGNATURE_MAX), signer)
-    return archive, sha
+    entries = read_archive(archive)
+    stamped = next((d for p, is_dir, d, _ in entries if p == VERSION_MEMBER and not is_dir), None)
+    if stamped != (version + "\n").encode():
+        got = "missing" if stamped is None else repr(stamped.decode("utf-8", "replace").strip()[:40])
+        raise KitError(f"release tagged {version} carries {VERSION_MEMBER} {got}; refusing a mislabelled release")
+    return archive, sha, entries
+
+
+def fetch_release(reg: Registry, version: str, signer: str, pin_sha256: str | None = None) -> tuple[bytes, str]:
+    """Download and verify one release; returns (archive bytes, archive sha256)."""
+    return _fetch(reg, version, signer, pin_sha256)[:2]
 
 
 # --- archive ------------------------------------------------------------------------------------------------------
@@ -582,33 +603,62 @@ def read_archive(archive: bytes) -> list[tuple[str, bool, bytes | None, int]]:
 def _tree_hashes(kit: Path) -> dict | None:
     files = {}
     for dirpath, dirnames, filenames in os.walk(kit):
-        dirnames[:] = [x for x in dirnames if x != "__pycache__"]   # bytecode Python writes when the tools run
+        dirnames[:] = [x for x in dirnames if x != "__pycache__"]   # bytecode; removed by installed_matches
         for name in dirnames + filenames:
             p = Path(dirpath, name)
             if p.is_symlink() or not (p.is_dir() or p.is_file()):
                 return None
         for name in filenames:
             rel = Path(dirpath, name).relative_to(kit).as_posix()
-            if rel != ".installed":
+            if rel not in (".installed", KIT_ARCHIVE):
                 files[rel] = _sha256(Path(dirpath, name).read_bytes())
     return files
 
 
-def installed_matches(root: Path, pin: dict) -> bool:
-    """True when .sdd/kit holds exactly the pinned release, untouched."""
-    kit = root / KIT_DIR
+def _drop_pycache(kit: Path) -> bool:
+    # A planted .pyc whose header matches the source's mtime and size would run instead of the verified source.
     try:
-        rec = json.loads((kit / ".installed").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        for dirpath, dirnames, _ in os.walk(kit):
+            for name in [x for x in dirnames if x == "__pycache__"]:
+                p = Path(dirpath, name)
+                p.unlink() if p.is_symlink() else shutil.rmtree(p)
+                dirnames.remove(name)
+    except OSError:
         return False
-    if not isinstance(rec, dict) or any(rec.get(k) != pin[k] for k in ("package", "version", "sha256")):
-        return False
-    return isinstance(rec.get("files"), dict) and _tree_hashes(kit) == rec["files"]
+    return True
 
 
-def unpack(root: Path, entries, pin: dict) -> None:
-    """Write `entries` to a fresh directory under .sdd/, then swap it in as .sdd/kit."""
+def installed_matches(root: Path, pin: dict) -> bool:
+    """True when .sdd/kit holds exactly the pinned release, untouched (its __pycache__ directories are removed).
+
+    Nothing in the tree vouches for itself: .installed is a note, and the tree is compared with the kept archive,
+    which counts only when its SHA-256 equals the pin. A checkout that commits a forged .sdd/kit therefore gets a
+    fresh install, not a pass."""
+    sdd, kit = root / ".sdd", root / KIT_DIR
+    if sdd.is_symlink() or kit.is_symlink() or not kit.is_dir():
+        return False
+    try:
+        kept = kit / KIT_ARCHIVE
+        if kept.is_symlink() or kept.stat().st_size > ARCHIVE_MAX:
+            return False
+        archive = kept.read_bytes()
+    except OSError:
+        return False
+    if _sha256(archive) != pin["sha256"]:
+        return False
+    try:
+        expected = {p: _sha256(d) for p, is_dir, d, _ in read_archive(archive) if not is_dir}
+    except KitError:
+        return False
+    return _tree_hashes(kit) == expected and _drop_pycache(kit)
+
+
+def unpack(root: Path, entries, pin: dict, archive: bytes | None = None) -> None:
+    """Write `entries` (and the verified `archive`) to a fresh directory under .sdd/, then swap it in as .sdd/kit."""
     sdd = root / ".sdd"
+    if sdd.is_symlink() or (sdd.exists() and not sdd.is_dir()):
+        # a checkout could point .sdd elsewhere and have the kit written (and an old tree removed) outside the root
+        raise KitError(f"{sdd} is a symlink or not a directory; refusing to unpack through it")
     sdd.mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=".kit-new-", dir=sdd))
     try:
@@ -629,6 +679,9 @@ def unpack(root: Path, entries, pin: dict) -> None:
                 os.chmod(Path(dirpath, name), 0o755)
         record = {"package": pin["package"], "version": pin["version"], "sha256": pin["sha256"], "files": files}
         (tmp / ".installed").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        if archive is not None:
+            (tmp / KIT_ARCHIVE).write_bytes(archive)
+            os.chmod(tmp / KIT_ARCHIVE, 0o644)
         os.chmod(tmp, 0o755)
         kit, old = root / KIT_DIR, None
         if kit.exists() or kit.is_symlink():
@@ -662,8 +715,8 @@ def install(root: Path, pin: dict, registry: Registry | None = None) -> str:
     if installed_matches(root, pin):
         return f"sdd-kit {pin['version']} already installed in {KIT_DIR}"
     reg = registry or make_registry(pin["package"])
-    archive, _ = fetch_release(reg, pin["version"], pin["signer"], pin["sha256"])
-    unpack(root, read_archive(archive), pin)
+    archive, _, entries = _fetch(reg, pin["version"], pin["signer"], pin["sha256"])
+    unpack(root, entries, pin, archive)
     return f"sdd-kit {pin['version']} installed in {KIT_DIR}"
 
 

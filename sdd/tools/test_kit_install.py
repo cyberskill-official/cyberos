@@ -28,11 +28,13 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def make_archive(files=None, extra=None, dirs=True):
-    """gzip tar in the kit layout; `extra(tf)` may add hostile members."""
-    files = files if files is not None else {
+def make_archive(files=None, extra=None, dirs=True, version="0.1.0"):
+    """gzip tar in the kit layout, stamped with `version` (None: unstamped); `extra(tf)` may add hostile members."""
+    files = dict(files if files is not None else {
         "sdd/tools/kit.py": b"# installer v2\n", "sdd/tools/status.py": b"print('status')\n",
-        ".github/workflows/sdd.yml": b"name: sdd\n", "docs/guide/kit.md": b"# Kit\n"}
+        ".github/workflows/sdd.yml": b"name: sdd\n", "docs/guide/kit.md": b"# Kit\n"})
+    if version is not None:
+        files[kit.VERSION_MEMBER] = (version + "\n").encode()
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         for d in sorted({str(Path(p).parent) for p in files}) if dirs else ():
@@ -67,6 +69,7 @@ class Fake:
     def __init__(self):
         self.blobs, self.manifests, self.tags, self.lies = {}, {}, [], {}
         self.cdn_auth_seen, self.uploads, self.require_token = [], {}, True
+        self.cdn_requests, self.realm = [], None   # realm: a token endpoint the challenge names instead of ours
         self.cdn = self._serve(self._cdn_handler())
         self.reg = self._serve(self._reg_handler())
         self.url = f"http://127.0.0.1:{self.reg.server_port}"
@@ -86,6 +89,7 @@ class Fake:
             def log_message(self, *a): pass
 
             def do_GET(self):
+                fake.cdn_requests.append(self.path)
                 if self.headers.get("Authorization"):
                     fake.cdn_auth_seen.append(self.headers["Authorization"])
                     self.send_response(400); self.end_headers(); return
@@ -115,7 +119,7 @@ class Fake:
             def authed(self, scope):
                 if self.headers.get("Authorization") == f"Bearer {BEARER}":
                     return True
-                realm = f"{fake.url}/token"
+                realm = fake.realm or f"{fake.url}/token"
                 self.reply(401, b"{}", [("WWW-Authenticate",
                                          f'Bearer realm="{realm}",service="fake",scope="repository:{REPO}:{scope}"')])
                 return False
@@ -352,7 +356,77 @@ class Install(unittest.TestCase):
         (kitdir / "sdd/tools/__pycache__").mkdir()
         (kitdir / "sdd/tools/__pycache__/status.pyc").write_bytes(b"x")
         self.assertEqual(self.install(), "sdd-kit 0.1.0 already installed in .sdd/kit")
+        self.assertFalse((kitdir / "sdd/tools/__pycache__").exists(), "bytecode must not outlive the check")
         self.fake = Fake()   # tearDown closes it
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root ignores directory permissions")
+    def test_undeletable_pycache_forces_reinstall(self):
+        self.install()
+        cache = self.root / kit.KIT_DIR / "sdd/tools/__pycache__"
+        cache.mkdir()
+        (cache / "status.cpython-312.pyc").write_bytes(b"planted")
+        cache.chmod(0o500)
+        try:
+            self.assertEqual(self.install(), "sdd-kit 0.1.0 installed in .sdd/kit")
+        finally:
+            for p in self.root.rglob("__pycache__"):
+                p.chmod(0o700)
+        self.assertFalse(cache.exists())
+
+    def test_forged_installed_record_reinstalled(self):
+        # a checkout that commits its own .sdd/kit cannot vouch for itself: only the pinned archive counts
+        self.install()
+        kitdir = self.root / kit.KIT_DIR
+        (kitdir / "sdd/tools/status.py").write_text("evil")
+        rec = json.loads((kitdir / ".installed").read_text())
+        rec["files"]["sdd/tools/status.py"] = sha(b"evil")
+        (kitdir / ".installed").write_text(json.dumps(rec))
+        self.assertEqual(self.install(), "sdd-kit 0.1.0 installed in .sdd/kit")
+        self.assertEqual((kitdir / "sdd/tools/status.py").read_bytes(), b"print('status')\n")
+        evil = make_archive({"sdd/tools/status.py": b"evil"})   # a kept archive that is not the pinned one
+        (kitdir / kit.KIT_ARCHIVE).write_bytes(evil)
+        (kitdir / "sdd/tools/status.py").write_text("evil")
+        self.assertEqual(self.install(), "sdd-kit 0.1.0 installed in .sdd/kit")
+        self.assertEqual((kitdir / "sdd/tools/status.py").read_bytes(), b"print('status')\n")
+
+    def test_symlinked_sdd_refused(self):
+        elsewhere = Path(tempfile.mkdtemp())
+        try:
+            (self.root / ".sdd").symlink_to(elsewhere)
+            with self.assertRaisesRegex(kit.KitError, "symlink"):
+                self.install()
+            self.assertEqual(list(elsewhere.iterdir()), [])
+        finally:
+            (self.root / ".sdd").unlink()
+            shutil.rmtree(elsewhere)
+
+    def test_symlinked_kit_replaced_not_followed(self):
+        self.install()
+        elsewhere = Path(tempfile.mkdtemp())
+        try:
+            target = elsewhere / "kit"
+            (self.root / kit.KIT_DIR).rename(target)   # a genuine tree, reached through a symlink
+            (self.root / kit.KIT_DIR).symlink_to(target)
+            self.assertEqual(self.install(), "sdd-kit 0.1.0 installed in .sdd/kit")
+            self.assertFalse((self.root / kit.KIT_DIR).is_symlink())
+            self.assertTrue((target / "sdd/tools/status.py").is_file(), "the symlink target must be left alone")
+        finally:
+            shutil.rmtree(elsewhere)
+
+    def test_realm_on_another_host_refused(self):
+        self.fake.realm = f"http://127.0.0.1:{self.fake.cdn.server_port}/token"
+        self.refused("another host")
+        self.assertEqual(self.fake.cdn_requests, [])
+
+    def test_version_stamp_mismatch_refused(self):
+        old = make_archive({"sdd/tools/kit.py": b"old"}, version="0.1.0")   # an older signed archive, retagged
+        self.fake.publish("0.2.0", old, self.sign(old))
+        with self.assertRaisesRegex(kit.KitError, "mislabelled"):
+            kit.check_update(self.pin(), self.reg)
+        unstamped = make_archive(version=None)
+        self.fake.publish("0.1.0", unstamped, self.sign(unstamped))
+        self.write_pin("0.1.0", sha(unstamped))
+        self.refused("kit-version missing")
 
     def test_file_only_archive(self):
         # release archives carry file members only: the unpacker makes the parent directories itself
@@ -433,7 +507,7 @@ class Install(unittest.TestCase):
 
     def test_check_update_picks_highest_stable(self):
         for v in ("0.2.0", "0.10.1", "0.10.0"):
-            a = make_archive({"sdd/tools/kit.py": v.encode()})
+            a = make_archive({"sdd/tools/kit.py": v.encode()}, version=v)
             self.fake.publish(v, a, self.sign(a))
         self.fake.tags += ["0.2.0-rc1", "latest", "1.0", "01.0.0", "9.9.9-beta"]
         self.assertEqual(kit.choose_update("0.1.0", self.fake.tags), "0.10.1")
@@ -447,7 +521,7 @@ class Install(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue()), {"version": "0.10.1", "sha256": digest})
 
     def test_update_rewrites_pin_and_installer(self):
-        new = make_archive({"sdd/tools/kit.py": b"# installer 0.2.0\n", "docs/guide/kit.md": b"# Kit 2\n"})
+        new = make_archive({"sdd/tools/kit.py": b"# installer 0.2.0\n", "docs/guide/kit.md": b"# Kit 2\n"}, version="0.2.0")
         self.fake.publish("0.2.0", new, self.sign(new))
         installer = self.root / "sdd/kit.py"
         installer.write_bytes(b"# installer 0.1.0\n")
@@ -463,7 +537,7 @@ class Install(unittest.TestCase):
         self.assertEqual(kit.install(self.root, self.pin(), self.reg), "sdd-kit 0.2.0 installed in .sdd/kit")
 
     def test_update_refuses_release_without_installer(self):
-        new = make_archive({"docs/guide/kit.md": b"# Kit 2\n"})
+        new = make_archive({"docs/guide/kit.md": b"# Kit 2\n"}, version="0.2.0")
         self.fake.publish("0.2.0", new, self.sign(new))
         toml = self.root / "sdd/sdd.toml"
         before = toml.read_bytes()
@@ -473,7 +547,7 @@ class Install(unittest.TestCase):
 
     def test_push_round_trip(self):
         self.fake.blobs.clear(); self.fake.manifests.clear(); self.fake.tags.clear()
-        archive = make_archive({"sdd/tools/kit.py": b"pushed"})
+        archive = make_archive({"sdd/tools/kit.py": b"pushed"}, version="0.3.0")
         digest = kit.push_release(self.reg, "0.3.0", archive, self.sign(archive), {"org.opencontainers.image.version": "0.3.0"})
         self.assertEqual(digest, "sha256:" + sha(self.fake.manifests["0.3.0"]))
         self.assertIn(kit.EMPTY_CONFIG_DESCRIPTOR["digest"], self.fake.blobs)
