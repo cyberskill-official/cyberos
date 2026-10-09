@@ -1,6 +1,7 @@
-# Companion of review-evidence.yml (DEC-070). On every review submitted, edited or dismissed it re-runs the
-# pull-request run of `review evidence` for the PR's head commit, so the one required check `review-evidence`
-# re-reads the reviews and updates in place. This job's own name is not a required check.
+# Companion of review-evidence.yml (DEC-070). On every review submitted, edited or dismissed it re-runs every
+# pull-request run of `review evidence` for the PR's head commit (an edited pull request adds a run on the same head),
+# so the required check `review-evidence` re-reads the reviews and updates in place. This job's own name is not a
+# required check.
 name: review evidence (re-evaluate)
 on:
   pull_request_review:
@@ -20,12 +21,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          id=$(gh run list --workflow review-evidence.yml --event pull_request --commit "$HEAD" --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ -z "$id" ]; then echo "no review-evidence run for $HEAD yet — it will read the reviews when it runs"; exit 0; fi
-          for i in $(seq 1 20); do
-            status=$(gh run view "$id" --json status --jq .status)
-            [ "$status" = completed ] && break
-            echo "run $id is $status; waiting"; sleep 6
+          # every pull-request run of the head: an edited pull request (title, description or base) starts another run
+          # on the same commit, and a stale failed run would keep the required check failing (review 6074616562, M-A)
+          ids=$(gh run list --workflow review-evidence.yml --event pull_request --commit "$HEAD" --limit 50 --json databaseId --jq '.[].databaseId')
+          if [ -z "$ids" ]; then echo "no review-evidence run for $HEAD yet — it will read the reviews when it runs"; exit 0; fi
+          for id in $ids; do
+            for i in $(seq 1 20); do
+              status=$(gh run view "$id" --json status --jq .status)
+              [ "$status" = completed ] && break
+              echo "run $id is $status; waiting"; sleep 6
+            done
+            gh run rerun "$id"
+            echo "re-ran review-evidence run $id for $HEAD"
           done
-          gh run rerun "$id"
-          echo "re-ran review-evidence run $id for $HEAD"

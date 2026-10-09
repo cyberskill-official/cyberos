@@ -5,10 +5,12 @@
 # before the push, and a version already published is refused. Projects then pin the printed version and SHA-256.
 # The signing key (an OpenSSH ed25519 private key without a passphrase) is a secret of the environment kit-release,
 # never of the repository: a repository secret reaches every workflow any writer pushes on any branch. The environment
-# admits only kit-v* tags and waits for Stephen's approval, and a tag ruleset on refs/tags/kit-v* lets only Stephen
-# create, move or delete those tags; both are set up in kit-channel-setup. The ancestor check below runs from the
-# tagged commit's own copy of this file, so it is a guard, not the control: the environment and the ruleset are
-# (review 6066329394, H1).
+# is created with its rules before the key is stored: a tag-type deployment policy kit-v* (a branch named kit-v1 must
+# not match), Stephen as required reviewer, and the administrators' bypass off; a tag ruleset on refs/tags/kit-v*
+# restricts creating, moving and deleting those tags, with a team holding only Stephen (or nobody) as bypass. The
+# ancestor check below runs from the tagged commit's own copy of this file, so it is a guard; the environment and the
+# ruleset are the control (review 6066329394, H1). Repository and organization admins can still change both settings
+# (three admins on 2026-10-09, Stephen included), so the control holds only as far as the admins do (6074616562, M-C).
 name: sdd kit release
 on:
   push:

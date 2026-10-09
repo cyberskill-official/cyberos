@@ -391,6 +391,9 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if release and w == "review-evidence.yml": continue
         src = KIT_ROOT / ".github/workflows" / w
         if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
+        if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
+            own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
+            put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
         if os.path.lexists(wf / w): skipped.append(f".github/workflows/{w}"); continue
         wf.mkdir(parents=True, exist_ok=True); shutil.copy2(src, wf / w); written.append(f".github/workflows/{w}")
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)

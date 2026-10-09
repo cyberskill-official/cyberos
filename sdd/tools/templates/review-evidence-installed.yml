@@ -2,11 +2,13 @@
 # under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
 # someone other than its author has approved its current head commit. The rule and the list run from the BASE
 # branch's pin and installer (sdd/sdd.toml [kit], sdd/kit.py): the kit release installed from them supplies
-# review_evidence.py, so a pull request cannot change the rule that judges it, short of editing this workflow itself (a known gap until CODEOWNERS covers /.github/,
-# revision v0.8); it runs only for pull requests into the working branch and again when the base is changed.
-# Before an approval it fails on purpose ("waiting for …"). It runs only on pull-request events, so GitHub sees ONE
-# required check per commit; review-evidence-rerun.yml re-runs this same run when a review is submitted, edited or
-# dismissed, which updates the check in place (two separately triggered runs would count as two required checks).
+# review_evidence.py.
+# A pull request cannot change the rule that judges it, short of editing this workflow itself (a known gap until
+# CODEOWNERS covers /.github/, revision v0.8). It runs only for pull requests into the working branch, and again when
+# a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
+# It runs only on pull-request events; each edit adds one more run on the same head commit, and
+# review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or
+# dismissed, so no stale failed run remains beside the current one (review 6074616562, M-A).
 name: review evidence
 on:
   pull_request:

@@ -137,6 +137,20 @@ class Release(unittest.TestCase):
             self.assertTrue(c.endswith((", mode", ", 0o644")), c)
         self.assertEqual(kit.DIR_MODE, 0o700)
 
+    def test_a_vendored_scaffold_judges_pull_requests_into_its_own_branch(self):
+        b = self.tmp / "v"   # run from the kit's repository: the vendored form (review 6074616562, M-B)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "init", str(b), "--no-input",
+                            "--name", "Vendored", "--owner", "Owner One", "--approver", "Owner One", "--evidence-reviewer",
+                            "Reviewer Two", "--god", "none", "--approvers", "any", "--exempt-authors", "none",
+                            "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
+                           capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((b / "sdd/tools/status.py").exists())
+        rev = (b / ".github/workflows/review-evidence.yml").read_text()
+        self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
+        self.assertNotIn("impl/first-wave", rev)
+        self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
+
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
         self.assertEqual(sdd_config.kit_problems(full), [])
