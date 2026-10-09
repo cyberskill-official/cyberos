@@ -108,6 +108,8 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=\'%H%n%an <%ae>%n%cn <%ce>%n%B\' ${tip:+"${tip}..HEAD"}; }', text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")   # T-1, review 6083604295
+        self.assertIn('run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py', wf)
 
     def test_00_real_ledger_passes(self):
         code, out = run(self.root)
@@ -466,7 +468,9 @@ class SecretScanCommands(unittest.TestCase):
         g = ["git", "-C", str(self.repo)]
         head = subprocess.run(g + ["cat-file", "commit", base], capture_output=True, env=self.ENV, check=True).stdout.partition(b"\n\n")[0]
         token = "ghp" + "_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6"
-        forged = head + b"\nencoding IBM037\n\n" + f"note {token}\n".encode("cp037")
+        # two paragraphs: git re-encodes the whole object, so a one-paragraph message comes out as an empty %B
+        # (T-1 of review 6083604295; the skip was this fixture, not iconv)
+        forged = head + b"\nencoding IBM037\n\n" + f"note\n\nnote {token}\n".encode("cp037")
         sha = subprocess.run(g + ["hash-object", "-t", "commit", "-w", "--stdin"], input=forged, capture_output=True,
                              env=self.ENV, check=True).stdout.decode().strip()
         if token not in subprocess.run(g + ["log", "-1", "--format=%B", sha], capture_output=True, env=self.ENV).stdout.decode("utf-8", "replace"):
@@ -483,19 +487,26 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         g = ["git", "-C", str(self.repo)]
         head = subprocess.run(g + ["cat-file", "commit", base], capture_output=True, env=self.ENV, check=True).stdout.partition(b"\n\n")[0]
-        for enc, codec in (("IBM037", "cp037"), ("X-NOT-AN-ENCODING", "cp037"), ("ISO-8859-1", "latin-1")):
-            with self.subTest(encoding=enc):
-                obj = head + f"\nencoding {enc}\n\n".encode() + "note\n".encode(codec)
+        ebcdic = "note ghp_x\n".encode("cp037")
+        # (extra header lines, message bytes, expected exit, expected words); L2-R2 of 6083604295: the bytes decide, not
+        # the header, so a missing header, one git does not honour or a second one cannot hide a non-UTF-8 message
+        for extra, msg, code, words in ((b"encoding IBM037\n", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding X-NOT-AN-ENCODING\n", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding ISO-8859-1\n", b"note\n", 1, "encoding 'ISO-8859-1'"),
+                                        (b"", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding  utf-8\n", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding UTF-8\r\n", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding UTF-8\nencoding IBM037\n", ebcdic, 1, "not UTF-8"),
+                                        (b"encoding UTF-8\nencoding UTF-8\n", b"note\n", 1, "more than one"),
+                                        (b"encoding UTF-8\n", b"note\n", 0, ""),
+                                        (b"", b"note\n\nencoding IBM037\n", 0, "")):   # a body line is not a header
+            with self.subTest(extra=extra, msg=msg):
+                obj = head + b"\n" + extra + b"\n" + msg
                 sha = subprocess.run(g + ["hash-object", "-t", "commit", "-w", "--stdin"], input=obj, capture_output=True,
                                      env=self.ENV, check=True).stdout.decode().strip()
                 subprocess.run(g + ["update-ref", "HEAD", sha], check=True, env=self.ENV)
                 r = self.bash(cmd)
-                self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn(f"stored as {enc}", r.stdout)
-        obj = head + b"\nencoding UTF-8\n\nnote\n"   # an explicit UTF-8 header is fine
-        sha = subprocess.run(g + ["hash-object", "-t", "commit", "-w", "--stdin"], input=obj, capture_output=True,
-                             env=self.ENV, check=True).stdout.decode().strip()
-        subprocess.run(g + ["update-ref", "HEAD", sha], check=True, env=self.ENV)
-        self.assertEqual(self.bash(cmd).returncode, 0)
+                self.assertEqual(r.returncode, code, r.stdout + r.stderr); self.assertIn(words, r.stdout)
 
     def test_a_utf16_file_in_the_range_is_refused(self):
         cmd = scan_command('git -C "$scan/r.git" log --diff-merges=first-parent --no-renames', "sys.exit(1 if bad else 0)' \"$scan/r.git\"")

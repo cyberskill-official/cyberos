@@ -59,10 +59,15 @@ sys.exit(1 if bad else 0)' "$scan/r.git"
 data, bad, i = sys.stdin.buffer.read(), [], 0
 while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
     nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
-    enc = re.search(rb"(?m)^encoding (.*)$", data[nl + 1:end].partition(b"\n\n")[0])
-    if enc and enc.group(1).strip().lower() not in (b"utf-8", b"utf8"): bad.append((sha.decode(), enc.group(1).decode("latin-1")))
+    obj = data[nl + 1:end]; enc = re.findall(rb"(?m)^encoding (.*)$", obj.partition(b"\n\n")[0])
+    try: obj.decode("utf-8"); text = True
+    except UnicodeDecodeError: text = False   # no header, or one git does not honour, over bytes that are not UTF-8
+    named = enc[0].decode("latin-1") if enc else ""
+    why = ("bytes that are not UTF-8" if not text else "more than one encoding header" if len(enc) > 1
+           else f"encoding {named!r}" if enc and enc[0].lower() not in (b"utf-8", b"utf8") else "")
+    if why: bad.append((sha.decode(), why))
     i = end + 1
-for sha, e in bad: print(f"{sha}: commit message stored as {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
 sys.exit(1 if bad else 0)'
   echo "none"
 else

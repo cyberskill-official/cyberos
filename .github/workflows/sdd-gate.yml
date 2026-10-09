@@ -183,18 +183,24 @@ jobs:
               if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
           for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
           sys.exit(1 if bad else 0)' "$scan/r.git"
-          # A commit message stored in another encoding than UTF-8 is refused: raw, gitleaks cannot read it, and git log's
-          # re-encoding may give an empty message (an encoding iconv cannot convert) or the raw bytes (a name it does
-          # not know) (L2-R, review 6078274992). Git writes no encoding header for a UTF-8 message
+          # A commit object that is not UTF-8 is refused, whatever its encoding header says: raw, gitleaks cannot read
+          # it, and git log's re-encoding is no control (a one-paragraph message re-encodes to an empty %B; no header,
+          # a header git does not honour or an unknown name leaves the raw bytes) (L2-R of 6078274992, L2-R2 of
+          # 6083604295). So is a commit with an encoding header other than UTF-8, or with more than one
           git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch \
             | python3 -I -c 'import re, sys
           data, bad, i = sys.stdin.buffer.read(), [], 0
           while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
               nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
-              enc = re.search(rb"(?m)^encoding (.*)$", data[nl + 1:end].partition(b"\n\n")[0])
-              if enc and enc.group(1).strip().lower() not in (b"utf-8", b"utf8"): bad.append((sha.decode(), enc.group(1).decode("latin-1")))
+              obj = data[nl + 1:end]; enc = re.findall(rb"(?m)^encoding (.*)$", obj.partition(b"\n\n")[0])
+              try: obj.decode("utf-8"); text = True
+              except UnicodeDecodeError: text = False   # no header, or one git does not honour, over bytes that are not UTF-8
+              named = enc[0].decode("latin-1") if enc else ""
+              why = ("bytes that are not UTF-8" if not text else "more than one encoding header" if len(enc) > 1
+                     else f"encoding {named!r}" if enc and enc[0].lower() not in (b"utf-8", b"utf8") else "")
+              if why: bad.append((sha.decode(), why))
               i = end + 1
-          for sha, e in bad: print(f"{sha}: commit message stored as {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+          for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
           sys.exit(1 if bad else 0)'
       - name: Records check
         run: python3 sdd/tools/status.py --check
@@ -203,7 +209,9 @@ jobs:
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
-        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
+        # the checksum-verified gitleaks the secret-scan step left in the workspace goes on PATH, so the gitleaks-backed
+        # scan tests run here instead of skipping (T-1, review 6083604295)
+        run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
