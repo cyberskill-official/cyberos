@@ -3,7 +3,7 @@
 import { memo } from "react";
 
 import { RenderGuard } from "@/components/chat/render-guard";
-import { Markdown } from "@/components/markdown/markdown";
+import { Markdown, withoutBrokenLink } from "@/components/markdown/markdown";
 import { answerText, type ChatMessage } from "@/lib/transport";
 
 export const MessageItem = memo(function MessageItem({ message, streaming = false }: { message: ChatMessage; streaming?: boolean }) {
@@ -15,10 +15,11 @@ export const MessageItem = memo(function MessageItem({ message, streaming = fals
       </div>
     );
   }
+  const shown = message.metadata?.stopped ? withoutBrokenLink(text) : text;
   return (
     <div className="min-w-0">
-      <RenderGuard text={text}>
-        <Markdown text={text} streaming={streaming} />
+      <RenderGuard text={shown}>
+        <Markdown text={shown} streaming={streaming} />
       </RenderGuard>
       {message.metadata?.stopped && <p className="mt-1 text-xs text-muted-foreground">Đã dừng</p>}
     </div>

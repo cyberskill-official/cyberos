@@ -25,6 +25,11 @@ export function withoutUnfinishedLink(text: string): string {
   return text.replace(/\[[^\]\n]*(\]\(?[A-Za-z0-9_.-]*)?$/, "");
 }
 
+/** An answer stopped part-way may end inside a citation: drop an unclosed `[…` or `[…](SPC-`, keep a closed `[1]`. */
+export function withoutBrokenLink(text: string): string {
+  return text.replace(/\[[^\]\n]*(\]\([^)\n]*)?$/, "");
+}
+
 function plainText(children: ReactNode): string {
   return Children.toArray(children)
     .map((child) => (typeof child === "string" || typeof child === "number" ? String(child) : isValidElement<{ children?: ReactNode }>(child) ? plainText(child.props.children) : ""))
