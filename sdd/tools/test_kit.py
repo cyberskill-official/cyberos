@@ -480,6 +480,23 @@ class Kit(unittest.TestCase):
         self.commit("db: first migration")
         self.check(0)
 
+    def test_an_agent_name_that_reads_as_a_retraction_does_not_authorize(self):   # nit A, review 6084721324
+        import sdd_init
+        toml = self.root / "sdd/sdd.toml"; keep_toml = toml.read_text(encoding="utf-8")
+        toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", "Retracted", "Voided", "Superseded"]}}), encoding="utf-8")
+        log = self.root / "sdd/records/progress.md"; keep = log.read_text(encoding="utf-8")
+        row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
+        try:
+            for cell, expect in (("Kit Tester (authorization); Retracted (record)", 1), ("Kit Tester (authorization); Voided (record)", 1),
+                                 ("Kit Tester (authorization); Superseded (record)", 1), ("Kit Tester (authorization); Claude (record)", 0)):
+                with self.subTest(cell=cell):
+                    self.append("sdd/records/progress.md", row.format(cell))
+                    code, out = tool("status.py", self.root, "--check")
+                    log.write_text(keep, encoding="utf-8")
+                    self.assertEqual(code, expect, out[-1500:])
+        finally:
+            toml.write_text(keep_toml, encoding="utf-8"); log.write_text(keep, encoding="utf-8")
+
     def test_main_push_authorization_must_be_the_approvers_and_not_withheld(self):   # P-L4, review 6054409610
         log = "sdd/records/progress.md"
         row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"

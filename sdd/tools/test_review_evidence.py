@@ -125,6 +125,16 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
         self.assertEqual(review_config(), (["zintaen"], []))
 
 
+class Bots(unittest.TestCase):   # H-1, review 6086357463
+    def test_a_bot_approval_is_no_approval(self):
+        for user in ({"login": "github-actions[bot]", "type": "Bot"}, {"login": "some-app", "type": "Bot"}, {"login": "x[bot]"}):
+            with self.subTest(user=user):
+                self.assertFalse(decide([{"user": user, "state": "APPROVED", "body": GOOD, "commit_id": H}], "writer", H, [], [])[0])
+        self.assertTrue(decide([rv("demo", "APPROVED", GOOD)], "writer", H, [], [])[0])   # a person's approval still counts
+        bot = {"user": {"login": "github-actions[bot]", "type": "Bot"}, "state": "APPROVED", "body": GOOD, "commit_id": H}
+        self.assertTrue(decide([rv("demo", "APPROVED", GOOD), bot], "writer", H, [], [])[0])   # nor does a bot's undo it
+
+
 class Workflows(unittest.TestCase):
     """The approval check's workflows (reviews 6074616562 M-A and 6075231955 findings 1 and 3)."""
     ROOT = Path(__file__).resolve().parents[2]
