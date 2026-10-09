@@ -105,7 +105,8 @@ class Release(unittest.TestCase):
                             "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
                            capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual((b / "sdd/kit.py").read_bytes(), (HERE / "kit.py").read_bytes())
+        # the release packs kit.py as committed (nit c), so compare with git's copy, not the working tree's
+        self.assertEqual((b / "sdd/kit.py").read_bytes(), kit_release.tracked(["sdd/tools/kit.py"])["sdd/tools/kit.py"][0])
         self.assertFalse((b / "sdd/tools").exists(), "an installed project commits no tools")
         self.assertEqual(kit.read_pin(b / "sdd/sdd.toml"), pin)
         gate = (b / ".github/workflows/sdd-gate.yml").read_text()

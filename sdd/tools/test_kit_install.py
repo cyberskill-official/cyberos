@@ -682,9 +682,18 @@ class Install(unittest.TestCase):
         self.fake.publish("0.2.0", new, self.sign(new))
         toml = self.root / "sdd/sdd.toml"
         before = toml.read_bytes()
-        with self.assertRaisesRegex(kit.KitError, "has no sdd/tools/kit.py"):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaisesRegex(kit.KitError, "no newer release verifies"):
             kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("release 0.2.0 refused: it has no sdd/tools/kit.py", err.getvalue())
         self.assertEqual(toml.read_bytes(), before)
+        # nit b, review 6078274992: passed over like any refused release, and listed in what update returns (nit a)
+        good = make_archive({"sdd/tools/kit.py": b"# installer 0.1.5\n"}, version="0.1.5")
+        self.fake.publish("0.1.5", good, self.sign(good))
+        (self.root / "sdd/kit.py").write_bytes(b"# installer 0.1.0\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            out = kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("release 0.2.0 refused: it has no sdd/tools/kit.py", out.splitlines()[0])
+        self.assertIn("0.1.0 -> 0.1.5", out)
 
     def test_push_round_trip(self):
         self.fake.blobs.clear(); self.fake.manifests.clear(); self.fake.tags.clear()

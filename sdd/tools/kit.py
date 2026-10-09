@@ -785,20 +785,25 @@ def _report_stderr(line: str) -> None:
     print(f"kit: {line}", file=sys.stderr)
 
 
-def check_update(pin: dict, registry: Registry | None = None, report=None) -> tuple[str, str, bytes] | None:
+def check_update(pin: dict, registry: Registry | None = None, report=None, accept=None) -> tuple[str, str, bytes] | None:
     """(version, sha256, archive) of the newest verified release above the pin, or None when no tag is newer.
 
     The newer strict X.Y.Z tags are tried from the highest down, so one broken or mislabelled tag does not block
     every update: each refused release goes to `report` (default: one line on stderr) with its reason, and the first
-    that verifies is returned. When newer tags exist but none verifies, KitError says so."""
+    that verifies is returned. `accept(archive)` may refuse a verified release too, by returning the reason (update
+    passes over one without the installer the same way, nit b of review 6078274992). When newer tags exist but none
+    verifies, KitError says so."""
     report = report or _report_stderr
     reg = registry or make_registry(pin["package"])
     newer = newer_versions(pin["version"], reg.list_tags())
     for new in newer:
         try:
             archive, sha = fetch_release(reg, new, pin["signer"])   # signed by the PINNED key, never a key it names
+            why = accept(archive) if accept else None
         except KitError as e:
-            report(f"release {new} refused: {e}")
+            why = str(e)
+        if why:
+            report(f"release {new} refused: {why}")
             continue
         return new, sha, archive
     if newer:
@@ -819,14 +824,19 @@ def _atomic_write(path: Path, data: bytes) -> None:
         raise
 
 
+def _installer_of(archive: bytes) -> bytes | None:
+    return next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
+
+
 def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
-    found = check_update(pin, registry)
+    refused = []   # also in the returned lines, so the update pull request's body shows what was passed over (nit a)
+    def report(line):
+        refused.append(line); _report_stderr(line)
+    found = check_update(pin, registry, report, lambda a: None if _installer_of(a) is not None else f"it has no {INSTALLER_MEMBER}")
     if found is None:
         return "up to date"
     new, sha, archive = found
-    member = next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
-    if member is None:
-        raise KitError(f"release {new} has no {INSTALLER_MEMBER}; not updating")
+    member = _installer_of(archive)
     raw = config.read_bytes()
     rewritten = rewrite_pin(raw, new, sha)
     installer = Path(installer or __file__).resolve()
@@ -834,7 +844,7 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
     _atomic_write(config, rewritten)
     if changed:
         _atomic_write(installer, member)
-    return "\n".join([f"{config}: [kit] version {pin['version']} -> {new}",
+    return "\n".join(refused + [f"{config}: [kit] version {pin['version']} -> {new}",
                       f"{config}: [kit] sha256 {pin['sha256']} -> {sha}",
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
 
