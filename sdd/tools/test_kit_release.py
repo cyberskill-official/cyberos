@@ -100,7 +100,13 @@ class Release(unittest.TestCase):
         self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
         self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("@@", rev)
-        self.assertIn("sdd-kit/$v", (b / ".github/workflows/kit-update.yml").read_text())
+        upd = (b / ".github/workflows/kit-update.yml").read_text()
+        self.assertIn("sdd-kit/$v", upd); self.assertNotIn("@@", upd)
+        check, propose = upd.split("\n  propose:\n")   # review 6066329394 L3: no job holds both token and write access
+        self.assertIn("permissions: {}", check)
+        self.assertIn("      packages: read", check); self.assertNotIn("write", check.split("\n  check:\n")[1])
+        self.assertIn("      contents: write", propose); self.assertNotIn("packages", propose)
+        self.assertNotIn("SDD_KIT_TOKEN", propose); self.assertNotIn("kit.py update", propose)
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
         # the new project installs its pin and passes its records check with the installed tools
