@@ -131,8 +131,12 @@ class Release(unittest.TestCase):
 
     def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
         wf = HERE.parents[1] / ".github/workflows"
-        users = [p.name for p in sorted(wf.glob("*.yml")) if "SDD_KIT_SIGNING_KEY" in p.read_text()]
+        flows = sorted([*wf.glob("*.yml"), *wf.glob("*.yaml")])
+        users = [p.name for p in flows if "SDD_KIT_SIGNING_KEY" in p.read_text()]
         self.assertEqual(users, ["kit-release.yml"])
+        # an environment secret reaches any job naming the environment, through toJSON(secrets) too (6074616562, nit a)
+        env_users = [p.name for p in flows if "environment: kit-release" in p.read_text()]
+        self.assertEqual(env_users, ["kit-release.yml"])
         rel = (wf / "kit-release.yml").read_text()
         self.assertIn("    environment: kit-release", rel)   # review 6066329394 H1: never a repository secret
         self.assertIn('tags: ["kit-v*"]', rel)
@@ -144,7 +148,8 @@ class Release(unittest.TestCase):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
         # the rule flags os.chmod/lchmod/fchmod with a mode from 0o650 up, constants followed: only file modes from the
-        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all
+        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all. This reads the call text only
+        # (a variable set to 0o755 would pass it); the gate's Semgrep step is the check (6074616562, nit b)
         calls = re.findall(r"os\.l?f?chmod\(([^\n]*)\)", src)
         self.assertTrue(calls)
         for c in calls:
