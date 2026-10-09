@@ -12,8 +12,10 @@
 # those tags, with a visible team holding only Stephen, or nobody, as bypass (rulesets take roles, teams, apps and
 # Dependabot as bypass actors, not single users). Whoever may create a kit-v* tag may sign. The ancestor check below
 # runs from the tagged commit's own copy of this file, so it is a guard only (reviews 6066329394 H1, 6074616562 M-C,
-# 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs, so before tagging,
-# Stephen reads the history since the last release (review 6086357463, H-1). Repository and organization admins can still change the ruleset and the environment (three
+# 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs and which workflow files
+# run beside it: GitHub runs the tagged commit's own .github/workflows/, so a merged change there can reach the key
+# whatever this file's jobs say. Before tagging, Stephen reads `git diff --stat <last reviewed commit> <commit to tag>
+# -- .github/workflows/` and every change it lists (reviews 6086357463 H-1, 6087007709 M-1). Repository and organization admins can still change the ruleset and the environment (three
 # admins on 2026-10-09, Stephen included), so the control holds only as far as the admins do.
 name: sdd kit release
 on:
@@ -101,7 +103,8 @@ jobs:
           key="$RUNNER_TEMP/signing-key"
           trap '/usr/bin/rm -f "$key"' EXIT
           printf '%s\n' "$SIGNING_KEY" > "$key"
-          /usr/bin/ssh-keygen -Y sign -n sdd-kit -f "$key" "$a"
+          /usr/bin/rm -f "$a.sig"   # ssh-keygen keeps an existing .sig and exits 0 when it cannot ask; the artifact never supplies one
+          /usr/bin/ssh-keygen -Y sign -n sdd-kit -f "$key" "$a" </dev/null
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
         with:
           name: kit-signature
