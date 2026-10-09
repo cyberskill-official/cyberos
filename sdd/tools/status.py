@@ -721,9 +721,12 @@ for name_ in migs:
 for n in sorted(MIG_DUPES): fail(f"{MIGRATIONS}: two migration files share the number {n:04d}")
 AUTH_ITEM = re.compile(r"(?:push\s+)?authori[sz](?:ation|ed)(?:\s+(?:push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+))?", re.I)   # an allow-list (Q-L2)
 AUTH_QUALIFIER = re.compile(r"push|in session|in chat|by chat|via screenshot|per [A-Z][A-Z0-9]*-\d+", re.I)
+# a backstop over the whole author cell (V-L3, review 6064260444); its last line, nit A of review 6084721324, also stops a
+# one-word agent name that reads as a retraction
 HELD = re.compile(r"\b(?:withheld|withdrawn|pending|requested|refused|rejected|denied|declined|revoked|rescinded|cancell?ed|"
                   r"expired|missing|await(?:ed|ing)|on\s+hold|tbd|to\s+follow|none|not|never|deferred|outstanding|"
-                  r"unconfirmed|postponed|later|n/a)\b", re.I)   # a backstop over the whole author cell (V-L3, review 6064260444)
+                  r"unconfirmed|postponed|later|n/a|retract(?:ed|ion)?|void(?:ed)?|superseded|annulled|suspended|vetoed|"
+                  r"rolled\s+back)\b", re.I)
 KNOWN_IDS = {i for i, _, _ in decs} | {i for i, _, _ in prg}   # what "per <ID>" may cite (nit d, review 6064260444)
 ROLE_ITEM = re.compile(r"record|push|guard|dry\s+run|verification(?:\s+via\s+Remote\s+Control)?|"
                        r"dry\s+run\s+and\s+verification\s+via\s+Remote\s+Control", re.I)   # other people's items: an allow-list (L1, review 6066329394)
