@@ -828,10 +828,17 @@ def _installer_of(archive: bytes) -> bytes | None:
     return next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
 
 
+def _inert(line: str, limit: int = 300) -> str:
+    """A refusal reason as plain text for a pull-request body: a registry can put text into it (an error, a field), so
+    only printable ASCII without backticks is kept, cut to `limit`, and it is shown indented as a code block, where
+    links, mentions and markup do not render."""
+    return "    " + "".join(ch if " " <= ch <= "~" and ch != "`" else "?" for ch in line)[:limit]
+
+
 def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
     refused = []   # also in the returned lines, so the update pull request's body shows what was passed over (nit a)
     def report(line):
-        refused.append(line); _report_stderr(line)
+        refused.append(_inert(line)); _report_stderr(line)
     found = check_update(pin, registry, report, lambda a: None if _installer_of(a) is not None else f"it has no {INSTALLER_MEMBER}")
     if found is None:
         return "up to date"
@@ -844,7 +851,8 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
     _atomic_write(config, rewritten)
     if changed:
         _atomic_write(installer, member)
-    return "\n".join(refused + [f"{config}: [kit] version {pin['version']} -> {new}",
+    head = (["Releases passed over (registry text, shown as code):", ""] + refused + [""]) if refused else []
+    return "\n".join(head + [f"{config}: [kit] version {pin['version']} -> {new}",
                       f"{config}: [kit] sha256 {pin['sha256']} -> {sha}",
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
 

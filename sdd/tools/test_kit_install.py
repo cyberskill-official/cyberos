@@ -692,7 +692,11 @@ class Install(unittest.TestCase):
         (self.root / "sdd/kit.py").write_bytes(b"# installer 0.1.0\n")
         with contextlib.redirect_stderr(io.StringIO()):
             out = kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
-        self.assertIn("release 0.2.0 refused: it has no sdd/tools/kit.py", out.splitlines()[0])
+        self.assertIn("    release 0.2.0 refused: it has no sdd/tools/kit.py", out.splitlines())
+        # registry text in a refusal never renders in the pull request: printable ASCII, no backticks, indented
+        got = kit._inert("x `y` [a](http://e) @someone \u202e\n" + "z" * 400)
+        self.assertTrue(got.startswith("    x ?y? [a](http://e) @someone ??zz"), got[:60])
+        self.assertEqual(len(got), 4 + 300); self.assertTrue(all(" " <= ch <= "~" and ch != "`" for ch in got))
         self.assertIn("0.1.0 -> 0.1.5", out)
 
     def test_push_round_trip(self):
