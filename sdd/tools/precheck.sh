@@ -13,7 +13,7 @@ echo "none"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
 step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   # ADR-007 §8, T-EVID01-02
-step "status, review-evidence, evidence, kit and release-note tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py
+step "status, review-evidence, evidence, kit, release-note, kit-install and kit-release tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
 step "ESLint (warnings fail)";   (cd app && npm run lint)
 step "schema snapshot current";  (cd app && npm run --silent schema:check)   # stale → npm run schema:snapshot
@@ -32,8 +32,25 @@ if command -v gitleaks >/dev/null; then
   git clone -q --bare --no-local . "$scan/r.git"; mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
   step "secret scan";            gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config .github/gitleaks.toml \
                                    --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent ${tip:+${tip}..}HEAD"
-  step "secret scan (commit messages)"; git -C "$scan/r.git" log --format='%H%n%B' ${tip:+"${tip}..HEAD"} \
-                                   | gitleaks stdin --no-banner --redact --exit-code 1 --config .github/gitleaks.toml --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
+  # messages, file names and identities, after 101,000 bytes of fixed text so no file-type sniff skips the stream (V-L1, V-L4)
+  step "secret scan (commit messages, file names, identities)"
+  { printf '%0999d\n' $(seq 101)
+    git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
+    | gitleaks stdin --no-banner --redact --exit-code 1 --config .github/gitleaks.toml --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
+  step "no UTF-16 files (the secret scan cannot read them)"   # as in CI (V-L4, review 6064260444)
+  git -C "$scan/r.git" log --diff-merges=first-parent --no-renames --raw --no-abbrev --format= ${tip:+"${tip}..HEAD"} \
+    | python3 -I -c 'import subprocess, sys
+blobs = {}   # each added or changed blob once, with a path that holds it; a submodule (160000) is no blob
+for ln in sys.stdin:
+    meta, _, path = ln.rstrip("\n").partition("\t"); f = meta.split()
+    if len(f) == 5 and f[1] != "160000" and f[4] != "D": blobs.setdefault(f[3], path)
+cat, bad = subprocess.Popen(["git", "-C", sys.argv[1], "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE), []
+for blob, path in blobs.items():
+    cat.stdin.write(blob.encode() + b"\n"); cat.stdin.flush()
+    if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
+for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
+sys.exit(1 if bad else 0)' "$scan/r.git"
+  echo "none"
 else
   step "secret scan";            echo "gitleaks not installed (brew install gitleaks) — CI will still scan"
 fi

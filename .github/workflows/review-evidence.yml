@@ -1,26 +1,34 @@
 # Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086): a pull request whose author is listed
 # under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
 # someone other than its author has approved its current head commit. The rule and the list run from the BASE
-# branch's copies of sdd/tools/review_evidence.py and sdd/sdd.toml, so a pull request cannot change the rule that judges it.
-# Before an approval it fails on purpose ("waiting for …"). It runs only on pull-request events, so GitHub sees ONE
-# required check per commit; review-evidence-rerun.yml re-runs this same run when a review is submitted, edited or
-# dismissed, which updates the check in place (two separately triggered runs would count as two required checks).
+# branch's copies of sdd/tools/review_evidence.py and sdd/sdd.toml.
+# A pull request cannot change the rule that judges it, short of editing this workflow itself (a known gap until
+# CODEOWNERS covers /.github/, revision v0.8). It runs only for pull requests into the working branch, and again when
+# a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
+# It runs only on pull-request events; each edit adds one more run on the same head commit, and
+# review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or
+# dismissed, so no stale failed run remains beside the current one (review 6074616562, M-A).
 name: review evidence
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [impl/first-wave]
+    types: [opened, synchronize, reopened, ready_for_review, edited]   # edited: a changed base re-runs the check
 permissions:
   contents: read
   pull-requests: read
-concurrency:
-  group: review-evidence-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: every run of a head reads the same reviews and finishes on its own; a per-pull-request
+# cancel-in-progress group made re-run attempts cancel each other, leaving a cancelled required check (review
+# 6075231955, finding 1).
 jobs:
   review-evidence:
     name: review-evidence
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
+      - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: test "$BASE_REF" = "impl/first-wave" || { echo "::error::base is $BASE_REF, not impl/first-wave"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}

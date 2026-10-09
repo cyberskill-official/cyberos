@@ -31,7 +31,11 @@ Written by init and adopt:
                                   log headers; progress.md opens with a session:start / session:end pair
   AGENTS.md, README.md, CLAUDE.md with the arrival protocol and generated-status markers (adopt writes the kit's
                                   AGENTS.md and README.md under sdd/ when the repository already has its own)
-  sdd/tools/                      an unmodified copy of the kit's tools (sdd_view.py: the read-only view) and templates/
+  sdd/kit.py                      run from an installed release: the installer, with that release pinned under [kit]
+                                  in sdd.toml; the tools stay in the git-ignored .sdd/kit/ (DEC-105, DEC-108), and
+                                  .github/workflows/kit-update.yml proposes newer releases
+  sdd/tools/                      run from the kit's own repository instead: an unmodified copy of the kit's tools
+                                  (sdd_view.py: the read-only view) and templates/ (the vendored form, for its tests)
   .github/workflows/sdd-gate.yml, review-evidence.yml, review-evidence-rerun.yml
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
@@ -47,6 +51,30 @@ TEMPLATES = HERE / "templates"
 TOOLS = ["status.py", "sdd_docs.py", "sdd_config.py", "sdd_init.py", "test_kit.py", "archive_evidence.py", "review_evidence.py",
          "sdd_view.py"]
 WORKFLOWS = ["review-evidence.yml", "review-evidence-rerun.yml"]   # copied from the kit repository's .github/workflows
+INSTALLER, SIGNER = "kit.py", "kit-signer.pub"   # committed into an installed project as sdd/kit.py; the release signer key
+# CI step of an installed project: the kit pinned on the base branch, by the base branch's installer, on a pull request
+# (the pin on the base branch keeps a pull request from swapping the tools that judge it, DEC-105); its own otherwise,
+# and on the pull request that adopts the kit, whose base has no installer yet
+KIT_STEP = """      - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: test "$BASE_REF" = "@@BRANCH@@" || { echo "::error::base is $BASE_REF, not @@BRANCH@@"; exit 1; }
+      - name: Install the pinned SDD kit (the base branch's pin and installer on a pull request)
+        env:
+          SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          src=.
+          if [ -n "$BASE" ] && git cat-file -e "$BASE:sdd/kit.py" 2>/dev/null; then
+            src="$RUNNER_TEMP/kit-base"; mkdir -p "$src/sdd"
+            git show "$BASE:sdd/kit.py" > "$src/sdd/kit.py"
+            git show "$BASE:sdd/sdd.toml" > "$src/sdd/sdd.toml"
+          fi
+          python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"
+"""
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
     "sdd.toml": "sdd/sdd.toml",
@@ -239,9 +267,21 @@ def render(text, values):
     return text
 
 
-def placeholders(v, slug, targets, now):
+def running_release():
+    """The release this copy of the kit was installed from ({package, version, sha256, signer}), or None when it runs
+    from source (the kit's own repository), which scaffolds a vendored copy of the tools instead."""
+    marker = KIT_ROOT / ".installed"   # written by kit.py install into <project>/.sdd/kit/
+    if not (KIT_ROOT.name == "kit" and KIT_ROOT.parent.name == ".sdd" and marker.is_file()): return None
+    m = json.loads(marker.read_text(encoding="utf-8"))
+    return {"package": m["package"], "version": m["version"], "sha256": m["sha256"],
+            "signer": (HERE / SIGNER).read_text(encoding="utf-8").strip()}
+
+
+def placeholders(v, slug, targets, now, release=None):
     upper = slug.upper()
     return {
+        "@@TOOLS@@": ".sdd/kit/sdd/tools" if release else "sdd/tools",
+        "@@KIT_PERMS@@": "  packages: read\n" if release else "", "@@KIT_STEP@@": KIT_STEP if release else "",
         "@@TITLE@@": v["name"], "@@SLUG@@": slug, "@@UPPER@@": upper, "@@OWNER@@": v["owner"],
         "@@CONST_ID@@": f"CONST-{upper}-001", "@@BRANCH@@": v["branch"],
         "@@APPROVER@@": json.dumps(v["approver"], ensure_ascii=False)[1:-1],
@@ -271,9 +311,18 @@ def derived_defaults(mode, target):
     return d
 
 
-def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print):
+def installed_text(text):
+    """A template's commands as an installed project runs them: the tools come from .sdd/kit/, never from the tree."""
+    text = text.replace("`sdd/tools/` — ", "`.sdd/kit/sdd/tools/` (the installed kit: `python3 sdd/kit.py install` fetches the release pinned under [kit] in `sdd/sdd.toml` and verifies it; never committed) — ")
+    return text.replace("python3 sdd/tools/", "python3 .sdd/kit/sdd/tools/")
+
+
+def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, out=print, release=False):
     """init or adopt `target`; returns (target, written, aside). `values` maps field names to answers (strings, as on the
-    command line) or to final values (lists for lists)."""
+    command line) or to final values (lists for lists). `release` ({package, version, sha256, signer}) pins the kit
+    release the project installs (default: the release this copy runs from); None, or a copy running from source,
+    writes a vendored copy of the tools instead."""
+    release = running_release() if release is False else release
     target = Path(target).resolve()
     if mode == "init":
         if target.exists():
@@ -299,7 +348,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
                 else: dests[src] = None; skipped.append(d)
     targets = [dests[s] for s in ("README.md", "AGENTS.md") if dests[s]]
     if not targets: raise SystemExit("adopt: no place for the generated status block (README.md, AGENTS.md and their sdd/ alternatives all exist)")
-    ph = placeholders(v, slug, targets, now)
+    ph = placeholders(v, slug, targets, now, release)
     written = []
     for src, dst in LAYOUT.items():
         if dests[src] is None: continue
@@ -309,26 +358,46 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
             text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
         if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
+        if release and src == "sdd-gate.yml":   # the kit's own tests ran in its repository before the release was signed
+            text = re.sub(r"      - name: Tool tests[^\n]*\n        run: [^\n]*\n", "", text)
+        if release and src != "sdd-gate.yml":
+            text = installed_text(text)
+            if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
         out_p = target / rel
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(text, encoding="utf-8"); written.append(rel)
     for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
         if d and not (target / d).exists():
             (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8"); written.append(f"{d}/.gitkeep")
-    tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
-    for t in TOOLS:
-        if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
-        shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
-    if not (tools / "templates").exists():
-        shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__")); written.append("sdd/tools/templates/")
     wf = target / ".github/workflows"
+    def put(src, rel, text=None):   # a kit file, never over an existing one
+        if os.path.lexists(target / rel): skipped.append(rel); return
+        (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        if text is None: shutil.copy2(src, target / rel)
+        else: (target / rel).write_text(text, encoding="utf-8")
+        written.append(rel)
+    if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
+        put(HERE / INSTALLER, "sdd/kit.py")
+        put(None, ".github/workflows/kit-update.yml", render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph))
+        put(None, ".github/workflows/review-evidence.yml", render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph))
+    else:
+        tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
+        for t in TOOLS:
+            if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
+            shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
+        if not (tools / "templates").exists():
+            shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__")); written.append("sdd/tools/templates/")
     for w in WORKFLOWS:
+        if release and w == "review-evidence.yml": continue
         src = KIT_ROOT / ".github/workflows" / w
         if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
+        if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
+            own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
+            put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
         if os.path.lexists(wf / w): skipped.append(f".github/workflows/{w}"); continue
         wf.mkdir(parents=True, exist_ok=True); shutil.copy2(src, wf / w); written.append(f".github/workflows/{w}")
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
-    r = subprocess.run([sys.executable, "-B", str(tools / "sdd_docs.py"), "--write"], capture_output=True, text=True,
+    r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
                        env={**os.environ, "SDD_ROOT": str(target)})
     if r.returncode != 0: raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}")
     return target, written, aside, skipped
@@ -474,7 +543,8 @@ def main(argv=None):
     for d, alt in aside.items(): print(f"   kept your {d}; the kit's version is {alt} — link it from yours")
     for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (" (add __pycache__/ and *.pyc)" if s == ".gitignore" else ""))
     problems = verify(target)
-    print("next: git add -A && git commit -m 'sdd: kit'; then python3 sdd/tools/status.py --check; on GitHub make `gate`"
+    tools = ".sdd/kit/sdd/tools" if (target / "sdd/kit.py").exists() and not (target / "sdd/tools/status.py").exists() else "sdd/tools"
+    print(f"next: git add -A && git commit -m 'sdd: kit'; then python3 {tools}/status.py --check; on GitHub make `gate`"
           " and `review-evidence` required checks of the working branch")
     return 1 if problems else 0
 

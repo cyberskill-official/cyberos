@@ -1,0 +1,831 @@
+#!/usr/bin/env python3
+"""SDD kit installer: fetch the pinned sdd-kit release from its OCI registry, verify it and unpack it (DEC-107, DEC-108).
+
+A project commits its records, sdd/sdd.toml with a [kit] table and this one file (as sdd/kit.py; in the kit itself it
+lives at sdd/tools/kit.py). Everything else comes from the release, unpacked into the git-ignored .sdd/kit:
+
+  [kit]
+  package = "ghcr.io/cyberskill-official/sdd-kit"   # registry host/repository
+  version = "0.1.0"                                   # strict X.Y.Z, also the OCI tag
+  sha256 = "<64 lowercase hex>"                       # SHA-256 of the kit archive blob
+  signer = "ssh-ed25519 AAAA... sdd-kit"              # the release signing public key
+
+  python3 sdd/kit.py install       [--root DIR] [--config PATH]   fetch, verify and unpack the pinned release
+  python3 sdd/kit.py check-update  [--root DIR] [--config PATH]   print {"version", "sha256"} of a newer release
+  python3 sdd/kit.py update        [--root DIR] [--config PATH]   re-pin to the newer release, replace this file
+  python3 sdd/kit.py verify ARCHIVE SIGNATURE --signer "<key line>"   offline check (release workflow)
+
+A release is an OCI artifact: an empty config, the archive (gzip tar) and an SSHSIG signature over the archive made
+with `ssh-keygen -Y sign -n sdd-kit`. The archive is trusted only when its SHA-256 equals both the manifest's
+descriptor and the pin, the signature verifies with the pinned key, and its sdd/tools/kit-version member names the
+version that was asked for. Ed25519 is implemented here because the
+installer may use nothing but the standard library (Python 3.10+): no ssh-keygen, oras or openssl at run time.
+Registry credentials come from SDD_KIT_TOKEN, else GITHUB_TOKEN, else anonymous; they are sent only to the
+registry's own origin and its token endpoint, never across a redirect. Exit 0 ok, 1 refused or failed (one line).
+"""
+from __future__ import annotations
+
+import argparse, base64, binascii, hashlib, io, json, os, re, secrets, shutil, sys, tarfile, tempfile, zlib
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+# --- artifact format (shared with the release tool) ---------------------------------------------------------------
+MANIFEST_MEDIA_TYPE = "application/vnd.oci.image.manifest.v1+json"
+ARTIFACT_TYPE = "application/vnd.cyberskill.sdd-kit.v1"
+EMPTY_CONFIG = b"{}"           # the config blob; EMPTY_CONFIG_DESCRIPTOR is its descriptor in every manifest
+EMPTY_CONFIG_BLOB = EMPTY_CONFIG
+EMPTY_CONFIG_DESCRIPTOR = {"mediaType": "application/vnd.oci.empty.v1+json",
+                "digest": "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", "size": 2}
+ARCHIVE_MEDIA_TYPE = "application/vnd.cyberskill.sdd-kit.archive.v1.tar+gzip"
+SIGNATURE_MEDIA_TYPE = "application/vnd.cyberskill.sdd-kit.signature.v1"
+SIG_NAMESPACE = "sdd-kit"
+INSTALLER_MEMBER = "sdd/tools/kit.py"   # the archive member `update` copies over the running installer
+# The signature covers the archive, not the tag: this member ("X.Y.Z\n") binds the archive to its version, so a
+# registry writer cannot tag an older signed archive as a newer release.
+VERSION_MEMBER = "sdd/tools/kit-version"
+KIT_DIR = ".sdd/kit"
+DIR_MODE = 0o700        # every directory of the installed kit
+KIT_ARCHIVE = ".archive.tar.gz"   # the verified archive, kept in .sdd/kit so a re-install can check the tree offline
+CONFIG_PATH = "sdd/sdd.toml"
+
+MANIFEST_MAX = 1 << 20          # download caps: a hostile registry cannot fill memory or disk
+ARCHIVE_MAX = 64 << 20
+SIGNATURE_MAX = 64 << 10
+UNPACKED_MAX = 256 << 20        # decompressed tar size: bounds a gzip bomb before tarfile sees a byte
+MEMBERS_MAX = 10000
+TIMEOUT = 30
+MAX_REDIRECTS = 5
+
+VERSION_RE = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+SIGNER_RE = re.compile(r"ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: \S.*)?")   # shape only; parse_signer checks the blob
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+PACKAGE_RE = re.compile(rf"([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]+)?)/({_COMPONENT}(?:/{_COMPONENT})*)")
+
+
+class KitError(Exception):
+    """An expected refusal or failure: reported as one line, never a traceback."""
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# --- [kit] pin ----------------------------------------------------------------------------------------------------
+_HEADER = re.compile(r"\s*\[\[?\s*([^\]]*?)\s*\]\]?\s*(?:#.*)?$")
+_PAIR = re.compile(r'\s*([A-Za-z0-9_-]+)\s*=\s*"([^"\\\x00-\x1f]*)"\s*(?:#.*)?$')
+_PIN_KEYS = ("package", "version", "sha256", "signer")
+
+
+def _read_kit_table(text: str, where: str) -> dict | None:
+    # Minimal reader for Python 3.10 (no tomllib): only the [kit] table, only `key = "basic string"` lines.
+    # Escapes are refused rather than half-supported: no pin value needs one.
+    table, inside = None, False
+    for n, line in enumerate(text.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("["):
+            m = _HEADER.match(line)
+            name = m.group(1) if m else ""
+            if name == "kit" and not s.startswith("[["):
+                if table is not None:
+                    raise KitError(f"{where}:{n}: [kit] defined twice")
+                table, inside = {}, True
+            elif name.startswith("kit."):
+                raise KitError(f"{where}:{n}: unknown key in [kit]: {name[4:]}")
+            else:
+                inside = False
+            continue
+        if not inside or not s or s.startswith("#"):
+            continue
+        m = _PAIR.match(line)
+        if not m:
+            raise KitError(f'{where}:{n}: [kit] holds only key = "string" lines')
+        if m.group(1) in table:
+            raise KitError(f"{where}:{n}: [kit] key {m.group(1)} defined twice")
+        table[m.group(1)] = m.group(2)
+    return table
+
+
+def read_pin(path) -> dict:
+    """Read and validate the [kit] table of an sdd.toml; returns {package, version, sha256, signer}."""
+    path = Path(path)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise KitError(f"cannot read {path}: {e}") from None
+    tomllib = None
+    if os.environ.get("SDD_FORCE_TOML_FALLBACK") != "1":
+        try:
+            import tomllib   # 3.11+; imported here so the module loads on 3.10
+        except ImportError:
+            pass
+    if tomllib is not None:
+        try:
+            table = tomllib.loads(text).get("kit")
+        except tomllib.TOMLDecodeError as e:
+            raise KitError(f"{path}: {e}") from None
+    else:
+        table = _read_kit_table(text, str(path))
+    if table is None:
+        raise KitError(f"{path} has no [kit] table")
+    if not isinstance(table, dict):
+        raise KitError(f"{path}: kit must be a table")
+    unknown = sorted(set(table) - set(_PIN_KEYS))
+    if unknown:
+        raise KitError(f"{path}: unknown key in [kit]: {', '.join(unknown)}")
+    for k in _PIN_KEYS:
+        if not isinstance(table.get(k), str):
+            raise KitError(f"{path}: [kit] {k} must be set to a string")
+    if not PACKAGE_RE.fullmatch(table["package"]):
+        raise KitError(f"{path}: [kit] package must be host/repository, got {table['package']!r}")
+    if not VERSION_RE.fullmatch(table["version"]):
+        raise KitError(f"{path}: [kit] version must be strict X.Y.Z, got {table['version']!r}")
+    if not SHA256_RE.fullmatch(table["sha256"]):
+        raise KitError(f"{path}: [kit] sha256 must be 64 lowercase hex digits")
+    parse_signer(table["signer"])
+    return {k: table[k] for k in _PIN_KEYS}
+
+
+def rewrite_pin(raw: bytes, version: str, sha256: str) -> bytes:
+    """Replace only the version and sha256 values inside [kit]; every other byte is kept."""
+    lines = raw.decode("utf-8").splitlines(keepends=True)
+    inside, hits = False, {"version": 0, "sha256": 0}
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("["):
+            m = _HEADER.match(line.rstrip("\r\n"))
+            inside = bool(m) and m.group(1) == "kit" and not line.lstrip().startswith("[[")
+            continue
+        if not inside:
+            continue
+        for key, value in (("version", version), ("sha256", sha256)):
+            m = re.match(rf'(\s*{key}\s*=\s*")([^"\\]*)(".*)$', line, re.DOTALL)
+            if m:
+                lines[i] = m.group(1) + value + m.group(3)
+                hits[key] += 1
+    if hits != {"version": 1, "sha256": 1}:
+        raise KitError("cannot rewrite the pin: [kit] must hold exactly one version and one sha256 line")
+    return "".join(lines).encode("utf-8")
+
+
+# --- Ed25519 (RFC 8032) -------------------------------------------------------------------------------------------
+_P = 2 ** 255 - 19
+_L = 2 ** 252 + 27742317777372353535851937790883648493
+_D = -121665 * pow(121666, _P - 2, _P) % _P
+_SQRTM1 = pow(2, (_P - 1) // 4, _P)
+
+
+def _recover_x(y: int, sign: int) -> int | None:
+    if y >= _P:
+        return None   # non-canonical encoding
+    x2 = (y * y - 1) * pow(_D * y * y + 1, _P - 2, _P) % _P
+    if x2 == 0:
+        return None if sign else 0
+    x = pow(x2, (_P + 3) // 8, _P)
+    if (x * x - x2) % _P:
+        x = x * _SQRTM1 % _P
+    if (x * x - x2) % _P:
+        return None
+    return _P - x if (x & 1) != sign else x
+
+
+def _point(s: bytes):
+    y = int.from_bytes(s, "little")
+    x = _recover_x(y & ((1 << 255) - 1), y >> 255)
+    return None if x is None else (x, y & ((1 << 255) - 1), 1, x * (y & ((1 << 255) - 1)) % _P)
+
+
+def _add(p, q):   # extended twisted Edwards coordinates; the formula is unified, so it also doubles
+    a = (p[1] - p[0]) * (q[1] - q[0]) % _P
+    b = (p[1] + p[0]) * (q[1] + q[0]) % _P
+    c = 2 * p[3] * q[3] * _D % _P
+    d = 2 * p[2] * q[2] % _P
+    e, f, g, h = b - a, d - c, d + c, b + a
+    return (e * f % _P, g * h % _P, f * g % _P, e * h % _P)
+
+
+def _mul(s: int, p):
+    q = (0, 1, 1, 0)
+    while s:
+        if s & 1:
+            q = _add(q, p)
+        p, s = _add(p, p), s >> 1
+    return q
+
+
+def _same(p, q) -> bool:
+    return (p[0] * q[2] - q[0] * p[2]) % _P == 0 and (p[1] * q[2] - q[1] * p[2]) % _P == 0
+
+
+_GY = 4 * pow(5, _P - 2, _P) % _P
+_B = (_recover_x(_GY, 0), _GY, 1, _recover_x(_GY, 0) * _GY % _P)
+
+
+def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
+    if len(public) != 32 or len(signature) != 64:
+        return False
+    a, r = _point(public), _point(signature[:32])
+    s = int.from_bytes(signature[32:], "little")
+    if a is None or r is None or s >= _L:   # undecodable points and non-canonical S are rejected (5.1.7 step 1)
+        return False
+    k = int.from_bytes(hashlib.sha512(signature[:32] + public + message).digest(), "little") % _L
+    # Cofactorless check [S]B = R + [k]A, as OpenSSH (ref10) verifies: the two then accept exactly the same
+    # signatures, and every honestly made signature passes either form.
+    return _same(_mul(s, _B), _add(r, _mul(k, a)))
+
+
+# --- SSHSIG -------------------------------------------------------------------------------------------------------
+class _Wire:
+    def __init__(self, data: bytes):
+        self.data, self.pos = data, 0
+
+    def take(self, n: int) -> bytes:
+        if self.pos + n > len(self.data):
+            raise KitError("truncated SSH data")
+        self.pos += n
+        return self.data[self.pos - n:self.pos]
+
+    def u32(self) -> int:
+        return int.from_bytes(self.take(4), "big")
+
+    def string(self) -> bytes:
+        return self.take(self.u32())
+
+    def end(self):
+        if self.pos != len(self.data):
+            raise KitError("trailing bytes in SSH data")
+
+
+def _sshstr(b: bytes) -> bytes:
+    return len(b).to_bytes(4, "big") + b
+
+
+def parse_signer(line: str) -> bytes:
+    """The key blob of an OpenSSH `ssh-ed25519 AAAA... comment` line; every other key type is refused."""
+    parts = line.split()
+    if len(parts) < 2 or parts[0] != "ssh-ed25519":
+        raise KitError("signer must be an ssh-ed25519 public key line (no other key type is accepted)")
+    try:
+        blob = base64.b64decode(parts[1], validate=True)
+    except binascii.Error:
+        raise KitError("signer key is not valid base64") from None
+    w = _Wire(blob)
+    if w.string() != b"ssh-ed25519" or len(w.string()) != 32:
+        raise KitError("signer key blob is not an ssh-ed25519 key")
+    w.end()
+    return blob
+
+
+def verify_sshsig(message: bytes, armored: bytes, signer: str, namespace: str = SIG_NAMESPACE) -> None:
+    """Raise KitError unless `armored` is an SSHSIG by `signer` over `message` in `namespace`."""
+    key = parse_signer(signer)
+    try:
+        lines = armored.decode("ascii").strip().splitlines()
+    except UnicodeDecodeError:
+        raise KitError("signature is not an armored SSH signature") from None
+    if len(lines) < 3 or lines[0].strip() != "-----BEGIN SSH SIGNATURE-----" \
+            or lines[-1].strip() != "-----END SSH SIGNATURE-----":
+        raise KitError("signature is not an armored SSH signature")
+    try:
+        blob = base64.b64decode("".join(x.strip() for x in lines[1:-1]), validate=True)
+    except binascii.Error:
+        raise KitError("signature armor is not valid base64") from None
+    w = _Wire(blob)
+    if w.take(6) != b"SSHSIG" or w.u32() != 1:
+        raise KitError("signature is not an SSHSIG version 1 blob")
+    public, ns, reserved, hash_alg, sig = w.string(), w.string(), w.string(), w.string(), w.string()
+    w.end()
+    if _Wire(public).string() != b"ssh-ed25519":
+        raise KitError("signature key type is not ssh-ed25519")
+    if public != key:
+        raise KitError("signature was made with a different key than the pinned signer")
+    if ns != namespace.encode():
+        raise KitError(f"signature namespace is {ns.decode('ascii', 'replace')!r}, expected {namespace!r}")
+    if hash_alg not in (b"sha512", b"sha256"):
+        raise KitError("signature hash algorithm must be sha512 or sha256")
+    s = _Wire(sig)
+    sig_type, raw = s.string(), s.string()
+    s.end()
+    if sig_type != b"ssh-ed25519" or len(raw) != 64:
+        raise KitError("signature type is not ssh-ed25519")
+    signed = b"SSHSIG" + _sshstr(ns) + _sshstr(reserved) + _sshstr(hash_alg) \
+        + _sshstr(hashlib.new(hash_alg.decode(), message).digest())
+    if not ed25519_verify(key[-32:], signed, raw):
+        raise KitError("signature does not verify with the pinned signer")
+
+
+verify_signature = verify_sshsig   # name the release tool imports
+
+
+# --- OCI manifest -------------------------------------------------------------------------------------------------
+def _descriptor(media_type: str, data: bytes) -> dict:
+    return {"mediaType": media_type, "digest": "sha256:" + _sha256(data), "size": len(data)}
+
+
+def build_manifest(archive_bytes: bytes, signature_bytes: bytes, annotations: dict) -> bytes:
+    """Canonical manifest bytes for a release; the release tool and the installer agree on them."""
+    m = {"schemaVersion": 2, "mediaType": MANIFEST_MEDIA_TYPE, "artifactType": ARTIFACT_TYPE,
+         "config": dict(EMPTY_CONFIG_DESCRIPTOR),
+         "layers": [_descriptor(ARCHIVE_MEDIA_TYPE, archive_bytes), _descriptor(SIGNATURE_MEDIA_TYPE, signature_bytes)]}
+    if annotations:
+        m["annotations"] = {str(k): str(v) for k, v in annotations.items()}
+    return json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
+
+
+def _check_manifest(raw: bytes) -> tuple[dict, dict]:
+    try:
+        m = json.loads(raw)
+    except ValueError:
+        raise KitError("manifest is not JSON") from None
+    if not isinstance(m, dict) or m.get("schemaVersion") != 2 or m.get("mediaType") != MANIFEST_MEDIA_TYPE:
+        raise KitError("manifest is not an OCI image manifest (schemaVersion 2)")
+    if m.get("artifactType") != ARTIFACT_TYPE:
+        raise KitError(f"artifactType is {m.get('artifactType')!r}, expected {ARTIFACT_TYPE!r}")
+    if m.get("config") != EMPTY_CONFIG_DESCRIPTOR:
+        raise KitError("manifest config is not the OCI empty descriptor")
+    layers = m.get("layers")
+    if not isinstance(layers, list) or len(layers) != 2 or not all(isinstance(x, dict) for x in layers):
+        raise KitError("manifest must have exactly two layers (archive, signature)")
+    if layers[0].get("mediaType") != ARCHIVE_MEDIA_TYPE or layers[1].get("mediaType") != SIGNATURE_MEDIA_TYPE:
+        raise KitError("manifest layers are not the kit archive and signature types")
+    return layers[0], layers[1]
+
+
+def _check_digest(data: bytes, digest, size=None, what="blob") -> None:
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise KitError(f"{what}: unsupported digest {digest!r}")
+    if size is not None and len(data) != size:
+        raise KitError(f"{what}: size {len(data)} does not match the descriptor ({size})")
+    if "sha256:" + _sha256(data) != digest:
+        raise KitError(f"{what}: content does not match its digest {digest}")
+
+
+# --- registry client ----------------------------------------------------------------------------------------------
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None   # redirects come back as HTTPError and are followed by hand, without credentials
+
+
+def _origin(url: str) -> tuple:
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80))
+
+
+def _check_url(url: str) -> None:
+    u = urllib.parse.urlsplit(url)
+    if u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")):
+        return
+    raise KitError(f"refusing non-https URL {u.scheme}://{u.hostname}")
+
+
+def registry_token() -> str | None:
+    # an empty value counts as unset: GitHub Actions passes "" for a secret that does not exist
+    return os.environ.get("SDD_KIT_TOKEN") or os.environ.get("GITHUB_TOKEN") or None
+
+
+class Registry:
+    """OCI distribution client for one repository: pull, tag listing and monolithic push."""
+
+    def __init__(self, package: str, token: str | None, *, base_url: str | None = None):
+        m = PACKAGE_RE.fullmatch(package)
+        if not m:
+            raise KitError(f"package must be host/repository, got {package!r}")
+        self.host, self.repo, self.token = m.group(1), m.group(2), token
+        self.base = (base_url or f"https://{self.host}").rstrip("/")
+        _check_url(self.base)
+        self._bearer = None
+        self._opener = urllib.request.build_opener(_NoRedirect())
+
+    def _send(self, method, url, data=None, headers=None, cap=MANIFEST_MAX, authorization=None):
+        """One request, following redirects by hand (credentials dropped on every hop). Returns (status, headers, body)."""
+        for _ in range(MAX_REDIRECTS + 1):
+            _check_url(url)
+            req = urllib.request.Request(url, data=data, method=method)
+            for k, v in (headers or {}).items():
+                req.add_header(k, v)
+            if authorization:
+                req.add_unredirected_header("Authorization", authorization)
+            try:
+                resp = self._opener.open(req, timeout=TIMEOUT)
+            except urllib.error.HTTPError as e:
+                resp = e
+            except (urllib.error.URLError, OSError) as e:
+                raise KitError(f"cannot reach {urllib.parse.urlsplit(url).hostname}: "
+                               f"{getattr(e, 'reason', e)}") from None
+            with resp:
+                status, hdrs = resp.status if hasattr(resp, "status") else resp.code, resp.headers
+                if status in (301, 302, 303, 307, 308) and method in ("GET", "HEAD"):
+                    if not hdrs.get("Location"):
+                        raise KitError(f"redirect without a Location from {url}")
+                    url, authorization = urllib.parse.urljoin(url, hdrs["Location"]), None
+                    continue
+                length = hdrs.get("Content-Length")
+                if length and length.isdigit() and int(length) > cap:
+                    raise KitError(f"response from {urllib.parse.urlsplit(url).hostname} exceeds {cap} bytes")
+                try:
+                    body = b"" if method == "HEAD" else resp.read(cap + 1)
+                except OSError as e:
+                    raise KitError(f"reading from {urllib.parse.urlsplit(url).hostname} failed: {e}") from None
+                if len(body) > cap:
+                    raise KitError(f"response from {urllib.parse.urlsplit(url).hostname} exceeds {cap} bytes")
+                return status, hdrs, body
+        raise KitError(f"too many redirects from {url}")
+
+    def _authenticate(self, challenge: str | None) -> None:
+        if not challenge or not challenge.strip().lower().startswith("bearer "):
+            raise KitError("registry refused access without a Bearer challenge")
+        params = dict(re.findall(r'(\w+)="([^"]*)"', challenge))
+        if not params.get("realm"):
+            raise KitError("registry Bearer challenge has no realm")
+        # the credential goes only to the registry's own origin (ghcr.io's realm is https://ghcr.io/token)
+        if _origin(params["realm"]) != _origin(self.base):
+            raise KitError(f"registry token realm is on another host ({urllib.parse.urlsplit(params['realm']).hostname});"
+                           " refusing to send credentials there")
+        query = {k: params[k] for k in ("service", "scope") if params.get(k)}
+        url = params["realm"] + ("&" if "?" in params["realm"] else "?") + urllib.parse.urlencode(query)
+        basic = "Basic " + base64.b64encode(f"token:{self.token}".encode()).decode() if self.token else None
+        status, _, body = self._send("GET", url, cap=SIGNATURE_MAX, authorization=basic)
+        if status != 200:
+            hint = "" if self.token else " (no token: set SDD_KIT_TOKEN or GITHUB_TOKEN)"
+            raise KitError(f"registry token request failed: HTTP {status}{hint}")
+        try:
+            got = json.loads(body)
+            token = got.get("token") or got.get("access_token")
+        except (ValueError, AttributeError):
+            token = None
+        if not isinstance(token, str) or not token:
+            raise KitError("registry token response carries no token")
+        self._bearer = token
+
+    def _call(self, method, target, *, data=None, headers=None, cap=MANIFEST_MAX, ok=(200,)):
+        url = target if "://" in target else self.base + target
+        for attempt in (0, 1):
+            same = _origin(url) == _origin(self.base)
+            auth = f"Bearer {self._bearer}" if self._bearer and same else None
+            status, hdrs, body = self._send(method, url, data, headers, cap, auth)
+            if status == 401 and attempt == 0:
+                self._authenticate(hdrs.get("WWW-Authenticate"))
+                continue
+            break
+        if status not in ok:
+            raise KitError(f"{method} {urllib.parse.urlsplit(url).path}: HTTP {status}")
+        return status, hdrs, body
+
+    def get_manifest(self, ref: str) -> bytes:
+        _, hdrs, body = self._call("GET", f"/v2/{self.repo}/manifests/{ref}", cap=MANIFEST_MAX,
+                                   headers={"Accept": MANIFEST_MEDIA_TYPE})
+        if hdrs.get("Docker-Content-Digest"):
+            _check_digest(body, hdrs["Docker-Content-Digest"].strip(), what="manifest")
+        if ref.startswith("sha256:"):
+            _check_digest(body, ref, what="manifest")
+        return body
+
+    def get_blob(self, descriptor: dict, cap: int) -> bytes:
+        size = descriptor.get("size")
+        if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= cap:
+            raise KitError(f"blob size {size!r} is outside the limit of {cap} bytes")
+        digest = descriptor.get("digest")
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+            raise KitError(f"unsupported blob digest {digest!r}")
+        _, _, body = self._call("GET", f"/v2/{self.repo}/blobs/{digest}", cap=cap)
+        _check_digest(body, digest, size, what=descriptor.get("mediaType", "blob"))
+        return body
+
+    def list_tags(self) -> list[str]:
+        tags, target = [], f"/v2/{self.repo}/tags/list"
+        for _ in range(100):
+            _, hdrs, body = self._call("GET", target, cap=MANIFEST_MAX)
+            try:
+                page = json.loads(body).get("tags") or []
+            except (ValueError, AttributeError):
+                raise KitError("tag list is not JSON") from None
+            tags += [t for t in page if isinstance(t, str)]
+            m = re.search(r'<([^>]+)>\s*;\s*rel="?next"?', hdrs.get("Link", ""))
+            if not m:
+                return tags
+            target = urllib.parse.urljoin(self.base + target if "://" not in target else target, m.group(1))
+        raise KitError("tag list has too many pages")
+
+    tags = list_tags   # name the release tool imports
+
+    def blob_exists(self, digest: str) -> bool:
+        status, _, _ = self._call("HEAD", f"/v2/{self.repo}/blobs/{digest}", ok=(200, 404))
+        return status == 200
+
+    def push_blob(self, data: bytes) -> str:
+        digest = "sha256:" + _sha256(data)
+        if self.blob_exists(digest):
+            return digest
+        _, hdrs, _ = self._call("POST", f"/v2/{self.repo}/blobs/uploads/", data=b"", ok=(202,))
+        if not hdrs.get("Location"):
+            raise KitError("upload session has no Location")
+        loc = urllib.parse.urljoin(self.base + f"/v2/{self.repo}/blobs/uploads/", hdrs["Location"])
+        loc += ("&" if "?" in loc else "?") + urllib.parse.urlencode({"digest": digest})
+        self._call("PUT", loc, data=data, ok=(201,),
+                   headers={"Content-Type": "application/octet-stream", "Content-Length": str(len(data))})
+        return digest
+
+    def push_manifest(self, tag: str, manifest: bytes) -> None:
+        self._call("PUT", f"/v2/{self.repo}/manifests/{tag}", data=manifest, ok=(201,),
+                   headers={"Content-Type": MANIFEST_MEDIA_TYPE})
+
+
+def make_registry(package: str) -> Registry:
+    return Registry(package, registry_token())
+
+
+def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, annotations: dict) -> str:
+    """Push config, archive, signature and manifest under tag `version`; returns the manifest digest."""
+    for blob in (EMPTY_CONFIG_BLOB, archive, signature):
+        reg.push_blob(blob)
+    manifest = build_manifest(archive, signature, annotations)
+    reg.push_manifest(version, manifest)
+    return "sha256:" + _sha256(manifest)
+
+
+def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):
+    archive_desc, sig_desc = _check_manifest(reg.get_manifest(version))
+    if pin_sha256 is not None and archive_desc.get("digest") != "sha256:" + pin_sha256:
+        # refused before downloading: the manifest is untrusted, the pin is not
+        raise KitError(f"archive descriptor {archive_desc.get('digest')} does not match the pin sha256:{pin_sha256}")
+    archive = reg.get_blob(archive_desc, ARCHIVE_MAX)   # checked against the descriptor digest and size
+    sha = _sha256(archive)
+    if pin_sha256 is not None and sha != pin_sha256:
+        raise KitError(f"archive sha256 {sha} does not match the pin {pin_sha256}")
+    verify_sshsig(archive, reg.get_blob(sig_desc, SIGNATURE_MAX), signer)
+    entries = read_archive(archive)
+    stamped = next((d for p, is_dir, d, _ in entries if p == VERSION_MEMBER and not is_dir), None)
+    if stamped != (version + "\n").encode():
+        got = "missing" if stamped is None else repr(stamped.decode("utf-8", "replace").strip()[:40])
+        raise KitError(f"release tagged {version} carries {VERSION_MEMBER} {got}; refusing a mislabelled release")
+    return archive, sha, entries
+
+
+def fetch_release(reg: Registry, version: str, signer: str, pin_sha256: str | None = None) -> tuple[bytes, str]:
+    """Download and verify one release; returns (archive bytes, archive sha256)."""
+    return _fetch(reg, version, signer, pin_sha256)[:2]
+
+
+# --- archive ------------------------------------------------------------------------------------------------------
+def read_archive(archive: bytes) -> list[tuple[str, bool, bytes | None, int]]:
+    """Validated members as (path, is_dir, data, mode). Refuses anything but plain files and directories."""
+    d = zlib.decompressobj(wbits=31)
+    try:
+        raw = d.decompress(archive, UNPACKED_MAX + 1)
+    except zlib.error:
+        raise KitError("archive is not gzip data") from None
+    if len(raw) > UNPACKED_MAX or d.unconsumed_tail:
+        raise KitError(f"archive unpacks to more than {UNPACKED_MAX} bytes")
+    if not d.eof or d.unused_data:
+        raise KitError("archive gzip stream is truncated or has trailing data")
+    out, seen = [], set()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tf:
+            for m in tf:
+                name = m.name
+                parts = name.rstrip("/").split("/") if m.isdir() else name.split("/")
+                if not name or name.startswith("/") or "\\" in name or any(p in ("", ".", "..") for p in parts):
+                    raise KitError(f"archive member {name!r} has an unsafe path")
+                path = "/".join(parts)
+                if path in seen or len(seen) >= MEMBERS_MAX:
+                    raise KitError(f"archive member {name!r} is duplicated or over the member limit")
+                seen.add(path)
+                if m.isdir():
+                    out.append((path, True, None, 0o755))
+                elif m.type in (tarfile.REGTYPE, tarfile.AREGTYPE):
+                    out.append((path, False, tf.extractfile(m).read(), 0o755 if m.mode & 0o111 else 0o644))
+                else:
+                    kind = "symlink" if m.issym() else "hardlink" if m.islnk() else "special file"
+                    raise KitError(f"archive member {name!r} is a {kind}; only files and directories are allowed")
+    except tarfile.TarError as e:
+        raise KitError(f"archive is not a valid tar: {e}") from None
+    return out
+
+
+def _tree_hashes(kit: Path) -> dict | None:
+    files = {}
+    for dirpath, dirnames, filenames in os.walk(kit):
+        dirnames[:] = [x for x in dirnames if x != "__pycache__"]   # bytecode; removed by installed_matches
+        for name in dirnames + filenames:
+            p = Path(dirpath, name)
+            if p.is_symlink() or not (p.is_dir() or p.is_file()):
+                return None
+        for name in filenames:
+            rel = Path(dirpath, name).relative_to(kit).as_posix()
+            if rel not in (".installed", KIT_ARCHIVE):
+                files[rel] = _sha256(Path(dirpath, name).read_bytes())
+    return files
+
+
+def _drop_pycache(kit: Path) -> bool:
+    # A planted .pyc whose header matches the source's mtime and size would run instead of the verified source.
+    try:
+        for dirpath, dirnames, _ in os.walk(kit):
+            for name in [x for x in dirnames if x == "__pycache__"]:
+                p = Path(dirpath, name)
+                p.unlink() if p.is_symlink() else shutil.rmtree(p)
+                dirnames.remove(name)
+    except OSError:
+        return False
+    return True
+
+
+def installed_matches(root: Path, pin: dict) -> bool:
+    """True when .sdd/kit holds exactly the pinned release, untouched (its __pycache__ directories are removed).
+
+    Nothing in the tree vouches for itself: .installed is a note, and the tree is compared with the kept archive,
+    which counts only when its SHA-256 equals the pin. A checkout that commits a forged .sdd/kit therefore gets a
+    fresh install, not a pass."""
+    sdd, kit = root / ".sdd", root / KIT_DIR
+    if sdd.is_symlink() or kit.is_symlink() or not kit.is_dir():
+        return False
+    try:
+        kept = kit / KIT_ARCHIVE
+        if kept.is_symlink() or kept.stat().st_size > ARCHIVE_MAX:
+            return False
+        archive = kept.read_bytes()
+    except OSError:
+        return False
+    if _sha256(archive) != pin["sha256"]:
+        return False
+    try:
+        expected = {p: _sha256(d) for p, is_dir, d, _ in read_archive(archive) if not is_dir}
+    except KitError:
+        return False
+    return _tree_hashes(kit) == expected and _drop_pycache(kit)
+
+
+def _mkdirs(base: Path, d: Path) -> None:
+    """Create d and its missing parents below base, each owner-only (DIR_MODE). os.mkdir sets the mode at creation, so
+    no directory is ever chmod-ed: a chmod to any mode from 0o650 up is a blocking Semgrep finding in CyberOS's gate
+    (insecure-file-permissions, review 6066329394 B1), and the kit is read only by the account that installed it."""
+    p = base
+    for part in d.relative_to(base).parts:
+        p = p / part
+        if not p.is_dir():
+            os.mkdir(p, DIR_MODE)
+
+
+def unpack(root: Path, entries, pin: dict, archive: bytes | None = None) -> None:
+    """Write `entries` (and the verified `archive`) to a fresh directory under .sdd/, then swap it in as .sdd/kit."""
+    sdd = root / ".sdd"
+    if sdd.is_symlink() or (sdd.exists() and not sdd.is_dir()):
+        # a checkout could point .sdd elsewhere and have the kit written (and an old tree removed) outside the root
+        raise KitError(f"{sdd} is a symlink or not a directory; refusing to unpack through it")
+    sdd.mkdir(exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".kit-new-", dir=sdd))
+    try:
+        files = {}
+        for path, is_dir, data, mode in entries:
+            target = tmp.joinpath(*path.split("/"))
+            if is_dir:
+                _mkdirs(tmp, target)
+                continue
+            _mkdirs(tmp, target.parent)
+            fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+            os.chmod(target, mode)
+            files[path] = _sha256(data)
+        record = {"package": pin["package"], "version": pin["version"], "sha256": pin["sha256"], "files": files}
+        (tmp / ".installed").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        if archive is not None:
+            (tmp / KIT_ARCHIVE).write_bytes(archive)
+            os.chmod(tmp / KIT_ARCHIVE, 0o644)
+        # tmp itself comes from mkdtemp, which creates it owner-only (0o700)
+        kit, old = root / KIT_DIR, None
+        if kit.exists() or kit.is_symlink():
+            old = sdd / f".kit-old-{secrets.token_hex(6)}"
+            os.rename(kit, old)
+        try:
+            os.rename(tmp, kit)
+        except OSError:
+            if old:
+                os.rename(old, kit)
+            raise
+        tmp = None
+        if old:
+            old.unlink() if old.is_symlink() else shutil.rmtree(old, ignore_errors=True)
+    except OSError as e:
+        raise KitError(f"cannot unpack into {KIT_DIR}: {e}") from None
+    finally:
+        if tmp is not None:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+# --- commands -----------------------------------------------------------------------------------------------------
+def choose_update(current: str, tags: list[str]) -> str | None:
+    """The highest strict X.Y.Z tag above `current`, or None."""
+    key = lambda v: tuple(int(x) for x in v.split("."))
+    newer = [t for t in tags if VERSION_RE.fullmatch(t) and key(t) > key(current)]
+    return max(newer, key=key) if newer else None
+
+
+def install(root: Path, pin: dict, registry: Registry | None = None) -> str:
+    if installed_matches(root, pin):
+        return f"sdd-kit {pin['version']} already installed in {KIT_DIR}"
+    reg = registry or make_registry(pin["package"])
+    archive, _, entries = _fetch(reg, pin["version"], pin["signer"], pin["sha256"])
+    unpack(root, entries, pin, archive)
+    return f"sdd-kit {pin['version']} installed in {KIT_DIR}"
+
+
+def check_update(pin: dict, registry: Registry | None = None) -> tuple[str, str, bytes] | None:
+    """(version, sha256, archive) of the newest verified release above the pin, or None."""
+    reg = registry or make_registry(pin["package"])
+    new = choose_update(pin["version"], reg.list_tags())
+    if new is None:
+        return None
+    archive, sha = fetch_release(reg, new, pin["signer"])   # signed by the PINNED key, never a key it names
+    return new, sha, archive
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
+    found = check_update(pin, registry)
+    if found is None:
+        return "up to date"
+    new, sha, archive = found
+    member = next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
+    if member is None:
+        raise KitError(f"release {new} has no {INSTALLER_MEMBER}; not updating")
+    raw = config.read_bytes()
+    rewritten = rewrite_pin(raw, new, sha)
+    installer = Path(installer or __file__).resolve()
+    changed = installer.read_bytes() != member
+    _atomic_write(config, rewritten)
+    if changed:
+        _atomic_write(installer, member)
+    return "\n".join([f"{config}: [kit] version {pin['version']} -> {new}",
+                      f"{config}: [kit] sha256 {pin['sha256']} -> {sha}",
+                      f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
+
+
+def find_root(root: str | None, config: str | None) -> tuple[Path, Path]:
+    """(project root, config path). --root is taken as given; --config alone means the current directory."""
+    if root is not None or config is not None:
+        r = Path(root if root is not None else ".").resolve()
+        return r, Path(config).resolve() if config is not None else r / CONFIG_PATH
+    here = Path.cwd().resolve()
+    for d in (here, *here.parents):
+        if (d / CONFIG_PATH).is_file():
+            return d, d / CONFIG_PATH
+    raise KitError(f"no {CONFIG_PATH} in {here} or any parent; pass --root")
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise KitError(message)
+
+
+def main(argv=None) -> int:
+    p = _Parser(prog="kit.py", description="Install and update the pinned sdd-kit release.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("install", "check-update", "update"):
+        s = sub.add_parser(name)
+        s.add_argument("--root", help="project root (default: nearest directory above holding sdd/sdd.toml)")
+        s.add_argument("--config", help="sdd.toml holding the [kit] pin (default: <root>/sdd/sdd.toml)")
+    v = sub.add_parser("verify")
+    v.add_argument("archive")
+    v.add_argument("signature")
+    v.add_argument("--signer", required=True)
+    try:
+        a = p.parse_args(argv)
+        if a.cmd == "verify":
+            archive, sig = Path(a.archive), Path(a.signature)
+            if archive.stat().st_size > ARCHIVE_MAX or sig.stat().st_size > SIGNATURE_MAX:
+                raise KitError("archive or signature exceeds the size limit")
+            data = archive.read_bytes()
+            verify_sshsig(data, sig.read_bytes(), a.signer)
+            print(_sha256(data))
+            return 0
+        root, config = find_root(a.root, a.config)
+        pin = read_pin(config)
+        if a.cmd == "install":
+            print(install(root, pin))
+        elif a.cmd == "check-update":
+            found = check_update(pin)
+            print(json.dumps({"version": found[0], "sha256": found[1]}) if found else "up to date")
+        else:
+            print(update(config, pin))
+        return 0
+    except KitError as e:
+        print(f"kit: {e}", file=sys.stderr)
+    except OSError as e:
+        print(f"kit: {e.filename or ''}{': ' if e.filename else ''}{e.strerror or e}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

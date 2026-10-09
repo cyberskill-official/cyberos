@@ -1,0 +1,164 @@
+"""Tests for kit_release.py and the installed form of the kit end to end (DEC-105, DEC-107, DEC-108): the archive is
+reproducible and holds only the kit; a release is verified before it is pushed and never replaced; and a release
+pushed to a fake registry installs into a project, whose installed sdd_init.py scaffolds a new project that pins the
+same release, commits no tools and passes its records check with the installed tools.
+
+  python3 -m unittest sdd/tools/test_kit_release.py
+"""
+import hashlib, io, os, shutil, subprocess, sys, tarfile, tempfile, unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import kit, kit_release, sdd_config
+from test_kit_install import Fake, keygen, sign, SSH_KEYGEN, TOKEN, REPO
+
+GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Kit Tester",
+           "GIT_AUTHOR_EMAIL": "kit@example.invalid", "GIT_COMMITTER_NAME": "Kit Tester", "GIT_COMMITTER_EMAIL": "kit@example.invalid"}
+
+
+def names(archive):
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as t: return [m.name for m in t.getmembers()]
+
+
+@unittest.skipUnless(SSH_KEYGEN, "ssh-keygen is needed to sign test releases")
+class Release(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.keys = tempfile.mkdtemp()
+        cls.key, cls.pub = keygen(cls.keys, "release")
+        cls.archive = kit_release.build_archive(cls.pub, "0.1.0")
+        cls.sig = sign(cls.keys, cls.key, cls.archive)
+
+    @classmethod
+    def tearDownClass(cls): shutil.rmtree(cls.keys)
+
+    def setUp(self):
+        self.fake = Fake()
+        self.reg = kit.Registry("ghcr.io/" + REPO, TOKEN, base_url=self.fake.url)
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        self.fake.close(); shutil.rmtree(self.tmp)
+        self.assertEqual(self.fake.cdn_auth_seen, [], "an Authorization header followed a redirect")
+
+    def test_the_archive_is_reproducible_and_holds_only_the_kit(self):
+        self.assertEqual(kit_release.build_archive(self.pub, "0.1.0"), self.archive)
+        got = names(self.archive)
+        self.assertEqual(got, sorted(got))
+        for need in ("sdd/tools/status.py", "sdd/tools/kit.py", "sdd/tools/sdd_init.py", "sdd/tools/kit-signer.pub", "sdd/tools/kit-version",
+                     "sdd/tools/templates/sdd-gate.yml", "sdd/tools/templates/kit-update.yml",
+                     ".github/workflows/review-evidence.yml", "docs/guide/kit.md"):
+            self.assertIn(need, got)
+        for n in got:   # never the kit repository's records, plans, specification or implementation (DEC-103)
+            self.assertFalse(n.startswith(("sdd/records", "sdd/specs", "sdd/plan", "sdd/tasks", "app/", "/")) or ".." in n
+                             or "__pycache__" in n or n.endswith("kit_release.py"), n)
+        with tarfile.open(fileobj=io.BytesIO(self.archive), mode="r:gz") as t:
+            self.assertEqual(t.extractfile("sdd/tools/kit-signer.pub").read().decode().strip(), self.pub)
+            self.assertEqual(t.extractfile("sdd/tools/kit-version").read(), b"0.1.0\n")
+            self.assertTrue(all(m.isfile() and m.mtime == 0 and m.uid == 0 for m in t.getmembers()))
+
+    def test_a_release_is_verified_before_the_push_and_never_replaced(self):
+        other, other_pub = keygen(self.tmp, "other")
+        with self.assertRaises(kit.KitError):   # signed by another key than the pinned signer
+            kit_release.publish(self.reg, "0.1.0", self.archive, sign(self.tmp, other, self.archive), self.pub)
+        self.assertEqual(self.fake.manifests, {})
+        kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub, "abc")
+        self.assertIn("0.1.0", self.fake.manifests)
+        self.fake.tags.append("0.1.0")
+        with self.assertRaisesRegex(kit.KitError, "already published"):
+            kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+
+    def test_an_installed_release_scaffolds_a_project_that_installs_it(self):
+        kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+        self.fake.tags.append("0.1.0")
+        digest = hashlib.sha256(self.archive).hexdigest()
+        pin = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": digest, "signer": self.pub}
+        a = self.tmp / "a"; a.mkdir()
+        kit.install(a, pin, registry=self.reg)
+        installed = a / ".sdd/kit/sdd/tools"
+        b = self.tmp / "b"
+        r = subprocess.run([sys.executable, "-B", str(installed / "sdd_init.py"), "init", str(b), "--no-input",
+                            "--name", "Pilot", "--owner", "Owner One", "--approver", "Owner One", "--evidence-reviewer",
+                            "Reviewer Two", "--god", "none", "--approvers", "any", "--exempt-authors", "none",
+                            "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
+                           capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((b / "sdd/kit.py").read_bytes(), (HERE / "kit.py").read_bytes())
+        self.assertFalse((b / "sdd/tools").exists(), "an installed project commits no tools")
+        self.assertEqual(kit.read_pin(b / "sdd/sdd.toml"), pin)
+        gate = (b / ".github/workflows/sdd-gate.yml").read_text()
+        self.assertIn('git show "$BASE:sdd/kit.py"', gate)   # the base branch's pin and installer on a pull request
+        self.assertIn("packages: read", gate)
+        self.assertIn("python3 .sdd/kit/sdd/tools/status.py --check", gate)
+        self.assertNotIn("Tool tests", gate)
+        # a pull request into another branch, retargeted later, keeps no green check (review 6066329394, M1)
+        self.assertIn("branches: [main]\n    types: [opened, synchronize, reopened, edited]", gate)
+        self.assertIn('test "$BASE_REF" = "main"', gate)
+        self.assertNotIn("@@", gate)
+        rev = (b / ".github/workflows/review-evidence.yml").read_text()
+        self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
+        self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
+        self.assertNotIn("@@", rev)
+        self.assertIn("sdd-kit/$v", (b / ".github/workflows/kit-update.yml").read_text())
+        self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
+        self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
+        # the new project installs its pin and passes its records check with the installed tools
+        kit.install(b, kit.read_pin(b / "sdd/sdd.toml"), registry=self.reg)
+        for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "sdd: kit"]):
+            subprocess.run(["git", *cmd], cwd=b, check=True, env=GIT_ENV, capture_output=True)
+        self.assertEqual(subprocess.run(["git", "status", "--porcelain", "--ignored", ".sdd"], cwd=b, env=GIT_ENV,
+                                        capture_output=True, text=True).stdout.strip(), "!! .sdd/")
+        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
+        for tool in (["status.py", "--check"], ["sdd_docs.py", "--check"], ["sdd_init.py", "verify"]):
+            r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools" / tool[0]), *tool[1:]], cwd=self.tmp,
+                               capture_output=True, text=True, env=env)
+            self.assertEqual(r.returncode, 0, f"{tool}: {r.stdout[-2000:]}{r.stderr}")
+
+    def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
+        wf = HERE.parents[1] / ".github/workflows"
+        users = [p.name for p in sorted(wf.glob("*.yml")) if "SDD_KIT_SIGNING_KEY" in p.read_text()]
+        self.assertEqual(users, ["kit-release.yml"])
+        rel = (wf / "kit-release.yml").read_text()
+        self.assertIn("    environment: kit-release", rel)   # review 6066329394 H1: never a repository secret
+        self.assertIn('tags: ["kit-v*"]', rel)
+        rev = (wf / "review-evidence.yml").read_text()   # M1, mirrored in the kit's own approval check
+        self.assertIn("branches: [impl/first-wave]", rev); self.assertIn("edited]", rev)
+        self.assertIn('test "$BASE_REF" = "impl/first-wave"', rev)
+
+    def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
+        import re
+        src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
+        # the rule flags os.chmod/lchmod/fchmod with a mode from 0o650 up, constants followed: only file modes from the
+        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all
+        calls = re.findall(r"os\.l?f?chmod\(([^\n]*)\)", src)
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertTrue(c.endswith((", mode", ", 0o644")), c)
+        self.assertEqual(kit.DIR_MODE, 0o700)
+
+    def test_a_vendored_scaffold_judges_pull_requests_into_its_own_branch(self):
+        b = self.tmp / "v"   # run from the kit's repository: the vendored form (review 6074616562, M-B)
+        r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "init", str(b), "--no-input",
+                            "--name", "Vendored", "--owner", "Owner One", "--approver", "Owner One", "--evidence-reviewer",
+                            "Reviewer Two", "--god", "none", "--approvers", "any", "--exempt-authors", "none",
+                            "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
+                           capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((b / "sdd/tools/status.py").exists())
+        rev = (b / ".github/workflows/review-evidence.yml").read_text()
+        self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
+        self.assertNotIn("impl/first-wave", rev)
+        self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
+
+    def test_a_kit_table_is_set_together_or_not_at_all(self):
+        full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
+        self.assertEqual(sdd_config.kit_problems(full), [])
+        self.assertEqual(sdd_config.kit_problems({k: "" for k in full}), [])
+        self.assertTrue(any("kit.sha256 is empty" in p for p in sdd_config.kit_problems({**full, "sha256": ""})))
+        self.assertTrue(any("kit.version" in p for p in sdd_config.kit_problems({**full, "version": "1.0"})))
+        self.assertTrue(any("kit.signer" in p for p in sdd_config.kit_problems({**full, "signer": "ssh-rsa AAAA"})))
+
+
+if __name__ == "__main__":
+    unittest.main()

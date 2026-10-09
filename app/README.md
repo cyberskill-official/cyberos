@@ -11,7 +11,7 @@ this directory is the only writable code location.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
 - Implementation: `app/` with 35 migrations (latest `0035_member_source_manual.sql`).
 - Main Supabase project schema: `0035_member_source_manual` (PRG-514); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
+- CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 
