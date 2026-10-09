@@ -173,6 +173,9 @@ class Release(unittest.TestCase):
         self.assertEqual(jobs.count("environment: kit-release"), 1)   # only sign
         self.assertEqual(rel.count("secrets.SDD_KIT_SIGNING_KEY"), 1)
         self.assertIn("permissions: {}\nconcurrency:", rel)   # nothing by default; each job names its own
+        build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
+        if "persist-credentials: false" in build:   # run 37976777960: a checkout without credentials cannot fetch here
+            self.assertNotIn("git fetch", build); self.assertIn("fetch-depth: 0", build)
 
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re
