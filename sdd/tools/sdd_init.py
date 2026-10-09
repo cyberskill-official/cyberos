@@ -55,7 +55,12 @@ INSTALLER, SIGNER = "kit.py", "kit-signer.pub"   # committed into an installed p
 # CI step of an installed project: the kit pinned on the base branch, by the base branch's installer, on a pull request
 # (the pin on the base branch keeps a pull request from swapping the tools that judge it, DEC-105); its own otherwise,
 # and on the pull request that adopts the kit, whose base has no installer yet
-KIT_STEP = """      - name: Install the pinned SDD kit (the base branch's pin and installer on a pull request)
+KIT_STEP = """      - name: The base is the working branch (a pull request against another branch, retargeted later, keeps no green check)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: test "$BASE_REF" = "@@BRANCH@@" || { echo "::error::base is $BASE_REF, not @@BRANCH@@"; exit 1; }
+      - name: Install the pinned SDD kit (the base branch's pin and installer on a pull request)
         env:
           SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -374,7 +379,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
         put(HERE / INSTALLER, "sdd/kit.py")
         put(None, ".github/workflows/kit-update.yml", render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph))
-        put(TEMPLATES / "review-evidence-installed.yml", ".github/workflows/review-evidence.yml")
+        put(None, ".github/workflows/review-evidence.yml", render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph))
     else:
         tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
         for t in TOOLS:

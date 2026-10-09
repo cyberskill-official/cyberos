@@ -348,7 +348,7 @@ class Install(unittest.TestCase):
         self.assertEqual((kitdir / "sdd/tools/status.py").read_bytes(), b"print('status')\n")
         self.assertEqual((kitdir / "sdd/tools/status.py").stat().st_mode & 0o777, 0o755)
         self.assertEqual((kitdir / "docs/guide/kit.md").stat().st_mode & 0o777, 0o644)
-        self.assertEqual((kitdir / "sdd/tools").stat().st_mode & 0o777, 0o755)
+        self.assertEqual((kitdir / "sdd/tools").stat().st_mode & 0o777, kit.DIR_MODE)
         rec = json.loads((kitdir / ".installed").read_text())
         self.assertEqual(rec["sha256"], sha(self.archive))
         self.assertEqual(rec["files"]["docs/guide/kit.md"], sha(b"# Kit\n"))
@@ -434,7 +434,7 @@ class Install(unittest.TestCase):
         self.fake.publish("0.1.0", archive, self.sign(archive))
         self.write_pin("0.1.0", sha(archive))
         self.assertIn(" installed", self.install())
-        self.assertEqual((self.root / kit.KIT_DIR / ".github/workflows").stat().st_mode & 0o777, 0o755)
+        self.assertEqual((self.root / kit.KIT_DIR / ".github/workflows").stat().st_mode & 0o777, kit.DIR_MODE)
 
     def test_empty_token_env_is_unset(self):
         with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "", "GITHUB_TOKEN": ""}):

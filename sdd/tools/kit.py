@@ -44,6 +44,7 @@ INSTALLER_MEMBER = "sdd/tools/kit.py"   # the archive member `update` copies ove
 # registry writer cannot tag an older signed archive as a newer release.
 VERSION_MEMBER = "sdd/tools/kit-version"
 KIT_DIR = ".sdd/kit"
+DIR_MODE = 0o700        # every directory of the installed kit
 KIT_ARCHIVE = ".archive.tar.gz"   # the verified archive, kept in .sdd/kit so a re-install can check the tree offline
 CONFIG_PATH = "sdd/sdd.toml"
 
@@ -653,6 +654,17 @@ def installed_matches(root: Path, pin: dict) -> bool:
     return _tree_hashes(kit) == expected and _drop_pycache(kit)
 
 
+def _mkdirs(base: Path, d: Path) -> None:
+    """Create d and its missing parents below base, each owner-only (DIR_MODE). os.mkdir sets the mode at creation, so
+    no directory is ever chmod-ed: a chmod to any mode from 0o650 up is a blocking Semgrep finding in CyberOS's gate
+    (insecure-file-permissions, review 6066329394 B1), and the kit is read only by the account that installed it."""
+    p = base
+    for part in d.relative_to(base).parts:
+        p = p / part
+        if not p.is_dir():
+            os.mkdir(p, DIR_MODE)
+
+
 def unpack(root: Path, entries, pin: dict, archive: bytes | None = None) -> None:
     """Write `entries` (and the verified `archive`) to a fresh directory under .sdd/, then swap it in as .sdd/kit."""
     sdd = root / ".sdd"
@@ -666,23 +678,20 @@ def unpack(root: Path, entries, pin: dict, archive: bytes | None = None) -> None
         for path, is_dir, data, mode in entries:
             target = tmp.joinpath(*path.split("/"))
             if is_dir:
-                target.mkdir(parents=True, exist_ok=True)
+                _mkdirs(tmp, target)
                 continue
-            target.parent.mkdir(parents=True, exist_ok=True)
+            _mkdirs(tmp, target.parent)
             fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(data)
             os.chmod(target, mode)
             files[path] = _sha256(data)
-        for dirpath, dirnames, _ in os.walk(tmp):
-            for name in dirnames:
-                os.chmod(Path(dirpath, name), 0o755)
         record = {"package": pin["package"], "version": pin["version"], "sha256": pin["sha256"], "files": files}
         (tmp / ".installed").write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         if archive is not None:
             (tmp / KIT_ARCHIVE).write_bytes(archive)
             os.chmod(tmp / KIT_ARCHIVE, 0o644)
-        os.chmod(tmp, 0o755)
+        # tmp itself comes from mkdtemp, which creates it owner-only (0o700)
         kit, old = root / KIT_DIR, None
         if kit.exists() or kit.is_symlink():
             old = sdd / f".kit-old-{secrets.token_hex(6)}"

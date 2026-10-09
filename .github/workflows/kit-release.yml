@@ -1,10 +1,14 @@
 # SDD kit release (DEC-105, DEC-107, DEC-108): Stephen pushes a tag kit-vX.Y.Z on a commit of impl/first-wave; this
 # workflow checks that commit, builds the kit archive (sdd/tools/kit_release.py: tools, templates, approval workflows,
-# signer key, kit guide; never CyberOS's records), signs it with the release key (secret SDD_KIT_SIGNING_KEY, an
-# OpenSSH ed25519 private key without a passphrase) and pushes it to ghcr.io/cyberskill-official/sdd-kit under the tag
-# X.Y.Z. The signature is verified against sdd/tools/kit-signer.pub before the push, and a version already published is
-# refused. Projects then pin the printed version and SHA-256. Only this workflow holds the signing key, and only a tag
-# push starts it; no pull request can.
+# signer key, kit guide; never CyberOS's records), signs it with the release key and pushes it to
+# ghcr.io/cyberskill-official/sdd-kit under the tag X.Y.Z. The signature is verified against sdd/tools/kit-signer.pub
+# before the push, and a version already published is refused. Projects then pin the printed version and SHA-256.
+# The signing key (an OpenSSH ed25519 private key without a passphrase) is a secret of the environment kit-release,
+# never of the repository: a repository secret reaches every workflow any writer pushes on any branch. The environment
+# admits only kit-v* tags and waits for Stephen's approval, and a tag ruleset on refs/tags/kit-v* lets only Stephen
+# create, move or delete those tags; both are set up in kit-channel-setup. The ancestor check below runs from the
+# tagged commit's own copy of this file, so it is a guard, not the control: the environment and the ruleset are
+# (review 6066329394, H1).
 name: sdd kit release
 on:
   push:
@@ -19,6 +23,7 @@ jobs:
   release:
     name: kit release
     runs-on: ubuntu-24.04
+    environment: kit-release   # holds SDD_KIT_SIGNING_KEY; deployments only from kit-v* tags, approved by Stephen
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1

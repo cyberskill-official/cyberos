@@ -7,6 +7,8 @@ on:
   push:
     branches: [@@BRANCH@@]
   pull_request:
+    branches: [@@BRANCH@@]
+    types: [opened, synchronize, reopened, edited]   # edited: a changed base re-runs the gate
 permissions:
   contents: read
 @@KIT_PERMS@@concurrency:

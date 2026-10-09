@@ -92,9 +92,14 @@ class Release(unittest.TestCase):
         self.assertIn("packages: read", gate)
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py --check", gate)
         self.assertNotIn("Tool tests", gate)
+        # a pull request into another branch, retargeted later, keeps no green check (review 6066329394, M1)
+        self.assertIn("branches: [main]\n    types: [opened, synchronize, reopened, edited]", gate)
+        self.assertIn('test "$BASE_REF" = "main"', gate)
         self.assertNotIn("@@", gate)
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
         self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
+        self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
+        self.assertNotIn("@@", rev)
         self.assertIn("sdd-kit/$v", (b / ".github/workflows/kit-update.yml").read_text())
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
@@ -109,6 +114,28 @@ class Release(unittest.TestCase):
             r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools" / tool[0]), *tool[1:]], cwd=self.tmp,
                                capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, f"{tool}: {r.stdout[-2000:]}{r.stderr}")
+
+    def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
+        wf = HERE.parents[1] / ".github/workflows"
+        users = [p.name for p in sorted(wf.glob("*.yml")) if "SDD_KIT_SIGNING_KEY" in p.read_text()]
+        self.assertEqual(users, ["kit-release.yml"])
+        rel = (wf / "kit-release.yml").read_text()
+        self.assertIn("    environment: kit-release", rel)   # review 6066329394 H1: never a repository secret
+        self.assertIn('tags: ["kit-v*"]', rel)
+        rev = (wf / "review-evidence.yml").read_text()   # M1, mirrored in the kit's own approval check
+        self.assertIn("branches: [impl/first-wave]", rev); self.assertIn("edited]", rev)
+        self.assertIn('test "$BASE_REF" = "impl/first-wave"', rev)
+
+    def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
+        import re
+        src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
+        # the rule flags os.chmod/lchmod/fchmod with a mode from 0o650 up, constants followed: only file modes from the
+        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all
+        calls = re.findall(r"os\.l?f?chmod\(([^\n]*)\)", src)
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertTrue(c.endswith((", mode", ", 0o644")), c)
+        self.assertEqual(kit.DIR_MODE, 0o700)
 
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
