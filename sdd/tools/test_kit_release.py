@@ -58,6 +58,27 @@ class Release(unittest.TestCase):
             self.assertEqual(t.extractfile("sdd/tools/kit-version").read(), b"0.1.0\n")
             self.assertTrue(all(m.isfile() and m.mtime == 0 and m.uid == 0 for m in t.getmembers()))
 
+    def test_only_committed_files_reach_a_release(self):   # review 6066329394, nit c
+        stray = HERE / "templates" / "untracked-probe.txt"
+        try:
+            stray.write_text("not committed\n")
+            self.assertNotIn("sdd/tools/templates/untracked-probe.txt", names(kit_release.build_archive(self.pub, "0.1.0")))
+        finally:
+            stray.unlink()
+
+    def test_the_signer_key_must_be_committed_and_replace_refs_are_ignored(self):   # review 6078274992, nit-c-R
+        key = HERE / "kit-signer.pub"
+        if subprocess.run(["git", "-C", str(HERE), "ls-files", "--error-unmatch", "kit-signer.pub"], capture_output=True).returncode == 0:
+            self.skipTest("the signer key is committed in this tree")
+        self.assertFalse(key.exists())
+        try:
+            key.write_text(self.pub + "\n")   # present in the working tree, not in git
+            with self.assertRaisesRegex(SystemExit, "not committed"):
+                kit_release.main(["build", "--version", "0.1.0", "--out", str(self.tmp)])
+        finally:
+            key.unlink()
+        self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
+
     def test_a_release_is_verified_before_the_push_and_never_replaced(self):
         other, other_pub = keygen(self.tmp, "other")
         with self.assertRaises(kit.KitError):   # signed by another key than the pinned signer
@@ -84,7 +105,8 @@ class Release(unittest.TestCase):
                             "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
                            capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual((b / "sdd/kit.py").read_bytes(), (HERE / "kit.py").read_bytes())
+        # the release packs kit.py as committed (nit c), so compare with git's copy, not the working tree's
+        self.assertEqual((b / "sdd/kit.py").read_bytes(), kit_release.tracked(["sdd/tools/kit.py"])["sdd/tools/kit.py"][0])
         self.assertFalse((b / "sdd/tools").exists(), "an installed project commits no tools")
         self.assertEqual(kit.read_pin(b / "sdd/sdd.toml"), pin)
         gate = (b / ".github/workflows/sdd-gate.yml").read_text()
@@ -100,7 +122,13 @@ class Release(unittest.TestCase):
         self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
         self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("@@", rev)
-        self.assertIn("sdd-kit/$v", (b / ".github/workflows/kit-update.yml").read_text())
+        upd = (b / ".github/workflows/kit-update.yml").read_text()
+        self.assertIn("sdd-kit/$v", upd); self.assertNotIn("@@", upd)
+        check, propose = upd.split("\n  propose:\n")   # review 6066329394 L3: no job holds both token and write access
+        self.assertIn("permissions: {}", check)
+        self.assertIn("      packages: read", check); self.assertNotIn("write", check.split("\n  check:\n")[1])
+        self.assertIn("      contents: write", propose); self.assertNotIn("packages", propose)
+        self.assertNotIn("SDD_KIT_TOKEN", propose); self.assertNotIn("kit.py update", propose)
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
         # the new project installs its pin and passes its records check with the installed tools
@@ -117,8 +145,12 @@ class Release(unittest.TestCase):
 
     def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
         wf = HERE.parents[1] / ".github/workflows"
-        users = [p.name for p in sorted(wf.glob("*.yml")) if "SDD_KIT_SIGNING_KEY" in p.read_text()]
+        flows = sorted([*wf.glob("*.yml"), *wf.glob("*.yaml")])
+        users = [p.name for p in flows if "SDD_KIT_SIGNING_KEY" in p.read_text()]
         self.assertEqual(users, ["kit-release.yml"])
+        # an environment secret reaches any job naming the environment, through toJSON(secrets) too (6074616562, nit a)
+        env_users = [p.name for p in flows if "environment: kit-release" in p.read_text()]
+        self.assertEqual(env_users, ["kit-release.yml"])
         rel = (wf / "kit-release.yml").read_text()
         self.assertIn("    environment: kit-release", rel)   # review 6066329394 H1: never a repository secret
         self.assertIn('tags: ["kit-v*"]', rel)
@@ -130,7 +162,8 @@ class Release(unittest.TestCase):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
         # the rule flags os.chmod/lchmod/fchmod with a mode from 0o650 up, constants followed: only file modes from the
-        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all
+        # archive (a variable) and 0o644 may be passed, and no directory is chmod-ed at all. This reads the call text only
+        # (a variable set to 0o755 would pass it); the gate's Semgrep step is the check (6074616562, nit b)
         calls = re.findall(r"os\.l?f?chmod\(([^\n]*)\)", src)
         self.assertTrue(calls)
         for c in calls:
@@ -150,6 +183,16 @@ class Release(unittest.TestCase):
         self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("impl/first-wave", rev)
         self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
+
+    def test_agent_names_are_one_word_each(self):   # nit 1, review 6083604295
+        import copy
+        cfg = copy.deepcopy(sdd_config.DEFAULTS)
+        cfg["roles"]["agents"] = ["Claude", "Retracted by Stephen Cheng", "claude"]
+        bad = [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agents")]
+        self.assertEqual(len(bad), 2, bad)
+        toml = self.tmp / "sdd.toml"
+        toml.write_text('[roles]\nagents = ["Claude", 3]\n')
+        self.assertIn("sdd.toml: roles.agents must be a list of strings", sdd_config.load(toml)[1])
 
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}

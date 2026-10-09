@@ -1,7 +1,11 @@
 # SDD kit updates (kit template written by sdd_init.py; DEC-105): every Monday, and on demand, asks the registry for a
 # newer release of the kit pinned under [kit] in sdd/sdd.toml. A newer one is downloaded and verified with the PINNED
-# signer; then version and sha256 are bumped, sdd/kit.py is refreshed from the release, and a pull request is opened,
-# so the change of tools is reviewed like any other. Nothing from the new release runs here.
+# signer (a refused newest release is reported and the next one down is tried); then version and sha256 are bumped,
+# sdd/kit.py is refreshed from the release, and a pull request is opened, so the change of tools is reviewed like any
+# other. Nothing from the new release runs here.
+# Two jobs, so no job holds both the registry token and write access (review 6066329394, L3): `check` reads the
+# registry and the repository only and hands the two changed files on as an artifact; `propose` never talks to the
+# registry, and only commits those two files and opens the pull request.
 # A pull request opened with the workflow's own token starts no other workflow: push to it, or close and reopen it, to
 # run the gate; or store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN.
 name: sdd kit update
@@ -9,21 +13,24 @@ on:
   schedule:
     - cron: "17 2 * * 1"
   workflow_dispatch:
-permissions:
-  contents: write
-  pull-requests: write
-  packages: read
+permissions: {}
 concurrency:
   group: sdd-kit-update
 jobs:
-  update:
-    name: kit update
+  check:
+    name: kit update check
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      changed: ${{ steps.up.outputs.changed }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           ref: @@BRANCH@@
+          persist-credentials: false
       - name: Newer release, verified with the pinned signer
         id: up
         env:
@@ -32,14 +39,43 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I sdd/kit.py update | tee "$RUNNER_TEMP/update.txt"
-          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Open the pull request
+          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/kit-update/sdd"
+          cp sdd/sdd.toml sdd/kit.py "$RUNNER_TEMP/kit-update/sdd/"
+          cp "$RUNNER_TEMP/update.txt" "$RUNNER_TEMP/kit-update/"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
         if: steps.up.outputs.changed == 'true'
+        with:
+          name: kit-update
+          path: ${{ runner.temp }}/kit-update/
+          retention-days: 1
+  propose:
+    name: kit update pull request
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: @@BRANCH@@
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: kit-update
+          path: ${{ runner.temp }}/kit-update
+      - name: Open the pull request
         env:
           GH_TOKEN: ${{ secrets.SDD_KIT_PR_TOKEN || github.token }}
         run: |
           set -euo pipefail
+          cp "$RUNNER_TEMP/kit-update/sdd/sdd.toml" "$RUNNER_TEMP/kit-update/sdd/kit.py" sdd/
+          git diff --name-only | grep -qvxE 'sdd/(sdd\.toml|kit\.py)' && { echo "::error::only sdd/sdd.toml and sdd/kit.py may change"; exit 1; }
           v=$(python3 -I -c 'import tomllib; print(tomllib.load(open("sdd/sdd.toml", "rb"))["kit"]["version"])')
+          printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
           branch="sdd-kit/$v"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "$branch exists: its pull request is open or was declined"; exit 0; fi
           git config user.name "github-actions[bot]"
@@ -48,4 +84,4 @@ jobs:
           git add sdd/sdd.toml sdd/kit.py
           git commit -m "sdd: kit $v"
           git push origin "$branch"
-          gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/update.txt"
+          gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/kit-update/update.txt"

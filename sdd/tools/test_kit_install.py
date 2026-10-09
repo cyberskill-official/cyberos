@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for the kit installer (kit.py): Ed25519 and SSHSIG verification, the registry client, safe unpacking and
 the install, check-update and update commands. No network: the registry is a fake on 127.0.0.1 whose blob GETs
-redirect to a second server that fails the test if any Authorization header reaches it.
+redirect to a blob path that fails the test if any Authorization header reaches it. By default that path is on the
+registry's own origin; the Install tests move it to a second loopback server, which kit.py reaches only because they
+name it in Registry(loopback_origins=...): a redirect never opens plain http by itself.
 
   python3 -m unittest sdd/tools/test_kit_install.py
   SDD_FORCE_TOML_FALLBACK=1 python3 -m unittest sdd/tools/test_kit_install.py   # as on Python 3.10 (no tomllib)
@@ -73,6 +75,24 @@ class Fake:
         self.cdn = self._serve(self._cdn_handler())
         self.reg = self._serve(self._reg_handler())
         self.url = f"http://127.0.0.1:{self.reg.server_port}"
+        self.cdn_url = f"http://127.0.0.1:{self.cdn.server_port}"   # the second server, another origin
+        self.blob_base = self.url + "/cdn"   # where blob GETs redirect; set to cdn_url for a cross-origin hop
+        self.link_base = ""                  # prefix of the tag list's next-page Link (empty: relative)
+
+    def serve_blob(self, h):
+        """A blob GET after the redirect, on either server: it must arrive without credentials."""
+        self.cdn_requests.append(h.path)
+        if h.headers.get("Authorization"):
+            self.cdn_auth_seen.append(h.headers["Authorization"])
+            h.send_response(400); h.end_headers(); return
+        digest = h.path.rsplit("/", 1)[-1]
+        body = self.lies.get(digest, self.blobs.get(digest))
+        if body is None:
+            h.send_response(404); h.end_headers(); return
+        h.send_response(200)
+        h.send_header("Content-Length", str(len(body)))
+        h.end_headers()
+        h.wfile.write(body)
 
     def _serve(self, handler):
         srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -89,18 +109,7 @@ class Fake:
             def log_message(self, *a): pass
 
             def do_GET(self):
-                fake.cdn_requests.append(self.path)
-                if self.headers.get("Authorization"):
-                    fake.cdn_auth_seen.append(self.headers["Authorization"])
-                    self.send_response(400); self.end_headers(); return
-                digest = self.path.rsplit("/", 1)[-1]
-                body = fake.lies.get(digest, fake.blobs.get(digest))
-                if body is None:
-                    self.send_response(404); self.end_headers(); return
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
+                fake.serve_blob(self)
         return H
 
     def _reg_handler(fake):
@@ -135,6 +144,8 @@ class Fake:
                     if fake.require_token and self.headers.get("Authorization") != want:
                         return self.reply(401)
                     return self.reply(200, json.dumps({"token": BEARER}).encode())
+                if u.path.startswith("/cdn/"):
+                    return fake.serve_blob(self)
                 if not self.authed("pull"):
                     return
                 base = f"/v2/{REPO}"
@@ -148,12 +159,12 @@ class Fake:
                                                ("Docker-Content-Digest", dig)])
                 if u.path.startswith(base + "/blobs/"):
                     digest = u.path.rsplit("/", 1)[-1]
-                    return self.reply(307, headers=[("Location", f"http://127.0.0.1:{fake.cdn.server_port}/b/{digest}")])
+                    return self.reply(307, headers=[("Location", f"{fake.blob_base}/b/{digest}")])
                 if u.path == base + "/tags/list":
                     half = len(fake.tags) // 2
                     if "last" not in q:
                         return self.reply(200, json.dumps({"name": REPO, "tags": fake.tags[:half]}).encode(),
-                                          [("Link", f'<{base}/tags/list?n={half}&last=x>; rel="next"')])
+                                          [("Link", f'<{fake.link_base}{base}/tags/list?n={half}&last=x>; rel="next"')])
                     return self.reply(200, json.dumps({"name": REPO, "tags": fake.tags[half:]}).encode())
                 self.reply(404)
 
@@ -222,6 +233,40 @@ class Ed25519Vectors(unittest.TestCase):
         pk, msg, sig = (bytes.fromhex(x) for x in self.VECTORS[0])
         s = int.from_bytes(sig[32:], "little") + kit._L   # same point, non-canonical scalar
         self.assertFalse(kit.ed25519_verify(pk, msg, sig[:32] + s.to_bytes(32, "little")))
+
+    # Points of small order ([8]A = identity): the identity, the point of order 2, the two of order 4 and two of the
+    # four of order 8 (the remaining two differ only in the sign bit).
+    SMALL_ORDER = [(1).to_bytes(32, "little"), (kit._P - 1).to_bytes(32, "little"), bytes(32),
+                   bytes(31) + b"\x80",
+                   bytes.fromhex("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"),
+                   bytes.fromhex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a")]
+
+    @staticmethod
+    def signer_line(key: bytes) -> str:
+        return "ssh-ed25519 " + base64.b64encode(kit._sshstr(b"ssh-ed25519") + kit._sshstr(key)).decode() + " x"
+
+    def test_small_order_signer_refused(self):
+        identity = self.SMALL_ORDER[0]
+        forged = identity + bytes(32)   # R = identity, S = 0
+        for msg in (b"", b"any message", b"SSHSIG..."):
+            # the cofactorless equation alone holds for every message: [0]B = identity + [k]identity
+            a, r = kit._point(identity), kit._point(forged[:32])
+            k = int.from_bytes(hashlib.sha512(forged[:32] + identity + msg).digest(), "little") % kit._L
+            self.assertTrue(kit._same(kit._mul(0, kit._B), kit._add(r, kit._mul(k, a))))
+            self.assertFalse(kit.ed25519_verify(identity, msg, forged))
+        for key in self.SMALL_ORDER:
+            with self.subTest(key=key.hex()):
+                p = kit._point(key)
+                self.assertIsNotNone(p)
+                self.assertTrue(kit._same(kit._mul(8, p), kit._IDENTITY))
+                with self.assertRaisesRegex(kit.KitError, "small order"):
+                    kit.parse_signer(self.signer_line(key))
+        good = bytes.fromhex(self.VECTORS[0][0])
+        self.assertTrue(kit.parse_signer(self.signer_line(good)).endswith(good))
+        bad_point = next(bytes([i]) + bytes(31) for i in range(2, 256)   # a y with no x on the curve
+                         if kit._point(bytes([i]) + bytes(31)) is None)
+        with self.assertRaisesRegex(kit.KitError, "not a valid Ed25519 point"):
+            kit.parse_signer(self.signer_line(bad_point))
 
 
 # --- SSHSIG with real ssh-keygen signatures ------------------------------------------------------------------------
@@ -317,7 +362,13 @@ class Install(unittest.TestCase):
         self.sig = self.sign(self.archive)
         self.fake.publish("0.1.0", self.archive, self.sig)
         self.write_pin("0.1.0", sha(self.archive))
-        self.reg = kit.Registry("ghcr.io/" + REPO, TOKEN, base_url=self.fake.url)
+        self.fake.blob_base = self.fake.cdn_url   # blob redirects cross to the second loopback server
+        self.reg = self.registry(TOKEN)
+
+    def registry(self, token, cdn=True):
+        # the second server is reachable only because it is named here, explicitly, next to a loopback base_url
+        return kit.Registry("ghcr.io/" + REPO, token, base_url=self.fake.url,
+                            loopback_origins=(self.fake.cdn_url,) if cdn else ())
 
     def tearDown(self):
         self.fake.close()
@@ -421,8 +472,11 @@ class Install(unittest.TestCase):
     def test_version_stamp_mismatch_refused(self):
         old = make_archive({"sdd/tools/kit.py": b"old"}, version="0.1.0")   # an older signed archive, retagged
         self.fake.publish("0.2.0", old, self.sign(old))
-        with self.assertRaisesRegex(kit.KitError, "mislabelled"):
-            kit.check_update(self.pin(), self.reg)
+        refused = []
+        with self.assertRaisesRegex(kit.KitError, r"no newer release verifies \(1 refused\); keeping 0.1.0"):
+            kit.check_update(self.pin(), self.reg, refused.append)
+        self.assertEqual(len(refused), 1)
+        self.assertRegex(refused[0], "^release 0.2.0 refused: .*mislabelled")
         unstamped = make_archive(version=None)
         self.fake.publish("0.1.0", unstamped, self.sign(unstamped))
         self.write_pin("0.1.0", sha(unstamped))
@@ -437,10 +491,56 @@ class Install(unittest.TestCase):
         self.assertEqual((self.root / kit.KIT_DIR / ".github/workflows").stat().st_mode & 0o777, kit.DIR_MODE)
 
     def test_empty_token_env_is_unset(self):
+        ghcr = "ghcr.io/" + REPO
         with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "", "GITHUB_TOKEN": ""}):
-            self.assertIsNone(kit.registry_token())
+            self.assertIsNone(kit.registry_token(ghcr))
         with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "", "GITHUB_TOKEN": "gh"}):
-            self.assertEqual(kit.registry_token(), "gh")
+            self.assertEqual(kit.registry_token(ghcr), "gh")
+
+    def test_github_token_only_for_ghcr(self):
+        # a pin naming another host never receives the job token; SDD_KIT_TOKEN goes wherever the pin points
+        for package in ("registry.example.com/" + REPO, "ghcr.io:8443/" + REPO, "ghcr.io.example.com/" + REPO):
+            with self.subTest(package), mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "", "GITHUB_TOKEN": "gh"}):
+                self.assertIsNone(kit.registry_token(package))
+                self.assertIsNone(kit.make_registry(package).token)
+            with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "kit", "GITHUB_TOKEN": "gh"}):
+                self.assertEqual(kit.registry_token(package), "kit")
+        with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "kit", "GITHUB_TOKEN": "gh"}):
+            self.assertEqual(kit.registry_token("ghcr.io/" + REPO), "kit")
+        with mock.patch.dict(os.environ, {"SDD_KIT_TOKEN": "", "GITHUB_TOKEN": "gh"}):
+            self.assertEqual(kit.make_registry("ghcr.io/" + REPO).token, "gh")
+
+    def test_plain_http_only_for_an_explicit_loopback_base(self):
+        for url in ("http://127.0.0.1:2375/v1/containers", "http://localhost/x", "http://[::1]:80/x",
+                    "http://example.com/x", "ftp://ghcr.io/x"):
+            with self.subTest(url), self.assertRaisesRegex(kit.KitError, "non-https"):
+                kit._check_url(url)   # what a redirect, Link page, upload Location or realm reached from https meets
+        kit._check_url("https://ghcr.io/v2/")
+        self.assertEqual(kit.Registry("ghcr.io/" + REPO, None)._http, frozenset())
+        self.assertEqual(kit.Registry("ghcr.io/" + REPO, None, base_url="https://ghcr.io")._http, frozenset())
+        for kw in ({"loopback_origins": (self.fake.cdn_url,)},                                     # no base_url
+                   {"base_url": "https://ghcr.io", "loopback_origins": (self.fake.cdn_url,)},       # https base
+                   {"base_url": self.fake.url, "loopback_origins": ("http://example.com:80",)},     # not loopback
+                   {"base_url": self.fake.url, "loopback_origins": ("https://127.0.0.1:1",)}):     # not plain http
+            with self.subTest(kw), self.assertRaises(kit.KitError):
+                kit.Registry("ghcr.io/" + REPO, None, **kw)
+        reg = self.registry(None, cdn=False)
+        with self.assertRaisesRegex(kit.KitError, "non-https"):
+            reg._send("GET", self.fake.cdn_url + "/b/x")   # another loopback port, not named: refused
+
+    def test_redirect_to_an_unnamed_loopback_server_refused(self):
+        self.reg = self.registry(TOKEN, cdn=False)
+        self.refused("refusing non-https URL http://127.0.0.1")
+        self.assertEqual(self.fake.cdn_requests, [], "the redirect target must not be contacted")
+        self.fake.blob_base = self.fake.url + "/cdn"   # the same origin as the explicit base_url is fine
+        self.assertIn(" installed", self.install())
+
+    def test_link_page_to_an_unnamed_loopback_server_refused(self):
+        self.fake.tags += ["0.0.1", "0.0.2"]
+        self.fake.link_base = self.fake.cdn_url
+        with self.assertRaisesRegex(kit.KitError, "non-https"):
+            self.registry(TOKEN, cdn=False).list_tags()
+        self.assertEqual(self.fake.cdn_requests, [])
 
     def test_tampered_tree_reinstalled(self):
         self.install()
@@ -498,8 +598,11 @@ class Install(unittest.TestCase):
                 self.refused(pattern)
 
     def test_anonymous_token_refused(self):
-        self.reg = kit.Registry("ghcr.io/" + REPO, None, base_url=self.fake.url)
-        self.refused("token request failed: HTTP 401 .no token")
+        self.reg = self.registry(None)
+        self.refused(r"token request failed: HTTP 401 \(no token: set SDD_KIT_TOKEN or GITHUB_TOKEN\)")
+        self.reg = kit.Registry("registry.example.com/" + REPO, None, base_url=self.fake.url,
+                                loopback_origins=(self.fake.cdn_url,))
+        self.refused(r"token request failed: HTTP 401 \(no token: set SDD_KIT_TOKEN\)$")
 
     def test_non_https_refused(self):
         with self.assertRaisesRegex(kit.KitError, "non-https"):
@@ -519,6 +622,44 @@ class Install(unittest.TestCase):
         with mock.patch.object(kit, "make_registry", lambda p: self.reg), contextlib.redirect_stdout(out):
             self.assertEqual(kit.main(["check-update", "--root", str(self.root)]), 0)
         self.assertEqual(json.loads(out.getvalue()), {"version": "0.10.1", "sha256": digest})
+
+    def test_check_update_falls_back_past_a_refused_newest_release(self):
+        # review 6066329394 L4: 0.1.0 and 0.2.0 valid, 0.3.0 the signed 0.2.0 archive re-tagged
+        v2 = make_archive({"sdd/tools/kit.py": b"# installer 0.2.0\n"}, version="0.2.0")
+        sig2 = self.sign(v2)
+        self.fake.publish("0.2.0", v2, sig2)
+        self.fake.publish("0.3.0", v2, sig2)
+        refused = []
+        self.assertEqual(kit.check_update(self.pin(), self.reg, refused.append)[:2], ("0.2.0", sha(v2)))
+        self.assertEqual(len(refused), 1)
+        self.assertRegex(refused[0], r"^release 0\.3\.0 refused: .*carries sdd/tools/kit-version '0\.2\.0'.*mislabelled")
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(kit, "make_registry", lambda p: self.reg), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(kit.main(["check-update", "--root", str(self.root)]), 0)
+        self.assertEqual(json.loads(out.getvalue()), {"version": "0.2.0", "sha256": sha(v2)})
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        self.assertRegex(err.getvalue(), r"^kit: release 0\.3\.0 refused: ")
+        installer = self.root / "sdd/kit.py"
+        installer.write_bytes(b"# installer 0.1.0\n")
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertIn("0.1.0 -> 0.2.0", kit.update(self.root / "sdd/sdd.toml", self.pin(), self.reg, installer))
+        self.assertIn("release 0.3.0 refused", err.getvalue())
+        self.assertEqual(installer.read_bytes(), b"# installer 0.2.0\n")
+        # nothing newer verifies: each refusal is reported, then one line says so, exit 1, the pin unchanged
+        self.fake.publish("0.4.0", v2, self.sign(b"another archive"))
+        before = (self.root / "sdd/sdd.toml").read_bytes()
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(kit, "make_registry", lambda p: self.reg), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(kit.main(["update", "--root", str(self.root)]), 1)
+        lines = err.getvalue().splitlines()
+        self.assertEqual(len(lines), 3, lines)
+        self.assertRegex(lines[0], r"^kit: release 0\.4\.0 refused: ")
+        self.assertRegex(lines[1], r"^kit: release 0\.3\.0 refused: ")
+        self.assertEqual(lines[2], "kit: no newer release verifies (2 refused); keeping 0.2.0")
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual((self.root / "sdd/sdd.toml").read_bytes(), before)
 
     def test_update_rewrites_pin_and_installer(self):
         new = make_archive({"sdd/tools/kit.py": b"# installer 0.2.0\n", "docs/guide/kit.md": b"# Kit 2\n"}, version="0.2.0")
@@ -541,9 +682,36 @@ class Install(unittest.TestCase):
         self.fake.publish("0.2.0", new, self.sign(new))
         toml = self.root / "sdd/sdd.toml"
         before = toml.read_bytes()
-        with self.assertRaisesRegex(kit.KitError, "has no sdd/tools/kit.py"):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaisesRegex(kit.KitError, "no newer release verifies"):
             kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("release 0.2.0 refused: it has no sdd/tools/kit.py", err.getvalue())
         self.assertEqual(toml.read_bytes(), before)
+        # nit b, review 6078274992: passed over like any refused release, and listed in what update returns (nit a)
+        good = make_archive({"sdd/tools/kit.py": b"# installer 0.1.5\n"}, version="0.1.5")
+        self.fake.publish("0.1.5", good, self.sign(good))
+        (self.root / "sdd/kit.py").write_bytes(b"# installer 0.1.0\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            out = kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("    release 0.2.0 refused: it has no sdd/tools/kit.py", out.splitlines())
+        # registry text in a refusal never renders in the pull request: printable ASCII, no backticks, indented
+        # nit 3, review 6083604295: at most 20 refusals listed, then a count
+        for n in range(21, 26):
+            bad = make_archive({"docs/guide/kit.md": b"# no installer\n"}, version=f"0.{n}.0")
+            self.fake.publish(f"0.{n}.0", bad, self.sign(bad))
+        for n in range(3, 21):
+            bad = make_archive({"docs/guide/kit.md": b"# no installer\n"}, version=f"0.{n}.0")
+            self.fake.publish(f"0.{n}.0", bad, self.sign(bad))
+        ok = make_archive({"sdd/tools/kit.py": b"# installer 0.1.9\n"}, version="0.1.9")   # below all 24 refused ones
+        self.fake.publish("0.1.9", ok, self.sign(ok))
+        with contextlib.redirect_stderr(io.StringIO()):
+            many = kit.update(toml, kit.read_pin(toml), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("0.1.5 -> 0.1.9", many)
+        listed = [l for l in many.splitlines() if l.startswith("    release ")]
+        self.assertEqual(len(listed), 20); self.assertIn("    ... and 4 more (see the job log)", many.splitlines())
+        got = kit._inert("x `y` [a](http://e) @someone \u202e\n" + "z" * 400)
+        self.assertTrue(got.startswith("    x ?y? [a](http://e) @someone ??zz"), got[:60])
+        self.assertEqual(len(got), 4 + 300); self.assertTrue(all(" " <= ch <= "~" and ch != "`" for ch in got))
+        self.assertIn("0.1.0 -> 0.1.5", out)
 
     def test_push_round_trip(self):
         self.fake.blobs.clear(); self.fake.manifests.clear(); self.fake.tags.clear()
@@ -586,7 +754,7 @@ class Install(unittest.TestCase):
 
 # --- [kit] reader --------------------------------------------------------------------------------------------------
 class PinReader(unittest.TestCase):
-    SIGNER = "ssh-ed25519 " + base64.b64encode(kit._sshstr(b"ssh-ed25519") + kit._sshstr(bytes(32))).decode() + " x"
+    SIGNER = Ed25519Vectors.signer_line(bytes.fromhex(Ed25519Vectors.VECTORS[0][0]))   # a key of full order
 
     def read(self, text, force):
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"SDD_FORCE_TOML_FALLBACK": force}):

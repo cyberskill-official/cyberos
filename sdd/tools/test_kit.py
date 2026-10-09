@@ -523,7 +523,31 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization, push); Claude (dry run and verification via Remote Control, record)", 0),
                              # nit d, review 6064260444: "per <ID>" cites a DEC or PRG row that exists
                              ("Kit Tester (authorization per DEC-999)", 1), ("Kit Tester (authorization, per PRG-999)", 1),
-                             ("Kit Tester (authorization, per PRG-002)", 0)):
+                             ("Kit Tester (authorization, per PRG-002)", 0),
+                             # L1, review 6066329394: other people's labels are an allow-list too, a row may not cite
+                             # itself, and an invisible character in the cell refuses it
+                             ("Kit Tester (authorization); Claude (push retracted by Kit Tester)", 1),
+                             ("Kit Tester (authorization); Claude (push voided)", 1), ("Kit Tester (authorization); Claude (push rolled back)", 1),
+                             ("Kit Tester (authorization); Claude (push suspended)", 1), ("Kit Tester (authorization); Claude (push: no)", 1),
+                             ("Kit Tester (authorization); Claude (push vetoed by Kit Tester)", 1),
+                             ("Kit Tester (authorization); Claude (push w\u200bithheld)", 1), ("Kit Tester (authorization\u200b); Claude (push)", 1),
+                             ("Kit Tester (authorization); \u200bClaude (push)", 1), ("Kit Tester (authorization); Claude (push)\u2060", 1),
+                             ("Kit Tester (authorization, per PRG-003)", 1), ("Kit Tester (authorization per PRG-003)", 1),
+                             ("Kit Tester (authorization); Claude (push (retracted))", 1), ("Kit Tester (authorization); Claude (record, voided)", 1),
+                             ("Kit Tester (authorization); Claude (push)", 0), ("Kit Tester (authorization, push); Claude (record)", 0),
+                             ("Kit Tester (authorization, push); Claude (dry run, verification, record)", 0),
+                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification via Remote Control, record)", 0),
+                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification, record)", 0),
+                             # L1-R, review 6078274992: every name is a known person or an agent name, never prose
+                             ("Kit Tester (authorization); Retracted by Kit Tester (record)", 1),
+                             ("Kit Tester (authorization); Authorization voided (record)", 1),
+                             ("Kit Tester (authorization); Superseded at 01:40 (record)", 1),
+                             ("Kit Tester (authorization) / Kit Tester retracted this (record)", 1),
+                             ("Kit Tester (authorization); Claude (record); W\u0456thheld (record)", 1),
+                             ("Kit Tester (authorization); Codex (push, record)", 0),
+                             # nit 2, review 6083604295: a spelling NFKC would change is not the approver's name
+                             ("Kit Te\u017fter (authorization)", 1), ("Kit Tester (authorization); \uff23laude (record)", 1),
+                             ("KIT TESTER (authorization)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")

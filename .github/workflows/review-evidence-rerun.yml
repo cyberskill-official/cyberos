@@ -31,7 +31,10 @@ jobs:
               [ "$status" = completed ] && break
               echo "run $id is $status; waiting"; sleep 6
             done
-            # a run still going after the wait reads the reviews itself when it finishes (review 6075231955, finding 3)
-            if gh run rerun "$id"; then echo "re-ran review-evidence run $id for $HEAD"
-            else echo "::warning::run $id is still running; it reads the reviews itself when it finishes"; fi
+            # a run still going after the wait reads the reviews itself when it finishes (review 6075231955, finding 3);
+            # any other refusal (no actions: write, an API error) fails this job, the only signal there is (6075850186)
+            if gh run rerun "$id"; then echo "re-ran review-evidence run $id for $HEAD"; continue; fi
+            status=$(gh run view "$id" --json status --jq .status)   # unreadable: bash -e fails the job (6078274992)
+            if [ "$status" != completed ]; then echo "::warning::run $id is still running; it reads the reviews itself when it finishes"
+            else echo "::error::could not re-run review-evidence run $id"; exit 1; fi
           done

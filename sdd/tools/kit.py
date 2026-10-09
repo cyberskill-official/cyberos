@@ -20,8 +20,10 @@ with `ssh-keygen -Y sign -n sdd-kit`. The archive is trusted only when its SHA-2
 descriptor and the pin, the signature verifies with the pinned key, and its sdd/tools/kit-version member names the
 version that was asked for. Ed25519 is implemented here because the
 installer may use nothing but the standard library (Python 3.10+): no ssh-keygen, oras or openssl at run time.
-Registry credentials come from SDD_KIT_TOKEN, else GITHUB_TOKEN, else anonymous; they are sent only to the
-registry's own origin and its token endpoint, never across a redirect. Exit 0 ok, 1 refused or failed (one line).
+Registry credentials come from SDD_KIT_TOKEN, else (for a package on ghcr.io only) GITHUB_TOKEN, else anonymous;
+they are sent only to the registry's own origin and its token endpoint, never across a redirect. Every URL is https;
+plain http is reachable only through an explicit loopback base_url given to Registry (the tests' fake registry).
+Exit 0 ok, 1 refused or failed (one line; check-update and update also report each newer release they refuse).
 """
 from __future__ import annotations
 
@@ -216,6 +218,13 @@ def _same(p, q) -> bool:
     return (p[0] * q[2] - q[0] * p[2]) % _P == 0 and (p[1] * q[2] - q[1] * p[2]) % _P == 0
 
 
+_IDENTITY = (0, 1, 1, 0)
+
+
+def _small_order(p) -> bool:
+    return _same(_mul(8, p), _IDENTITY)   # [8]A is the identity: A is one of the 8 points of small order
+
+
 _GY = 4 * pow(5, _P - 2, _P) % _P
 _B = (_recover_x(_GY, 0), _GY, 1, _recover_x(_GY, 0) * _GY % _P)
 
@@ -227,9 +236,12 @@ def ed25519_verify(public: bytes, message: bytes, signature: bytes) -> bool:
     s = int.from_bytes(signature[32:], "little")
     if a is None or r is None or s >= _L:   # undecodable points and non-canonical S are rejected (5.1.7 step 1)
         return False
+    if _small_order(a):   # such a key verifies R = identity, S = 0 for every message
+        return False
     k = int.from_bytes(hashlib.sha512(signature[:32] + public + message).digest(), "little") % _L
-    # Cofactorless check [S]B = R + [k]A, as OpenSSH (ref10) verifies: the two then accept exactly the same
-    # signatures, and every honestly made signature passes either form.
+    # Cofactorless check [S]B = R + [k]A, the equation OpenSSH (ref10) checks, so every honestly made signature
+    # passes here as it does there. kit.py is stricter in two places: it refuses a non-canonical S (S >= L), which
+    # OpenSSH accepts as S + L, and a signer key of small order, which OpenSSH does not look at.
     return _same(_mul(s, _B), _add(r, _mul(k, a)))
 
 
@@ -272,6 +284,11 @@ def parse_signer(line: str) -> bytes:
     if w.string() != b"ssh-ed25519" or len(w.string()) != 32:
         raise KitError("signer key blob is not an ssh-ed25519 key")
     w.end()
+    point = _point(blob[-32:])
+    if point is None:
+        raise KitError("signer key is not a valid Ed25519 point")
+    if _small_order(point):
+        raise KitError("signer key is a point of small order; it would verify a forged signature for any message")
     return blob
 
 
@@ -370,35 +387,60 @@ def _origin(url: str) -> tuple:
     return (u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80))
 
 
-def _check_url(url: str) -> None:
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+def _check_url(url: str, http_origins=frozenset()) -> None:
+    """Refuse every URL but https, except plain http to a loopback origin in `http_origins`. A Registry fills that
+    set only from its explicit base_url (and the tests' loopback_origins), so a redirect, a Link page, an upload
+    Location or a token realm can never open plain http by itself."""
     u = urllib.parse.urlsplit(url)
-    if u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")):
+    if u.scheme == "https":
+        return
+    if u.scheme == "http" and u.hostname in LOOPBACK and _origin(url) in http_origins:
         return
     raise KitError(f"refusing non-https URL {u.scheme}://{u.hostname}")
 
 
-def registry_token() -> str | None:
+def registry_token(package: str) -> str | None:
+    """SDD_KIT_TOKEN, else GITHUB_TOKEN when the package is on ghcr.io: a job token is never sent to another host."""
     # an empty value counts as unset: GitHub Actions passes "" for a secret that does not exist
-    return os.environ.get("SDD_KIT_TOKEN") or os.environ.get("GITHUB_TOKEN") or None
+    m = PACKAGE_RE.fullmatch(package)
+    github = os.environ.get("GITHUB_TOKEN") if m and m.group(1) == "ghcr.io" else None
+    return os.environ.get("SDD_KIT_TOKEN") or github or None
 
 
 class Registry:
-    """OCI distribution client for one repository: pull, tag listing and monolithic push."""
+    """OCI distribution client for one repository: pull, tag listing and monolithic push.
 
-    def __init__(self, package: str, token: str | None, *, base_url: str | None = None):
+    `base_url` replaces https://<host>. Plain http is accepted only for an explicit base_url on loopback, and then
+    only for that origin. `loopback_origins` (tests only; it needs such a base_url) names further plain-http loopback
+    origins its requests may reach, such as the fake registry's second server that blob redirects lead to."""
+
+    def __init__(self, package: str, token: str | None, *, base_url: str | None = None, loopback_origins=()):
         m = PACKAGE_RE.fullmatch(package)
         if not m:
             raise KitError(f"package must be host/repository, got {package!r}")
         self.host, self.repo, self.token = m.group(1), m.group(2), token
         self.base = (base_url or f"https://{self.host}").rstrip("/")
-        _check_url(self.base)
+        self._http = frozenset([_origin(self.base)]) if base_url is not None else frozenset()
+        _check_url(self.base, self._http)
+        if urllib.parse.urlsplit(self.base).scheme != "http":
+            self._http = frozenset()
+        if loopback_origins and not self._http:
+            raise KitError("loopback_origins needs an explicit plain-http loopback base_url")
+        for o in loopback_origins:
+            if urllib.parse.urlsplit(o).scheme != "http":
+                raise KitError(f"loopback_origins holds {o!r}, which is not a plain-http loopback origin")
+            _check_url(o, frozenset([_origin(o)]))   # refuses a host that is not loopback
+            self._http |= {_origin(o)}
         self._bearer = None
         self._opener = urllib.request.build_opener(_NoRedirect())
 
     def _send(self, method, url, data=None, headers=None, cap=MANIFEST_MAX, authorization=None):
         """One request, following redirects by hand (credentials dropped on every hop). Returns (status, headers, body)."""
         for _ in range(MAX_REDIRECTS + 1):
-            _check_url(url)
+            _check_url(url, self._http)
             req = urllib.request.Request(url, data=data, method=method)
             for k, v in (headers or {}).items():
                 req.add_header(k, v)
@@ -445,7 +487,8 @@ class Registry:
         basic = "Basic " + base64.b64encode(f"token:{self.token}".encode()).decode() if self.token else None
         status, _, body = self._send("GET", url, cap=SIGNATURE_MAX, authorization=basic)
         if status != 200:
-            hint = "" if self.token else " (no token: set SDD_KIT_TOKEN or GITHUB_TOKEN)"
+            hint = "" if self.token else \
+                f" (no token: set SDD_KIT_TOKEN{' or GITHUB_TOKEN' if self.host == 'ghcr.io' else ''})"
             raise KitError(f"registry token request failed: HTTP {status}{hint}")
         try:
             got = json.loads(body)
@@ -530,7 +573,7 @@ class Registry:
 
 
 def make_registry(package: str) -> Registry:
-    return Registry(package, registry_token())
+    return Registry(package, registry_token(package))
 
 
 def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, annotations: dict) -> str:
@@ -713,11 +756,20 @@ def unpack(root: Path, entries, pin: dict, archive: bytes | None = None) -> None
 
 
 # --- commands -----------------------------------------------------------------------------------------------------
+def _version_key(v: str) -> tuple:
+    return tuple(int(x) for x in v.split("."))
+
+
+def newer_versions(current: str, tags: list[str]) -> list[str]:
+    """Every strict X.Y.Z tag above `current`, highest first, each once."""
+    return sorted({t for t in tags if VERSION_RE.fullmatch(t) and _version_key(t) > _version_key(current)},
+                  key=_version_key, reverse=True)
+
+
 def choose_update(current: str, tags: list[str]) -> str | None:
     """The highest strict X.Y.Z tag above `current`, or None."""
-    key = lambda v: tuple(int(x) for x in v.split("."))
-    newer = [t for t in tags if VERSION_RE.fullmatch(t) and key(t) > key(current)]
-    return max(newer, key=key) if newer else None
+    newer = newer_versions(current, tags)
+    return newer[0] if newer else None
 
 
 def install(root: Path, pin: dict, registry: Registry | None = None) -> str:
@@ -729,14 +781,34 @@ def install(root: Path, pin: dict, registry: Registry | None = None) -> str:
     return f"sdd-kit {pin['version']} installed in {KIT_DIR}"
 
 
-def check_update(pin: dict, registry: Registry | None = None) -> tuple[str, str, bytes] | None:
-    """(version, sha256, archive) of the newest verified release above the pin, or None."""
+def _report_stderr(line: str) -> None:
+    print(f"kit: {line}", file=sys.stderr)
+
+
+def check_update(pin: dict, registry: Registry | None = None, report=None, accept=None) -> tuple[str, str, bytes] | None:
+    """(version, sha256, archive) of the newest verified release above the pin, or None when no tag is newer.
+
+    The newer strict X.Y.Z tags are tried from the highest down, so one broken or mislabelled tag does not block
+    every update: each refused release goes to `report` (default: one line on stderr) with its reason, and the first
+    that verifies is returned. `accept(archive)` may refuse a verified release too, by returning the reason (update
+    passes over one without the installer the same way, nit b of review 6078274992). When newer tags exist but none
+    verifies, KitError says so."""
+    report = report or _report_stderr
     reg = registry or make_registry(pin["package"])
-    new = choose_update(pin["version"], reg.list_tags())
-    if new is None:
-        return None
-    archive, sha = fetch_release(reg, new, pin["signer"])   # signed by the PINNED key, never a key it names
-    return new, sha, archive
+    newer = newer_versions(pin["version"], reg.list_tags())
+    for new in newer:
+        try:
+            archive, sha = fetch_release(reg, new, pin["signer"])   # signed by the PINNED key, never a key it names
+            why = accept(archive) if accept else None
+        except KitError as e:
+            why = str(e)
+        if why:
+            report(f"release {new} refused: {why}")
+            continue
+        return new, sha, archive
+    if newer:
+        raise KitError(f"no newer release verifies ({len(newer)} refused); keeping {pin['version']}")
+    return None
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
@@ -752,14 +824,26 @@ def _atomic_write(path: Path, data: bytes) -> None:
         raise
 
 
+def _installer_of(archive: bytes) -> bytes | None:
+    return next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
+
+
+def _inert(line: str, limit: int = 300) -> str:
+    """A refusal reason as plain text for a pull-request body: a registry can put text into it (an error, a field), so
+    only printable ASCII without backticks is kept, cut to `limit`, and it is shown indented as a code block, where
+    links, mentions and markup do not render."""
+    return "    " + "".join(ch if " " <= ch <= "~" and ch != "`" else "?" for ch in line)[:limit]
+
+
 def update(config: Path, pin: dict, registry: Registry | None = None, installer: Path | None = None) -> str:
-    found = check_update(pin, registry)
+    refused = []   # also in the returned lines, so the update pull request's body shows what was passed over (nit a)
+    def report(line):
+        refused.append(_inert(line)); _report_stderr(line)
+    found = check_update(pin, registry, report, lambda a: None if _installer_of(a) is not None else f"it has no {INSTALLER_MEMBER}")
     if found is None:
         return "up to date"
     new, sha, archive = found
-    member = next((d for p, is_dir, d, _ in read_archive(archive) if p == INSTALLER_MEMBER and not is_dir), None)
-    if member is None:
-        raise KitError(f"release {new} has no {INSTALLER_MEMBER}; not updating")
+    member = _installer_of(archive)
     raw = config.read_bytes()
     rewritten = rewrite_pin(raw, new, sha)
     installer = Path(installer or __file__).resolve()
@@ -767,7 +851,10 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
     _atomic_write(config, rewritten)
     if changed:
         _atomic_write(installer, member)
-    return "\n".join([f"{config}: [kit] version {pin['version']} -> {new}",
+    # at most 20 listed, so a registry with many refused tags cannot push the body past GitHub's limit (nit 3, 6083604295)
+    shown = refused[:20] + ([f"    ... and {len(refused) - 20} more (see the job log)"] if len(refused) > 20 else [])
+    head = (["Releases passed over (registry text, shown as code):", ""] + shown + [""]) if refused else []
+    return "\n".join(head + [f"{config}: [kit] version {pin['version']} -> {new}",
                       f"{config}: [kit] sha256 {pin['sha256']} -> {sha}",
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])
 

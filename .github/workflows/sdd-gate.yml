@@ -147,8 +147,9 @@ jobs:
           # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without the global path
           # allow-list and without any per-rule allow-list keyed on a path, the line or the match (T-L1, review
           # 6059142156; U-L1, review 6063180672; V-L2, review 6064260444). No gitleaks configuration comes from the pull
-          # request. Scanned: the lines each commit of the range adds (a merge's own diff too) and the range's commit
-          # messages, file names and author and committer names and emails. Not scanned: content Git LFS keeps outside
+          # request. Scanned: the lines each commit of the range adds (a merge's own diff too), each commit object of
+          # the range as stored (every header, the author, committer and any extra header, and the message) and the
+          # range's file names. Not scanned: content Git LFS keeps outside
           # the repository, and text the regexes cannot read (UTF-16 without a byte-order mark, UTF-32, compressed or
           # encoded data); a file that starts with a UTF-16 byte-order mark is refused below.
           scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
@@ -156,10 +157,15 @@ jobs:
           mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
           ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
-          # Commit messages, file names and identities are history too (U-L3, review 6063180672; V-L4, review
-          # 6064260444). gitleaks stdin skips the whole stream when its first 100,000 bytes look like a binary file type
-          # (tar's "ustar" at byte 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
+          # Commit objects and file names are history too (U-L3, review 6063180672; V-L4, review 6064260444): each
+          # commit of the range is scanned raw, as git cat-file --batch prints it, so a header beyond the author and
+          # committer is read as well (L2, review 6066329394), then each commit's id, identities and message as git
+          # log re-encodes them to UTF-8 (a message stored in another encoding, EBCDIC say, is unreadable raw; L2-R,
+          # review 6078274992) and its file names. gitleaks stdin
+          # skips the whole stream when its first 100,000 bytes look like a binary file type (tar's "ustar" at byte
+          # 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
           { printf '%0999d\n' $(seq 101)
+            git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
             git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
             | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
                 --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
@@ -177,6 +183,25 @@ jobs:
               if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
           for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
           sys.exit(1 if bad else 0)' "$scan/r.git"
+          # A commit object that is not UTF-8 is refused, whatever its encoding header says: raw, gitleaks cannot read
+          # it, and git log's re-encoding is no control (a one-paragraph message re-encodes to an empty %B; no header,
+          # a header git does not honour or an unknown name leaves the raw bytes) (L2-R of 6078274992, L2-R2 of
+          # 6083604295). So is a commit with an encoding header other than UTF-8, or with more than one
+          git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch \
+            | python3 -I -c 'import re, sys
+          data, bad, i = sys.stdin.buffer.read(), [], 0
+          while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
+              nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
+              obj = data[nl + 1:end]; enc = re.findall(rb"(?m)^encoding (.*)$", obj.partition(b"\n\n")[0])
+              try: obj.decode("utf-8"); text = True
+              except UnicodeDecodeError: text = False   # no header, or one git does not honour, over bytes that are not UTF-8
+              named = enc[0].decode("latin-1") if enc else ""
+              why = ("bytes that are not UTF-8" if not text else "more than one encoding header" if len(enc) > 1
+                     else f"encoding {named!r}" if enc and enc[0].lower() not in (b"utf-8", b"utf8") else "")
+              if why: bad.append((sha.decode(), why))
+              i = end + 1
+          for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+          sys.exit(1 if bad else 0)'
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
@@ -184,7 +209,9 @@ jobs:
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
-        run: python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
+        # the checksum-verified gitleaks the secret-scan step left in the workspace goes on PATH, so the gitleaks-backed
+        # scan tests run here instead of skipping (T-1, review 6083604295)
+        run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
