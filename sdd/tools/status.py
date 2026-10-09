@@ -749,6 +749,8 @@ def label_items(label):
     out = [x.strip() for x in outer.split(",")]
     for g in inner: out += label_items(g)
     return out
+KNOWN_NAMES = {" ".join(n.split()).casefold() for n in [ROLES["approver"], ROLES["evidence_reviewer"], *ROLES["god"],
+               *(f["name"] for f in ROLES["former"]), *ROLES["agents"]] if n.strip()}
 prev_ver = None
 for i, c, l in prg:
     vers = [int(v) for v in re.findall(r"main-schema:([0-9]{4})", l)]
@@ -780,7 +782,11 @@ for i, c, l in prg:
     shape = all(part.split("(", 1)[0].strip() and groups(part)[0].strip() == part.split("(", 1)[0].strip() for part in parts)
     others_ok = all(authorizes(lab) or all(ROLE_ITEM.fullmatch(it) for it in label_items(lab)) for labs in by_person.values() for lab in labs)
     hidden = any(unicodedata.category(ch) == "Cf" for ch in c[4])
-    if bare or not shape or not others_ok or hidden or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
+    # every name is a person the configuration knows (approver, evidence reviewer, GOD and former holders) or an agent
+    # name, so withholding cannot hide in the name in front of a label: "Retracted by Stephen Cheng (record)", or a
+    # look-alike letter in "Wіthheld" (Cyrillic і, category Ll), never authorizes (L1-R, review 6078274992)
+    names_ok = all(" ".join(nm.split()).casefold() in KNOWN_NAMES for nm in by_person)
+    if bare or not shape or not others_ok or hidden or not names_ok or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
                and all(authorizes(lab) or all(it.casefold() == "record" for it in label_items(lab)) for lab in labs)
                and (held_by("approver", nm, t) or held_by("god", nm, t))
                for nm, labs in by_person.items()):

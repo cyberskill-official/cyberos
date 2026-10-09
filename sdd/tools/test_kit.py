@@ -537,7 +537,14 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization); Claude (push)", 0), ("Kit Tester (authorization, push); Claude (record)", 0),
                              ("Kit Tester (authorization, push); Claude (dry run, verification, record)", 0),
                              ("Kit Tester (authorization); Claude (guard, dry run, push, verification via Remote Control, record)", 0),
-                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification, record)", 0)):
+                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification, record)", 0),
+                             # L1-R, review 6078274992: every name is a known person or an agent name, never prose
+                             ("Kit Tester (authorization); Retracted by Kit Tester (record)", 1),
+                             ("Kit Tester (authorization); Authorization voided (record)", 1),
+                             ("Kit Tester (authorization); Superseded at 01:40 (record)", 1),
+                             ("Kit Tester (authorization) / Kit Tester retracted this (record)", 1),
+                             ("Kit Tester (authorization); Claude (record); W\u0456thheld (record)", 1),
+                             ("Kit Tester (authorization); Codex (push, record)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")

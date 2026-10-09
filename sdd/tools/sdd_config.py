@@ -45,7 +45,9 @@ KIT_DEFAULTS = {
     "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
-    "roles": {"former": []},
+    # agents: names an agent may sign a records row with; on a main-push row every name is a person of [roles] or one
+    # of these, never prose ("Retracted by …", review 6078274992 L1-R)
+    "roles": {"former": [], "agents": ["Claude", "Codex", "Cursor"]},
     # stored test reports (ADR-007 §8, T-EVID01-02): per-package start rows and single tasks are optional refinements
     "evidence": {"dir": "sdd/records/evidence", "package_from_prg": {}, "tasks": [], "tasks_from_prg": 1},
     # the installed kit release (sdd/kit.py install fetches it into .sdd/kit/): registry package, version (the OCI tag),
