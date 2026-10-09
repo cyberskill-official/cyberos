@@ -97,12 +97,15 @@ class StatusCheck(unittest.TestCase):
                 self.assertNotRegex(block, r"(?m)^paths\s*="); self.assertNotRegex(block, r'(?m)^regexTarget\s*=\s*"(?!secret")')
         self.assertIn("gitleaks stdin", scan)
         self.assertEqual(scan.count('--gitleaks-ignore-path "$scan"'), 2)
-        # V-L1, V-L4 and nit a, review 6064260444: a fixed prefix no file-type sniff mistakes for binary; file names and
-        # identities in the stream; UTF-16 files refused; a failing git log fails the step
+        # V-L1, V-L4 and nit a, review 6064260444: a fixed prefix no file-type sniff mistakes for binary; file names in
+        # the stream; UTF-16 files refused; a failing git log fails the step. L2, review 6066329394: the commit objects
+        # go in raw, every header included, in place of formatted fields
         pre = (REPO / "sdd/tools/precheck.sh").read_text(encoding="utf-8")
         for text in (scan, pre):
             self.assertIn("printf '%0999d\\n' $(seq 101)", text)
-            self.assertIn("--name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B'", text)
+            self.assertIn('git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch\n', text)
+            self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=%H ${tip:+"${tip}..HEAD"}; }', text)
+            self.assertNotIn("%an", text); self.assertNotIn("%B", text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
 
@@ -420,15 +423,40 @@ class SecretScanCommands(unittest.TestCase):
         exe = shutil.which("gitleaks")
         if not exe: self.skipTest("gitleaks not installed")
         os.symlink(exe, self.tmp / "gitleaks"); shutil.copy(REPO / ".github/gitleaks.toml", self.tmp / "gitleaks.toml")
-        # the stream reads "<40-digit id>\nT <t@t>\nT <t@t>\n<message>": 57 bytes, so "ustar" lands at byte 257
-        self.commit("a.txt", b"fixture\n", "x" * 200 + "ustar\n\nleak " + "ghp" + "_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6")
+        # the stream starts with the raw commit, "<id> commit <size>\ntree …\nauthor …\ncommitter …\n\n<message>",
+        # 166 bytes before the message with fixed dates, so 91 bytes of padding put "ustar" at byte 257
+        self.ENV = {**self.ENV, "GIT_AUTHOR_DATE": "1700000000 +0000", "GIT_COMMITTER_DATE": "1700000000 +0000"}
+        self.commit("a.txt", b"fixture\n", "x" * 91 + "ustar\n\nleak " + "ghp" + "_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6")
         cmd = scan_command("{ printf '%0999d", "--ignore-gitleaks-allow")
+        stream = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":").split("} \\\n")[0] + "}")
+        self.assertEqual(stream.stdout[257:262], "ustar", stream.stdout[:300])
         r = self.bash(cmd)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
             r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
+            self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
+
+    def test_an_extra_commit_header_is_scanned(self):   # L2, review 6066329394
+        exe = shutil.which("gitleaks")
+        if not exe: self.skipTest("gitleaks not installed")
+        os.symlink(exe, self.tmp / "gitleaks"); shutil.copy(REPO / ".github/gitleaks.toml", self.tmp / "gitleaks.toml")
+        base = self.commit("a.txt", b"fixture\n")
+        g = ["git", "-C", str(self.repo)]
+        raw = subprocess.run(g + ["cat-file", "commit", base], capture_output=True, env=self.ENV, check=True).stdout
+        head, _, msg = raw.partition(b"\n\n")
+        token = "ghp" + "_" + "aB3dE6gH9jK2mN5pQ8sT1vW4yZ7bC0eF3hJ6"
+        forged = head + f"\nx-note {token}".encode() + b"\n\n" + msg.replace(b"fixture", b"forged")
+        sha = subprocess.run(g + ["hash-object", "-t", "commit", "-w", "--stdin"], input=forged, capture_output=True,
+                             env=self.ENV, check=True).stdout.decode().strip()
+        subprocess.run(g + ["update-ref", "HEAD", sha], check=True, env=self.ENV)
+        cmd = scan_command("{ printf '%0999d", "--ignore-gitleaks-allow")
+        r = self.bash(cmd)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        subprocess.run(g + ["update-ref", "HEAD", base], check=True, env=self.ENV)
+        r = self.bash(cmd)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
     def test_a_utf16_file_in_the_range_is_refused(self):
         cmd = scan_command('git -C "$scan/r.git" log --diff-merges=first-parent --no-renames', "sys.exit(1 if bad else 0)' \"$scan/r.git\"")

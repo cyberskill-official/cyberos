@@ -32,10 +32,12 @@ if command -v gitleaks >/dev/null; then
   git clone -q --bare --no-local . "$scan/r.git"; mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
   step "secret scan";            gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config .github/gitleaks.toml \
                                    --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow --log-opts="--diff-merges=first-parent ${tip:+${tip}..}HEAD"
-  # messages, file names and identities, after 101,000 bytes of fixed text so no file-type sniff skips the stream (V-L1, V-L4)
-  step "secret scan (commit messages, file names, identities)"
+  # raw commit objects (every header and the message) and file names, after 101,000 bytes of fixed text so no
+  # file-type sniff skips the stream (V-L1, V-L4; L2, review 6066329394)
+  step "secret scan (commit objects, file names)"
   { printf '%0999d\n' $(seq 101)
-    git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
+    git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
+    git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=%H ${tip:+"${tip}..HEAD"}; } \
     | gitleaks stdin --no-banner --redact --exit-code 1 --config .github/gitleaks.toml --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
   step "no UTF-16 files (the secret scan cannot read them)"   # as in CI (V-L4, review 6064260444)
   git -C "$scan/r.git" log --diff-merges=first-parent --no-renames --raw --no-abbrev --format= ${tip:+"${tip}..HEAD"} \

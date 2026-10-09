@@ -147,8 +147,9 @@ jobs:
           # 6057732754). The rules are .github/gitleaks.toml: gitleaks' default rules without the global path
           # allow-list and without any per-rule allow-list keyed on a path, the line or the match (T-L1, review
           # 6059142156; U-L1, review 6063180672; V-L2, review 6064260444). No gitleaks configuration comes from the pull
-          # request. Scanned: the lines each commit of the range adds (a merge's own diff too) and the range's commit
-          # messages, file names and author and committer names and emails. Not scanned: content Git LFS keeps outside
+          # request. Scanned: the lines each commit of the range adds (a merge's own diff too), each commit object of
+          # the range as stored (every header, the author, committer and any extra header, and the message) and the
+          # range's file names. Not scanned: content Git LFS keeps outside
           # the repository, and text the regexes cannot read (UTF-16 without a byte-order mark, UTF-32, compressed or
           # encoded data); a file that starts with a UTF-16 byte-order mark is refused below.
           scan="$(mktemp -d)"; git clone -q --bare --no-local . "$scan/r.git"
@@ -156,11 +157,14 @@ jobs:
           mkdir -p "$scan/r.git/info"; printf '* diff\n' > "$scan/r.git/info/attributes"
           ./gitleaks git "$scan/r.git" --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
-          # Commit messages, file names and identities are history too (U-L3, review 6063180672; V-L4, review
-          # 6064260444). gitleaks stdin skips the whole stream when its first 100,000 bytes look like a binary file type
-          # (tar's "ustar" at byte 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
+          # Commit objects and file names are history too (U-L3, review 6063180672; V-L4, review 6064260444): each
+          # commit of the range is scanned raw, as git cat-file --batch prints it, so a header beyond the author and
+          # committer is read as well (L2, review 6066329394), then each commit's id and file names. gitleaks stdin
+          # skips the whole stream when its first 100,000 bytes look like a binary file type (tar's "ustar" at byte
+          # 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
           { printf '%0999d\n' $(seq 101)
-            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
+            git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
+            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=%H ${tip:+"${tip}..HEAD"}; } \
             | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
                 --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
           # The regexes cannot read UTF-16: refuse each file the range adds or changes that starts with a UTF-16
