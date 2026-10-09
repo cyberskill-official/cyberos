@@ -58,6 +58,14 @@ class Release(unittest.TestCase):
             self.assertEqual(t.extractfile("sdd/tools/kit-version").read(), b"0.1.0\n")
             self.assertTrue(all(m.isfile() and m.mtime == 0 and m.uid == 0 for m in t.getmembers()))
 
+    def test_only_committed_files_reach_a_release(self):   # review 6066329394, nit c
+        stray = HERE / "templates" / "untracked-probe.txt"
+        try:
+            stray.write_text("not committed\n")
+            self.assertNotIn("sdd/tools/templates/untracked-probe.txt", names(kit_release.build_archive(self.pub, "0.1.0")))
+        finally:
+            stray.unlink()
+
     def test_a_release_is_verified_before_the_push_and_never_replaced(self):
         other, other_pub = keygen(self.tmp, "other")
         with self.assertRaises(kit.KitError):   # signed by another key than the pinned signer

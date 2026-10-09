@@ -137,7 +137,7 @@ CI in an installed project:
 
 Releases are made in the kit's repository only. Stephen pushes a tag `kit-vX.Y.Z` on a commit of `impl/first-wave`, and `.github/workflows/kit-release.yml` takes it from there:
 - it checks that the commit is on that branch and runs the kit's tests and the records check;
-- it builds the archive with `sdd/tools/kit_release.py build` (reproducible: the same tree gives the same bytes) and signs it with `SDD_KIT_SIGNING_KEY` (`ssh-keygen -Y sign -n sdd-kit`);
+- it builds the archive with `sdd/tools/kit_release.py build` (from the tagged commit's files as git holds them, never the working tree: the same commit gives the same bytes) and signs it with `SDD_KIT_SIGNING_KEY` (`ssh-keygen -Y sign -n sdd-kit`);
 - it verifies the signature against `sdd/tools/kit-signer.pub` and pushes the archive, the signature and the manifest under the tag `X.Y.Z`. A version that is already published is refused, so a pinned SHA-256 never changes meaning.
 
 The archive holds `sdd/tools/` (tools, installer, templates, signer key), the two approval workflows and this guide, never the kit repository's records.

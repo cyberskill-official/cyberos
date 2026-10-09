@@ -3,7 +3,7 @@
 
   python3 sdd/tools/kit_release.py build --version X.Y.Z [--out DIR]
       write DIR/sdd-kit-X.Y.Z.tar.gz (default DIR: .sdd-release) and print its SHA-256. The archive is reproducible:
-      the same tree gives the same bytes (sorted members, fixed times and owners, gzip without a timestamp).
+      the same commit gives the same bytes: files come from git at HEAD, never the working tree (sorted members, fixed times and owners, gzip without a timestamp).
   python3 sdd/tools/kit_release.py push --version X.Y.Z --archive A --signature S [--package P] [--revision SHA]
       verify S (ssh-keygen -Y sign -n sdd-kit) against sdd/tools/kit-signer.pub, then push the archive, the signature
       and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
@@ -13,7 +13,7 @@ The archive holds the tools, their templates, the approval workflows, the signer
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
 manifest format come from kit.py, so release and install cannot disagree.
 """
-import argparse, gzip, hashlib, io, os, sys, tarfile
+import argparse, gzip, hashlib, io, os, subprocess, sys, tarfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,15 +26,30 @@ PACKAGE = "ghcr.io/cyberskill-official/sdd-kit"
 SOURCE = "https://github.com/cyberskill-official/cyberos"
 
 
+def tracked(paths, rev="HEAD"):
+    """{path: (bytes, executable)} for the files under `paths` as committed at `rev`: the archive is built from git, so
+    an untracked file, an uncommitted edit or a symlink's target never reaches a release (review 6066329394, nit c)."""
+    out = {}
+    ls = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "-z", rev, "--", *paths], capture_output=True, check=True).stdout
+    for entry in filter(None, ls.split(b"\0")):
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, obj = meta.split()
+        name = path.decode()
+        if kind != b"blob" or mode not in (b"100644", b"100755"):
+            raise SystemExit(f"{name}: not a regular file in git (mode {mode.decode()}); a release holds regular files only")
+        data = subprocess.run(["git", "-C", str(ROOT), "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
+        out[name] = (data, mode == b"100755")
+    return out
+
+
 def members(signer, version):
     """(archive path, bytes, executable) for every file of a release, in archive order. The version is a member, so the
     signature covers it: a registry cannot serve an older signed archive under a newer tag (kit.py checks it)."""
-    files = [(f"sdd/tools/{t}", HERE / t) for t in TOOLS + [INSTALLER]]
-    files += [(f"sdd/tools/templates/{p.relative_to(HERE / 'templates').as_posix()}", p)
-              for p in (HERE / "templates").rglob("*") if p.is_file() and "__pycache__" not in p.parts]
-    files += [(f".github/workflows/{w}", ROOT / ".github/workflows" / w) for w in WORKFLOWS]
-    files.append(("docs/guide/kit.md", ROOT / "docs/guide/kit.md"))
-    out = [(name, p.read_bytes(), os.access(p, os.X_OK)) for name, p in files]
+    want = [f"sdd/tools/{t}" for t in TOOLS + [INSTALLER]] + [f".github/workflows/{w}" for w in WORKFLOWS] + ["docs/guide/kit.md"]
+    files = tracked(want + ["sdd/tools/templates"])
+    missing = [w for w in want if w not in files]
+    if missing: raise SystemExit(f"not committed: {', '.join(missing)}")
+    out = [(name, data, exe) for name, (data, exe) in files.items() if "__pycache__" not in name]
     out.append((f"sdd/tools/{SIGNER}", signer.strip().encode() + b"\n", False))
     out.append(("sdd/tools/kit-version", version.encode() + b"\n", False))
     return sorted(out)
