@@ -36,7 +36,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
     on) cites a stored report on its row or a binding row before its session ends
 """
-import datetime, hashlib, os, re, subprocess, sys
+import datetime, hashlib, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -725,6 +725,8 @@ HELD = re.compile(r"\b(?:withheld|withdrawn|pending|requested|refused|rejected|d
                   r"expired|missing|await(?:ed|ing)|on\s+hold|tbd|to\s+follow|none|not|never|deferred|outstanding|"
                   r"unconfirmed|postponed|later|n/a)\b", re.I)   # a backstop over the whole author cell (V-L3, review 6064260444)
 KNOWN_IDS = {i for i, _, _ in decs} | {i for i, _, _ in prg}   # what "per <ID>" may cite (nit d, review 6064260444)
+ROLE_ITEM = re.compile(r"record|push|guard|dry\s+run|verification(?:\s+via\s+Remote\s+Control)?|"
+                       r"dry\s+run\s+and\s+verification\s+via\s+Remote\s+Control", re.I)   # other people's items: an allow-list (L1, review 6066329394)
 def groups(text):
     """(text without its parenthesised groups, [each top-level group's inner text]), walked with a depth count."""
     outer, inner, depth, cur = "", [], 0, ""
@@ -763,17 +765,22 @@ for i, c, l in prg:
     # 6064260444); the person's other labels only say "record"; no part of the cell is unlabelled (U-L2, review
     # 6063180672); every part is "Name (label) [(label) …]", a non-empty name and no text outside its labels, and no
     # withholding word appears anywhere in the cell, so "(authorization), (not given)", "(authorization) withheld
-    # (record)" or "Kit (withdrawn)" never authorizes (V-L3, review 6064260444)
+    # (record)" or "Kit (withdrawn)" never authorizes (V-L3, review 6064260444). Everyone else's labels are an
+    # allow-list too: each is an authorizing label or holds only ROLE_ITEM items, so "Claude (push retracted by …)" or
+    # "(push voided)" never authorizes; a "per <ID>" may not cite the row itself; and an invisible or format character
+    # (Unicode category Cf, such as U+200B inside "w\u200bithheld") anywhere in the cell refuses it (L1, review 6066329394)
     by_person, parts = {}, sdd_config._parts(c[4])
     for part in parts:
         for nm, lab in sdd_config.labelled(part): by_person.setdefault(nm, []).append(lab)
     def authorizes(lab):
         items = label_items(lab)
         return (all(AUTH_ITEM.fullmatch(it) or AUTH_QUALIFIER.fullmatch(it) for it in items) and bool(AUTH_ITEM.fullmatch(items[0]))
-                and all(ref.upper() in KNOWN_IDS for ref in re.findall(r"\bper ([A-Z][A-Z0-9]*-\d+)", lab, re.I)))
+                and all(ref.upper() in KNOWN_IDS and ref.upper() != i for ref in re.findall(r"\bper ([A-Z][A-Z0-9]*-\d+)", lab, re.I)))
     bare = any("(" not in part for part in parts)   # ", withheld" split off as a part of its own
     shape = all(part.split("(", 1)[0].strip() and groups(part)[0].strip() == part.split("(", 1)[0].strip() for part in parts)
-    if bare or not shape or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
+    others_ok = all(authorizes(lab) or all(ROLE_ITEM.fullmatch(it) for it in label_items(lab)) for labs in by_person.values() for lab in labs)
+    hidden = any(unicodedata.category(ch) == "Cf" for ch in c[4])
+    if bare or not shape or not others_ok or hidden or HELD.search(c[4]) or not any(any(authorizes(lab) for lab in labs)
                and all(authorizes(lab) or all(it.casefold() == "record" for it in label_items(lab)) for lab in labs)
                and (held_by("approver", nm, t) or held_by("god", nm, t))
                for nm, labs in by_person.items()):

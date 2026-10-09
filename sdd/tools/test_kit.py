@@ -523,7 +523,21 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization, push); Claude (dry run and verification via Remote Control, record)", 0),
                              # nit d, review 6064260444: "per <ID>" cites a DEC or PRG row that exists
                              ("Kit Tester (authorization per DEC-999)", 1), ("Kit Tester (authorization, per PRG-999)", 1),
-                             ("Kit Tester (authorization, per PRG-002)", 0)):
+                             ("Kit Tester (authorization, per PRG-002)", 0),
+                             # L1, review 6066329394: other people's labels are an allow-list too, a row may not cite
+                             # itself, and an invisible character in the cell refuses it
+                             ("Kit Tester (authorization); Claude (push retracted by Kit Tester)", 1),
+                             ("Kit Tester (authorization); Claude (push voided)", 1), ("Kit Tester (authorization); Claude (push rolled back)", 1),
+                             ("Kit Tester (authorization); Claude (push suspended)", 1), ("Kit Tester (authorization); Claude (push: no)", 1),
+                             ("Kit Tester (authorization); Claude (push vetoed by Kit Tester)", 1),
+                             ("Kit Tester (authorization); Claude (push w\u200bithheld)", 1), ("Kit Tester (authorization\u200b); Claude (push)", 1),
+                             ("Kit Tester (authorization); \u200bClaude (push)", 1), ("Kit Tester (authorization); Claude (push)\u2060", 1),
+                             ("Kit Tester (authorization, per PRG-003)", 1), ("Kit Tester (authorization per PRG-003)", 1),
+                             ("Kit Tester (authorization); Claude (push (retracted))", 1), ("Kit Tester (authorization); Claude (record, voided)", 1),
+                             ("Kit Tester (authorization); Claude (push)", 0), ("Kit Tester (authorization, push); Claude (record)", 0),
+                             ("Kit Tester (authorization, push); Claude (dry run, verification, record)", 0),
+                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification via Remote Control, record)", 0),
+                             ("Kit Tester (authorization); Claude (guard, dry run, push, verification, record)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")
