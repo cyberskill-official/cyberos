@@ -544,7 +544,10 @@ class Kit(unittest.TestCase):
                              ("Kit Tester (authorization); Superseded at 01:40 (record)", 1),
                              ("Kit Tester (authorization) / Kit Tester retracted this (record)", 1),
                              ("Kit Tester (authorization); Claude (record); W\u0456thheld (record)", 1),
-                             ("Kit Tester (authorization); Codex (push, record)", 0)):
+                             ("Kit Tester (authorization); Codex (push, record)", 0),
+                             # nit 2, review 6083604295: a spelling NFKC would change is not the approver's name
+                             ("Kit Te\u017fter (authorization)", 1), ("Kit Tester (authorization); \uff23laude (record)", 1),
+                             ("KIT TESTER (authorization)", 0)):
             with self.subTest(cell=cell):
                 self.append(log, row.format(cell))
                 code, out = tool("status.py", self.root, "--check")

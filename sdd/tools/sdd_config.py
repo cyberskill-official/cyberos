@@ -294,7 +294,7 @@ def load(path=CONFIG_FILE):
                 if not ok:
                     problems.append(f"{path.name}: roles.former must be an array of tables"); continue
             elif type(v) is not type(want) or (isinstance(v, list) and not all(isinstance(x, str) for x in v)):
-                problems.append(f"{path.name}: {sec}.{k} must be {type(want).__name__}"); continue
+                problems.append(f"{path.name}: {sec}.{k} must be " + ("a list of strings" if isinstance(want, list) else type(want).__name__)); continue
             elif sec == "evidence" and k == "package_from_prg" and not all(type(x) is int and x > 0 for x in v.values()):
                 problems.append(f"{path.name}: evidence.package_from_prg values must be positive row numbers"); continue
             elif sec == "evidence" and k in ("from_prg", "tasks_from_prg") and v <= 0:
@@ -363,6 +363,8 @@ def check_values(cfg, missing=()):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")
     if cfg["implementation"]["migrations"] and not cfg["implementation"]["dir"]:
         notes.append("implementation.migrations is set but implementation.dir is empty")
+    for a in r.get("agents", []):   # one word each: an agent name is never prose (nit 1, review 6083604295)
+        if not re.fullmatch(r"[A-Z][A-Za-z0-9-]*", a): problems.append(f"roles.agents: {a!r} is not one word starting with a capital")
     problems += kit_problems(cfg["kit"])
     return problems, notes
 

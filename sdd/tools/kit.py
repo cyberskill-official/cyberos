@@ -851,7 +851,9 @@ def update(config: Path, pin: dict, registry: Registry | None = None, installer:
     _atomic_write(config, rewritten)
     if changed:
         _atomic_write(installer, member)
-    head = (["Releases passed over (registry text, shown as code):", ""] + refused + [""]) if refused else []
+    # at most 20 listed, so a registry with many refused tags cannot push the body past GitHub's limit (nit 3, 6083604295)
+    shown = refused[:20] + ([f"    ... and {len(refused) - 20} more (see the job log)"] if len(refused) > 20 else [])
+    head = (["Releases passed over (registry text, shown as code):", ""] + shown + [""]) if refused else []
     return "\n".join(head + [f"{config}: [kit] version {pin['version']} -> {new}",
                       f"{config}: [kit] sha256 {pin['sha256']} -> {sha}",
                       f"{installer}: " + (f"replaced with the release's {INSTALLER_MEMBER}" if changed else "unchanged")])

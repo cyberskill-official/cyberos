@@ -184,6 +184,16 @@ class Release(unittest.TestCase):
         self.assertNotIn("impl/first-wave", rev)
         self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
 
+    def test_agent_names_are_one_word_each(self):   # nit 1, review 6083604295
+        import copy
+        cfg = copy.deepcopy(sdd_config.DEFAULTS)
+        cfg["roles"]["agents"] = ["Claude", "Retracted by Stephen Cheng", "claude"]
+        bad = [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agents")]
+        self.assertEqual(len(bad), 2, bad)
+        toml = self.tmp / "sdd.toml"
+        toml.write_text('[roles]\nagents = ["Claude", 3]\n')
+        self.assertIn("sdd.toml: roles.agents must be a list of strings", sdd_config.load(toml)[1])
+
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
         self.assertEqual(sdd_config.kit_problems(full), [])

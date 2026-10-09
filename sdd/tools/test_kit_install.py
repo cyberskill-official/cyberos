@@ -694,6 +694,20 @@ class Install(unittest.TestCase):
             out = kit.update(toml, self.pin(), self.reg, self.root / "sdd/kit.py")
         self.assertIn("    release 0.2.0 refused: it has no sdd/tools/kit.py", out.splitlines())
         # registry text in a refusal never renders in the pull request: printable ASCII, no backticks, indented
+        # nit 3, review 6083604295: at most 20 refusals listed, then a count
+        for n in range(21, 26):
+            bad = make_archive({"docs/guide/kit.md": b"# no installer\n"}, version=f"0.{n}.0")
+            self.fake.publish(f"0.{n}.0", bad, self.sign(bad))
+        for n in range(3, 21):
+            bad = make_archive({"docs/guide/kit.md": b"# no installer\n"}, version=f"0.{n}.0")
+            self.fake.publish(f"0.{n}.0", bad, self.sign(bad))
+        ok = make_archive({"sdd/tools/kit.py": b"# installer 0.1.9\n"}, version="0.1.9")   # below all 24 refused ones
+        self.fake.publish("0.1.9", ok, self.sign(ok))
+        with contextlib.redirect_stderr(io.StringIO()):
+            many = kit.update(toml, kit.read_pin(toml), self.reg, self.root / "sdd/kit.py")
+        self.assertIn("0.1.5 -> 0.1.9", many)
+        listed = [l for l in many.splitlines() if l.startswith("    release ")]
+        self.assertEqual(len(listed), 20); self.assertIn("    ... and 4 more (see the job log)", many.splitlines())
         got = kit._inert("x `y` [a](http://e) @someone \u202e\n" + "z" * 400)
         self.assertTrue(got.startswith("    x ?y? [a](http://e) @someone ??zz"), got[:60])
         self.assertEqual(len(got), 4 + 300); self.assertTrue(all(" " <= ch <= "~" and ch != "`" for ch in got))
