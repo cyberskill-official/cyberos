@@ -18,9 +18,9 @@ permissions:
   contents: read
   pull-requests: read
   packages: read
-concurrency:
-  group: review-evidence-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: every run of a head reads the same reviews and finishes on its own; a per-pull-request
+# cancel-in-progress group made re-run attempts cancel each other, leaving a cancelled required check (review
+# 6075231955, finding 1).
 jobs:
   review-evidence:
     name: review-evidence

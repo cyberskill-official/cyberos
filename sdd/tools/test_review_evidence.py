@@ -125,5 +125,44 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
         self.assertEqual(review_config(), (["zintaen"], []))
 
 
+class Workflows(unittest.TestCase):
+    """The approval check's workflows (reviews 6074616562 M-A and 6075231955 findings 1 and 3)."""
+    ROOT = Path(__file__).resolve().parents[2]
+
+    def rerun_script(self):
+        wf = (self.ROOT / ".github/workflows/review-evidence-rerun.yml").read_text(encoding="utf-8")
+        body = wf[wf.index("        run: |\n") + len("        run: |\n"):]
+        return "\n".join(l[10:] for l in body.splitlines())
+
+    def run_with_stub(self, runs):
+        """Run the step under bash -e with a stub gh; runs maps run id -> status. Returns (exit code, re-run ids)."""
+        import os, subprocess, tempfile
+        d = Path(tempfile.mkdtemp())
+        log = d / "reruns"
+        (d / "gh").write_text("#!/bin/bash\n"
+            'case "$1 $2" in\n'
+            f'  "run list") printf "%s\\n" {" ".join(runs)} ;;\n'
+            '  "run view") case "$3" in ' + " ".join(f'{i}) echo {st} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            f'  "run rerun") case "$3" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" else "echo $3 >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            "esac\n")
+        (d / "gh").chmod(0o700)
+        (d / "sleep").write_text("#!/bin/bash\n"); (d / "sleep").chmod(0o700)
+        r = subprocess.run(["bash", "-e", "-c", self.rerun_script()], capture_output=True, text=True,
+                           env={**os.environ, "PATH": f"{d}:{os.environ['PATH']}", "HEAD": "h" * 40})
+        return r.returncode, (log.read_text().split() if log.exists() else [])
+
+    def test_every_run_of_the_head_is_re_run(self):
+        self.assertEqual(self.run_with_stub({"11": "completed", "10": "completed"}), (0, ["11", "10"]))
+
+    def test_a_run_still_going_does_not_stop_the_others(self):
+        self.assertEqual(self.run_with_stub({"12": "completed", "11": "in_progress", "10": "completed"}), (0, ["12", "10"]))
+
+    def test_no_concurrency_group_cancels_a_re_run(self):
+        for p in (".github/workflows/review-evidence.yml", "sdd/tools/templates/review-evidence-installed.yml"):
+            text = (self.ROOT / p).read_text(encoding="utf-8")
+            self.assertFalse(any(l.startswith("concurrency:") for l in text.splitlines()), p)
+            self.assertIn("edited]", text)
+
+
 if __name__ == "__main__":
     unittest.main()

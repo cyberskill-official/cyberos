@@ -31,6 +31,7 @@ jobs:
               [ "$status" = completed ] && break
               echo "run $id is $status; waiting"; sleep 6
             done
-            gh run rerun "$id"
-            echo "re-ran review-evidence run $id for $HEAD"
+            # a run still going after the wait reads the reviews itself when it finishes (review 6075231955, finding 3)
+            if gh run rerun "$id"; then echo "re-ran review-evidence run $id for $HEAD"
+            else echo "::warning::run $id is still running; it reads the reviews itself when it finishes"; fi
           done
