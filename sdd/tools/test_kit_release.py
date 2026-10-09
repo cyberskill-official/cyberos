@@ -66,6 +66,19 @@ class Release(unittest.TestCase):
         finally:
             stray.unlink()
 
+    def test_the_signer_key_must_be_committed_and_replace_refs_are_ignored(self):   # review 6078274992, nit-c-R
+        key = HERE / "kit-signer.pub"
+        if subprocess.run(["git", "-C", str(HERE), "ls-files", "--error-unmatch", "kit-signer.pub"], capture_output=True).returncode == 0:
+            self.skipTest("the signer key is committed in this tree")
+        self.assertFalse(key.exists())
+        try:
+            key.write_text(self.pub + "\n")   # present in the working tree, not in git
+            with self.assertRaisesRegex(SystemExit, "not committed"):
+                kit_release.main(["build", "--version", "0.1.0", "--out", str(self.tmp)])
+        finally:
+            key.unlink()
+        self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
+
     def test_a_release_is_verified_before_the_push_and_never_replaced(self):
         other, other_pub = keygen(self.tmp, "other")
         with self.assertRaises(kit.KitError):   # signed by another key than the pinned signer

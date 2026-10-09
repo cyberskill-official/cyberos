@@ -30,14 +30,15 @@ def tracked(paths, rev="HEAD"):
     """{path: (bytes, executable)} for the files under `paths` as committed at `rev`: the archive is built from git, so
     an untracked file, an uncommitted edit or a symlink's target never reaches a release (review 6066329394, nit c)."""
     out = {}
-    ls = subprocess.run(["git", "-C", str(ROOT), "ls-tree", "-r", "-z", rev, "--", *paths], capture_output=True, check=True).stdout
+    git = ["git", "--no-replace-objects", "-C", str(ROOT)]   # a refs/replace entry never swaps in other content (6078274992)
+    ls = subprocess.run([*git, "ls-tree", "-r", "-z", rev, "--", *paths], capture_output=True, check=True).stdout
     for entry in filter(None, ls.split(b"\0")):
         meta, path = entry.split(b"\t", 1)
         mode, kind, obj = meta.split()
         name = path.decode()
         if kind != b"blob" or mode not in (b"100644", b"100755"):
             raise SystemExit(f"{name}: not a regular file in git (mode {mode.decode()}); a release holds regular files only")
-        data = subprocess.run(["git", "-C", str(ROOT), "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
+        data = subprocess.run([*git, "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
         out[name] = (data, mode == b"100755")
     return out
 
@@ -90,9 +91,10 @@ def main(argv=None):
     p.add_argument("--signature", required=True); p.add_argument("--package", default=PACKAGE); p.add_argument("--revision", default="")
     a = ap.parse_args(argv)
     if not kit.VERSION_RE.fullmatch(a.version): ap.error(f"--version {a.version!r} is not X.Y.Z")
-    key = HERE / SIGNER
-    if not key.is_file(): raise SystemExit(f"{key.relative_to(ROOT)} is missing: commit the release signer's public key first")
-    signer = key.read_text(encoding="utf-8").strip()
+    # the signer key comes from git like every other member, never from the working tree (nit-c-R, review 6078274992)
+    key = tracked([f"sdd/tools/{SIGNER}"]).get(f"sdd/tools/{SIGNER}")
+    if key is None: raise SystemExit(f"sdd/tools/{SIGNER} is not committed: commit the release signer's public key first")
+    signer = key[0].decode("utf-8").strip()
     try:
         if a.cmd == "build":
             data = build_archive(signer, a.version)
