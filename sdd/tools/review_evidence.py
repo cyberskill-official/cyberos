@@ -29,6 +29,11 @@ def verdict(reviews, author, head, approvers=()):
     allowed = {a.casefold() for a in approvers}
     latest = {}
     for r in reviews:
+        user = r.get("user") or {}
+        # an app's review is no person's: with "Allow GitHub Actions to approve pull requests" a writer's own workflow
+        # can approve as github-actions[bot] (H-1, review 6086357463)
+        if user.get("type") == "Bot" or str(user.get("login", "")).endswith("[bot]"):
+            continue
         if r.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             latest[(r.get("user") or {}).get("login")] = r
     passing, problems = [], []

@@ -158,6 +158,17 @@ class Release(unittest.TestCase):
         self.assertIn("branches: [impl/first-wave]", rev); self.assertIn("edited]", rev)
         self.assertIn('test "$BASE_REF" = "impl/first-wave"', rev)
 
+    def test_the_job_holding_the_signing_key_runs_no_repository_code(self):   # H-1, review 6086357463
+        rel = (HERE.parents[1] / ".github/workflows/kit-release.yml").read_text()
+        jobs = rel[rel.index("\njobs:\n"):]
+        sign = jobs[jobs.index("\n  sign:\n"):jobs.index("\n  publish:\n")]
+        self.assertIn("environment: kit-release", sign); self.assertIn("permissions: {}", sign)
+        self.assertNotIn("actions/checkout", sign); self.assertNotIn("python3", sign); self.assertNotIn("sdd/tools", sign)
+        self.assertIn("/usr/bin/ssh-keygen -Y sign", sign); self.assertIn("needs.build.outputs.sha256", sign)
+        self.assertEqual(jobs.count("environment: kit-release"), 1)   # only sign
+        self.assertEqual(rel.count("secrets.SDD_KIT_SIGNING_KEY"), 1)
+        self.assertIn("permissions: {}\nconcurrency:", rel)   # nothing by default; each job names its own
+
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
