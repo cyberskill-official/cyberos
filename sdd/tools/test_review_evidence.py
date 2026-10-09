@@ -134,20 +134,22 @@ class Workflows(unittest.TestCase):
         body = wf[wf.index("        run: |\n") + len("        run: |\n"):]
         return "\n".join(l[10:] for l in body.splitlines())
 
-    def run_with_stub(self, runs, refused=()):
+    def run_with_stub(self, runs, refused=(), view_once=()):
         """Run the step under bash -e with a stub gh; runs maps run id -> status, `refused` lists completed runs whose
         re-run the API refuses. Returns (exit code, re-run ids)."""
         import tempfile
         with tempfile.TemporaryDirectory() as t:
-            return self._run(Path(t), runs, refused)
+            return self._run(Path(t), runs, refused, view_once)
 
-    def _run(self, d, runs, refused):
+    def _run(self, d, runs, refused, view_once):
         import os, subprocess
         log = d / "reruns"
         (d / "gh").write_text("#!/bin/bash\n"
             'case "$1 $2" in\n'
             f'  "run list") printf "%s\\n" {" ".join(runs)} ;;\n'
-            '  "run view") case "$3" in ' + " ".join(f'{i}) echo {st} ;;' for i, st in runs.items()) + ' esac ;;\n'
+            '  "run view") case "$3" in ' + " ".join(  # view_once: the status reads once, then the API fails
+                (f'{i}) if [ -e {d}/viewed-{i} ]; then exit 1; fi; touch {d}/viewed-{i}; echo {st} ;;' if i in view_once
+                 else f'{i}) echo {st} ;;') for i, st in runs.items()) + ' esac ;;\n'
             f'  "run rerun") case "$3" in ' + " ".join(f'{i}) {"exit 1" if st != "completed" or i in refused else "echo $3 >> " + str(log)} ;;' for i, st in runs.items()) + ' esac ;;\n'
             "esac\n")
         (d / "gh").chmod(0o700)
@@ -164,6 +166,10 @@ class Workflows(unittest.TestCase):
 
     def test_a_refused_re_run_of_a_completed_run_fails_the_job(self):   # review 6075850186: not "still running"
         code, done = self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",))
+        self.assertNotEqual(code, 0)
+
+    def test_an_unreadable_status_after_a_refused_re_run_fails_the_job(self):   # review 6078274992, R4-1-R
+        code, _ = self.run_with_stub({"12": "completed", "11": "completed"}, refused=("12",), view_once=("12",))
         self.assertNotEqual(code, 0)
 
     def test_no_concurrency_group_cancels_a_re_run(self):
