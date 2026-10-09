@@ -2,11 +2,17 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SpecCardBody } from "@/components/chat/citation-badge";
+import { MessageItem } from "@/components/chat/message-item";
 import { isSpecId, Markdown, withoutUnfinishedLink } from "@/components/markdown/markdown";
+import type { ChatMessage } from "@/lib/transport";
 
 afterEach(cleanup);
 
 const ANSWER = "Đơn hàng chỉ chuyển sang PAID khi nhận IPN hợp lệ, chi tiết tại [Luồng thanh toán](SPC-123) và [Từ điển](SDD_CORE_002).";
+
+function stoppedAnswer(text: string): ChatMessage {
+  return { id: "a1", role: "assistant", parts: [{ type: "text", text }], metadata: { stopped: true } };
+}
 
 describe("citations", () => {
   it("recognises spec ids, not URLs or paths", () => {
@@ -35,6 +41,22 @@ describe("citations", () => {
     expect(withoutUnfinishedLink("chi tiết tại [Luồng thanh toán](SPC-")).toBe("chi tiết tại ");
     expect(withoutUnfinishedLink("chi tiết tại [Luồng thanh")).toBe("chi tiết tại ");
     expect(withoutUnfinishedLink("xem [A](SPC-1).")).toBe("xem [A](SPC-1).");
+  });
+
+  it("shows no raw link when the answer was stopped in the middle of a citation", () => {
+    for (const cut of ["Idempotency-Key bắt buộc [SPC-2](SPC-", "Idempotency-Key bắt buộc [Luồng thanh"]) {
+      const { container, unmount } = render(<MessageItem message={stoppedAnswer(cut)} />);
+      expect(container.textContent).toContain("Idempotency-Key bắt buộc");
+      expect(container.textContent).toContain("Đã dừng");
+      expect(container.textContent).not.toMatch(/\]\(|\[SPC|\[Lu/);
+      unmount();
+    }
+  });
+
+  it("keeps a finished citation or bracket at the end of a stopped answer", () => {
+    render(<MessageItem message={stoppedAnswer("Theo [Luồng thanh toán](SPC-2), xem bước [1]")} />);
+    expect(screen.getByText(/xem bước \[1\]/)).toBeTruthy();
+    expect(screen.getByLabelText("Tài liệu SPC-2: Luồng thanh toán")).toBeTruthy();
   });
 });
 
