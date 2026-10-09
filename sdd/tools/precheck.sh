@@ -37,7 +37,7 @@ if command -v gitleaks >/dev/null; then
   step "secret scan (commit objects, file names)"
   { printf '%0999d\n' $(seq 101)
     git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
-    git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=%H ${tip:+"${tip}..HEAD"}; } \
+    git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
     | gitleaks stdin --no-banner --redact --exit-code 1 --config .github/gitleaks.toml --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
   step "no UTF-16 files (the secret scan cannot read them)"   # as in CI (V-L4, review 6064260444)
   git -C "$scan/r.git" log --diff-merges=first-parent --no-renames --raw --no-abbrev --format= ${tip:+"${tip}..HEAD"} \
@@ -52,6 +52,18 @@ for blob, path in blobs.items():
     if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
 for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
 sys.exit(1 if bad else 0)' "$scan/r.git"
+  echo "none"
+  step "no commit message in another encoding than UTF-8"   # as in CI (L2-R, review 6078274992)
+  git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch \
+    | python3 -I -c 'import re, sys
+data, bad, i = sys.stdin.buffer.read(), [], 0
+while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
+    nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
+    enc = re.search(rb"(?m)^encoding (.*)$", data[nl + 1:end].partition(b"\n\n")[0])
+    if enc and enc.group(1).strip().lower() not in (b"utf-8", b"utf8"): bad.append((sha.decode(), enc.group(1).decode("latin-1")))
+    i = end + 1
+for sha, e in bad: print(f"{sha}: commit message stored as {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+sys.exit(1 if bad else 0)'
   echo "none"
 else
   step "secret scan";            echo "gitleaks not installed (brew install gitleaks) — CI will still scan"

@@ -159,12 +159,14 @@ jobs:
             --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow ${range:+"$range"}
           # Commit objects and file names are history too (U-L3, review 6063180672; V-L4, review 6064260444): each
           # commit of the range is scanned raw, as git cat-file --batch prints it, so a header beyond the author and
-          # committer is read as well (L2, review 6066329394), then each commit's id and file names. gitleaks stdin
+          # committer is read as well (L2, review 6066329394), then each commit's id, identities and message as git
+          # log re-encodes them to UTF-8 (a message stored in another encoding, EBCDIC say, is unreadable raw; L2-R,
+          # review 6078274992) and its file names. gitleaks stdin
           # skips the whole stream when its first 100,000 bytes look like a binary file type (tar's "ustar" at byte
           # 257, for one), so 101,000 bytes of fixed text with newlines come first (V-L1)
           { printf '%0999d\n' $(seq 101)
             git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch
-            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=%H ${tip:+"${tip}..HEAD"}; } \
+            git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format='%H%n%an <%ae>%n%cn <%ce>%n%B' ${tip:+"${tip}..HEAD"}; } \
             | ./gitleaks stdin --no-banner --redact --exit-code 1 --config "$scan/gitleaks.toml" \
                 --gitleaks-ignore-path "$scan" --ignore-gitleaks-allow
           # The regexes cannot read UTF-16: refuse each file the range adds or changes that starts with a UTF-16
@@ -181,6 +183,19 @@ jobs:
               if cat.stdout.read(int(cat.stdout.readline().split()[2]) + 1)[:2] in (b"\xff\xfe", b"\xfe\xff"): bad.append(path)
           for path in bad: print(f"{path}: UTF-16 (it starts with a byte-order mark); the secret scan cannot read it, save it as UTF-8")
           sys.exit(1 if bad else 0)' "$scan/r.git"
+          # A commit message stored in another encoding than UTF-8 is refused: raw, gitleaks cannot read it, and git log's
+          # re-encoding may give an empty message (an encoding iconv cannot convert) or the raw bytes (a name it does
+          # not know) (L2-R, review 6078274992). Git writes no encoding header for a UTF-8 message
+          git -C "$scan/r.git" rev-list ${tip:+"${tip}.."}HEAD | git -C "$scan/r.git" cat-file --batch \
+            | python3 -I -c 'import re, sys
+          data, bad, i = sys.stdin.buffer.read(), [], 0
+          while i < len(data):   # git cat-file --batch: "<sha> commit <size>", the object, a newline
+              nl = data.index(b"\n", i); sha, _, size = data[i:nl].split(); end = nl + 1 + int(size)
+              enc = re.search(rb"(?m)^encoding (.*)$", data[nl + 1:end].partition(b"\n\n")[0])
+              if enc and enc.group(1).strip().lower() not in (b"utf-8", b"utf8"): bad.append((sha.decode(), enc.group(1).decode("latin-1")))
+              i = end + 1
+          for sha, e in bad: print(f"{sha}: commit message stored as {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
+          sys.exit(1 if bad else 0)'
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
