@@ -144,6 +144,8 @@ h("Repository map (derived)")
 app_tree = (git("ls-tree", "-d", "--name-only", "HEAD", IMPL_DIR) or "") if IMPL_DIR else ""
 migs = sorted(p.name for p in (ROOT / MIGRATIONS).glob("*.sql")) if MIGRATIONS and (ROOT / MIGRATIONS).exists() else []
 if not IMPL_DIR: print("  implementation: none configured (implementation.dir)")
+elif IMPL_DIR == ".":   # the whole repository is the implementation (DEC-115)
+    print(f"  the whole repository: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d') or '—'}")
 elif app_tree or migs:
     print(f"  {IMPL_DIR}/: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last {IMPL_DIR}/ commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d', '--', IMPL_DIR) or '—'}")
 else: print(f"  {IMPL_DIR}/: not present at HEAD")

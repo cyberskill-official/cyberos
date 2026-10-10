@@ -692,6 +692,25 @@ class Kit(unittest.TestCase):
         code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
         with self.assertRaises(SystemExit): sdd_init.adopt(legacy, VALUES, out=QUIET)   # already adopted: configure, not adopt
 
+    def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
+        self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")
+        self.assertEqual(sdd_init.parse("dir_root", "./src/"), "src")
+        for bad in ("..", "/", "../x"):
+            with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir_root", bad)
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", ".")   # migrations stay a real directory
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir_root", "nowhere", self.root)
+        legacy = self.tmp / "whole"; (legacy / "src").mkdir(parents=True)
+        (legacy / "src/a.py").write_text("x = 1\n", encoding="utf-8")
+        git(legacy, "init", "-q"); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "legacy")
+        sdd_init.adopt(legacy, {**{k: v for k, v in VALUES.items() if k != "branch"}, "impl_dir": ".", "migrations": "none"}, out=QUIET)
+        cfg, problems = sdd_config.load(legacy / "sdd/sdd.toml")
+        self.assertEqual((problems, cfg["implementation"]["dir"]), ([], "."))
+        self.assertIn("- Implementation: the whole repository.", (legacy / "README.md").read_text(encoding="utf-8"))
+        git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: kit")
+        code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("the whole repository: implementation", out)
+        code, out = tool("sdd_init.py", legacy, "verify"); self.assertEqual(code, 0, out[-2000:])
+
     def test_configure_fills_missing_keys_of_an_older_file(self):
         p = self.root / "sdd/sdd.toml"
         text = p.read_text(encoding="utf-8")

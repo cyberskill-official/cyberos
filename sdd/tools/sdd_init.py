@@ -110,7 +110,7 @@ FIELDS = {
     "review.approvers": ("approvers", "GitHub logins whose approval counts (comma-separated; 'any' = any account other than the author)", "any_logins", ("init", "adopt")),
     "review.approval_optional_authors": ("exempt", "GitHub logins whose pull requests merge without an approval (comma-separated; 'none' = nobody)", "logins", ("init", "adopt")),
     "implementation.branch": ("branch", "Working branch (pull requests target it; the CI push trigger)", "ref", ("init", "adopt")),
-    "implementation.dir": ("impl_dir", "Implementation directory ('none' if there is none yet)", "dir", ("init", "adopt")),
+    "implementation.dir": ("impl_dir", "Implementation directory ('.' for the whole repository, 'none' if there is none yet)", "dir_root", ("init", "adopt")),
     "implementation.migrations": ("migrations", "Database migrations directory ('none' if there are none)", "dir", ("init", "adopt")),
     "implementation.schema_snapshot": ("schema_snapshot", "Schema dump compared between releases ('none' if there is none)", "text_or_none", ()),
     "ids.package_prefix": ("package_prefix", "Work-package id prefix (the kit's own is SDD)", "prefix", ()),
@@ -179,18 +179,20 @@ def parse(kind, raw, root=None):
     if kind == "prefix":
         if not re.fullmatch(r"[A-Z][A-Z0-9]*", raw): raise Invalid("an upper-case id such as SDD")
         return raw
-    if kind in ("dir", "path", "path_or_none"):
+    if kind in ("dir", "dir_root", "path", "path_or_none"):
         if kind != "path" and none: return ""
         if not raw: raise Invalid("an answer is needed" + ("" if kind == "path" else ", or 'none'"))
         if raw.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", raw) or ".." in re.split(r"[/\\]", raw):
             raise Invalid(f"{raw}: give a path inside the repository, without a leading / or '..'")
         rel = PurePosixPath(raw.replace("\\", "/")).as_posix()   # "./src/" -> "src" (nit D, review 6044508782)
-        if rel in ("", "."): raise Invalid("give a directory inside the repository, not its root")
+        if rel in ("", "."):
+            if kind == "dir_root": return "."   # the whole repository is the implementation (DEC-115)
+            raise Invalid("give a directory inside the repository, not its root")
         if root is not None:   # init passes no root: its directories are created with the scaffold
             p = Path(root) / rel
             try: p.resolve().relative_to(Path(root).resolve())
             except ValueError: raise Invalid(f"{rel} leads outside the repository (a symbolic link?)")
-            if kind == "dir" and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
+            if kind in ("dir", "dir_root") and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
             if kind in ("path", "path_or_none") and not p.is_file(): raise Invalid(f"{rel} does not exist")
         return rel
     if kind == "sha":
