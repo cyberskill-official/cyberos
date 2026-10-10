@@ -2,7 +2,7 @@
 id: SPEC-@@UPPER@@-001
 title: @@TITLE@@ — specification set
 version: 0.1
-approval: derived, never written here — the Gate 1 verdict in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards
+approval: derived, never written here — the Gate 1 verdict in sdd/records/decisions.md says whether this exact revision governs and for which scope; run @@TOOLS@@/status.py. This header is written before hashing and does not change afterwards
 constitution: @@CONST_ID@@ v0.1
 owner: @@OWNER@@
 ---

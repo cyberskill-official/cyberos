@@ -2,7 +2,7 @@
 id: PLAN-@@UPPER@@-001
 title: @@TITLE@@ — engineering plan
 version: 0.1
-approval: derived, never written here — the Gate 1 verdict in sdd/records/decisions.md says whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards
+approval: derived, never written here — the Gate 1 verdict in sdd/records/decisions.md says whether this exact revision governs; run @@TOOLS@@/status.py. This header is written before hashing and does not change afterwards
 derives_from: SPEC-@@UPPER@@-001 v0.1
 constitution: @@CONST_ID@@ v0.1
 owner: @@OWNER@@

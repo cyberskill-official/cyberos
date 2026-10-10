@@ -16,5 +16,5 @@ Rules
 
 | ID | Time | Task or subject | Status | Reporter | Evidence and notes |
 |---|---|---|---|---|---|
-| PRG-001 | @@NOW@@ | session:start — analyst session: repository scaffolded with sdd/tools/sdd_init.py | in progress | @@OWNER@@ | Kit scaffold: constitution, specification, plan, tasks, records, AGENTS.md, README.md, tools and CI template. |
+| PRG-001 | @@NOW@@ | session:start — analyst session: repository scaffolded with sdd_init.py | in progress | @@OWNER@@ | Kit scaffold: constitution, specification, plan, tasks, records, AGENTS.md, README.md, tools and CI template. |
 | PRG-002 | @@NOW@@ | session:end — scaffold in place | reported complete | @@OWNER@@ | `python3 sdd/tools/status.py --check` passes on the scaffold. next: draft sdd/constitution.md and record its adoption in decisions.md, then the specification |

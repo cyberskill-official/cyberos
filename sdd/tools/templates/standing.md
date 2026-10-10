@@ -31,4 +31,4 @@ Rules
 
 | Date | Change | By |
 |---|---|---|
-| @@DATE@@ | Register created by sdd/tools/sdd_init.py | @@OWNER@@ |
+| @@DATE@@ | Register created by sdd_init.py | @@OWNER@@ |
