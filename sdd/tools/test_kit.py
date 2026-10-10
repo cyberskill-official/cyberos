@@ -637,6 +637,16 @@ class Kit(unittest.TestCase):
         self.assertIn("approver: Kit Tester", page)
         self.assertIn(".sdd-view/", (self.root / ".gitignore").read_text(encoding="utf-8"))
 
+    def test_read_only_view_of_a_clean_repository_passes(self):   # kit-docs-audit 1: no warning, no failure, still a summary
+        code, out = tool("status.py", self.root)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARNING", out); self.assertNotIn("FAIL", out)
+        self.assertIn("0 failure(s), 0 warning(s)", out)
+        page = self.tmp / "view" / "index.html"
+        code, log = tool("sdd_view.py", self.root, "--out", str(page), tools_dir=self.root / "sdd/tools")
+        self.assertEqual(code, 0, log)
+        self.assertIn('class="pill ok">0 failure(s)', page.read_text(encoding="utf-8"))
+
     def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
         import sdd_view
         self.assertEqual(sdd_view.inline("**a `b** c`"), "**a <code>b** c</code>")   # tags never overlap

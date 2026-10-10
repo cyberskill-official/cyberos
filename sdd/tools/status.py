@@ -831,8 +831,8 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
           "Before stopping: append a session:end row with next:<step>, commit, and push."):
     print("-", r)
 
-if CHECK or FAILS or WARNS:
-    h("Check summary")
-    print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
-    for f in FAILS: print("  FAIL:", f.splitlines()[0])
-    if CHECK: sys.exit(1 if FAILS else 0)
+# always printed, also on a clean repository without --check: sdd_view.py reads it (no summary = status.py crashed)
+h("Check summary")
+print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
+for f in FAILS: print("  FAIL:", f.splitlines()[0])
+if CHECK: sys.exit(1 if FAILS else 0)
