@@ -49,7 +49,8 @@ DECISIONS = ROOT / CFG["paths"]["decisions"]
 PROGRESS = ROOT / CFG["paths"]["progress"]
 STANDING = ROOT / CFG["paths"]["standing"]
 TASKS = ROOT / CFG["paths"]["tasks"]
-SPEC = ROOT / CFG["paths"]["spec"]
+# no specification configured (an empty or invalid paths.spec, reported above as a configuration failure): nothing to read
+SPEC = ROOT / CFG["paths"]["spec"] if CFG["paths"]["spec"] else None
 # Approved subject = these paths at the approved commit. Living records/annexes are everything else under sdd/.
 APPROVED_PATHS = CFG["approved"]["paths"]
 LIVING_PATHS = CFG["living"]["paths"]
@@ -96,7 +97,7 @@ def rows(path, prefix, cells_expected):
     pipe, the Markdown way). Surplus cells are joined into the last cell with a warning — an unescaped '|' inside an
     earlier cell would shift every column after it; too few cells is a failure."""
     out = []
-    if not path.exists(): return out
+    if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
@@ -160,7 +161,7 @@ h("Custody integrity")
 if not CFG["custody"]["baselines"]: print("no frozen baselines configured (custody.baselines)")
 for bl in CFG["custody"]["baselines"]:
     ver, path, tag, mid = bl["version"], ROOT / bl["path"], bl.get("tag", ""), bl.get("marker_id") or "BASELINE-SDD-001"
-    if not path.exists():
+    if not path.is_file():
         if bl.get("required"): fail(f"{path.relative_to(ROOT)} missing; STOP AND REPORT")
         else: print(f"baseline {ver}: not present")
         continue
@@ -226,7 +227,7 @@ else:
 
 # 6. Standing register — what is in force, kept by hand, coverage enforced here
 h("Standing register (sdd/records/standing.md)")
-if not STANDING.exists(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
+if not STANDING.is_file(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
 else:
     st = STANDING.read_text(encoding="utf-8")
     reg = set(re.findall(r"\bDEC-\d+\b", st)); log_ids = {i for i, _, _ in decs}
@@ -251,7 +252,7 @@ for i, c, line in prg:
     for m in re.finditer(r"task:(T-[A-Z]+\d*-\d+[a-z]?)(?![\w-])", c[2]):
         task_status[m.group(1)] = (c[3], i, c[1][:10])  # latest row wins
 packages = []  # (package ids in heading, [(task id, row text)])
-if TASKS.exists():
+if TASKS.is_file():
     cur = None
     for line in TASKS.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
@@ -313,7 +314,7 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
-if SPEC.exists():
+if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
     sec = re.findall(r"^## (\d+)\.", spec_text[: m.start()], re.M) if m else []
@@ -665,7 +666,7 @@ for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_p
 # any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
 # commit holds its task commits); the report's commit is the directory it is stored under
 usable = set()
-if ev_manifest is not None and ev_manifest.exists():
+if ev_manifest is not None and ev_manifest.is_file():
     for kind, rows_ in archive_evidence.tables(ev_manifest.read_text(encoding="utf-8")).items():
         for _, c_ in rows_:
             u = [archive_evidence.unquote(x) for x in c_]

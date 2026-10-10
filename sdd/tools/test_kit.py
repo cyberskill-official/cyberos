@@ -637,6 +637,27 @@ class Kit(unittest.TestCase):
         self.assertIn("approver: Kit Tester", page)
         self.assertIn(".sdd-view/", (self.root / ".gitignore").read_text(encoding="utf-8"))
 
+    def test_an_invalid_configuration_is_reported_not_a_traceback(self):   # kit-docs-audit 7
+        good = (self.root / "sdd/sdd.toml").read_text(encoding="utf-8")
+        for broken in ("[project\nname = 1\n", "[paths]\nspec = 3\n"):
+            (self.root / "sdd/sdd.toml").write_text(broken, encoding="utf-8")
+            code, out = tool("status.py", self.root, "--check")
+            self.assertEqual(code, 1, out[-3000:])
+            self.assertNotIn("Traceback", out)
+            self.assertRegex(out, r"FAIL — configuration: sdd\.toml: (not valid TOML|outside the TOML subset|paths\.spec must be str)")
+            self.assertIn("SDD-CORE-01: no gate names this package", out)   # the placeholder prefix holds for an unreadable file too
+            self.assertIn("== Check summary ==", out)
+            code, out = tool("sdd_docs.py", self.root, "--check")
+            self.assertEqual(code, 1, out); self.assertNotIn("Traceback", out)
+        # a path that names the repository root (an empty string) is not read as a file
+        (self.root / "sdd/sdd.toml").write_text(re.sub(r"(?m)^targets = .*$", 'targets = ["", "README.md"]',
+                                                       good.replace("[paths]\n", '[paths]\ndecisions = ""\n', 1)), encoding="utf-8")
+        code, out = tool("status.py", self.root, "--check")
+        self.assertEqual(code, 1, out[-3000:]); self.assertNotIn("Traceback", out)
+        for name in ("sdd_docs.py", "sdd_view.py"):
+            code, out = tool(name, self.root, *(["--check"] if name == "sdd_docs.py" else ["--out", str(self.tmp / "v.html")]))
+            self.assertNotIn("Traceback", out)
+
     def test_read_only_view_of_a_clean_repository_passes(self):   # kit-docs-audit 1: no warning, no failure, still a summary
         code, out = tool("status.py", self.root)
         self.assertEqual(code, 0, out)

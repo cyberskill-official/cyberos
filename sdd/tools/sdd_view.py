@@ -109,7 +109,7 @@ def pre(body):
 
 def decisions_table(limit=None):
     path = ROOT / CFG["paths"]["decisions"]
-    rows = [cells(l) for l in path.read_text(encoding="utf-8").splitlines() if l.startswith("| DEC-")] if path.exists() else []
+    rows = [cells(l) for l in path.read_text(encoding="utf-8").splitlines() if l.startswith("| DEC-")] if path.is_file() else []
     rows = rows[::-1][:limit] if limit else rows[::-1]
     if not rows: return "<p>No decisions recorded yet.</p>"
     body = []
@@ -149,7 +149,7 @@ def render(now=None):
     nav = ['<a href="#decisions">Decisions</a>', '<a href="#register">Standing register</a>'] + [f'<a href="#{slug(t)}">{esc(t)}</a>' for t in order]
     parts = [f'<section id="{slug(t)}"><h2>{esc(t)}</h2>{pre(body_by[t])}</section>' for t in order if t in body_by]
     standing = ROOT / CFG["paths"]["standing"]
-    reg = markdown(standing.read_text(encoding="utf-8")) if standing.exists() else "<p>No standing register.</p>"
+    reg = markdown(standing.read_text(encoding="utf-8")) if standing.is_file() else "<p>No standing register.</p>"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(name)} — SDD view</title><style>{CSS}</style></head>

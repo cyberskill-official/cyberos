@@ -261,6 +261,8 @@ BASELINE_KEYS = {"version": str, "path": str, "tag": str, "marker_id": str, "req
 def load(path=CONFIG_FILE):
     """(config, problems): defaults merged key by key with the file; unknown or mistyped keys are problems."""
     cfg, problems = copy.deepcopy(DEFAULTS), []
+    # placeholder until the file sets a valid prefix, so ids still parse, also when the file is missing or unreadable
+    cfg["ids"]["package_prefix"] = "SDD"
     if not path.exists():
         return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()

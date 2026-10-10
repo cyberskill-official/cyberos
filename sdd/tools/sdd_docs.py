@@ -29,7 +29,7 @@ END = "<!-- END GENERATED STATUS -->"
 
 def _rows(key, prefix):
     p = ROOT / CFG["paths"][key]
-    if not p.exists(): return []
+    if not p.is_file(): return []
     out = []
     for line in p.read_text(encoding="utf-8").splitlines():
         if line.startswith(f"| {prefix}-"):
@@ -86,7 +86,7 @@ def stale():
     want, out = block(), []
     for t in TARGETS:
         p = ROOT / t
-        if not p.exists(): out.append((t, "file missing")); continue
+        if not p.is_file(): out.append((t, "file missing")); continue
         s = p.read_text(encoding="utf-8")
         if BEGIN not in s or END not in s: out.append((t, "generated-status markers missing")); continue
         cur = s[s.index(BEGIN): s.index(END) + len(END)]
@@ -99,7 +99,7 @@ if __name__ == "__main__":
         want = block()
         for t in TARGETS:
             p = ROOT / t
-            if not p.exists(): print("file missing, not created:", t); continue
+            if not p.is_file(): print("file missing, not created:", t); continue
             s = p.read_text(encoding="utf-8")
             if BEGIN in s and END in s:
                 s = s[: s.index(BEGIN)] + want + s[s.index(END) + len(END):]
