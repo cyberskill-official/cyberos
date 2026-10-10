@@ -263,6 +263,52 @@ class Release(unittest.TestCase):
         self.assertIn("vendored copy of the SDD kit", gate); self.assertIn("It reads no secret", gate)
         self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
 
+    def test_a_kit_update_whose_pull_request_was_not_opened_is_retried_and_fails_loudly(self):   # kit-docs-audit 6
+        if subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode:
+            self.skipTest("the step reads sdd.toml with tomllib (python3 >= 3.11, as on ubuntu-24.04)")
+        text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
+        step = text[text.index("      - name: Open the pull request"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        # gh is a shell function standing in for the GitHub CLI: it logs each call, lists $GH_STATES, and opens a pull
+        # request only when $GH_CREATE is ok (as when the Actions setting forbids it otherwise)
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$2" in list) printf "%s" "$GH_STATES" ;; create) [ "$GH_CREATE" = ok ] || '
+                  '{ echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
+                  + "\n".join(l[10:] for l in step.splitlines()) + "\n")
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        origin = self.tmp / "origin"; (origin / "sdd").mkdir(parents=True)
+        g(origin, "init", "-q", "-b", "main")
+        (origin / "sdd/sdd.toml").write_text('[kit]\nversion = "0.1.0"\n'); (origin / "sdd/kit.py").write_text("# 0.1.0\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        temp = self.tmp / "runner"; (temp / "kit-update/sdd").mkdir(parents=True)
+        (temp / "kit-update/sdd/sdd.toml").write_text('[kit]\nversion = "0.2.0"\n'); (temp / "kit-update/sdd/kit.py").write_text("# 0.2.0\n")
+        (temp / "kit-update/update.txt").write_text("0.2.0\n")
+        def run(states="", create="fail"):
+            work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
+            g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+            log = self.tmp / "gh.log"; log.write_text("")
+            env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log),
+                   "GH_STATES": states, "GH_CREATE": create}
+            r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
+            return r.returncode, r.stdout + r.stderr, log.read_text()
+        code, out, calls = run()   # pushed, but the pull request could not be opened: a clear failure
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::could not open the pull request for sdd-kit/0.2.0", out)
+        self.assertIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
+        self.assertTrue(g(origin, "rev-parse", "--verify", "sdd-kit/0.2.0"))
+        code, out, calls = run()   # the next run sees the branch without a pull request: it tries again, not exit 0
+        self.assertEqual(code, 1, out); self.assertIn("exists without a pull request: opening it", out)
+        self.assertIn("pr create", calls)
+        code, out, calls = run(create="ok")
+        self.assertEqual(code, 0, out); self.assertIn("pr create --base main --head sdd-kit/0.2.0", calls)
+        code, out, calls = run(states="OPEN")
+        self.assertEqual(code, 0, out); self.assertIn("its pull request is open", out); self.assertNotIn("pr create", calls)
+        code, out, calls = run(states="CLOSED")
+        self.assertEqual(code, 0, out); self.assertIn("was closed", out); self.assertNotIn("pr create", calls)
+        work = self.tmp / "work"; (work / "README.md").write_text("changed\n")   # still only the two files may change
+        r = subprocess.run(["bash", "-c", script], cwd=work, env={**GIT_ENV, "RUNNER_TEMP": str(temp),
+                           "GH_LOG": str(self.tmp / "gh.log"), "GH_STATES": "", "GH_CREATE": "ok"}, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change", r.stdout)
+
     def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
         text = (HERE / "templates/review-evidence-installed.yml").read_text()
         step = text[text.index("      - name: The pull request that adopts the kit"):]

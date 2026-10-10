@@ -8,6 +8,10 @@
 # registry, and only commits those two files and opens the pull request.
 # A pull request opened with the workflow's own token starts no other workflow: push to it, or close and reopen it, to
 # run the gate; or store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN.
+# The workflow's own token can open a pull request only when the repository allows it (Settings > Actions > General >
+# Workflow permissions: "Allow GitHub Actions to create and approve pull requests"). When the pull request cannot be
+# opened the job fails with an error naming both fixes, and the next run opens it for the branch already pushed. A
+# version whose pull request was closed is not proposed again until its branch is deleted.
 name: sdd kit update
 on:
   schedule:
@@ -73,15 +77,28 @@ jobs:
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/kit-update/sdd/sdd.toml" "$RUNNER_TEMP/kit-update/sdd/kit.py" sdd/
-          git diff --name-only | grep -qvxE 'sdd/(sdd\.toml|kit\.py)' && { echo "::error::only sdd/sdd.toml and sdd/kit.py may change"; exit 1; }
+          # every changed or new path, read whole (grep -q in a pipeline under pipefail could hide a match)
+          for f in $(git status --porcelain --untracked-files=all | cut -c4-); do
+            case "$f" in sdd/sdd.toml|sdd/kit.py) ;; *) echo "::error::only sdd/sdd.toml and sdd/kit.py may change ($f did)"; exit 1 ;; esac
+          done
           v=$(python3 -I -c 'import tomllib; print(tomllib.load(open("sdd/sdd.toml", "rb"))["kit"]["version"])')
           printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
           branch="sdd-kit/$v"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then echo "$branch exists: its pull request is open or was declined"; exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$branch"
-          git add sdd/sdd.toml sdd/kit.py
-          git commit -m "sdd: kit $v"
-          git push origin "$branch"
-          gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/kit-update/update.txt"
+          # decided by the branch's pull requests, not by the branch: a push whose pull request was never opened is retried
+          states=$(gh pr list --head "$branch" --base @@BRANCH@@ --state all --json state --jq '.[].state')
+          if printf '%s\n' "$states" | grep -qx OPEN; then echo "$branch: its pull request is open"; exit 0; fi
+          if [ -n "$states" ]; then echo "$branch: its pull request was closed (declined or merged); delete the branch to propose $v again"; exit 0; fi
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch exists without a pull request: opening it"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch -c "$branch"
+            git add sdd/sdd.toml sdd/kit.py
+            git commit -m "sdd: kit $v"
+            git push origin "$branch"
+          fi
+          if ! gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/kit-update/update.txt"; then
+            echo "::error::could not open the pull request for $branch (pushed): store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN, or allow GitHub Actions to create pull requests (Settings > Actions > General > Workflow permissions); the next run opens it"
+            exit 1
+          fi
