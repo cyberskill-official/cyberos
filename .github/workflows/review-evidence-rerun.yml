@@ -1,4 +1,4 @@
-# Companion of review-evidence.yml (DEC-070). On every review submitted, edited or dismissed it re-runs every
+# Companion of review-evidence.yml. On every review submitted, edited or dismissed it re-runs every
 # pull-request run of `review evidence` for the PR's head commit (an edited pull request adds a run on the same head),
 # so the required check `review-evidence` re-reads the reviews and updates in place. This job's own name is not a
 # required check.
@@ -22,7 +22,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           # every pull-request run of the head: an edited pull request (title, description or base) starts another run
-          # on the same commit, and a stale failed run would keep the required check failing (review 6074616562, M-A)
+          # on the same commit, and a stale failed run would keep the required check failing
           ids=$(gh run list --workflow review-evidence.yml --event pull_request --commit "$HEAD" --limit 50 --json databaseId --jq '.[].databaseId')
           if [ -z "$ids" ]; then echo "no review-evidence run for $HEAD yet — it will read the reviews when it runs"; exit 0; fi
           for id in $ids; do
@@ -31,10 +31,10 @@ jobs:
               [ "$status" = completed ] && break
               echo "run $id is $status; waiting"; sleep 6
             done
-            # a run still going after the wait reads the reviews itself when it finishes (review 6075231955, finding 3);
-            # any other refusal (no actions: write, an API error) fails this job, the only signal there is (6075850186)
+            # a run still going after the wait reads the reviews itself when it finishes;
+            # any other refusal (no actions: write, an API error) fails this job, the only signal there is
             if gh run rerun "$id"; then echo "re-ran review-evidence run $id for $HEAD"; continue; fi
-            status=$(gh run view "$id" --json status --jq .status)   # unreadable: bash -e fails the job (6078274992)
+            status=$(gh run view "$id" --json status --jq .status)   # unreadable: bash -e fails the job
             if [ "$status" != completed ]; then echo "::warning::run $id is still running; it reads the reviews itself when it finishes"
             else echo "::error::could not re-run review-evidence run $id"; exit 1; fi
           done
