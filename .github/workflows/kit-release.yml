@@ -52,8 +52,13 @@ jobs:
           if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
             echo "::error::tag $GITHUB_REF_NAME is not kit-vX.Y.Z"; exit 1
           fi
-          git fetch --no-tags origin impl/first-wave
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/impl/first-wave; then
+          # no fetch: the checkout (fetch-depth 0) already holds every branch, and it keeps no credentials, so a fetch
+          # would fail on this private repository (run 37976777960)
+          if ! git rev-parse -q --verify refs/remotes/origin/impl/first-wave >/dev/null; then
+            echo "::error::the checkout holds no origin/impl/first-wave"; exit 1
+          fi
+          # the full ref: a tag named origin/impl/first-wave would shadow the short name (review 6087815755, M-1)
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
             echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
