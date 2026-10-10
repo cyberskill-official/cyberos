@@ -181,6 +181,8 @@ class Release(unittest.TestCase):
                            env={**env, "SDD_ROOT": str(b)})
         self.assertIn(f"WARNING: the installed kit (.sdd/kit) is missing, the pin is 0.1.0 (sha256 {digest[:12]}, ghcr.io/{REPO}):"
                       " run python3 sdd/kit.py install", r.stdout)
+        # kit-docs-audit 2: the vendored copy pointed at the project agrees with the project's generated block
+        self.assertIn("0 failure(s), 1 warning(s)", r.stdout)
         # the new project installs its pin and passes its records check with the installed tools
         kit.install(b, kit.read_pin(b / "sdd/sdd.toml"), registry=self.reg)
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "sdd: kit"]):

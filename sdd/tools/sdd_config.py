@@ -25,8 +25,9 @@ _HERE = Path(__file__).resolve()
 # an installed kit runs from <project>/.sdd/kit/sdd/tools/ (sdd/kit.py install): the project is four levels up, not two
 _INSTALLED = _HERE.parents[2].name == "kit" and _HERE.parents[3].name == ".sdd"
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else _HERE.parents[4 if _INSTALLED else 2]
-# where the running tools live, relative to the project root, for every command a message or a generated block names:
-# the installed kit in a project, the vendored copy in the kit's own repository (and in a vendored scaffold)
+# where the tools live, relative to the project root, for every command a message or a generated block names: the
+# installed kit in a project (running from it, or pinning one under [kit], set below once the file is read), the
+# vendored copy in the kit's own repository and in a vendored scaffold
 TOOLS_REL = ".sdd/kit/sdd/tools" if _INSTALLED else "sdd/tools"
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
 
@@ -489,6 +490,9 @@ def missing_keys(problems):
 
 
 CONFIG, PROBLEMS = load()
+# a project that pins a kit runs it from .sdd/kit whichever copy reads it (a vendored copy pointed at it with
+# SDD_ROOT, too), so its generated block and messages are the same from either
+if CONFIG["kit"]["package"]: TOOLS_REL = ".sdd/kit/sdd/tools"
 
 
 def package_re(prefix=None):
