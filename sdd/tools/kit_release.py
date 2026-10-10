@@ -74,7 +74,8 @@ def build_archive(signer, version):
 def publish(registry, version, archive, signature, signer, revision=""):
     """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published."""
     kit.verify_signature(archive, signature, signer)
-    if version in registry.tags(): raise kit.KitError(f"{version} is already published; a release is never replaced")
+    # a package that does not exist yet answers 404: it holds no version, so the first release may go ahead
+    if version in registry.list_tags(missing_ok=True): raise kit.KitError(f"{version} is already published; a release is never replaced")
     manifest = kit.build_manifest(archive, signature, {
         "org.opencontainers.image.version": version, "org.opencontainers.image.source": SOURCE,
         "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})

@@ -79,6 +79,14 @@ class Release(unittest.TestCase):
             key.unlink()
         self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
 
+    def test_the_first_release_creates_the_package(self):   # run 38022388249: tags/list is 404 before the first push
+        self.fake.missing = True
+        kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+        self.assertIn("0.1.0", self.fake.manifests)
+        self.fake.manifests.clear()   # missing again: install and update still refuse a package that does not exist
+        with self.assertRaisesRegex(kit.KitError, "HTTP 404"):
+            kit.Registry("ghcr.io/" + REPO, TOKEN, base_url=self.fake.url).list_tags()
+
     def test_a_release_is_verified_before_the_push_and_never_replaced(self):
         other, other_pub = keygen(self.tmp, "other")
         with self.assertRaises(kit.KitError):   # signed by another key than the pinned signer

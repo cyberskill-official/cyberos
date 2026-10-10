@@ -70,6 +70,7 @@ def sign(d, key, data, namespace="sdd-kit"):
 class Fake:
     def __init__(self):
         self.blobs, self.manifests, self.tags, self.lies = {}, {}, [], {}
+        self.missing = False   # the package does not exist yet: tags/list answers 404 until a manifest is pushed
         self.cdn_auth_seen, self.uploads, self.require_token = [], {}, True
         self.cdn_requests, self.realm = [], None   # realm: a token endpoint the challenge names instead of ours
         self.cdn = self._serve(self._cdn_handler())
@@ -161,6 +162,8 @@ class Fake:
                     digest = u.path.rsplit("/", 1)[-1]
                     return self.reply(307, headers=[("Location", f"{fake.blob_base}/b/{digest}")])
                 if u.path == base + "/tags/list":
+                    if fake.missing and not fake.manifests:
+                        return self.reply(404, b'{"errors":[{"code":"NAME_UNKNOWN"}]}')
                     half = len(fake.tags) // 2
                     if "last" not in q:
                         return self.reply(200, json.dumps({"name": REPO, "tags": fake.tags[:half]}).encode(),
