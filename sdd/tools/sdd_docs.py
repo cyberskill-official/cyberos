@@ -5,11 +5,13 @@ The facts an arriving person or agent most often gets wrong — which constituti
 how far the implementation and the main database are — are derived from the records and written between markers in
 README.md, AGENTS.md and app/README.md. Hand-written prose around the markers stays hand-written.
 
-  python3 sdd/tools/sdd_docs.py           print the block
-  python3 sdd/tools/sdd_docs.py --write   rewrite the block in every target file (the only writing mode)
-  python3 sdd/tools/sdd_docs.py --check   exit 1 when a target is missing its markers or its block is stale
+  python3 <tools>/sdd_docs.py           print the block
+  python3 <tools>/sdd_docs.py --write   rewrite the block in every target file (the only writing mode)
+  python3 <tools>/sdd_docs.py --check   exit 1 when a target is missing its markers or its block is stale
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository; the block
+  names the path of the copy that writes it)
 
-sdd/tools/status.py --check runs the same comparison, so a stale block fails CI. Standard library only; reads
+<tools>/status.py --check runs the same comparison, so a stale block fails CI. Standard library only; reads
 SDD_ROOT like status.py. Facts are chosen to change only when the records change, never with the clock.
 Targets, record paths, the constitution id, the implementation/migrations directories and the database line come
 from sdd/sdd.toml (sdd_config.py; project values have no defaults, a missing one fails --check).

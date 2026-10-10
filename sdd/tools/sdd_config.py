@@ -9,8 +9,9 @@ file, and a missing one is a configuration problem that fails `status.py --check
 placeholder shown in REQUIRED, never on another project's value. `sdd_init.py` asks for the project values when it
 initializes or adopts a repository, fills the ones an existing file lacks (`configure`) and verifies them (`verify`).
 
-  python3 sdd/tools/sdd_config.py                  print the effective configuration (kit defaults merged with the file)
-  python3 sdd/tools/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
+  python3 <tools>/sdd_config.py                    print the effective configuration (kit defaults merged with the file)
+  python3 <tools>/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository: TOOLS_REL)
 
 Standard library only, Python 3.10+. The file is read with tomllib where it exists (3.11+); otherwise with the small
 parser below, which reads exactly the TOML subset the kit's files use (comments, [table], [[array.of.tables]], bare

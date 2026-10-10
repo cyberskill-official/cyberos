@@ -115,6 +115,12 @@ class Release(unittest.TestCase):
                             "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
                            capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # kit-docs-audit 10: --help names the path of the copy that runs
+        for name in ("sdd_init.py", "sdd_view.py", "archive_evidence.py"):
+            h = subprocess.run([sys.executable, "-B", str(installed / name), "--help"], capture_output=True, text=True).stdout
+            self.assertTrue(h.startswith(f"usage: python3 .sdd/kit/sdd/tools/{name}"), h[:200])
+        h = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "--help"], capture_output=True, text=True).stdout
+        self.assertTrue(h.startswith("usage: python3 sdd/tools/sdd_init.py"), h[:200])
         # kit-docs-audit 4: the closing line installs the kit before the records check and names both required checks
         nxt = r.stdout.strip().splitlines()[-1]
         self.assertTrue(nxt.startswith("next: python3 sdd/kit.py install "), nxt)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only view of an SDD repository: one self-contained HTML page generated from its own records (DEC-102).
+"""Read-only view of an SDD repository: one self-contained HTML page generated from its own records.
 
-  python3 sdd/tools/sdd_view.py [--out PATH]      default PATH: .sdd-view/index.html under the repository root
+  python3 <tools>/sdd_view.py [--out PATH]      default PATH: .sdd-view/index.html under the repository root
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
 
 The page shows what `status.py` derives (check summary, task board, gates, open items, sessions and every other
 section), the decision log (newest first) and the standing register. It needs no server, sign-in or database, holds
@@ -169,7 +170,8 @@ def render(now=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Generate the read-only HTML view of this SDD repository.")
+    ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_view.py",
+                                 description="Generate the read-only HTML view of this SDD repository.")
     ap.add_argument("--out", default=str(ROOT / ".sdd-view" / "index.html"), help="output file (default: .sdd-view/index.html)")
     a = ap.parse_args(argv)
     out = Path(a.out); out.parent.mkdir(parents=True, exist_ok=True)

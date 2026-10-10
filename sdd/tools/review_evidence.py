@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086).
+"""Required check `review-evidence`.
 
 A pull request into the working branch whose author is listed under [review] approval_optional_authors in sdd/sdd.toml
 passes without an approval (C-37 v0.6, DEC-086): a human review happens when that author requests one. Any other pull
@@ -11,7 +11,8 @@ with a space, such as `<paste my actual output>`) does not count (PRG-239) — a
 .github/workflows/review-evidence.yml from the BASE branch's copy of this file, so a pull request cannot change the
 rule that judges it. Standard library only.
 
-  REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 sdd/tools/review_evidence.py
+  REPO=owner/name PR=123 AUTHOR=login HEAD=<sha> GH_TOKEN=… python3 <tools>/review_evidence.py
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
 """
 import json, os, re, subprocess, sys
 from pathlib import Path

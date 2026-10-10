@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Set up the SDD kit in a repository, ask for its project values, and verify them (PLAN-RW-001 KIT-01;
-REC-AUDIT-002 F-13; DEC-099).
+"""Set up the SDD kit in a repository, ask for its project values, and verify them.
 
-  python3 sdd/tools/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
-  python3 sdd/tools/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
-                                                             changed; a kit file whose path is taken is written beside it
-  python3 sdd/tools/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
-                                                             write it (a repository set up with an older kit)
-  python3 sdd/tools/sdd_init.py verify [<repo>] [--github OWNER/REPO]
-                                                             check the project values; with --github also that each
-                                                             GitHub login exists and has access to the repository
+  python3 <tools>/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
+  python3 <tools>/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
+                                                           changed; a kit file whose path is taken is written beside it
+  python3 <tools>/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
+                                                           write it (a repository set up with an older kit)
+  python3 <tools>/sdd_init.py verify [<repo>] [--github OWNER/REPO]
+                                                           check the project values; with --github also that each
+                                                           GitHub login exists and has access to the repository
+  <tools> is .sdd/kit/sdd/tools in a project that installs the kit (sdd/kit.py install), and sdd/tools in the kit's
+  own repository and in a project with a vendored copy; `--help` shows the path of the copy you run.
   values: --name --owner --approver --evidence-reviewer --god --approvers --exempt-authors --branch --impl-dir
           --migrations --legacy-tip  (lists comma-separated; "none" for an empty list, "any" for approvers = any
           non-author); --no-input never prompts
@@ -40,7 +41,8 @@ Written by init and adopt:
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
   .gitignore
-It does not run git: commit yourself, then `python3 sdd/tools/status.py --check` passes. Standard library only.
+It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
+`python3 <tools>/status.py --check` passes. Standard library only.
 """
 import argparse, datetime, json, os, re, shutil, subprocess, sys
 from pathlib import Path, PurePosixPath
@@ -537,7 +539,8 @@ def add_value_flags(ap):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("init", "adopt", "configure", "verify", "-h", "--help"): argv.insert(0, "init")
-    ap = argparse.ArgumentParser(description="Set up the SDD kit, ask for the project values and verify them.")
+    ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",
+                                 description="Set up the SDD kit, ask for the project values and verify them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in (("init", "scaffold a new or empty directory"), ("adopt", "add the kit to an existing repository")):
         p = sub.add_parser(name, help=hlp); p.add_argument("target"); add_value_flags(p)

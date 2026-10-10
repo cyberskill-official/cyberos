@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 r"""SDD status — derive the project's current state from the repository (read-only).
 
-Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch] [--check] [--all]
+Any agent runs this first in a fresh session:  python3 <tools>/status.py [--fetch] [--check] [--all]
+(<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository.)
 It never writes to the repository.
   --fetch  runs `git fetch` (network) before reporting
   --check  exit 1 when a FAIL is found (custody, duplicate ids, approved-content drift, unregistered
@@ -11,7 +12,7 @@ Set SDD_ROOT to point the tool at another checkout (default: the repository cont
 Repository-specific values (record paths, frozen baselines and their pins, approved paths, implementation and
 migrations directories, package-id prefix, enforcement cut-over ids, generated-doc targets) come from sdd/sdd.toml
 via sdd_config.py; the tools hold no project's values, so a project value missing from that file fails --check. A
-new or existing repository is set up with sdd/tools/sdd_init.py.
+new or existing repository is set up with <tools>/sdd_init.py.
 Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present, else sdd_config's subset parser). Conventions it relies on are documented in AGENTS.md:
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
@@ -29,7 +30,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     task rows reported complete carry `files:`, `deviations:` and `docs:`; every `files:` path exists in git;
     a later row binds each task to the commit that delivers it: `commit:<sha> for:<T-ID>[,<T-ID>]`;
     staging-check rows name the tested commit (`commit:<sha>`); decisions are written only inside analyst sessions;
-    no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (sdd/tools/sdd_docs.py) are current;
+    no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (<tools>/sdd_docs.py) are current;
     pushes to the main database carry `main-schema:<migration>`
   - stored test reports (ADR-007 §8, T-EVID01-02; [evidence] in sdd/sdd.toml): every `report-sha256:<digest>` a row
     cites is stored under the evidence directory with that digest in its manifest; every stored file still has its
