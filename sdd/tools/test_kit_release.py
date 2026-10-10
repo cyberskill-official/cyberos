@@ -314,13 +314,13 @@ class Release(unittest.TestCase):
         def pr(num, state, ref, login="app/github-actions", cross=False, commits=1):
             return {"number": num, "state": state, "headRefName": ref, "author": {"login": login}, "isCrossRepository": cross,
                     "commits": [{}] * commits}
-        def run(prs=(), create="ok", me="", edit=None):
+        def run(prs=(), create="ok", me="", edit=None, run_id=None):
             work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
             g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
             if edit: edit(work)
             log = self.tmp / "gh.log"; log.write_text("")
             env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log), "GH_PRS": json.dumps(list(prs)), "GH_CREATE": create,
-                   "GH_ME": me, "GITHUB_RUN_ID": str(next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
+                   "GH_ME": me, "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
             r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr, log.read_text()
         branches = lambda: sorted(b.strip(" *+") for b in g(origin, "branch", "--list", "sdd-kit/*").splitlines())
@@ -364,6 +364,12 @@ class Release(unittest.TestCase):
         code, out, calls = run(edit=lambda w: (w / "README.md").write_text("changed\n"))
         self.assertEqual(code, 1, out); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change (README.md did)", out)
         self.assertNotIn("pr ", calls)
+        # a branch pre-created at the exact name this run will use, even one a fast-forward would accept, is refused and
+        # left alone (review 6095984543, L-4)
+        g(origin, "branch", prefix + "555-1", "main")
+        code, out, calls = run(run_id=555)
+        self.assertNotEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        self.assertEqual(g(origin, "rev-parse", prefix + "555-1"), g(origin, "rev-parse", "main"))
 
     def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
         text = (HERE / "templates/review-evidence-installed.yml").read_text()
@@ -400,6 +406,24 @@ class Release(unittest.TestCase):
         toml = self.tmp / "sdd.toml"
         toml.write_text('[roles]\nagents = ["Claude", 3]\n')
         self.assertIn("sdd.toml: roles.agents must be a list of strings", sdd_config.load(toml)[1])
+
+    def test_a_symlinked_installer_is_a_problem(self):   # review 6095984543, L-2: CI reads it from git
+        import copy
+        root = self.tmp / "linked"; (root / "sdd").mkdir(parents=True)
+        cfg = copy.deepcopy(sdd_config.DEFAULTS); cfg["kit"]["package"] = "ghcr.io/" + REPO
+        (root / "real.py").write_text("# installer\n")
+        os.symlink("../real.py", root / "sdd/kit.py")
+        self.assertIn("kit: sdd/kit.py is a symbolic link; commit the installer itself (CI reads it from git)", sdd_config.verify_paths(cfg, root))
+        (root / "sdd/kit.py").unlink(); (root / "sdd/kit.py").write_text("# installer\n")
+        self.assertEqual([p for p in sdd_config.verify_paths(cfg, root) if p.startswith("kit")], [])
+
+    def test_init_into_a_new_directory_starts_with_git_init(self):   # review 6095984543, L-1
+        import sdd_init
+        rel = {"package": "p", "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
+        self.assertTrue(sdd_init.next_steps(rel, self.tmp / "none", "main").startswith("next: git init -b main; python3 sdd/kit.py install"))
+        (self.tmp / "repo/.git").mkdir(parents=True)
+        self.assertTrue(sdd_init.next_steps(rel, self.tmp / "repo", "main").startswith("next: python3 sdd/kit.py install"))
+        self.assertTrue(sdd_init.next_steps(None, self.tmp / "none", None).startswith("next: git init -b <working branch>; git add -A"))
 
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}

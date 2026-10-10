@@ -92,9 +92,12 @@ jobs:
           prefix="sdd-kit/$v-${sha:0:12}-"   # the verified release in the name; the run id makes each branch new
           # the account this job opens pull requests as: the SDD_KIT_PR_TOKEN owner, else the workflow token's bot
           me=$(gh api user --jq .login 2>/dev/null) || me=app/github-actions
-          # Only a pull request this job's account opened from this repository, with one commit, counts; anyone else's
-          # pull request or branch of the same name neither stops the update nor is reused.
-          gh pr list --base @@BRANCH@@ --state all --limit 200 --json number,state,headRefName,author,isCrossRepository,commits > "$RUNNER_TEMP/prs.json"
+          # Only a pull request this job's account opened from this repository, with one commit, counts. Anyone without
+          # write access can neither stop the update nor have their branch reused; a writer can act as this account (a
+          # workflow on their own branch opens pull requests as it), so a writer can decline a release in advance, as
+          # closing its pull request would. A second commit on the job's open pull request makes it not this job's, so
+          # the next run proposes again; the newest 1000 pull requests into the working branch are read.
+          gh pr list --base @@BRANCH@@ --state all --limit 1000 --json number,state,headRefName,author,isCrossRepository,commits > "$RUNNER_TEMP/prs.json"
           python3 -I - "$RUNNER_TEMP/prs.json" "$prefix" "$me" > "$RUNNER_TEMP/ours" <<'PY'
           import json, sys
           prs, prefix, me = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
@@ -124,7 +127,9 @@ jobs:
           git switch -c "$branch"   # always new, from the working branch, holding only the files the check job verified
           git add sdd/sdd.toml sdd/kit.py
           git commit -m "sdd: kit $v"
-          git push origin "refs/heads/$branch"   # never forced: a branch of that name that already exists is not ours
+          # only if absent: an empty expected value refuses a branch of that name that already exists, even one a
+          # fast-forward would accept, so a pre-created branch is never reused
+          git push --force-with-lease="refs/heads/$branch:" origin "refs/heads/$branch"
           if ! gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/kit-update/update.txt"; then
             git push -q origin --delete "$branch" || true   # the branch this run created; the next run starts afresh
             echo "::error::could not open the pull request for kit $v: store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN, or allow GitHub Actions to create pull requests (Settings > Actions > General > Workflow permissions); the next run tries again"

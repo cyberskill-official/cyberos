@@ -406,6 +406,8 @@ def verify_paths(cfg, root=None):
         if not rel: continue
         p = root / rel
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
+        elif key == "kit" and p.is_symlink():   # CI reads the installer from git: a link there turns the adoption fallback on
+            problems.append(f"kit: {rel} is a symbolic link; commit the installer itself (CI reads it from git)")
     return problems
 
 
