@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Set up the SDD kit in a repository, ask for its project values, and verify them (PLAN-RW-001 KIT-01;
-REC-AUDIT-002 F-13; DEC-099).
+"""Set up the SDD kit in a repository, ask for its project values, and verify them.
 
-  python3 sdd/tools/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
-  python3 sdd/tools/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
-                                                             changed; a kit file whose path is taken is written beside it
-  python3 sdd/tools/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
-                                                             write it (a repository set up with an older kit)
-  python3 sdd/tools/sdd_init.py verify [<repo>] [--github OWNER/REPO]
-                                                             check the project values; with --github also that each
-                                                             GitHub login exists and has access to the repository
+  python3 <tools>/sdd_init.py init <new-dir> [values]      scaffold a new or empty directory (may hold only .git)
+  python3 <tools>/sdd_init.py adopt <repo> [values]        add the kit to an existing repository: no existing file is
+                                                           changed; a kit file whose path is taken is written beside it
+  python3 <tools>/sdd_init.py configure [<repo>] [values]  ask for every project value missing from sdd/sdd.toml and
+                                                           write it (a repository set up with an older kit)
+  python3 <tools>/sdd_init.py verify [<repo>] [--github OWNER/REPO]
+                                                           check the project values; with --github also that each
+                                                           GitHub login exists and has access to the repository
+  <tools> is .sdd/kit/sdd/tools in a project that installs the kit (sdd/kit.py install), and sdd/tools in the kit's
+  own repository and in a project with a vendored copy; `--help` shows the path of the copy you run.
   values: --name --owner --approver --evidence-reviewer --god --approvers --exempt-authors --branch --impl-dir
           --migrations --legacy-tip  (lists comma-separated; "none" for an empty list, "any" for approvers = any
           non-author); --no-input never prompts
@@ -40,7 +41,8 @@ Written by init and adopt:
                                   CI: records check, generated-docs check, tool tests; the approval check that reads
                                   [review] from the base branch
   .gitignore
-It does not run git: commit yourself, then `python3 sdd/tools/status.py --check` passes. Standard library only.
+It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
+`python3 <tools>/status.py --check` passes. Standard library only.
 """
 import argparse, datetime, json, os, re, shutil, subprocess, sys
 from pathlib import Path, PurePosixPath
@@ -74,6 +76,18 @@ KIT_STEP = """      - name: The base is the working branch (a pull request again
             git show "$BASE:sdd/sdd.toml" > "$src/sdd/sdd.toml"
           fi
           python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"
+"""
+# the gate's header comment, true to what each form runs
+GATE_HEADER_INSTALLED = """\
+# SDD gate (written by sdd_init.py from the installed SDD kit): installs the kit release pinned under [kit] in
+# sdd/sdd.toml (on a pull request, the base branch's pin and installer; on the pull request that adopts the kit, its
+# own), then runs the records check, the generated-docs check and the read-only view. The kit's tool tests ran before
+# the release was signed, so none run here. It reads the secret SDD_KIT_TOKEN (a token that can read the kit package;
+# not needed when the package is public).
+"""
+GATE_HEADER_VENDORED = """\
+# SDD gate (written by sdd_init.py from a vendored copy of the SDD kit under sdd/tools): records check, generated
+# status blocks, the kit's tool tests and the read-only view. It reads no secret.
 """
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
@@ -110,7 +124,7 @@ FIELDS = {
     "review.approvers": ("approvers", "GitHub logins whose approval counts (comma-separated; 'any' = any account other than the author)", "any_logins", ("init", "adopt")),
     "review.approval_optional_authors": ("exempt", "GitHub logins whose pull requests merge without an approval (comma-separated; 'none' = nobody)", "logins", ("init", "adopt")),
     "implementation.branch": ("branch", "Working branch (pull requests target it; the CI push trigger)", "ref", ("init", "adopt")),
-    "implementation.dir": ("impl_dir", "Implementation directory ('none' if there is none yet)", "dir", ("init", "adopt")),
+    "implementation.dir": ("impl_dir", "Implementation directory ('.' for the whole repository, 'none' if there is none yet)", "dir_root", ("init", "adopt")),
     "implementation.migrations": ("migrations", "Database migrations directory ('none' if there are none)", "dir", ("init", "adopt")),
     "implementation.schema_snapshot": ("schema_snapshot", "Schema dump compared between releases ('none' if there is none)", "text_or_none", ()),
     "ids.package_prefix": ("package_prefix", "Work-package id prefix (the kit's own is SDD)", "prefix", ()),
@@ -179,18 +193,20 @@ def parse(kind, raw, root=None):
     if kind == "prefix":
         if not re.fullmatch(r"[A-Z][A-Z0-9]*", raw): raise Invalid("an upper-case id such as SDD")
         return raw
-    if kind in ("dir", "path", "path_or_none"):
+    if kind in ("dir", "dir_root", "path", "path_or_none"):
         if kind != "path" and none: return ""
         if not raw: raise Invalid("an answer is needed" + ("" if kind == "path" else ", or 'none'"))
         if raw.startswith(("/", "\\")) or re.match(r"[A-Za-z]:", raw) or ".." in re.split(r"[/\\]", raw):
             raise Invalid(f"{raw}: give a path inside the repository, without a leading / or '..'")
         rel = PurePosixPath(raw.replace("\\", "/")).as_posix()   # "./src/" -> "src" (nit D, review 6044508782)
-        if rel in ("", "."): raise Invalid("give a directory inside the repository, not its root")
+        if rel in ("", "."):
+            if kind == "dir_root": return "."   # the whole repository is the implementation (DEC-115)
+            raise Invalid("give a directory inside the repository, not its root")
         if root is not None:   # init passes no root: its directories are created with the scaffold
             p = Path(root) / rel
             try: p.resolve().relative_to(Path(root).resolve())
             except ValueError: raise Invalid(f"{rel} leads outside the repository (a symbolic link?)")
-            if kind == "dir" and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
+            if kind in ("dir", "dir_root") and not p.is_dir(): raise Invalid(f"{rel} is not a directory of this repository (create it first, or answer 'none')")
             if kind in ("path", "path_or_none") and not p.is_file(): raise Invalid(f"{rel} does not exist")
         return rel
     if kind == "sha":
@@ -282,6 +298,7 @@ def placeholders(v, slug, targets, now, release=None):
     return {
         "@@TOOLS@@": ".sdd/kit/sdd/tools" if release else "sdd/tools",
         "@@KIT_PERMS@@": "  packages: read\n" if release else "", "@@KIT_STEP@@": KIT_STEP if release else "",
+        "@@GATE_HEADER@@": GATE_HEADER_INSTALLED if release else GATE_HEADER_VENDORED,
         "@@TITLE@@": v["name"], "@@SLUG@@": slug, "@@UPPER@@": upper, "@@OWNER@@": v["owner"],
         "@@CONST_ID@@": f"CONST-{upper}-001", "@@BRANCH@@": v["branch"],
         "@@APPROVER@@": json.dumps(v["approver"], ensure_ascii=False)[1:-1],
@@ -383,6 +400,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     else:
         tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
         for t in TOOLS:
+            if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
             if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
             shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
         if not (tools / "templates").exists():
@@ -497,7 +515,7 @@ def verify(root=None, github=None, out=print, runner=None):
     out(f"  working branch: {im['branch'] or '(not set)'}; implementation: {im['dir'] or 'none'}; migrations: {im['migrations'] or 'none'}")
     for n in notes: out(f"  note: {n}")
     for p in problems: out(f"  PROBLEM: {p}")
-    out(f"{len(problems)} problem(s)" + (" — fix them in sdd/sdd.toml (or run `sdd_init.py configure` for missing ones)" if problems else ""))
+    out(f"{len(problems)} problem(s)" + (f" — fix them in sdd/sdd.toml (or run `python3 {sdd_config.TOOLS_REL}/sdd_init.py configure` for missing ones)" if problems else ""))
     return len(problems)
 
 
@@ -521,7 +539,8 @@ def add_value_flags(ap):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("init", "adopt", "configure", "verify", "-h", "--help"): argv.insert(0, "init")
-    ap = argparse.ArgumentParser(description="Set up the SDD kit, ask for the project values and verify them.")
+    ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/sdd_init.py",
+                                 description="Set up the SDD kit, ask for the project values and verify them.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name, hlp in (("init", "scaffold a new or empty directory"), ("adopt", "add the kit to an existing repository")):
         p = sub.add_parser(name, help=hlp); p.add_argument("target"); add_value_flags(p)
@@ -537,16 +556,34 @@ def main(argv=None):
         keys = configure(a.target, values, interactive)
         if keys: print("written:", ", ".join(keys))
         return 1 if verify(a.target) else 0
-    target, written, aside, skipped = scaffold(a.target, a.cmd, values, interactive=interactive)
+    release = running_release()
+    target, written, aside, skipped = scaffold(a.target, a.cmd, values, interactive=interactive, release=release)
     print(f"{'scaffolded' if a.cmd == 'init' else 'adopted'} {target}:")
     for w in written: print("  ", w)
     for d, alt in aside.items(): print(f"   kept your {d}; the kit's version is {alt} — link it from yours")
-    for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (" (add __pycache__/ and *.pyc)" if s == ".gitignore" else ""))
+    for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (f" ({ignore_hint(release)})" if s == ".gitignore" else ""))
     problems = verify(target)
-    tools = ".sdd/kit/sdd/tools" if (target / "sdd/kit.py").exists() and not (target / "sdd/tools/status.py").exists() else "sdd/tools"
-    print(f"next: git add -A && git commit -m 'sdd: kit'; then python3 {tools}/status.py --check; on GitHub make `gate`"
-          " and `review-evidence` required checks of the working branch")
+    print(next_steps(release, target, values.get("branch")))
     return 1 if problems else 0
+
+
+def ignore_hint(release):
+    """What an existing .gitignore must gain: above all .sdd/ in the installed form, or `git add -A` stages the kit."""
+    if release: return "add .sdd/ to it before you commit, or `git add -A` stages the installed kit; also .sdd-view/, __pycache__/ and *.pyc"
+    return "add .sdd/, .sdd-view/, __pycache__/ and *.pyc to it"
+
+
+def next_steps(release, target=None, branch=None):
+    """The closing `next:` line of init and adopt; it starts with `git init` when the target is no git repository yet,
+    since neither command runs git (review 6095984543, L-1)."""
+    checks = "on GitHub make both `gate` and `review-evidence` required checks of the working branch"
+    git_init = (f"git init -b {branch or '<working branch>'};"
+                if target is not None and not (Path(target) / ".git").exists() else "")
+    if release:
+        return (f"next: {git_init + ' ' if git_init else ''}python3 sdd/kit.py install (fetches the release pinned under [kit] into .sdd/kit/ and verifies it);"
+                f" git add -A && git commit -m 'sdd: kit'; then python3 .sdd/kit/sdd/tools/status.py --check; {checks},"
+                " and store a token that can read the kit package as the secret SDD_KIT_TOKEN when the package is not public")
+    return f"next: {git_init + ' ' if git_init else ''}git add -A && git commit -m 'sdd: kit'; then python3 sdd/tools/status.py --check; {checks}"
 
 
 if __name__ == "__main__":

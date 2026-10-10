@@ -637,6 +637,37 @@ class Kit(unittest.TestCase):
         self.assertIn("approver: Kit Tester", page)
         self.assertIn(".sdd-view/", (self.root / ".gitignore").read_text(encoding="utf-8"))
 
+    def test_an_invalid_configuration_is_reported_not_a_traceback(self):   # kit-docs-audit 7
+        good = (self.root / "sdd/sdd.toml").read_text(encoding="utf-8")
+        for broken in ("[project\nname = 1\n", "[paths]\nspec = 3\n"):
+            (self.root / "sdd/sdd.toml").write_text(broken, encoding="utf-8")
+            code, out = tool("status.py", self.root, "--check")
+            self.assertEqual(code, 1, out[-3000:])
+            self.assertNotIn("Traceback", out)
+            self.assertRegex(out, r"FAIL — configuration: sdd\.toml: (not valid TOML|outside the TOML subset|paths\.spec must be str)")
+            self.assertIn("SDD-CORE-01: no gate names this package", out)   # the placeholder prefix holds for an unreadable file too
+            self.assertIn("== Check summary ==", out)
+            code, out = tool("sdd_docs.py", self.root, "--check")
+            self.assertEqual(code, 1, out); self.assertNotIn("Traceback", out)
+        # a path that names the repository root (an empty string) is not read as a file
+        (self.root / "sdd/sdd.toml").write_text(re.sub(r"(?m)^targets = .*$", 'targets = ["", "README.md"]',
+                                                       good.replace("[paths]\n", '[paths]\ndecisions = ""\n', 1)), encoding="utf-8")
+        code, out = tool("status.py", self.root, "--check")
+        self.assertEqual(code, 1, out[-3000:]); self.assertNotIn("Traceback", out)
+        for name in ("sdd_docs.py", "sdd_view.py"):
+            code, out = tool(name, self.root, *(["--check"] if name == "sdd_docs.py" else ["--out", str(self.tmp / "v.html")]))
+            self.assertNotIn("Traceback", out)
+
+    def test_read_only_view_of_a_clean_repository_passes(self):   # kit-docs-audit 1: no warning, no failure, still a summary
+        code, out = tool("status.py", self.root)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("WARNING", out); self.assertNotIn("FAIL", out)
+        self.assertIn("0 failure(s), 0 warning(s)", out)
+        page = self.tmp / "view" / "index.html"
+        code, log = tool("sdd_view.py", self.root, "--out", str(page), tools_dir=self.root / "sdd/tools")
+        self.assertEqual(code, 0, log)
+        self.assertIn('class="pill ok">0 failure(s)', page.read_text(encoding="utf-8"))
+
     def test_view_renders_markup_edges_and_fails_when_status_crashes(self):   # L6 and nit 2, review 6051592185
         import sdd_view
         self.assertEqual(sdd_view.inline("**a `b** c`"), "**a <code>b** c</code>")   # tags never overlap
@@ -691,6 +722,25 @@ class Kit(unittest.TestCase):
         git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: kit")
         code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
         with self.assertRaises(SystemExit): sdd_init.adopt(legacy, VALUES, out=QUIET)   # already adopted: configure, not adopt
+
+    def test_the_whole_repository_may_be_the_implementation(self):   # DEC-115: gam's implementation is its root
+        self.assertEqual(sdd_init.parse("dir_root", "."), "."); self.assertEqual(sdd_init.parse("dir_root", "./"), ".")
+        self.assertEqual(sdd_init.parse("dir_root", "./src/"), "src")
+        for bad in ("..", "/", "../x"):
+            with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir_root", bad)
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir", ".")   # migrations stay a real directory
+        with self.assertRaises(sdd_init.Invalid): sdd_init.parse("dir_root", "nowhere", self.root)
+        legacy = self.tmp / "whole"; (legacy / "src").mkdir(parents=True)
+        (legacy / "src/a.py").write_text("x = 1\n", encoding="utf-8")
+        git(legacy, "init", "-q"); git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "legacy")
+        sdd_init.adopt(legacy, {**{k: v for k, v in VALUES.items() if k != "branch"}, "impl_dir": ".", "migrations": "none"}, out=QUIET)
+        cfg, problems = sdd_config.load(legacy / "sdd/sdd.toml")
+        self.assertEqual((problems, cfg["implementation"]["dir"]), ([], "."))
+        self.assertIn("- Implementation: the whole repository.", (legacy / "README.md").read_text(encoding="utf-8"))
+        git(legacy, "add", "-A"); git(legacy, *IDENTITY, "commit", "-q", "-m", "sdd: kit")
+        code, out = tool("status.py", legacy, "--check"); self.assertEqual(code, 0, out[-3000:])
+        self.assertIn("the whole repository: implementation", out)
+        code, out = tool("sdd_init.py", legacy, "verify"); self.assertEqual(code, 0, out[-2000:])
 
     def test_configure_fills_missing_keys_of_an_older_file(self):
         p = self.root / "sdd/sdd.toml"

@@ -1,9 +1,9 @@
-# SDD kit configuration for @@TITLE@@ (written by sdd/tools/sdd_init.py on @@DATE@@).
-# Read by sdd/tools/status.py, sdd_docs.py and review_evidence.py through sdd/tools/sdd_config.py. The tools hold no
-# project's values: every project value here must stay set (a missing one fails `status.py --check`); only the SDD
-# method's own layout and tuning have kit defaults. docs/guide/kit.md in the kit's repository explains each key.
+# SDD kit configuration for @@TITLE@@ (written by sdd_init.py on @@DATE@@).
+# Read by the kit's tools in @@TOOLS@@/ (status.py, sdd_docs.py, review_evidence.py, through sdd_config.py). The tools
+# hold no project's values: every project value here must stay set (a missing one fails `status.py --check`); only
+# the SDD method's own layout and tuning have kit defaults. .sdd/kit/docs/guide/kit.md (the installed kit's guide) explains each key.
 # Verify after any change with
-#   python3 sdd/tools/sdd_init.py verify
+#   python3 @@TOOLS@@/sdd_init.py verify
 # A change here changes what the records check enforces — record why in progress.md.
 
 [project]
@@ -41,11 +41,11 @@ baselines = []
 dir = "@@IMPL_DIR@@"          # "" until there is an implementation, e.g. "src"
 migrations = "@@MIGRATIONS@@"   # "" for none, e.g. "db/migrations"
 branch = "@@BRANCH@@"
-schema_snapshot = ""   # schema dump compared between releases (release_notes.py), e.g. "db/schema.sql"; "" for none
+schema_snapshot = ""   # a schema dump to compare between releases, e.g. "db/schema.sql"; "" for none (the comparing tool, release_notes.py, is not shipped yet)
 
 [repository]
 default_branch_note = ""
-legacy_tip = "@@LEGACY_TIP@@"   # secret scan range legacy_tip..HEAD; "" = whole history (an adopted repository: its last commit before SDD)
+legacy_tip = "@@LEGACY_TIP@@"   # the last commit before SDD ("" for a new repository); a full commit id HEAD descends from. The kit ships no secret scan: a scan you add can start after it
 
 [ids]
 package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]*; tasks T-<KEY><nn>-<nn>
@@ -58,14 +58,15 @@ long_row = 2500
 
 [evidence]
 dir = "sdd/records/evidence"
-manifest = ""     # e.g. "sdd/records/evidence/ci/MANIFEST.md" once test reports are stored (sdd/tools/archive_evidence.py)
+manifest = ""     # e.g. "sdd/records/evidence/ci/MANIFEST.md" once test reports are stored (@@TOOLS@@/archive_evidence.py)
 from_prg = 1
 packages = []     # work packages whose completions must cite a stored report (report-sha256:<digest>)
 
 [review]
 # GitHub logins. approval_optional_authors: pull requests by these pass `review-evidence` without an approval
 # (review_evidence.py); [] = every pull request needs an approval by someone other than its author. approvers: only
-# approvals by these count; [] = any account other than the author. Every exempt author must be an approver.
+# approvals by these count; [] = any account other than the author. With a non-empty list, an approver who is not
+# exempt needs another approver, or their own pull requests could never be approved (verify fails then).
 approval_optional_authors = @@EXEMPT@@
 approvers = @@APPROVERS@@
 

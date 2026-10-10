@@ -5,7 +5,7 @@ same release, commits no tools and passes its records check with the installed t
 
   python3 -m unittest sdd/tools/test_kit_release.py
 """
-import hashlib, io, os, shutil, subprocess, sys, tarfile, tempfile, unittest
+import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +50,8 @@ class Release(unittest.TestCase):
                      "sdd/tools/templates/sdd-gate.yml", "sdd/tools/templates/kit-update.yml",
                      ".github/workflows/review-evidence.yml", "docs/guide/kit.md"):
             self.assertIn(need, got)
+        # kit-docs-audit 9: no test module; they scaffold from and compare against the kit's repository
+        self.assertEqual([n for n in got if n.rsplit("/", 1)[-1].startswith("test_")], [])
         for n in got:   # never the kit repository's records, plans, specification or implementation (DEC-103)
             self.assertFalse(n.startswith(("sdd/records", "sdd/specs", "sdd/plan", "sdd/tasks", "app/", "/")) or ".." in n
                              or "__pycache__" in n or n.endswith("kit_release.py"), n)
@@ -113,6 +115,29 @@ class Release(unittest.TestCase):
                             "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
                            capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # kit-docs-audit 10: --help names the path of the copy that runs
+        for name in ("sdd_init.py", "sdd_view.py", "archive_evidence.py"):
+            h = subprocess.run([sys.executable, "-B", str(installed / name), "--help"], capture_output=True, text=True).stdout
+            self.assertTrue(h.startswith(f"usage: python3 .sdd/kit/sdd/tools/{name}"), h[:200])
+        h = subprocess.run([sys.executable, "-B", str(HERE / "sdd_init.py"), "--help"], capture_output=True, text=True).stdout
+        self.assertTrue(h.startswith("usage: python3 sdd/tools/sdd_init.py"), h[:200])
+        # kit-docs-audit 4: the closing line installs the kit before the records check and names both required checks
+        nxt = r.stdout.strip().splitlines()[-1]
+        # b is no git repository yet: the line starts with creating it (review 6095984543, L-1)
+        self.assertTrue(nxt.startswith("next: git init -b main; python3 sdd/kit.py install "), nxt)
+        self.assertLess(nxt.index("sdd/kit.py install"), nxt.index("python3 .sdd/kit/sdd/tools/status.py --check"))
+        self.assertIn("both `gate` and `review-evidence` required checks", nxt)
+        # kit-docs-audit 3: adopting a repository with its own .gitignore says to add .sdd/ to it
+        c = self.tmp / "c"; c.mkdir(); (c / ".gitignore").write_text("node_modules/\n")
+        r = subprocess.run([sys.executable, "-B", str(installed / "sdd_init.py"), "adopt", str(c), "--no-input",
+                            "--name", "Adopted", "--owner", "Owner One", "--approver", "Owner One", "--evidence-reviewer",
+                            "Reviewer Two", "--god", "none", "--approvers", "any", "--exempt-authors", "none",
+                            "--branch", "main", "--impl-dir", "none", "--migrations", "none", "--legacy-tip", "none"],
+                           capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("kept your .gitignore; the kit's version was not written (add .sdd/ to it before you commit, or "
+                      "`git add -A` stages the installed kit; also .sdd-view/, __pycache__/ and *.pyc)", r.stdout)
+        self.assertEqual((c / ".gitignore").read_text(), "node_modules/\n")
         # the release packs kit.py as committed (nit c), so compare with git's copy, not the working tree's
         self.assertEqual((b / "sdd/kit.py").read_bytes(), kit_release.tracked(["sdd/tools/kit.py"])["sdd/tools/kit.py"][0])
         self.assertFalse((b / "sdd/tools").exists(), "an installed project commits no tools")
@@ -128,10 +153,22 @@ class Release(unittest.TestCase):
         self.assertNotIn("@@", gate)
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
         self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
+        # kit-docs-audit 5: the adopting pull request (no sdd/kit.py on its base) installs its own pin, after the base
+        # checkout and before the install; every later one the base's
+        self.assertLess(rev.index("ref: ${{ github.event.pull_request.base.ref }}"), rev.index('git show "$HEAD:sdd/kit.py"'))
+        self.assertLess(rev.index('git show "$HEAD:sdd/kit.py"'), rev.index("python3 -I sdd/kit.py install --root ."))
+        self.assertIn("::notice::the base branch has no sdd/kit.py", rev)
+        for wf in (gate, rev):   # accurate headers, and no ids that only mean something in the kit's repository
+            self.assertIn("both `gate` and `review-evidence`", wf)
+            self.assertIn("SDD_KIT_TOKEN", wf.split("\nname:")[0])
+            self.assertNotRegex(wf, r"DEC-\d|PRG-\d|review \d{6}|revision v\d")
+        self.assertIn("the records check, the generated-docs check and the read-only view", gate)
+        self.assertNotIn("reads secrets", gate); self.assertNotIn("tool tests.", gate.split("\nname:")[0])
         self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("@@", rev)
         upd = (b / ".github/workflows/kit-update.yml").read_text()
         self.assertIn("sdd-kit/$v", upd); self.assertNotIn("@@", upd)
+        self.assertNotRegex(upd, r"DEC-\d|PRG-\d|review \d{6}|revision v\d")
         check, propose = upd.split("\n  propose:\n")   # review 6066329394 L3: no job holds both token and write access
         self.assertIn("permissions: {}", check)
         self.assertIn("      packages: read", check); self.assertNotIn("write", check.split("\n  check:\n")[1])
@@ -139,17 +176,53 @@ class Release(unittest.TestCase):
         self.assertNotIn("SDD_KIT_TOKEN", propose); self.assertNotIn("kit.py update", propose)
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
+        # kit-docs-audit 8: before the install, the records check warns that the pinned kit is not installed
+        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], cwd=self.tmp, capture_output=True, text=True,
+                           env={**env, "SDD_ROOT": str(b)})
+        self.assertIn(f"WARNING: the installed kit (.sdd/kit) is missing, the pin is 0.1.0 (sha256 {digest[:12]}, ghcr.io/{REPO}):"
+                      " run python3 sdd/kit.py install", r.stdout)
+        # kit-docs-audit 2: the vendored copy pointed at the project agrees with the project's generated block
+        self.assertIn("0 failure(s), 1 warning(s)", r.stdout)
         # the new project installs its pin and passes its records check with the installed tools
         kit.install(b, kit.read_pin(b / "sdd/sdd.toml"), registry=self.reg)
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "sdd: kit"]):
             subprocess.run(["git", *cmd], cwd=b, check=True, env=GIT_ENV, capture_output=True)
         self.assertEqual(subprocess.run(["git", "status", "--porcelain", "--ignored", ".sdd"], cwd=b, env=GIT_ENV,
                                         capture_output=True, text=True).stdout.strip(), "!! .sdd/")
-        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
         for tool in (["status.py", "--check"], ["sdd_docs.py", "--check"], ["sdd_init.py", "verify"]):
             r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools" / tool[0]), *tool[1:]], cwd=self.tmp,
                                capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, f"{tool}: {r.stdout[-2000:]}{r.stderr}")
+            self.assertNotIn("the installed kit (.sdd/kit)", r.stdout)
+        # kit-docs-audit 8: an install of another release than the pin is a warning, not a failure
+        rec = b / ".sdd/kit/.installed"
+        rec.write_text(rec.read_text().replace('"version": "0.1.0"', '"version": "0.0.9"'))
+        r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools/status.py"), "--check"], cwd=self.tmp,
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn(f"WARNING: the installed kit (.sdd/kit) is 0.0.9 (sha256 {digest[:12]}, ghcr.io/{REPO}), the pin is 0.1.0", r.stdout)
+        rec.write_text(rec.read_text().replace('"version": "0.0.9"', '"version": "0.1.0"'))
+        # kit-docs-audit 2: every command the generated block and the messages name is where the tools are
+        for doc in ("README.md", "AGENTS.md"):
+            text = (b / doc).read_text()
+            self.assertIn("written by .sdd/kit/sdd/tools/sdd_docs.py --write", text)
+            self.assertIn("- Live view: `python3 .sdd/kit/sdd/tools/status.py`", text)
+            self.assertNotIn("python3 sdd/tools/", text)
+        readme = (b / "README.md").read_text()
+        (b / "README.md").write_text(readme.replace("- Gate 1 verdicts: none.", "- Gate 1 verdicts: STALE."))
+        toml = (b / "sdd/sdd.toml").read_text()
+        (b / "sdd/sdd.toml").write_text(re.sub(r'(?m)^owner = .*\n', "", toml, count=1))
+        with open(b / "sdd/records/progress.md", "a") as f:
+            f.write(f"| PRG-003 | 2099-01-01 10:00 +0700 | fixture | in progress | Owner One | report-sha256:{'a' * 64} |\n")
+        r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools/status.py"), "--check"], cwd=self.tmp,
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 1, r.stdout[-3000:])
+        for said in ("store it with python3 .sdd/kit/sdd/tools/archive_evidence.py",
+                     "stale — run python3 .sdd/kit/sdd/tools/sdd_docs.py --write",
+                     "missing project.owner — a project value with no default; set it (python3 .sdd/kit/sdd/tools/sdd_init.py configure)"):
+            self.assertIn(said, r.stdout)
+        self.assertNotIn("sdd/tools/", r.stdout.replace(".sdd/kit/sdd/tools/", "").replace("sdd/tools/**", ""))
 
     def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
         wf = HERE.parents[1] / ".github/workflows"
@@ -210,7 +283,120 @@ class Release(unittest.TestCase):
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
         self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("impl/first-wave", rev)
-        self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
+        gate = (b / ".github/workflows/sdd-gate.yml").read_text()
+        self.assertIn("branches: [main]", gate)
+        self.assertIn("vendored copy of the SDD kit", gate); self.assertIn("It reads no secret", gate)
+        self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
+
+    def test_a_kit_update_proposes_only_verified_files_on_a_fresh_branch(self):   # kit-docs-audit 6 and its security review
+        if subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode:
+            self.skipTest("the step reads sdd.toml with tomllib (python3 >= 3.11, as on ubuntu-24.04)")
+        import json
+        text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
+        step = text[text.index("      - name: Open the pull request"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        # gh is a shell function standing in for the GitHub CLI: it logs each call; `api user` answers $GH_ME (or fails,
+        # as for the workflow token), `pr list` prints $GH_PRS, and `pr create` succeeds only when $GH_CREATE is ok
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "api user") [ -n "$GH_ME" ] && echo "$GH_ME" ;; "pr list") printf "%s" "$GH_PRS" ;; '
+                  '"pr create") [ "$GH_CREATE" = ok ] || { echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
+                  + "\n".join(l[10:] for l in step.splitlines()) + "\n")
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        origin = self.tmp / "origin"; (origin / "sdd").mkdir(parents=True)
+        g(origin, "init", "-q", "-b", "main")
+        (origin / "sdd/sdd.toml").write_text('[kit]\nversion = "0.1.0"\n'); (origin / "sdd/kit.py").write_text("# 0.1.0\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        sha = "ab" * 32
+        temp = self.tmp / "runner"; (temp / "kit-update/sdd").mkdir(parents=True)
+        verified = {"sdd/sdd.toml": f'[kit]\nversion = "0.2.0"\nsha256 = "{sha}"\n', "sdd/kit.py": "# 0.2.0, verified\n"}
+        for rel, body in verified.items(): (temp / "kit-update" / rel).write_text(body)
+        (temp / "kit-update/update.txt").write_text("0.2.0\n")
+        prefix = f"sdd-kit/0.2.0-{sha[:12]}-"
+        runs = iter(range(100, 200))
+        def pr(num, state, ref, login="app/github-actions", cross=False, commits=1):
+            return {"number": num, "state": state, "headRefName": ref, "author": {"login": login}, "isCrossRepository": cross,
+                    "commits": [{}] * commits}
+        def run(prs=(), create="ok", me="", edit=None, run_id=None):
+            work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
+            g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+            if edit: edit(work)
+            log = self.tmp / "gh.log"; log.write_text("")
+            env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log), "GH_PRS": json.dumps(list(prs)), "GH_CREATE": create,
+                   "GH_ME": me, "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
+            r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
+            return r.returncode, r.stdout + r.stderr, log.read_text()
+        branches = lambda: sorted(b.strip(" *+") for b in g(origin, "branch", "--list", "sdd-kit/*").splitlines())
+        # the pull request cannot be opened (the Actions setting is off): a clear failure, and no branch left behind
+        code, out, calls = run(create="fail")
+        self.assertEqual(code, 1, out)
+        self.assertIn("::error::could not open the pull request for kit 0.2.0", out)
+        self.assertIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
+        self.assertEqual(branches(), [])
+        # someone else's branch and pull requests of the expected names neither stop the update nor are reused
+        g(origin, "branch", "sdd-kit/0.2.0"); g(origin, "branch", prefix + "7-1")
+        others = [pr(1, "OPEN", prefix + "7-1", login="mallory"), pr(2, "OPEN", "sdd-kit/0.2.0"),
+                  pr(3, "OPEN", prefix + "8-1", cross=True), pr(4, "CLOSED", prefix + "9-1", login="mallory"),
+                  pr(5, "OPEN", prefix + "7-1", commits=2)]
+        code, out, calls = run(prs=others)
+        self.assertEqual(code, 0, out)
+        new = [b for b in branches() if b not in ("sdd-kit/0.2.0", prefix + "7-1")]
+        self.assertEqual(len(new), 1, branches()); ours = new[0]
+        self.assertTrue(ours.startswith(prefix) and ours.endswith("-1"), ours)
+        self.assertIn(f"pr create --base main --head {ours}", calls)
+        self.assertEqual(g(origin, "rev-parse", f"{ours}~1"), g(origin, "rev-parse", "main"))   # one commit on the working branch
+        self.assertEqual(sorted(g(origin, "diff", "--name-only", "main", ours).splitlines()), ["sdd/kit.py", "sdd/sdd.toml"])
+        for rel, body in verified.items(): self.assertEqual(g(origin, "show", f"{ours}:{rel}") + "\n", body)
+        # our own open pull request holding exactly the verified files: nothing to do
+        code, out, calls = run(prs=[pr(6, "OPEN", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("already proposes these verified files", out); self.assertNotIn("pr create", calls)
+        # ... but not when its head was changed afterwards (another sdd/kit.py, or another file): a fresh branch again
+        g(origin, "switch", "-q", ours); (origin / "sdd/kit.py").write_text("# not the verified installer\n")
+        g(origin, "commit", "-q", "-a", "--amend", "-m", "sdd: kit 0.2.0"); g(origin, "switch", "-q", "main")
+        code, out, calls = run(prs=[pr(6, "OPEN", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("no longer holds exactly the verified files", out); self.assertIn("pr create", calls)
+        # a pull request of ours that was closed (declined): not proposed again
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("was closed: not proposed again", out); self.assertNotIn("pr create", calls)
+        # with SDD_KIT_PR_TOKEN the account is the token's owner: the bot's pull request is then not ours
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours)], me="kit-bot")
+        self.assertEqual(code, 0, out); self.assertIn("pr create", calls)
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")], me="kit-bot")
+        self.assertEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        # still only the two files may change
+        code, out, calls = run(edit=lambda w: (w / "README.md").write_text("changed\n"))
+        self.assertEqual(code, 1, out); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change (README.md did)", out)
+        self.assertNotIn("pr ", calls)
+        # a branch pre-created at the exact name this run will use, even one a fast-forward would accept, is refused and
+        # left alone (review 6095984543, L-4)
+        g(origin, "branch", prefix + "555-1", "main")
+        code, out, calls = run(run_id=555)
+        self.assertNotEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        self.assertEqual(g(origin, "rev-parse", prefix + "555-1"), g(origin, "rev-parse", "main"))
+
+    def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
+        text = (HERE / "templates/review-evidence-installed.yml").read_text()
+        step = text[text.index("      - name: The pull request that adopts the kit"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        script = "\n".join(l[10:] for l in step.split("\n      - name:")[0].splitlines()) + "\n"
+        origin = self.tmp / "origin"; origin.mkdir()
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        g(origin, "init", "-q", "-b", "main"); (origin / "README.md").write_text("base\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        g(origin, "switch", "-q", "-c", "adopt"); (origin / "sdd").mkdir()
+        (origin / "sdd/kit.py").write_text("# the pull request's installer\n"); (origin / "sdd/sdd.toml").write_text("[kit]\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "sdd: kit"); head = g(origin, "rev-parse", "HEAD")
+        g(origin, "switch", "-q", "main")
+        work = self.tmp / "work"
+        g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+        run = lambda: subprocess.run(["bash", "-c", script], cwd=work, env={**GIT_ENV, "HEAD": head}, capture_output=True, text=True)
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("::notice::the base branch has no sdd/kit.py", r.stdout)
+        self.assertEqual((work / "sdd/kit.py").read_text(), "# the pull request's installer\n")
+        self.assertEqual((work / "sdd/sdd.toml").read_text(), "[kit]\n")
+        (work / "sdd/kit.py").write_text("# the base branch's installer\n")   # a later pull request: the base's stays
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertNotIn("::notice::", r.stdout)
+        self.assertEqual((work / "sdd/kit.py").read_text(), "# the base branch's installer\n")
 
     def test_agent_names_are_one_word_each(self):   # nit 1, review 6083604295
         import copy
@@ -221,6 +407,24 @@ class Release(unittest.TestCase):
         toml = self.tmp / "sdd.toml"
         toml.write_text('[roles]\nagents = ["Claude", 3]\n')
         self.assertIn("sdd.toml: roles.agents must be a list of strings", sdd_config.load(toml)[1])
+
+    def test_a_symlinked_installer_is_a_problem(self):   # review 6095984543, L-2: CI reads it from git
+        import copy
+        root = self.tmp / "linked"; (root / "sdd").mkdir(parents=True)
+        cfg = copy.deepcopy(sdd_config.DEFAULTS); cfg["kit"]["package"] = "ghcr.io/" + REPO
+        (root / "real.py").write_text("# installer\n")
+        os.symlink("../real.py", root / "sdd/kit.py")
+        self.assertIn("kit: sdd/kit.py is a symbolic link; commit the installer itself (CI reads it from git)", sdd_config.verify_paths(cfg, root))
+        (root / "sdd/kit.py").unlink(); (root / "sdd/kit.py").write_text("# installer\n")
+        self.assertEqual([p for p in sdd_config.verify_paths(cfg, root) if p.startswith("kit")], [])
+
+    def test_init_into_a_new_directory_starts_with_git_init(self):   # review 6095984543, L-1
+        import sdd_init
+        rel = {"package": "p", "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
+        self.assertTrue(sdd_init.next_steps(rel, self.tmp / "none", "main").startswith("next: git init -b main; python3 sdd/kit.py install"))
+        (self.tmp / "repo/.git").mkdir(parents=True)
+        self.assertTrue(sdd_init.next_steps(rel, self.tmp / "repo", "main").startswith("next: python3 sdd/kit.py install"))
+        self.assertTrue(sdd_init.next_steps(None, self.tmp / "none", None).startswith("next: git init -b <working branch>; git add -A"))
 
     def test_a_kit_table_is_set_together_or_not_at_all(self):
         full = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 r"""SDD status — derive the project's current state from the repository (read-only).
 
-Any agent runs this first in a fresh session:  python3 sdd/tools/status.py [--fetch] [--check] [--all]
+Any agent runs this first in a fresh session:  python3 <tools>/status.py [--fetch] [--check] [--all]
+(<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository.)
 It never writes to the repository.
   --fetch  runs `git fetch` (network) before reporting
   --check  exit 1 when a FAIL is found (custody, duplicate ids, approved-content drift, unregistered
@@ -11,7 +12,7 @@ Set SDD_ROOT to point the tool at another checkout (default: the repository cont
 Repository-specific values (record paths, frozen baselines and their pins, approved paths, implementation and
 migrations directories, package-id prefix, enforcement cut-over ids, generated-doc targets) come from sdd/sdd.toml
 via sdd_config.py; the tools hold no project's values, so a project value missing from that file fails --check. A
-new or existing repository is set up with sdd/tools/sdd_init.py.
+new or existing repository is set up with <tools>/sdd_init.py.
 Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present, else sdd_config's subset parser). Conventions it relies on are documented in AGENTS.md:
   - decisions.md / progress.md are append-only Markdown tables (decisions rows have 5 cells, progress rows 6);
     a literal '|' inside a cell is written '\|'
@@ -29,14 +30,14 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     task rows reported complete carry `files:`, `deviations:` and `docs:`; every `files:` path exists in git;
     a later row binds each task to the commit that delivers it: `commit:<sha> for:<T-ID>[,<T-ID>]`;
     staging-check rows name the tested commit (`commit:<sha>`); decisions are written only inside analyst sessions;
-    no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (sdd/tools/sdd_docs.py) are current;
+    no Gate verdict while a `spec-debt-*` item is open; the generated status blocks (<tools>/sdd_docs.py) are current;
     pushes to the main database carry `main-schema:<migration>`
   - stored test reports (ADR-007 §8, T-EVID01-02; [evidence] in sdd/sdd.toml): every `report-sha256:<digest>` a row
     cites is stored under the evidence directory with that digest in its manifest; every stored file still has its
     manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
     on) cites a stored report on its row or a binding row before its session ends
 """
-import datetime, hashlib, os, re, subprocess, sys, unicodedata
+import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -49,7 +50,8 @@ DECISIONS = ROOT / CFG["paths"]["decisions"]
 PROGRESS = ROOT / CFG["paths"]["progress"]
 STANDING = ROOT / CFG["paths"]["standing"]
 TASKS = ROOT / CFG["paths"]["tasks"]
-SPEC = ROOT / CFG["paths"]["spec"]
+# no specification configured (an empty or invalid paths.spec, reported above as a configuration failure): nothing to read
+SPEC = ROOT / CFG["paths"]["spec"] if CFG["paths"]["spec"] else None
 # Approved subject = these paths at the approved commit. Living records/annexes are everything else under sdd/.
 APPROVED_PATHS = CFG["approved"]["paths"]
 LIVING_PATHS = CFG["living"]["paths"]
@@ -96,7 +98,7 @@ def rows(path, prefix, cells_expected):
     pipe, the Markdown way). Surplus cells are joined into the last cell with a warning — an unescaped '|' inside an
     earlier cell would shift every column after it; too few cells is a failure."""
     out = []
-    if not path.exists(): return out
+    if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
         cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
@@ -124,6 +126,19 @@ if LEGACY_TIP and re.fullmatch(r"[0-9a-f]{7,40}", LEGACY_TIP) and git("rev-parse
     elif git("merge-base", "--is-ancestor", LEGACY_TIP, "HEAD") is None: problem = "is not an ancestor of HEAD"
     else: problem = None
     if problem: (warn if shallow else fail)(f"configuration: repository.legacy_tip {LEGACY_TIP} {problem}" + (" (shallow clone: not decided)" if shallow else ""))
+# a project that pins a kit release ([kit] set; never the kit's own repository, where it is empty) should run it: the
+# note kit.py install leaves in .sdd/kit/.installed names the release installed there (a warning: CI installs first)
+KIT_PIN = CFG["kit"]
+if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
+    kit_dir = ROOT / ".sdd/kit"
+    try: kit_rec = json.loads((kit_dir / ".installed").read_text(encoding="utf-8"))
+    except (OSError, ValueError): kit_rec = None
+    def kit_name(r): return f"{r.get('version') or '?'} (sha256 {str(r.get('sha256') or '?')[:12]}, {r.get('package') or '?'})"
+    if not kit_dir.is_dir(): have = "missing"
+    elif not isinstance(kit_rec, dict): have = "not a recorded install (no readable .installed)"
+    elif any(kit_rec.get(k) != KIT_PIN[k] for k in ("package", "version", "sha256")): have = kit_name(kit_rec)
+    else: have = None
+    if have: warn(f"the installed kit (.sdd/kit) is {have}, the pin is {kit_name(KIT_PIN)}: run python3 sdd/kit.py install")
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -144,6 +159,8 @@ h("Repository map (derived)")
 app_tree = (git("ls-tree", "-d", "--name-only", "HEAD", IMPL_DIR) or "") if IMPL_DIR else ""
 migs = sorted(p.name for p in (ROOT / MIGRATIONS).glob("*.sql")) if MIGRATIONS and (ROOT / MIGRATIONS).exists() else []
 if not IMPL_DIR: print("  implementation: none configured (implementation.dir)")
+elif IMPL_DIR == ".":   # the whole repository is the implementation (DEC-115)
+    print(f"  the whole repository: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d') or '—'}")
 elif app_tree or migs:
     print(f"  {IMPL_DIR}/: implementation ({len(migs)} migrations, latest {migs[-1] if migs else '—'}); last {IMPL_DIR}/ commit: {git('log', '-1', '--format=%h %ad', '--date=format:%Y-%m-%d', '--', IMPL_DIR) or '—'}")
 else: print(f"  {IMPL_DIR}/: not present at HEAD")
@@ -158,7 +175,7 @@ h("Custody integrity")
 if not CFG["custody"]["baselines"]: print("no frozen baselines configured (custody.baselines)")
 for bl in CFG["custody"]["baselines"]:
     ver, path, tag, mid = bl["version"], ROOT / bl["path"], bl.get("tag", ""), bl.get("marker_id") or "BASELINE-SDD-001"
-    if not path.exists():
+    if not path.is_file():
         if bl.get("required"): fail(f"{path.relative_to(ROOT)} missing; STOP AND REPORT")
         else: print(f"baseline {ver}: not present")
         continue
@@ -224,7 +241,7 @@ else:
 
 # 6. Standing register — what is in force, kept by hand, coverage enforced here
 h("Standing register (sdd/records/standing.md)")
-if not STANDING.exists(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
+if not STANDING.is_file(): fail("sdd/records/standing.md missing — every DEC id must be registered there as in force, superseded or historical")
 else:
     st = STANDING.read_text(encoding="utf-8")
     reg = set(re.findall(r"\bDEC-\d+\b", st)); log_ids = {i for i, _, _ in decs}
@@ -249,7 +266,7 @@ for i, c, line in prg:
     for m in re.finditer(r"task:(T-[A-Z]+\d*-\d+[a-z]?)(?![\w-])", c[2]):
         task_status[m.group(1)] = (c[3], i, c[1][:10])  # latest row wins
 packages = []  # (package ids in heading, [(task id, row text)])
-if TASKS.exists():
+if TASKS.is_file():
     cur = None
     for line in TASKS.read_text(encoding="utf-8").splitlines():
         if line.startswith("## "):
@@ -311,7 +328,7 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
-if SPEC.exists():
+if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
     sec = re.findall(r"^## (\d+)\.", spec_text[: m.start()], re.M) if m else []
@@ -627,12 +644,13 @@ for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
 EVID = CFG["evidence"]
 ev_dir, ev_manifest = archive_evidence.paths(ROOT, CFG)
 ev_index, ev_problems = archive_evidence.load_index(ev_manifest, ev_dir)
-for p_ in ev_problems: fail(f"evidence custody: {p_} (sdd/tools/archive_evidence.py verify)")
+TOOLS_REL = sdd_config.TOOLS_REL   # the commands a message names run from where these tools live
+for p_ in ev_problems: fail(f"evidence custody: {p_} (python3 {TOOLS_REL}/archive_evidence.py verify)")
 REPORT_TOKEN = re.compile(r"report-sha256:([0-9a-f]{64})\b")
 for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
-        if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with sdd/tools/archive_evidence.py")
+        if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
@@ -662,7 +680,7 @@ for tid in EVID["tasks"]: ev_from[tid] = min(ev_from.get(tid, EVID["tasks_from_p
 # any full-history clone), and if every commit the completion is bound to is that commit or one it contains (a pull request's merge
 # commit holds its task commits); the report's commit is the directory it is stored under
 usable = set()
-if ev_manifest is not None and ev_manifest.exists():
+if ev_manifest is not None and ev_manifest.is_file():
     for kind, rows_ in archive_evidence.tables(ev_manifest.read_text(encoding="utf-8")).items():
         for _, c_ in rows_:
             u = [archive_evidence.unquote(x) for x in c_]
@@ -829,8 +847,8 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
           "Before stopping: append a session:end row with next:<step>, commit, and push."):
     print("-", r)
 
-if CHECK or FAILS or WARNS:
-    h("Check summary")
-    print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
-    for f in FAILS: print("  FAIL:", f.splitlines()[0])
-    if CHECK: sys.exit(1 if FAILS else 0)
+# always printed, also on a clean repository without --check: sdd_view.py reads it (no summary = status.py crashed)
+h("Check summary")
+print(f"  {len(FAILS)} failure(s), {len(WARNS)} warning(s)")
+for f in FAILS: print("  FAIL:", f.splitlines()[0])
+if CHECK: sys.exit(1 if FAILS else 0)

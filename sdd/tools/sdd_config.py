@@ -9,8 +9,9 @@ file, and a missing one is a configuration problem that fails `status.py --check
 placeholder shown in REQUIRED, never on another project's value. `sdd_init.py` asks for the project values when it
 initializes or adopts a repository, fills the ones an existing file lacks (`configure`) and verifies them (`verify`).
 
-  python3 sdd/tools/sdd_config.py                  print the effective configuration (kit defaults merged with the file)
-  python3 sdd/tools/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
+  python3 <tools>/sdd_config.py                    print the effective configuration (kit defaults merged with the file)
+  python3 <tools>/sdd_config.py get <section.key>  print one value (for shell scripts, e.g. precheck.sh)
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository: TOOLS_REL)
 
 Standard library only, Python 3.10+. The file is read with tomllib where it exists (3.11+); otherwise with the small
 parser below, which reads exactly the TOML subset the kit's files use (comments, [table], [[array.of.tables]], bare
@@ -24,6 +25,10 @@ _HERE = Path(__file__).resolve()
 # an installed kit runs from <project>/.sdd/kit/sdd/tools/ (sdd/kit.py install): the project is four levels up, not two
 _INSTALLED = _HERE.parents[2].name == "kit" and _HERE.parents[3].name == ".sdd"
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else _HERE.parents[4 if _INSTALLED else 2]
+# where the tools live, relative to the project root, for every command a message or a generated block names: the
+# installed kit in a project (running from it, or pinning one under [kit], set below once the file is read), the
+# vendored copy in the kit's own repository and in a vendored scaffold
+TOOLS_REL = ".sdd/kit/sdd/tools" if _INSTALLED else "sdd/tools"
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
 
 # Kit defaults: the SDD method's own layout and tuning, the same in every repository that uses the kit. Not any
@@ -258,8 +263,10 @@ BASELINE_KEYS = {"version": str, "path": str, "tag": str, "marker_id": str, "req
 def load(path=CONFIG_FILE):
     """(config, problems): defaults merged key by key with the file; unknown or mistyped keys are problems."""
     cfg, problems = copy.deepcopy(DEFAULTS), []
+    # placeholder until the file sets a valid prefix, so ids still parse, also when the file is missing or unreadable
+    cfg["ids"]["package_prefix"] = "SDD"
     if not path.exists():
-        return cfg, [f"{path.name} not found — every project value is missing; create it with sdd_init.py (init, adopt or configure)"]
+        return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
         data = loads(path.read_text(encoding="utf-8"))
@@ -303,7 +310,7 @@ def load(path=CONFIG_FILE):
     for sec, keys in REQUIRED.items():
         given = data.get(sec) if isinstance(data.get(sec), dict) else {}
         for k in keys:
-            if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (sdd_init.py configure)")
+            if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (python3 {TOOLS_REL}/sdd_init.py configure)")
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
         cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
@@ -399,6 +406,8 @@ def verify_paths(cfg, root=None):
         if not rel: continue
         p = root / rel
         if not (p.is_dir() if kind == "dir" else p.is_file()): problems.append(f"{key}: {rel} does not exist")
+        elif key == "kit" and p.is_symlink():   # CI reads the installer from git: a link there turns the adoption fallback on
+            problems.append(f"kit: {rel} is a symbolic link; commit the installer itself (CI reads it from git)")
     return problems
 
 
@@ -483,6 +492,9 @@ def missing_keys(problems):
 
 
 CONFIG, PROBLEMS = load()
+# a project that pins a kit runs it from .sdd/kit whichever copy reads it (a vendored copy pointed at it with
+# SDD_ROOT, too), so its generated block and messages are the same from either
+if CONFIG["kit"]["package"]: TOOLS_REL = ".sdd/kit/sdd/tools"
 
 
 def package_re(prefix=None):

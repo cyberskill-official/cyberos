@@ -192,7 +192,8 @@ def verify(root=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Store CI and staging test reports with their SHA-256.")   # ADR-007 §8
+    ap = argparse.ArgumentParser(prog=f"python3 {sdd_config.TOOLS_REL}/archive_evidence.py",
+                                 description="Store CI and staging test reports with their SHA-256.")   # ADR-007 §8
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("archive", help="store one report for a commit")
     a.add_argument("--kind", choices=["ci", "staging"], required=True)

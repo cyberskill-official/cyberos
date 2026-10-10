@@ -1,6 +1,5 @@
-# SDD gate (kit template written by sdd/tools/sdd_init.py): records check, generated status blocks, tool tests.
-# Make `gate` the required status check of the branch protection once the repository is on GitHub.
-# Standard library Python 3.10+ only (ubuntu-24.04 ships 3.12). Nothing deploys or reads secrets.
+@@GATE_HEADER@@# Make both `gate` and `review-evidence` (review-evidence.yml) required status checks of the working branch once the
+# repository is on GitHub. Standard library Python 3.10+ only (ubuntu-24.04 ships 3.12). Nothing deploys.
 # Add implementation jobs (build, tests, dependency audit, secret scan) when there is an implementation.
 name: sdd gate
 on:
