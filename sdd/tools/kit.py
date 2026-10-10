@@ -533,10 +533,14 @@ class Registry:
         _check_digest(body, digest, size, what=descriptor.get("mediaType", "blob"))
         return body
 
-    def list_tags(self) -> list[str]:
+    def list_tags(self, missing_ok: bool = False) -> list[str]:
+        """The package's tags. missing_ok: a 404 on the first page means the package has no version yet, as before its
+        first push (run 38022388249); only the release tool asks for that, so install and update still refuse it."""
         tags, target = [], f"/v2/{self.repo}/tags/list"
-        for _ in range(100):
-            _, hdrs, body = self._call("GET", target, cap=MANIFEST_MAX)
+        for page_no in range(100):
+            status, hdrs, body = self._call("GET", target, cap=MANIFEST_MAX, ok=(200, 404) if missing_ok and page_no == 0 else (200,))
+            if status == 404:
+                return []
             try:
                 page = json.loads(body).get("tags") or []
             except (ValueError, AttributeError):
