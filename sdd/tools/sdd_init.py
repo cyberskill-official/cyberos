@@ -75,6 +75,18 @@ KIT_STEP = """      - name: The base is the working branch (a pull request again
           fi
           python3 -I "$src/sdd/kit.py" install --root . --config "$src/sdd/sdd.toml"
 """
+# the gate's header comment, true to what each form runs
+GATE_HEADER_INSTALLED = """\
+# SDD gate (written by sdd_init.py from the installed SDD kit): installs the kit release pinned under [kit] in
+# sdd/sdd.toml (on a pull request, the base branch's pin and installer; on the pull request that adopts the kit, its
+# own), then runs the records check, the generated-docs check and the read-only view. The kit's tool tests ran before
+# the release was signed, so none run here. It reads the secret SDD_KIT_TOKEN (a token that can read the kit package;
+# not needed when the package is public).
+"""
+GATE_HEADER_VENDORED = """\
+# SDD gate (written by sdd_init.py from a vendored copy of the SDD kit under sdd/tools): records check, generated
+# status blocks, the kit's tool tests and the read-only view. It reads no secret.
+"""
 # template file -> destination (relative to the target); @@SLUG@@ in a destination is replaced too
 LAYOUT = {
     "sdd.toml": "sdd/sdd.toml",
@@ -284,6 +296,7 @@ def placeholders(v, slug, targets, now, release=None):
     return {
         "@@TOOLS@@": ".sdd/kit/sdd/tools" if release else "sdd/tools",
         "@@KIT_PERMS@@": "  packages: read\n" if release else "", "@@KIT_STEP@@": KIT_STEP if release else "",
+        "@@GATE_HEADER@@": GATE_HEADER_INSTALLED if release else GATE_HEADER_VENDORED,
         "@@TITLE@@": v["name"], "@@SLUG@@": slug, "@@UPPER@@": upper, "@@OWNER@@": v["owner"],
         "@@CONST_ID@@": f"CONST-{upper}-001", "@@BRANCH@@": v["branch"],
         "@@APPROVER@@": json.dumps(v["approver"], ensure_ascii=False)[1:-1],

@@ -1,14 +1,16 @@
-# Required check `review-evidence` (DEC-070 as amended by DEC-077 and DEC-086): a pull request whose author is listed
-# under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
-# someone other than its author has approved its current head commit. The rule and the list run from the BASE
-# branch's pin and installer (sdd/sdd.toml [kit], sdd/kit.py): the kit release installed from them supplies
-# review_evidence.py.
-# A pull request cannot change the rule that judges it, short of editing this workflow itself (a known gap until
-# CODEOWNERS covers /.github/, revision v0.8). It runs only for pull requests into the working branch, and again when
-# a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
-# It runs only on pull-request events; each edit adds one more run on the same head commit, and
-# review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or
-# dismissed, so no stale failed run remains beside the current one (review 6074616562, M-A).
+# Required check `review-evidence` (written by sdd_init.py from the installed SDD kit). A pull request whose author is
+# listed under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only
+# when someone other than its author (and, when [review] approvers is set, one of them) has approved its current head
+# commit. The rule and the lists come from the BASE branch: its pin and installer (sdd/sdd.toml [kit], sdd/kit.py)
+# install the kit release that supplies review_evidence.py, so a pull request cannot change the rule that judges it.
+# Two exceptions: the pull request that adopts the kit (its base has no sdd/kit.py yet) is judged by its own installer
+# and pin, with a notice saying so; and a pull request can still edit this workflow itself, so protect /.github/ with
+# CODEOWNERS. It runs only for pull requests into the working branch, and again when a pull request is edited, so a
+# changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
+# on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
+# submitted, edited or dismissed, so no stale failed run remains beside the current one.
+# It reads the secret SDD_KIT_TOKEN (a token that can read the kit package; not needed when the package is public).
+# Make both `gate` and `review-evidence` required status checks of the working branch (`gate` is sdd-gate.yml).
 name: review evidence
 on:
   pull_request:
@@ -19,8 +21,7 @@ permissions:
   pull-requests: read
   packages: read
 # No concurrency group: every run of a head reads the same reviews and finishes on its own; a per-pull-request
-# cancel-in-progress group made re-run attempts cancel each other, leaving a cancelled required check (review
-# 6075231955, finding 1).
+# cancel-in-progress group made re-run attempts cancel each other, leaving a cancelled required check.
 jobs:
   review-evidence:
     name: review-evidence
@@ -38,7 +39,18 @@ jobs:
             /sdd/kit.py
             /sdd/sdd.toml
           sparse-checkout-cone-mode: false
-      - name: Install the base branch's pinned SDD kit
+      - name: The pull request that adopts the kit brings the installer its base lacks
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ -f sdd/kit.py ]; then exit 0; fi   # every later pull request: the base branch's pin and installer
+          echo "::notice::the base branch has no sdd/kit.py: this pull request adopts the SDD kit, so its own sdd/kit.py and sdd/sdd.toml install the kit that judges it"
+          git fetch --no-tags --depth=1 origin "$HEAD"
+          mkdir -p sdd
+          git show "$HEAD:sdd/kit.py" > sdd/kit.py
+          git show "$HEAD:sdd/sdd.toml" > sdd/sdd.toml
+      - name: Install the pinned SDD kit (the base branch's, or the adopting pull request's)
         env:
           SDD_KIT_TOKEN: ${{ secrets.SDD_KIT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}

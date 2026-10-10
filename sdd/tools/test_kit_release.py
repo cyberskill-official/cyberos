@@ -144,10 +144,22 @@ class Release(unittest.TestCase):
         self.assertNotIn("@@", gate)
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
         self.assertIn("/sdd/kit.py", rev); self.assertIn("python3 .sdd/kit/sdd/tools/review_evidence.py", rev)
+        # kit-docs-audit 5: the adopting pull request (no sdd/kit.py on its base) installs its own pin, after the base
+        # checkout and before the install; every later one the base's
+        self.assertLess(rev.index("ref: ${{ github.event.pull_request.base.ref }}"), rev.index('git show "$HEAD:sdd/kit.py"'))
+        self.assertLess(rev.index('git show "$HEAD:sdd/kit.py"'), rev.index("python3 -I sdd/kit.py install --root ."))
+        self.assertIn("::notice::the base branch has no sdd/kit.py", rev)
+        for wf in (gate, rev):   # accurate headers, and no ids that only mean something in the kit's repository
+            self.assertIn("both `gate` and `review-evidence`", wf)
+            self.assertIn("SDD_KIT_TOKEN", wf.split("\nname:")[0])
+            self.assertNotRegex(wf, r"DEC-\d|PRG-\d|review \d{6}|revision v\d")
+        self.assertIn("the records check, the generated-docs check and the read-only view", gate)
+        self.assertNotIn("reads secrets", gate); self.assertNotIn("tool tests.", gate.split("\nname:")[0])
         self.assertIn("branches: [main]", rev); self.assertIn("edited]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("@@", rev)
         upd = (b / ".github/workflows/kit-update.yml").read_text()
         self.assertIn("sdd-kit/$v", upd); self.assertNotIn("@@", upd)
+        self.assertNotRegex(upd, r"DEC-\d|PRG-\d|review \d{6}|revision v\d")
         check, propose = upd.split("\n  propose:\n")   # review 6066329394 L3: no job holds both token and write access
         self.assertIn("permissions: {}", check)
         self.assertIn("      packages: read", check); self.assertNotIn("write", check.split("\n  check:\n")[1])
@@ -246,7 +258,36 @@ class Release(unittest.TestCase):
         rev = (b / ".github/workflows/review-evidence.yml").read_text()
         self.assertIn("branches: [main]", rev); self.assertIn('test "$BASE_REF" = "main"', rev)
         self.assertNotIn("impl/first-wave", rev)
-        self.assertIn("branches: [main]", (b / ".github/workflows/sdd-gate.yml").read_text())
+        gate = (b / ".github/workflows/sdd-gate.yml").read_text()
+        self.assertIn("branches: [main]", gate)
+        self.assertIn("vendored copy of the SDD kit", gate); self.assertIn("It reads no secret", gate)
+        self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
+
+    def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
+        text = (HERE / "templates/review-evidence-installed.yml").read_text()
+        step = text[text.index("      - name: The pull request that adopts the kit"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        script = "\n".join(l[10:] for l in step.split("\n      - name:")[0].splitlines()) + "\n"
+        origin = self.tmp / "origin"; origin.mkdir()
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        g(origin, "init", "-q", "-b", "main"); (origin / "README.md").write_text("base\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        g(origin, "switch", "-q", "-c", "adopt"); (origin / "sdd").mkdir()
+        (origin / "sdd/kit.py").write_text("# the pull request's installer\n"); (origin / "sdd/sdd.toml").write_text("[kit]\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "sdd: kit"); head = g(origin, "rev-parse", "HEAD")
+        g(origin, "switch", "-q", "main")
+        work = self.tmp / "work"
+        g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+        run = lambda: subprocess.run(["bash", "-c", script], cwd=work, env={**GIT_ENV, "HEAD": head}, capture_output=True, text=True)
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("::notice::the base branch has no sdd/kit.py", r.stdout)
+        self.assertEqual((work / "sdd/kit.py").read_text(), "# the pull request's installer\n")
+        self.assertEqual((work / "sdd/sdd.toml").read_text(), "[kit]\n")
+        (work / "sdd/kit.py").write_text("# the base branch's installer\n")   # a later pull request: the base's stays
+        r = run()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr); self.assertNotIn("::notice::", r.stdout)
+        self.assertEqual((work / "sdd/kit.py").read_text(), "# the base branch's installer\n")
 
     def test_agent_names_are_one_word_each(self):   # nit 1, review 6083604295
         import copy

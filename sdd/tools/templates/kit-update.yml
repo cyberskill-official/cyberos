@@ -1,9 +1,9 @@
-# SDD kit updates (kit template written by sdd_init.py; DEC-105): every Monday, and on demand, asks the registry for a
+# SDD kit updates (written by sdd_init.py from the installed SDD kit): every Monday, and on demand, asks the registry for a
 # newer release of the kit pinned under [kit] in sdd/sdd.toml. A newer one is downloaded and verified with the PINNED
 # signer (a refused newest release is reported and the next one down is tried); then version and sha256 are bumped,
 # sdd/kit.py is refreshed from the release, and a pull request is opened, so the change of tools is reviewed like any
 # other. Nothing from the new release runs here.
-# Two jobs, so no job holds both the registry token and write access (review 6066329394, L3): `check` reads the
+# Two jobs, so no job holds both the registry token and write access to the repository: `check` reads the
 # registry and the repository only and hands the two changed files on as an artifact; `propose` never talks to the
 # registry, and only commits those two files and opens the pull request.
 # A pull request opened with the workflow's own token starts no other workflow: push to it, or close and reopen it, to
