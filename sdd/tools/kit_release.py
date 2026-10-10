@@ -43,14 +43,22 @@ def tracked(paths, rev="HEAD"):
     return out
 
 
+def is_test(path):
+    """A test module of the kit (test_*.py), which a release does not ship."""
+    name = path.rsplit("/", 1)[-1]
+    return name.startswith("test_") and name.endswith(".py")
+
+
 def members(signer, version):
     """(archive path, bytes, executable) for every file of a release, in archive order. The version is a member, so the
     signature covers it: a registry cannot serve an older signed archive under a newer tag (kit.py checks it)."""
-    want = [f"sdd/tools/{t}" for t in TOOLS + [INSTALLER]] + [f".github/workflows/{w}" for w in WORKFLOWS] + ["docs/guide/kit.md"]
+    # the kit's tests run in its own repository before a release is signed; inside a project they would fail (they
+    # scaffold from and compare against the kit's repository), so a release ships none (a vendored scaffold keeps them)
+    want = [f"sdd/tools/{t}" for t in TOOLS + [INSTALLER] if not is_test(t)] + [f".github/workflows/{w}" for w in WORKFLOWS] + ["docs/guide/kit.md"]
     files = tracked(want + ["sdd/tools/templates"])
     missing = [w for w in want if w not in files]
     if missing: raise SystemExit(f"not committed: {', '.join(missing)}")
-    out = [(name, data, exe) for name, (data, exe) in files.items() if "__pycache__" not in name]
+    out = [(name, data, exe) for name, (data, exe) in files.items() if "__pycache__" not in name and not is_test(name)]
     out.append((f"sdd/tools/{SIGNER}", signer.strip().encode() + b"\n", False))
     out.append(("sdd/tools/kit-version", version.encode() + b"\n", False))
     return sorted(out)

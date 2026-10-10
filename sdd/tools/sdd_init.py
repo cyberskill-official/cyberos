@@ -398,6 +398,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     else:
         tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
         for t in TOOLS:
+            if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
             if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
             shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
         if not (tools / "templates").exists():

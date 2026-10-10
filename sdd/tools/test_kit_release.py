@@ -50,6 +50,8 @@ class Release(unittest.TestCase):
                      "sdd/tools/templates/sdd-gate.yml", "sdd/tools/templates/kit-update.yml",
                      ".github/workflows/review-evidence.yml", "docs/guide/kit.md"):
             self.assertIn(need, got)
+        # kit-docs-audit 9: no test module; they scaffold from and compare against the kit's repository
+        self.assertEqual([n for n in got if n.rsplit("/", 1)[-1].startswith("test_")], [])
         for n in got:   # never the kit repository's records, plans, specification or implementation (DEC-103)
             self.assertFalse(n.startswith(("sdd/records", "sdd/specs", "sdd/plan", "sdd/tasks", "app/", "/")) or ".." in n
                              or "__pycache__" in n or n.endswith("kit_release.py"), n)
