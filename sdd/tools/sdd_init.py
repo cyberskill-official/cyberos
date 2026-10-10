@@ -499,7 +499,7 @@ def verify(root=None, github=None, out=print, runner=None):
     out(f"  working branch: {im['branch'] or '(not set)'}; implementation: {im['dir'] or 'none'}; migrations: {im['migrations'] or 'none'}")
     for n in notes: out(f"  note: {n}")
     for p in problems: out(f"  PROBLEM: {p}")
-    out(f"{len(problems)} problem(s)" + (" — fix them in sdd/sdd.toml (or run `sdd_init.py configure` for missing ones)" if problems else ""))
+    out(f"{len(problems)} problem(s)" + (f" — fix them in sdd/sdd.toml (or run `python3 {sdd_config.TOOLS_REL}/sdd_init.py configure` for missing ones)" if problems else ""))
     return len(problems)
 
 

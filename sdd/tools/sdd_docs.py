@@ -22,7 +22,8 @@ import sdd_config
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
 TARGETS = CFG["docs"]["targets"]
-BEGIN = "<!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->"
+TOOLS = sdd_config.TOOLS_REL   # .sdd/kit/sdd/tools in an installed project, sdd/tools in the kit's own repository
+BEGIN = f"<!-- BEGIN GENERATED STATUS — written by {TOOLS}/sdd_docs.py --write; status.py --check fails when stale -->"
 END = "<!-- END GENERATED STATUS -->"
 
 
@@ -75,7 +76,7 @@ def block():
              f"- {d['database_label']}: `{main[0]}` ({main[1]})" + (f"; {d['database_note']}." if d["database_note"] else ".") if main
              else f"- {d['database_label']}: not recorded with a `main-schema:` token.",
              "- CI: " + (", ".join(f"`.github/workflows/{w}`" for w in wfs) if wfs else "none") + ".",
-             f"- Live view: `python3 sdd/tools/status.py`; what is in force: `{CFG['paths']['standing']}`.",
+             f"- Live view: `python3 {TOOLS}/status.py`; what is in force: `{CFG['paths']['standing']}`.",
              END]
     return "\n".join(l for l in lines if l is not None)
 
@@ -89,7 +90,7 @@ def stale():
         s = p.read_text(encoding="utf-8")
         if BEGIN not in s or END not in s: out.append((t, "generated-status markers missing")); continue
         cur = s[s.index(BEGIN): s.index(END) + len(END)]
-        if cur != want: out.append((t, "generated status block is stale — run python3 sdd/tools/sdd_docs.py --write"))
+        if cur != want: out.append((t, f"generated status block is stale — run python3 {TOOLS}/sdd_docs.py --write"))
     return out
 
 

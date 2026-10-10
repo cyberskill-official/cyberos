@@ -5,7 +5,7 @@ same release, commits no tools and passes its records check with the installed t
 
   python3 -m unittest sdd/tools/test_kit_release.py
 """
-import hashlib, io, os, shutil, subprocess, sys, tarfile, tempfile, unittest
+import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -150,6 +150,26 @@ class Release(unittest.TestCase):
             r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools" / tool[0]), *tool[1:]], cwd=self.tmp,
                                capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, f"{tool}: {r.stdout[-2000:]}{r.stderr}")
+        # kit-docs-audit 2: every command the generated block and the messages name is where the tools are
+        for doc in ("README.md", "AGENTS.md"):
+            text = (b / doc).read_text()
+            self.assertIn("written by .sdd/kit/sdd/tools/sdd_docs.py --write", text)
+            self.assertIn("- Live view: `python3 .sdd/kit/sdd/tools/status.py`", text)
+            self.assertNotIn("python3 sdd/tools/", text)
+        readme = (b / "README.md").read_text()
+        (b / "README.md").write_text(readme.replace("- Gate 1 verdicts: none.", "- Gate 1 verdicts: STALE."))
+        toml = (b / "sdd/sdd.toml").read_text()
+        (b / "sdd/sdd.toml").write_text(re.sub(r'(?m)^owner = .*\n', "", toml, count=1))
+        with open(b / "sdd/records/progress.md", "a") as f:
+            f.write(f"| PRG-003 | 2099-01-01 10:00 +0700 | fixture | in progress | Owner One | report-sha256:{'a' * 64} |\n")
+        r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools/status.py"), "--check"], cwd=self.tmp,
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 1, r.stdout[-3000:])
+        for said in ("store it with python3 .sdd/kit/sdd/tools/archive_evidence.py",
+                     "stale — run python3 .sdd/kit/sdd/tools/sdd_docs.py --write",
+                     "missing project.owner — a project value with no default; set it (python3 .sdd/kit/sdd/tools/sdd_init.py configure)"):
+            self.assertIn(said, r.stdout)
+        self.assertNotIn("sdd/tools/", r.stdout.replace(".sdd/kit/sdd/tools/", "").replace("sdd/tools/**", ""))
 
     def test_only_the_release_job_holds_the_signing_key_through_its_environment(self):
         wf = HERE.parents[1] / ".github/workflows"

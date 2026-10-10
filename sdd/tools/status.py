@@ -629,12 +629,13 @@ for f_, why in sdd_docs.stale(): fail(f"{f_}: {why}")
 EVID = CFG["evidence"]
 ev_dir, ev_manifest = archive_evidence.paths(ROOT, CFG)
 ev_index, ev_problems = archive_evidence.load_index(ev_manifest, ev_dir)
-for p_ in ev_problems: fail(f"evidence custody: {p_} (sdd/tools/archive_evidence.py verify)")
+TOOLS_REL = sdd_config.TOOLS_REL   # the commands a message names run from where these tools live
+for p_ in ev_problems: fail(f"evidence custody: {p_} (python3 {TOOLS_REL}/archive_evidence.py verify)")
 REPORT_TOKEN = re.compile(r"report-sha256:([0-9a-f]{64})\b")
 for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
-        if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with sdd/tools/archive_evidence.py")
+        if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration

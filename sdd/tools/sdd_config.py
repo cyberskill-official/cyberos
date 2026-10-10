@@ -24,6 +24,9 @@ _HERE = Path(__file__).resolve()
 # an installed kit runs from <project>/.sdd/kit/sdd/tools/ (sdd/kit.py install): the project is four levels up, not two
 _INSTALLED = _HERE.parents[2].name == "kit" and _HERE.parents[3].name == ".sdd"
 ROOT = Path(os.environ["SDD_ROOT"]).resolve() if os.environ.get("SDD_ROOT") else _HERE.parents[4 if _INSTALLED else 2]
+# where the running tools live, relative to the project root, for every command a message or a generated block names:
+# the installed kit in a project, the vendored copy in the kit's own repository (and in a vendored scaffold)
+TOOLS_REL = ".sdd/kit/sdd/tools" if _INSTALLED else "sdd/tools"
 CONFIG_FILE = ROOT / "sdd/sdd.toml"
 
 # Kit defaults: the SDD method's own layout and tuning, the same in every repository that uses the kit. Not any
@@ -259,7 +262,7 @@ def load(path=CONFIG_FILE):
     """(config, problems): defaults merged key by key with the file; unknown or mistyped keys are problems."""
     cfg, problems = copy.deepcopy(DEFAULTS), []
     if not path.exists():
-        return cfg, [f"{path.name} not found — every project value is missing; create it with sdd_init.py (init, adopt or configure)"]
+        return cfg, [f"{path.name} not found — every project value is missing; create it with python3 {TOOLS_REL}/sdd_init.py (init, adopt or configure)"]
     loads, _ = _toml_reader()
     try:
         data = loads(path.read_text(encoding="utf-8"))
@@ -303,7 +306,7 @@ def load(path=CONFIG_FILE):
     for sec, keys in REQUIRED.items():
         given = data.get(sec) if isinstance(data.get(sec), dict) else {}
         for k in keys:
-            if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (sdd_init.py configure)")
+            if k not in given: problems.append(f"{path.name}: missing {sec}.{k} — a project value with no default; set it (python3 {TOOLS_REL}/sdd_init.py configure)")
     if not re.fullmatch(r"[A-Z][A-Z0-9]*", cfg["ids"]["package_prefix"]):
         if "package_prefix" in (data.get("ids") or {}): problems.append(f"{path.name}: ids.package_prefix must match [A-Z][A-Z0-9]*")
         cfg["ids"]["package_prefix"] = "SDD"   # placeholder so ids still parse; the problem above (or the missing key) fails the check
