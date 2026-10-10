@@ -36,7 +36,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
     on) cites a stored report on its row or a binding row before its session ends
 """
-import datetime, hashlib, os, re, subprocess, sys, unicodedata
+import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -125,6 +125,19 @@ if LEGACY_TIP and re.fullmatch(r"[0-9a-f]{7,40}", LEGACY_TIP) and git("rev-parse
     elif git("merge-base", "--is-ancestor", LEGACY_TIP, "HEAD") is None: problem = "is not an ancestor of HEAD"
     else: problem = None
     if problem: (warn if shallow else fail)(f"configuration: repository.legacy_tip {LEGACY_TIP} {problem}" + (" (shallow clone: not decided)" if shallow else ""))
+# a project that pins a kit release ([kit] set; never the kit's own repository, where it is empty) should run it: the
+# note kit.py install leaves in .sdd/kit/.installed names the release installed there (a warning: CI installs first)
+KIT_PIN = CFG["kit"]
+if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
+    kit_dir = ROOT / ".sdd/kit"
+    try: kit_rec = json.loads((kit_dir / ".installed").read_text(encoding="utf-8"))
+    except (OSError, ValueError): kit_rec = None
+    def kit_name(r): return f"{r.get('version') or '?'} (sha256 {str(r.get('sha256') or '?')[:12]}, {r.get('package') or '?'})"
+    if not kit_dir.is_dir(): have = "missing"
+    elif not isinstance(kit_rec, dict): have = "not a recorded install (no readable .installed)"
+    elif any(kit_rec.get(k) != KIT_PIN[k] for k in ("package", "version", "sha256")): have = kit_name(kit_rec)
+    else: have = None
+    if have: warn(f"the installed kit (.sdd/kit) is {have}, the pin is {kit_name(KIT_PIN)}: run python3 sdd/kit.py install")
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")

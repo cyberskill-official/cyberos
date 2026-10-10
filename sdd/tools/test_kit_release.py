@@ -167,17 +167,31 @@ class Release(unittest.TestCase):
         self.assertNotIn("SDD_KIT_TOKEN", propose); self.assertNotIn("kit.py update", propose)
         self.assertIn(".sdd/", (b / ".gitignore").read_text().splitlines())
         self.assertIn("python3 .sdd/kit/sdd/tools/status.py", (b / "AGENTS.md").read_text())
+        # kit-docs-audit 8: before the install, the records check warns that the pinned kit is not installed
+        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
+        r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], cwd=self.tmp, capture_output=True, text=True,
+                           env={**env, "SDD_ROOT": str(b)})
+        self.assertIn(f"WARNING: the installed kit (.sdd/kit) is missing, the pin is 0.1.0 (sha256 {digest[:12]}, ghcr.io/{REPO}):"
+                      " run python3 sdd/kit.py install", r.stdout)
         # the new project installs its pin and passes its records check with the installed tools
         kit.install(b, kit.read_pin(b / "sdd/sdd.toml"), registry=self.reg)
         for cmd in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "sdd: kit"]):
             subprocess.run(["git", *cmd], cwd=b, check=True, env=GIT_ENV, capture_output=True)
         self.assertEqual(subprocess.run(["git", "status", "--porcelain", "--ignored", ".sdd"], cwd=b, env=GIT_ENV,
                                         capture_output=True, text=True).stdout.strip(), "!! .sdd/")
-        env = {k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"}
         for tool in (["status.py", "--check"], ["sdd_docs.py", "--check"], ["sdd_init.py", "verify"]):
             r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools" / tool[0]), *tool[1:]], cwd=self.tmp,
                                capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, f"{tool}: {r.stdout[-2000:]}{r.stderr}")
+            self.assertNotIn("the installed kit (.sdd/kit)", r.stdout)
+        # kit-docs-audit 8: an install of another release than the pin is a warning, not a failure
+        rec = b / ".sdd/kit/.installed"
+        rec.write_text(rec.read_text().replace('"version": "0.1.0"', '"version": "0.0.9"'))
+        r = subprocess.run([sys.executable, "-B", str(b / ".sdd/kit/sdd/tools/status.py"), "--check"], cwd=self.tmp,
+                           capture_output=True, text=True, env=env)
+        self.assertEqual(r.returncode, 0, r.stdout[-2000:])
+        self.assertIn(f"WARNING: the installed kit (.sdd/kit) is 0.0.9 (sha256 {digest[:12]}, ghcr.io/{REPO}), the pin is 0.1.0", r.stdout)
+        rec.write_text(rec.read_text().replace('"version": "0.0.9"', '"version": "0.1.0"'))
         # kit-docs-audit 2: every command the generated block and the messages name is where the tools are
         for doc in ("README.md", "AGENTS.md"):
             text = (b / doc).read_text()
