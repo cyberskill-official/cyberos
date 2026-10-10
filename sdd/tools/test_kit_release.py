@@ -123,7 +123,8 @@ class Release(unittest.TestCase):
         self.assertTrue(h.startswith("usage: python3 sdd/tools/sdd_init.py"), h[:200])
         # kit-docs-audit 4: the closing line installs the kit before the records check and names both required checks
         nxt = r.stdout.strip().splitlines()[-1]
-        self.assertTrue(nxt.startswith("next: python3 sdd/kit.py install "), nxt)
+        # b is no git repository yet: the line starts with creating it (review 6095984543, L-1)
+        self.assertTrue(nxt.startswith("next: git init -b main; python3 sdd/kit.py install "), nxt)
         self.assertLess(nxt.index("sdd/kit.py install"), nxt.index("python3 .sdd/kit/sdd/tools/status.py --check"))
         self.assertIn("both `gate` and `review-evidence` required checks", nxt)
         # kit-docs-audit 3: adopting a repository with its own .gitignore says to add .sdd/ to it
