@@ -263,51 +263,83 @@ class Release(unittest.TestCase):
         self.assertIn("vendored copy of the SDD kit", gate); self.assertIn("It reads no secret", gate)
         self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
 
-    def test_a_kit_update_whose_pull_request_was_not_opened_is_retried_and_fails_loudly(self):   # kit-docs-audit 6
+    def test_a_kit_update_proposes_only_verified_files_on_a_fresh_branch(self):   # kit-docs-audit 6 and its security review
         if subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode:
             self.skipTest("the step reads sdd.toml with tomllib (python3 >= 3.11, as on ubuntu-24.04)")
+        import json
         text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
         step = text[text.index("      - name: Open the pull request"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):]
-        # gh is a shell function standing in for the GitHub CLI: it logs each call, lists $GH_STATES, and opens a pull
-        # request only when $GH_CREATE is ok (as when the Actions setting forbids it otherwise)
-        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$2" in list) printf "%s" "$GH_STATES" ;; create) [ "$GH_CREATE" = ok ] || '
-                  '{ echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
+        # gh is a shell function standing in for the GitHub CLI: it logs each call; `api user` answers $GH_ME (or fails,
+        # as for the workflow token), `pr list` prints $GH_PRS, and `pr create` succeeds only when $GH_CREATE is ok
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "api user") [ -n "$GH_ME" ] && echo "$GH_ME" ;; "pr list") printf "%s" "$GH_PRS" ;; '
+                  '"pr create") [ "$GH_CREATE" = ok ] || { echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
                   + "\n".join(l[10:] for l in step.splitlines()) + "\n")
         g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
         origin = self.tmp / "origin"; (origin / "sdd").mkdir(parents=True)
         g(origin, "init", "-q", "-b", "main")
         (origin / "sdd/sdd.toml").write_text('[kit]\nversion = "0.1.0"\n'); (origin / "sdd/kit.py").write_text("# 0.1.0\n")
         g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        sha = "ab" * 32
         temp = self.tmp / "runner"; (temp / "kit-update/sdd").mkdir(parents=True)
-        (temp / "kit-update/sdd/sdd.toml").write_text('[kit]\nversion = "0.2.0"\n'); (temp / "kit-update/sdd/kit.py").write_text("# 0.2.0\n")
+        verified = {"sdd/sdd.toml": f'[kit]\nversion = "0.2.0"\nsha256 = "{sha}"\n', "sdd/kit.py": "# 0.2.0, verified\n"}
+        for rel, body in verified.items(): (temp / "kit-update" / rel).write_text(body)
         (temp / "kit-update/update.txt").write_text("0.2.0\n")
-        def run(states="", create="fail"):
+        prefix = f"sdd-kit/0.2.0-{sha[:12]}-"
+        runs = iter(range(100, 200))
+        def pr(num, state, ref, login="app/github-actions", cross=False, commits=1):
+            return {"number": num, "state": state, "headRefName": ref, "author": {"login": login}, "isCrossRepository": cross,
+                    "commits": [{}] * commits}
+        def run(prs=(), create="ok", me="", edit=None):
             work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
             g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+            if edit: edit(work)
             log = self.tmp / "gh.log"; log.write_text("")
-            env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log),
-                   "GH_STATES": states, "GH_CREATE": create}
+            env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log), "GH_PRS": json.dumps(list(prs)), "GH_CREATE": create,
+                   "GH_ME": me, "GITHUB_RUN_ID": str(next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
             r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr, log.read_text()
-        code, out, calls = run()   # pushed, but the pull request could not be opened: a clear failure
+        branches = lambda: sorted(b.strip(" *+") for b in g(origin, "branch", "--list", "sdd-kit/*").splitlines())
+        # the pull request cannot be opened (the Actions setting is off): a clear failure, and no branch left behind
+        code, out, calls = run(create="fail")
         self.assertEqual(code, 1, out)
-        self.assertIn("::error::could not open the pull request for sdd-kit/0.2.0", out)
+        self.assertIn("::error::could not open the pull request for kit 0.2.0", out)
         self.assertIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
-        self.assertTrue(g(origin, "rev-parse", "--verify", "sdd-kit/0.2.0"))
-        code, out, calls = run()   # the next run sees the branch without a pull request: it tries again, not exit 0
-        self.assertEqual(code, 1, out); self.assertIn("exists without a pull request: opening it", out)
-        self.assertIn("pr create", calls)
-        code, out, calls = run(create="ok")
-        self.assertEqual(code, 0, out); self.assertIn("pr create --base main --head sdd-kit/0.2.0", calls)
-        code, out, calls = run(states="OPEN")
-        self.assertEqual(code, 0, out); self.assertIn("its pull request is open", out); self.assertNotIn("pr create", calls)
-        code, out, calls = run(states="CLOSED")
-        self.assertEqual(code, 0, out); self.assertIn("was closed", out); self.assertNotIn("pr create", calls)
-        work = self.tmp / "work"; (work / "README.md").write_text("changed\n")   # still only the two files may change
-        r = subprocess.run(["bash", "-c", script], cwd=work, env={**GIT_ENV, "RUNNER_TEMP": str(temp),
-                           "GH_LOG": str(self.tmp / "gh.log"), "GH_STATES": "", "GH_CREATE": "ok"}, capture_output=True, text=True)
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change", r.stdout)
+        self.assertEqual(branches(), [])
+        # someone else's branch and pull requests of the expected names neither stop the update nor are reused
+        g(origin, "branch", "sdd-kit/0.2.0"); g(origin, "branch", prefix + "7-1")
+        others = [pr(1, "OPEN", prefix + "7-1", login="mallory"), pr(2, "OPEN", "sdd-kit/0.2.0"),
+                  pr(3, "OPEN", prefix + "8-1", cross=True), pr(4, "CLOSED", prefix + "9-1", login="mallory"),
+                  pr(5, "OPEN", prefix + "7-1", commits=2)]
+        code, out, calls = run(prs=others)
+        self.assertEqual(code, 0, out)
+        new = [b for b in branches() if b not in ("sdd-kit/0.2.0", prefix + "7-1")]
+        self.assertEqual(len(new), 1, branches()); ours = new[0]
+        self.assertTrue(ours.startswith(prefix) and ours.endswith("-1"), ours)
+        self.assertIn(f"pr create --base main --head {ours}", calls)
+        self.assertEqual(g(origin, "rev-parse", f"{ours}~1"), g(origin, "rev-parse", "main"))   # one commit on the working branch
+        self.assertEqual(sorted(g(origin, "diff", "--name-only", "main", ours).splitlines()), ["sdd/kit.py", "sdd/sdd.toml"])
+        for rel, body in verified.items(): self.assertEqual(g(origin, "show", f"{ours}:{rel}") + "\n", body)
+        # our own open pull request holding exactly the verified files: nothing to do
+        code, out, calls = run(prs=[pr(6, "OPEN", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("already proposes these verified files", out); self.assertNotIn("pr create", calls)
+        # ... but not when its head was changed afterwards (another sdd/kit.py, or another file): a fresh branch again
+        g(origin, "switch", "-q", ours); (origin / "sdd/kit.py").write_text("# not the verified installer\n")
+        g(origin, "commit", "-q", "-a", "--amend", "-m", "sdd: kit 0.2.0"); g(origin, "switch", "-q", "main")
+        code, out, calls = run(prs=[pr(6, "OPEN", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("no longer holds exactly the verified files", out); self.assertIn("pr create", calls)
+        # a pull request of ours that was closed (declined): not proposed again
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours)])
+        self.assertEqual(code, 0, out); self.assertIn("was closed: not proposed again", out); self.assertNotIn("pr create", calls)
+        # with SDD_KIT_PR_TOKEN the account is the token's owner: the bot's pull request is then not ours
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours)], me="kit-bot")
+        self.assertEqual(code, 0, out); self.assertIn("pr create", calls)
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")], me="kit-bot")
+        self.assertEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        # still only the two files may change
+        code, out, calls = run(edit=lambda w: (w / "README.md").write_text("changed\n"))
+        self.assertEqual(code, 1, out); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change (README.md did)", out)
+        self.assertNotIn("pr ", calls)
 
     def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
         text = (HERE / "templates/review-evidence-installed.yml").read_text()
