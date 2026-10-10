@@ -539,16 +539,31 @@ def main(argv=None):
         keys = configure(a.target, values, interactive)
         if keys: print("written:", ", ".join(keys))
         return 1 if verify(a.target) else 0
-    target, written, aside, skipped = scaffold(a.target, a.cmd, values, interactive=interactive)
+    release = running_release()
+    target, written, aside, skipped = scaffold(a.target, a.cmd, values, interactive=interactive, release=release)
     print(f"{'scaffolded' if a.cmd == 'init' else 'adopted'} {target}:")
     for w in written: print("  ", w)
     for d, alt in aside.items(): print(f"   kept your {d}; the kit's version is {alt} — link it from yours")
-    for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (" (add __pycache__/ and *.pyc)" if s == ".gitignore" else ""))
+    for s in skipped: print(f"   kept your {s}; the kit's version was not written" + (f" ({ignore_hint(release)})" if s == ".gitignore" else ""))
     problems = verify(target)
-    tools = ".sdd/kit/sdd/tools" if (target / "sdd/kit.py").exists() and not (target / "sdd/tools/status.py").exists() else "sdd/tools"
-    print(f"next: git add -A && git commit -m 'sdd: kit'; then python3 {tools}/status.py --check; on GitHub make `gate`"
-          " and `review-evidence` required checks of the working branch")
+    print(next_steps(release))
     return 1 if problems else 0
+
+
+def ignore_hint(release):
+    """What an existing .gitignore must gain: above all .sdd/ in the installed form, or `git add -A` stages the kit."""
+    if release: return "add .sdd/ to it before you commit, or `git add -A` stages the installed kit; also .sdd-view/, __pycache__/ and *.pyc"
+    return "add .sdd/, .sdd-view/, __pycache__/ and *.pyc to it"
+
+
+def next_steps(release):
+    """The closing `next:` line of init and adopt."""
+    checks = "on GitHub make both `gate` and `review-evidence` required checks of the working branch"
+    if release:
+        return ("next: python3 sdd/kit.py install (fetches the release pinned under [kit] into .sdd/kit/ and verifies it);"
+                f" git add -A && git commit -m 'sdd: kit'; then python3 .sdd/kit/sdd/tools/status.py --check; {checks},"
+                " and store a token that can read the kit package as the secret SDD_KIT_TOKEN when the package is not public")
+    return f"next: git add -A && git commit -m 'sdd: kit'; then python3 sdd/tools/status.py --check; {checks}"
 
 
 if __name__ == "__main__":

@@ -113,6 +113,22 @@ class Release(unittest.TestCase):
                             "--branch", "main", "--impl-dir", "none", "--migrations", "none"],
                            capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # kit-docs-audit 4: the closing line installs the kit before the records check and names both required checks
+        nxt = r.stdout.strip().splitlines()[-1]
+        self.assertTrue(nxt.startswith("next: python3 sdd/kit.py install "), nxt)
+        self.assertLess(nxt.index("sdd/kit.py install"), nxt.index("python3 .sdd/kit/sdd/tools/status.py --check"))
+        self.assertIn("both `gate` and `review-evidence` required checks", nxt)
+        # kit-docs-audit 3: adopting a repository with its own .gitignore says to add .sdd/ to it
+        c = self.tmp / "c"; c.mkdir(); (c / ".gitignore").write_text("node_modules/\n")
+        r = subprocess.run([sys.executable, "-B", str(installed / "sdd_init.py"), "adopt", str(c), "--no-input",
+                            "--name", "Adopted", "--owner", "Owner One", "--approver", "Owner One", "--evidence-reviewer",
+                            "Reviewer Two", "--god", "none", "--approvers", "any", "--exempt-authors", "none",
+                            "--branch", "main", "--impl-dir", "none", "--migrations", "none", "--legacy-tip", "none"],
+                           capture_output=True, text=True, env={k: v for k, v in GIT_ENV.items() if k != "SDD_ROOT"})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("kept your .gitignore; the kit's version was not written (add .sdd/ to it before you commit, or "
+                      "`git add -A` stages the installed kit; also .sdd-view/, __pycache__/ and *.pyc)", r.stdout)
+        self.assertEqual((c / ".gitignore").read_text(), "node_modules/\n")
         # the release packs kit.py as committed (nit c), so compare with git's copy, not the working tree's
         self.assertEqual((b / "sdd/kit.py").read_bytes(), kit_release.tracked(["sdd/tools/kit.py"])["sdd/tools/kit.py"][0])
         self.assertFalse((b / "sdd/tools").exists(), "an installed project commits no tools")
