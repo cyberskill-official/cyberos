@@ -3,9 +3,10 @@
 # when someone other than its author (and, when [review] approvers is set, one of them) has approved its current head
 # commit. The rule and the lists come from the BASE branch: its pin and installer (sdd/sdd.toml [kit], sdd/kit.py)
 # install the kit release that supplies review_evidence.py, so a pull request cannot change the rule that judges it.
-# Two exceptions: the pull request that adopts the kit (its base has no sdd/kit.py yet) is judged by its own installer
-# and pin, with a notice saying so; and a pull request can still edit this workflow itself, so protect /.github/ with
-# CODEOWNERS. It runs only for pull requests into the working branch, and again when a pull request is edited, so a
+# Two exceptions: while the base has no sdd/kit.py (before the kit is adopted) any pull request is judged by its own
+# installer, pin and [review] lists, with a notice saying so, so after the adoption merges re-run this check on every
+# other open pull request into the working branch; and a pull request can still edit this workflow itself, so protect
+# /.github/ with CODEOWNERS. It runs only for pull requests into the working branch, and again when a pull request is edited, so a
 # changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
