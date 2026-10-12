@@ -35,6 +35,10 @@ describe("readServerEvents", () => {
     ]);
   });
 
+  it("skips the server's keep-alive comments", async () => {
+    expect(await all(body(": ping\n\n", 'event: done\ndata: {"type": "done"}\n\n', ": ping\n\n"))).toEqual([{ type: "done" }]);
+  });
+
   it("ignores an unfinished last event", async () => {
     expect(await all(body('event: done\ndata: {"type": "done"}\n\nevent: text_delta\ndata: {"ty'))).toEqual([{ type: "done" }]);
   });

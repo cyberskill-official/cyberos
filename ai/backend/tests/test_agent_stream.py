@@ -240,3 +240,19 @@ async def test_relay_turns_a_failing_agent_into_an_error_event():
     chunks = [chunk async for chunk in relay(events())]
 
     assert chunks[-1].startswith("event: error\n")
+
+
+async def test_relay_keeps_a_quiet_stream_alive_with_comment_pings(monkeypatch):
+    import cyberos_ai.api.chat as chat_api
+
+    monkeypatch.setattr(chat_api, "HEARTBEAT_SECONDS", 0.05)
+
+    async def events():
+        yield {"type": "status", "message": "🧠 Đang suy luận kỹ, có thể mất vài phút..."}
+        await asyncio.sleep(0.2)  # the model thinks: nothing to send for a while
+        yield {"type": "done"}
+
+    chunks = [chunk async for chunk in relay(events())]
+
+    assert ": ping\n\n" in chunks
+    assert chunks[0].startswith("event: status") and chunks[-1].startswith("event: done")

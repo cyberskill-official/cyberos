@@ -141,6 +141,10 @@ async def chat_stream(body: ChatRequest, request: Request, user: User, agent: Ag
     return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
+# load balancers and proxies drop a connection idle for about 60 s; a thinking model is silent longer than that
+HEARTBEAT_SECONDS = 15.0
+
+
 async def relay(events: AsyncIterator[dict]) -> AsyncIterator[str]:
     """Runs the agent in its own task and forwards its events. When the client goes away, Starlette stops this
     generator (cancelled while waiting, or closed): the agent's task is cancelled with it, so the model stops."""
@@ -158,7 +162,14 @@ async def relay(events: AsyncIterator[dict]) -> AsyncIterator[str]:
 
     task = asyncio.create_task(pump())
     try:
-        while (event := await queue.get()) is not None:
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+            except TimeoutError:  # the model is thinking: a comment line keeps proxies from closing the connection
+                yield ": ping\n\n"
+                continue
+            if event is None:
+                break
             yield f"event: {event['type']}\ndata: {json.dumps(event, ensure_ascii=False)}\n\n"
     finally:
         if not task.done():
