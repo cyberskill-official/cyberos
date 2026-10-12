@@ -23,7 +23,7 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 ## 1. Detection and triage
 1. Note **T-detect** (first human awareness) and the source (alert, probe, user report).
 2. Classify: (a) bad release, (b) logical corruption / bad migration, (c) attachment loss or corruption, (d) provider or regional outage, (e) credential or JWT compromise, (f) account lockout, (g) project deletion.
-3. Freeze writes if data integrity is in doubt (S starts recovery at /admin, "Recovery in progress (maintenance)": every database write function refuses with the reason and the GUI shows the read-only notice on every page - spec §13, DEC-126, migration 0060; cron and the connector are refused too until S ends it).
+3. Freeze writes if data integrity is in doubt (S starts recovery at /admin, "Recovery in progress (maintenance)": every database write function refuses, and the GUI shows the read-only notice on every page - spec §13, DEC-126, migration 0060; cron and the connector are refused too until S ends it).
 4. Open the incident record (draft) with T-detect and classification.
 
 ## 2. Class (a) — bad release, no data damage

@@ -6,7 +6,7 @@ import { DomainError, fromPostgres } from "./errors";
 export type MaintenanceWindow = { window_id: string; reason: string; started_at: string; started_by: string; ended_at: string | null; ended_by: string | null; end_reason: string | null };
 /** maintenance_view: the open window for the banner; `history` (the last 20 windows) for S only. */
 export type MaintenanceState = { active: false; history?: MaintenanceWindow[] }
-  | { active: true; window_id: string; reason: string; started_at: string; started_by: string; history?: MaintenanceWindow[] };
+  | { active: true; window_id: string; reason?: string; started_at: string; started_by?: string; history?: MaintenanceWindow[] };   // reason for admitted users, started_by for S (0061)
 
 export async function setMaintenance(db: SupabaseClient, a: { active: unknown; reason: unknown; actorId: string; requestId: string }) {
   if (typeof a.active !== "boolean") throw new DomainError("UNPROCESSABLE", "active must be a boolean");

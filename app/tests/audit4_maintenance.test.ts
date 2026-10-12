@@ -72,8 +72,8 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect((await rpc<{ status: string }>("set_maintenance", [true, "again", U.stephen, rid()])).status).toBe("unchanged");
   });
 
-  it("while it is set a member's write is refused with ERR_MAINTENANCE naming the reason; S's writes too", async () => {
-    await expect(rpc("create_draft", [project, "During recovery", U.demo, rid()])).rejects.toThrow(/ERR_MAINTENANCE: .*restore drill/);
+  it("while it is set a member's write is refused with ERR_MAINTENANCE naming the time, not the reason (0061); S's writes too", async () => {
+    await expect(rpc("create_draft", [project, "During recovery", U.demo, rid()])).rejects.toThrow(/ERR_MAINTENANCE: Recovery in progress since \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\. The system is read-only/);
     await expect(rpc("create_package", [project, "During recovery", U.stephen, rid()])).rejects.toThrow(/ERR_MAINTENANCE/);
     await expect(rpc("add_member", [project, U.outsider, U.stephen, rid()])).rejects.toThrow(/ERR_MAINTENANCE/);
   });
@@ -128,6 +128,30 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     for (const sig of ["set_maintenance(boolean,text,uuid,uuid)", "maintenance_guard()", "maintenance_view(uuid)"]) {
       for (const role of ["anon", "authenticated"])
         expect((await db.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, sig])).rows[0].ok, `${role} ${sig}`).toBe(false);
+    }
+  });
+});
+
+describe("DEC-126 maintenance flag discloses S's reason only to admitted users (security review of 0060; AC-02, F-035)", () => {
+  it("an unadmitted user sees that recovery is in progress and since when, never the reason or who started it", async () => {
+    const r = rid();
+    await rpc("set_maintenance", [true, "restore from 2026-10-12 backup after a suspected leak", U.stephen, r]);
+    try {
+      const pending = await rpc<Record<string, unknown>>("maintenance_view", [U.pending]);
+      expect(pending.active).toBe(true);
+      expect(pending.started_at).toBeTruthy();
+      expect(pending).not.toHaveProperty("reason");
+      expect(pending).not.toHaveProperty("started_by");
+      const member = await rpc<Record<string, unknown>>("maintenance_view", [U.demo]);
+      expect(member.reason).toMatch(/suspected leak/);
+      expect(member).not.toHaveProperty("started_by");   // the operator's email is S's own view
+      const admin = await rpc<Record<string, unknown>>("maintenance_view", [U.stephen]);
+      expect(admin.started_by).toBeTruthy();
+      // the guard runs before a write function's own authorization, so its refusal names no reason
+      await expect(rpc("add_member", [project, U.pending, U.pending, rid()])).rejects.toThrow(/ERR_MAINTENANCE: Recovery in progress since/);
+      await expect(rpc("add_member", [project, U.pending, U.pending, rid()])).rejects.not.toThrow(/suspected leak/);
+    } finally {
+      await rpc("set_maintenance", [false, null, U.stephen, rid()]);
     }
   });
 });
