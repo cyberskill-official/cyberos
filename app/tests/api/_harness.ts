@@ -28,7 +28,7 @@ function fakeClient() {
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }
     },
     storage: { from: (bucket: string) => ({
-      createSignedUrl: async (path: string, ttl: number) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }),
+      createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
       // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
       createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
       download: async (path: string) => {

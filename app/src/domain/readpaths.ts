@@ -24,7 +24,8 @@ export function requireSha256(v: unknown): string {
 export async function objectAccess(db: SupabaseClient, a: { sha: string; projectId: string; actorId: string }) {
   const d = await call<AccessDecision>(db, "authorize_object_access", { p_sha: a.sha, p_project: a.projectId, p_actor: a.actorId });
   if (!d.allowed) throw new DomainError(d.reason === "forbidden" ? "FORBIDDEN" : "NOT_FOUND");
-  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS);
+  // signed as a download (Content-Disposition: attachment), so the bytes are never rendered inline on the storage origin
+  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUrl(d.storage_path, ACCESS_URL_SECONDS, { download: true });
   if (error || !data) throw new DomainError("UNPROCESSABLE", `could not sign URL: ${error?.message ?? "unknown"}`);
   return { url: data.signedUrl, expires_in_seconds: ACCESS_URL_SECONDS, mime: d.mime, size_bytes: d.size_bytes };
 }
