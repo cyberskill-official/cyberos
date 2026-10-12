@@ -183,7 +183,7 @@ class TracedOpenAI:
 
     Not langfuse.openai: that patches the openai package for the whole process, so ChatOpenAI's calls, already traced
     by the callback handler, would be recorded twice. A completion is named after its structured output schema
-    (spec_selection, query_entities, graph_extraction), else chat_completion.
+    (spec_choice, query_terms, graph_extraction), else chat_completion.
     """
 
     def __init__(self, client: Any, tracing: Tracing) -> None:

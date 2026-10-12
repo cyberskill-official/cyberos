@@ -22,7 +22,8 @@ flowchart LR
 - **Discovery:** every subclass of `BaseAgentTool` defined in a module directly inside `cyberos_ai/tools/` is
   registered when the app starts. There is no list to edit. A module in a sub-folder is not found.
 - **The model chooses from the description:** it decides when to call your tool by reading `description`, and fills
-  the arguments from `args_schema` (a Pydantic model; each field's `description` is shown to it too).
+  the arguments from `args_schema` (a Pydantic model; each field's `description` is shown to it too). A class
+  docstring is for developers only: the model never sees it.
 - **Validation at startup:** a `name` not matching `^[a-z][a-z0-9_]{2,63}$`, a description under 10 words, or two
   tools with the same name stop the app at startup, with a Pydantic error naming the problem.
 - **A tool never crashes a chat:** `execute()` (in `base.py`) validates the arguments, applies `timeout_seconds`

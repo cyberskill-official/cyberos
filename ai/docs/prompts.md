@@ -1,7 +1,8 @@
 # Prompt dictionary
 
-Every text the AI core sends to a model lives in `ai/backend/prompts/*.yaml`, never in Python, so a PO or SA can read
-and change it without touching code. Each file has:
+The prompts the AI core sends to a model live in `ai/backend/prompts/*.yaml`, so a PO or SA can read and change them
+without touching code; a few short texts stay in code next to the logic that sends them ([texts in code](#texts-in-code)).
+Each file has:
 
 - a `#` comment block at the top: what the prompt is for and its placeholders;
 - `system:` the instructions (the model's role and rules);
@@ -78,6 +79,22 @@ format.
 - **Safe to edit:** naming conventions and examples; after a change, run the ingestion again
   (`scripts.ingest_sdd_to_graph`) so the graph follows.
 - **Keep in step with:** `query_entities.yaml`, and the allowed labels and relations in `services/graph_models.py`.
+
+## Texts in code
+
+Short instructions the agent adds in specific situations, in `backend/cyberos_ai/services/agent.py`; change them with
+a developer, since tests check the behaviour they drive.
+
+| Constant | Sent to the model when | Purpose |
+|---|---|---|
+| `SUMMARY_NOTICE` | the session has a summary | labels the summary as context, not a source |
+| `SPECS_READ` | specs were read whole this turn | reminds a small model, right before the question, to answer from them |
+| `CORRECTION` | an answer cites a spec no tool returned | asks for the answer again (issue 2.4) |
+| `GROUNDING` | an answer names a code, status, API or table no spec read states | asks for a rewrite without them |
+
+The tools' own `description` texts (in `backend/cyberos_ai/tools/*.py`) are shown to the model too: they decide when it
+calls a tool ([add a tool](add-a-tool.md)). Texts the user sees but the model never does (the status line, the
+guardrail's `REFUSAL`, `NO_SPEC_ANSWER`, the "⚠️ Chưa kiểm chứng" note) are in `agent.py` and `guardrails.py`.
 
 ## Checking a change
 

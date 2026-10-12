@@ -76,8 +76,9 @@ Chat with the agent (epics #267–#268): `POST /api/v1/chat` answers once done; 
 the answer as Server-Sent Events, one JSON object per event: `status` (what the agent is doing, sent first),
 `text_delta`, `reset` (drop the text streamed so far: it was a draft), `error` and `done`. Closing the connection
 cancels the run (`Client disconnected. Cancelling LLM run...` in the log) and keeps the question with the text shown.
-A greeting is answered at once, without tools. Any other question's first tool round also picks the relevant specs
-from the catalog (one LLM call, `prompts/spec_selection.yaml`, at most 8) and reads them whole; all count against
+A greeting is answered at once, without tools. When a question's first tool is one of the SDD tools, that round also
+picks the relevant specs from the catalog (one LLM call, `prompts/spec_selection.yaml`, at most 8) and reads them
+whole; other tools run alone. All count against
 `AGENT_MAX_TOOL_CALLS` (default 12). `LLM_MODEL_THOROUGH` (optional) then answers with another model, e.g. `qwen3:14b`
 thinking (`ollama pull qwen3:14b`): slower, minutes per question, but it reasons far better.
 `GET /api/v1/specs/{spec_id}` returns the card a citation badge shows (title, owner, status). The chat UI is in

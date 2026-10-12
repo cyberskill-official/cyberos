@@ -87,7 +87,7 @@ sequenceDiagram
             L-->>T: tool call (e.g. search_sdd_knowledge)
             T->>X: run it
             X->>R: search: Qdrant + Neo4j, re-rank
-            X->>R: catalog, pick the specs (one LLM call), read them whole
+            X->>R: first SDD tool round: catalog, pick the specs (one LLM call), read them whole
             X-->>B: status per tool ("Đang đọc tài liệu SPC-2...")
             X->>T: tool results
             T->>L: answer from the specs (LLM_MODEL_THOROUGH when set)

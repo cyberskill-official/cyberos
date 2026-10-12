@@ -61,7 +61,7 @@ All commands run in `ai/`.
 | (Re-)ingest the specs | `docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector <dir>` and `… scripts.ingest_sdd_to_graph <dir>` (idempotent) |
 | Ask from the terminal | `docker compose exec ai-backend python -m scripts.chat "câu hỏi"` |
 | Run one tool | `docker compose exec ai-backend python -m scripts.run_tool --list` |
-| Evaluate the agent | `cd backend && uv run --group eval --env-file ../.env python scripts/evaluate_ai.py` (below) |
+| Evaluate the agent | `cd backend && uv run --group eval --env-file ../.env python scripts/evaluate_ai.py` (below); runs on the host, so it needs the dev overlay (databases published) and is not in the runtime image |
 
 `docker compose down -v` deletes the volumes, so all the data goes with it: never on a server without a backup.
 
@@ -110,8 +110,9 @@ retrieval or the agent, and compare the reports.
 5. **Privacy:** before anything leaves the backend, keys, tokens, passwords and this deployment's own secrets are
    masked (`core/masking.py`). User questions and spec text are sent as they are: agree with the data owner before
    pointing a production stack at a cloud Langfuse.
-6. **Resilience:** traces are exported in the background; if Langfuse is down or misconfigured the chat works as
-   before and only a warning is logged. Empty keys turn tracing off.
+6. **Resilience:** traces are exported in the background; if Langfuse is down or unreachable the chat works as
+   before and only a warning is logged. Empty keys turn tracing off; setting only one of the two keys stops the
+   backend at startup, on purpose (a configuration error).
 
 ## Before handing over
 
