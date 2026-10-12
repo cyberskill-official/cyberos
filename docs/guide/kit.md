@@ -203,6 +203,7 @@ The log says why: `review-evidence: waiting for an approval on the head commit, 
 - `sdd/kit.py` commands: `install`, `check-update`, `update`, each with `[--root DIR]` (the project root; without it, the nearest directory above holding `sdd/sdd.toml`) and `[--config PATH]` (read the pin from another file); and `verify ARCHIVE SIGNATURE --signer LINE`, which checks a downloaded archive offline. Every command exits 0 on success and 1 with one `kit: …` line on a refusal.
 - The token: `SDD_KIT_TOKEN`, else `GITHUB_TOKEN` when the package is on `ghcr.io`. The installer sends it only to the registry's own host, follows redirects without it, and uses https only.
 - A changed signer is a reviewed edit of `kit.signer`; no update changes it.
+- Every workflow the kit writes (`sdd-gate.yml`, `review-evidence.yml`, `review-evidence-rerun.yml`, `kit-update.yml`) starts with a stamp naming the release it was written from: `# sdd-kit-scaffold: X.Y.Z (…)`. An update moves `[kit]` but leaves the workflows as they are, so after an update `sdd_init.py verify` fails and `status.py --check` warns for each workflow whose stamp names another release than the pin (or that carries no stamp), naming the templates to compare it with. Compare the workflow with the new release's template in `.sdd/kit/sdd/tools/templates/` (after `python3 sdd/kit.py install`), apply what changed, and set its first line to the new version; then both checks are quiet again. Check this on the update pull request's branch before you approve it (section 8).
 
 ## 11. Troubleshooting
 
@@ -235,7 +236,7 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 
 ## 12. Not supported yet
 
-- **Re-rendering scaffolded files on update.** An update changes `sdd/sdd.toml` and `sdd/kit.py` only. Workflows (`sdd-gate.yml`, `review-evidence*.yml`, `kit-update.yml`), `AGENTS.md` and the other scaffolded files keep the release they were written from; no command updates them from a newer release's templates.
+- **Re-rendering scaffolded files on update.** An update changes `sdd/sdd.toml` and `sdd/kit.py` only. Workflows (`sdd-gate.yml`, `review-evidence*.yml`, `kit-update.yml`), `AGENTS.md` and the other scaffolded files keep the release they were written from; no command updates them from a newer release's templates. The workflows' stamp makes the difference visible (section 10), but merging the template changes is done by hand.
 - **Pinning a chosen older release without its `sha256`.** `update` always takes the newest release that verifies; for another one you need its `sha256` from the maintainers.
 - **A public channel for the installer, the signer line or the pin.** The package is private and refuses anonymous reads; `kit.py` and `kit-signer.pub` come from the maintainers (section 2).
 - **Contributions from forks to a public repository.** A fork's pull request gets no secrets, so `gate` and `review-evidence` cannot install the kit and fail for it; a review on such a pull request cannot re-run the check either.

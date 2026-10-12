@@ -283,6 +283,16 @@ def render(text, values):
     return text
 
 
+def stamped(text, release):
+    """A workflow's text with the kit stamp as its first line (audit4-F132): the pinned release in the installed form;
+    in the vendored form the release this source tree declares (sdd/tools/kit-version), or "source" without one."""
+    if release: version = release["version"]
+    else:
+        try: version = (HERE / "kit-version").read_text(encoding="utf-8").strip() or "source"
+        except OSError: version = "source"
+    return sdd_config.SCAFFOLD_STAMP.format(version=version) + "\n" + text
+
+
 def running_release():
     """The release this copy of the kit was installed from ({package, version, sha256, signer}), or None when it runs
     from source (the kit's own repository), which scaffolds a vendored copy of the tools instead."""
@@ -380,6 +390,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if release and src != "sdd-gate.yml":
             text = installed_text(text)
             if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
+        if rel.startswith(".github/workflows/"): text = stamped(text, release)
         out_p = target / rel
         out_p.parent.mkdir(parents=True, exist_ok=True)
         out_p.write_text(text, encoding="utf-8"); written.append(rel)
@@ -390,8 +401,9 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     def put(src, rel, text=None):   # a kit file, never over an existing one
         if os.path.lexists(target / rel): skipped.append(rel); return
         (target / rel).parent.mkdir(parents=True, exist_ok=True)
+        if text is None and rel.startswith(".github/workflows/"): text = src.read_text(encoding="utf-8")
         if text is None: shutil.copy2(src, target / rel)
-        else: (target / rel).write_text(text, encoding="utf-8")
+        else: (target / rel).write_text(stamped(text, release) if rel.startswith(".github/workflows/") else text, encoding="utf-8")
         written.append(rel)
     if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
         put(HERE / INSTALLER, "sdd/kit.py")
@@ -412,8 +424,7 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
         if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
             own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
             put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
-        if os.path.lexists(wf / w): skipped.append(f".github/workflows/{w}"); continue
-        wf.mkdir(parents=True, exist_ok=True); shutil.copy2(src, wf / w); written.append(f".github/workflows/{w}")
+        put(src, f".github/workflows/{w}")
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
     r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
                        env={**os.environ, "SDD_ROOT": str(target)})
@@ -503,6 +514,7 @@ def verify(root=None, github=None, out=print, runner=None):
     cfg, problems = sdd_config.load(path)
     vp, notes = sdd_config.check_values(cfg, sdd_config.missing_keys(problems))
     problems = problems + vp + (sdd_config.verify_paths(cfg, root) if path.exists() else [])
+    if path.exists(): problems += sdd_config.scaffold_drift(cfg, root)   # audit4-F132: workflows of another release
     if github and path.exists():
         gp, gn = github_checks(cfg, github, runner); problems += gp; notes += gn
     r, rv = cfg["roles"], cfg["review"]

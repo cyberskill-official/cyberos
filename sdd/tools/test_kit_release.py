@@ -425,6 +425,34 @@ class Release(unittest.TestCase):
         self.assertNotIn("secrets.", propose)
         self.assertNotIn("SDD_KIT_PR_TOKEN", (HERE.parents[1] / "docs/guide/kit.md").read_text())
 
+    def test_scaffolded_workflows_carry_the_kit_version_and_verify_reports_drift(self):   # audit4-F132
+        import sdd_init
+        values = {"name": "Stamped", "owner": "Owner One", "approver": "Owner One", "evidence_reviewer": "Reviewer Two",
+                  "god": "none", "approvers": "any", "exempt": "none", "branch": "main", "impl_dir": "none", "migrations": "none"}
+        quiet = lambda *a: None
+        rel = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
+        b, _ = sdd_init.init(self.tmp / "installed", values, release=rel, out=quiet)
+        flows = ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml")
+        for name in flows:   # every workflow the kit writes names the release it was written from, on its first line
+            self.assertEqual((b / ".github/workflows" / name).read_text().split("\n", 1)[0],
+                             "# sdd-kit-scaffold: 0.1.0 (the kit release this file was written from; sdd_init.py verify compares it with [kit])", name)
+        said = []
+        self.assertEqual(sdd_init.verify(b, out=said.append), 0, said)
+        toml = b / "sdd/sdd.toml"   # an update moves the pin; the workflows keep the release they were written from
+        toml.write_text(toml.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
+        said = []
+        self.assertEqual(sdd_init.verify(b, out=said.append), len(flows), said)
+        self.assertIn("  PROBLEM: .github/workflows/sdd-gate.yml was written by kit 0.1.0; the pinned kit is 0.2.0: compare it with "
+                      "the templates of 0.2.0 (.sdd/kit/sdd/tools/templates/ after python3 sdd/kit.py install), apply what changed, "
+                      "then set its first line to '# sdd-kit-scaffold: 0.2.0 …'", said)
+        gate = b / ".github/workflows/sdd-gate.yml"
+        gate.write_text(gate.read_text().split("\n", 1)[1])   # a file written before the stamp existed
+        self.assertTrue(any(m.startswith(".github/workflows/sdd-gate.yml carries no kit stamp")
+                            for m in sdd_config.scaffold_drift(sdd_config.load(toml)[0], b)))
+        v, _ = sdd_init.init(self.tmp / "vendored", values, release=None, out=quiet)   # the source tree's declared release
+        self.assertTrue((v / ".github/workflows/sdd-gate.yml").read_text().startswith("# sdd-kit-scaffold: 0.1.3 "))
+        self.assertEqual(sdd_config.scaffold_drift(sdd_config.load(v / "sdd/sdd.toml")[0], v), [])   # no pin: nothing to compare
+
     def test_no_bot_is_exempt_so_a_new_installer_needs_a_person(self):   # audit4-F131
         import copy
         cfg = copy.deepcopy(sdd_config.DEFAULTS)
