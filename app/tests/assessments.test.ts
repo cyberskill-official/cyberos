@@ -168,10 +168,8 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     await expect(rpc("evidence_reviewer_history", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
     for (const sql of [`update evidence_reviewer_designations set user_id = '${U.demo}' where user_id = '${R}'`, `delete from evidence_reviewer_designations`])
       await expect(db.exec(sql)).rejects.toThrow(/never deleted|only ever ended/);
-    // the designated reviewer later appointed approver is refused as approver
-    await rpc("appoint_approver", [project, R2, U.stephen, randomUUID()]);
-    await expect(assessOn(s, R2)).rejects.toThrow(/approver does not assess/);
-    await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+    // the designated reviewer cannot be appointed approver while designated (REC-AUDIT-004 F-047, migration 0045)
+    await expect(rpc("appoint_approver", [project, R2, U.stephen, randomUUID()])).rejects.toThrow(/evidence reviewer cannot be the approver/);
     await designate(R);
   });
 
