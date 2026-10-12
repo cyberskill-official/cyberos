@@ -31,7 +31,7 @@ class FakeSpecTool(BaseAgentTool):
 
     async def run(self, args, ctx):
         self.calls.append(args.spec_id)
-        return f"nội dung của {args.spec_id}"
+        return f"{args.spec_id} — Tài liệu {args.spec_id}\n\nnội dung của {args.spec_id}"  # the real tool's head line
 
 
 class ScriptedModel(BaseChatModel):
@@ -119,7 +119,10 @@ async def test_comparing_two_specs_runs_the_tool_executor_twice_in_a_row():
 
     assert nodes == [AGENT_NODE, TOOL_NODE, AGENT_NODE, TOOL_NODE, AGENT_NODE]
     assert tool.calls == ["SPC-1", "SPC-2"]
-    assert final.content == "SPC-1 dùng JWT, SPC-2 dùng VNPay."
+    # the answer cites nothing, so it gets the sources line of the specs it read
+    assert (
+        final.content == "SPC-1 dùng JWT, SPC-2 dùng VNPay.\n\nNguồn: [Tài liệu SPC-1](SPC-1), [Tài liệu SPC-2](SPC-2)"
+    )
 
 
 async def test_parallel_tool_calls_are_taken_one_at_a_time():
@@ -159,12 +162,12 @@ async def test_the_chat_agent_answers_from_memory_and_saves_the_turn():
 
     answer = await agent.ask("u", "s", "Ai là người viết nó?", ToolContext(None, None))
 
-    assert answer.content == "Người viết là Trần Quốc Bảo."
+    assert answer.content == "Người viết là Trần Quốc Bảo.\n\nNguồn: [Tài liệu SPC-2](SPC-2)"
     sent = model.seen[0]
     assert [m.content for m in sent[1:]] == ["Tìm luồng thanh toán", "Đó là SPC-2.", "Ai là người viết nó?"]
     saved = await memory.get_history("u", "s")
     assert [type(m).__name__ for m in saved[2:]] == ["HumanMessage", "AIMessage", "ToolMessage", "AIMessage"]
-    assert isinstance(saved[4], ToolMessage) and saved[4].content == "nội dung của SPC-2"
+    assert isinstance(saved[4], ToolMessage) and saved[4].content.endswith("nội dung của SPC-2")
 
 
 def test_the_persona_lives_in_a_yaml_file():

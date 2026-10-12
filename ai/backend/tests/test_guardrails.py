@@ -1,5 +1,5 @@
 import pytest
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
 
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
@@ -64,7 +64,6 @@ def test_the_users_own_words_do_not_back_a_citation():
 
 
 def test_a_summary_or_an_earlier_answer_backs_a_citation():
-    from langchain_core.messages import SystemMessage
 
     answer = AIMessage("Như đã nói [Luồng thanh toán](SPC-2).")
     assert unknown_citations(answer, [SystemMessage("Đã bàn về SPC-2 (thanh toán).", name="Summary_Context")]) == []
@@ -95,3 +94,17 @@ def test_the_spec_catalog_does_not_back_a_citation():
     answer = AIMessage("Admin khoá tài khoản bằng POST /users/block [Hồ sơ](SPC-4).")
 
     assert unknown_citations(answer, [catalog]) == ["SPC-4"]
+
+
+def test_a_citation_is_backed_by_that_exact_spec_not_one_whose_id_contains_it():
+    tools = [ToolMessage("SPC-12 — Báo cáo doanh thu\n...", tool_call_id="c1")]
+    answer = AIMessage("Báo cáo chạy lúc 2 giờ sáng [Luồng đăng nhập](SPC-1).")
+    assert unknown_citations(answer, tools) == ["SPC-1"]
+    summary = SystemMessage("Đã bàn về SPC-12.", name="Summary_Context")
+    assert unknown_citations(answer, [summary]) == ["SPC-1"]
+
+
+def test_a_spec_that_only_mentions_another_does_not_back_a_citation_of_it():
+    tools = [ToolMessage("SPC-2 — Luồng thanh toán đơn hàng\nHoàn tiền xem SPC-7.", tool_call_id="c1")]
+    answer = AIMessage("Hoàn tiền trong 7 ngày [Hoàn tiền](SPC-7).")
+    assert unknown_citations(answer, tools) == ["SPC-7"]

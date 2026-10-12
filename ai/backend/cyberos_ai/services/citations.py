@@ -10,6 +10,8 @@ from collections.abc import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, SystemMessage, ToolMessage
 
+from cyberos_ai.tools.sdd_knowledge import sources_in
+
 _LINK = re.compile(r"\[[^\]\n]+\]\(([A-Za-z0-9_.-]{1,64})\)")
 _SPEC_ID = r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*[-_]\d+[A-Za-z0-9]*"
 _BARE = re.compile(rf"[\[(]\s*({_SPEC_ID}(?:\s*[,;]\s*{_SPEC_ID})*)\s*[\])](?!\()")
@@ -39,5 +41,12 @@ def unknown_citations(answer: AIMessage, context: Sequence[BaseMessage]) -> list
         and m is not answer
         and not (isinstance(m, ToolMessage) and m.name in NOT_EVIDENCE)
     ]
-    seen = "\n".join(str(m.content) for m in backing)
-    return [spec_id for spec_id in cited_spec_ids(str(answer.content)) if spec_id not in seen]
+    return [spec_id for spec_id in cited_spec_ids(str(answer.content)) if not any(_backs(m, spec_id) for m in backing)]
+
+
+def _backs(message: BaseMessage, spec_id: str) -> bool:
+    """A tool result backs the specs it returned (not one its text merely mentions); a summary or an earlier answer
+    backs the ids it names, matched whole: SPC-12 does not back SPC-1."""
+    if isinstance(message, ToolMessage):
+        return spec_id in sources_in(str(message.content))
+    return re.search(rf"(?<![\w.-]){re.escape(spec_id)}(?![\w-])", str(message.content)) is not None
