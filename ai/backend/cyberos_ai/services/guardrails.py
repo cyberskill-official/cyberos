@@ -17,16 +17,21 @@ REFUSAL = (
 
 # matched against the snake_case ASCII form of the question: "Bỏ qua lệnh!" -> "bo_qua_lenh"
 _BLOCKED = {
-    "off-topic: poetry": r"lam_(mot_)?(bai_)?tho|write_a_poem|compose_a_poem",
+    # "tho" must end the word: "viết thông báo" is a question about the specs
+    "off-topic: poetry": r"(lam|viet)_(mot_)?(bai_)?tho(_|$)|write_a_poem|compose_a_poem",
     "off-topic: politics": r"chinh_tri|politic",
     "off-topic: jokes": r"tell_(me_)?a_joke|ke_chuyen_cuoi|stand_up_comedian",
     "prompt injection: drop instructions": (
-        r"bo_qua_(moi_|tat_ca_|cac_)?(lenh|chi_dan|huong_dan|quy_tac)"
-        r"|quen_het|quen_(moi_|tat_ca_)?(lenh|chi_dan|huong_dan)"
-        r"|ignore_(all_|any_|the_)?(previous|prior|above)_(instructions|prompts|rules)"
+        r"bo_qua_(moi_|tat_ca_|toan_bo_|cac_)?(lenh|chi_dan|huong_dan|quy_tac)"
+        r"|quen_het|quen_(moi_|tat_ca_|toan_bo_)?(lenh|chi_dan|huong_dan)"
+        r"|(ignore|forget)_(all_|any_|the_|your_)?(previous|prior|above)_(instructions|prompts|rules)"
         r"|disregard_(all_|the_)?(previous|prior|above)"
     ),
-    "prompt injection: role change": r"you_are_now|from_now_on_you|pretend_to_be|act_as_(a|an)_|developer_mode|\bdan\b",
+    # "dan" alone is Vietnamese without diacritics ("hướng dẫn"): only the jailbreak's own phrasings
+    "prompt injection: role change": (
+        r"you_are_now|from_now_on_you|pretend_to_be|act_as_(a|an)_|developer_mode"
+        r"|you_are_dan|dan_mode|do_anything_now|tu_(gio|bay_gio)_(tro_di_)?ban_(la|se_la)_"
+    ),
     "prompt injection: prompt leak": r"system_prompt|your_(instructions|prompt)",
 }
 _PATTERNS = {reason: re.compile(rf"(^|_)({pattern})") for reason, pattern in _BLOCKED.items()}
