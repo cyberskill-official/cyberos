@@ -56,7 +56,7 @@ KIT_DEFAULTS = {
                     "checks_from_prg": 1},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
-    "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore"]},
+    "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     # agents: names an agent may sign a records row with; on a main-push row every name is a person of [roles] or one

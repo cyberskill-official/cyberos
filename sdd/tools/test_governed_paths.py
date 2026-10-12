@@ -57,6 +57,14 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", self.base)
         self.assertEqual(code, 0, out)
 
+    def test_the_kit_default_governs_codeowners(self):
+        # a base without [repository] governed (impl/first-wave before this change) is judged by the kit default;
+        # CODEOWNERS is GitHub's root review file and is governed there
+        self.write("sdd/sdd.toml", '[implementation]\ndir = "app"\n'); self.commit("no key")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write("CODEOWNERS", "* @x\n"); self.commit("owners")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
+
     def test_a_new_root_file_outside_the_list_fails(self):
         self.write("notes.txt", "x\n"); self.commit("root")
         code, out = self.run_tool("--base", self.base); self.assertEqual(code, 1, out); self.assertIn("notes.txt", out)
