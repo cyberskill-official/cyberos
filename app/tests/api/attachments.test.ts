@@ -53,10 +53,10 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(U.demo);
     const s = (await stage()).body;
     expect((await bind(s.upload_id)).status).toBe(422);                                      // nothing uploaded yet
-    state.blobs.set(`evidence/${s.storage_path}`, new TextEncoder().encode("tampered"));
+    state.blobs.set(`evidence/${s.storage_path}`, new TextEncoder().encode("tampered")); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
     const bad = await bind(s.upload_id);
     expect(bad.status).toBe(422); expect(bad.body.message).toMatch(/do not match/);
-    state.blobs.set(`evidence/${s.storage_path}`, BYTES);
+    state.blobs.set(`evidence/${s.storage_path}`, BYTES); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
     as(U.outsider); expect((await bind(s.upload_id)).status).toBe(403);
     as(U.stephen); expect((await bind(s.upload_id)).status).toBe(403);                      // a member, but not the stager (F-052 review)
     as(U.demo);

@@ -28,6 +28,6 @@ describe("review4 M3: a signed upload cannot replace the bytes after bind", () =
     expect(b.status).toBe(200);
     const swap = uploadSigned(key, new TextEncoder().encode("swapped after bind\n"), true);   // the stager sends x-upsert
     expect(swap.error?.message).toMatch(/already exists/);
-    expect(await measureStored(transitionClient() as never, s.storage_path)).toEqual({ size: BYTES.byteLength, sha256: SHA });
+    expect(await measureStored(transitionClient() as never, s.storage_path)).toMatchObject({ size: BYTES.byteLength, sha256: SHA });
   });
 });
