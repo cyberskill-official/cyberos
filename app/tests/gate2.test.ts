@@ -95,6 +95,27 @@ describe("Gate 2 — accept one exact delivery", () => {
     expect((await accept(s)).status).toBe("accepted");
   });
 
+  // REC-AUDIT-004 F-023: plan section 6 row 10 also names mere upload and AI-assisted contribution.
+  it("AC-10 at Gate 2, mere upload does not trigger: the approver submits a delivery whose sole declared contributor is another member, and acceptance needs no review", async () => {
+    const s = await rpc("submit_delivery", [pkg, null, "Uploaded by the approver", rev.revision_id, rev.content_sha256, "commit upload", null, null,
+      decl(U.demo), ev, null, U.stephen, randomUUID()]);
+    await assessAll(s);
+    expect((await db.query<{ submitter_id: string }>(`select submitter_id from submissions where id = $1`, [s.submission_id])).rows[0].submitter_id).toBe(U.stephen);
+    expect(await rpc("approver_contributed_to", [s.submission_id])).toBe(false);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from submission_reviews where submission_id = $1`, [s.submission_id])).rows[0].n).toBe(0);
+    expect((await accept(s)).status).toBe("accepted");
+  });
+
+  it("AC-10 at Gate 2, AI-assisted contribution: the approver operated an agent for the delivery, and acceptance requires another member's review", async () => {
+    const declarations = JSON.stringify([{ human_id: U.demo, role: "contributor" }, { human_id: U.stephen, role: "operator", agent_label: "Claude Code" }]);
+    const s = await rpc("submit_delivery", [pkg, null, "AI-assisted by the approver", rev.revision_id, rev.content_sha256, "commit ai", null, "Claude Code",
+      declarations, ev, null, U.demo, randomUUID()]);
+    await assessAll(s);
+    await expect(accept(s)).rejects.toThrow(/review required/);
+    await rpc("record_submission_review", [s.submission_id, s.content_sha256, "read the agent's diff and the evidence", U.demo, randomUUID()]);
+    expect((await accept(s)).status).toBe("accepted");
+  });
+
   it("AC-14: after a replacement Gate 1 approval, an old-only submission can no longer be accepted; earlier acceptances stay", async () => {
     const old = await submit(); await assessAll(old);
     const accepted = await submit(); await assessAll(accepted); await accept(accepted);
