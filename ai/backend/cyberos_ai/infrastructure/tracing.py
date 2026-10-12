@@ -42,7 +42,8 @@ class _Recorder:
         self._update(output=output, usage_details=usage)
 
     def fail(self, error: BaseException) -> None:
-        self._update(level="ERROR", status_message=repr(error))
+        # the type only: a message can quote a URL with its password, and Langfuse masks input and output, not this
+        self._update(level="ERROR", status_message=type(error).__name__)
 
 
 class Tracing:

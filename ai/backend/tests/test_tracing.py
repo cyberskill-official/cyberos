@@ -162,3 +162,16 @@ async def test_an_unreachable_langfuse_never_slows_a_turn():
 
     assert tracing.enabled and answer.content.startswith("Đáp án.")
     assert time.perf_counter() - started < 2
+
+
+def test_a_failure_is_recorded_by_its_type_only_since_its_message_can_hold_a_secret():
+    from cyberos_ai.infrastructure.tracing import _Recorder
+
+    class Observation:
+        def update(self, **fields):
+            self.fields = fields
+
+    observation = Observation()
+    _Recorder(observation).fail(ConnectionError("Error connecting to redis://:r3dis-pass@memory-redis:6379"))
+
+    assert observation.fields == {"level": "ERROR", "status_message": "ConnectionError"}
