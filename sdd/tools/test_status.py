@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import os, re, shutil, subprocess, sys, tempfile, unittest
+import datetime, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -147,6 +147,18 @@ class StatusCheck(unittest.TestCase):
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
 
+    def test_a_placeholder_checks_value_fails(self):   # review 6130228167 lows: checks:x names no checks
+        for value in ("x", "x.", "tbd"):
+            with self.subTest(value):
+                try:
+                    self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+                    self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+                    self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:{value}")
+                    self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+                    self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
+                finally:
+                    self.tearDown()
+
     def test_an_empty_completion_field_fails(self):
         self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
         self.assertFails(r"task:T-PLAN02-05 reported complete with an empty `deviations:`")
@@ -167,10 +179,28 @@ class StatusCheck(unittest.TestCase):
                  f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
         self.assertFails(r"is a staging check that cites no stored report")
 
+    def test_the_lost_staging_reports_of_prg470_and_prg511_fail_as_new_rows(self):   # review 6130228167 M6
+        ledger = (REPO / "sdd/records/progress.md").read_text(encoding="utf-8")
+        for rid in ("PRG-470", "PRG-511"):
+            with self.subTest(rid):
+                line = next(l for l in ledger.splitlines() if l.startswith(f"| {rid} |"))
+                c = [x.strip() for x in line.strip().strip("|").split(" | ")]
+                self.assertEqual(len(c), 6, rid)
+                self.assertNotIn("remote suite", c[2].lower()); self.assertNotIn("-staging", line)   # the shape F-077 missed
+                try:
+                    new = self.prg(c[2], c[3], c[4], c[5])
+                    self.assertFails(rf"{new} is a staging check that cites no stored report")
+                finally:
+                    self.tearDown()
+
+    def test_a_staging_check_named_in_the_status_cell_fails_without_a_report(self):
+        self.prg("Fixture run", "reported complete (staging check, remote mode)", "Stephen", f"commit:{self.STAGED[0]}")
+        self.assertFails(r"is a staging check that cites no stored report")
+
     def test_a_row_that_only_opens_a_staging_run_is_no_staging_check(self):
         # a pending item asking for a remote-suite run is not the run (PRG-756 false positive)
         self.prg("Fixture batch merged", "reported complete", "Claude (implementer)",
-                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite, owner tester due now")
+                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite in remote mode as a staging check, owner tester due now")
         code, out = run(self.root)
         self.assertNotIn("is a staging check that cites no stored report", out)
 
@@ -410,13 +440,19 @@ class StatusCheck(unittest.TestCase):
         cfg = self.root / "sdd/sdd.toml"
         cfg.write_text(re.sub(r'standing_open_from = "[^"]*"', f'standing_open_from = "{date}"', cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
-    def append_standing(self, text):
+    def append_standing(self, text):   # the end of the register: its change log
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(text)
 
+    def in_section(self, text, before="\n## 6."):   # a line in sections 1-7 (section 5 by default)
+        p = self.root / "sdd/records/standing.md"; st = p.read_text(encoding="utf-8"); at = st.index(before)
+        p.write_text(st[:at].rstrip("\n") + "\n" + text + st[at:], encoding="utf-8")
+
+    SOON = (datetime.date.today() + datetime.timedelta(days=10)).isoformat()   # a cut-over ahead, within the bound
+
     def test_standing_open_mention_of_a_resolved_item_warns_before_the_cut_over(self):
-        self.set_standing_open_from("2099-12-31")
+        self.set_standing_open_from(self.SOON)
         closer = self.stale_open_item()
-        self.append_standing("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertRegex(out, rf"WARNING: sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
@@ -424,8 +460,28 @@ class StatusCheck(unittest.TestCase):
 
     def test_standing_open_mention_of_a_resolved_item_fails_from_the_cut_over(self):
         closer = self.stale_open_item()
-        self.append_standing("- fixture rule - DEC-001 (open: `fx-stale`)\n| 2099-01-01 | fixture change | Tester |\n")
+        self.in_section("- fixture rule - DEC-001 (open: `fx-stale`)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n")
         self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    # review 6130228167 lows: the rule reads sections 1-7 only (the change log and section 8 are history), its date is
+    # the change log's latest, and a cut-over set far ahead fails like the other F-066 bounds
+    def test_history_that_calls_a_resolved_item_open_is_not_judged(self):
+        self.stale_open_item()
+        self.in_section("- fixture history (open: fx-stale)\n", before="\n## Change log")   # section 8
+        self.append_standing("| 2099-01-01 | fixture: fx-stale was open: fx-stale | Tester |\n")
+        code, out = run(self.root)
+        self.assertNotIn("calls fx-stale open", out)
+
+    def test_an_old_dated_change_log_row_keeps_the_rule_failing(self):
+        closer = self.stale_open_item()
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n| 2000-01-01 | fixture back-dated row | Tester |\n")
+        self.assertFails(rf"FAIL — sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_a_standing_cut_over_far_ahead_fails(self):
+        self.set_standing_open_from("2999-01-01")
+        self.assertFails(r"configuration: enforcement.standing_open_from = '2999-01-01' lies more than 30 days past today")
 
     def test_standing_open_decisions_table_row_of_a_resolved_item_fails_from_the_cut_over(self):
         closer = self.stale_open_item()
@@ -438,7 +494,8 @@ class StatusCheck(unittest.TestCase):
     def test_standing_open_mention_of_a_reopened_item_passes(self):
         self.stale_open_item()
         self.prg("Fixture re-opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
-        self.append_standing("- fixture rule - DEC-001 (open: fx-stale)\n| 2099-01-01 | fixture change | Tester |\n")
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n")
         code, out = run(self.root)
         self.assertNotIn("calls fx-stale open", out)
 
@@ -507,7 +564,7 @@ class StatusCheck(unittest.TestCase):
         return re.sub(r"<[^<>]*>", "x", row)
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):
-        self.set_standing_open_from("2099-12-31")   # the fixture resolves spec debt the real register still names (F-016 is tested above)
+        self.set_standing_open_from(self.SOON)   # the fixture resolves spec debt the real register still names (F-016 is tested above)
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         # a verdict needs spec debt 0: the fixture's revision states whatever the real ledger still has open
         text = (self.root / "sdd/records/progress.md").read_text(encoding="utf-8") + (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")

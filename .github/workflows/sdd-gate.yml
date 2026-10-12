@@ -205,21 +205,31 @@ jobs:
           sys.exit(1 if bad else 0)'
       # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
       # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails
-      # here, since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit, and
-      # the base commit's copy of the check runs when it has one, so a pull request can rewrite neither
+      # here, since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and
+      # the base commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than
+      # run the change's own copy. A change to the checker, this step or the two allow-list keys fails unless the pull
+      # request title or head commit message carries [gate-change]. This does not stop a pull request that edits this
+      # step out of its own copy of the workflow, which is what runs: the control for that is who may push and merge
+      # (DEC-117, then the code-owner rule of revision v0.8, DEC-097), not this step (review 6130228167 M1)
       - name: Governed paths (the change stays inside the paths SDD governs)
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
           tools=sdd/tools
-          if [ -n "$base" ] && git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
-            tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
-            tools="$tools/sdd/tools"
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+              tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
+              tools="$tools/sdd/tools"
+            elif git show "$base:sdd/sdd.toml" 2>/dev/null | grep -Eq '^[[:space:]]*governed[[:space:]]*='; then
+              echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+              exit 1
+            fi
           fi
-          SDD_ROOT="$PWD" python3 "$tools/governed_paths.py" --base "$base"
+          SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 "$tools/governed_paths.py" --base "$base"
       - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
         run: |
           backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
