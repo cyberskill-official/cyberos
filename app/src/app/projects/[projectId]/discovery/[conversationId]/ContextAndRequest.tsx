@@ -6,7 +6,8 @@
 // cancelled; manual editing stays available throughout.
 import { useEffect, useState } from "react";
 import type { InferenceRequestResult, JobView } from "@/domain/inference";
-import { aiRefusalText } from "@/ui/outcomes";
+import { api } from "@/ui/api";
+import { aiRefusalText, composeOutcome } from "@/ui/outcomes";
 
 const rid = () => crypto.randomUUID();
 export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
@@ -46,10 +47,11 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     setSelections((s) => s.filter((x) => x.id !== id));
   }
   async function request() {
-    const r = await fetch(`/api/v1/inference/requests`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ conversationId, profileId: null, requestId: rid() }) });
-    if (r.status === 409) { setMsg("An AI request for this conversation is already waiting or running."); return; }
-    setJob(null); setResult(await r.json());
+    // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
+    const r = await api(`/api/v1/inference/requests`, { conversationId, profileId: null, requestId: rid() }).catch(() => null);
+    const o = composeOutcome<InferenceRequestResult>(r);
+    if (o.kind === "message") { setMsg(o.message); return; }
+    setMsg(""); setJob(null); setResult(o.result);
   }
   const reason = result ? aiRefusalText(result.reason, pausedReason) : null;
 

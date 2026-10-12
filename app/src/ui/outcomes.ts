@@ -18,3 +18,24 @@ export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: 
   if (settings?.ai_paused) return { available: false, reason: aiRefusalText("paused", settings.paused_reason)! };
   return { available: false, reason: NO_PROFILE };
 }
+
+// ---------- responses the client must classify before rendering (F-056) ----------
+/** A route response as the shared api() helper returns it (null: the request itself failed). */
+export type Resp = { ok: boolean; status: number; data: unknown } | null;
+const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
+/** The message of a refused route call: its domain message, else its error code. */
+export const why = (r: Resp): string => (r ? field(r.data, "message") ?? field(r.data, "error") ?? "no response" : "network error");
+
+/** A captured inference request body (202 queued, 402 cap, 423 unavailable or paused) carries the request and the allowance. */
+function isCaptured(d: unknown): boolean {
+  if (!d || typeof d !== "object") return false;
+  const o = d as Record<string, unknown>;
+  return typeof o.request_sha256 === "string" && !!o.allowance && typeof o.allowance === "object";
+}
+
+export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: T } | { kind: "message"; message: string } {
+  if (!r) return { kind: "message", message: "Not sent: network error; your text is still here" };
+  if (r.status === 409) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
+  if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
+  return { kind: "message", message: `Not sent (${r.status}): ${why(r)}${r.status === 401 ? " — sign in again; your text is still here" : ""}` };
+}
