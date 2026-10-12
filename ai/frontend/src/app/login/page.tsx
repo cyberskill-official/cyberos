@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signInDev, signInWithGoogle } from "@/lib/auth";
 import { DEV_LOGIN, SUPABASE_URL } from "@/lib/config";
+import { pathOnThisSite } from "@/lib/redirect";
 
 function Login() {
   const router = useRouter();
@@ -16,7 +17,7 @@ function Login() {
     setError(null);
     try {
       await signIn();
-      if (redirect) router.replace(next?.startsWith("/") ? next : "/");
+      if (redirect) router.replace(pathOnThisSite(next));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
