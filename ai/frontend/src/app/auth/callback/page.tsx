@@ -5,7 +5,9 @@ import { useEffect, useState } from "react";
 
 import { supabaseClient } from "@/lib/auth";
 
-/** Google sign-in returns here: the Supabase client exchanges the code in the URL for a session (PKCE). */
+/** Google sign-in returns here. The Supabase browser client exchanges the code in the URL for a session (PKCE) by
+ * itself as it starts (detectSessionInUrl); getSession() waits for that. Exchanging the code a second time here
+ * would fail: the first exchange has already used the code verifier. */
 export default function AuthCallback() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -14,9 +16,8 @@ export default function AuthCallback() {
 
   useEffect(() => {
     if (!client) return;
-    const code = new URL(window.location.href).searchParams.get("code");
-    (code ? client.auth.exchangeCodeForSession(code) : client.auth.getSession()).then(({ error }) =>
-      error ? setError(error.message) : router.replace("/"),
+    client.auth.getSession().then(({ data, error }) =>
+      error || !data.session ? setError(error?.message ?? "Đăng nhập không thành công") : router.replace("/"),
     );
   }, [client, router]);
 
