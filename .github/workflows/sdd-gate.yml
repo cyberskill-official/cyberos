@@ -2,7 +2,8 @@
 # Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
 #   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
 #          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
-#   gate — secret scan first (before any code from the pull request runs), then records check, stored-report
+#   gate — secret scan first (before any code from the pull request runs), then the governed-paths check (DEC-116),
+#          records check, stored-report
 #          verification, status/evidence/kit fixture tests, generated-docs check, dependency audit, ESLint and Semgrep
 #          (T-QUAL01-01), schema snapshot (T-QUAL01-02); then fails unless `app` succeeded.
 #          `gate` is the one required status check of the branch ruleset (RW-ENF-03).
@@ -202,6 +203,28 @@ jobs:
               i = end + 1
           for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
           sys.exit(1 if bad else 0)'
+      # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
+      # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails
+      # here, since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit, and
+      # the base commit's copy of the check runs when it has one, so a pull request can rewrite neither
+      - name: Governed paths (the change stays inside the paths SDD governs)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          tools=sdd/tools
+          if [ -n "$base" ] && git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+            tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
+            tools="$tools/sdd/tools"
+          fi
+          SDD_ROOT="$PWD" python3 "$tools/governed_paths.py" --base "$base"
+      - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
+        run: |
+          backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
+          if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
+          echo "none"
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
@@ -211,7 +234,7 @@ jobs:
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
         # the checksum-verified gitleaks the secret-scan step left in the workspace goes on PATH, so the gitleaks-backed
         # scan tests run here instead of skipping (T-1, review 6083604295)
-        run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py
+        run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

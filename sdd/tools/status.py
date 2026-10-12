@@ -603,6 +603,10 @@ for i, c, line in prg:
         for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
     for x in shas:
         if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled in and checks: named (REC-AUDIT-004 F-075)
+FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
+EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
+FILLED = r"[ \t]*(?!" + FIELD_TOKENS + r")[^\s|.;,]"     # some text before the next field
 ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
 complete_tasks = {}
 for i, c, line in prg:
@@ -613,9 +617,16 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
         if field not in c[5]: fail(f"{i} task:{tid} reported complete without `{field}`")
+        elif num(i) >= CHECKS_FROM and re.search(re.escape(field) + EMPTY_FIELD, c[5]): fail(f"{i} task:{tid} reported complete with an empty `{field}` — write `none` when there is nothing to name")
     e = ends_after(num(i))
     if e is not None and not any(num(j) <= e for j, _ in bound.get(tid, []) if num(j) > num(i)):
         fail(f"{i} task:{tid} reported complete but no row before its session ended binds it to a commit (`commit:<sha> for:{tid}`)")
+    # AGENTS.md: the check row names checks:<suite: files/tests passed> (REC-AUDIT-004 F-075), on the task row or a
+    # binding row of the task before its session ends
+    elif e is not None and num(i) >= CHECKS_FROM:
+        window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
+        if not any(re.search(r"checks:" + FILLED, l_) for l_ in window):
+            fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
 for i, c, line in prg:
     if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
@@ -652,6 +663,12 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
+# a staging check names its report by a stored digest (REC-AUDIT-004 F-077, LSN-013): a SHA-256 in prose, "kept on the
+# Mac", escapes the rule above, and the next run overwrites the file
+STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
+for i, c, line in prg:
+    if EVID["manifest"] and num(i) >= STAGING_FROM and re.search(r"resolves:\S*-staging|remote suite", line) and not REPORT_TOKEN.search(line):
+        fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
@@ -669,6 +686,11 @@ starts_cfg = [("from_prg", EVID["from_prg"]), *((f"package_from_prg.{k}", v) for
 if EVID["tasks"]: starts_cfg.append(("tasks_from_prg", EVID["tasks_from_prg"]))
 for k, v in starts_cfg:
     if v > last_prg + 1: fail(f"configuration: evidence.{k} = {v} lies past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+# the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
+last_dec = max((num(i) for i, _, _ in decs), default=0)
+for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
+    v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
+    if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
 ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
 for pk, _, tasks in packages:
     starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]

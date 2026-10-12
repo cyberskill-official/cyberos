@@ -70,9 +70,11 @@ def decide(reviews, author, head, optional_authors, approvers=()):
 
 def review_config(path=None):
     """(exempt authors, approvers), read from sdd/sdd.toml as on the base branch (the workflow checks out the base branch).
-    Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody. The approver list is then not
-    applied either (any non-author approval counts): a broken base configuration must not block the pull request that
-    repairs it, and a pull request cannot break it on the base, because its own records check fails first."""
+    Fails closed (RV6-F3): a missing file, or any configuration problem, exempts nobody. A problem outside [review]
+    keeps the approver list, so a broken base never widens who may approve (REC-AUDIT-004 F-137); only when [review]
+    itself is unreadable (the file is missing or not TOML, or a [review] value is wrong) is the list not applied (any
+    non-author approval counts): a broken base configuration must not block the pull request that repairs it, and a
+    pull request cannot break it on the base, because its own records check fails first."""
     import sdd_config
     path = Path(path) if path else sdd_config.CONFIG_FILE
     if not path.exists():
@@ -81,7 +83,13 @@ def review_config(path=None):
     problems = problems + sdd_config.check_values(cfg, sdd_config.missing_keys(problems))[0]
     if problems:
         for p in problems: print(f"config: {p}")
-        print("config: problems found — no author is exempt from the approval; any non-author approval counts"); return [], []
+        review_broken = [p for p in problems if "review." in p or "defaults used" in p]
+        if review_broken:
+            print("config: [review] itself has a problem — no author is exempt from the approval; any non-author approval counts"); return [], []
+        approvers = list(cfg["review"]["approvers"])
+        print("config: problems outside [review] — no author is exempt from the approval; approvers kept: "
+              + (", ".join(approvers) if approvers else "[] (any non-author approval counts, as configured)"))
+        return [], approvers
     return list(cfg["review"]["approval_optional_authors"]), list(cfg["review"]["approvers"])
 
 

@@ -133,10 +133,23 @@ class StatusCheck(unittest.TestCase):
     def test_binding_row_satisfies_the_check(self):   # a task outside [evidence] packages: binding alone, no stored report
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    # REC-AUDIT-004 F-075: the check row names checks: as AGENTS.md requires, and no completion field is left empty
+    # (rows from enforcement.checks_from_prg on)
+    def test_binding_without_checks_fails(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
+
+    def test_an_empty_completion_field_fails(self):
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
+        self.assertFails(r"task:T-PLAN02-05 reported complete with an empty `deviations:`")
 
     def test_binding_to_an_unknown_commit_fails(self):
         self.prg("Binding — fixture", "reported complete", "Claude", "commit:0123456789abcdef0123456789abcdef01234567 for:T-GUI01-01")
@@ -145,6 +158,20 @@ class StatusCheck(unittest.TestCase):
     def test_staging_row_names_its_commit(self):
         self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen", "resolves:T-GUI01-01-staging")
         self.assertFails(r"staging check that does not name the tested commit")
+
+    # REC-AUDIT-004 F-077: a staging check names its report by a stored digest (rows from enforcement.staging_report_from_prg)
+    STAGED = ("9f2b8f971b2d92aa75ed671857894af9cddece9d", "cad9267c9a139299e00a2990688234822303280190b79634612f971ed23cc057")
+
+    def test_staging_row_with_a_digest_kept_off_the_records_fails(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
+        self.assertFails(r"is a staging check that cites no stored report")
+
+    def test_staging_row_citing_a_stored_report_passes(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging report-sha256:{self.STAGED[1]}")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
 
     def test_decision_inside_an_implementer_session_fails(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
@@ -290,7 +317,7 @@ class StatusCheck(unittest.TestCase):
     def completion(self, tid, binding_note="", commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg(f"task:{tid} — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} {binding_note}".rstrip())
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} checks:vitest 1 file / 1 test passed {binding_note}".rstrip())
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
@@ -337,6 +364,22 @@ class StatusCheck(unittest.TestCase):
                 self.assertIn(edit[0], saved)
                 toml.write_text(saved.replace(*edit), encoding="utf-8")
                 self.assertFails(needle)
+        finally:
+            toml.write_text(saved, encoding="utf-8")
+
+    # REC-AUDIT-004 F-066: an enforcement cut-over past the last row would switch the ledger checks off with a green check
+    def test_an_enforcement_cut_over_past_the_last_row_fails(self):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        try:
+            for old, key, table in (("from_prg = 178 ", "from_prg", "progress"), ("from_dec = 66 ", "from_dec", "decision"),
+                                    ("main_push_from_prg = 184 ", "main_push_from_prg", "progress"),
+                                    ("quoted_time_from_prg = 474 ", "quoted_time_from_prg", "progress"),
+                                    ("quoted_time_from_dec = 76 ", "quoted_time_from_dec", "decision"),
+                                    ("checks_from_prg = 753 ", "checks_from_prg", "progress"),
+                                    ("staging_report_from_prg = 753 ", "staging_report_from_prg", "progress")):
+                self.assertEqual(saved.count("\n" + old), 1, old)
+                toml.write_text(saved.replace("\n" + old, "\n" + old.split("=")[0] + "= 100000 "), encoding="utf-8")
+                self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last {table} row .*so nothing is enforced")
         finally:
             toml.write_text(saved, encoding="utf-8")
 
@@ -519,6 +562,55 @@ class SecretScanCommands(unittest.TestCase):
         self.commit("w.ps1", b"\xfe\xff" + "fixture\n".encode("utf-16-be"))
         r = self.bash(cmd, tip=base)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("w.ps1: UTF-16", r.stdout)
+
+
+class Precheck(unittest.TestCase):
+    """REC-AUDIT-004 F-069: precheck.sh never reports a pass after skipping a scanner, refuses a scanner that cannot run
+    or is not the gate's version, and runs the gate's steps."""
+    PRE = REPO / "sdd/tools/precheck.sh"
+
+    def run_pre(self, *args, **env):
+        env = {**os.environ, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", **env}   # never the whole rehearsal: it runs these tests
+        return subprocess.run(["bash", str(self.PRE), *args], cwd=REPO, env=env, capture_output=True, text=True, timeout=60)
+
+    def stub(self, d, name, body):
+        p = Path(d) / name; p.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8"); p.chmod(0o755); return str(p)
+
+    def test_a_missing_scanner_is_no_pass(self):
+        r = self.run_pre("--skip-app", SEMGREP="no-such-semgrep-xyz", GITLEAKS="no-such-gitleaks-xyz")
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 2, out[-2000:])
+        self.assertIn("semgrep", out); self.assertIn("gitleaks", out); self.assertNotIn("precheck passed —", out)
+
+    def test_a_scanner_that_cannot_run_or_is_another_version_fails(self):
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            broken = self.stub(d, "broken", "echo 'cannot start' >&2; exit 3")
+            sem_ok, leaks_ok = self.stub(d, "sem", f"echo {semgrep_pin}"), self.stub(d, "leaks", f"echo v{gitleaks_pin}")
+            for env, needle in (({"SEMGREP": broken, "GITLEAKS": leaks_ok}, "semgrep exists but cannot run"),
+                                ({"SEMGREP": sem_ok, "GITLEAKS": broken}, "gitleaks exists but cannot run"),
+                                ({"SEMGREP": self.stub(d, "old", "echo 1.0.0"), "GITLEAKS": leaks_ok}, f"not the gate's {semgrep_pin}")):
+                r = self.run_pre("--skip-app", **env)
+                self.assertEqual(r.returncode, 1, (env, r.stdout[-2000:], r.stderr[-2000:])); self.assertIn(needle, r.stdout + r.stderr)
+            r = self.run_pre("--skip-app", SEMGREP=sem_ok, GITLEAKS=leaks_ok)   # the control: the gate's versions pass
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = self.run_pre("--skip-app", "--allow-partial", SEMGREP="no-such-semgrep-xyz", GITLEAKS=leaks_ok)
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn("semgrep: no, gitleaks: yes", r.stdout)
+
+    def pins(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
+
+    def test_precheck_runs_the_gates_steps(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        pre = self.PRE.read_text(encoding="utf-8")
+        tests = lambda t: sorted(re.findall(r"sdd/tools/test_\w+\.py", re.search(r"python3 -m unittest[^\n]*", t).group(0)))
+        self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
+                     "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
+                     "-name '*.bak' -o -name '*.bak[0-9]*'"):
+            self.assertIn(step, pre, step); self.assertIn(step, wf, step)
+        self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
 
 
 if __name__ == "__main__":

@@ -96,6 +96,26 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             p.write_text(full.replace('approvers = []', 'approvers = ["zintaen", "cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
+    def test_a_problem_outside_review_keeps_the_approvers(self):   # REC-AUDIT-004 F-137: fail closed, never wider
+        import tempfile
+        full = REPO_TOML.read_text(encoding="utf-8").replace('approvers = []', 'approvers = ["zintaen", "cyberskill-demo"]')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sdd.toml"
+            for edit in (('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'),   # a bad value elsewhere
+                         ('[docs]', '[docs]\nsurplus = 1'),                                        # an unknown key elsewhere
+                         ('name = "CyberOS"\n', '')):                                               # a missing project value
+                self.assertIn(edit[0], full)
+                p.write_text(full.replace(*edit, 1), encoding="utf-8")
+                self.assertEqual(review_config(p), ([], ["zintaen", "cyberskill-demo"]), edit)   # exemptions off, approvers kept
+            for edit in (('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]'),
+                         ('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"')):
+                p.write_text(full.replace(*edit, 1), encoding="utf-8")
+                self.assertEqual(review_config(p), ([], []), edit)   # [review] itself is broken: nothing to keep
+            out = io.StringIO()
+            p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
+            with contextlib.redirect_stdout(out): review_evidence.review_config(p)
+            self.assertIn("docs.constitution_id", out.getvalue()); self.assertIn("approvers kept", out.getvalue())
+
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author
     def test_exempt_authors_compare_without_case(self):   # nit 1 of the review on PR #271

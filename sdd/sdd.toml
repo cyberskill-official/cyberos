@@ -54,6 +54,10 @@ schema_snapshot = "app/supabase/schema.snapshot.sql"   # schema dump compared be
 [repository]
 default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-branch warning
 legacy_tip = "8ea47c620bb1c3b124c732c3118faf2d38206454"   # secret scan range legacy_tip..HEAD (precheck.sh); "" = whole history
+# The paths SDD governs besides [implementation] dir: the gate fails a change that adds or modifies a file anywhere else
+# (governed_paths.py; REC-AUDIT-004 F-002, F-064; DEC-116: ai/ is an experiment in its own repository). The list is read
+# from the base commit, so widening it is a pull request of its own.
+governed = ["sdd", "docs", ".github", ".claude", ".actrc", ".gitignore", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md"]
 
 [ids]
 package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]* (SDD-AI-PORT-01, SDD-GATE2-01)
@@ -66,6 +70,8 @@ long_row = 2500           # characters; longer progress rows draw a warning
 main_push_from_prg = 184  # main-push rows name authorization, file SHA-256s and config digest (LSN-010); PRG-183 is a backfill pointer
 quoted_time_from_prg = 474  # a time quoted in a row later than the row fails from here on (LSN-017); PRG-473 is reported
 quoted_time_from_dec = 76   # … and from DEC-076 on; DEC-072..074 (the lesson's source rows) and DEC-075 are reported
+checks_from_prg = 753           # a completion names checks:<suite: files/tests passed> and leaves no field empty (REC-AUDIT-004 F-075)
+staging_report_from_prg = 753   # a staging-check row cites its report as a stored report-sha256:<digest> (REC-AUDIT-004 F-077)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
