@@ -12,7 +12,8 @@
 # changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
-# It reads the secret SDD_KIT_TOKEN (a token that can read the kit package; not needed when the package is public).
+# It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
+# not needed when the package is public).
 # Make both `gate` and `review-evidence` required status checks of the working branch (`gate` is sdd-gate.yml).
 name: review evidence
 on:

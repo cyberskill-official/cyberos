@@ -342,6 +342,10 @@ def check_values(cfg, missing=()):
         for x in logins:
             if not LOGIN.fullmatch(x): problems.append(f"review.{key}: {x!r} is not a GitHub login")
         if len({x.casefold() for x in logins}) != len(logins): problems.append(f"review.{key} names a login twice")
+    for x in rv["approval_optional_authors"]:   # audit4-F131: the kit-update pull request's author is a bot
+        if x.casefold().endswith("[bot]"):
+            problems.append(f"review.approval_optional_authors: {x}: a bot cannot be exempt from approval — the kit-update "
+                            "pull request (author github-actions[bot]) would merge a new sdd/kit.py with nobody approving it")
     approvers = {x.casefold() for x in rv["approvers"]}
     exempt = {x.casefold() for x in rv["approval_optional_authors"]}
     if not approvers:
@@ -389,6 +393,34 @@ def kit_problems(kit):
     if not any(kit.values()): return []
     out = [f"kit.{k} is empty — [kit] is set together or not at all" for k, v in kit.items() if not v]
     out += [f"kit.{k} {kit[k]!r} is not {why}" for k, (rx, why) in KIT_FORMS.items() if kit[k] and not rx.fullmatch(kit[k])]
+    return out
+
+
+# audit4-F132: every workflow sdd_init.py writes names, on its first line, the kit release it was written from. An update
+# changes only [kit] and sdd/kit.py, so a stamp that differs from the pin means the workflow may no longer match what
+# the pinned release's tools expect (an input of review_evidence.py, a step of the gate).
+SCAFFOLD_STAMP = "# sdd-kit-scaffold: {version} (the kit release this file was written from; sdd_init.py verify compares it with [kit])"
+_STAMP_RE = re.compile(r"# sdd-kit-scaffold: (\S+)")
+KIT_WORKFLOWS = ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml")
+
+
+def scaffold_drift(cfg, root=None):
+    """Messages for each kit-written workflow whose stamp is missing or names another release than the [kit] pin; none
+    when nothing is pinned (the kit's own repository, a vendored scaffold)."""
+    root = Path(root) if root else ROOT
+    pin = cfg["kit"]["version"]
+    if not pin: return []
+    out, templates = [], f"the templates of {pin} (.sdd/kit/sdd/tools/templates/ after python3 sdd/kit.py install)"
+    for name in KIT_WORKFLOWS:
+        p = root / ".github/workflows" / name
+        if not p.is_file(): continue
+        m = _STAMP_RE.match(p.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0])
+        if m is None:
+            out.append(f".github/workflows/{name} carries no kit stamp (written before kit 0.1.3, or its first line was changed): "
+                       f"compare it with {templates}, then make its first line '# sdd-kit-scaffold: {pin} …'")
+        elif m.group(1) != pin:
+            out.append(f".github/workflows/{name} was written by kit {m.group(1)}; the pinned kit is {pin}: compare it with "
+                       f"{templates}, apply what changed, then set its first line to '# sdd-kit-scaffold: {pin} …'")
     return out
 
 

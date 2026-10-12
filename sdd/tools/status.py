@@ -139,6 +139,7 @@ if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
     elif any(kit_rec.get(k) != KIT_PIN[k] for k in ("package", "version", "sha256")): have = kit_name(kit_rec)
     else: have = None
     if have: warn(f"the installed kit (.sdd/kit) is {have}, the pin is {kit_name(KIT_PIN)}: run python3 sdd/kit.py install")
+    for drift in sdd_config.scaffold_drift(CFG, ROOT): warn(drift)   # audit4-F132; sdd_init.py verify fails the same
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
