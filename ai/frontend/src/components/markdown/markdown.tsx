@@ -25,6 +25,32 @@ export function withoutUnfinishedLink(text: string): string {
   return text.replace(/\[[^\]\n]*(\]\(?[A-Za-z0-9_.-]*)?$/, "");
 }
 
+// the backend's spec id (services/citations.py): letters, then parts joined by - or _, the last ending in digits
+const SPEC_ID = String.raw`[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*[-_]\d+[A-Za-z0-9]*`;
+const BARE_IDS = new RegExp(
+  String.raw`(?<!\])\[\s*(${SPEC_ID}(?:\s*[,;]\s*${SPEC_ID})*)\s*\](?!\()|(?<!\])\(\s*(${SPEC_ID}(?:\s*[,;]\s*${SPEC_ID})*)\s*\)`,
+  "g",
+);
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
+
+/** A model that cites "[SPC-4]" or "(SPC-4)" instead of "[Title](SPC-4)" cites all the same (the backend counts it):
+ * turn those into links so they render as badges. Code is left as written. */
+export function withBareCitations(text: string): string {
+  return text
+    .split(CODE)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part.replace(BARE_IDS, (_, inBrackets?: string, inParens?: string) =>
+            (inBrackets ?? inParens ?? "")
+              .split(/\s*[,;]\s*/)
+              .map((id) => `[${id}](${id})`)
+              .join(", "),
+          ),
+    )
+    .join("");
+}
+
 /** An answer stopped part-way may end inside a citation: drop an unclosed `[…` or `[…](SPC-`, keep a closed `[1]`. */
 export function withoutBrokenLink(text: string): string {
   return text.replace(/\[[^\]\n]*(\]\([^)\n]*)?$/, "");
@@ -109,7 +135,10 @@ export const Markdown = memo(function Markdown({
   streaming?: boolean;
   components?: Components;
 }) {
-  const blocks = useMemo(() => splitBlocks(streaming ? withoutUnfinishedLink(text) : text), [text, streaming]);
+  const blocks = useMemo(
+    () => splitBlocks(withBareCitations(streaming ? withoutUnfinishedLink(text) : text)),
+    [text, streaming],
+  );
   return (
     <div className="min-w-0 text-sm">
       {blocks.map((block, i) => (

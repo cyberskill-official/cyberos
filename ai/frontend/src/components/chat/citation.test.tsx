@@ -74,3 +74,24 @@ describe("SpecCardBody", () => {
     expect(screen.getByText("Approved")).toBeTruthy();
   });
 });
+
+describe("bare citations", () => {
+  it("[SPC-4] and (SPC-4) become badges too, like the backend counts them; code is left alone", () => {
+    const { container } = render(
+      <Markdown text={"Khoá sau 5 lần [SPC-1]. Thanh toán qua VNPay (SPC-2). Cả hai [SPC-1, SPC-2]. Xem [Luồng](SPC-3). Mã `[SPC-9]`."} />,
+    );
+
+    expect(screen.getAllByLabelText(/^Tài liệu SPC-1/)).toHaveLength(2);
+    expect(screen.getAllByLabelText(/^Tài liệu SPC-2/)).toHaveLength(2);
+    expect(screen.getAllByLabelText(/^Tài liệu SPC-3/)).toHaveLength(1);
+    expect(container.querySelector("code")?.textContent).toBe("[SPC-9]");
+    expect(container.textContent).not.toMatch(/\[SPC-[12]\]|\(SPC-2\)/);
+  });
+
+  it("leaves ordinary brackets and parentheses as they are", () => {
+    const { container } = render(<Markdown text="Bước [1] trả (HTTP 401) cho (xem SPC-4)." />);
+
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(container.textContent).toBe("Bước [1] trả (HTTP 401) cho (xem SPC-4).");
+  });
+});
