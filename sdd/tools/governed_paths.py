@@ -6,8 +6,11 @@ as sdd, docs and .github, and named root files) or under [implementation] dir ("
 implementation). Anything else, a directory such as ai/ or a new root file, fails: code there would reach the
 working branch with no test, lint, audit or review the gate knows of. Deleting a file is always allowed. An entry
 that is a file at the base commit governs that file only (README.md/x.py is not governed); an entry that is not a
-path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it; a
-symlink may not point outside the governed directory that holds it.
+path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it. Git's
+own names (-z, never re-split or normalized) are judged by the same rule, sdd_config.repo_path: a changed path with a
+"..", "." or ".git" part, a backslash, a part ending in "." or " ", or a control character is not governed, and case
+counts (APP/ is not app/). A symlink may not point outside the governed directory that holds it nor through another
+symlink, and a submodule is never governed.
 
 The allow-list is read from sdd/sdd.toml as committed at the base commit, never from the change itself, so the
 change's own edit of the list does not judge that change: a new implementation directory is added to the configuration
@@ -29,7 +32,7 @@ Exit 0 when every path is governed, 1 when one is not or an enforcement change i
 error. Standard library only.
 """
 import argparse, os, posixpath, re, subprocess, sys, tempfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_config
@@ -41,8 +44,10 @@ CHECKER = f"{sdd_config.TOOLS_REL}/governed_paths.py"
 
 
 def git(root, *args):
-    """stdout of a git command in `root`, or None when it fails."""
-    r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], capture_output=True, text=True)
+    """stdout of a git command in `root`, or None when it fails. Bytes that are not UTF-8 come back as surrogates, which
+    sdd_config.repo_path refuses, so a name is never decoded into something it is not."""
+    r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], capture_output=True,
+                       encoding="utf-8", errors="surrogateescape")
     return r.stdout if r.returncode == 0 else None
 
 
@@ -53,15 +58,12 @@ def config_at(root, rev):
         cfg, problems = sdd_config.DEFAULTS, [f"sdd/sdd.toml is not readable at {rev[:12]}; the kit's defaults apply"]
     else:
         with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "sdd.toml"; p.write_text(text, encoding="utf-8")
+            p = Path(d) / "sdd.toml"; p.write_text(text, encoding="utf-8", errors="surrogateescape")
             cfg, problems = sdd_config.load(p)
     return list(cfg["repository"]["governed"]), cfg["implementation"]["dir"], problems
 
 
-def inside(entry):
-    """True when `entry` names a path inside the repository: relative, no backslash, no empty, "." or ".." part."""
-    s = entry.strip("/")
-    return bool(s) and not entry.startswith("/") and "\\" not in entry and all(x not in ("", ".", "..") for x in s.split("/"))
+inside = sdd_config.repo_path   # one rule for the configured entries and the changed paths (review 6130228167)
 
 
 def validate(governed, impl):
@@ -70,7 +72,7 @@ def validate(governed, impl):
     problems = [f"repository.governed: {g!r} is not a path inside the repository; it governs nothing" for g in governed if not inside(g)]
     if impl not in ("", ".") and not inside(impl):
         problems.append(f"implementation.dir: {impl!r} is not a path inside the repository; it governs nothing"); impl = ""
-    return [g.strip("/") for g in governed if inside(g)], impl.strip("/") if impl != "." else ".", problems
+    return [g.rstrip("/") for g in governed if inside(g)], impl if impl == "." else impl.rstrip("/"), problems
 
 
 def roots_at(root, rev, governed, impl):
@@ -80,33 +82,47 @@ def roots_at(root, rev, governed, impl):
     return out + ([(impl, "dir")] if impl and impl != "." else [])
 
 
+def under(path, r):
+    return path == r or path.startswith(r + "/")
+
+
 def allowed(path, roots, impl):
-    """True when `path` is a governed file, or lies under a governed directory or the implementation directory."""
+    """True when `path` is a path inside the repository (sdd_config.repo_path) and is a governed file or lies under a
+    governed directory or the implementation directory. Plain string comparison of git's own names: no
+    normalization that git or a checkout would not make (review 6130228167)."""
+    if not inside(path): return False
     if impl == ".": return True
-    p = PurePosixPath(path)
-    return any(p == PurePosixPath(r) or (kind == "dir" and p.is_relative_to(r)) for r, kind in roots)
+    return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
 
 
-def escaping_links(root, paths, roots, impl):
-    """[(path, target)] for each symlink among `paths` at HEAD whose target leaves the governed directory holding it
-    (the whole repository when implementation.dir is "."); a symlink in place of a governed file always does."""
+def special_entries(root, paths, roots, impl):
+    """[(path, why)] for each submodule among `paths` at HEAD (its content lies in another repository), and each
+    symlink whose target leaves the governed directory holding it (the whole repository when implementation.dir is
+    "."), is not a path inside the repository, or passes through another symlink; a symlink in place of a governed
+    file always does."""
     modes = git(root, "ls-tree", "-r", "-z", "HEAD") or ""
-    links = {e.split("\t", 1)[1] for e in modes.split("\0") if e.startswith("120000 ")}
+    entries = {e.split("\t", 1)[1]: e.split(" ", 1)[0] for e in modes.split("\0") if "\t" in e}
+    links = {k for k, m in entries.items() if m == "120000"}
     out = []
     for p in paths:
-        if p not in links: continue
+        mode = entries.get(p)
+        if mode == "160000": out.append((p, f"submodule: {p} (its content is outside this repository)")); continue
+        if mode != "120000": continue
         target = git(root, "cat-file", "blob", f"HEAD:{p}") or ""
-        held = [r for r, kind in roots if kind == "dir" and PurePosixPath(p).is_relative_to(r)]
+        held = [r for r, kind in roots if kind == "dir" and under(p, r) and p != r]
         home = max(held, key=len) if held else ("" if impl == "." else None)
-        to = posixpath.normpath(posixpath.join(posixpath.dirname(p), target))
-        ok = home is not None and not target.startswith("/") and to != ".." and not to.startswith("../") \
-            and (home == "" or to == home or to.startswith(home + "/"))
-        if not ok: out.append((p, target))
+        to = posixpath.normpath(posixpath.join(posixpath.dirname(p), target)) if target and not target.startswith("/") else ""
+        prefixes = ["/".join(to.split("/")[:n]) for n in range(1, to.count("/") + 2)] if to else []
+        ok = home is not None and bool(to) and inside(to) and "\\" not in target and (home == "" or under(to, home)) \
+            and not any(x in links for x in prefixes)
+        if not ok: out.append((p, f"symlink points outside its governed path: {p} -> {target}"))
     return out
 
 
 def changed(root, base):
-    """Files added, copied, modified, renamed to or retyped in base..HEAD (renames split: the new name counts)."""
+    """Files added, copied, modified, renamed to or retyped in base..HEAD, as git names them (-z: no quoting); with
+    --no-renames a rename or copy is its old name deleted and its new name added, so the new name is judged and the
+    deletion is allowed, as every deletion is."""
     out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "HEAD")
     if out is None: raise SystemExit(f"governed paths: git diff {base[:12]}..HEAD failed")
     return [n for n in out.split("\0") if n]
@@ -121,9 +137,8 @@ def gate_step(text):
 def enforcement_changes(root, base):
     """What base..HEAD changes of the gate's own enforcement: the checker, its workflow step, the two allow-list keys."""
     out = []
-    status = git(root, "diff", "--name-status", "--no-renames", base, "HEAD", "--", CHECKER) or ""
-    for line in status.splitlines():
-        st, _, name = line.partition("\t")
+    status = (git(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", CHECKER) or "").split("\0")
+    for st, name in zip(status[0::2], status[1::2]):
         out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')}")
     was, now = gate_step(git(root, "show", f"{base}:{WORKFLOW}")), gate_step(git(root, "show", f"HEAD:{WORKFLOW}"))
     if was != now:
@@ -164,8 +179,8 @@ def main(argv=None):
     for p in problems + invalid: print(f"config at {rev[:12]}: {p}")
     roots = roots_at(root, rev, governed, impl)
     bad = sorted(p for p in paths if not allowed(p, roots, impl))
-    links = escaping_links(root, [p for p in paths if p not in bad], roots, impl)
-    for p, t in links: print(f"symlink points outside its governed path: {p} -> {t}")
+    links = special_entries(root, [p for p in paths if p not in bad], roots, impl)
+    for _, why in links: print(why)
     where = f"[repository] governed {governed} and [implementation] dir {impl!r} at {rev[:12]}"
     for e in enforcement: print(f"enforcement change: {e}")
     undeclared = bool(enforcement) and not declared(root)
@@ -175,13 +190,13 @@ def main(argv=None):
               "request title or the head commit's message, so the change is visible and deliberate (review 6130228167 M1; "
               "what controls it is who may push and merge, DEC-117 and DEC-097)")
     if bad:
-        for p in bad: print(f"not governed: {p}")
+        for p in bad: print(f"not governed: {p if p.isprintable() else repr(p)}")   # a newline in a name cannot forge a line
         print(f"governed paths: {len(bad)} of {len(paths)} changed files in {scope} lie outside {where}. SDD governs only "
               "these paths (DEC-116); work elsewhere belongs in its own repository, or its directory is added to "
               "[implementation] or [repository] governed by a pull request of its own first")
         return 1
     print(f"governed paths: all {len(paths)} changed files in {scope} lie within {where}")
-    if links: print(f"governed paths: {len(links)} symlink(s) point outside the governed path that holds them")
+    if links: print(f"governed paths: {len(links)} symlink(s) or submodule(s) lead outside the governed paths")
     return 1 if undeclared or links else 0
 
 

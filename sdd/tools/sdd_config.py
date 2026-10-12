@@ -338,6 +338,18 @@ def load(path=CONFIG_FILE):
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?")
 
 
+def repo_path(entry):
+    """True when `entry` names one path inside the repository that git and every filesystem the gate meets read
+    alike: relative (no leading "/"), parts split on "/" only (a trailing "/" is allowed), none of them empty, "." or
+    "..", ".git" in any case, or ending in "." or " " (Windows drops those); no backslash, control character or byte
+    that is not UTF-8 (read as a surrogate). The one rule for [repository] governed, implementation.dir and every
+    path governed_paths.py judges (review 6130228167)."""
+    if not isinstance(entry, str) or not entry or entry.startswith("/") or "\\" in entry: return False
+    if any(ord(ch) < 32 or ord(ch) == 127 or 0xDC80 <= ord(ch) <= 0xDCFF for ch in entry): return False
+    parts = entry.rstrip("/").split("/")
+    return all(x and x not in (".", "..") and x.casefold() != ".git" and not x.endswith((".", " ")) for x in parts)
+
+
 def check_values(cfg, missing=()):
     """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
     approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
@@ -387,8 +399,7 @@ def check_values(cfg, missing=()):
     if tip and not re.fullmatch(r"[0-9a-f]{40}", tip):   # a short id can be shadowed by a tag (nit d, review 6057732754)
         problems.append(f"repository.legacy_tip {tip!r} is not a full 40-digit commit id (or \"\" for all history)")
     for g in cfg["repository"]["governed"]:   # relative paths inside the repository (governed_paths.py, DEC-116)
-        parts = PurePosixPath(g.strip("/")).parts if g.strip("/") else ()
-        if not parts or g.startswith("/") or "\\" in g or any(x in (".", "..") for x in parts):
+        if not repo_path(g):
             problems.append(f"repository.governed: {g!r} is not a path inside the repository")
     br = cfg["implementation"]["branch"]
     if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):

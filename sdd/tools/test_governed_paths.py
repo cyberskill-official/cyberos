@@ -150,6 +150,85 @@ class GovernedPaths(unittest.TestCase):
         self.assertIn("symlink points outside its governed path: sdd/pw -> /etc/passwd", out)
         self.assertNotIn("docs/inner", out)
 
+    # security review of the lows commit: no differential between the paths the check accepts and where git or a
+    # filesystem puts them. Entries are recorded straight into the index or built with mktree, as a crafted push would
+    def stage(self, mode, sha, path):
+        git(self.root, "update-index", "--add", "--cacheinfo", f"{mode},{sha},{path}")
+
+    def blob(self, text="x\n"):
+        return subprocess.run(["git", "-C", str(self.root), "hash-object", "-w", "--stdin"], input=text, env=GIT_ENV,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit_index(self, msg="crafted"):
+        git(self.root, "commit", "-q", "--no-verify", "-m", msg)
+
+    def mktree(self, rows):
+        return subprocess.run(["git", "-C", str(self.root), "mktree", "-z"], input="".join(r + "\0" for r in rows), env=GIT_ENV,
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def insert(self, tree, parts, blob):
+        """`tree` with a blob at the path `parts`, built with mktree, which takes names the index refuses."""
+        rows = [r for r in (git(self.root, "ls-tree", "-z", tree).split("\0") if tree else []) if r]
+        old = next((r for r in rows if r.split("\t", 1)[1] == parts[0]), None)
+        rows = [r for r in rows if r is not old]
+        if len(parts) == 1: rows.append(f"100644 blob {blob}\t{parts[0]}")
+        else: rows.append(f"040000 tree {self.insert(old.split()[2] if old else None, parts[1:], blob)}\t{parts[0]}")
+        return self.mktree(rows)
+
+    def crafted(self, path):
+        tree = self.insert(git(self.root, "rev-parse", "HEAD^{tree}"), path.split("/"), self.blob())
+        git(self.root, "update-ref", "HEAD", git(self.root, "commit-tree", tree, "-p", "HEAD", "-m", "crafted"))
+
+    def test_a_crafted_dot_dot_entry_under_a_governed_directory_fails(self):
+        self.crafted("app/../ai/x.py")
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: app/../ai/x.py", out)
+
+    def test_a_crafted_git_directory_under_a_governed_directory_fails(self):
+        for path in ("sdd/.GIT/hooks/post-checkout", "docs/./x.md"):
+            with self.subTest(path=path):
+                git(self.root, "update-ref", "HEAD", self.base); self.crafted(path)
+                code, out = self.run_tool("--base", self.base)
+                self.assertEqual(code, 1, out); self.assertIn(f"not governed: {path}", out)
+
+    def test_paths_another_filesystem_reads_differently_fail(self):
+        b = self.blob()
+        for n, path in enumerate(("app/..\\ai.py", "app/evil. ", "app/x.", "docs/a\nai/x.py")):
+            with self.subTest(path=path):
+                self.stage("100644", b, path); self.commit_index()
+                code, out = self.run_tool("--base", self.base)
+                self.assertEqual(code, 1, out); self.assertIn("not governed:", out)
+                git(self.root, "rm", "-q", "--cached", path); self.commit_index("undo")
+
+    def test_a_case_variant_of_a_governed_directory_is_not_governed(self):   # Linux CI keeps APP/ apart from app/
+        b = self.blob()
+        for path in ("APP/x.ts", "Docs/x.md"):
+            self.stage("100644", b, path)
+        self.commit_index()
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: APP/x.ts", out); self.assertIn("not governed: Docs/x.md", out)
+
+    def test_a_submodule_under_a_governed_directory_fails(self):
+        self.stage("160000", self.base, "docs/mod"); self.commit_index()
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("submodule: docs/mod", out)
+
+    def test_a_symlink_through_another_symlink_fails(self):
+        self.stage("120000", self.blob("../app"), "docs/sub"); self.commit_index("old link")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("sub/a.ts"), "docs/l"); self.commit_index("new link")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l -> sub/a.ts", out)
+
+    def test_sdd_config_and_the_checker_share_one_path_rule(self):
+        sys.path.insert(0, str(HERE)); import copy, sdd_config
+        for entry, ok in (("./sdd", False), ("sdd/./x", False), ("sdd/..", False), ("docs.", False), ("a\\b", False),
+                          ("sdd", True), ("sdd/", True), (".github", True)):
+            with self.subTest(entry=entry):
+                self.assertEqual(sdd_config.repo_path(entry), ok)
+                cfg = copy.deepcopy(sdd_config.CONFIG); cfg["repository"]["governed"] = [entry]
+                self.assertEqual(any(p.startswith("repository.governed") for p in sdd_config.check_values(cfg)[0]), not ok)
+
     # review 6130228167 M1: a change to the gate's own enforcement (the checker, its step in sdd-gate.yml, the
     # [repository] governed and [implementation] dir keys) fails unless it is declared with [gate-change]
     def test_modifying_or_deleting_the_checker_is_an_enforcement_change(self):
