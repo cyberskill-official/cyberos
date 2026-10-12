@@ -133,10 +133,23 @@ class StatusCheck(unittest.TestCase):
     def test_binding_row_satisfies_the_check(self):   # a task outside [evidence] packages: binding alone, no stored report
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    # REC-AUDIT-004 F-075: the check row names checks: as AGENTS.md requires, and no completion field is left empty
+    # (rows from enforcement.checks_from_prg on)
+    def test_binding_without_checks_fails(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
+
+    def test_an_empty_completion_field_fails(self):
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
+        self.assertFails(r"task:T-PLAN02-05 reported complete with an empty `deviations:`")
 
     def test_binding_to_an_unknown_commit_fails(self):
         self.prg("Binding — fixture", "reported complete", "Claude", "commit:0123456789abcdef0123456789abcdef01234567 for:T-GUI01-01")

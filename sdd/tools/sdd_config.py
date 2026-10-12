@@ -50,7 +50,10 @@ KIT_DEFAULTS = {
     "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1,
                     # staging_report_from_prg: from this row on, a staging-check row cites its report as a stored
                     # report-sha256:<digest> (REC-AUDIT-004 F-077; LSN-013)
-                    "staging_report_from_prg": 1},
+                    "staging_report_from_prg": 1,
+                    # checks_from_prg: from this row on, a task reported complete leaves no completion field empty
+                    # and names checks:<suite: files/tests passed> on its row or binding row (REC-AUDIT-004 F-075)
+                    "checks_from_prg": 1},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore"]},
