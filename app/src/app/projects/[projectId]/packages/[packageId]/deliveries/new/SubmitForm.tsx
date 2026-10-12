@@ -15,7 +15,29 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "" })));
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [requestId] = useState(rid());
   const setD = (i: number, p: Partial<Decl>) => setDecls(decls.map((d, j) => (j === i ? { ...d, ...p } : d)));
-  const setE = (i: number, p: Partial<Ev>) => setEv(ev.map((e, j) => (j === i ? { ...e, ...p } : e)));
+  const setE = (i: number, p: Partial<Ev>) => setEv((cur) => cur.map((e, j) => (j === i ? { ...e, ...p } : e)));
+  const [att, setAtt] = useState<Record<number, string>>({});
+  // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
+  // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
+  async function attach(i: number, file: File | undefined) {
+    if (!file) return;
+    const say = (t: string) => setAtt((a) => ({ ...a, [i]: t }));
+    try {
+      say("computing SHA-256…");
+      const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
+      const s = await api(`/api/v1/projects/${projectId}/attachments`, { sha256, size: file.size, mime: file.type || "application/octet-stream", requestId: rid() });
+      if (!s.ok) { say(`Not attached (${s.status}): ${s.data?.message ?? s.data?.error ?? "no response"}`); return; }
+      if (s.data.status === "staged") {
+        say("uploading…");
+        const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
+        if (!put.ok) { say(`Not attached: upload failed (${put.status})`); return; }
+        const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
+        if (!b.ok) { say(`Not attached (${b.status}): ${b.data?.message ?? b.data?.error ?? "no response"}`); return; }
+      }
+      setE(i, { object_sha256: sha256 });
+      say(`bound ${sha256.slice(0, 12)} (${file.size} bytes)`);
+    } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
+  }
   async function submit() {
     setBusy(true); setMsg("");
     const r = await api(`/api/v1/packages/${packageId}/deliveries`, {
@@ -48,14 +70,18 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><button onClick={() => setDecls([...decls, { human_id: actorId, role: "operator", agent_label: "" }])}>Add declaration</button> <small>No contributor = unresolved attribution, which blocks acceptance.</small></p>
       </Panel>
       <Panel title="Evidence per criterion (your claim; the approver's assessment is separate)">
-        <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment SHA-256 (bound to this project)</th></tr></thead><tbody>
+        <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment (uploaded and bound to this project)</th></tr></thead><tbody>
           {ev.map((e, i) => (
             <tr key={e.criterion_id}>
               <td title={criteria[i]?.text}>{e.criterion_id}</td>
               <td><select value={e.result} onChange={(x) => setE(i, { result: x.target.value as Ev["result"] })}><option value="pass">pass</option><option value="fail">fail</option><option value="not_run">not run</option></select></td>
               <td><input value={e.summary} onChange={(x) => setE(i, { summary: x.target.value })} placeholder="what was observed" /></td>
               <td><input value={e.check_ref} onChange={(x) => setE(i, { check_ref: x.target.value })} /></td>
-              <td><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} style={{ fontFamily: "monospace" }} /></td>
+              <td>
+                <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
+                <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" style={{ fontFamily: "monospace" }} />
+                {att[i] && <><br /><small role="status">{att[i]}</small></>}
+              </td>
             </tr>))}
         </tbody></table>
         <p><small>Rows without a summary are not submitted; a criterion without evidence stays listed as a blocker.</small></p>

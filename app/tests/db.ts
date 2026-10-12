@@ -44,6 +44,23 @@ export async function open(): Promise<Db> {
     create role anon nologin;
     grant usage on schema public to authenticated;
   `);
+  // Supabase Storage stand-in: the tables, the helper and the grants migration 0051 relies on (storage.buckets,
+  // storage.objects with row-level security, storage.foldername()), shaped like the platform's (REC-AUDIT-004 F-052, DEC-120).
+  await db.exec(`
+    create schema if not exists storage;
+    create table storage.buckets (id text primary key, name text not null unique, owner uuid, public boolean default false,
+      file_size_limit bigint, allowed_mime_types text[], created_at timestamptz default now(), updated_at timestamptz default now());
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid,
+      created_at timestamptz default now(), updated_at timestamptz default now(), metadata jsonb, unique (bucket_id, name));
+    alter table storage.objects enable row level security;
+    create or replace function storage.foldername(name text) returns text[] language plpgsql immutable as
+      $$ declare _parts text[]; begin select string_to_array(name, '/') into _parts; return _parts[1:array_length(_parts, 1) - 1]; end $$;
+    grant usage on schema storage to authenticated, anon, service_role;
+    grant all on storage.objects to authenticated, anon, service_role;
+    grant select on storage.buckets to authenticated, anon;
+    grant all on storage.buckets to service_role;
+    grant execute on function storage.foldername(text) to authenticated, anon, service_role;
+  `);
   const dir = join(__dirname, "..", "supabase", "migrations");
   for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
     await db.exec(readFileSync(join(dir, f), "utf8"));
