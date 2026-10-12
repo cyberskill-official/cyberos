@@ -6,17 +6,17 @@
 # Two jobs, so no job holds both the registry token and write access to the repository: `check` reads the
 # registry and the repository only and hands the two changed files on as an artifact; `propose` never talks to the
 # registry, and only commits those two files and opens the pull request.
-# A pull request opened with the workflow's own token starts no other workflow: push to it, or close and reopen it, to
-# run the gate; or store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN.
-# The workflow's own token can open a pull request only when the repository allows it (Settings > Actions > General >
-# Workflow permissions: "Allow GitHub Actions to create and approve pull requests"); SDD_KIT_PR_TOKEN, when set, is a
-# personal access token. `propose` always commits the two verified files on a new branch from the working branch,
-# named sdd-kit/<version>-<first 12 digits of the release sha256>-<run id>-<attempt>, pushed without force, and never
+# The pull request is opened with the workflow's own token only, never a personal access token: a repository secret
+# reaches every workflow any writer pushes on any branch. That token can open a pull request only when the repository
+# allows it (Settings > Actions > General > Workflow permissions: "Allow GitHub Actions to create and approve pull
+# requests"), and a pull request it opens starts no other workflow: a person closes and reopens it (or pushes to it) to
+# run the checks; its author is github-actions[bot]. `propose` always commits the two verified files on a new branch
+# from the working branch, named sdd-kit/<version>-<first 12 digits of the release sha256>-<run id>-<attempt>, pushed without force, and never
 # reuses a branch it finds. It skips the release only for a pull request that this job's account opened from this
 # repository with one commit on such a branch: an open one whose head holds exactly the verified sdd/sdd.toml and
 # sdd/kit.py and changes nothing else ("already proposes these verified files"), or a closed one ("was closed: not
 # proposed again"); any other pull request or branch of that name is ignored. When the pull request cannot be opened,
-# the job deletes the branch it pushed and fails with an error naming both fixes; the next run tries again.
+# the job deletes the branch it pushed and fails with an error naming the setting; the next run tries again.
 name: sdd kit update
 on:
   schedule:
@@ -78,7 +78,7 @@ jobs:
           path: ${{ runner.temp }}/kit-update
       - name: Open the pull request
         env:
-          GH_TOKEN: ${{ secrets.SDD_KIT_PR_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/kit-update/sdd/sdd.toml" "$RUNNER_TEMP/kit-update/sdd/kit.py" sdd/
@@ -99,22 +99,20 @@ jobs:
           printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
           printf '%s' "$sha" | grep -Eqx '[0-9a-f]{64}' || { echo "::error::sha256 $sha is not 64 hex digits"; exit 1; }
           prefix="sdd-kit/$v-${sha:0:12}-"   # the verified release in the name; the run id makes each branch new
-          # the account this job opens pull requests as: the SDD_KIT_PR_TOKEN owner, else the workflow token's bot
-          me=$(gh api user --jq .login 2>/dev/null) || me=app/github-actions
-          # Only a pull request this job's account opened from this repository, with one commit, counts. Anyone without
+          # Only a pull request the workflow token's bot opened from this repository, with one commit, counts. Anyone without
           # write access can neither stop the update nor have their branch reused; a writer can act as this account (a
           # workflow on their own branch opens pull requests as it), so a writer can decline a release in advance, as
           # closing its pull request would. A second commit on the job's open pull request makes it not this job's, so
           # the next run proposes again; the newest 1000 pull requests into the working branch are read.
           gh pr list --base @@BRANCH@@ --state all --limit 1000 --json number,state,headRefName,author,isCrossRepository,commits > "$RUNNER_TEMP/prs.json"
-          python3 -I - "$RUNNER_TEMP/prs.json" "$prefix" "$me" > "$RUNNER_TEMP/ours" <<'PY'
+          python3 -I - "$RUNNER_TEMP/prs.json" "$prefix" > "$RUNNER_TEMP/ours" <<'PY'
           import json, sys
-          prs, prefix, me = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
-          bot = {"app/github-actions", "github-actions[bot]", "github-actions"}
+          prs, prefix = json.load(open(sys.argv[1])), sys.argv[2]
+          bot = {"app/github-actions", "github-actions[bot]", "github-actions"}   # the workflow token's account
           for p in prs:
               login = (p.get("author") or {}).get("login", "")
               if (p["headRefName"].startswith(prefix) and not p["isCrossRepository"] and len(p.get("commits") or []) == 1
-                      and (login in bot if me in bot else login == me)):
+                      and login in bot):
                   print(p["state"], p["number"], p["headRefName"])
           PY
           while read -r state num ref; do
@@ -141,6 +139,6 @@ jobs:
           git push --force-with-lease="refs/heads/$branch:" origin "refs/heads/$branch"
           if ! gh pr create --base @@BRANCH@@ --head "$branch" --title "sdd: kit $v" --body-file "$RUNNER_TEMP/kit-update/update.txt"; then
             git push -q origin --delete "$branch" || true   # the branch this run created; the next run starts afresh
-            echo "::error::could not open the pull request for kit $v: store a token allowed to open pull requests as the secret SDD_KIT_PR_TOKEN, or allow GitHub Actions to create pull requests (Settings > Actions > General > Workflow permissions); the next run tries again"
+            echo "::error::could not open the pull request for kit $v: allow GitHub Actions to create pull requests (Settings > Actions > General > Workflow permissions); the next run tries again"
             exit 1
           fi

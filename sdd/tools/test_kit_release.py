@@ -339,9 +339,9 @@ class Release(unittest.TestCase):
         text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
         step = text[text.index("      - name: Open the pull request"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):]
-        # gh is a shell function standing in for the GitHub CLI: it logs each call; `api user` answers $GH_ME (or fails,
-        # as for the workflow token), `pr list` prints $GH_PRS, and `pr create` succeeds only when $GH_CREATE is ok
-        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "api user") [ -n "$GH_ME" ] && echo "$GH_ME" ;; "pr list") printf "%s" "$GH_PRS" ;; '
+        # gh is a shell function standing in for the GitHub CLI: it logs each call; `pr list` prints $GH_PRS, and
+        # `pr create` succeeds only when $GH_CREATE is ok
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "pr list") printf "%s" "$GH_PRS" ;; '
                   '"pr create") [ "$GH_CREATE" = ok ] || { echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
                   + "\n".join(l[10:] for l in step.splitlines()) + "\n")
         g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
@@ -359,13 +359,13 @@ class Release(unittest.TestCase):
         def pr(num, state, ref, login="app/github-actions", cross=False, commits=1):
             return {"number": num, "state": state, "headRefName": ref, "author": {"login": login}, "isCrossRepository": cross,
                     "commits": [{}] * commits}
-        def run(prs=(), create="ok", me="", edit=None, run_id=None):
+        def run(prs=(), create="ok", edit=None, run_id=None):
             work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
             g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
             if edit: edit(work)
             log = self.tmp / "gh.log"; log.write_text("")
             env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log), "GH_PRS": json.dumps(list(prs)), "GH_CREATE": create,
-                   "GH_ME": me, "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
+                   "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
             r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr, log.read_text()
         branches = lambda: sorted(b.strip(" *+") for b in g(origin, "branch", "--list", "sdd-kit/*").splitlines())
@@ -373,7 +373,7 @@ class Release(unittest.TestCase):
         code, out, calls = run(create="fail")
         self.assertEqual(code, 1, out)
         self.assertIn("::error::could not open the pull request for kit 0.2.0", out)
-        self.assertIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
+        self.assertNotIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
         self.assertEqual(branches(), [])
         # someone else's branch and pull requests of the expected names neither stop the update nor are reused
         g(origin, "branch", "sdd-kit/0.2.0"); g(origin, "branch", prefix + "7-1")
@@ -400,11 +400,9 @@ class Release(unittest.TestCase):
         # a pull request of ours that was closed (declined): not proposed again
         code, out, calls = run(prs=[pr(7, "CLOSED", ours)])
         self.assertEqual(code, 0, out); self.assertIn("was closed: not proposed again", out); self.assertNotIn("pr create", calls)
-        # with SDD_KIT_PR_TOKEN the account is the token's owner: the bot's pull request is then not ours
-        code, out, calls = run(prs=[pr(7, "CLOSED", ours)], me="kit-bot")
-        self.assertEqual(code, 0, out); self.assertIn("pr create", calls)
-        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")], me="kit-bot")
-        self.assertEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        # only the workflow token's bot counts: a person's closed pull request of that name declines nothing (audit4-F071)
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")])
+        self.assertEqual(code, 0, out); self.assertIn("pr create", calls); self.assertNotIn("api user", calls)
         # still only the two files may change
         code, out, calls = run(edit=lambda w: (w / "README.md").write_text("changed\n"))
         self.assertEqual(code, 1, out); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change (README.md did)", out)
@@ -415,6 +413,17 @@ class Release(unittest.TestCase):
         code, out, calls = run(run_id=555)
         self.assertNotEqual(code, 0, out); self.assertNotIn("pr create", calls)
         self.assertEqual(g(origin, "rev-parse", prefix + "555-1"), g(origin, "rev-parse", "main"))
+
+    def test_the_kit_update_workflow_asks_for_no_personal_token(self):   # audit4-F071
+        # a repository secret reaches every workflow any writer pushes on any branch: the template uses the job's own
+        # token only, and nothing in the kit tells a project to store a personal access token for it
+        upd = (HERE / "templates/kit-update.yml").read_text()
+        self.assertNotIn("SDD_KIT_PR_TOKEN", upd)
+        self.assertEqual(re.findall(r"secrets\.(\w+)", upd), ["SDD_KIT_TOKEN"])   # the registry's read token, in `check` only
+        propose = upd.split("\n  propose:\n")[1]
+        self.assertEqual(re.findall(r"GH_TOKEN: (.*)", propose), ["${{ github.token }}"])
+        self.assertNotIn("secrets.", propose)
+        self.assertNotIn("SDD_KIT_PR_TOKEN", (HERE.parents[1] / "docs/guide/kit.md").read_text())
 
     def test_the_update_pull_request_step_runs_without_tomllib(self):   # audit4-F074: the kit promises Python 3.10
         shim = self.tmp / "py310"; shim.mkdir()   # python3 as on 3.10: no tomllib; handles -I, -c CODE, - (stdin) and FILE
