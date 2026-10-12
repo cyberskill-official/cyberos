@@ -130,7 +130,8 @@ async def test_a_tool_call_and_its_result_are_never_split(redis):
     assert not isinstance(kept[0], ToolMessage)
     call_ids = {c["id"] for x in kept if isinstance(x, AIMessage) for c in x.tool_calls}
     assert all(x.tool_call_id in call_ids for x in kept if isinstance(x, ToolMessage))
-    assert len(kept) == 5  # the last four start at the ToolMessage, so its AIMessage is kept too
+    # the last four start at the ToolMessage: its AIMessage is kept too, and the question "q" of that turn
+    assert kept[0].content == "q" and len(kept) == 6
 
 
 async def test_messages_added_during_a_summary_are_kept(redis):
@@ -188,3 +189,19 @@ async def test_turns_that_arrive_during_a_summary_are_folded_by_a_follow_up_summ
     assert len(summarizer.calls) >= 2
     assert len(history) == 1 + 4  # one summary plus the last four
     assert history[-1].content == words(20, "b7")
+
+
+def test_the_kept_tail_starts_at_a_question_so_the_latest_question_is_never_summarized():
+    from cyberos_ai.services.session_memory import _tail_groups
+
+    def reads(call_id):
+        return [
+            AIMessage("", tool_calls=[{"name": "get_full_spec_content", "args": {}, "id": call_id}]),
+            ToolMessage("SPC-1 — Luồng đăng nhập", tool_call_id=call_id),
+        ]
+
+    earlier = [HumanMessage("Câu hỏi 1"), AIMessage("Trả lời 1")]
+    latest = [HumanMessage("Câu hỏi 2"), *reads("c1"), *reads("c2"), AIMessage("Trả lời 2")]
+
+    assert _tail_groups(earlier + latest, 4) == len(latest)
+    assert _tail_groups(earlier + earlier, 4) == 4  # plain turns: the last four messages, as before

@@ -21,6 +21,7 @@ import tiktoken
 from langchain_core.messages import (
     AIMessage,
     BaseMessage,
+    HumanMessage,
     SystemMessage,
     ToolMessage,
     messages_from_dict,
@@ -75,12 +76,13 @@ def _split_summary(messages: list[BaseMessage]) -> tuple[SystemMessage | None, l
 
 
 def _tail_groups(body: list[BaseMessage], at_least: int) -> int:
-    """How many trailing messages to keep: whole groups covering at least `at_least` messages."""
+    """How many trailing messages to keep: whole groups covering at least `at_least` messages, from a user's question
+    on, so the question of a turn that read several specs is never folded into the summary without its answer."""
     kept = 0
     for group in reversed(_groups(body)):
-        if kept >= at_least:
-            break
         kept += len(group)
+        if kept >= at_least and isinstance(group[0], HumanMessage):
+            break
     return kept
 
 
