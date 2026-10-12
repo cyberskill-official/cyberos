@@ -7,7 +7,8 @@ AI memory, agent and chat services for the epics #266–#269. Backend: FastAPI (
 ```sh
 cp .env.example .env          # fill OPENAI_API_KEY; never commit .env
 docker compose up -d          # api on :8000 (Swagger UI at /docs), Qdrant on :6333 (dashboard at /dashboard)
-curl -X POST localhost:8000/api/v1/system/init-db   # creates the sdd_specs collection (idempotent)
+TOKEN=$(docker compose exec -T api python -m scripts.dev_token)   # every API call needs a token (see below)
+curl -X POST localhost:8000/api/v1/system/init-db -H "Authorization: Bearer $TOKEN"   # sdd_specs collection, idempotent
 ```
 
 Ingest the SDD Markdown files of `backend/mock_data` (or another directory) into Qdrant; safe to run again:
@@ -33,10 +34,9 @@ The extraction prompt is `backend/prompts/graph_extraction.yaml`; the ontology (
 
 Search both memories (issue 1.4). Qdrant and Neo4j are queried concurrently, results are re-ranked by
 `BAAI/bge-reranker-v2-m3`, scores below 0.3 dropped, the best 5 returned with their `spec_ids`. Every call needs a
-Supabase access token; locally, mint one from the local `SUPABASE_JWT_SECRET`:
+Supabase access token; locally, `scripts.dev_token` mints one from the local `SUPABASE_JWT_SECRET` (as above):
 
 ```sh
-TOKEN=$(docker compose exec -T api python -m scripts.dev_token)
 curl -X POST localhost:8000/api/v1/memory/search -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"query": "API gửi mail đăng ký ảnh hưởng đến bảng nào?"}'
 ```
