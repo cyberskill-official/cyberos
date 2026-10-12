@@ -329,6 +329,34 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
+# REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
+# re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
+# warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
+if STANDING.is_file():
+    OPEN_FROM = CFG["enforcement"]["standing_open_from"]
+    if OPEN_FROM and not re.fullmatch(r"\d{4}-\d\d-\d\d", OPEN_FROM):
+        fail(f"configuration: enforcement.standing_open_from = {OPEN_FROM!r} is not a date YYYY-MM-DD")
+    st_lines = STANDING.read_text(encoding="utf-8").splitlines()
+    log_dates = [m.group(1) for l_ in st_lines for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
+    st_enforced = not OPEN_FROM or bool(log_dates and log_dates[-1] >= OPEN_FROM)
+    closed_by = {}   # id -> the row that last resolved it
+    for i, c, line in decs + prg:
+        for m in TOKEN.finditer(line):
+            if m.group(1) == "resolves": closed_by[m.group(2)] = i
+    ID_ = r"`?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`?"
+    section = None
+    for n_, l_ in enumerate(st_lines, 1):
+        if l_.startswith("## "): section = re.match(r"## (\d+)\.", l_).group(1) if re.match(r"## (\d+)\.", l_) else None
+        said = []
+        for m in re.finditer(r"\bopen:\s*" + ID_ + r"((?:\s*,\s*" + ID_ + r")*)", l_):
+            said += [m.group(1)] + re.findall(ID_, m.group(2))
+        if section == "6" and l_.startswith("| ") and not re.match(r"\|\s*(?:Id\b|-)", l_):
+            said += [x.strip(" `") for x in l_.split("|")[1].split(",")]   # an id cell holds no pipe
+        for k in dict.fromkeys(said):
+            if k in closed_by and not state.get(k):
+                (fail if st_enforced else warn)(f"{STANDING.relative_to(ROOT)} calls {k} open (line {n_}), but {closed_by[k]} resolved it"
+                                                 " — write it as done with that row" + ("" if st_enforced else
+                                                 f" (a failure once the register's change log reaches enforcement.standing_open_from {OPEN_FROM})"))
 if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)

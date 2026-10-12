@@ -72,6 +72,7 @@ quoted_time_from_prg = 474  # a time quoted in a row later than the row fails fr
 quoted_time_from_dec = 76   # … and from DEC-076 on; DEC-072..074 (the lesson's source rows) and DEC-075 are reported
 checks_from_prg = 753           # a completion names checks:<suite: files/tests passed> and leaves no field empty (REC-AUDIT-004 F-075)
 staging_report_from_prg = 753   # a staging-check row cites its report as a stored report-sha256:<digest> (REC-AUDIT-004 F-077)
+standing_open_from = "2026-10-13"   # from the register's first change-log row of this date, an "open" mention of a resolved item fails (REC-AUDIT-004 F-016)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records

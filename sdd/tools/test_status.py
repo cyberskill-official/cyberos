@@ -390,6 +390,44 @@ class StatusCheck(unittest.TestCase):
         finally:
             toml.write_text(saved, encoding="utf-8")
 
+    # REC-AUDIT-004 F-016: the standing register calls an item "open" that the ledger has resolved. A warning while the
+    # register's last change-log row is older than enforcement.standing_open_from, a failure from that date on
+    def stale_open_item(self):
+        self.prg("Fixture opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        closer = self.prg("Fixture closes fx-stale", "reported complete", "Claude (implementer)", "resolves:fx-stale")
+        return closer
+
+    def append_standing(self, text):
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(text)
+
+    def test_standing_open_mention_of_a_resolved_item_warns_before_the_cut_over(self):
+        closer = self.stale_open_item()
+        self.append_standing("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+        self.assertNotRegex(out, r"calls fx-other open")   # an id the ledger never opened is not judged here
+
+    def test_standing_open_mention_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        self.append_standing("- fixture rule - DEC-001 (open: `fx-stale`)\n| 2099-01-01 | fixture change | Tester |\n")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_standing_open_decisions_table_row_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        p = self.root / "sdd/records/standing.md"; st = p.read_text(encoding="utf-8")
+        at = st.index("\n## 7.")
+        p.write_text(st[:at].rstrip("\n") + "\n| P99-1, fx-stale | Fixture decision | PRG-001 |\n" + st[at:]
+                     + "| 2099-01-01 | fixture change | Tester |\n", encoding="utf-8")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_standing_open_mention_of_a_reopened_item_passes(self):
+        self.stale_open_item()
+        self.prg("Fixture re-opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        self.append_standing("- fixture rule - DEC-001 (open: fx-stale)\n| 2099-01-01 | fixture change | Tester |\n")
+        code, out = run(self.root)
+        self.assertNotIn("calls fx-stale open", out)
+
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
     def gate2_row(self, n, t):
