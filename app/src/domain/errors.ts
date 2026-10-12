@@ -11,8 +11,8 @@ export class DomainError extends Error {
 /** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
  *  errors; anything else (a constraint, a cast, a missing relation, a server fault) is returned as a plain Error, which the route
  *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038).
- *  ERR_MAINTENANCE (recovery in progress, DEC-126, migration 0060) is checked first, as its message carries S's reason as written;
- *  it is answered 503 with that message. */
+ *  ERR_MAINTENANCE (recovery in progress, DEC-126, migrations 0060 and 0061) is checked first, so it is never mapped as another tag;
+ *  it is answered 503 with its message, which names the time the window started (since 0061 it no longer carries S's reason). */
 export function fromPostgres(err: { message?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   if (m.includes("ERR_MAINTENANCE")) return new DomainError("UNAVAILABLE", m.replace(/^.*?ERR_MAINTENANCE:?\s*/, ""));
