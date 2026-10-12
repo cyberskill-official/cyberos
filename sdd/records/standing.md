@@ -86,7 +86,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - **Practice** (DEC-122): rule A for merging after an agent review (no medium open, lows follow); a DEC row before and a read-back row after any GitHub, Supabase or Vercel settings change; analyst and implementer are separate sessions with a session:end between them (open: spec-debt-DEC-122, demo-review-cadence).
 - **Kit before gam** (DEC-123): kit-pilot waits on customer terms, signing-key custody and a fine-grained SDD_KIT_TOKEN; code fixes go into release 0.1.3, tagged only by Stephen (open: kit-key-custody, kit-token-replace).
 - REC-AUDIT-004's unfixed findings are **disposed of** as the resolution annex section 5 says, each with owner and due - DEC-124.
-- A completed AI job **settles at the reported cost, or at its estimate** when none is reported - DEC-125 (open: spec-debt-DEC-125).
+- A completed paid AI job **always settles at its estimate**; the reported cost is kept for reporting only - DEC-128, revising DEC-125 (open: spec-debt-DEC-128).
 - **Recovery in progress** is an organization-level maintenance flag in the database, set by S; every write refuses while it is set - DEC-126 (recovery-flag done: migrations 0060 and 0061, PRG-764; staging under audit4-recovery-staging).
 - **Bind-record fields** are mandatory for evidence with an attachment, optional otherwise - DEC-127 (open: spec-debt-DEC-127).
 - **Working rules** (DEC-104): decisions are put to Stephen as questions with options, trade-offs and a recommendation, independent ones together; work in batches and in parallel whenever possible (AGENTS.md business-analyst rule).
@@ -230,3 +230,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-13 | DEC-124 (REC-AUDIT-004 dispositions), DEC-125 (settlement rule), DEC-126 (recovery flag), DEC-127 (bind-record fields) registered - section 3 (PRG-761) | Claude (analyst) |
 | 2026-10-13 | Section 3 DEC-126 line: recovery-flag written as done with PRG-764 | Claude (implementer) |
 | 2026-10-13 | Section 6 member-write-access: applies to existing members too and is not yet in force (DEC-117, d117-write-readback; agent review 6130228167 on #288, PRG-766) | Claude (implementer) |
+| 2026-10-13 | DEC-128 (settlement always at the estimate, revising DEC-125) registered - section 3 line replaced (PRG-770) | Claude (analyst) |
