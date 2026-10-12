@@ -69,6 +69,11 @@ Verified for this ledger (2026-10-08 02:51–03:10 +07):
 | F-13 not reusable as a kit | partly | see REC-AUDIT-001 §3 | K |
 | Matrix 12.9–12.11, 12.13 (PR review practice) | judgment | PRs bundle tasks by design (DEC-086); file-level review is the agent review's; evidence review by Demo not yet exercised (first Gate 2) | J |
 
+Dated notes on section 2:
+
+- 2026-10-12, F-02: resolved -> partly (REC-AUDIT-004 F-013). The row's own text names the residual, and DEC-097 says anyone who can push a branch can make the review check pass in their own pull request and merge without an approval, so "resolved" overstated it. Since this ledger: PRG-701 found that a writer's workflow could approve as github-actions[bot] (H-1, fixed in PR #281, PRG-702); DEC-117 (2026-10-12) records from a collaborators read-back that nine accounts besides zintaen held push, so DEC-097 (4) was not in force, and moves every account except zintaen and cyberskill-demo to Triage (read-back token d117-write-readback); DEC-116 adds a gate path allow-list (audit4-F002, audit4-F064). F-02 is resolved only when the v0.8 code-owner rule is active and read back and the DEC-117 roles are read back.
+- 2026-10-12, F-04: resolved -> partly (REC-AUDIT-004 F-013). REC-AUDIT-003 section 3 called it partly because binding checks that a commit exists, not what it contains. That still holds at 7396e998: status.py builds its set of known paths from every commit on every ref plus the index (`git log --all --name-only` and `git ls-files`, status.py line 578), so a `files:` path passes if it ever existed anywhere, not because the bound commit contains it. The stored-report rule of PR #265 (the bound commit must hold the report commit in its history) answers the "that its checks ran" half. F-04 is resolved when status.py checks each `files:` path against the bound commit, with a seeded test.
+
 ## 3. REC-AUDIT-003 (2026-10-05, re-audit)
 
 | Correction | Status | Evidence / what remains | Work |
