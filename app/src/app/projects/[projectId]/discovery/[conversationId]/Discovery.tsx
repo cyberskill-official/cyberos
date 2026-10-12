@@ -13,9 +13,9 @@ async function post(url: string, body: unknown, method = "POST") {
   return { ok: r.ok, status: r.status, body: await r.json() };
 }
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null }: {
   conversationId: string; draftId: string; draftVersion: number;
-  aiState: { available: false; reason: string } | { available: true };
+  aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
@@ -86,7 +86,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
-      <ContextAndRequest conversationId={conversationId} draftId={draftId} />
+      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} />
 
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>

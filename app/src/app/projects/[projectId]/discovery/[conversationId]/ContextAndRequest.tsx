@@ -6,9 +6,10 @@
 // cancelled; manual editing stays available throughout.
 import { useEffect, useState } from "react";
 import type { InferenceRequestResult, JobView } from "@/domain/inference";
+import { aiRefusalText } from "@/ui/outcomes";
 
 const rid = () => crypto.randomUUID();
-export function ContextAndRequest({ conversationId, draftId }: { conversationId: string; draftId: string }) {
+export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
   const [selections, setSelections] = useState<Array<{ id: string; refType: string; refId: string; sha: string }>>([]);
@@ -50,7 +51,7 @@ export function ContextAndRequest({ conversationId, draftId }: { conversationId:
     if (r.status === 409) { setMsg("An AI request for this conversation is already waiting or running."); return; }
     setJob(null); setResult(await r.json());
   }
-  const reason = result?.reason === "cap" ? "the shared allowance cap would be exceeded" : result?.reason === "profile_unavailable" ? "no enabled profile is eligible for this project" : null;
+  const reason = result ? aiRefusalText(result.reason, pausedReason) : null;
 
   return (
     <section aria-labelledby="c-title">
