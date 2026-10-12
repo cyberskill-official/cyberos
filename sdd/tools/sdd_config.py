@@ -48,6 +48,9 @@ KIT_DEFAULTS = {
     # main_push_from_prg: rows carrying main-schema:<migration> from this row on must name the authorization, each
     # file's SHA-256 and the configuration digest (LSN-010); a project starts at 1
     "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1},
+    # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
+    # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
+    "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore"]},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     # agents: names an agent may sign a records row with; on a main-push row every name is a person of [roles] or one
@@ -365,6 +368,10 @@ def check_values(cfg, missing=()):
     tip = cfg["repository"]["legacy_tip"]
     if tip and not re.fullmatch(r"[0-9a-f]{40}", tip):   # a short id can be shadowed by a tag (nit d, review 6057732754)
         problems.append(f"repository.legacy_tip {tip!r} is not a full 40-digit commit id (or \"\" for all history)")
+    for g in cfg["repository"]["governed"]:   # relative paths inside the repository (governed_paths.py, DEC-116)
+        parts = PurePosixPath(g.strip("/")).parts if g.strip("/") else ()
+        if not parts or g.startswith("/") or "\\" in g or any(x in (".", "..") for x in parts):
+            problems.append(f"repository.governed: {g!r} is not a path inside the repository")
     br = cfg["implementation"]["branch"]
     if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")

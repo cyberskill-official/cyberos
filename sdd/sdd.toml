@@ -54,6 +54,10 @@ schema_snapshot = "app/supabase/schema.snapshot.sql"   # schema dump compared be
 [repository]
 default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-branch warning
 legacy_tip = "8ea47c620bb1c3b124c732c3118faf2d38206454"   # secret scan range legacy_tip..HEAD (precheck.sh); "" = whole history
+# The paths SDD governs besides [implementation] dir: the gate fails a change that adds or modifies a file anywhere else
+# (governed_paths.py; REC-AUDIT-004 F-002, F-064; DEC-116: ai/ is an experiment in its own repository). The list is read
+# from the base commit, so widening it is a pull request of its own.
+governed = ["sdd", "docs", ".github", ".claude", ".actrc", ".gitignore", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md"]
 
 [ids]
 package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]* (SDD-AI-PORT-01, SDD-GATE2-01)
