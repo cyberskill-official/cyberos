@@ -5,7 +5,7 @@ GitHub runs the `sdd gate` workflow on every pull request and on every merge int
 ## 1. `sdd/tools/precheck.sh` — fast, no Docker (use this by default)
 
 ```sh
-sdd/tools/precheck.sh            # records check, docs check, fixture tests, audit, secret scan, typecheck + tests
+sdd/tools/precheck.sh            # the gate's checks; the script prints each step (see its header)
 sdd/tools/precheck.sh --skip-app # records-only change
 ```
 

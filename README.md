@@ -37,7 +37,9 @@ sdd/specs/               versioned specification sets
 sdd/plan/                engineering plan, architecture, ADRs; ops/ and eval/ living annexes
 sdd/tasks/               bounded tasks and deciding evidence
 sdd/records/             decision log, progress log, standing register, dated records
-sdd/tools/               read-only status tool
+sdd/tools/               SDD tools: status and records checks, generated docs, stored evidence,
+                         review evidence, the kit (installer, release, read-only view), precheck.sh
 app/                     implementation (Next.js + Supabase), branch impl/first-wave
-.github/workflows/       tests-only CI for app/, records check for sdd/
+.github/workflows/       sdd-gate.yml (the required gate: its steps are the list, precheck.sh
+                         rehearses them), review-evidence, kit-release
 ```
