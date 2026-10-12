@@ -317,7 +317,7 @@ class StatusCheck(unittest.TestCase):
     def completion(self, tid, binding_note="", commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg(f"task:{tid} — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} {binding_note}".rstrip())
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} checks:vitest 1 file / 1 test passed {binding_note}".rstrip())
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
