@@ -7,7 +7,8 @@
   python3 sdd/tools/kit_release.py push --version X.Y.Z --archive A --signature S [--package P] [--revision SHA]
       verify S (ssh-keygen -Y sign -n sdd-kit) against sdd/tools/kit-signer.pub, then push the archive, the signature
       and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
-      refused: a release is never replaced, so a pinned SHA-256 stays valid.
+      refused: a release is never replaced, so a pinned SHA-256 stays valid. The release workflow does not run this
+      command: its publish job runs kit.publish_release from the verified archive itself (audit4-F067).
 
 The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
 the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
@@ -95,19 +96,9 @@ def build_archive(signer, version):
 
 
 def publish(registry, version, archive, signature, signer, revision=""):
-    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published."""
-    kit.verify_signature(archive, signature, signer)
-    # a package that does not exist yet answers 404: it holds no version, so the first release may go ahead
-    # both the tag list and the manifest under the tag: a list that lags or is cut short never lets a version be pushed
-    # over (audit4-F127). This is the publisher's own guard only; the registry's package permissions are the last line
-    if version in registry.list_tags(missing_ok=True) or registry.has_manifest(version):
-        raise kit.KitError(f"{version} is already published; a release is never replaced")
-    manifest = kit.build_manifest(archive, signature, {
-        "org.opencontainers.image.version": version, "org.opencontainers.image.source": SOURCE,
-        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
-    for blob in (kit.EMPTY_CONFIG, archive, signature): registry.push_blob(blob)
-    registry.push_manifest(version, manifest)
-    return "sha256:" + hashlib.sha256(manifest).hexdigest()
+    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published. The
+    logic is kit.publish_release, which the release workflow runs from the verified archive's own installer."""
+    return kit.publish_release(registry, version, archive, signature, signer, revision, SOURCE)
 
 
 def main(argv=None):

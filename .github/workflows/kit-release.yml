@@ -14,8 +14,9 @@
 # runs from the tagged commit's own copy of this file, so it is a guard only (reviews 6066329394 H1, 6074616562 M-C,
 # 6075231955 finding 2). Whoever may create such a tag also decides which commit the key signs and which workflow files
 # run beside it: GitHub runs the tagged commit's own .github/workflows/, so a merged change there can reach the key
-# whatever this file's jobs say. Before tagging, Stephen reads `git diff --stat <last reviewed commit> <commit to tag>
-# -- .github/workflows/` and every change it lists (reviews 6086357463 H-1, 6087007709 M-1). Repository and organization admins can still change the ruleset and the environment (three
+# whatever this file's jobs say, and the key signs whatever the tagged commit's tools build. Before tagging, Stephen reads
+# `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ sdd/tools/ docs/guide/kit.md` and every
+# change it lists (reviews 6086357463 H-1, 6087007709 M-1; audit4-F067). Repository and organization admins can still change the ruleset and the environment (three
 # admins on 2026-10-09, Stephen included), so the control holds only as far as the admins do.
 name: sdd kit release
 on:
@@ -28,7 +29,10 @@ concurrency:
 # Three jobs, so the one that holds the signing key runs no code from the repository (H-1, review 6086357463): `build`
 # runs the tests, the records check and the build of the tagged commit, with no secret; `sign` gets the archive as an
 # artifact, checks its SHA-256 against build's, and signs it with /usr/bin/ssh-keygen by absolute path, with no checkout,
-# so nothing a merged change could put on PATH reaches the key; `publish` verifies and pushes, with no access to the key.
+# so nothing a merged change could put on PATH reaches the key; `publish` verifies and pushes, with no access to the key
+# and no checkout of the repository's code (audit4-F067): it reads only kit-signer.pub, checks the archive's SHA-256
+# against build's, verifies the signature with /usr/bin/ssh-keygen, and only then runs the installer from inside that
+# verified archive (kit.publish_release), so the job that may write packages runs nothing the signature does not cover.
 jobs:
   build:
     name: kit release build
@@ -127,6 +131,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: sdd/tools/kit-signer.pub
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
         with:
           name: kit-archive
@@ -135,10 +141,32 @@ jobs:
         with:
           name: kit-signature
           path: ${{ runner.temp }}/release
-      - name: Verify against kit-signer.pub and push to ghcr.io
+      - name: Verify against kit-signer.pub, then push with the verified release's own installer
         env:
           GITHUB_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.build.outputs.version }}
+          WANT: ${{ needs.build.outputs.sha256 }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          python3 sdd/tools/kit_release.py push --version "$VERSION" --revision "$GITHUB_SHA" \
-            --archive "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz" --signature "$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz.sig"
+          set -euo pipefail
+          printf '%s' "$VERSION" | /usr/bin/grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::bad version"; exit 1; }
+          a="$RUNNER_TEMP/release/sdd-kit-$VERSION.tar.gz"
+          got=$(/usr/bin/sha256sum "$a" | /usr/bin/cut -d' ' -f1)
+          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one build made ($got, not $WANT)"; exit 1; fi
+          allowed="$RUNNER_TEMP/allowed_signers"
+          printf 'sdd-kit namespaces="sdd-kit" %s\n' "$(/usr/bin/head -n 1 sdd/tools/kit-signer.pub)" > "$allowed"
+          /usr/bin/ssh-keygen -Y verify -f "$allowed" -I sdd-kit -n sdd-kit -s "$a.sig" < "$a"
+          x="$RUNNER_TEMP/verified"; /usr/bin/mkdir -p "$x"
+          /usr/bin/tar -xzf "$a" -C "$x" sdd/tools/kit.py sdd/tools/kit-version
+          if [ "$(/usr/bin/cat "$x/sdd/tools/kit-version")" != "$VERSION" ]; then echo "::error::the archive does not carry version $VERSION"; exit 1; fi
+          /usr/bin/python3 -I - "$x/sdd/tools" "$a" "$a.sig" sdd/tools/kit-signer.pub <<'PY'
+          import hashlib, os, sys
+          sys.path.insert(0, sys.argv[1])
+          import kit   # the installer the signature above covers
+          archive, sig = open(sys.argv[2], "rb").read(), open(sys.argv[3], "rb").read()
+          signer = open(sys.argv[4], encoding="utf-8").read().strip()
+          version, package = os.environ["VERSION"], "ghcr.io/cyberskill-official/sdd-kit"
+          reg = kit.Registry(package, os.environ["GITHUB_TOKEN"])
+          digest = kit.publish_release(reg, version, archive, sig, signer, os.environ["GITHUB_SHA"], os.environ["SOURCE"])
+          print(f'published {package}:{version} (manifest {digest}); pin: version = "{version}", sha256 = "{hashlib.sha256(archive).hexdigest()}"')
+          PY

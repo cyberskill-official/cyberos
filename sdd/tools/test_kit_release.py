@@ -5,7 +5,7 @@ same release, commits no tools and passes its records check with the installed t
 
   python3 -m unittest sdd/tools/test_kit_release.py
 """
-import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+import hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -274,6 +274,36 @@ class Release(unittest.TestCase):
         self.assertNotIn("git fetch", build); self.assertIn("fetch-depth: 0", build)   # run 37976777960: no credentials to fetch
         # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch (review 6087815755, M-1)
         self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', build)
+
+    def test_the_job_that_can_write_packages_runs_only_the_verified_release(self):   # audit4-F067
+        root = HERE.parents[1]
+        rel = (root / ".github/workflows/kit-release.yml").read_text()
+        jobs = rel[rel.index("\njobs:\n"):]
+        pub = jobs[jobs.index("\n  publish:\n"):]
+        self.assertIn("      packages: write", pub)
+        # no checkout of the repository's code: one data file, the signer key the release is verified against
+        self.assertIn("sparse-checkout: sdd/tools/kit-signer.pub", pub); self.assertIn("sparse-checkout-cone-mode: false", pub)
+        self.assertNotIn("kit_release.py", pub); self.assertNotIn("sdd/tools/kit.py push", pub)
+        self.assertNotRegex(pub, r"(?m)^\s+python3 ")   # only /usr/bin/python3 -I, and only on the verified installer
+        run = pub[pub.index("ssh-keygen -Y verify"):]
+        self.assertIn("/usr/bin/ssh-keygen -Y verify", pub); self.assertIn("needs.build.outputs.sha256", pub)
+        self.assertLess(pub.index("/usr/bin/ssh-keygen -Y verify"), pub.index("/usr/bin/tar -xzf"))
+        self.assertLess(pub.index("/usr/bin/tar -xzf"), pub.index("/usr/bin/python3 -I"))
+        self.assertIn("kit.publish_release(", run)
+        # the read before each tag covers everything the key signs or runs beside, not only the workflow files
+        for text in (rel, (root / "docs/guide/kit-maintainers.md").read_text()):
+            self.assertIn("-- .github/workflows/ sdd/tools/ docs/guide/kit.md`", text)
+
+    def test_publish_release_lives_in_the_installer_the_signature_covers(self):   # audit4-F067
+        other, _ = keygen(self.tmp, "other")
+        with self.assertRaises(kit.KitError):
+            kit.publish_release(self.reg, "0.1.0", self.archive, sign(self.tmp, other, self.archive), self.pub)
+        digest = kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub, revision="abc", source="https://example.invalid/kit")
+        m = json.loads(self.fake.manifests["0.1.0"])
+        self.assertEqual(digest, "sha256:" + hashlib.sha256(self.fake.manifests["0.1.0"]).hexdigest())
+        self.assertEqual((m["annotations"]["org.opencontainers.image.version"], m["annotations"]["org.opencontainers.image.revision"]), ("0.1.0", "abc"))
+        with self.assertRaisesRegex(kit.KitError, "already published"):
+            kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
 
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re

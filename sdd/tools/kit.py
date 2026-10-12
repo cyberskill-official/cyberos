@@ -596,6 +596,22 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
     return "sha256:" + _sha256(manifest)
 
 
+def publish_release(reg: Registry, version: str, archive: bytes, signature: bytes, signer: str, revision: str = "",
+                    source: str = "") -> str:
+    """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
+    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
+    workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
+    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line."""
+    if not VERSION_RE.fullmatch(version):
+        raise KitError(f"{version!r} is not X.Y.Z")
+    verify_sshsig(archive, signature, signer)
+    if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
+        raise KitError(f"{version} is already published; a release is never replaced")
+    return push_release(reg, version, archive, signature, {
+        "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
+        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+
+
 def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):
     archive_desc, sig_desc = _check_manifest(reg.get_manifest(version))
     if pin_sha256 is not None and archive_desc.get("digest") != "sha256:" + pin_sha256:
