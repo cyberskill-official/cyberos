@@ -5,6 +5,7 @@
 //   F-088  remove_member takes the project lock appoint_approver takes, before its approver check.
 //   F-089  the gates lock the project (then the package) before their authority checks; record_review and declare_contribution
 //          lock the package, so reassignment, removal, reviews and declarations are ordered with a gate's checks.
+//   F-090  apply_proposal locks the proposal row before it checks the status, so a second apply waits and reads 'applied'.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -66,5 +67,20 @@ describe("F-089 gate checks are ordered with reassignment, removal, reviews and 
       await ordered(fn, /from packages where id = v_package for share/, /select status into v_status from package_revisions where id = p_revision/);
       await ordered(fn, /select status into v_status from package_revisions where id = p_revision/, /insert into (reviews|contributions)/);
     }
+  });
+});
+
+describe("F-090 apply_proposal locks the proposal before checking its status", () => {
+  it("the status is read with a row lock on the proposal", async () => {
+    await ordered("apply_proposal", /where p\.id = p_proposal for update of p/, /if v_status <> 'proposed'/);
+  });
+  it("a second apply of an applied proposal is refused as already applied, with no conflict row", async () => {
+    const d = await rpc("create_draft", [project, "F-090", U.demo, randomUUID()]);
+    const c = await rpc("start_conversation", [project, d.draft_id, "intent", U.demo, randomUUID()]);
+    const pr = await rpc("propose", [c.conversation_id, 0, JSON.stringify({ title: "x" }), "manual", U.demo, randomUUID()]);
+    expect((await rpc("apply_proposal", [pr.proposal_id, null, U.demo, randomUUID()])).proposal_status).toBe("applied");
+    await expect(rpc("apply_proposal", [pr.proposal_id, null, U.demo, randomUUID()])).rejects.toThrow(/already applied/);
+    const k = await db.query<{ kind: string }>(`select kind from draft_versions where draft_id = $1 and kind = 'conflict'`, [d.draft_id]);
+    expect(k.rows).toEqual([]);
   });
 });
