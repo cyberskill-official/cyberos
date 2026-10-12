@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
-import { Gate, Panel } from "@/ui/Shell";
+import { Gate, Panel, SignOut } from "@/ui/Shell";
 export const dynamic = "force-dynamic";
 
 import { ItemList, when, type Item } from "@/ui/ItemList";
@@ -24,7 +24,7 @@ export default async function Home() {
   return (
     <main>
       <h1>CyberOS — SDD</h1>
-      <p>{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask Stephen to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<a href="/auth/signout">Sign out</a></p>
+      <p>{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask Stephen to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<SignOut /></p>
       <Panel title={`Where you left off${waitingCount ? ` — ${waitingCount} waiting on you` : ""}`}>
         {rvError ? <p>The resume view is unavailable right now; your projects are listed below.</p>
           : waitingCount === 0 && resume.projects.every((p) => p.recent.length === 0) ? <p>Nothing is waiting on you.</p>
