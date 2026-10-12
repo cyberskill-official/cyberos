@@ -480,6 +480,13 @@ class StatusCheck(unittest.TestCase):
                 self.assertEqual(code, 0, out[-3000:])
             self.tearDown()   # the records as they were, for the next case
 
+    # REC-AUDIT-004 F-106: status.py reads a row with an unescaped pipe through the shared parser and says so
+    def test_an_unescaped_pipe_is_joined_into_the_last_cell_with_a_warning(self):
+        i = self.prg("Fixture row", "reported complete", "Claude (implementer)", "a | b")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/progress.md:\d+ {i} has 7 cells, expected 6 .*surplus joined into the last cell")
+
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
     def gate2_row(self, n, t):
@@ -536,6 +543,49 @@ def scan_command(start, end):
     script = "\n".join(l[10:] for l in wf[wf.index("run: |\n", i) + 7:wf.index("\n      - ", i + 1)].split("\n"))
     a = script.index(start)
     return script[a:script.index(end, a) + len(end)]
+
+
+class RecordCells(unittest.TestCase):
+    """REC-AUDIT-004 F-106: one record-table cell parser (sdd_config.cells), shared by every tool that reads the logs,
+    so a row with an unescaped '|' reads the same everywhere: surplus cells of a DEC (5) or PRG (6) row are joined
+    into its last cell, '\\|' stays a literal pipe."""
+    TOOLS = Path(__file__).resolve().parent
+    FIXTURE = ["| PRG-001 | 2026-01-01 10:00 +07 | a \\| b | done | Claude | notes |",
+               "| DEC-033 | 2026-01-01 10:00 +07 | text | Stephen | x | y |",          # unescaped pipe: 6 cells, 5 expected
+               "| PRG-002 | 2026-01-01 10:01 +07 | s | done | Claude | n | m | o |"]  # 8 cells, 6 expected
+    WANT = [["PRG-001", "2026-01-01 10:00 +07", "a \\| b", "done", "Claude", "notes"],
+            ["DEC-033", "2026-01-01 10:00 +07", "text", "Stephen", "x | y"],
+            ["PRG-002", "2026-01-01 10:01 +07", "s", "done", "Claude", "n | m | o"]]
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(cls.TOOLS))
+
+    def test_the_shared_parser(self):
+        import sdd_config
+        self.assertEqual([sdd_config.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual(sdd_config.cells("| a | b \\| c | d |"), ["a", "b \\| c", "d"])   # not a record row: no join
+        self.assertEqual(sdd_config.cells("| PRG-003 | x | y |"), ["PRG-003", "x", "y"])   # too few: as read
+
+    def test_each_tool_parses_the_fixture_identically(self):
+        import sdd_docs, release_notes, sdd_view, archive_evidence
+        from unittest import mock
+        text = "\n".join(self.FIXTURE)
+        notes = {**release_notes.table_rows(text, "PRG"), **release_notes.table_rows(text, "DEC")}
+        self.assertEqual([notes[w[0]][0] for w in self.WANT], self.WANT)
+        self.assertEqual([archive_evidence.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual([sdd_view.cells(l) for l in self.FIXTURE], [[c.replace("\\|", "|") for c in w] for w in self.WANT])   # shown unescaped
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "log.md"; log.write_text(text + "\n", encoding="utf-8")
+            with mock.patch.dict(sdd_docs.CFG["paths"], {"progress": str(log), "decisions": str(log)}):
+                self.assertEqual(sdd_docs._rows("progress", "PRG") + sdd_docs._rows("decisions", "DEC"),
+                                 [(w[0], self.FIXTURE[k]) for k, w in sorted(enumerate(self.WANT), key=lambda kw: kw[1][0][:3] != "PRG")])
+        # status.py runs as a script: its rows() and the remote-session reader call the shared parser, and the split
+        # pattern itself lives in sdd_config.py only (the audit's verification)
+        self.assertGreaterEqual((self.TOOLS / "status.py").read_text(encoding="utf-8").count("sdd_config.cells("), 2)
+        for p in sorted(self.TOOLS.glob("*.py")):
+            if p.name != "sdd_config.py" and not p.name.startswith("test_"):
+                self.assertNotIn('re.split(r"(?<!\\\\)\\|"', p.read_text(encoding="utf-8"), p.name)
 
 
 class SecretScanCommands(unittest.TestCase):

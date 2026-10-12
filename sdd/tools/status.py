@@ -101,10 +101,10 @@ def rows(path, prefix, cells_expected):
     if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        if len(cells) > cells_expected:
-            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
-            cells = cells[:cells_expected - 1] + [" | ".join(cells[cells_expected - 1:])]
+        read = len(sdd_config.raw_cells(line))
+        cells = sdd_config.cells(line, cells_expected)   # the parser every tool shares (REC-AUDIT-004 F-106)
+        if read > cells_expected:
+            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {read} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
         elif len(cells) < cells_expected:
             fail(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — malformed row")
         out.append((cells[0], cells, line))
@@ -463,7 +463,7 @@ for oid, refs in blobs.items():
         elif row.startswith("| PRG-") and "session:end" in row: open_s = None
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
 for open_s, refs in live.items():
-    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    cells = sdd_config.cells(open_s)
     t = when(cells[1]) if len(cells) > 1 else None
     if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
         where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")

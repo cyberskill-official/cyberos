@@ -467,6 +467,25 @@ def verify_paths(cfg, root=None):
 SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept(?:s|ed)?|reject(?:s|ed)?|sign(?:ed|s)?(?![-\s]in\b)|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
 NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not the approver", "no authorization"
 
+# cells of the log rows (AGENTS.md: decision rows have 5 cells, progress rows 6)
+RECORD_CELLS = {"DEC": 5, "PRG": 6}
+
+
+def raw_cells(line):
+    """Cells of a Markdown table row, split on unescaped pipes; '\\|' stays in the cell as written."""
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def cells(line, expected=None):
+    """Cells of a Markdown table row, the one parser every tool uses (REC-AUDIT-004 F-106). '\\|' is a literal pipe and
+    stays as written. A row with more cells than `expected` (default: 5 for a DEC row, 6 for a PRG row, no limit for
+    other rows) has an unescaped '|' inside a cell: the surplus is joined into the last cell with ' | ', so every tool
+    reads the same columns; status.py warns about it. Fewer cells are returned as read."""
+    out = raw_cells(line)
+    if expected is None: expected = RECORD_CELLS.get(re.sub(r"-\d+$", "", out[0]))
+    if expected and len(out) > expected: out = out[:expected - 1] + [" | ".join(out[expected - 1:])]
+    return out
+
 
 def _parts(cell):
     """The author cell split at ";", "/", " and " and a "," after a closing parenthesis, outside parentheses only, so a
