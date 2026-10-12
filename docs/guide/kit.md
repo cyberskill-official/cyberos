@@ -15,7 +15,7 @@ The installer (`sdd/kit.py`) holds no kit logic: it reads the pin, downloads the
 
 ## 2. Prerequisites
 
-- Python 3.10 or later and git. The tools use the standard library only; on 3.11 and later `sdd/sdd.toml` is read with `tomllib`, on 3.10 with a built-in parser for the TOML subset the kit writes.
+- Python 3.10 or later and git. The tools use the standard library only; on 3.11 and later `sdd/sdd.toml` is read with `tomllib`, on 3.10 with a built-in parser for the TOML subset the kit writes. The shipped workflows need no more than 3.10 either, so they also run on a self-hosted runner with 3.10.
 - A token that can read the kit's package (`ghcr.io/cyberskill-official/sdd-kit`, private): a classic GitHub personal access token with only the `read:packages` scope. ghcr.io does not take fine-grained tokens for packages. Put it in `SDD_KIT_TOKEN` on your machine and as the repository secret `SDD_KIT_TOKEN` (section 7).
 - From the kit's maintainers: the installer file `kit.py` and the release signer's public key line (`kit-signer.pub`). Both are small text files; the signer line is what makes every later check meaningful, so take it from the maintainers, not from a copy someone sent you.
 - For `sdd_init.py verify --github`: the GitHub CLI `gh`, signed in. Without it the GitHub checks become notes and verify still passes.

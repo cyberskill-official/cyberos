@@ -86,7 +86,16 @@ jobs:
           for f in $(git status --porcelain --untracked-files=all | cut -c4-); do
             case "$f" in sdd/sdd.toml|sdd/kit.py) ;; *) echo "::error::only sdd/sdd.toml and sdd/kit.py may change ($f did)"; exit 1 ;; esac
           done
-          read -r v sha < <(python3 -I -c 'import tomllib; k = tomllib.load(open("sdd/sdd.toml", "rb"))["kit"]; print(k["version"], k["sha256"])')
+          # the two values from the [kit] table, read with what Python 3.10 has (it has no TOML module); the checks
+          # below refuse anything that is not X.Y.Z and 64 hex digits
+          read -r v sha < <(python3 -I -c 'import re
+          k, sec = {}, None
+          for line in open("sdd/sdd.toml", encoding="utf-8"):
+              h = re.match(r"\s*\[([^\]]*)\]", line)
+              if h: sec = h.group(1).strip(); continue
+              m = re.match(r"\s*(version|sha256)\s*=\s*\"([^\"]*)\"", line)
+              if sec == "kit" and m: k[m.group(1)] = m.group(2)
+          print(k.get("version", "-"), k.get("sha256", "-"))')
           printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::version $v is not X.Y.Z"; exit 1; }
           printf '%s' "$sha" | grep -Eqx '[0-9a-f]{64}' || { echo "::error::sha256 $sha is not 64 hex digits"; exit 1; }
           prefix="sdd-kit/$v-${sha:0:12}-"   # the verified release in the name; the run id makes each branch new

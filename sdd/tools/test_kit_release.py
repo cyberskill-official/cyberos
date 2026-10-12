@@ -335,9 +335,7 @@ class Release(unittest.TestCase):
         self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
 
     def test_a_kit_update_proposes_only_verified_files_on_a_fresh_branch(self):   # kit-docs-audit 6 and its security review
-        if subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode:
-            self.skipTest("the step reads sdd.toml with tomllib (python3 >= 3.11, as on ubuntu-24.04)")
-        import json
+        import json   # no tomllib needed: the step reads [kit] as Python 3.10 can (audit4-F074)
         text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
         step = text[text.index("      - name: Open the pull request"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):]
@@ -417,6 +415,45 @@ class Release(unittest.TestCase):
         code, out, calls = run(run_id=555)
         self.assertNotEqual(code, 0, out); self.assertNotIn("pr create", calls)
         self.assertEqual(g(origin, "rev-parse", prefix + "555-1"), g(origin, "rev-parse", "main"))
+
+    def test_the_update_pull_request_step_runs_without_tomllib(self):   # audit4-F074: the kit promises Python 3.10
+        shim = self.tmp / "py310"; shim.mkdir()   # python3 as on 3.10: no tomllib; handles -I, -c CODE, - (stdin) and FILE
+        (shim / "python3").write_text(f"""#!{sys.executable} -I
+import runpy, sys
+class NoTomllib:
+    def find_spec(self, name, path=None, target=None):
+        if name == "tomllib": raise ModuleNotFoundError("No module named 'tomllib' (Python 3.10)")
+sys.meta_path.insert(0, NoTomllib())
+args = [a for a in sys.argv[1:] if a != "-I"]
+if args[0] == "-c": sys.argv = ["-c", *args[2:]]; exec(compile(args[1], "<string>", "exec"), {{"__name__": "__main__"}})
+elif args[0] == "-": sys.argv = ["-", *args[1:]]; exec(compile(sys.stdin.read(), "<stdin>", "exec"), {{"__name__": "__main__"}})
+else: sys.argv = args; runpy.run_path(args[0], run_name="__main__")
+""")
+        (shim / "python3").chmod(0o700)
+        self.assertNotEqual(subprocess.run([str(shim / "python3"), "-I", "-c", "import tomllib"], capture_output=True).returncode, 0)
+        text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
+        step = text[text.index("      - name: Open the pull request"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "pr list") printf "[]" ;; esac; }\n'
+                  + "\n".join(l[10:] for l in step.splitlines()) + "\n")
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        origin = self.tmp / "origin"; (origin / "sdd").mkdir(parents=True)
+        g(origin, "init", "-q", "-b", "main")
+        (origin / "sdd/sdd.toml").write_text('[kit]\nversion = "0.1.0"\n'); (origin / "sdd/kit.py").write_text("# 0.1.0\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        sha = "cd" * 32
+        temp = self.tmp / "runner"; (temp / "kit-update/sdd").mkdir(parents=True)
+        (temp / "kit-update/sdd/sdd.toml").write_text(f'[project]\nname = "x"\n\n[kit]  # pinned\npackage = "ghcr.io/o/sdd-kit"\n'
+                                                      f'version = "0.2.0"\nsha256 = "{sha}"\nsigner = "ssh-ed25519 AAAA k"\n\n[docs]\nversion = "9.9.9"\n')
+        (temp / "kit-update/sdd/kit.py").write_text("# 0.2.0\n"); (temp / "kit-update/update.txt").write_text("0.2.0\n")
+        work = self.tmp / "work"; g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+        log = self.tmp / "gh.log"; log.write_text("")
+        env = {**GIT_ENV, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": str(temp), "GH_LOG": str(log),
+               "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1"}
+        r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"pr create --base main --head sdd-kit/0.2.0-{sha[:12]}-7-1", log.read_text())
+        self.assertNotIn("tomllib", text)
 
     def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
         text = (HERE / "templates/review-evidence-installed.yml").read_text()
