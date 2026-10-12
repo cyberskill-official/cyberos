@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
 import { gate2Refusal, type Gate2Refusal } from "@/ui/outcomes";
+import { StaleDecision } from "@/ui/StaleDecision";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migration 0026). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -104,9 +105,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, criteri
           <small>{!acceptable ? (reviewRequired && blockers.length ? "Needs the review (or a C-11 override) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review (C-11).")
             : "Your explicit decision; nothing accepts automatically."}</small></p>
       )}
-      {refusal?.kind === "stale" && <div role="alert" style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
-        <strong>Decision refused — your view is out of date.</strong> {refusal.message}. You cited <code>{refusal.cited.slice(0, 12)}…</code>; the current subject is{" "}
-        {refusal.current ? <code>{refusal.current.slice(0, 12)}…</code> : <em>unknown (reload to see it)</em>}. Nothing was substituted. <button onClick={() => router.refresh()}>Reload the current subject</button></div>}
+      {refusal?.kind === "stale" && <StaleDecision message={refusal.message} cited={refusal.cited} current={refusal.current} onReload={() => router.refresh()} />}
       {refusal?.kind === "decided" && <div role="alert"><strong>{refusal.message}</strong></div>}
       {msg && <p role="status">{msg}</p>}
     </div>
