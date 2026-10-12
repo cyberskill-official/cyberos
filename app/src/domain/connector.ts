@@ -16,7 +16,16 @@ export function bearer(req: Request): string {
   return hashToken(a.slice(7));
 }
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
-export const pairDevice = (db: SupabaseClient, code: string, name: string, tokenHash: string) => call<{ status: "paired"; device_id: string; user_id: string }>(db, "pair_device", { p_code: code, p_device_name: name, p_token_hash: tokenHash });
+/** A refused exchange (wrong, used or expired code; pairing locked after repeated failures, 0048) is returned by the database so
+ *  the failure is recorded; it is 403 here, as before. */
+export async function pairDevice(db: SupabaseClient, code: string, name: string, tokenHash: string) {
+  const r = await call<{ status: "paired"; device_id: string; user_id: string } | { status: "refused"; reason: string; retry_after_seconds?: number }>(
+    db, "pair_device", { p_code: code, p_device_name: name, p_token_hash: tokenHash });
+  if (r.status !== "paired") {
+    throw new DomainError("FORBIDDEN", r.reason === "locked" ? `pairing is locked after repeated failed codes; retry in ${r.retry_after_seconds ?? 600} s with a new code` : "invalid or expired pairing code");
+  }
+  return r;
+}
 export const revokeDevice = (db: SupabaseClient, deviceId: string, actorId: string, requestId: string) => call<{ status: "revoked" }>(db, "revoke_device", { p_device: deviceId, p_actor: actorId, p_request_id: requestId });
 export const claim = (db: SupabaseClient, tokenHash: string) => call<{ status: "claimed" | "busy" | "none"; job_id?: string; claim_id?: string; attempt?: number; lease_seconds?: number; expires_in_seconds?: number; request?: unknown; request_sha256?: string; material?: unknown }>(db, "connector_claim", { p_token_hash: tokenHash });
 /** Renew, result and fail name the claim they belong to (0030): a result computed under an earlier claim is stale (412). */

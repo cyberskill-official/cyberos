@@ -38,7 +38,8 @@ describe("pairing", () => {
     const c = await rpc("create_pairing_code", [U.demo, randomUUID()]); expect(c.code).toMatch(/^[0-9A-F]{8}$/);
     TOK = h("device-token-1");
     const p = await rpc("pair_device", [c.code, "Demo's MacBook", TOK]); expect(p).toMatchObject({ status: "paired", user_id: U.demo });
-    await expect(rpc("pair_device", [c.code, "again", h("x")])).rejects.toThrow(/invalid or expired pairing code/);
+    // refused, and returned rather than raised so the failed attempt is counted (0048, REC-AUDIT-004 F-034); the route answers 403
+    expect(await rpc("pair_device", [c.code, "again", h("x")])).toEqual({ status: "refused", reason: "invalid_or_expired" });
     const c2 = await rpc("create_pairing_code", [U.demo, randomUUID()]); TOK2 = h("device-token-2"); await rpc("pair_device", [c2.code, "second device", TOK2]);
     await expect(rpc("create_pairing_code", [U.pending, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
   });

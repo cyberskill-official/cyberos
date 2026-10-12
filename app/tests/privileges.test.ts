@@ -189,7 +189,10 @@ describe("AC-39 catalog sweep", () => {
       // 0025 converges to the catalog as of 0025; what a later migration grants (catalog `since` > 0025, e.g. 0027's
       // evidence_reviewer_designations) is granted by that migration, so after re-running 0025 alone it is the only difference.
       const later = PRIVILEGE_CATALOG.filter((e) => !e.platform && (e.since ?? "") > "0025");
-      expect(report(await sweep(db))).toEqual(report({ undeclared: [], missing: [...later].sort((x, y) => key(x).localeCompare(key(y))) }));
+      // ...and what 0025 grants that a later migration revoked comes back: EXECUTE on is_current_member(uuid, uuid), replaced by
+      // is_member_here(uuid) in 0047 (REC-AUDIT-004 F-037).
+      const revokedLater = [{ grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE", source: "acl" }];
+      expect(report(await sweep(db))).toEqual(report({ undeclared: revokedLater, missing: [...later].sort((x, y) => key(x).localeCompare(key(y))) }));
     });
   });
 
