@@ -342,6 +342,10 @@ def check_values(cfg, missing=()):
         for x in logins:
             if not LOGIN.fullmatch(x): problems.append(f"review.{key}: {x!r} is not a GitHub login")
         if len({x.casefold() for x in logins}) != len(logins): problems.append(f"review.{key} names a login twice")
+    for x in rv["approval_optional_authors"]:   # audit4-F131: the kit-update pull request's author is a bot
+        if x.casefold().endswith("[bot]"):
+            problems.append(f"review.approval_optional_authors: {x}: a bot cannot be exempt from approval — the kit-update "
+                            "pull request (author github-actions[bot]) would merge a new sdd/kit.py with nobody approving it")
     approvers = {x.casefold() for x in rv["approvers"]}
     exempt = {x.casefold() for x in rv["approval_optional_authors"]}
     if not approvers:

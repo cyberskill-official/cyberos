@@ -425,6 +425,20 @@ class Release(unittest.TestCase):
         self.assertNotIn("secrets.", propose)
         self.assertNotIn("SDD_KIT_PR_TOKEN", (HERE.parents[1] / "docs/guide/kit.md").read_text())
 
+    def test_no_bot_is_exempt_so_a_new_installer_needs_a_person(self):   # audit4-F131
+        import copy
+        cfg = copy.deepcopy(sdd_config.DEFAULTS)
+        cfg["review"]["approval_optional_authors"] = ["owner-one", "github-actions[bot]"]
+        bad = [p for p in sdd_config.check_values(cfg)[0] if "github-actions[bot]" in p]
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("a bot cannot be exempt from approval", bad[0]); self.assertIn("kit-update", bad[0])
+        cfg["review"]["approval_optional_authors"] = ["owner-one"]
+        self.assertEqual([p for p in sdd_config.check_values(cfg)[0] if "bot" in p], [])
+        # the scaffold's rules name the workflow's standing authorization, and that it never merges
+        agents = (HERE / "templates/AGENTS.md").read_text()
+        self.assertIn("`.github/workflows/kit-update.yml`", agents)
+        self.assertIn("standing authorization", agents); self.assertIn("never merges", agents)
+
     def test_the_update_pull_request_step_runs_without_tomllib(self):   # audit4-F074: the kit promises Python 3.10
         shim = self.tmp / "py310"; shim.mkdir()   # python3 as on 3.10: no tomllib; handles -I, -c CODE, - (stdin) and FILE
         (shim / "python3").write_text(f"""#!{sys.executable} -I
