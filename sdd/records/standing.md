@@ -87,7 +87,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - **Kit before gam** (DEC-123): kit-pilot waits on customer terms, signing-key custody and a fine-grained SDD_KIT_TOKEN; code fixes go into release 0.1.3, tagged only by Stephen (open: kit-key-custody, kit-token-replace).
 - REC-AUDIT-004's unfixed findings are **disposed of** as the resolution annex section 5 says, each with owner and due - DEC-124.
 - A completed AI job **settles at the reported cost, or at its estimate** when none is reported - DEC-125 (open: spec-debt-DEC-125).
-- **Recovery in progress** is an organization-level maintenance flag in the database, set by S; every write refuses while it is set - DEC-126 (open: recovery-flag).
+- **Recovery in progress** is an organization-level maintenance flag in the database, set by S; every write refuses while it is set - DEC-126 (recovery-flag done: migrations 0060 and 0061, PRG-764; staging under audit4-recovery-staging).
 - **Bind-record fields** are mandatory for evidence with an attachment, optional otherwise - DEC-127 (open: spec-debt-DEC-127).
 - **Working rules** (DEC-104): decisions are put to Stephen as questions with options, trade-offs and a recommendation, independent ones together; work in batches and in parallel whenever possible (AGENTS.md business-analyst rule).
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
@@ -228,3 +228,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-12 | REC-AUDIT-004 F-017: section 1 custody lists the fourth ruleset protect-kit-release-tags (24803762) and its bypass team kit-release (PRG-696, PRG-727); section 3 DEC-112 line marked applied and read back | Claude (implementer, batch A of DEC-119) |
 | 2026-10-13 | Section 3 DEC-121 line: v08-audit4-gaps written as done with PRG-754 (the check of audit4-F016 found it) | Claude (implementer) |
 | 2026-10-13 | DEC-124 (REC-AUDIT-004 dispositions), DEC-125 (settlement rule), DEC-126 (recovery flag), DEC-127 (bind-record fields) registered - section 3 (PRG-761) | Claude (analyst) |
+| 2026-10-13 | Section 3 DEC-126 line: recovery-flag written as done with PRG-764 | Claude (implementer) |
