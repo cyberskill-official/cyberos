@@ -82,7 +82,7 @@ GATE_HEADER_INSTALLED = """\
 # SDD gate (written by sdd_init.py from the installed SDD kit): installs the kit release pinned under [kit] in
 # sdd/sdd.toml (on a pull request, the base branch's pin and installer; on the pull request that adopts the kit, its
 # own), then runs the records check, the generated-docs check and the read-only view. The kit's tool tests ran before
-# the release was signed, so none run here. It reads the secret SDD_KIT_TOKEN (a token that can read the kit package;
+# the release was signed, so none run here. It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only;
 # not needed when the package is public).
 """
 GATE_HEADER_VENDORED = """\
@@ -594,7 +594,7 @@ def next_steps(release, target=None, branch=None):
     if release:
         return (f"next: {git_init + ' ' if git_init else ''}python3 sdd/kit.py install (fetches the release pinned under [kit] into .sdd/kit/ and verifies it);"
                 f" git add -A && git commit -m 'sdd: kit'; then python3 .sdd/kit/sdd/tools/status.py --check; {checks},"
-                " and store a token that can read the kit package as the secret SDD_KIT_TOKEN when the package is not public")
+                " and store a read-only token for the kit package only (kit.md section 2) as the secret SDD_KIT_TOKEN when the package is not public")
     return f"next: {git_init + ' ' if git_init else ''}git add -A && git commit -m 'sdd: kit'; then python3 sdd/tools/status.py --check; {checks}"
 
 
