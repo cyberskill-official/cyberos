@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 describe("pairing", () => {
   it("member issues a one-time code; connector pairs once; the code cannot be reused; only the token hash is stored", async () => {
-    const c = await rpc("create_pairing_code", [U.demo, randomUUID()]); expect(c.code).toMatch(/^[0-9A-F]{8}$/);
+    const c = await rpc("create_pairing_code", [U.demo, randomUUID()]); expect(c.code).toMatch(/^[0-9A-F]{20}$/);
     TOK = h("device-token-1");
     const p = await rpc("pair_device", [c.code, "Demo's MacBook", TOK]); expect(p).toMatchObject({ status: "paired", user_id: U.demo });
     // refused, and returned rather than raised so the failed attempt is counted (0048, REC-AUDIT-004 F-034); the route answers 403

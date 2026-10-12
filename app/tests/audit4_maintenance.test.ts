@@ -66,7 +66,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
     expect(w).toMatchObject({ reason: "restore drill", started_by: U.stephen, ended_at: null });
     expect(w.started_at).toBeTruthy();
     expect(await rpc("set_maintenance", [true, "restore drill", U.stephen, r])).toEqual(set);                 // retry: the recorded response
-    await expect(rpc("set_maintenance", [true, "restore drill", U.demo, r])).rejects.toThrow(/ERR_CONFLICT/);   // another actor's id
+    await expect(rpc("set_maintenance", [true, "restore drill", U.demo, r])).rejects.toThrow(/ERR_FORBIDDEN/);   // another actor, not S: refused before the id is looked up (0068)
     const log = await db.query(`select 1 from request_log where request_id = $1 and operation = 'set_maintenance' and actor_id = $2`, [r, U.stephen]);
     expect(log.rows.length).toBe(1);
     expect((await rpc<{ status: string }>("set_maintenance", [true, "again", U.stephen, rid()])).status).toBe("unchanged");

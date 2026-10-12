@@ -71,7 +71,7 @@ describe("the private bucket and its membership policies (DEC-120)", () => {
     const b = await db.query<{ public: boolean; file_size_limit: string }>(`select public, file_size_limit::text from storage.buckets where id = 'evidence'`);
     expect(b.rows).toEqual([{ public: false, file_size_limit: String(100 * 1024 * 1024) }]);
   });
-  it("a signed-in user reads only objects under the folders of projects they are a current member of; nobody writes directly", async () => {
+  it("a signed-in user reads no object directly (reads go through the 60 s signed URL, 0062); nobody writes directly", async () => {
     await db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1), ('evidence', $2), ('other-bucket', $3)`,
       [`evidence/${project}/${SHA2}`, `evidence/${other}/${SHA2}`, `evidence/${project}/x`]);
     const seen = async (user: string) => {
@@ -79,7 +79,7 @@ describe("the private bucket and its membership policies (DEC-120)", () => {
       await asUser(db, user, async () => { names = (await db.query<{ name: string }>(`select name from storage.objects order by name`)).rows.map((r) => r.name); });
       return names;
     };
-    expect(await seen(U.demo)).toEqual([`evidence/${project}/${SHA2}`]);
+    expect(await seen(U.demo)).toEqual([]);   // a current member included (review4 M2)
     expect(await seen(U.outsider)).toEqual([]);
     expect(await seen(U.pending)).toEqual([]);   // member but not admitted
     await asUser(db, U.demo, async () => {

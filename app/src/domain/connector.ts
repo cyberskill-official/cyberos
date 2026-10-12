@@ -16,13 +16,13 @@ export function bearer(req: Request): string {
   return hashToken(a.slice(7));
 }
 export const createPairingCode = (db: SupabaseClient, actorId: string, requestId: string) => call<{ status: "issued"; code: string; expires_in_seconds: number }>(db, "create_pairing_code", { p_actor: actorId, p_request_id: requestId });
-/** A refused exchange (wrong, used or expired code; pairing locked after repeated failures, 0048) is returned by the database so
+/** A refused exchange (wrong, used or expired code; or, past the ceiling of 0065, a wrong code answered as locked) is returned by the database so
  *  the failure is recorded; it is 403 here, as before. */
 export async function pairDevice(db: SupabaseClient, code: string, name: string, tokenHash: string) {
   const r = await call<{ status: "paired"; device_id: string; user_id: string } | { status: "refused"; reason: string; retry_after_seconds?: number }>(
     db, "pair_device", { p_code: code, p_device_name: name, p_token_hash: tokenHash });
   if (r.status !== "paired") {
-    throw new DomainError("FORBIDDEN", r.reason === "locked" ? `pairing is locked after repeated failed codes; retry in ${r.retry_after_seconds ?? 600} s with a new code` : "invalid or expired pairing code");
+    throw new DomainError("FORBIDDEN", r.reason === "locked" ? `too many wrong pairing codes recently; retry in ${r.retry_after_seconds ?? 600} s (a valid code is never refused for this)` : "invalid or expired pairing code");
   }
   return r;
 }

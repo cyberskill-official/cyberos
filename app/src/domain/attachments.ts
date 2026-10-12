@@ -32,13 +32,25 @@ export function parseStage(b: Record<string, unknown>) {
 export async function stageAttachment(db: SupabaseClient, a: { projectId: string; sha256: string; size: number; mime: string; actorId: string; requestId: string }) {
   const s = await call<Staged>(db, "stage_attachment", { p_project: a.projectId, p_sha256: a.sha256, p_size: a.size, p_mime: a.mime, p_actor: a.actorId, p_request_id: a.requestId });
   if (s.status === "already_bound") return s;
-  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path);
+  // upsert false stated (agent review 6130228167 medium 3): the token outlives the intent, so it must never replace bound bytes.
+  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path, { upsert: false });
   if (error || !data) throw new DomainError("UNPROCESSABLE", `could not issue an upload URL: ${error?.message ?? "unknown"}`);
   return { ...s, upload_url: data.signedUrl, upload_token: data.token };
 }
 
-/** Length and SHA-256 of the stored bytes, streamed; null when nothing is stored at the path. */
-export async function measureStored(db: SupabaseClient, path: string): Promise<{ size: number; sha256: string } | null> {
+/** The one parser of a stored Content-Type: a single type/subtype of RFC 9110 token characters, optionally followed by a
+ *  charset parameter and nothing else; returns the lower-cased essence ("Text/Plain; charset=UTF-8" -> "text/plain"), or null
+ *  for anything else. A comma, any other parameter, or an empty value is refused: a browser extracts the MIME type of a header
+ *  value by splitting on commas and keeping the last valid one, so "text/plain;,text/html" renders as text/html. */
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
+const MEDIA_TYPE = new RegExp(`^[ \\t]*(${TOKEN})/(${TOKEN})[ \\t]*(?:;[ \\t]*charset=(?:${TOKEN}|"[0-9A-Za-z._-]+")[ \\t]*)?$`, "i");
+export function parseMediaType(contentType: string | null | undefined): string | null {
+  const m = MEDIA_TYPE.exec(contentType ?? "");
+  return m ? `${m[1]}/${m[2]}`.toLowerCase() : null;
+}
+
+/** Length, SHA-256 and stored media type of the bytes, streamed; null when nothing is stored at the path. */
+export async function measureStored(db: SupabaseClient, path: string): Promise<{ size: number; sha256: string; mime: string | null; contentType: string } | null> {
   const { data, error } = await db.storage.from(EVIDENCE_BUCKET).download(path);
   if (error || !data) return null;
   const h = createHash("sha256"); let size = 0;
@@ -48,13 +60,17 @@ export async function measureStored(db: SupabaseClient, path: string): Promise<{
     if (done) break;
     size += value.byteLength; h.update(value);
   }
-  return { size, sha256: h.digest("hex") };
+  return { size, sha256: h.digest("hex"), mime: parseMediaType(data.type), contentType: data.type };
 }
 
 /** Bind a staged upload after verifying the stored bytes against it (spec section 7 step 2). */
 export async function bindAttachment(db: SupabaseClient, a: { uploadId: string; actorId: string; requestId: string }) {
-  const s = await call<{ storage_path: string; status: string }>(db, "staged_attachment", { p_upload: a.uploadId, p_actor: a.actorId });
+  const s = await call<{ storage_path: string; status: string; mime: string }>(db, "staged_attachment", { p_upload: a.uploadId, p_actor: a.actorId });
   const m = s.status === "bound" ? null : await measureStored(db, s.storage_path);
+  // the bytes must be stored with the staged type, so text/plain cannot carry text/html (agent review 6130228167, low)
+  if (m && (m.mime === null || m.mime !== s.mime)) {   // exact essence, no prefix or substring match
+    throw new DomainError("UNPROCESSABLE", `the upload's Content-Type (${JSON.stringify(m.contentType.slice(0, 100)) || "none"}) is not the staged type (${s.mime}); stage again with the right type; nothing was bound`);
+  }
   return call<{ status: "bound"; upload_id: string; project_id: string; sha256: string; size_bytes: number; mime: string }>(db, "bind_attachment", {
     p_upload: a.uploadId, p_verified_size: m?.size ?? null, p_verified_sha256: m?.sha256 ?? null,   // an already bound upload answers without them
     p_actor: a.actorId, p_request_id: a.requestId });
