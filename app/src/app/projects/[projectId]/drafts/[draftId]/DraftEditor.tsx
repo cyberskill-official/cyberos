@@ -1,31 +1,48 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SaveResult } from "@/domain/drafts";
+import { api } from "@/ui/api";
+import { saveOutcome, unsavedKey } from "@/ui/outcomes";
 import { ConflictState } from "./ConflictState";
+
+// Unsaved text survives failures (REQ-J02-04; spec section 13; REC-AUDIT-004 F-097): every save outcome is a visible state, and the
+// text is kept in this tab's session storage until a save succeeds, so a reload offers it back. Storage errors are ignored: the
+// textarea still holds the text.
+const store = {
+  get: (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { sessionStorage.setItem(k, v); } catch { /* unavailable: the textarea still holds it */ } },
+  del: (k: string) => { try { sessionStorage.removeItem(k); } catch { /* unavailable */ } },
+};
 
 export function DraftEditor({ projectId, draftId, initialVersion, initialContent }: {
   projectId: string; draftId: string; initialVersion: number; initialContent: Record<string, unknown>;
 }) {
+  const saved = JSON.stringify(initialContent, null, 2);
   const [version, setVersion] = useState(initialVersion);
-  const [text, setText] = useState(JSON.stringify(initialContent, null, 2));
+  const [text, setText] = useState(saved);
+  const [recovered, setRecovered] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
   const [message, setMessage] = useState<string>("");
+  const key = unsavedKey(draftId);
+
+  useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
+  const edit = (v: string) => { setText(v); store.set(key, v); };
 
   async function save(expectedVersion: number, content: Record<string, unknown>) {
-    const res = await fetch(`/api/v1/projects/${projectId}/drafts/${draftId}`, {
-      method: "PUT", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ expectedVersion, content, requestId: crypto.randomUUID() }),
-    });
-    const body = (await res.json()) as SaveResult | { error: string; message?: string };
-    if (res.status === 409 && "status" in body && body.status === "conflict") { setConflict(body); return; }
-    if (!res.ok) { setMessage(`Not saved: ${"error" in body ? body.error : res.status}`); return; }
-    if ("version" in body) { setVersion(body.version); setConflict(null); setMessage(`Saved as version ${body.version}`); }
+    const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: crypto.randomUUID() }, "PUT").catch(() => null);
+    const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
+    if (o.kind === "conflict") { setConflict(o.conflict); return; }
+    if (o.kind === "message") { setMessage(o.message); return; }
+    store.del(key); setVersion(o.version); setConflict(null); setMessage(`Saved as version ${o.version}`);
   }
 
   return (
     <div>
       <p>Draft version {version}</p>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
+      {recovered !== null && <p role="status">Unsaved text from an earlier visit is kept in this tab.{" "}
+        <button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
+        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
+      <textarea value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
       <p><button onClick={() => { try { void save(version, JSON.parse(text)); } catch { setMessage("Content must be valid JSON"); } }}>Save</button> {message}</p>
       {conflict && (
         <ConflictState conflict={conflict}

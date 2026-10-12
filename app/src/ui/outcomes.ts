@@ -19,6 +19,18 @@ export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: 
   return { available: false, reason: NO_PROFILE };
 }
 
+// ---------- draft saves (F-097) ----------
+/** Session-storage key of a draft's unsaved text (this browser tab only; cleared by a successful save). */
+export const unsavedKey = (draftId: string) => `cyberos:draft:${draftId}:unsaved`;
+export function saveOutcome<C = unknown>(r: Resp): { kind: "saved"; version: number } | { kind: "conflict"; conflict: C } | { kind: "message"; message: string } {
+  const kept = "Your text is still here and kept in this tab.";
+  if (!r) return { kind: "message", message: `Not saved: network error. ${kept}` };
+  const d = r.data as Record<string, unknown> | null;
+  if (r.status === 409 && d && d.status === "conflict") return { kind: "conflict", conflict: d as C };
+  if (r.ok && d && typeof d.version === "number") return { kind: "saved", version: d.version };
+  return { kind: "message", message: `Not saved (${r.status}): ${why(r)}. ${kept}` };
+}
+
 // ---------- context selections (F-061): a removal is not optimistic ----------
 export function applyRemoval<S extends { id: string }>(selections: S[], id: string, r: Resp): { selections: S[]; message: string } {
   if (r?.ok) return { selections: selections.filter((x) => x.id !== id), message: "" };
