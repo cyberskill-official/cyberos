@@ -21,6 +21,12 @@ def test_frontmatter_gives_the_spec_id_and_is_removed_from_the_body():
     assert body == "# 1. Overview\nText.\n"
 
 
+def test_frontmatter_with_windows_line_endings_is_read():
+    meta, body = parse_frontmatter("---\r\nid: SPC-7\r\nstatus: DRAFT\r\n---\r\n# 1. Overview\r\nText.\r\n")
+    assert meta == {"id": "SPC-7", "status": "DRAFT"}
+    assert body.startswith("# 1. Overview")
+
+
 def test_document_without_frontmatter_keeps_its_body():
     assert parse_frontmatter("# Title\nText.") == ({}, "# Title\nText.")
 

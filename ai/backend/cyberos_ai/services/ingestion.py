@@ -37,7 +37,9 @@ def point_id(spec_id: str, chunk_index: int) -> str:
 
 def load_chunks(path: Path) -> list[SpecChunk]:
     meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-    return chunk_markdown(body, spec_id=str(meta.get("id") or path.stem))
+    # the status the spec declares (APPROVED, DRAFT…); a spec without one keeps the schema's default
+    status = str(meta.get("status") or SpecChunk.model_fields["status"].default)
+    return chunk_markdown(body, spec_id=str(meta.get("id") or path.stem), status=status)
 
 
 def embedding_text(chunk: SpecChunk) -> str:

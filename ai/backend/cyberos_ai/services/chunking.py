@@ -53,13 +53,14 @@ def count_tokens(text: str) -> int:
 
 
 def parse_frontmatter(markdown: str) -> tuple[dict, str]:
+    markdown = markdown.replace("\r\n", "\n")  # a spec saved on Windows
     match = _FRONTMATTER.match(markdown)
     if not match:
         return {}, markdown
     return yaml.safe_load(match.group(1)) or {}, markdown[match.end() :]
 
 
-def chunk_markdown(markdown: str, *, spec_id: str) -> list[SpecChunk]:
+def chunk_markdown(markdown: str, *, spec_id: str, status: str = "APPROVED") -> list[SpecChunk]:
     blocks: list[_Block] = []
     masked: list[str] = []
     for item in _split_blocks(markdown):
@@ -74,7 +75,9 @@ def chunk_markdown(markdown: str, *, spec_id: str) -> list[SpecChunk]:
         headings = [f"{marker} {section.metadata[key]}" for marker, key in _HEADER_LEVELS if key in section.metadata]
         section_blocks = [blocks[int(i)] for i in _PLACEHOLDER_RE.findall(section.page_content)]
         for content in _pack(section_blocks):
-            chunks.append(SpecChunk(spec_id=spec_id, headings=headings, content=content, chunk_index=len(chunks)))
+            chunks.append(
+                SpecChunk(spec_id=spec_id, headings=headings, content=content, status=status, chunk_index=len(chunks))
+            )
     return chunks
 
 

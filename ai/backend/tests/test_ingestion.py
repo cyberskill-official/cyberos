@@ -97,6 +97,17 @@ async def test_spec_id_falls_back_to_the_file_name(tmp_path, qdrant):
     assert points[0].payload["spec_id"] == "SDD-NOID-009"
 
 
+async def test_the_status_comes_from_the_frontmatter_and_defaults_to_approved(tmp_path, qdrant):
+    draft = tmp_path / "draft.md"
+    draft.write_text("---\nid: SPC-8\nstatus: DRAFT\n---\n# A\nText.\n")
+    approved = write(tmp_path / "approved.md", "SPC-9", sections=1)
+
+    await ingest([draft, approved], qdrant)
+
+    points, _ = await qdrant.scroll(COLLECTION, with_payload=True)
+    assert {p.payload["spec_id"]: p.payload["status"] for p in points} == {"SPC-8": "DRAFT", "SPC-9": "APPROVED"}
+
+
 async def test_two_documents_with_the_same_spec_id_are_refused(tmp_path, qdrant):
     docs = [write(tmp_path / "a.md", "SDD-DUP", 1), write(tmp_path / "b.md", "SDD-DUP", 1)]
 
