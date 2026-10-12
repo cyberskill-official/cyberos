@@ -45,6 +45,9 @@ function codeOf(children: ReactNode): { language?: string; code: string } {
 
 export const markdownComponents: Components = {
   pre: ({ children }) => <CodeBlock {...codeOf(children)} />,
+  // never loaded: an image URL is a request to any host, and a spec could make the model put data in it; the alt
+  // text is kept so nothing the answer says is lost
+  img: ({ alt }) => (alt ? <span className="text-muted-foreground">[{alt}]</span> : null),
   code: ({ className, children }) => (
     <code className={className ?? "rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]"}>{children}</code>
   ),

