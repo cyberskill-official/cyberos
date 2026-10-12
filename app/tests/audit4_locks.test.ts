@@ -3,6 +3,8 @@
 // it protects where a single connection can show it. The races themselves need the staging (remote) mode.
 //   F-099  one current membership per (project, user): a partial unique index, and add_member locks the project.
 //   F-088  remove_member takes the project lock appoint_approver takes, before its approver check.
+//   F-089  the gates lock the project (then the package) before their authority checks; record_review and declare_contribution
+//          lock the package, so reassignment, removal, reviews and declarations are ordered with a gate's checks.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -49,5 +51,20 @@ describe("F-088 remove_member serializes with appoint_approver", () => {
   it("the current approver still cannot be removed; a member still can", async () => {
     await expect(rpc("remove_member", [project, U.stephen, U.stephen, randomUUID()])).rejects.toThrow(/current approver cannot be removed/);
     expect((await rpc("remove_member", [project, U.pending, U.stephen, randomUUID()])).status).toBe("removed");
+  });
+});
+
+describe("F-089 gate checks are ordered with reassignment, removal, reviews and declarations", () => {
+  it("gate1_approve and gate2_accept lock the project, then the package, before the approver check", async () => {
+    for (const [fn, pkgLock] of [["gate1_approve", /from packages where id = v_package for update/], ["gate2_accept", /from packages where id = s\.package_id for update/]] as const) {
+      await ordered(fn, /from projects where id = (v_project|s\.project_id) for no key update/, pkgLock);
+      await ordered(fn, pkgLock, /if not is_current_approver/);
+    }
+  });
+  it("record_review and declare_contribution lock the package before they read the status they check and insert", async () => {
+    for (const fn of ["record_review", "declare_contribution"]) {
+      await ordered(fn, /from packages where id = v_package for share/, /select status into v_status from package_revisions where id = p_revision/);
+      await ordered(fn, /select status into v_status from package_revisions where id = p_revision/, /insert into (reviews|contributions)/);
+    }
   });
 });
