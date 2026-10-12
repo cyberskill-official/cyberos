@@ -2,7 +2,7 @@
 // in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in privileges.test.ts imports this file and fails
 // on any privilege or default privilege those grantees hold that is not declared here, and on any declared entry that
 // the database does not hold. service_role is outside this catalog: it holds UPDATE and DELETE on every table (0011), and
-// the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056;
+// the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056; TRUNCATE revoked and refused by a statement trigger since 0064,
 // tests/audit4_immutability.test.ts, tests/audit4_history.test.ts). Change it only through a reviewed pull request; every entry names grantee, object,
 // privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
 //

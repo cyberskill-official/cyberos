@@ -26,7 +26,8 @@ async function openRemote(url: string): Promise<Db> {
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
   const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'`);
-  if (t.rows.length) await pool.query(`truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade`);
+  // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on
+  if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
   await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
   return db;
