@@ -1,0 +1,47 @@
+import { loadView } from "@/ui/load";
+import { Gate, Panel, Shell } from "@/ui/Shell";
+import { AdmitButton, CreateProjectForm, GodToggle, ProjectRoles, type AdminUser } from "./AdminActions";
+export const dynamic = "force-dynamic";
+
+type View = {
+  pending: Array<{ user_id: string; email: string; created_at: string }>;
+  users: AdminUser[];
+  projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
+    members: Array<{ user_id: string; email: string }> }>;
+};
+const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Saigon", dateStyle: "medium", timeStyle: "short" });
+
+// Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
+// route whose transition function checks the role again; this page only reads org_admin_view (S only).
+export default async function AdminPage() {
+  const l = await loadView<View>("org_admin_view", {});
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const v = l.data;
+  return (
+    <Shell crumbs={[{ label: "Organization administration" }]}>
+      <h1>Organization administration</h1>
+      <p>Administration shows no project content: names, roles and members only.</p>
+      <section id="admission">
+        <Panel title={`Admission — ${v.pending.length} waiting`}>
+          {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
+            <ul>{v.pending.map((u) => <li key={u.user_id}>{u.email} <small>signed in {when(u.created_at)}</small> <AdmitButton userId={u.user_id} email={u.email} /></li>)}</ul>)}
+        </Panel>
+      </section>
+      <Panel title="Create a project">
+        <CreateProjectForm users={v.users} />
+      </Panel>
+      <Panel title="Projects: approver and evidence reviewer">
+        {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (
+          <section key={p.project_id}>
+            <h3>{p.name}</h3>
+            <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page.</small></p>
+            <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
+              users={v.users} members={p.members} />
+          </section>))}
+      </Panel>
+      <Panel title="GOD role (recorded overrides of process rules, C-32)">
+        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "holds GOD" : "no GOD"} <GodToggle userId={u.user_id} isGod={u.is_god} /></li>)}</ul>
+      </Panel>
+    </Shell>
+  );
+}

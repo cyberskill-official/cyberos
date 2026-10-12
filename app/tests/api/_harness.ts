@@ -5,7 +5,7 @@
 import { stringToBase64URL } from "@supabase/ssr";
 import { open, seed, U, type Db } from "../db";
 
-export const state: { db: Db | null; actor: string | null; project: string } = { db: null, actor: null, project: "" };
+export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>> } = { db: null, actor: null, project: "", blobs: new Map() };
 
 function fakeClient() {
   return {
@@ -16,7 +16,15 @@ function fakeClient() {
       try { const r = await state.db!.query<{ r: unknown }>(sql, vals); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }
     },
-    storage: { from: (bucket: string) => ({ createSignedUrl: async (path: string, ttl: number) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }) }) },
+    storage: { from: (bucket: string) => ({
+      createSignedUrl: async (path: string, ttl: number) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }),
+      // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
+      createSignedUploadUrl: async (path: string) => ({ data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
+      download: async (path: string) => {
+        const b = state.blobs.get(`${bucket}/${path}`);
+        return b ? { data: new Blob([b]), error: null } : { data: null, error: { message: "Object not found" } };
+      },
+    }) },
     from: (table: string) => ({ upsert: async () => ({ error: null }), select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }), maybeSingle: async () => ({ data: null }) }) }), _table: table }),
   };
 }

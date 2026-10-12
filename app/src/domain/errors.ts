@@ -8,12 +8,15 @@ export class DomainError extends Error {
   }
 }
 
-/** Map Postgres raise-exception messages from the transition functions to domain errors. */
-export function fromPostgres(err: { message?: string } | null): DomainError {
+/** Map Postgres raise-exception messages from the transition functions to domain errors. Only ERR_-tagged messages are client
+ *  errors; anything else (a constraint, a cast, a missing relation, a server fault) is returned as a plain Error, which the route
+ *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038). */
+export function fromPostgres(err: { message?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   if (m.includes("ERR_FORBIDDEN")) return new DomainError("FORBIDDEN");
   if (m.includes("ERR_NOT_FOUND")) return new DomainError("NOT_FOUND");
   if (m.includes("ERR_CONFLICT")) return new DomainError("CONFLICT", m.replace(/^.*ERR_CONFLICT:?\s*/, ""));
   if (m.includes("ERR_STALE")) return new DomainError("STALE", m.replace(/^.*ERR_STALE:?\s*/, ""));
-  return new DomainError("UNPROCESSABLE", m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, ""));
+  if (m.includes("ERR_UNPROCESSABLE")) return new DomainError("UNPROCESSABLE", m.replace(/^.*ERR_UNPROCESSABLE:?\s*/, ""));
+  return new Error(`database error: ${m || "unknown"}`);
 }

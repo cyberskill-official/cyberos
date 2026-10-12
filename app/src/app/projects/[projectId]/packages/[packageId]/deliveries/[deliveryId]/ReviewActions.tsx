@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
+import { gate2Refusal, type Gate2Refusal } from "@/ui/outcomes";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migration 0026). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -13,8 +14,8 @@ const overlap = (a: string, b: string) => { const x = a.trim().replace(/\/+$/, "
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ submissionId, submissionSha, criteria, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
-  submissionId: string; submissionSha: string; criteria: string[]; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[];
+export function ReviewActions({ deliveryId, submissionId, submissionSha, criteria, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
+  deliveryId: string; submissionId: string; submissionSha: string; criteria: string[]; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext }) {
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
@@ -22,6 +23,17 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings,
   const [finding, setFinding] = useState(findings[0]?.id ?? ""); const [rText, setRText] = useState(""); const [msg, setMsg] = useState("");
   const run = async (p: Promise<ApiResult>, ok: string, reset: () => void) => {
     const r = await p; setMsg(r.ok ? ok : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) { reset(); router.refresh(); }
+  };
+  // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a
+  // reload, 409 shows the existing decision; nothing is substituted or retried.
+  const [refusal, setRefusal] = useState<Gate2Refusal | null>(null);
+  const accept = async (p: Promise<ApiResult>, ok: string) => {
+    setRefusal(null);
+    const r = await p.catch(() => null);
+    if (r?.ok) { setMsg(ok); router.refresh(); return; }
+    const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`).catch(() => null) : null;
+    const o = gate2Refusal(r, submissionSha, cur?.ok ? cur.data?.latest_content_sha256 ?? null : null);
+    if (o.kind === "message") setMsg(o.message); else { setMsg(""); setRefusal(o); }
   };
   const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");
   const [rule, setRule] = useState("C-12"); const [oRationale, setORationale] = useState("");
@@ -84,14 +96,18 @@ export function ReviewActions({ submissionId, submissionSha, criteria, findings,
                 <select value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
                   {generatedScope.runs.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select></span>}<br />
           <button disabled={!acceptable} title={acceptable ? "" : "State the changed units and resolve the acceptance blockers (or the review) first"}
-            onClick={() => void run(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null,
+            onClick={() => void accept(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null } }),
-              cite ? `Accepted at Gate 2 — ${cite.rule_id} overridden by GOD ${cite.actor_email}.` : "Accepted at Gate 2.", () => undefined)}>
+              cite ? `Accepted at Gate 2 — ${cite.rule_id} overridden by GOD ${cite.actor_email}.` : "Accepted at Gate 2.")}>
             {cite ? `Accept this exact version citing override of ${cite.rule_id}` : "Accept this exact version"}</button>{" "}
           <small>{!acceptable ? (reviewRequired && blockers.length ? "Needs the review (or a C-11 override) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review (C-11).")
             : "Your explicit decision; nothing accepts automatically."}</small></p>
       )}
+      {refusal?.kind === "stale" && <div role="alert" style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
+        <strong>Decision refused — your view is out of date.</strong> {refusal.message}. You cited <code>{refusal.cited.slice(0, 12)}…</code>; the current subject is{" "}
+        {refusal.current ? <code>{refusal.current.slice(0, 12)}…</code> : <em>unknown (reload to see it)</em>}. Nothing was substituted. <button onClick={() => router.refresh()}>Reload the current subject</button></div>}
+      {refusal?.kind === "decided" && <div role="alert"><strong>{refusal.message}</strong></div>}
       {msg && <p role="status">{msg}</p>}
     </div>
   );

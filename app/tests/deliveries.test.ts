@@ -21,7 +21,7 @@ const submit = (o: { delivery?: string | null; title?: string | null; revision?:
   rpc("submit_delivery", [pkg, o.delivery ?? null, o.title === undefined ? "First delivery" : o.title, o.revision ?? rev.revision_id, o.sha ?? rev.content_sha256,
     o.output ?? "commit 1234567", o.outSha === undefined ? SHA_OUT : o.outSha, o.tool === undefined ? "Claude Code" : o.tool,
     JSON.stringify(o.declarations ?? [decl(U.stephen, "contributor"), decl(U.stephen, "operator", "Claude Opus 5.5")]),
-    JSON.stringify(o.evidence ?? [ev("AC-15", "pass", { object_sha256: SHA_A }), ev("AC-08")]), null, o.actor ?? U.demo, o.req ?? randomUUID()]);
+    JSON.stringify(o.evidence ?? [ev("AC-15", "pass", { object_sha256: SHA_A, performer: "demo", observed_at: "2026-10-12T09:00:00Z" }), ev("AC-08")]), null, o.actor ?? U.demo, o.req ?? randomUUID()]);
 
 async function approvedRevision(c = content(), pred: string | null = null) {
   const r = await rpc("create_revision", [pkg, pred, c, U.demo, randomUUID()]);
@@ -75,6 +75,20 @@ describe("AC-15 result form", () => {
     await expect(submit({ evidence: [ev("AC-15", "pass", { object_sha256: SHA_UNBOUND })] })).rejects.toThrow(/not bound to this project/);
     await expect(submit({ evidence: [ev("AC-15", "maybe")] })).rejects.toThrow(/result must be/);
     await expect(submit({ evidence: [{ criterion_id: "AC-15", result: "pass", summary: " " }] })).rejects.toThrow(/summary/);
+  });
+
+  // REC-AUDIT-004 F-050 (DEC-120): an evidence item that binds an attachment is the bind record of spec section 7 step 2 —
+  // it names the performer and the observation time, and the delivery version it binds to is identified by its output digest.
+  it("an attachment-bearing evidence item names performer and observation time; its submission names the output digest (audit4-F050)", async () => {
+    const att = (extra: Record<string, unknown>) => [ev("AC-15", "pass", { object_sha256: SHA_A, ...extra }), ev("AC-08")];
+    await expect(submit({ evidence: att({ observed_at: "2026-10-12T10:00:00Z" }) })).rejects.toThrow(/performer/);
+    await expect(submit({ evidence: att({ performer: " ", observed_at: "2026-10-12T10:00:00Z" }) })).rejects.toThrow(/performer/);
+    await expect(submit({ evidence: att({ performer: "demo" }) })).rejects.toThrow(/observation time/);
+    await expect(submit({ outSha: null, evidence: att({ performer: "demo", observed_at: "2026-10-12T10:00:00Z" }) })).rejects.toThrow(/output digest/);
+    const ok = await submit({ title: "Bind record", evidence: att({ performer: "demo", observed_at: "2026-10-12T10:00:00Z" }) });
+    expect(ok.status).toBe("submitted");
+    // evidence without an attachment keeps performer and observation time optional
+    expect((await submit({ title: "No attachment", outSha: null, evidence: [ev("AC-15"), ev("AC-08")] })).status).toBe("submitted");
   });
 
   it("exact references are enforced: unapproved revision, stale digest, missing output, other project's member", async () => {

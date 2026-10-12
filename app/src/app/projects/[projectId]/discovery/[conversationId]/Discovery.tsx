@@ -6,16 +6,17 @@ import type { CurrentQuestion } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest } from "./ContextAndRequest";
+import { api } from "@/ui/api";
+import { why, type Resp } from "@/ui/outcomes";
 
 const rid = () => crypto.randomUUID();
-async function post(url: string, body: unknown, method = "POST") {
-  const r = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { ok: r.ok, status: r.status, body: await r.json() };
-}
+// Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
+const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
+const refused = (what: string, r: Resp) => `${what} (${r ? r.status : "network"}): ${why(r)}`;
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null }: {
   conversationId: string; draftId: string; draftVersion: number;
-  aiState: { available: false; reason: string } | { available: true };
+  aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
@@ -24,36 +25,38 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
   const [msg, setMsg] = useState("");
 
   const refresh = useCallback(async () => {
-    const r = await fetch(`/api/v1/conversations/${conversationId}`, { cache: "no-store" });
-    if (r.ok) setState(await r.json());
+    const r = await call(`/api/v1/conversations/${conversationId}`);
+    if (r?.ok) setState(r.data as CurrentQuestion); else setMsg(refused("Could not load the conversation", r));
   }, [conversationId]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function submitAnswer() {
     if (!state?.question) return;
-    const r = await post(`/api/v1/questions/${state.question.question_id}/answer`, { text: answer, requestId: rid() });
-    setMsg(r.ok ? "Answer recorded." : `Not recorded: ${r.body.error}`); if (r.ok) setAnswer(""); await refresh();
+    const r = await call(`/api/v1/questions/${state.question.question_id}/answer`, { text: answer, requestId: rid() });
+    setMsg(r?.ok ? "Answer recorded." : refused("Not recorded", r)); if (r?.ok) { setAnswer(""); await refresh(); }
   }
   async function queueQuestion() {
-    const r = await post(`/api/v1/conversations/${conversationId}/questions`, { text: newQ, source: "manual", requestId: rid() });
-    if (r.ok) setNewQ(""); await refresh();
+    const r = await call(`/api/v1/conversations/${conversationId}/questions`, { text: newQ, source: "manual", requestId: rid() });
+    if (r?.ok) { setNewQ(""); setMsg(""); await refresh(); } else setMsg(refused("Question not queued", r));
   }
   async function addAssumption() {
-    const r = await post(`/api/v1/conversations/${conversationId}/assumptions`, { text: newA, source: "manual", requestId: rid() });
-    if (r.ok) setNewA(""); await refresh();
+    const r = await call(`/api/v1/conversations/${conversationId}/assumptions`, { text: newA, source: "manual", requestId: rid() });
+    if (r?.ok) { setNewA(""); setMsg(""); await refresh(); } else setMsg(refused("Assumption not recorded", r));
   }
   async function setAssumption(id: string, status: "confirmed" | "retracted") {
-    await post(`/api/v1/assumptions/${id}`, { status, requestId: rid() }, "PATCH"); await refresh();
+    const r = await call(`/api/v1/assumptions/${id}`, { status, requestId: rid() }, "PATCH");
+    if (r?.ok) { setMsg(""); await refresh(); } else setMsg(refused(`Assumption not ${status}`, r));
   }
   async function applyProposal() {
     let content: Record<string, unknown>;
     try { content = JSON.parse(proposal); } catch { setMsg("Proposal must be valid JSON"); return; }
-    const p = await post(`/api/v1/conversations/${conversationId}/proposals`, { baseVersion: version, content, source: "manual", requestId: rid() });
-    if (!p.ok) { setMsg(`Not proposed: ${p.body.error}`); return; }
-    const a = await post(`/api/v1/proposals/${p.body.proposal_id}/apply`, { requestId: rid() });
-    if (a.status === 409) { setConflict(a.body); return; }
-    if (!a.ok) { setMsg(`Not applied: ${a.body.error}`); return; }
-    setVersion(a.body.version); setMsg(`Applied to the draft as version ${a.body.version}. Approval is unaffected.`);
+    const p = await call(`/api/v1/conversations/${conversationId}/proposals`, { baseVersion: version, content, source: "manual", requestId: rid() });
+    if (!p?.ok) { setMsg(refused("Not proposed", p)); return; }
+    const a = await call(`/api/v1/proposals/${(p.data as { proposal_id: string }).proposal_id}/apply`, { requestId: rid() });
+    if (a?.status === 409) { setConflict(a.data as Extract<SaveResult, { status: "conflict" }>); return; }
+    if (!a?.ok) { setMsg(refused("Not applied", a)); return; }
+    const v = (a.data as { version: number }).version;
+    setVersion(v); setMsg(`Applied to the draft as version ${v}. Approval is unaffected.`);
   }
 
   return (
@@ -86,7 +89,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState }: {
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
-      <ContextAndRequest conversationId={conversationId} draftId={draftId} />
+      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} />
 
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>
