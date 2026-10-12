@@ -108,3 +108,5 @@ Proposed dispositions, each needing Stephen's word before it counts under G7 (ow
 | F-107, F-108, F-109 | low | deferred maintainability (status.py main(), shared rpc helper, one Auth stand-in) | implementer, after the first Gate 2 |
 | F-110 | low | Stephen deletes the seven untracked app/.next-check-* builds (610 MB) on his Mac | Stephen, any time |
 | F-113 | low | accepted: three id shapes stay; the tool tolerates them | - |
+
+The range "F-118 to F-121" above names F-118, F-119, F-120 and F-121 (DEC-122); with it, all 105 findings of REC-AUDIT-004 section 7 have a status here.
