@@ -119,3 +119,18 @@ The range "F-118 to F-121" above names F-118, F-119, F-120 and F-121 (DEC-122); 
 | F-024, security review of 0060 | 70bb4b56, migration 0061 | "an unadmitted user sees that recovery is in progress and since when, never the reason or who started it" (before: expected not to have property reason) |
 
 Known limits: write controls stay visible and show the 503 refusal rather than being disabled; the users upsert at sign-in is outside the database functions; cron and the connector are refused during a window; the EXCLUSIVE and ROW SHARE locks are exercised on one PGlite connection only.
+
+## 7. Corrections after agent review 6130228167 (2026-10-13)
+
+Batch B main commits (fix/audit4-db, merged 3021a99d), as PRG-756 lists them, with their tests:
+
+| Finding | Commit | Test (failing first) |
+|---|---|---|
+| F-033 | 9a1418ec, migration 0036 | replay_scope.test.ts (before: 3 failed) |
+| F-046 | 210eead8, 0037 | audit4_gates.test.ts F-046 block (before: 2 failed) |
+| F-043 | ba88c7c7, 0038 | audit4_gates.test.ts F-043 block (before: 1 failed) |
+| F-042 | 3680e9d8, 0039 | audit4_immutability.test.ts (before: 13 failed) |
+| F-099, F-088, F-089, F-090, F-091 | 915e9c07, 9bd41f6f, 2657e27b, 80cfa81a, 87b3a3c2 | audit4_locks.test.ts blocks (structure only on PGlite) |
+| F-047, F-035, F-037, F-034, F-102 | f440c731, c8b107fb, 4efcd207, 31944ed5, 17e0f0b5 | audit4_evidence_reviewer, audit4_reads, audit4_pairing, audit4_order tests |
+
+Section 5 lists F-002 and F-064 as fixed; both hold only with DEC-117 carried out (d117-write-readback), because a pull request runs its own copy of the gate workflow. The review's medium 1 (review4-M1) is that residual. F-063's record corrections, standing section 6 member-write-access and LSN-008's control text, were made on 2026-10-13 (PRG-766 session).

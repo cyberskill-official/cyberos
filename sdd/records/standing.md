@@ -132,7 +132,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | kit-licence | Customer terms for the privately distributed kit, before the first outside project receives it (DEC-103) | PRG-582 |
 | review-channel | Where C-36 review content lives for CyberOS's own gates: GUI review fields or GitHub reviews (REC-AUDIT-001 F-10; closure ledger 2026-10-08) | PRG-586 |
 | records-growth | Whether delivery logistics move from the constitution into an operations annex in revision v0.8 (REC-AUDIT-003 correction 7) | PRG-586 |
-| member-write-access | No member gets the Write role until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then (DEC-097) | PRG-547 |
+| member-write-access | No account but zintaen and cyberskill-demo holds push until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then, for existing members too (DEC-097, DEC-117; not in force until d117-write-readback: 10 push holders read back 2026-10-12) | PRG-547 |
 | ai-repo-move | Stephen creates the ai/ experiment's repository, moves the epic branches and pull requests there and closes #272, #277, #284, #286 in cyberos with a pointer to DEC-116 | PRG-749 |
 | d117-write-readback | Stephen sets the eight other push holders on cyberos to Triage after ai-repo-move; recorded from a collaborators read-back (DEC-117) | PRG-749 |
 | gate2-governing-revision | Which revision judges deliveries built before v0.4 at the first Gate 2 (dry run, DEC-118) | PRG-749 |
@@ -229,3 +229,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-13 | Section 3 DEC-121 line: v08-audit4-gaps written as done with PRG-754 (the check of audit4-F016 found it) | Claude (implementer) |
 | 2026-10-13 | DEC-124 (REC-AUDIT-004 dispositions), DEC-125 (settlement rule), DEC-126 (recovery flag), DEC-127 (bind-record fields) registered - section 3 (PRG-761) | Claude (analyst) |
 | 2026-10-13 | Section 3 DEC-126 line: recovery-flag written as done with PRG-764 | Claude (implementer) |
+| 2026-10-13 | Section 6 member-write-access: applies to existing members too and is not yet in force (DEC-117, d117-write-readback; agent review 6130228167 on #288, PRG-766) | Claude (implementer) |
