@@ -80,6 +80,11 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - The **ai/ workstream** (issues #266 to #269, pull requests #272, #277, #284, #286) is an experiment outside SDD governance: it moves to its own repository and never merges into cyberos until a baseline revision names an AI module and a Gate 1 its package; no cloud AI exception exists; the gate refuses changes outside the paths SDD governs - DEC-116 (open: ai-repo-move; audit4-F002, audit4-F064 until the allow-list lands).
 - Until the v0.8 code-owner rule is active, **only zintaen and cyberskill-demo hold push** on cyberos; every other push holder, admins included, goes to Triage, recorded from a collaborators read-back - DEC-117 (open: d117-write-readback).
 - **Gate 2 path** (DEC-118): revision v0.8 to Gate 1, then the preview environment (its own authorization), the candidate and delivery manifest (T-READY01-01), Demo's evidence review, then the first Gate 2; T-PORT01-03 is outside its scope (F-01 answered no; spec-debt-DEC-118 until v0.8 states it). Open: gate2-governing-revision, gate2-generated-scope, preview-environment.
+- REC-AUDIT-004's **completion gate** (section 6, G1 to G10) is confirmed and batches A to D are authorized; each fix one commit with a failing-first regression test, in implementer sessions - DEC-119.
+- The **attachment path** uses a private Storage bucket created by migration, staging first, main under DEC-066 - DEC-120.
+- REC-AUDIT-004's spec gaps (accessibility, pairing limits, pre-admission reads, reject verdict, kit as a product) go into **revision v0.8**; fixes needing no approved text go ahead now - DEC-121 (open: v08-audit4-gaps).
+- **Practice** (DEC-122): rule A for merging after an agent review (no medium open, lows follow); a DEC row before and a read-back row after any GitHub, Supabase or Vercel settings change; analyst and implementer are separate sessions with a session:end between them (open: spec-debt-DEC-122, demo-review-cadence).
+- **Kit before gam** (DEC-123): kit-pilot waits on customer terms, signing-key custody and a fine-grained SDD_KIT_TOKEN; code fixes go into release 0.1.3, tagged only by Stephen (open: kit-key-custody, kit-token-replace).
 - **Working rules** (DEC-104): decisions are put to Stephen as questions with options, trade-offs and a recommendation, independent ones together; work in batches and in parallel whenever possible (AGENTS.md business-analyst rule).
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
@@ -128,6 +133,9 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | d117-write-readback | Stephen sets the eight other push holders on cyberos to Triage after ai-repo-move; recorded from a collaborators read-back (DEC-117) | PRG-749 |
 | gate2-governing-revision | Which revision judges deliveries built before v0.4 at the first Gate 2 (dry run, DEC-118) | PRG-749 |
 | gate2-generated-scope | The AC-42 statement for the first Gate 2: inventory version, or not applicable (dry run, DEC-118) | PRG-749 |
+| kit-key-custody | Signing-key custody, rotation and revocation procedure for the kit, before kit-pilot (DEC-123) | PRG-750 |
+| kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
+| demo-review-cadence | Demo's evidence review placed and dated on the Gate 2 path (DEC-122) | PRG-750 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -211,3 +219,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-10 | DEC-114 (legacy secrets were dead; DEC-111 done, DEC-113 revoked) registered - section 3 line replaced (PRG-692) | Claude (analyst) |
 | 2026-10-10 | DEC-115 (gam's adoption values, token reach accepted, root as implementation.dir) registered - section 3 (PRG-730) | Claude (analyst) |
 | 2026-10-12 | DEC-116 (ai/ experiment in its own repository), DEC-117 (push only for zintaen and cyberskill-demo until v0.8), DEC-118 (Gate 2 after the v0.8 Gate 1; F-01 no) registered - sections 2, 3, 6; F-01 removed, ai-repo-move, d117-write-readback, gate2-governing-revision, gate2-generated-scope added (PRG-749) | Claude (analyst) |
+| 2026-10-12 | DEC-119 (completion gate confirmed, batches A to D), DEC-120 (attachment bucket), DEC-121 (spec gaps into v0.8), DEC-122 (practice: rule A, settings rows, session split), DEC-123 (kit before gam) registered - sections 3, 6 (PRG-750) | Claude (analyst) |
