@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     # sent only when set: "none" turns thinking off on Ollama (qwen3: ~0.7 s instead of ~3 s); gpt-4o-mini refuses it
     llm_reasoning_effort: str | None = None
+    # one call to the model or embedding server gives up after this (the SDK default is 10 minutes); the retry policy
+    # then tries again, so a hung server cannot hold a search or an ingestion for long
+    openai_timeout_seconds: float = Field(default=60, gt=0)
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
     qdrant_collection: str = "sdd_specs"
