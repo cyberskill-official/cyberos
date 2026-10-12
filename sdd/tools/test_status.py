@@ -367,6 +367,22 @@ class StatusCheck(unittest.TestCase):
         finally:
             toml.write_text(saved, encoding="utf-8")
 
+    # REC-AUDIT-004 F-066: an enforcement cut-over past the last row would switch the ledger checks off with a green check
+    def test_an_enforcement_cut_over_past_the_last_row_fails(self):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        try:
+            for old, key, table in (("from_prg = 178 ", "from_prg", "progress"), ("from_dec = 66 ", "from_dec", "decision"),
+                                    ("main_push_from_prg = 184 ", "main_push_from_prg", "progress"),
+                                    ("quoted_time_from_prg = 474 ", "quoted_time_from_prg", "progress"),
+                                    ("quoted_time_from_dec = 76 ", "quoted_time_from_dec", "decision"),
+                                    ("checks_from_prg = 753 ", "checks_from_prg", "progress"),
+                                    ("staging_report_from_prg = 753 ", "staging_report_from_prg", "progress")):
+                self.assertEqual(saved.count("\n" + old), 1, old)
+                toml.write_text(saved.replace("\n" + old, "\n" + old.split("=")[0] + "= 100000 "), encoding="utf-8")
+                self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last {table} row .*so nothing is enforced")
+        finally:
+            toml.write_text(saved, encoding="utf-8")
+
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
     def gate2_row(self, n, t):
