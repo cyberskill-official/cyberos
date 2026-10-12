@@ -123,6 +123,33 @@ class GovernedPaths(unittest.TestCase):
         for base in ("", "0" * 40, "f" * 40):
             code, out = self.run_tool("--base", base); self.assertEqual(code, 1, out); self.assertIn("ai/x.py", out)
 
+    # review 6130228167 lows: the base list is validated as sdd_config.check_values does, a governed file name is a
+    # file only, and a symlink under a governed path may not point outside it
+    def test_an_invalid_base_entry_governs_nothing(self):
+        for n, (gov, impl) in enumerate(((["."], "app"), (["./"], "app"), (["sdd/../ai"], "app"), (GOVERNED, "./"), (GOVERNED, "app/.."))):
+            with self.subTest(gov=gov, impl=impl):
+                self.write("sdd/sdd.toml", toml(gov + ["sdd"], impl=impl)); self.commit("config [gate-change]")
+                base = git(self.root, "rev-parse", "HEAD")
+                self.write(f"ai/x{n}.py", "x\n"); self.commit("ai")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn(f"not governed: ai/x{n}.py", out)
+                self.assertIn("is not a path inside the repository", out)
+
+    def test_a_governed_file_name_is_not_a_directory(self):
+        git(self.root, "rm", "-q", "README.md"); self.write("README.md/evil.py", "x\n"); self.commit("file to directory")
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: README.md/evil.py", out)
+
+    def test_a_symlink_out_of_its_governed_path_fails(self):
+        self.write("docs/a.md", "a\n")
+        os.symlink("../app", self.root / "docs/applink"); os.symlink("/etc/passwd", self.root / "sdd/pw")
+        os.symlink("a.md", self.root / "docs/inner"); self.commit("links")
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symlink points outside its governed path: docs/applink -> ../app", out)
+        self.assertIn("symlink points outside its governed path: sdd/pw -> /etc/passwd", out)
+        self.assertNotIn("docs/inner", out)
+
     # review 6130228167 M1: a change to the gate's own enforcement (the checker, its step in sdd-gate.yml, the
     # [repository] governed and [implementation] dir keys) fails unless it is declared with [gate-change]
     def test_modifying_or_deleting_the_checker_is_an_enforcement_change(self):

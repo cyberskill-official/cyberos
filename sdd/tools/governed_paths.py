@@ -4,7 +4,10 @@
 A change may add or modify files only under the entries of [repository] governed in sdd/sdd.toml (directories such
 as sdd, docs and .github, and named root files) or under [implementation] dir ("." makes the whole repository the
 implementation). Anything else, a directory such as ai/ or a new root file, fails: code there would reach the
-working branch with no test, lint, audit or review the gate knows of. Deleting a file is always allowed.
+working branch with no test, lint, audit or review the gate knows of. Deleting a file is always allowed. An entry
+that is a file at the base commit governs that file only (README.md/x.py is not governed); an entry that is not a
+path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it; a
+symlink may not point outside the governed directory that holds it.
 
 The allow-list is read from sdd/sdd.toml as committed at the base commit, never from the change itself, so the
 change's own edit of the list does not judge that change: a new implementation directory is added to the configuration
@@ -25,7 +28,7 @@ push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner ru
 Exit 0 when every path is governed, 1 when one is not or an enforcement change is undeclared, 2 on a usage or git
 error. Standard library only.
 """
-import argparse, os, re, subprocess, sys, tempfile
+import argparse, os, posixpath, re, subprocess, sys, tempfile
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -55,13 +58,51 @@ def config_at(root, rev):
     return list(cfg["repository"]["governed"]), cfg["implementation"]["dir"], problems
 
 
-def allowed(path, governed, impl):
-    """True when `path` lies at or under a governed entry or the implementation directory."""
-    impl = impl.strip("/")
+def inside(entry):
+    """True when `entry` names a path inside the repository: relative, no backslash, no empty, "." or ".." part."""
+    s = entry.strip("/")
+    return bool(s) and not entry.startswith("/") and "\\" not in entry and all(x not in ("", ".", "..") for x in s.split("/"))
+
+
+def validate(governed, impl):
+    """(governed, impl, problems): entries that are not paths inside the repository govern nothing, as
+    sdd_config.check_values refuses them; implementation.dir "." (the whole repository) is allowed by design."""
+    problems = [f"repository.governed: {g!r} is not a path inside the repository; it governs nothing" for g in governed if not inside(g)]
+    if impl not in ("", ".") and not inside(impl):
+        problems.append(f"implementation.dir: {impl!r} is not a path inside the repository; it governs nothing"); impl = ""
+    return [g.strip("/") for g in governed if inside(g)], impl.strip("/") if impl != "." else ".", problems
+
+
+def roots_at(root, rev, governed, impl):
+    """[(path, kind)]: a governed entry that is a file at `rev` governs that file only; any other entry and the
+    implementation directory govern everything under them."""
+    out = [(g, "file" if (git(root, "cat-file", "-t", f"{rev}:{g}") or "").strip() == "blob" else "dir") for g in governed]
+    return out + ([(impl, "dir")] if impl and impl != "." else [])
+
+
+def allowed(path, roots, impl):
+    """True when `path` is a governed file, or lies under a governed directory or the implementation directory."""
     if impl == ".": return True
-    roots = [g.strip("/") for g in governed] + ([impl] if impl else [])
     p = PurePosixPath(path)
-    return any(r and (p == PurePosixPath(r) or p.is_relative_to(r)) for r in roots)
+    return any(p == PurePosixPath(r) or (kind == "dir" and p.is_relative_to(r)) for r, kind in roots)
+
+
+def escaping_links(root, paths, roots, impl):
+    """[(path, target)] for each symlink among `paths` at HEAD whose target leaves the governed directory holding it
+    (the whole repository when implementation.dir is "."); a symlink in place of a governed file always does."""
+    modes = git(root, "ls-tree", "-r", "-z", "HEAD") or ""
+    links = {e.split("\t", 1)[1] for e in modes.split("\0") if e.startswith("120000 ")}
+    out = []
+    for p in paths:
+        if p not in links: continue
+        target = git(root, "cat-file", "blob", f"HEAD:{p}") or ""
+        held = [r for r, kind in roots if kind == "dir" and PurePosixPath(p).is_relative_to(r)]
+        home = max(held, key=len) if held else ("" if impl == "." else None)
+        to = posixpath.normpath(posixpath.join(posixpath.dirname(p), target))
+        ok = home is not None and not target.startswith("/") and to != ".." and not to.startswith("../") \
+            and (home == "" or to == home or to.startswith(home + "/"))
+        if not ok: out.append((p, target))
+    return out
 
 
 def changed(root, base):
@@ -119,8 +160,12 @@ def main(argv=None):
         if out is None: raise SystemExit("governed paths: HEAD is not readable")
         paths, rev, scope = [n for n in out.split("\0") if n], "HEAD", "every file of HEAD (no comparable base)"
     governed, impl, problems = config_at(root, rev)
-    for p in problems: print(f"config at {rev[:12]}: {p}")
-    bad = sorted(p for p in paths if not allowed(p, governed, impl))
+    governed, impl, invalid = validate(governed, impl)
+    for p in problems + invalid: print(f"config at {rev[:12]}: {p}")
+    roots = roots_at(root, rev, governed, impl)
+    bad = sorted(p for p in paths if not allowed(p, roots, impl))
+    links = escaping_links(root, [p for p in paths if p not in bad], roots, impl)
+    for p, t in links: print(f"symlink points outside its governed path: {p} -> {t}")
     where = f"[repository] governed {governed} and [implementation] dir {impl!r} at {rev[:12]}"
     for e in enforcement: print(f"enforcement change: {e}")
     undeclared = bool(enforcement) and not declared(root)
@@ -136,7 +181,8 @@ def main(argv=None):
               "[implementation] or [repository] governed by a pull request of its own first")
         return 1
     print(f"governed paths: all {len(paths)} changed files in {scope} lie within {where}")
-    return 1 if undeclared else 0
+    if links: print(f"governed paths: {len(links)} symlink(s) point outside the governed path that holds them")
+    return 1 if undeclared or links else 0
 
 
 if __name__ == "__main__":
