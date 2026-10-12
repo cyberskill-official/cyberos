@@ -79,3 +79,7 @@ DEC-098 (agent identity, 1C): C-37's "work reaches `impl/first-wave` only throug
 4. C-11 review RV8 by Demo at C-36 depth.
 5. Gate 1 verdict by Stephen naming the package commit; no new scope token.
 6. Merge, then the follow-ups in §2.
+
+## 5. Stale approved text noted for this revision (2026-10-12)
+
+- `sdd/plan/plan.md` section 6 is headed "Verification map (deciding tests; all unrun)". That was true at the plan's approval and is now false for most rows: tests that name their criterion run at every gate and in stored reports (REC-AUDIT-004 F-031). The heading is approved text (C-13), so it stays until this revision. Until then, run state is derived from the progress log's binding rows (`commit:`, `checks:`, `report-sha256:`) and `status.py`, never from the heading. Proposed change for the v0.8 package: the heading becomes "Verification map (deciding tests)", followed by one sentence: "Whether a deciding test has run, and on which commit, is derived from the progress log and the stored reports, not stated here." No content of the table changes.
