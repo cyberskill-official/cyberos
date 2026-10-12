@@ -1,0 +1,59 @@
+// REC-AUDIT-004 F-053: the organization administration of J-01 (REQ-J01-02, REQ-J01-04, AC-36, AC-03, DEC-073) has screens.
+// S: admit users, create a project with its approver, appoint or replace an approver, designate the evidence reviewer, grant and
+// revoke GOD (/admin). A: add and remove members, pause and resume AI with a reason (project page). The resume view's admission
+// item links to the admission section. Render tests (renderToStaticMarkup of the server pages, as T-EVID01-03); the actions
+// post to the existing routes, whose status codes the route tests already pin.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { boot, as, state, serverMock } from "./_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+import { ItemList, type Item } from "@/ui/ItemList";
+import AdminPage from "@/app/admin/page";
+import ProjectPage from "@/app/projects/[projectId]/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: Record<string, unknown> }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const admin = async () => renderToStaticMarkup(await AdminPage());
+const project = async () => renderToStaticMarkup(await ProjectPage({ params: Promise.resolve({ projectId: state.project }) }));
+
+beforeAll(boot);
+
+describe("organization administration screens (audit4-F053)", () => {
+  it("S sees pending users with an Admit control, a create-project form, approver and evidence-reviewer controls per project, and GOD grant/revoke", async () => {
+    as(U.stephen);
+    const html = await admin();
+    expect(html).toContain('id="admission"');
+    expect(html).toMatch(/pending@cyberskill\.world[\s\S]*?<button[^>]*>Admit<\/button>/);
+    expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
+    expect(html).toMatch(/aria-label="Approver of First project"/);
+    expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
+    expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Grant GOD<\/button>/);
+  });
+  it("anyone else is refused the administration screen", async () => {
+    as(U.demo);
+    expect(await admin()).not.toContain('id="admission"');
+    await expect(q("org_admin_view", [U.demo])).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+  it("the approver's project page offers add/remove member and AI pause with a reason; another member's does not", async () => {
+    as(U.stephen);
+    const html = await project();
+    expect(html).toMatch(/aria-label="Add member"/);
+    expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Remove<\/button>/);
+    expect(html).toMatch(/AI assistance: active[\s\S]*?aria-label="Pause reason"/);
+    await q("set_ai_pause", [state.project, true, "budget review", U.stephen, randomUUID()]);
+    expect(await project()).toMatch(/AI assistance: paused \(budget review\)[\s\S]*?<button[^>]*>Resume AI<\/button>/);
+    as(U.demo);
+    const member = await project();
+    expect(member).not.toMatch(/aria-label="Add member"/);
+    expect(member).not.toMatch(/>Resume AI</);
+  });
+  it("the resume view's admission item links to the admission section (AC-36: every item links to its record)", async () => {
+    const rv = await q("resume_view", [U.stephen]) as { admission: Item[] };
+    expect(rv.admission.map((i) => i.kind)).toEqual(["admission"]);
+    expect(renderToStaticMarkup(ItemList({ items: rv.admission }))).toMatch(/<a href="\/admin#admission">Signed in, not yet admitted: pending@cyberskill\.world<\/a>/);
+  });
+});
