@@ -41,4 +41,4 @@ A project outside this repository cannot read the private package anonymously, a
 3. Over a second channel (a call, or a message from a different account than the one that carried the files), the maintainer gives the signer fingerprint, and the recipient compares it with `ssh-keygen -lf kit-signer.pub`. The current key's fingerprint is `SHA256:niAsJxsMTSH8hCUiTmcfNBus8fD7utr7kuk+kNSYWdg` (`ssh-keygen -lf sdd/tools/kit-signer.pub` prints it; a test keeps this guide and `kit.md` equal to the committed key).
 4. The project also needs a token that can read the package (`kit.md` section 2); the maintainer never sends a token of their own.
 
-When the key changes, the new fingerprint goes to every project through the same two channels before the first release signed with it.
+When the key changes, the new fingerprint goes to every project through the same two channels before the first release signed with it. Custody, rotation and revocation of the key: `kit-signing-key.md` (a draft for Stephen's approval).

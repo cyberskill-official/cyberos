@@ -457,10 +457,10 @@ class Release(unittest.TestCase):
         import base64
         line = (HERE / "kit-signer.pub").read_text().split()
         fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(line[1])).digest()).decode().rstrip("=")
-        for guide in ("kit.md", "kit-maintainers.md"):
+        for guide in ("kit.md", "kit-maintainers.md", "kit-signing-key.md"):   # the last: audit4-F128
             text = (HERE.parents[1] / "docs/guide" / guide).read_text()
             self.assertIn(f"`{fp}`", text, guide)
-            self.assertIn("second channel", text, guide)
+            if guide != "kit-signing-key.md": self.assertIn("second channel", text, guide)
 
     def test_no_bot_is_exempt_so_a_new_installer_needs_a_person(self):   # audit4-F131
         import copy
