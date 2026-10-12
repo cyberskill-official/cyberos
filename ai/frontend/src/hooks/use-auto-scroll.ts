@@ -4,8 +4,19 @@ import { useCallback, useEffect, useRef } from "react";
 
 export const NEAR_BOTTOM_PX = 48;
 
-export function isNearBottom(el: { scrollTop: number; scrollHeight: number; clientHeight: number }): boolean {
+type Metrics = { scrollTop: number; scrollHeight: number; clientHeight: number };
+
+export function isNearBottom(el: Metrics): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX;
+}
+
+/** Whether to follow after a scroll event: any move up stops it, even within the margin, unless the content shrank
+ * and the browser moved a view kept at its end; reaching the bottom again resumes it. */
+export function followsAfterScroll(following: boolean, lastTop: number, el: Metrics): boolean {
+  const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+  if (el.scrollTop < lastTop && distance > 1) return false;
+  if (distance <= NEAR_BOTTOM_PX) return true;
+  return following;
 }
 
 /** Follows the newest text only while the user stays at the bottom (issue 3.2): scrolling up, even slightly, stops
@@ -20,9 +31,11 @@ export function useAutoScroll() {
     const inner = content.current;
     if (!el || !inner) return;
     let touchY = 0;
-    // a scroll event comes only from the user or from our own jump to the bottom: content growth moves nothing
+    let lastTop = el.scrollTop;
+    // a scroll event comes from the user, our own jump to the bottom, or content shrinking under the view
     const onScroll = () => {
-      following.current = isNearBottom(el);
+      following.current = followsAfterScroll(following.current, lastTop, el);
+      lastTop = el.scrollTop;
     };
     const onWheel = (e: WheelEvent) => {
       if (e.deltaY < 0) following.current = false;
