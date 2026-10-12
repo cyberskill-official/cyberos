@@ -5,7 +5,18 @@
 import { stringToBase64URL } from "@supabase/ssr";
 import { open, seed, U, type Db } from "../db";
 
-export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>> } = { db: null, actor: null, project: "", blobs: new Map() };
+export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
+  signedUploads: Map<string, { upsert?: boolean } | undefined> } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map() };
+
+/** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
+ *  refused; an existing object is replaced only when the URL was signed with upsert true or, when the server stated no
+ *  upsert option at signing, when the uploader sends x-upsert itself (the unverified case of agent review 6130228167 medium 3). */
+export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpsert = false): { error: { message: string } | null } {
+  if (!state.signedUploads.has(key)) return { error: { message: "invalid signature" } };
+  const opts = state.signedUploads.get(key);
+  if (state.blobs.has(key) && !(opts?.upsert ?? xUpsert)) return { error: { message: "The resource already exists" } };
+  state.blobs.set(key, bytes); return { error: null };
+}
 
 function fakeClient() {
   return {
@@ -19,7 +30,7 @@ function fakeClient() {
     storage: { from: (bucket: string) => ({
       createSignedUrl: async (path: string, ttl: number) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }),
       // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
-      createSignedUploadUrl: async (path: string) => ({ data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
+      createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
       download: async (path: string) => {
         const b = state.blobs.get(`${bucket}/${path}`);
         return b ? { data: new Blob([b]), error: null } : { data: null, error: { message: "Object not found" } };

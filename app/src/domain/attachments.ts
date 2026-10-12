@@ -32,7 +32,8 @@ export function parseStage(b: Record<string, unknown>) {
 export async function stageAttachment(db: SupabaseClient, a: { projectId: string; sha256: string; size: number; mime: string; actorId: string; requestId: string }) {
   const s = await call<Staged>(db, "stage_attachment", { p_project: a.projectId, p_sha256: a.sha256, p_size: a.size, p_mime: a.mime, p_actor: a.actorId, p_request_id: a.requestId });
   if (s.status === "already_bound") return s;
-  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path);
+  // upsert false stated (agent review 6130228167 medium 3): the token outlives the intent, so it must never replace bound bytes.
+  const { data, error } = await db.storage.from(EVIDENCE_BUCKET).createSignedUploadUrl(s.storage_path, { upsert: false });
   if (error || !data) throw new DomainError("UNPROCESSABLE", `could not issue an upload URL: ${error?.message ?? "unknown"}`);
   return { ...s, upload_url: data.signedUrl, upload_token: data.token };
 }
