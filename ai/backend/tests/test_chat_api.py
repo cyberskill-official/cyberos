@@ -52,3 +52,21 @@ async def test_chat_asks_the_agent_as_the_signed_in_user(app, agent):
 async def test_bad_input_is_refused_with_422(app, agent, body):
     assert (await post(app, body)).status_code == 422
     assert agent.asked == []
+
+
+class RedisDownAgent:
+    async def ask(self, user_id, session_id, text, ctx):
+        from redis.exceptions import ConnectionError as RedisConnectionError
+
+        raise RedisConnectionError("Error 111 connecting to memory-redis:6379. Connection refused.")
+
+
+async def test_a_down_redis_is_a_503_not_a_500():
+    app = create_app(make_settings())
+    app.state.tool_context = None
+    app.dependency_overrides[get_agent] = RedisDownAgent
+
+    response = await post(app, {"session_id": "s1", "message": "Luồng thanh toán thế nào?"})
+
+    assert response.status_code == 503
+    assert response.json()["error"] == "REDIS_UNAVAILABLE"

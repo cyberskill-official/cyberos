@@ -5,6 +5,8 @@ import logging
 import openai
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from cyberos_ai.core.auth import AuthenticationError, unauthenticated_response
 
@@ -37,6 +39,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=503,
             content={"error": f"{exc.dependency.upper()}_UNAVAILABLE", "message": str(exc)},
+        )
+
+    @app.exception_handler(RedisConnectionError)
+    @app.exception_handler(RedisTimeoutError)
+    async def redis_unavailable(_: Request, exc: Exception) -> JSONResponse:
+        # the chat's session memory (issue 2.1): without it a turn can neither read its history nor be saved
+        log.error("Redis unavailable: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=503, content={"error": "REDIS_UNAVAILABLE", "message": "the session memory is unavailable"}
         )
 
     @app.exception_handler(openai.APIError)
