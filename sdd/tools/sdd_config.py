@@ -57,7 +57,11 @@ KIT_DEFAULTS = {
                     # standing_open_from: once the standing register's last change-log row is dated on or after this
                     # day (YYYY-MM-DD), the register may not call an item open that the ledger resolved; before it,
                     # a warning; "" = always enforced (REC-AUDIT-004 F-016)
-                    "standing_open_from": ""},
+                    "standing_open_from": "",
+                    # files_at_commit_from_prg: from this row on, each files: path of a completion must be in the
+                    # commit its binding row names (commit:<sha> for:<T-ID>), or changed by it; before it, a path
+                    # passes when it existed in any commit (REC-AUDIT-002 F-04, REC-AUDIT-004 F-013)
+                    "files_at_commit_from_prg": 1},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},

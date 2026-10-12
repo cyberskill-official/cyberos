@@ -387,6 +387,14 @@ class StatusCheck(unittest.TestCase):
                 self.assertEqual(saved.count("\n" + old), 1, old)
                 toml.write_text(saved.replace("\n" + old, "\n" + old.split("=")[0] + "= 100000 "), encoding="utf-8")
                 self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last {table} row .*so nothing is enforced")
+            # files_at_commit_from_prg may run ahead of the ledger by at most 50 rows, with a warning (audit4-F013)
+            self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+            last = self.next_id("PRG") - 1
+            for v, needle in ((100000, r"FAIL — configuration: enforcement.files_at_commit_from_prg = 100000 lies more than 50 rows past"),
+                              (last + 51, rf"WARNING: enforcement.files_at_commit_from_prg = {last + 51}: completions are checked")):
+                toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {v}", saved), encoding="utf-8")
+                code, out = run(self.root)
+                self.assertRegex(out, needle); self.assertEqual(code, 1 if v == 100000 else 0, out[-3000:])
         finally:
             toml.write_text(saved, encoding="utf-8")
 
@@ -427,6 +435,50 @@ class StatusCheck(unittest.TestCase):
         self.append_standing("- fixture rule - DEC-001 (open: fx-stale)\n| 2099-01-01 | fixture change | Tester |\n")
         code, out = run(self.root)
         self.assertNotIn("calls fx-stale open", out)
+
+    # REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, each files: path of a
+    # completion must be in the commit its binding row names (or changed by it), not merely somewhere in history
+    def side_commits(self):
+        """Commits A (adds sdd/fx-ghost.md), B (removes it) and C (adds sdd/fx-other.md) on a side ref, the working
+        tree untouched: the ghost exists in history but not in C, and C does not touch it."""
+        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
+               "GIT_INDEX_FILE": str(self.tmp / "fx-index")}
+        def g(*a, inp=None):
+            return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, input=inp,
+                                  env={**os.environ, **who}).stdout.strip()
+        def commit(parent, drop=(), add=()):
+            g("read-tree", parent)
+            for path in drop: g("update-index", "--force-remove", path)
+            for path in add: g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=path)},{path}")
+            return g("commit-tree", g("write-tree"), "-p", parent, "-m", "fixture")
+        a = commit(self.head, add=["sdd/fx-ghost.md"]); b = commit(a, drop=["sdd/fx-ghost.md"]); c = commit(b, add=["sdd/fx-other.md"])
+        g("update-ref", "refs/heads/fx-side", c)
+        self.addCleanup(g, "update-ref", "-d", "refs/heads/fx-side")
+        return a, b, c
+
+    def bound_completion(self, files, commit):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        self.addCleanup(toml.write_text, saved, encoding="utf-8")
+        self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+        toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {self.next_id('PRG')}", saved), encoding="utf-8")
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", f"files: {files}. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+
+    def test_a_files_path_absent_from_the_bound_commit_fails(self):
+        a, b, c = self.side_commits()
+        self.bound_completion("sdd/fx-ghost.md, sdd/fx-other.md", c)
+        self.assertFails(rf"task:T-PLAN02-05 names files that its bound commit {c[:8]} does not hold or change: sdd/fx-ghost.md(?!,)")
+
+    def test_a_files_path_in_or_changed_by_the_bound_commit_passes(self):
+        a, b, c = self.side_commits()
+        for files, commit in (("sdd/fx-other.md, sdd/records", c), ("sdd/fx-ghost.md", b), ("sdd/fx-ghost.md", a)):
+            with self.subTest(files=files, commit=commit[:8]):
+                self.bound_completion(files, commit)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+            self.tearDown()   # the records as they were, for the next case
 
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token

@@ -655,6 +655,22 @@ for i, c, line in prg:
         window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
         if not any(re.search(r"checks:" + FILLED, l_) for l_ in window):
             fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
+# REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, every files: path of a completion
+# is in a commit its row or a binding row before its session ended names (commit:<sha>), or is changed by that commit
+# (a deleted file); 9b alone accepts a path that existed in any commit on any ref
+FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
+def at_commit(commit, path):
+    return git("cat-file", "-e", f"{commit}:{path}") is not None or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+for i, c, line in prg:
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
+    tid, e = m.group(1), ends_after(num(i))
+    shas = sorted({x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)
+                   and git("cat-file", "-e", f"{x}^{{commit}}") is not None})
+    if not shas: continue   # unbound, or bound to an unknown commit: reported above
+    absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
+    if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
+                       f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
 for i, c, line in prg:
     if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
@@ -720,6 +736,12 @@ last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
+# files_at_commit_from_prg may be set a little ahead of the ledger on purpose, so that the rows recording the change that
+# introduces the rule (bound before it) pass; while it is ahead it is a warning, never silent, and at most AHEAD rows
+AHEAD = 50
+v = CFG["enforcement"]["files_at_commit_from_prg"]
+if v > last_prg + 1 + AHEAD: fail(f"configuration: enforcement.files_at_commit_from_prg = {v} lies more than {AHEAD} rows past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+elif v > last_prg + 1: warn(f"enforcement.files_at_commit_from_prg = {v}: completions are checked against their bound commit only from PRG-{v:03d} on (the ledger is at PRG-{last_prg:03d})")
 ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
 for pk, _, tasks in packages:
     starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]
