@@ -2,7 +2,7 @@
 
 from fastapi import Request
 from qdrant_client import AsyncQdrantClient, models
-from qdrant_client.http.exceptions import ResponseHandlingException
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
 
@@ -41,4 +41,9 @@ async def search_chunks(
         response = await client.query_points(collection, query=vector, limit=limit, with_payload=True)
     except ResponseHandlingException as exc:
         raise DependencyUnavailableError("qdrant", str(exc)) from exc
+    except UnexpectedResponse as exc:
+        if exc.status_code == 404:
+            detail = f"collection {collection} does not exist: run POST /api/v1/system/init-db, then the ingestion"
+            raise DependencyUnavailableError("qdrant", detail) from exc
+        raise DependencyUnavailableError("qdrant", f"HTTP {exc.status_code}") from exc
     return response.points

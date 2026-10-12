@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import get_args
 
 from neo4j import AsyncDriver, AsyncManagedTransaction
-from neo4j.exceptions import ServiceUnavailable
+from neo4j.exceptions import AuthError, ServiceUnavailable
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.services.graph_models import ID_PREFIX, GraphExtraction, RelationType
@@ -81,7 +81,7 @@ class Neo4jService:
             records, _, _ = await self._driver.execute_query(
                 _NEIGHBORHOODS, terms=terms, limit=limit, database_=self._database
             )
-        except ServiceUnavailable as exc:
+        except (ServiceUnavailable, AuthError) as exc:
             raise DependencyUnavailableError("neo4j", str(exc)) from exc
         return [_fact(record) for record in records]
 

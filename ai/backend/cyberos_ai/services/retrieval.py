@@ -12,9 +12,11 @@ from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, TypeVar
 
+import openai
 from pydantic import BaseModel
 from qdrant_client import AsyncQdrantClient
 
+from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure.neo4j import GraphFact
 from cyberos_ai.infrastructure.qdrant import search_chunks
 
@@ -115,8 +117,14 @@ class HybridRetriever:
         ]
 
     async def _relational(self, query: str) -> list[_Candidate]:
-        terms = await self._term_extractor.terms(query)
-        facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT) if terms else []
+        # the graph only adds facts to the vector results: when it or the model naming its terms is down, the search
+        # still answers from the vector side
+        try:
+            terms = await self._term_extractor.terms(query)
+            facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT) if terms else []
+        except (DependencyUnavailableError, openai.OpenAIError) as exc:
+            log.warning("[HybridRetriever] graph side unavailable, vector results only: %s", type(exc).__name__)
+            return []
         return [
             _Candidate(
                 rerank_text=f.text,

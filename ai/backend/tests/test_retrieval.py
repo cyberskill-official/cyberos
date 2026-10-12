@@ -1,8 +1,12 @@
 import asyncio
+import logging
 
+import httpx
+import openai
 import pytest
 from qdrant_client import AsyncQdrantClient, models
 
+from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure.neo4j import GraphFact
 from cyberos_ai.infrastructure.qdrant import ensure_collection
 from cyberos_ai.services.retrieval import HybridRetriever
@@ -37,6 +41,16 @@ class FakeGraph:
     async def neighborhoods(self, terms, limit=10):
         self.calls.append(terms)
         return self.facts
+
+
+class FailingTerms:
+    async def terms(self, query):
+        raise openai.APIConnectionError(request=httpx.Request("POST", "http://llm/v1/chat/completions"))
+
+
+class FailingGraph:
+    async def neighborhoods(self, terms, limit=10):
+        raise DependencyUnavailableError("neo4j", "connection refused")
 
 
 class FakeReranker:
@@ -76,13 +90,13 @@ async def add_chunks(qdrant, *contents, spec_id="SPC-1"):
     await qdrant.upsert(COLLECTION, points=points)
 
 
-def retriever(qdrant, *, terms=(), facts=(), reranker=None, embedder=None, term_extractor=None):
+def retriever(qdrant, *, terms=(), facts=(), reranker=None, embedder=None, term_extractor=None, graph=None):
     return HybridRetriever(
         embedder=embedder or FakeEmbedder(),
         qdrant=qdrant,
         collection=COLLECTION,
         term_extractor=term_extractor or FakeTerms(list(terms)),
-        graph=FakeGraph(list(facts)),
+        graph=graph or FakeGraph(list(facts)),
         reranker=reranker or FakeReranker(),
     )
 
@@ -168,3 +182,16 @@ async def test_each_search_logs_the_time_of_every_stage(qdrant, caplog):
     line = next(r.getMessage() for r in caplog.records if "[HybridRetriever]" in r.getMessage())
     for stage in ("semantic", "relational", "rerank", "total"):
         assert f"{stage} " in line and " ms" in line
+
+
+@pytest.mark.parametrize(
+    "side",
+    [{"term_extractor": FailingTerms()}, {"terms": ["users"], "graph": FailingGraph()}],
+    ids=["term extraction fails", "graph unavailable"],
+)
+async def test_a_failing_graph_side_leaves_the_vector_results(qdrant, caplog, side):
+    await add_chunks(qdrant, "Bảng users lưu tài khoản")
+    with caplog.at_level(logging.WARNING, logger="cyberos_ai.services.retrieval"):
+        results = await retriever(qdrant, **side).search("bảng users")
+    assert [r.source for r in results] == ["vector"]
+    assert "graph side unavailable" in caplog.text
