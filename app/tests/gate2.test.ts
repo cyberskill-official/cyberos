@@ -282,3 +282,25 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     expect(after.submissions[0].decision.generated_scope).toMatchObject({ applies: true, condition: "proof", run_manifest_id: r.run_manifest_id });
   });
 });
+
+// REC-AUDIT-004 F-028: spec section 7 step 3 ("missing bytes ... block acceptance"), AC-16. Evidence whose attachment binding was
+// tombstoned (or is missing) after submission no longer counts: Gate 2 lists it as a blocker and refuses.
+describe("Gate 2 rechecks evidence attachments (audit4-F028)", () => {
+  it("an attachment tombstoned between submission and acceptance blocks acceptance; the blockers list it", async () => {
+    const SHA = "7".repeat(64);
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [SHA, `evidence/${project}/${SHA}`, U.demo]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [SHA, project, U.demo]);
+    const apkg = (await rpc("create_package", [project, "Attachments", U.stephen, randomUUID()])).package_id;
+    const r = await rpc("create_revision", [apkg, null, content("att"), U.demo, randomUUID()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), null]);
+    const s = await rpc("submit_delivery", [apkg, null, "With report", r.revision_id, r.content_sha256, "commit att", "d".repeat(64), null, decl(U.demo),
+      JSON.stringify([{ criterion_id: "AC-16", result: "pass", summary: "report", object_sha256: SHA, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
+                      { criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
+    await assessAll(s);
+    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [SHA, project]);
+    expect(await rpc("acceptance_blockers", [s.submission_id])).toContain(`criterion AC-16 evidence attachment ${SHA.slice(0, 12)} is no longer bound to this project (tombstoned or missing)`);
+    await expect(accept(s)).rejects.toThrow(/no longer bound to this project/);
+  });
+});
