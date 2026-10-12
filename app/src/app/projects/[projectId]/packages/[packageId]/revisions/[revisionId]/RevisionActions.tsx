@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
+import { StaleDecision } from "@/ui/StaleDecision";
 import { download } from "../../PackageActions";
 
 export type RevisionView = {
@@ -98,8 +99,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
               <button onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve exact subject ${subject.slice(0, 12)}… citing override of ${cite.rule_id} (Gate 1)` : `Approve exact subject ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the C-11 review or an override of C-11; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
-        {stale && <div role="alert" style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
-          <strong>Decision refused — your view is out of date.</strong> {stale.message}. You cited <code>{subject.slice(0, 12)}…</code>; the current subject is <code>{(stale.current ?? "").slice(0, 12)}…</code>. Nothing was substituted. <button onClick={() => router.refresh()}>Reload the current subject</button></div>}
+        {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}
         {decided && <div role="alert"><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {decided.decided_at}. Retries manufacture nothing.</div>}
       </Panel>
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
