@@ -522,6 +522,13 @@ class Registry:
             _check_digest(body, ref, what="manifest")
         return body
 
+    def has_manifest(self, ref: str) -> bool:
+        """Whether the registry serves a manifest under `ref` (200) or none (404); any other answer is an error. The
+        release tool asks before a push: a tag list can lag or be cut short, the manifest under the tag cannot."""
+        status, _, _ = self._call("GET", f"/v2/{self.repo}/manifests/{ref}", cap=MANIFEST_MAX,
+                                  headers={"Accept": MANIFEST_MEDIA_TYPE}, ok=(200, 404))
+        return status == 200
+
     def get_blob(self, descriptor: dict, cap: int) -> bytes:
         size = descriptor.get("size")
         if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= cap:

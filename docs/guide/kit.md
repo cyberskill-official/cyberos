@@ -212,7 +212,7 @@ The log says why: `review-evidence: waiting for an approval on the head commit, 
 | `kit: registry token request failed: HTTP 403` | the token cannot read the package: wrong scope, expired, or the repository has no access; make a new `read:packages` token |
 | `kit: cannot reach ghcr.io: …` | network; retry |
 | `kit: GET /v2/<repo>/manifests/<version>: HTTP 404` | the pinned version does not exist, or the token cannot see the package |
-| `archive descriptor sha256:… does not match the pin sha256:…` | the pin's `sha256` is wrong, or the registry serves other bytes; check the pin against the maintainers' release note |
+| `archive descriptor sha256:… does not match the pin sha256:…` | the pin's `sha256` is wrong, or the registry serves other bytes; check the pin against the maintainers' release note, and when the pin is right tell the maintainers (section 2): the registry may have been altered. Do not change the pin to match |
 | `signature was made with a different key than the pinned signer` | the archive was not signed by the pinned signer; do not install it, and ask the maintainers |
 | `release tagged X carries sdd/tools/kit-version 'Y'; refusing a mislabelled release` | the registry tags an archive under another version; do not use it |
 | `no newer release verifies (N refused); keeping X` | every newer release was refused; the lines above it say why |

@@ -106,6 +106,16 @@ class Release(unittest.TestCase):
         with self.assertRaisesRegex(kit.KitError, "already published"):
             kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
 
+    def test_a_version_the_registry_holds_is_refused_even_when_its_tag_list_omits_it(self):   # audit4-F127
+        # a tag list can lag, be cut short or be paginated badly; the manifest under the tag is asked for directly
+        kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+        self.assertEqual(self.fake.tags, [])   # the stub's tag list does not show it
+        first = self.fake.manifests["0.1.0"]
+        with self.assertRaisesRegex(kit.KitError, "0.1.0 is already published"):
+            kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub, "another revision")
+        self.assertEqual(self.fake.manifests["0.1.0"], first)   # never replaced
+        self.assertTrue(self.reg.has_manifest("0.1.0")); self.assertFalse(self.reg.has_manifest("0.9.9"))
+
     def test_an_installed_release_scaffolds_a_project_that_installs_it(self):
         kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
         self.fake.tags.append("0.1.0")
