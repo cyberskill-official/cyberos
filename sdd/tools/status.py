@@ -671,8 +671,16 @@ for i, c, line in prg:
     absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
     if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
                        f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
+# a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
+# "staging check", "remote mode": PRG-470 and PRG-511 read "Staging check of ... npm test in remote mode", review
+# 6130228167 M6). The notes cell is not read for these words, so a pending: that only asks for a run is not one, and
+# neither is a session:start or session:end row, which names the session's runs and is not one of them (PRG-507, PRG-512)
+STAGING_WORDS = re.compile(r"remote suite|staging check|remote mode", re.I)
+def staging_check(c, line):
+    if re.search(r"resolves:\S*-staging", line): return True
+    return not re.search(r"session:(?:start|end)", c[2]) and bool(STAGING_WORDS.search(c[2]) or STAGING_WORDS.search(c[3]))
 for i, c, line in prg:
-    if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
+    if num(i) >= ENFORCE_PRG and (re.search(r"resolves:\S*-staging|remote suite", line) or staging_check(c, line)) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
 
 # 9d. hygiene warnings for new rows: owner and due point for opened items, row length
@@ -711,8 +719,8 @@ for i, c, line in prg:
 # Mac", escapes the rule above, and the next run overwrites the file
 STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
 for i, c, line in prg:
-    # the run is the row's subject or a resolves: of a staging item; a remote suite only asked for in a pending: is not one
-    if EVID["manifest"] and num(i) >= STAGING_FROM and (re.search(r"resolves:\S*-staging", line) or "remote suite" in c[2].lower()) and not REPORT_TOKEN.search(line):
+    # the run is the row's subject or status, or a resolves: of a staging item; a run only asked for in a pending: is not one
+    if EVID["manifest"] and num(i) >= STAGING_FROM and staging_check(c, line) and not REPORT_TOKEN.search(line):
         fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.

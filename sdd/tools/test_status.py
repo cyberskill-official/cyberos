@@ -167,10 +167,28 @@ class StatusCheck(unittest.TestCase):
                  f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
         self.assertFails(r"is a staging check that cites no stored report")
 
+    def test_the_lost_staging_reports_of_prg470_and_prg511_fail_as_new_rows(self):   # review 6130228167 M6
+        ledger = (REPO / "sdd/records/progress.md").read_text(encoding="utf-8")
+        for rid in ("PRG-470", "PRG-511"):
+            with self.subTest(rid):
+                line = next(l for l in ledger.splitlines() if l.startswith(f"| {rid} |"))
+                c = [x.strip() for x in line.strip().strip("|").split(" | ")]
+                self.assertEqual(len(c), 6, rid)
+                self.assertNotIn("remote suite", c[2].lower()); self.assertNotIn("-staging", line)   # the shape F-077 missed
+                try:
+                    new = self.prg(c[2], c[3], c[4], c[5])
+                    self.assertFails(rf"{new} is a staging check that cites no stored report")
+                finally:
+                    self.tearDown()
+
+    def test_a_staging_check_named_in_the_status_cell_fails_without_a_report(self):
+        self.prg("Fixture run", "reported complete (staging check, remote mode)", "Stephen", f"commit:{self.STAGED[0]}")
+        self.assertFails(r"is a staging check that cites no stored report")
+
     def test_a_row_that_only_opens_a_staging_run_is_no_staging_check(self):
         # a pending item asking for a remote-suite run is not the run (PRG-756 false positive)
         self.prg("Fixture batch merged", "reported complete", "Claude (implementer)",
-                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite, owner tester due now")
+                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite in remote mode as a staging check, owner tester due now")
         code, out = run(self.root)
         self.assertNotIn("is a staging check that cites no stored report", out)
 
