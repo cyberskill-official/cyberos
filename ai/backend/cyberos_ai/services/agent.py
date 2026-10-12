@@ -78,6 +78,7 @@ THINKING = "🤔 Đang phân tích câu hỏi..."
 SYNTHESIZING = "🧠 Đang tổng hợp câu trả lời..."
 REASONING = "🧠 Đang suy luận kỹ, có thể mất vài phút..."  # the thorough model thinks before its first word
 CHECKING = "🔎 Đang đối chiếu mã lỗi, API và bảng với spec..."
+CHECKING_CITATIONS = "🔎 Đang đối chiếu trích dẫn với spec đã đọc..."
 STREAM_ERROR = "Xin lỗi, hệ thống AI đang gặp sự cố hoặc phản hồi quá lâu. Hãy thử lại sau ít phút."
 NOT_SAVED = "Câu trả lời ở trên chưa được lưu vào lịch sử (bộ nhớ phiên đang gặp sự cố): tải lại trang sẽ mất nó."
 RESET = {"type": "reset"}  # drop the text streamed so far: it was a draft (text before a tool call, a replaced answer)
@@ -131,6 +132,7 @@ def build_agent_graph(
         if not reply.tool_calls and (unknown := unknown_citations(reply, state["messages"])):
             # an answer citing specs nothing returned is invented (issue 2.4): ask once more, without keeping it
             log.warning("[Citation] %s cited %s without a source: asked again", AGENT_NODE, ", ".join(unknown))
+            await adispatch_custom_event("status", {"message": CHECKING_CITATIONS})
             reply = await bound.ainvoke([*prompt, reply, HumanMessage(CORRECTION.format(ids=", ".join(unknown)))])
             if not reply.tool_calls and unknown_citations(reply, state["messages"]):
                 log.warning("[Citation] still unsourced: answered that no spec covers it")
@@ -362,6 +364,9 @@ class ChatAgent:
                             yield RESET
                         yield _status(self._tools.status_text(event["name"], event["data"].get("input") or {}))
                     elif kind == "on_custom_event" and event["name"] == "status":
+                        if shown:  # the answer is being checked and rewritten: show the status, not the draft
+                            shown = ""
+                            yield RESET
                         yield _status(event["data"]["message"])
                     elif kind == "on_chain_end" and event["name"] == TOOL_NODE:  # once, the specs read included
                         yield _status(REASONING if self._thorough_model is not None else SYNTHESIZING)

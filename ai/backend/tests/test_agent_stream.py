@@ -200,7 +200,9 @@ async def test_an_answer_rewritten_by_the_grounding_check_replaces_the_streamed_
 
     events = await collect(agent, "IPN lệch tiền thì sao?")
 
-    assert {"type": "status", "message": CHECKING} in events
+    checking = events.index({"type": "status", "message": CHECKING})
+    # the draft is dropped as the check starts, so the user sees the status, not a text about to be replaced
+    assert events[checking - 1] == {"type": "reset"}
     assert answer_of(events) == "Spec không quy định IPN lệch tiền [Luồng thanh toán đơn hàng](SPC-2)."
 
 
@@ -256,3 +258,16 @@ async def test_relay_keeps_a_quiet_stream_alive_with_comment_pings(monkeypatch):
 
     assert ": ping\n\n" in chunks
     assert chunks[0].startswith("event: status") and chunks[-1].startswith("event: done")
+
+
+async def test_an_answer_asked_again_for_unsourced_citations_is_dropped_with_a_status():
+    from cyberos_ai.services.agent import CHECKING_CITATIONS
+
+    script = [AIMessage("Dùng Python [Hệ thống phóng tên lửa](SPC-9)."), AIMessage("Vẫn Python [A](SPC-9).")]
+    agent, _ = agent_with(script)
+
+    events = await collect(agent, "Hệ thống phóng tên lửa chạy ngôn ngữ gì?")
+
+    checking = events.index({"type": "status", "message": CHECKING_CITATIONS})
+    assert events[checking - 1] == {"type": "reset"}
+    assert answer_of(events) == NO_SPEC_ANSWER
