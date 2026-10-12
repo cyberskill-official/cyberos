@@ -38,4 +38,9 @@ describe("ChatInput", () => {
     expect(onStop).toHaveBeenCalledOnce();
     expect(screen.queryByLabelText("Gửi")).toBeNull();
   });
+
+  it("stops at the API's 4,000 characters instead of letting the request fail", () => {
+    const { box } = setup();
+    expect((box as HTMLTextAreaElement).maxLength).toBe(4000);
+  });
 });

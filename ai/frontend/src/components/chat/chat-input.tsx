@@ -5,6 +5,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 
+const MAX_QUESTION_LENGTH = 4000; // the API's limit (ChatRequest.message)
 const MAX_HEIGHT_PX = 200;
 
 /** Enter sends, Shift+Enter breaks the line, the box grows with its text; while an answer streams, Stop replaces Send.
@@ -41,6 +42,7 @@ export function ChatInput({ busy, onSend, onStop }: { busy: boolean; onSend: (te
         rows={1}
         value={text}
         aria-label="Câu hỏi"
+        maxLength={MAX_QUESTION_LENGTH}
         placeholder="Hỏi về nghiệp vụ, API hay bảng dữ liệu…"
         className="max-h-[200px] min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
         onChange={(e) => {
