@@ -105,7 +105,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: "pass", evidence: "vitest.json" }))), "[]", "[]", U.stephen, randomUUID()]);
   const submit = (title: string, output: string) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, "d".repeat(64), "Claude Code",
     JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
-    JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "race ok", check_ref: "race test", object_sha256: PRESENT },
+    JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "race ok", check_ref: "race test", object_sha256: PRESENT, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
                     { criterion_id: "AC-02", result: "pass", summary: "deny ok", check_ref: "denial matrix" }]), null, U.demo, randomUUID()]);
 
   beforeAll(async () => {

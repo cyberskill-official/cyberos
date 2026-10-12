@@ -20,6 +20,19 @@ const arr = (v: unknown, name: string): Record<string, unknown>[] => {
   return v as Record<string, unknown>[];
 };
 
+/** Evidence items: shape only, plus an ISO 8601 observation time when one is given (a malformed time is a domain 422, not a
+ *  database cast error; REC-AUDIT-004 F-050). Whether performer and time are required is the transition's rule (0052). */
+function evidenceItems(v: unknown): Evidence[] {
+  const items = arr(v, "evidence");
+  for (const e of items) {
+    const t = e.observed_at;
+    if (t == null || t === "") { e.observed_at = null; continue; }
+    if (typeof t !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(t) || Number.isNaN(Date.parse(t)))
+      throw new DomainError("UNPROCESSABLE", "observed_at must be an ISO 8601 time with a time zone, e.g. 2026-10-12T09:30:00Z");
+  }
+  return items as unknown as Evidence[];
+}
+
 /** Validates the request body shape; the transition function checks authority, references, declarations and evidence. */
 export function parseSubmission(b: Record<string, unknown>, packageId: string, actorId: string): SubmitInput {
   const outputRef = opt(b.outputRef, "outputRef", 300);
@@ -34,7 +47,7 @@ export function parseSubmission(b: Record<string, unknown>, packageId: string, a
     outputSha256: b.outputSha256 == null || b.outputSha256 === "" ? null : requireSha(b.outputSha256, "outputSha256"),
     toolLabel: opt(b.toolLabel, "toolLabel", 200),
     declarations: arr(b.declarations, "declarations") as unknown as Declaration[],
-    evidence: arr(b.evidence, "evidence") as unknown as Evidence[],
+    evidence: evidenceItems(b.evidence),
     note: opt(b.note, "note", 2000),
     requestId: requireUuid(b.requestId, "requestId"),
   };

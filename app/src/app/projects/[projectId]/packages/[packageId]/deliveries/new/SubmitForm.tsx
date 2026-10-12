@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
-type Ev = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref: string; object_sha256: string };
+type Ev = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref: string; object_sha256: string; performer: string; observed_at: string };
 export function SubmitForm({ projectId, packageId, revisionId, revisionSha, criteria, members, actorId, delivery }: {
   projectId: string; packageId: string; revisionId: string; revisionSha: string; criteria: Array<{ id: string; text: string; check?: string }>;
   members: Array<{ user_id: string; email: string }>; actorId: string; delivery: { id: string; title: string; nextVersion: number } | null;
@@ -12,7 +12,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const router = useRouter();
   const [title, setTitle] = useState(""); const [outputRef, setOutputRef] = useState(""); const [outputSha, setOutputSha] = useState(""); const [tool, setTool] = useState(""); const [note, setNote] = useState("");
   const [decls, setDecls] = useState<Decl[]>([{ human_id: actorId, role: "contributor", agent_label: "" }]);
-  const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "" })));
+  const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "", performer: "", observed_at: "" })));
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [requestId] = useState(rid());
   const setD = (i: number, p: Partial<Decl>) => setDecls(decls.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const setE = (i: number, p: Partial<Ev>) => setEv((cur) => cur.map((e, j) => (j === i ? { ...e, ...p } : e)));
@@ -43,7 +43,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     const r = await api(`/api/v1/packages/${packageId}/deliveries`, {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),
-      evidence: ev.filter((e) => e.summary.trim()).map((e) => ({ criterion_id: e.criterion_id, result: e.result, summary: e.summary, check_ref: e.check_ref || null, object_sha256: e.object_sha256 || null })),
+      evidence: ev.filter((e) => e.summary.trim()).map((e) => ({ criterion_id: e.criterion_id, result: e.result, summary: e.summary, check_ref: e.check_ref || null, object_sha256: e.object_sha256 || null,
+        performer: e.performer.trim() || null, observed_at: e.observed_at ? new Date(e.observed_at).toISOString() : null })),
       requestId });
     setBusy(false);
     if (!r.ok) { setMsg(`Not submitted (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
@@ -55,7 +56,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         {!delivery && <p><label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: "50%" }} /></label></p>}
         {delivery && <p>Version {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
         <p><label>Delivered version (commit id or other exact reference) <input value={outputRef} onChange={(e) => setOutputRef(e.target.value)} style={{ width: "40%" }} /></label></p>
-        <p><label>Output SHA-256 (optional) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
+        <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
       <Panel title="Who is accountable (U-06) — separate from you as submitter and from the tool">
@@ -70,7 +71,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><button onClick={() => setDecls([...decls, { human_id: actorId, role: "operator", agent_label: "" }])}>Add declaration</button> <small>No contributor = unresolved attribution, which blocks acceptance.</small></p>
       </Panel>
       <Panel title="Evidence per criterion (your claim; the approver's assessment is separate)">
-        <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment (uploaded and bound to this project)</th></tr></thead><tbody>
+        <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment (uploaded and bound to this project)</th><th>performed by, observed at (required with an attachment)</th></tr></thead><tbody>
           {ev.map((e, i) => (
             <tr key={e.criterion_id}>
               <td title={criteria[i]?.text}>{e.criterion_id}</td>
@@ -81,6 +82,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" style={{ fontFamily: "monospace" }} />
                 {att[i] && <><br /><small role="status">{att[i]}</small></>}
+              </td>
+              <td>
+                <input value={e.performer} onChange={(x) => setE(i, { performer: x.target.value })} aria-label={`performer for ${e.criterion_id}`} placeholder="who observed it" />
+                <br /><input type="datetime-local" value={e.observed_at} onChange={(x) => setE(i, { observed_at: x.target.value })} aria-label={`observation time for ${e.criterion_id}`} />
               </td>
             </tr>))}
         </tbody></table>
