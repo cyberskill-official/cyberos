@@ -387,8 +387,105 @@ class StatusCheck(unittest.TestCase):
                 self.assertEqual(saved.count("\n" + old), 1, old)
                 toml.write_text(saved.replace("\n" + old, "\n" + old.split("=")[0] + "= 100000 "), encoding="utf-8")
                 self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last {table} row .*so nothing is enforced")
+            # files_at_commit_from_prg may run ahead of the ledger by at most 50 rows, with a warning (audit4-F013)
+            self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+            last = self.next_id("PRG") - 1
+            for v, needle in ((100000, r"FAIL — configuration: enforcement.files_at_commit_from_prg = 100000 lies more than 50 rows past"),
+                              (last + 51, rf"WARNING: enforcement.files_at_commit_from_prg = {last + 51}: completions are checked")):
+                toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {v}", saved), encoding="utf-8")
+                code, out = run(self.root)
+                self.assertRegex(out, needle); self.assertEqual(code, 1 if v == 100000 else 0, out[-3000:])
         finally:
             toml.write_text(saved, encoding="utf-8")
+
+    # REC-AUDIT-004 F-016: the standing register calls an item "open" that the ledger has resolved. A warning while the
+    # register's last change-log row is older than enforcement.standing_open_from, a failure from that date on
+    def stale_open_item(self):
+        self.prg("Fixture opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        closer = self.prg("Fixture closes fx-stale", "reported complete", "Claude (implementer)", "resolves:fx-stale")
+        return closer
+
+    def append_standing(self, text):
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(text)
+
+    def test_standing_open_mention_of_a_resolved_item_warns_before_the_cut_over(self):
+        closer = self.stale_open_item()
+        self.append_standing("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+        self.assertNotRegex(out, r"calls fx-other open")   # an id the ledger never opened is not judged here
+
+    def test_standing_open_mention_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        self.append_standing("- fixture rule - DEC-001 (open: `fx-stale`)\n| 2099-01-01 | fixture change | Tester |\n")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_standing_open_decisions_table_row_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        p = self.root / "sdd/records/standing.md"; st = p.read_text(encoding="utf-8")
+        at = st.index("\n## 7.")
+        p.write_text(st[:at].rstrip("\n") + "\n| P99-1, fx-stale | Fixture decision | PRG-001 |\n" + st[at:]
+                     + "| 2099-01-01 | fixture change | Tester |\n", encoding="utf-8")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_standing_open_mention_of_a_reopened_item_passes(self):
+        self.stale_open_item()
+        self.prg("Fixture re-opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        self.append_standing("- fixture rule - DEC-001 (open: fx-stale)\n| 2099-01-01 | fixture change | Tester |\n")
+        code, out = run(self.root)
+        self.assertNotIn("calls fx-stale open", out)
+
+    # REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, each files: path of a
+    # completion must be in the commit its binding row names (or changed by it), not merely somewhere in history
+    def side_commits(self):
+        """Commits A (adds sdd/fx-ghost.md), B (removes it) and C (adds sdd/fx-other.md) on a side ref, the working
+        tree untouched: the ghost exists in history but not in C, and C does not touch it."""
+        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
+               "GIT_INDEX_FILE": str(self.tmp / "fx-index")}
+        def g(*a, inp=None):
+            return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, input=inp,
+                                  env={**os.environ, **who}).stdout.strip()
+        def commit(parent, drop=(), add=()):
+            g("read-tree", parent)
+            for path in drop: g("update-index", "--force-remove", path)
+            for path in add: g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=path)},{path}")
+            return g("commit-tree", g("write-tree"), "-p", parent, "-m", "fixture")
+        a = commit(self.head, add=["sdd/fx-ghost.md"]); b = commit(a, drop=["sdd/fx-ghost.md"]); c = commit(b, add=["sdd/fx-other.md"])
+        g("update-ref", "refs/heads/fx-side", c)
+        self.addCleanup(g, "update-ref", "-d", "refs/heads/fx-side")
+        return a, b, c
+
+    def bound_completion(self, files, commit):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        self.addCleanup(toml.write_text, saved, encoding="utf-8")
+        self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+        toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {self.next_id('PRG')}", saved), encoding="utf-8")
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", f"files: {files}. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+
+    def test_a_files_path_absent_from_the_bound_commit_fails(self):
+        a, b, c = self.side_commits()
+        self.bound_completion("sdd/fx-ghost.md, sdd/fx-other.md", c)
+        self.assertFails(rf"task:T-PLAN02-05 names files that its bound commit {c[:8]} does not hold or change: sdd/fx-ghost.md(?!,)")
+
+    def test_a_files_path_in_or_changed_by_the_bound_commit_passes(self):
+        a, b, c = self.side_commits()
+        for files, commit in (("sdd/fx-other.md, sdd/records", c), ("sdd/fx-ghost.md", b), ("sdd/fx-ghost.md", a)):
+            with self.subTest(files=files, commit=commit[:8]):
+                self.bound_completion(files, commit)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+            self.tearDown()   # the records as they were, for the next case
+
+    # REC-AUDIT-004 F-106: status.py reads a row with an unescaped pipe through the shared parser and says so
+    def test_an_unescaped_pipe_is_joined_into_the_last_cell_with_a_warning(self):
+        i = self.prg("Fixture row", "reported complete", "Claude (implementer)", "a | b")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/progress.md:\d+ {i} has 7 cells, expected 6 .*surplus joined into the last cell")
 
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
@@ -446,6 +543,49 @@ def scan_command(start, end):
     script = "\n".join(l[10:] for l in wf[wf.index("run: |\n", i) + 7:wf.index("\n      - ", i + 1)].split("\n"))
     a = script.index(start)
     return script[a:script.index(end, a) + len(end)]
+
+
+class RecordCells(unittest.TestCase):
+    """REC-AUDIT-004 F-106: one record-table cell parser (sdd_config.cells), shared by every tool that reads the logs,
+    so a row with an unescaped '|' reads the same everywhere: surplus cells of a DEC (5) or PRG (6) row are joined
+    into its last cell, '\\|' stays a literal pipe."""
+    TOOLS = Path(__file__).resolve().parent
+    FIXTURE = ["| PRG-001 | 2026-01-01 10:00 +07 | a \\| b | done | Claude | notes |",
+               "| DEC-033 | 2026-01-01 10:00 +07 | text | Stephen | x | y |",          # unescaped pipe: 6 cells, 5 expected
+               "| PRG-002 | 2026-01-01 10:01 +07 | s | done | Claude | n | m | o |"]  # 8 cells, 6 expected
+    WANT = [["PRG-001", "2026-01-01 10:00 +07", "a \\| b", "done", "Claude", "notes"],
+            ["DEC-033", "2026-01-01 10:00 +07", "text", "Stephen", "x | y"],
+            ["PRG-002", "2026-01-01 10:01 +07", "s", "done", "Claude", "n | m | o"]]
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(cls.TOOLS))
+
+    def test_the_shared_parser(self):
+        import sdd_config
+        self.assertEqual([sdd_config.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual(sdd_config.cells("| a | b \\| c | d |"), ["a", "b \\| c", "d"])   # not a record row: no join
+        self.assertEqual(sdd_config.cells("| PRG-003 | x | y |"), ["PRG-003", "x", "y"])   # too few: as read
+
+    def test_each_tool_parses_the_fixture_identically(self):
+        import sdd_docs, release_notes, sdd_view, archive_evidence
+        from unittest import mock
+        text = "\n".join(self.FIXTURE)
+        notes = {**release_notes.table_rows(text, "PRG"), **release_notes.table_rows(text, "DEC")}
+        self.assertEqual([notes[w[0]][0] for w in self.WANT], self.WANT)
+        self.assertEqual([archive_evidence.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual([sdd_view.cells(l) for l in self.FIXTURE], [[c.replace("\\|", "|") for c in w] for w in self.WANT])   # shown unescaped
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "log.md"; log.write_text(text + "\n", encoding="utf-8")
+            with mock.patch.dict(sdd_docs.CFG["paths"], {"progress": str(log), "decisions": str(log)}):
+                self.assertEqual(sdd_docs._rows("progress", "PRG") + sdd_docs._rows("decisions", "DEC"),
+                                 [(w[0], self.FIXTURE[k]) for k, w in sorted(enumerate(self.WANT), key=lambda kw: kw[1][0][:3] != "PRG")])
+        # status.py runs as a script: its rows() and the remote-session reader call the shared parser, and the split
+        # pattern itself lives in sdd_config.py only (the audit's verification)
+        self.assertGreaterEqual((self.TOOLS / "status.py").read_text(encoding="utf-8").count("sdd_config.cells("), 2)
+        for p in sorted(self.TOOLS.glob("*.py")):
+            if p.name != "sdd_config.py" and not p.name.startswith("test_"):
+                self.assertNotIn('re.split(r"(?<!\\\\)\\|"', p.read_text(encoding="utf-8"), p.name)
 
 
 class SecretScanCommands(unittest.TestCase):

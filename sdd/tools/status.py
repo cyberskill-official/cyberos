@@ -101,10 +101,10 @@ def rows(path, prefix, cells_expected):
     if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        if len(cells) > cells_expected:
-            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
-            cells = cells[:cells_expected - 1] + [" | ".join(cells[cells_expected - 1:])]
+        read = len(sdd_config.raw_cells(line))
+        cells = sdd_config.cells(line, cells_expected)   # the parser every tool shares (REC-AUDIT-004 F-106)
+        if read > cells_expected:
+            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {read} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
         elif len(cells) < cells_expected:
             fail(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — malformed row")
         out.append((cells[0], cells, line))
@@ -329,6 +329,34 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
+# REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
+# re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
+# warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
+if STANDING.is_file():
+    OPEN_FROM = CFG["enforcement"]["standing_open_from"]
+    if OPEN_FROM and not re.fullmatch(r"\d{4}-\d\d-\d\d", OPEN_FROM):
+        fail(f"configuration: enforcement.standing_open_from = {OPEN_FROM!r} is not a date YYYY-MM-DD")
+    st_lines = STANDING.read_text(encoding="utf-8").splitlines()
+    log_dates = [m.group(1) for l_ in st_lines for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
+    st_enforced = not OPEN_FROM or bool(log_dates and log_dates[-1] >= OPEN_FROM)
+    closed_by = {}   # id -> the row that last resolved it
+    for i, c, line in decs + prg:
+        for m in TOKEN.finditer(line):
+            if m.group(1) == "resolves": closed_by[m.group(2)] = i
+    ID_ = r"`?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`?"
+    section = None
+    for n_, l_ in enumerate(st_lines, 1):
+        if l_.startswith("## "): section = re.match(r"## (\d+)\.", l_).group(1) if re.match(r"## (\d+)\.", l_) else None
+        said = []
+        for m in re.finditer(r"\bopen:\s*" + ID_ + r"((?:\s*,\s*" + ID_ + r")*)", l_):
+            said += [m.group(1)] + re.findall(ID_, m.group(2))
+        if section == "6" and l_.startswith("| ") and not re.match(r"\|\s*(?:Id\b|-)", l_):
+            said += [x.strip(" `") for x in l_.split("|")[1].split(",")]   # an id cell holds no pipe
+        for k in dict.fromkeys(said):
+            if k in closed_by and not state.get(k):
+                (fail if st_enforced else warn)(f"{STANDING.relative_to(ROOT)} calls {k} open (line {n_}), but {closed_by[k]} resolved it"
+                                                 " — write it as done with that row" + ("" if st_enforced else
+                                                 f" (a failure once the register's change log reaches enforcement.standing_open_from {OPEN_FROM})"))
 if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
@@ -435,7 +463,7 @@ for oid, refs in blobs.items():
         elif row.startswith("| PRG-") and "session:end" in row: open_s = None
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
 for open_s, refs in live.items():
-    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    cells = sdd_config.cells(open_s)
     t = when(cells[1]) if len(cells) > 1 else None
     if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
         where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
@@ -627,6 +655,22 @@ for i, c, line in prg:
         window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
         if not any(re.search(r"checks:" + FILLED, l_) for l_ in window):
             fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
+# REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, every files: path of a completion
+# is in a commit its row or a binding row before its session ended names (commit:<sha>), or is changed by that commit
+# (a deleted file); 9b alone accepts a path that existed in any commit on any ref
+FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
+def at_commit(commit, path):
+    return git("cat-file", "-e", f"{commit}:{path}") is not None or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+for i, c, line in prg:
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
+    tid, e = m.group(1), ends_after(num(i))
+    shas = sorted({x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)
+                   and git("cat-file", "-e", f"{x}^{{commit}}") is not None})
+    if not shas: continue   # unbound, or bound to an unknown commit: reported above
+    absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
+    if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
+                       f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
 for i, c, line in prg:
     if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
@@ -692,6 +736,12 @@ last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
+# files_at_commit_from_prg may be set a little ahead of the ledger on purpose, so that the rows recording the change that
+# introduces the rule (bound before it) pass; while it is ahead it is a warning, never silent, and at most AHEAD rows
+AHEAD = 50
+v = CFG["enforcement"]["files_at_commit_from_prg"]
+if v > last_prg + 1 + AHEAD: fail(f"configuration: enforcement.files_at_commit_from_prg = {v} lies more than {AHEAD} rows past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+elif v > last_prg + 1: warn(f"enforcement.files_at_commit_from_prg = {v}: completions are checked against their bound commit only from PRG-{v:03d} on (the ledger is at PRG-{last_prg:03d})")
 ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
 for pk, _, tasks in packages:
     starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]

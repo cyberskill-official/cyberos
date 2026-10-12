@@ -53,7 +53,15 @@ KIT_DEFAULTS = {
                     "staging_report_from_prg": 1,
                     # checks_from_prg: from this row on, a task reported complete leaves no completion field empty
                     # and names checks:<suite: files/tests passed> on its row or binding row (REC-AUDIT-004 F-075)
-                    "checks_from_prg": 1},
+                    "checks_from_prg": 1,
+                    # standing_open_from: once the standing register's last change-log row is dated on or after this
+                    # day (YYYY-MM-DD), the register may not call an item open that the ledger resolved; before it,
+                    # a warning; "" = always enforced (REC-AUDIT-004 F-016)
+                    "standing_open_from": "",
+                    # files_at_commit_from_prg: from this row on, each files: path of a completion must be in the
+                    # commit its binding row names (commit:<sha> for:<T-ID>), or changed by it; before it, a path
+                    # passes when it existed in any commit (REC-AUDIT-002 F-04, REC-AUDIT-004 F-013)
+                    "files_at_commit_from_prg": 1},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},
@@ -458,6 +466,25 @@ def verify_paths(cfg, root=None):
 
 SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept(?:s|ed)?|reject(?:s|ed)?|sign(?:ed|s)?(?![-\s]in\b)|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
 NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not the approver", "no authorization"
+
+# cells of the log rows (AGENTS.md: decision rows have 5 cells, progress rows 6)
+RECORD_CELLS = {"DEC": 5, "PRG": 6}
+
+
+def raw_cells(line):
+    """Cells of a Markdown table row, split on unescaped pipes; '\\|' stays in the cell as written."""
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def cells(line, expected=None):
+    """Cells of a Markdown table row, the one parser every tool uses (REC-AUDIT-004 F-106). '\\|' is a literal pipe and
+    stays as written. A row with more cells than `expected` (default: 5 for a DEC row, 6 for a PRG row, no limit for
+    other rows) has an unescaped '|' inside a cell: the surplus is joined into the last cell with ' | ', so every tool
+    reads the same columns; status.py warns about it. Fewer cells are returned as read."""
+    out = raw_cells(line)
+    if expected is None: expected = RECORD_CELLS.get(re.sub(r"-\d+$", "", out[0]))
+    if expected and len(out) > expected: out = out[:expected - 1] + [" | ".join(out[expected - 1:])]
+    return out
 
 
 def _parts(cell):

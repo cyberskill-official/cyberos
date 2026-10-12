@@ -59,7 +59,7 @@ def table_rows(text, prefix):
     out = {}
     for line in text.splitlines():
         if line.startswith(f"| {prefix}-"):
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            cells = sdd_config.cells(line)   # surplus cells of a DEC or PRG row joined into the last (F-106)
             out.setdefault(cells[0], (cells, line))
     return out
 
@@ -75,7 +75,7 @@ def task_titles(text):
     for line in text.splitlines():
         m = re.match(r"\|\s*(" + TASK_ID + r")\s*\|", line)
         if m:
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+            cells = sdd_config.cells(line)
             out.setdefault(m.group(1), cells[1] if len(cells) > 1 else "")
     return out
 

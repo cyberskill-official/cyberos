@@ -39,7 +39,7 @@ REPORT = "vitest.json"
 
 
 def sha256_file(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
-def cells(line): return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+cells = sdd_config.cells   # the shared table-row parser (REC-AUDIT-004 F-106)
 def unquote(c): return c.strip().strip("`").strip()
 
 

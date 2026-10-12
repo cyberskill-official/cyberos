@@ -35,8 +35,7 @@ def _rows(key, prefix):
     out = []
     for line in p.read_text(encoding="utf-8").splitlines():
         if line.startswith(f"| {prefix}-"):
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-            out.append((cells[0], line))
+            out.append((sdd_config.cells(line)[0], line))
     return out
 
 
