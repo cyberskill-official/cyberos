@@ -110,3 +110,12 @@ Proposed dispositions, each needing Stephen's word before it counts under G7 (ow
 | F-113 | low | accepted: three id shapes stay; the tool tolerates them | - |
 
 The range "F-118 to F-121" above names F-118, F-119, F-120 and F-121 (DEC-122); with it, all 105 findings of REC-AUDIT-004 section 7 have a status here.
+
+## 6. Recovery flag (DEC-126; fix/audit4-recovery merged 2026-10-13; head 70bb4b56)
+
+| Finding | Commit | Test (failing first) |
+|---|---|---|
+| F-024 tenth state | 241ac91a, migration 0060 | audit4_maintenance.test.ts, 9 tests (before: 9 failed); section13_states.test.ts recovery state (before: import failed). 68 write functions carry maintenance_guard() first; the test pins the list |
+| F-024, security review of 0060 | 70bb4b56, migration 0061 | "an unadmitted user sees that recovery is in progress and since when, never the reason or who started it" (before: expected not to have property reason) |
+
+Known limits: write controls stay visible and show the 503 refusal rather than being disabled; the users upsert at sign-in is outside the database functions; cron and the connector are refused during a window; the EXCLUSIVE and ROW SHARE locks are exercised on one PGlite connection only.
