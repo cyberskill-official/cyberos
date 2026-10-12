@@ -6,6 +6,8 @@
 //   F-089  the gates lock the project (then the package) before their authority checks; record_review and declare_contribution
 //          lock the package, so reassignment, removal, reviews and declarations are ordered with a gate's checks.
 //   F-090  apply_proposal locks the proposal row before it checks the status, so a second apply waits and reads 'applied'.
+//   F-091  create_inference_request locks the conversation before it inserts a job, so the one-in-flight trigger of a second
+//          request runs after the first commits and sees its job.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -82,5 +84,13 @@ describe("F-090 apply_proposal locks the proposal before checking its status", (
     await expect(rpc("apply_proposal", [pr.proposal_id, null, U.demo, randomUUID()])).rejects.toThrow(/already applied/);
     const k = await db.query<{ kind: string }>(`select kind from draft_versions where draft_id = $1 and kind = 'conflict'`, [d.draft_id]);
     expect(k.rows).toEqual([]);
+  });
+});
+
+describe("F-091 one AI request in flight per conversation, under concurrency", () => {
+  it("create_inference_request locks the conversation row before inserting the job the one-in-flight trigger checks", async () => {
+    await ordered("create_inference_request", /from conversations where id = p_conversation for no key update/, /insert into inference_jobs/);
+    const t = await db.query(`select 1 from pg_trigger where tgname = 'inference_jobs_one_in_flight' and not tgisinternal`);
+    expect(t.rows.length).toBe(1);
   });
 });
