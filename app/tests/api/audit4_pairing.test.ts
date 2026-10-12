@@ -12,8 +12,8 @@ beforeAll(boot);
 describe("F-034 pairing route", () => {
   it("a wrong code is 403 and is counted; a right code is 201", async () => {
     as(U.demo);
-    expect((await res(pair(req("POST", { code: "NOPE1234", deviceName: "mac" })))).status).toBe(403);
-    const n = await state.db!.query<{ n: string }>(`select count(*) as n from pairing_failures`);
+    expect((await res(pair(req("POST", { code: "ABCD1234ABCD1234ABCD", deviceName: "mac" })))).status).toBe(403);
+    const n = await state.db!.query<{ n: string }>(`select coalesce(sum(n), 0) as n from pairing_failures`);
     expect(Number(n.rows[0].n)).toBe(1);
     const code = (await res(codes(req("POST", { requestId: randomUUID() })))).body.code;
     expect((await res(pair(req("POST", { code, deviceName: "mac" })))).status).toBe(201);
