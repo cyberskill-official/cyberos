@@ -74,7 +74,7 @@ describe("AC-02 denial subset (direct calls)", () => {
     const d = (await createDraft(U.stephen)).draft_id;
     await db.query(`update memberships set effective_to = now() where user_id = $1`, [U.demo]);
     await expect(save(d, 0, { goal: "x" }, U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
-    await db.query(`update memberships set effective_to = null where user_id = $1`, [U.demo]);
+    await db.query(`insert into memberships (project_id, user_id, created_by) select distinct project_id, user_id, $2::uuid from memberships where user_id = $1`, [U.demo, U.stephen]);   // re-added: an ended range is never reopened (0056)
   });
   it("RLS: a non-member reads zero drafts; a member reads them", async () => {
     await createDraft(U.stephen);
