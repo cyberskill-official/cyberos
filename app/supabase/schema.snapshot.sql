@@ -1343,7 +1343,7 @@ GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.users TO service_role;
 CREATE SEQUENCE public.coverage_units_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY coverage_units.seq;
 
 -- ==============================================================================================================
--- Functions (152 names, 152 signatures): final definitions after all migrations
+-- Functions (153 names, 153 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -1648,7 +1648,7 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.attachment_mime_allowed(p_mime text) TO service_role;
 
 -- attachment_replay
-CREATE OR REPLACE FUNCTION public.attachment_replay(p_request_id uuid, p_actor uuid)
+CREATE OR REPLACE FUNCTION public.attachment_replay(p_request_id uuid, p_actor uuid, p_op text)
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -1658,10 +1658,12 @@ declare r request_log;
 begin
   select * into r from request_log where request_id = p_request_id;
   if not found then return null; end if;
-  if r.actor_id is distinct from p_actor then raise exception 'ERR_CONFLICT: request id already used by another request' using errcode = 'P0001'; end if;
+  if r.actor_id is distinct from p_actor or r.operation is distinct from p_op then
+    raise exception 'ERR_CONFLICT: request id already used by another request' using errcode = 'P0001';
+  end if;
   return r.response;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.attachment_replay(p_request_id uuid, p_actor uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.attachment_replay(p_request_id uuid, p_actor uuid, p_op text) TO service_role;
 
 -- attestation_statements
 CREATE OR REPLACE FUNCTION public.attestation_statements(p_runtime text)
@@ -1711,11 +1713,8 @@ CREATE OR REPLACE FUNCTION public.bind_attachment(p_upload uuid, p_verified_size
 AS $function$
 declare v_resp jsonb; u object_uploads; v_tomb timestamptz;
 begin
-  v_resp := attachment_replay(p_request_id, p_actor); if v_resp is not null then return v_resp; end if;
-  select * into u from object_uploads where id = p_upload for update;
-  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  if not is_current_member(u.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
-  if u.created_by <> p_actor then raise exception 'ERR_FORBIDDEN: only the member who staged this upload can bind it' using errcode = 'P0001'; end if;
+  u := own_upload(p_upload, p_actor, true);
+  v_resp := attachment_replay(p_request_id, p_actor, 'bind_attachment'); if v_resp is not null then return v_resp; end if;
   if u.status = 'bound' then
     return log_and_return(p_request_id, 'bind_attachment', p_actor, jsonb_build_object('status', 'bound', 'upload_id', u.id, 'project_id', u.project_id,
       'sha256', u.sha256, 'size_bytes', u.size_bytes, 'mime', u.mime));
@@ -3279,6 +3278,24 @@ AS $function$
 begin raise exception 'ERR_FORBIDDEN: overrides are append-only (C-32)' using errcode = 'P0001'; end $function$;
 GRANT EXECUTE ON FUNCTION public.overrides_immutable() TO service_role;
 
+-- own_upload
+CREATE OR REPLACE FUNCTION public.own_upload(p_upload uuid, p_actor uuid, p_lock boolean)
+ RETURNS object_uploads
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare u object_uploads;
+begin
+  if p_lock then select * into u from object_uploads where id = p_upload for update;
+  else select * into u from object_uploads where id = p_upload; end if;
+  if not found or u.created_by is distinct from p_actor or not is_current_member(u.project_id, p_actor) then
+    raise exception 'ERR_FORBIDDEN' using errcode = 'P0001';
+  end if;
+  return u;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.own_upload(p_upload uuid, p_actor uuid, p_lock boolean) TO service_role;
+
 -- package_deliveries
 CREATE OR REPLACE FUNCTION public.package_deliveries(p_package uuid, p_actor uuid)
  RETURNS jsonb
@@ -4761,9 +4778,8 @@ CREATE OR REPLACE FUNCTION public.stage_attachment(p_project uuid, p_sha256 text
 AS $function$
 declare v_resp jsonb; v_id uuid := gen_random_uuid(); v_path text; v_exp timestamptz;
 begin
-  v_resp := attachment_replay(p_request_id, p_actor); if v_resp is not null then return v_resp; end if;
-  if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  if not is_current_member(p_project, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  if p_project is null or not is_current_member(p_project, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  v_resp := attachment_replay(p_request_id, p_actor, 'stage_attachment'); if v_resp is not null then return v_resp; end if;
   perform pg_advisory_xact_lock(hashtextextended('uploads:' || p_project || ':' || p_actor, 0));
   if (select count(*) from object_uploads where project_id = p_project and created_by = p_actor and status = 'staged' and expires_at > now()) >= 20 then
     raise exception 'ERR_UNPROCESSABLE: at most 20 open upload intents per member and project; bind or let some expire first' using errcode = 'P0001';
@@ -4791,14 +4807,12 @@ GRANT EXECUTE ON FUNCTION public.stage_attachment(p_project uuid, p_sha256 text,
 CREATE OR REPLACE FUNCTION public.staged_attachment(p_upload uuid, p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
- STABLE SECURITY DEFINER
+ SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 declare u object_uploads;
 begin
-  select * into u from object_uploads where id = p_upload;
-  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  if not is_current_member(u.project_id, p_actor) or u.created_by <> p_actor then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  u := own_upload(p_upload, p_actor, false);
   return jsonb_build_object('upload_id', u.id, 'project_id', u.project_id, 'sha256', u.sha256, 'size_bytes', u.size_bytes, 'mime', u.mime,
     'storage_path', u.storage_path, 'status', u.status, 'expires_at', u.expires_at);
 end $function$;

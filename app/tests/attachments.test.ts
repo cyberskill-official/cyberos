@@ -113,6 +113,22 @@ describe("stage and bind are scoped to the project and to the stager (audit4-F05
     for (let i = open; i < 20; i++) await stage({ sha: (i + 100).toString(16).padStart(64, "0"), size: 1, mime: "text/plain" });
     await expect(stage({ sha: "9".repeat(64), size: 1, mime: "text/plain" })).rejects.toThrow(/at most 20 open upload intents/);
   });
+  it("4. authorization comes first: a non-member gets the same refusal whether or not the project or upload exists", async () => {
+    const real = await stage({ sha: "3".repeat(64), size: 2, mime: "text/plain", actor: U.stephen });
+    const refusal = (p: Promise<unknown>) => p.then(() => "allowed", (e: Error) => e.message);
+    const existingProject = await refusal(stage({ project, actor: U.outsider }));
+    const missingProject = await refusal(stage({ project: randomUUID(), actor: U.outsider }));
+    expect(existingProject).toMatch(/ERR_FORBIDDEN/); expect(missingProject).toBe(existingProject);
+    const existingUpload = await refusal(bind(real.upload_id, 2, "3".repeat(64), U.outsider));
+    const missingUpload = await refusal(bind(randomUUID(), 2, "3".repeat(64), U.outsider));
+    expect(existingUpload).toMatch(/ERR_FORBIDDEN/); expect(missingUpload).toBe(existingUpload);
+    const readExisting = await refusal(rpc("staged_attachment", [real.upload_id, U.outsider]));
+    expect(await refusal(rpc("staged_attachment", [randomUUID(), U.outsider]))).toBe(readExisting);
+    // a non-member reusing a member's request id is refused as a non-member, never told the id exists
+    const req = randomUUID();
+    await stage({ sha: "4".repeat(64), size: 2, mime: "text/plain", actor: U.stephen, req });
+    expect(await refusal(stage({ sha: "4".repeat(64), size: 2, mime: "text/plain", actor: U.outsider, req }))).toBe(existingProject);
+  });
   it("3. a request id already used by another actor is refused, never answered with that actor's response", async () => {
     const req = randomUUID();
     await stage({ sha: "2".repeat(64), size: 2, mime: "text/plain", actor: U.stephen, req });

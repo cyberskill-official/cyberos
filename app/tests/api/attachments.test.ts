@@ -35,7 +35,7 @@ beforeAll(async () => {
 });
 
 describe("stage → upload → bind → submit → retrieve", () => {
-  it("stage: 201 with a signed upload URL · 422 oversize, bad type, bad digest · 403 non-member · 401 signed out · 404 unknown project", async () => {
+  it("stage: 201 with a signed upload URL · 422 oversize, bad type, bad digest · 403 non-member or unknown project · 401 signed out", async () => {
     as(U.demo);
     const s = await stage();
     expect(s.status).toBe(201);
@@ -44,7 +44,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
     expect((await stage({ size: 100 * 1024 * 1024 + 1 })).status).toBe(422);
     expect((await stage({ mime: "application/x-msdownload" })).status).toBe(422);
     expect((await stage({ sha256: "nope" })).status).toBe(422);
-    expect((await stage({}, randomUUID())).status).toBe(404);
+    expect((await stage({}, randomUUID())).status).toBe(403);   // an unknown project is refused like a foreign one (no existence probe)
     as(U.outsider); expect((await stage()).status).toBe(403);
     as(null); expect((await stage()).status).toBe(401);
   });
@@ -62,7 +62,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(U.demo);
     const ok = await bind(s.upload_id);
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "bound", sha256: SHA, size_bytes: BYTES.byteLength });
-    expect((await bind(randomUUID())).status).toBe(404);
+    expect((await bind(randomUUID())).status).toBe(403);   // an unknown upload is refused like a foreign one
     expect((await stage()).body.status).toBe("already_bound");
 
     const sub = await res(deliveriesPost(req("POST", { title: "With attachment", revisionId: rev.revision_id, revisionSha256: rev.content_sha256, outputRef: "commit a1",
