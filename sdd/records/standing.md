@@ -33,7 +33,7 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 
 - **Gate 1, first wave** — DEC-039 approves package `2da52a92` (readiness DEC-033; C-11 review by Demo recorded in DEC-038 after the verification facts DEC-034, DEC-035, DEC-037 and the procedure decision DEC-036). Governs the first wave; scope list above.
 - **Gate 1, GOD-role revision v0.2** — DEC-051 approves package `a04a9795` (readiness DEC-048; review RV2 facts DEC-049; review record DEC-050). Authorizes SDD-GOD-01 (T-GOD-01, T-GOD-02) only. Explicitly **not** authorized by it: granting GOD to anyone or recording any override before the GOD-role delivery passes Gate 2.
-- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-SETUP-01, SDD-USE-01, and T-PORT01-03 (trusted recovery import) unless F-01 is answered otherwise. (SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02/03 and READY-01 are authorized by DEC-063.)
+- **Not named by any gate** (future work, needs its own Gate 1 on an exact package): SDD-SETUP-01, SDD-USE-01, and T-PORT01-03 (trusted recovery import), outside the first Gate 2 (F-01 answered no, DEC-118). (SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02/03 and READY-01 are authorized by DEC-063.)
 - **Gate 1, revision v0.3** — DEC-061 approves package `4d33b530` (readiness DEC-056; review RV3 facts DEC-057, DEC-058, DEC-059; review record DEC-060; path DEC-054). v0.3 is now the governing approved subject for all authorized work, and adds the **second wave**: SDD-GUI-04, T-GUI01-05 (resume view) and T-GOD-02b. Custody tag `gate1-v03-4d33b530`. The first Gate 2 is the integrated first GUI (T-READY01-01), recorded by hand like the first Gate 1 (baseline §5 steps 2–4).
 - **Second wave reported complete** (PRG-143): every DEC-061 item implemented and checked on staging; not accepted.
 - **Gate 1, third wave** — DEC-063 widens the scope on the same unchanged subject `4d33b530` (re-hashed PRG-145; path PRG-144; C-11 by RV3, DEC-060): SDD-ADAPT-01, SDD-AI-PORT-01, PLAN-02 build and drill (T-PLAN02-05…09), PLAN-03 (T-PLAN03-02, -03, -06…08), READY-01 (T-READY01-01…03, ending in the first Gate 2). Spend, provisioning, production changes, profiles, model pulls, scheduled production jobs, deployment and GOD grants keep their own authorizations.
@@ -77,6 +77,9 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 - The package is **ghcr.io/cyberskill-official/sdd-kit**; each project commits a **small installer** (fetch and verify only) and pins the signer's public key in sdd.toml [kit]; a release is published when Stephen pushes a **kit-vX.Y.Z tag** - DEC-108 (open: kit-install).
 - When a branch is ready for its pull request the agent **suggests the title, the description (the template filled from the records) and, when C-37 needs an agent review, the review prompt**; Stephen opens the pull request - DEC-109; AGENTS.md states it.
 - **Pilot: gam** (public, MIT, legacy CyberOS v1.12): v1 is replaced, gam is cleaned of redundant and outdated files first, then the kit is adopted in the installed form with gam's backlog carried into SDD tasks - DEC-106 (gam-cleanup done: gam PR #4 merged 2026-10-08, PRG-617; open: kit-pilot due 2026-10-30).
+- The **ai/ workstream** (issues #266 to #269, pull requests #272, #277, #284, #286) is an experiment outside SDD governance: it moves to its own repository and never merges into cyberos until a baseline revision names an AI module and a Gate 1 its package; no cloud AI exception exists; the gate refuses changes outside the paths SDD governs - DEC-116 (open: ai-repo-move; audit4-F002, audit4-F064 until the allow-list lands).
+- Until the v0.8 code-owner rule is active, **only zintaen and cyberskill-demo hold push** on cyberos; every other push holder, admins included, goes to Triage, recorded from a collaborators read-back - DEC-117 (open: d117-write-readback).
+- **Gate 2 path** (DEC-118): revision v0.8 to Gate 1, then the preview environment (its own authorization), the candidate and delivery manifest (T-READY01-01), Demo's evidence review, then the first Gate 2; T-PORT01-03 is outside its scope (F-01 answered no; spec-debt-DEC-118 until v0.8 states it). Open: gate2-governing-revision, gate2-generated-scope, preview-environment.
 - **Working rules** (DEC-104): decisions are put to Stephen as questions with options, trade-offs and a recommendation, independent ones together; work in batches and in parallel whenever possible (AGENTS.md business-analyst rule).
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
@@ -110,7 +113,6 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 
 | Id | Decision needed | Since |
 |---|---|---|
-| F-01 | Is T-PORT01-03 (trusted recovery import) in the first wave? Work proceeded on "no" (PRG-042) | PRG-006 |
 | P03-2, P03-6, P03-7 | Evaluation threshold values; default profile; re-evaluation cadence | PRG-001 |
 | T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
@@ -122,6 +124,10 @@ authorized-packages: SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 — DEC-075
 | review-channel | Where C-36 review content lives for CyberOS's own gates: GUI review fields or GitHub reviews (REC-AUDIT-001 F-10; closure ledger 2026-10-08) | PRG-586 |
 | records-growth | Whether delivery logistics move from the constitution into an operations annex in revision v0.8 (REC-AUDIT-003 correction 7) | PRG-586 |
 | member-write-access | No member gets the Write role until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then (DEC-097) | PRG-547 |
+| ai-repo-move | Stephen creates the ai/ experiment's repository, moves the epic branches and pull requests there and closes #272, #277, #284, #286 in cyberos with a pointer to DEC-116 | PRG-749 |
+| d117-write-readback | Stephen sets the eight other push holders on cyberos to Triage after ai-repo-move; recorded from a collaborators read-back (DEC-117) | PRG-749 |
+| gate2-governing-revision | Which revision judges deliveries built before v0.4 at the first Gate 2 (dry run, DEC-118) | PRG-749 |
+| gate2-generated-scope | The AC-42 statement for the first Gate 2: inventory version, or not applicable (dry run, DEC-118) | PRG-749 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
@@ -204,3 +210,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-09 | DEC-113 (legacy secrets moved to an environment; revises DEC-111) registered - section 3 (PRG-687) | Claude (analyst) |
 | 2026-10-10 | DEC-114 (legacy secrets were dead; DEC-111 done, DEC-113 revoked) registered - section 3 line replaced (PRG-692) | Claude (analyst) |
 | 2026-10-10 | DEC-115 (gam's adoption values, token reach accepted, root as implementation.dir) registered - section 3 (PRG-730) | Claude (analyst) |
+| 2026-10-12 | DEC-116 (ai/ experiment in its own repository), DEC-117 (push only for zintaen and cyberskill-demo until v0.8), DEC-118 (Gate 2 after the v0.8 Gate 1; F-01 no) registered - sections 2, 3, 6; F-01 removed, ai-repo-move, d117-write-readback, gate2-governing-revision, gate2-generated-scope added (PRG-749) | Claude (analyst) |
