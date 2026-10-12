@@ -202,3 +202,41 @@ async def test_an_answer_rewritten_by_the_grounding_check_replaces_the_streamed_
 
     assert {"type": "status", "message": CHECKING} in events
     assert answer_of(events) == "Spec không quy định IPN lệch tiền [Luồng thanh toán đơn hàng](SPC-2)."
+
+
+class DownMemory(SessionMemoryManager):
+    """Session memory whose Redis fails on reading the history, or on saving the turn."""
+
+    def __init__(self, fail_on):
+        super().__init__(fakeredis.FakeAsyncRedis(), summarizer=None, threshold_tokens=100_000)
+        self.fail_on = fail_on
+
+    async def context_for_model(self, user_id, session_id):
+        if self.fail_on == "read":
+            raise ConnectionError("Error 111 connecting to memory-redis:6379")
+        return await super().context_for_model(user_id, session_id)
+
+    async def add_messages(self, user_id, session_id, messages):
+        if self.fail_on == "save":
+            raise ConnectionError("Error 111 connecting to memory-redis:6379")
+        await super().add_messages(user_id, session_id, messages)
+
+
+@pytest.mark.parametrize("fail_on", ["read", "save"])
+async def test_a_session_memory_failure_ends_the_stream_with_an_error_not_silence(fail_on):
+    agent, _ = agent_with([AIMessage("Chào bạn!")], mem=DownMemory(fail_on))
+
+    events = await collect(agent, "Chào buổi sáng")
+
+    assert events[-1]["type"] == "error" and events[-1]["message"]
+    assert not any(e["type"] == "done" for e in events)
+
+
+async def test_relay_turns_a_failing_agent_into_an_error_event():
+    async def events():
+        yield {"type": "status", "message": "🤔 Đang phân tích câu hỏi..."}
+        raise RuntimeError("boom")
+
+    chunks = [chunk async for chunk in relay(events())]
+
+    assert chunks[-1].startswith("event: error\n")

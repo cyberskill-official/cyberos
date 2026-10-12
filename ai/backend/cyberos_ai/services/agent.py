@@ -79,6 +79,7 @@ SYNTHESIZING = "🧠 Đang tổng hợp câu trả lời..."
 REASONING = "🧠 Đang suy luận kỹ, có thể mất vài phút..."  # the thorough model thinks before its first word
 CHECKING = "🔎 Đang đối chiếu mã lỗi, API và bảng với spec..."
 STREAM_ERROR = "Xin lỗi, hệ thống AI đang gặp sự cố hoặc phản hồi quá lâu. Hãy thử lại sau ít phút."
+NOT_SAVED = "Câu trả lời ở trên chưa được lưu vào lịch sử (bộ nhớ phiên đang gặp sự cố): tải lại trang sẽ mất nó."
 RESET = {"type": "reset"}  # drop the text streamed so far: it was a draft (text before a tool call, a replaced answer)
 DONE = {"type": "done"}
 NO_SPEC_ANSWER = (
@@ -330,7 +331,12 @@ class ChatAgent:
             yield _delta(REFUSAL)
             yield DONE
             return
-        history = await self._memory.context_for_model(user_id, session_id)
+        try:
+            history = await self._memory.context_for_model(user_id, session_id)
+        except Exception:
+            log.exception("[Agent] the session history could not be read")
+            yield {"type": "error", "message": STREAM_ERROR}
+            return
         inputs = self.initial_state(history, text)
         log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
         shown, model_run, final = "", None, None
@@ -376,7 +382,12 @@ class ChatAgent:
             yield RESET
         if answer[len(shown) :]:
             yield _delta(answer[len(shown) :])
-        await self._finish(user_id, session_id, new)
+        try:
+            await self._finish(user_id, session_id, new)
+        except Exception:
+            log.exception("[Agent] the turn could not be saved")
+            yield {"type": "error", "message": NOT_SAVED}
+            return
         yield DONE
 
     async def _finish(self, user_id: str, session_id: str, new: Sequence[BaseMessage]) -> None:

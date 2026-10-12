@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ServerEvent } from "@/lib/sse";
-import { answerText, toChunks } from "@/lib/transport";
+import { answerText, STREAM_CUT, toChunks } from "@/lib/transport";
 
 async function* events(...items: ServerEvent[]) {
   yield* items;
@@ -54,6 +54,15 @@ describe("toChunks", () => {
     expect((await chunks({ type: "text_delta", delta: "a" }, { type: "error", message: "Xin lỗi" })).slice(-2)).toEqual([
       { type: "text-end", id: "text-1" },
       { type: "error", errorText: "Xin lỗi" },
+    ]);
+  });
+
+  it("says so when the stream is cut before done, instead of leaving half an answer", async () => {
+    const out = await chunks({ type: "text_delta", delta: "Hệ thống dùng" });
+
+    expect(out.slice(-2)).toEqual([
+      { type: "text-end", id: "text-1" },
+      { type: "error", errorText: STREAM_CUT },
     ]);
   });
 });

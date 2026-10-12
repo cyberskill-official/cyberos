@@ -12,6 +12,8 @@ export function answerText(message: Pick<UIMessage, "parts">): string {
   return texts.at(-1)?.text ?? "";
 }
 
+export const STREAM_CUT = "Kết nối bị ngắt trước khi câu trả lời xong. Hãy gửi lại câu hỏi.";
+
 /** Maps the API's events to AI SDK chunks: status is one data part updated in place, text deltas go to the current
  * text part, reset closes it and opens an empty one. */
 export async function* toChunks(events: AsyncIterable<ServerEvent>): AsyncGenerator<Chunk> {
@@ -49,7 +51,9 @@ export async function* toChunks(events: AsyncIterable<ServerEvent>): AsyncGenera
         return;
     }
   }
-  if (open) yield { type: "text-end", id: id() }; // the stream was cut before "done"
+  // the stream was cut before "done" (server restarted, proxy timeout): say so, the answer may be incomplete
+  if (open) yield { type: "text-end", id: id() };
+  yield { type: "error", errorText: STREAM_CUT };
 }
 
 function toStream<T>(items: AsyncGenerator<T>): ReadableStream<T> {

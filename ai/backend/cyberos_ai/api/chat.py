@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from pydantic import BaseModel, StringConstraints
 
 from cyberos_ai.core.auth import CurrentUser, current_user
-from cyberos_ai.services.agent import ChatAgent
+from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent
 from cyberos_ai.services.session_memory import SessionMemoryManager
 
 log = logging.getLogger(__name__)
@@ -150,6 +150,9 @@ async def relay(events: AsyncIterator[dict]) -> AsyncIterator[str]:
         try:
             async for event in events:
                 queue.put_nowait(event)
+        except Exception:  # not CancelledError: a client that left gets nothing more
+            log.exception("[Chat] the answer stream failed")
+            queue.put_nowait({"type": "error", "message": STREAM_ERROR})
         finally:
             queue.put_nowait(None)
 
