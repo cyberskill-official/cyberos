@@ -145,6 +145,32 @@ def test_the_summary_passes_only_above_both_thresholds_with_every_question_score
     assert not summarize([results(None, None, "x")])[1]  # nothing scored is not a pass
 
 
+class InstructorRetryLike(Exception):
+    """What Ragas' judge raises: instructor wraps the OpenAI error (instructor.exceptions.InstructorRetryException)."""
+
+
+async def test_rate_limits_wrapped_by_ragas_are_retried_too():
+    calls = []
+    limit = openai.RateLimitError(
+        "slow down", response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None
+    )
+
+    async def score():
+        calls.append(1)
+        if len(calls) < 3:
+            raise InstructorRetryLike("judge call failed") from limit
+        return 0.8
+
+    assert await retried(score, wait=wait_none()) == 0.8 and len(calls) == 3
+
+
+def test_an_empty_judge_model_means_the_default(monkeypatch):
+    from scripts.evaluate_ai import EvalSettings
+
+    monkeypatch.setenv("EVAL_LLM_MODEL", "")
+    assert EvalSettings().llm_model == "gpt-4o-mini"
+
+
 async def test_rate_limits_are_retried():
     calls = []
     limit = openai.RateLimitError(

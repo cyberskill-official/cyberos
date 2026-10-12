@@ -114,8 +114,9 @@ def contexts_of(messages: Sequence[BaseMessage]) -> list[str]:
 
 
 async def retried(request: Callable[[], Awaitable[Any]], wait: wait_base | None = None) -> Any:
-    """A judge call under the OpenAI retry policy: backoff on rate limits and transient errors."""
-    return await call_with_retries(openai_retrying(wait=wait), request)
+    """A judge call under the OpenAI retry policy: backoff on rate limits and transient errors, also when Ragas'
+    instructor layer wraps them."""
+    return await call_with_retries(openai_retrying(wait=wait, through_wrappers=True), request)
 
 
 def _score(value: Any) -> float:
@@ -236,6 +237,12 @@ class EvalSettings(BaseSettings):
     @classmethod
     def _empty_means_unset(cls, value):
         return value or None
+
+    @field_validator("llm_model", mode="before")
+    @classmethod
+    def _empty_means_the_default(cls, value):
+        # .env.example leaves EVAL_LLM_MODEL= empty: an empty model name would fail every question
+        return value or cls.model_fields["llm_model"].default
 
 
 class RagasJudge:

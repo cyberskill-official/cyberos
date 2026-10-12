@@ -21,9 +21,23 @@ def _is_transient(exc: BaseException) -> bool:
 T = TypeVar("T")
 
 
-def openai_retrying(wait: wait_base | None = None, max_attempts: int = 6) -> AsyncRetrying:
+def _caused_by_transient(exc: BaseException | None) -> bool:
+    """A transient error, or an error raised from one: a library between us and the SDK may wrap it (Ragas calls its
+    judge through instructor, which re-raises an OpenAI rate limit as its own exception)."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if _is_transient(exc):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__
+    return False
+
+
+def openai_retrying(
+    wait: wait_base | None = None, max_attempts: int = 6, *, through_wrappers: bool = False
+) -> AsyncRetrying:
     return AsyncRetrying(
-        retry=retry_if_exception(_is_transient),
+        retry=retry_if_exception(_caused_by_transient if through_wrappers else _is_transient),
         wait=wait or wait_random_exponential(multiplier=1, max=30),
         stop=stop_after_attempt(max_attempts),
         reraise=True,
