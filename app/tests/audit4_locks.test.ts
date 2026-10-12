@@ -2,6 +2,7 @@
 // two transactions cannot interleave here (PRG-025): each test asserts the lock or index that orders the race, and the invariant
 // it protects where a single connection can show it. The races themselves need the staging (remote) mode.
 //   F-099  one current membership per (project, user): a partial unique index, and add_member locks the project.
+//   F-088  remove_member takes the project lock appoint_approver takes, before its approver check.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
@@ -37,5 +38,16 @@ describe("F-099 one current membership per user and project", () => {
   it("add_member locks the project before it checks membership (serializes with appoint_approver and remove_member)", async () => {
     await ordered("add_member", PROJECT_LOCK, /is_current_member\(p_project, p_user\)/);
     expect((await rpc("add_member", [project, U.demo, U.stephen, randomUUID()])).status).toBe("unchanged");
+  });
+});
+
+describe("F-088 remove_member serializes with appoint_approver", () => {
+  it("remove_member locks the project before it checks whether the user is the current approver", async () => {
+    await ordered("remove_member", PROJECT_LOCK, /from approver_assignments where project_id = p_project and user_id = p_user/);
+    await ordered("appoint_approver", PROJECT_LOCK, /is_current_member\(p_project, p_user\)/);
+  });
+  it("the current approver still cannot be removed; a member still can", async () => {
+    await expect(rpc("remove_member", [project, U.stephen, U.stephen, randomUUID()])).rejects.toThrow(/current approver cannot be removed/);
+    expect((await rpc("remove_member", [project, U.pending, U.stephen, randomUUID()])).status).toBe("removed");
   });
 });
