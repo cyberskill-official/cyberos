@@ -3,7 +3,7 @@ id: OPS-ENV-001
 title: Environment configuration snapshot
 version: 0.1
 status: living record — updated by appending dated rows; never holds secrets
-derives_from: PLAN-SDD-001 §3; DEC-014, DEC-016, DEC-017, DEC-022, DEC-023
+derives_from: PLAN-SDD-001 §3; DEC-014, DEC-016, DEC-017, DEC-022, DEC-023 (working mode; its PITR deferral reading is superseded), DEC-026, DEC-027, DEC-066
 ---
 
 # Environment configuration snapshot
@@ -30,8 +30,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | GitHub integration | not connected (deliberate; deployment separately authorized) | — |
 | Auth providers | **Google enabled** (client "CyberOS Supabase Auth", GCP project CyberOS, consent Internal); Site URL http://localhost:3000; redirect http://localhost:3000/auth/callback (PRG-050) | dashboard |
 | Storage | bucket **`evidence`**, private (PRG-050) | dashboard |
-
-| Schema | migrations `app/supabase/migrations/0001`–`0012` applied to main (DEC-042) and to `staging` | PRG-053/054/056 |
+| Schema | main and `staging` at `0035_member_source_manual` (staging PRG-510/511, main PRG-514 under a DEC-066 per-push authorization). This row is not kept by hand from here on: the current main schema is the "Main Supabase project schema" line of the generated status block in AGENTS.md (from the `main-schema:` token in progress.md, written by `sdd_docs.py`), and the push history is in standing.md section 3. History: 0001-0012 on main (DEC-042) and staging, 2026-10-02 | PRG-053/054/056, PRG-510, PRG-514 |
 | API keys in use | legacy JWT anon + service_role (the new `sb_secret_` key was rejected on the REST path on 2026-10-02 — revisit) ; CLI token `cyberos-cli-2026-10b` scoped to this project, expires 2027-01-02 (renewed 2026-10-04, PRG-174; `cyberos-cli` and a 7-day `cyberos-cli-2026-10` revoked) | PRG-054 |
 
 ## Vercel
@@ -61,3 +60,6 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-01 | Compute Small, automatic RLS, Spend Cap and Vercel alert confirmed; PITR stated permanently off pending P02-8 | Claude, from Stephen's confirmation |
 | 2026-10-01 | P02-8 = A: 30-minute exports adopted; Drive second copy recorded; single deploying seat | Claude, from DEC-027..030 |
 | 2026-10-02 | F-02 provisioning: Google provider, bucket, staging branch, migrations 0001–0012 on main and staging, S bootstrap row | Claude, from Stephen's actions (PRG-050..056) |
+| 2026-10-04 | CLI token renewed as `cyberos-cli-2026-10b`, expires 2027-01-02; older tokens revoked (row added 2026-10-12, the edit of 9b4c48ee had none) | Claude, from PRG-173..175 |
+| 2026-10-05 | SSL enforcement on for staging, then for main under its own authorization; TLS verified, plaintext refused (row added 2026-10-12, the edits of ce94de97 and 6ca2314f had none) | Claude, from PRG-287, PRG-298 |
+| 2026-10-12 | Schema row brought to 0035 on main and staging and pointed at the generated status line; derives_from adds DEC-026, DEC-027 and DEC-066 beside DEC-023, whose PITR deferral reading is superseded (REC-AUDIT-004 F-085) | Claude (implementer, batch A of DEC-119) |
