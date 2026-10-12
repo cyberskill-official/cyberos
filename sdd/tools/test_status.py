@@ -38,7 +38,7 @@ class StatusCheck(unittest.TestCase):
 
     def setUp(self):
         self.saved = {p: (self.root / p).read_text(encoding="utf-8") for p in
-                      ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md", "README.md")}
+                      ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md", "README.md", "sdd/sdd.toml")}
 
     def tearDown(self):
         for p, s in self.saved.items(): (self.root / p).write_text(s, encoding="utf-8")
@@ -405,10 +405,16 @@ class StatusCheck(unittest.TestCase):
         closer = self.prg("Fixture closes fx-stale", "reported complete", "Claude (implementer)", "resolves:fx-stale")
         return closer
 
+    def set_standing_open_from(self, date):
+        # pin the F-016 cut-over in the fixture, so a test never depends on the date of the real register's last row
+        cfg = self.root / "sdd/sdd.toml"
+        cfg.write_text(re.sub(r'standing_open_from = "[^"]*"', f'standing_open_from = "{date}"', cfg.read_text(encoding="utf-8")), encoding="utf-8")
+
     def append_standing(self, text):
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(text)
 
     def test_standing_open_mention_of_a_resolved_item_warns_before_the_cut_over(self):
+        self.set_standing_open_from("2099-12-31")
         closer = self.stale_open_item()
         self.append_standing("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
         code, out = run(self.root)
@@ -501,6 +507,7 @@ class StatusCheck(unittest.TestCase):
         return re.sub(r"<[^<>]*>", "x", row)
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):
+        self.set_standing_open_from("2099-12-31")   # the fixture resolves spec debt the real register still names (F-016 is tested above)
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         # a verdict needs spec debt 0: the fixture's revision states whatever the real ledger still has open
         text = (self.root / "sdd/records/progress.md").read_text(encoding="utf-8") + (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")
