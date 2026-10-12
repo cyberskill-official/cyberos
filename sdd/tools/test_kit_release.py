@@ -80,7 +80,7 @@ class Release(unittest.TestCase):
             subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
             subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key leaves git"], env=GIT_ENV, check=True)
         key.write_text(self.pub + "\n")   # present in the working tree, not in git
-        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", "0.1.0", "--out", str(self.tmp / "out")]
+        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", kit_release.declared_version(), "--out", str(self.tmp / "out")]   # the version the tree declares (F-129)
         r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("not committed", r.stdout + r.stderr)
         self.assertFalse((self.tmp / "out").exists() and any((self.tmp / "out").iterdir()))
