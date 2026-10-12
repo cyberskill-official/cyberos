@@ -337,8 +337,11 @@ if STANDING.is_file():
     if OPEN_FROM and not re.fullmatch(r"\d{4}-\d\d-\d\d", OPEN_FROM):
         fail(f"configuration: enforcement.standing_open_from = {OPEN_FROM!r} is not a date YYYY-MM-DD")
     st_lines = STANDING.read_text(encoding="utf-8").splitlines()
-    log_dates = [m.group(1) for l_ in st_lines for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
-    st_enforced = not OPEN_FROM or bool(log_dates and log_dates[-1] >= OPEN_FROM)
+    # the date is the latest row of the change log only, so a table row elsewhere or an appended back-dated row does
+    # not move it (review 6130228167 lows)
+    log_at = next((n_ for n_, l_ in enumerate(st_lines) if re.match(r"## Change log\b", l_)), len(st_lines))
+    log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
+    st_enforced = not OPEN_FROM or bool(log_dates and max(log_dates) >= OPEN_FROM)
     closed_by = {}   # id -> the row that last resolved it
     for i, c, line in decs + prg:
         for m in TOKEN.finditer(line):
@@ -347,6 +350,8 @@ if STANDING.is_file():
     section = None
     for n_, l_ in enumerate(st_lines, 1):
         if l_.startswith("## "): section = re.match(r"## (\d+)\.", l_).group(1) if re.match(r"## (\d+)\.", l_) else None
+        # sections 1-7 say what is in force; section 8 and the change log are history and keep what they said
+        if section not in ("1", "2", "3", "4", "5", "6", "7"): continue
         said = []
         for m in re.finditer(r"\bopen:\s*" + ID_ + r"((?:\s*,\s*" + ID_ + r")*)", l_):
             said += [m.group(1)] + re.findall(ID_, m.group(2))
@@ -635,6 +640,11 @@ CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled
 FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
 EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
 FILLED = r"[ \t]*(?!" + FIELD_TOKENS + r")[^\s|.;,]"     # some text before the next field
+def names_checks(line):
+    """True when a checks: value, up to the next field or cell, names a count (a suite with files/tests passed); a
+    placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
+    return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
+               for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
 ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
 complete_tasks = {}
 for i, c, line in prg:
@@ -653,7 +663,7 @@ for i, c, line in prg:
     # binding row of the task before its session ends
     elif e is not None and num(i) >= CHECKS_FROM:
         window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
-        if not any(re.search(r"checks:" + FILLED, l_) for l_ in window):
+        if not any(names_checks(l_) for l_ in window):
             fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
 # REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, every files: path of a completion
 # is in a commit its row or a binding row before its session ended names (commit:<sha>), or is changed by that commit
@@ -744,6 +754,11 @@ last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
+# standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
+DATE_AHEAD = 30
+v = CFG["enforcement"]["standing_open_from"]
+if re.fullmatch(r"\d{4}-\d\d-\d\d", v or "") and v > (NOW + datetime.timedelta(days=DATE_AHEAD)).date().isoformat():
+    fail(f"configuration: enforcement.standing_open_from = {v!r} lies more than {DATE_AHEAD} days past today, so the register rule is never enforced")
 # files_at_commit_from_prg may be set a little ahead of the ledger on purpose, so that the rows recording the change that
 # introduces the rule (bound before it) pass; while it is ahead it is a warning, never silent, and at most AHEAD rows
 AHEAD = 50
