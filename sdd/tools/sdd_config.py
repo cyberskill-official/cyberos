@@ -47,7 +47,10 @@ KIT_DEFAULTS = {
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
     # main_push_from_prg: rows carrying main-schema:<migration> from this row on must name the authorization, each
     # file's SHA-256 and the configuration digest (LSN-010); a project starts at 1
-    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1},
+    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1,
+                    # staging_report_from_prg: from this row on, a staging-check row cites its report as a stored
+                    # report-sha256:<digest> (REC-AUDIT-004 F-077; LSN-013)
+                    "staging_report_from_prg": 1},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md", ".gitignore"]},

@@ -146,6 +146,20 @@ class StatusCheck(unittest.TestCase):
         self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen", "resolves:T-GUI01-01-staging")
         self.assertFails(r"staging check that does not name the tested commit")
 
+    # REC-AUDIT-004 F-077: a staging check names its report by a stored digest (rows from enforcement.staging_report_from_prg)
+    STAGED = ("9f2b8f971b2d92aa75ed671857894af9cddece9d", "cad9267c9a139299e00a2990688234822303280190b79634612f971ed23cc057")
+
+    def test_staging_row_with_a_digest_kept_off_the_records_fails(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
+        self.assertFails(r"is a staging check that cites no stored report")
+
+    def test_staging_row_citing_a_stored_report_passes(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging report-sha256:{self.STAGED[1]}")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
     def test_decision_inside_an_implementer_session_fails(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")

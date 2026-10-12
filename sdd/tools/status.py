@@ -651,6 +651,12 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
+# a staging check names its report by a stored digest (REC-AUDIT-004 F-077, LSN-013): a SHA-256 in prose, "kept on the
+# Mac", escapes the rule above, and the next run overwrites the file
+STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
+for i, c, line in prg:
+    if EVID["manifest"] and num(i) >= STAGING_FROM and re.search(r"resolves:\S*-staging|remote suite", line) and not REPORT_TOKEN.search(line):
+        fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
