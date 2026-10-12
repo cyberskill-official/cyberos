@@ -36,6 +36,7 @@ CORRECTION = (
     "Hãy gọi search_sdd_knowledge (hoặc get_full_spec_content nếu đã có mã spec) rồi chỉ trả lời theo kết quả; "
     "nếu không tìm thấy, nói rõ là Hệ thống không có Spec này."
 )
+NO_SPEC_PREFIX = "Hệ thống không có Spec"  # how the persona's hard rule tells the model to say it
 NO_SPEC_ANSWER = (
     "Hệ thống không có Spec nào về nội dung này, nên tôi không trả lời để tránh đưa thông tin sai. "
     "Bạn có thể hỏi về một luồng nghiệp vụ, API hoặc bảng dữ liệu cụ thể."
@@ -113,8 +114,9 @@ def build_agent_graph(
 
 def _with_sources(reply: AIMessage, messages: Sequence[BaseMessage]) -> AIMessage:
     """An answer built on specs read this turn but citing none gets a "Nguồn:" line in the citation syntax, so every
-    such answer stays traceable (issue 2.4) and the chat UI can render the badges (issue 3.4)."""
-    if cited_spec_ids(str(reply.content)):
+    such answer stays traceable (issue 2.4) and the chat UI can render the badges (issue 3.4). Not an answer that no
+    spec covers the question: a source line there would contradict it."""
+    if cited_spec_ids(str(reply.content)) or str(reply.content).lstrip().startswith(NO_SPEC_PREFIX):
         return reply
     turn_start = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1) + 1
     sources: dict[str, str] = {}

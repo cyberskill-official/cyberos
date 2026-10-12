@@ -273,3 +273,14 @@ async def test_the_tool_call_limit_is_configurable(limit):
 
     assert len(tool.calls) == limit
     assert f"sau {limit} lần tra cứu" in final.content
+
+
+async def test_an_answer_that_no_spec_covers_the_question_gets_no_sources_line():
+    graph, _, _ = graph_with(
+        [
+            AIMessage("", tool_calls=[call("SPC-2", "c1")]),
+            AIMessage("Hệ thống không có Spec về tính năng phóng tên lửa."),
+        ]
+    )
+    _, final = await visited(graph, [HumanMessage("Hệ thống phóng tên lửa chạy ngôn ngữ gì?")])
+    assert final.content == "Hệ thống không có Spec về tính năng phóng tên lửa."
