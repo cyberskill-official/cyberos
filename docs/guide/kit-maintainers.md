@@ -31,3 +31,14 @@ The signing key is a secret of the environment `kit-release`, never of the repos
 A committed workflow and the release that judges it are two halves of one interface: `review-evidence.yml` calls `review_evidence.py` with its inputs, and the gate calls `kit.py install` and the records tools. Every workflow `sdd_init.py` writes carries the stamp `# sdd-kit-scaffold: X.Y.Z` on its first line, and a project's `verify` fails when a stamp differs from its `[kit]` pin (audit4-F132). So when a release changes a workflow template, or what a template passes to a tool, its release note says which workflow changed and how, and the release bumps at least the MINOR version; a release that a project's existing workflows can no longer run with bumps MAJOR.
 
 The publish job prints the pin of the new release (`version` and `sha256`); record it, since projects need that line, or run `python3 sdd/kit.py update` to find it. A release that fails after its tag is pushed keeps its tag as the record of the run, and the next release takes the next patch version (PRG-715): kit-v0.1.0 and kit-v0.1.1 failed this way, and 0.1.2 is the first published release.
+
+## 5. Handing the kit to a new project
+
+A project outside this repository cannot read the private package anonymously, and its first install has nothing to check the signer against, so the first contact is a hand-over by a person, never a link someone forwards. Stephen Cheng, who holds the release key, or a maintainer he names, does it:
+
+1. The project asks at `info@cyberskill.world` (the address `kit.md` section 2 names), naming its repository and who will run the first install.
+2. The maintainer sends three things through one channel (an email, or a file in a repository the project was given access to): `sdd/tools/kit.py` and `sdd/tools/kit-signer.pub` as committed at the latest release's tag, and that release's pin (`version` and `sha256`, as the publish job printed it).
+3. Over a second channel (a call, or a message from a different account than the one that carried the files), the maintainer gives the signer fingerprint, and the recipient compares it with `ssh-keygen -lf kit-signer.pub`. The current key's fingerprint is `SHA256:niAsJxsMTSH8hCUiTmcfNBus8fD7utr7kuk+kNSYWdg` (`ssh-keygen -lf sdd/tools/kit-signer.pub` prints it; a test keeps this guide and `kit.md` equal to the committed key).
+4. The project also needs a token that can read the package (`kit.md` section 2); the maintainer never sends a token of their own.
+
+When the key changes, the new fingerprint goes to every project through the same two channels before the first release signed with it.

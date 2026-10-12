@@ -17,7 +17,10 @@ The installer (`sdd/kit.py`) holds no kit logic: it reads the pin, downloads the
 
 - Python 3.10 or later and git. The tools use the standard library only; on 3.11 and later `sdd/sdd.toml` is read with `tomllib`, on 3.10 with a built-in parser for the TOML subset the kit writes. The shipped workflows need no more than 3.10 either, so they also run on a self-hosted runner with 3.10.
 - A token that can read the kit's package (`ghcr.io/cyberskill-official/sdd-kit`, private): a classic GitHub personal access token with only the `read:packages` scope. ghcr.io does not take fine-grained tokens for packages. Put it in `SDD_KIT_TOKEN` on your machine and as the repository secret `SDD_KIT_TOKEN` (section 7).
-- From the kit's maintainers: the installer file `kit.py` and the release signer's public key line (`kit-signer.pub`). Both are small text files; the signer line is what makes every later check meaningful, so take it from the maintainers, not from a copy someone sent you.
+- From the kit's maintainers: the installer file `kit.py` and the release signer's public key line (`kit-signer.pub`). Both are small text files; the signer line is what makes every later check meaningful, so take it from the maintainers, not from a copy someone sent you. First contact works like this:
+  - Who: the kit is maintained by CyberSkill; Stephen Cheng holds the release key and hands the files over. Ask for them at `info@cyberskill.world`, naming your repository.
+  - How: the maintainer sends `kit.py`, `kit-signer.pub` and the pin of the current release (`version` and `sha256`) through one channel (an email, or a file in a repository you were given access to).
+  - Check: run `ssh-keygen -lf kit-signer.pub` and compare the fingerprint with the one the maintainer reads or writes to you over a second channel (a call, or a message from a different account than the one that carried the files). For the current key it is `SHA256:niAsJxsMTSH8hCUiTmcfNBus8fD7utr7kuk+kNSYWdg` (ED25519, comment `sdd-kit release`). If they differ, stop and do not install.
 - For `sdd_init.py verify --github`: the GitHub CLI `gh`, signed in. Without it the GitHub checks become notes and verify still passes.
 
 ## 3. Bootstrap: the first install
@@ -238,7 +241,7 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 
 - **Re-rendering scaffolded files on update.** An update changes `sdd/sdd.toml` and `sdd/kit.py` only. Workflows (`sdd-gate.yml`, `review-evidence*.yml`, `kit-update.yml`), `AGENTS.md` and the other scaffolded files keep the release they were written from; no command updates them from a newer release's templates. The workflows' stamp makes the difference visible (section 10), but merging the template changes is done by hand.
 - **Pinning a chosen older release without its `sha256`.** `update` always takes the newest release that verifies; for another one you need its `sha256` from the maintainers.
-- **A public channel for the installer, the signer line or the pin.** The package is private and refuses anonymous reads; `kit.py` and `kit-signer.pub` come from the maintainers (section 2).
+- **A public channel for the installer, the signer line or the pin.** The package is private and refuses anonymous reads; `kit.py` and `kit-signer.pub` come from the maintainers by the hand-over in section 2, checked against the fingerprint over a second channel.
 - **Contributions from forks to a public repository.** A fork's pull request gets no secrets, so `gate` and `review-evidence` cannot install the kit and fail for it; a review on such a pull request cannot re-run the check either.
 - **Agent reviews as approvals.** Bot and agent reviews never count for `review-evidence`; an agent may post a review comment as evidence, but a person must approve.
 - **Checking the GitHub side.** `verify --github` checks only that logins exist and have access. Nothing checks the required checks, the secrets, the Actions setting or the package access; check them by hand (section 7).

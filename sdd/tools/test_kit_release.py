@@ -453,6 +453,15 @@ class Release(unittest.TestCase):
         self.assertTrue((v / ".github/workflows/sdd-gate.yml").read_text().startswith("# sdd-kit-scaffold: 0.1.3 "))
         self.assertEqual(sdd_config.scaffold_drift(sdd_config.load(v / "sdd/sdd.toml")[0], v), [])   # no pin: nothing to compare
 
+    def test_the_guides_print_the_committed_signer_fingerprint(self):   # audit4-F136: first contact compares it
+        import base64
+        line = (HERE / "kit-signer.pub").read_text().split()
+        fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(line[1])).digest()).decode().rstrip("=")
+        for guide in ("kit.md", "kit-maintainers.md"):
+            text = (HERE.parents[1] / "docs/guide" / guide).read_text()
+            self.assertIn(f"`{fp}`", text, guide)
+            self.assertIn("second channel", text, guide)
+
     def test_no_bot_is_exempt_so_a_new_installer_needs_a_person(self):   # audit4-F131
         import copy
         cfg = copy.deepcopy(sdd_config.DEFAULTS)
