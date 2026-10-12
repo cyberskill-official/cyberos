@@ -9,6 +9,7 @@ import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import kit, kit_release, sdd_config
 from test_kit_install import Fake, keygen, sign, SSH_KEYGEN, TOKEN, REPO
@@ -69,16 +70,25 @@ class Release(unittest.TestCase):
             stray.unlink()
 
     def test_the_signer_key_must_be_committed_and_replace_refs_are_ignored(self):   # review 6078274992, nit-c-R
-        key = HERE / "kit-signer.pub"
-        if subprocess.run(["git", "-C", str(HERE), "ls-files", "--error-unmatch", "kit-signer.pub"], capture_output=True).returncode == 0:
-            self.skipTest("the signer key is committed in this tree")
-        self.assertFalse(key.exists())
-        try:
-            key.write_text(self.pub + "\n")   # present in the working tree, not in git
-            with self.assertRaisesRegex(SystemExit, "not committed"):
-                kit_release.main(["build", "--version", "0.1.0", "--out", str(self.tmp)])
-        finally:
-            key.unlink()
+        # REC-AUDIT-004 F-073: the key is committed here, so the refusal is tested in a clone whose last commit removes
+        # it from git while the file stays in the working tree; the clone runs this tree's copy of the release tool
+        clone = self.tmp / "clone"
+        subprocess.run(["git", "clone", "-q", str(REPO_ROOT), str(clone)], env=GIT_ENV, check=True, capture_output=True)
+        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
+        key = clone / "sdd/tools/kit-signer.pub"
+        if key.exists():
+            subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
+            subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key leaves git"], env=GIT_ENV, check=True)
+        key.write_text(self.pub + "\n")   # present in the working tree, not in git
+        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", "0.1.0", "--out", str(self.tmp / "out")]
+        r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("not committed", r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "out").exists() and any((self.tmp / "out").iterdir()))
+        # the control: committed again, the same build succeeds, so the refusal above is the key's absence from git
+        subprocess.run(["git", "-C", str(clone), "add", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
+        subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key is committed"], env=GIT_ENV, check=True)
+        r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
 
     def test_the_first_release_creates_the_package(self):   # run 38022388249: tags/list is 404 before the first push
