@@ -19,6 +19,17 @@ export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: 
   return { available: false, reason: NO_PROFILE };
 }
 
+// ---------- Gate 2 refusals (F-057): the same states as Gate 1 ----------
+export type Gate2Refusal = { kind: "stale"; message: string; cited: string; current: string | null } | { kind: "decided"; message: string } | { kind: "message"; message: string };
+export function gate2Refusal(r: Resp, cited: string, current: string | null): Gate2Refusal {
+  if (r?.status === 412) return { kind: "stale", message: field(r.data, "message") ?? "the subject changed", cited, current };
+  if (r?.status === 409) {
+    const d = r.data;
+    return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by ${field(d, "actor_id") ?? "the approver"} at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
+  }
+  return { kind: "message", message: r ? `Refused (${r.status}): ${why(r)}` : "Not done: network error" };
+}
+
 // ---------- responses the client must classify before rendering (F-056) ----------
 /** A route response as the shared api() helper returns it (null: the request itself failed). */
 export type Resp = { ok: boolean; status: number; data: unknown } | null;
