@@ -1,6 +1,7 @@
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
-import { AdmitButton, CreateProjectForm, GodToggle, ProjectRoles, type AdminUser } from "./AdminActions";
+import type { MaintenanceState } from "@/domain/maintenance";
+import { AdmitButton, CreateProjectForm, GodToggle, MaintenanceControl, ProjectRoles, type AdminUser } from "./AdminActions";
 export const dynamic = "force-dynamic";
 
 type View = {
@@ -17,6 +18,8 @@ export default async function AdminPage() {
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data;
+  const m = await loadView<MaintenanceState>("maintenance_view", {});
+  const maint = "data" in m ? m.data : null;
   return (
     <Shell crumbs={[{ label: "Organization administration" }]}>
       <h1>Organization administration</h1>
@@ -39,6 +42,18 @@ export default async function AdminPage() {
               users={v.users} members={p.members} />
           </section>))}
       </Panel>
+      <section id="maintenance">
+        <Panel title="Recovery in progress (maintenance)">
+          {!maint ? <p>The maintenance state is unavailable right now.</p> : <>
+            <p>{maint.active
+              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it.</>
+              : <>Not in progress. Starting it makes every page read-only and refuses every write, for every user, until you end it (runbook section 1).</>}</p>
+            <MaintenanceControl active={maint.active} />
+            {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (
+              <li key={h.window_id}>{when(h.started_at)} by {h.started_by}: {h.reason}{h.ended_at ? ` — ended ${when(h.ended_at)} by ${h.ended_by}${h.end_reason ? `: ${h.end_reason}` : ""}` : " — open"}</li>))}</ul></details>}
+          </>}
+        </Panel>
+      </section>
       <Panel title="GOD role (recorded overrides of process rules, C-32)">
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "holds GOD" : "no GOD"} <GodToggle userId={u.user_id} isGod={u.is_god} /></li>)}</ul>
       </Panel>

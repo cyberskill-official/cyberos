@@ -2,13 +2,13 @@
 // smoke's "AI assistance unavailable" and "no contribution declared (U-06)"). Each state below is rendered as server markup
 // (renderToStaticMarkup of the real page against the PGlite-backed harness where the state comes from records, or of the
 // component the page renders where the state comes from a response), the way the project tests screens; no browser library.
-// "Recovery in progress" has no implementation and is not tested here: its trigger and its read-only enforcement are not
-// defined by the shipped code (see the audit4-F024 commit).
+// "Recovery in progress" is the tenth (DEC-126): S's organization-level maintenance flag (migration 0060), disclosed by the root
+// layout on every page, enforced by every write function (tests/audit4_maintenance.test.ts) and answered 503 by the routes.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
-import { boot, as, state, serverMock } from "../api/_harness";
+import { boot, as, state, serverMock, req, res, ctx } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
@@ -22,6 +22,10 @@ import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import CapabilitiesPage from "@/app/projects/[projectId]/capabilities/page";
+import RootLayout from "@/app/layout";
+import AdminPage from "@/app/admin/page";
+import { POST as maintenancePost } from "@/app/api/v1/admin/maintenance/route";
+import { POST as packagesPost } from "@/app/api/v1/projects/[projectId]/packages/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
@@ -170,5 +174,35 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     html = await page(CapabilitiesPage({ params: Promise.resolve({ projectId: state.project }) }));
     expect(html).toContain(`${CAP} — overlap: reconciliation needed`);
     expect(html).toContain("undetermined until the overlap is reconciled");
+  });
+
+  it("§13 recovery in progress: read-only state disclosed on every page with reason and time; writes refused with the message; S sets and ends it on /admin", async () => {
+    const layout = async () => renderToStaticMarkup(await RootLayout({ children: createElement("p", null, "page body") }));
+    as(U.stephen);
+    expect(await layout()).not.toContain("Recovery in progress");
+    const admin0 = await page(AdminPage());
+    expect(admin0).toContain("Recovery in progress (maintenance)");
+    expect(admin0).toMatch(/<button[^>]*>Start recovery \(read-only\)<\/button>/);
+    const on = await res(maintenancePost(req("POST", { active: true, reason: "restoring after a bad migration", requestId: rid() })));
+    expect(on.status).toBe(200); expect(on.body.status).toBe("set");
+    as(U.demo);
+    const html = await layout();
+    expect(html).toMatch(/<div role="status"[^>]*><strong>Recovery in progress<\/strong> — the system is read-only since [^<]+: restoring after a bad migration\./);
+    expect(html).toContain("Records stay readable; nothing can be changed until it ends. No approval is reconstructed.");
+    expect(html).toContain("<p>page body</p>");
+    expect(await projectPage()).toContain(">Packages</h2>");                                    // reads keep working
+    const w = await res(packagesPost(req("POST", { title: "during recovery", requestId: rid() }), ctx({ projectId: state.project })));
+    expect(w.status).toBe(503);
+    expect(w.body).toMatchObject({ error: "UNAVAILABLE" });
+    expect(w.body.message).toMatch(/^Recovery in progress since .+: restoring after a bad migration\. The system is read-only until S ends it\.$/);
+    expect((await res(maintenancePost(req("POST", { active: false, requestId: rid() })))).status).toBe(403);   // only S ends it
+    as(U.stephen);
+    const admin1 = await page(AdminPage());
+    expect(admin1).toContain("restoring after a bad migration");
+    expect(admin1).toMatch(/<button[^>]*>End recovery<\/button>/);
+    const off = await res(maintenancePost(req("POST", { active: false, reason: "restore verified", requestId: rid() })));
+    expect(off.status).toBe(200); expect(off.body.status).toBe("cleared");
+    expect(await layout()).not.toContain("Recovery in progress");
+    expect((await res(packagesPost(req("POST", { title: "after recovery", requestId: rid() }), ctx({ projectId: state.project })))).status).toBe(201);
   });
 });
