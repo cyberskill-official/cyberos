@@ -22,6 +22,24 @@ def test_keys_tokens_env_lines_and_url_credentials_are_masked_in_text():
     assert "NEO4J_PASSWORD=***" in out and "postgres://admin:***@db:5432/x" in out
 
 
+def test_a_vietnamese_password_and_a_url_password_without_user_are_masked():
+    text = "mật khẩu: Hunter2024!\nMật khẩu = abc12345\nredis://:r3dis-pass@memory-redis:6379/0"
+
+    out = make_mask([])(data=text)
+
+    for secret in ("Hunter2024!", "abc12345", "r3dis-pass"):
+        assert secret not in out
+    assert "redis://:***@memory-redis:6379/0" in out
+
+
+def test_values_under_secret_key_names_are_masked():
+    data = {"secret_key": "a" * 10, "jwt_secret_key": "b" * 10, "service_role_key": "c" * 10, "partition_key": "d"}
+
+    out = make_mask([])(data=data)
+
+    assert out == {"secret_key": "***", "jwt_secret_key": "***", "service_role_key": "***", "partition_key": "d"}
+
+
 def test_values_under_secret_keys_are_masked_but_token_counts_are_kept():
     data = {
         "password": "x",

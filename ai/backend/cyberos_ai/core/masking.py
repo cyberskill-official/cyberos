@@ -13,7 +13,7 @@ from typing import Any
 MASK = "***"
 _SECRET_KEY = re.compile(
     r"(?i)^(?:.*[_-])?(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|authorization|cookie|credentials?"
-    r"|private[_-]?key|access[_-]?key)$"
+    r"|(?:private|access|secret|service[_-]?role)[_-]?key)$"
 )
 _TEXT = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), "[PRIVATE KEY]"),
@@ -28,7 +28,9 @@ _TEXT = [
         ),
         r"\g<1>\g<2>" + MASK,
     ),
-    (re.compile(r"\b([a-z][a-z0-9+.-]*://[^:/\s@]+:)[^@\s/]+@"), r"\g<1>" + MASK + "@"),
+    # a password typed in Vietnamese; ":" or "=" only, so "mật khẩu băm Argon2id" in a spec is left alone
+    (re.compile(r"(?i)\b(mật\s+khẩu)(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;]+)"), r"\g<1>\g<2>" + MASK),
+    (re.compile(r"\b([a-z][a-z0-9+.-]*://[^:/\s@]*:)[^@\s/]+@"), r"\g<1>" + MASK + "@"),  # user may be empty
 ]
 _MIN_SECRET_LENGTH = 8  # shorter values ("ollama", "neo4j") are too common to replace everywhere
 
