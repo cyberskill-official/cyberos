@@ -4,7 +4,7 @@
 -- it first") and only test SQL inserted objects. The path is:
 --   1. Stage: a current admitted member asks for an upload intent for (sha256, size, type) in a project. Limits: size 1 byte to
 --      100 MB, a MIME allow-list. The server answers with a signed upload URL to the private bucket `evidence` at
---      evidence/<projectId>/<sha256> (the path objects.storage_path already names); the bytes go straight to storage, never
+--      evidence/<projectId>/<sha256>/<intent id> (one path per intent); the bytes go straight to storage, never
 --      through a function body. A staged intent is not evidence and expires after one hour.
 --   2. Bind: the server reads the uploaded bytes back, recomputes length and SHA-256, and calls bind_attachment with what it
 --      measured; only an exact match with the staged intent inserts `objects` (content-addressed, write-once) and the project's
@@ -38,13 +38,28 @@ create or replace function attachment_mime_allowed(p_mime text) returns boolean 
     'text/plain', 'text/markdown', 'text/csv', 'text/html', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm']);
 $$;
 
+-- Replay bound to the actor: a request id answers only the actor who first used it; another actor's reuse is refused, never
+-- answered with that actor's response (the stricter reading of replay that REC-AUDIT-004 F-033 asks of every transition).
+create or replace function attachment_replay(p_request_id uuid, p_actor uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare r request_log;
+begin
+  select * into r from request_log where request_id = p_request_id;
+  if not found then return null; end if;
+  if r.actor_id is distinct from p_actor then raise exception 'ERR_CONFLICT: request id already used by another request' using errcode = 'P0001'; end if;
+  return r.response;
+end $$;
+
 create or replace function stage_attachment(p_project uuid, p_sha256 text, p_size bigint, p_mime text, p_actor uuid, p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare v_resp jsonb; v_id uuid; v_path text; v_exp timestamptz;
+declare v_resp jsonb; v_id uuid := gen_random_uuid(); v_path text; v_exp timestamptz;
 begin
-  v_resp := replay(p_request_id); if v_resp is not null then return v_resp; end if;
+  v_resp := attachment_replay(p_request_id, p_actor); if v_resp is not null then return v_resp; end if;
   if not exists (select 1 from projects where id = p_project) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(p_project, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('uploads:' || p_project || ':' || p_actor, 0));
+  if (select count(*) from object_uploads where project_id = p_project and created_by = p_actor and status = 'staged' and expires_at > now()) >= 20 then
+    raise exception 'ERR_UNPROCESSABLE: at most 20 open upload intents per member and project; bind or let some expire first' using errcode = 'P0001';
+  end if;
   if p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$' then raise exception 'ERR_UNPROCESSABLE: sha256 must be 64 lowercase hex characters' using errcode = 'P0001'; end if;
   if p_size is null or p_size < 1 then raise exception 'ERR_UNPROCESSABLE: size must be at least 1 byte' using errcode = 'P0001'; end if;
   if p_size > 104857600 then raise exception 'ERR_UNPROCESSABLE: an attachment is at most 100 MB (104857600 bytes)' using errcode = 'P0001'; end if;
@@ -54,20 +69,22 @@ begin
   if exists (select 1 from object_bindings b where b.sha256 = p_sha256 and b.project_id = p_project and b.tombstoned_at is null) then
     return log_and_return(p_request_id, 'stage_attachment', p_actor, jsonb_build_object('status', 'already_bound', 'project_id', p_project, 'sha256', p_sha256));
   end if;
-  v_path := 'evidence/' || p_project || '/' || p_sha256;
-  insert into object_uploads (project_id, sha256, size_bytes, mime, storage_path, request_id, created_by)
-    values (p_project, p_sha256, p_size, p_mime, v_path, p_request_id, p_actor) returning id, expires_at into v_id, v_exp;
+  -- One path per upload intent, under the project folder and named by the random intent id: two stagers of one digest never
+  -- share a path, so nobody can pre-claim, block or overwrite another member's upload (signed upload URLs never upsert).
+  v_path := 'evidence/' || p_project || '/' || p_sha256 || '/' || v_id;
+  insert into object_uploads (id, project_id, sha256, size_bytes, mime, storage_path, request_id, created_by)
+    values (v_id, p_project, p_sha256, p_size, p_mime, v_path, p_request_id, p_actor) returning expires_at into v_exp;
   return log_and_return(p_request_id, 'stage_attachment', p_actor, jsonb_build_object('status', 'staged', 'upload_id', v_id, 'project_id', p_project,
     'sha256', p_sha256, 'size_bytes', p_size, 'mime', p_mime, 'storage_path', v_path, 'expires_at', v_exp));
 end $$;
 
--- The staged intent the bind route reads back (member-scoped): where the bytes are and what they must measure.
+-- The staged intent the bind route reads back (the stager, while a current member): where the bytes are and what they must measure.
 create or replace function staged_attachment(p_upload uuid, p_actor uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare u object_uploads;
 begin
   select * into u from object_uploads where id = p_upload;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  if not is_current_member(u.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  if not is_current_member(u.project_id, p_actor) or u.created_by <> p_actor then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
   return jsonb_build_object('upload_id', u.id, 'project_id', u.project_id, 'sha256', u.sha256, 'size_bytes', u.size_bytes, 'mime', u.mime,
     'storage_path', u.storage_path, 'status', u.status, 'expires_at', u.expires_at);
 end $$;
@@ -77,10 +94,11 @@ create or replace function bind_attachment(p_upload uuid, p_verified_size bigint
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_resp jsonb; u object_uploads; v_tomb timestamptz;
 begin
-  v_resp := replay(p_request_id); if v_resp is not null then return v_resp; end if;
+  v_resp := attachment_replay(p_request_id, p_actor); if v_resp is not null then return v_resp; end if;
   select * into u from object_uploads where id = p_upload for update;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(u.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
+  if u.created_by <> p_actor then raise exception 'ERR_FORBIDDEN: only the member who staged this upload can bind it' using errcode = 'P0001'; end if;
   if u.status = 'bound' then
     return log_and_return(p_request_id, 'bind_attachment', p_actor, jsonb_build_object('status', 'bound', 'upload_id', u.id, 'project_id', u.project_id,
       'sha256', u.sha256, 'size_bytes', u.size_bytes, 'mime', u.mime));
@@ -106,9 +124,9 @@ begin
 end $$;
 
 -- Privileges: service_role only (0012 default privileges; every new or redefined function stated, as since 0013).
-revoke execute on function attachment_mime_allowed(text), stage_attachment(uuid, text, bigint, text, uuid, uuid), staged_attachment(uuid, uuid),
+revoke execute on function attachment_replay(uuid, uuid), attachment_mime_allowed(text), stage_attachment(uuid, text, bigint, text, uuid, uuid), staged_attachment(uuid, uuid),
   bind_attachment(uuid, bigint, text, uuid, uuid) from public, anon, authenticated;
-grant execute on function attachment_mime_allowed(text), stage_attachment(uuid, text, bigint, text, uuid, uuid), staged_attachment(uuid, uuid),
+grant execute on function attachment_replay(uuid, uuid), attachment_mime_allowed(text), stage_attachment(uuid, text, bigint, text, uuid, uuid), staged_attachment(uuid, uuid),
   bind_attachment(uuid, bigint, text, uuid, uuid) to service_role;
 
 -- ---------- the private bucket and its row-level policies (DEC-120) ----------

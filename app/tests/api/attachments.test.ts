@@ -39,8 +39,8 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(U.demo);
     const s = await stage();
     expect(s.status).toBe(201);
-    expect(s.body).toMatchObject({ status: "staged", sha256: SHA, storage_path: `evidence/${state.project}/${SHA}` });
-    expect(s.body.upload_url).toContain(`/upload/sign/evidence/evidence/${state.project}/${SHA}`);
+    expect(s.body).toMatchObject({ status: "staged", sha256: SHA, storage_path: `evidence/${state.project}/${SHA}/${s.body.upload_id}` });
+    expect(s.body.upload_url).toContain(`/upload/sign/evidence/evidence/${state.project}/${SHA}/${s.body.upload_id}`);
     expect((await stage({ size: 100 * 1024 * 1024 + 1 })).status).toBe(422);
     expect((await stage({ mime: "application/x-msdownload" })).status).toBe(422);
     expect((await stage({ sha256: "nope" })).status).toBe(422);
@@ -58,6 +58,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
     expect(bad.status).toBe(422); expect(bad.body.message).toMatch(/do not match/);
     state.blobs.set(`evidence/${s.storage_path}`, BYTES);
     as(U.outsider); expect((await bind(s.upload_id)).status).toBe(403);
+    as(U.stephen); expect((await bind(s.upload_id)).status).toBe(403);                      // a member, but not the stager (F-052 review)
     as(U.demo);
     const ok = await bind(s.upload_id);
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "bound", sha256: SHA, size_bytes: BYTES.byteLength });
