@@ -37,11 +37,11 @@ describe("F-094 a completed job's reservation is settled with its result", () =>
     const job = (await queue(local)).job_id as string; await complete(job, { prompt_tokens: 10, completion_tokens: 20 });
     expect(await reservations(job)).toEqual([{ status: "released", amount_usd: "0.0000" }]);
   });
-  it("a paid profile with a reported cost: settled at that cost; allowance_status shows it settled, nothing reserved", async () => {
+  it("a paid profile with a reported cost: settled at its estimate (DEC-128); allowance_status shows it settled, nothing reserved", async () => {
     const job = (await queue(paid)).job_id as string; await complete(job, { cost_usd: 0.02 });
-    expect(await reservations(job)).toEqual([{ status: "settled", amount_usd: "0.0200" }]);
+    expect(await reservations(job)).toEqual([{ status: "settled", amount_usd: "0.0500" }]);
     const st = await rpc("allowance_status", []);
-    expect(Number(st.reserved_usd)).toBe(0); expect(Number(st.settled_usd)).toBeCloseTo(0.02);
+    expect(Number(st.reserved_usd)).toBe(0); expect(Number(st.settled_usd)).toBeCloseTo(0.05);
   });
   it("a paid profile without a reported cost: settled at its estimate (never under-counted)", async () => {
     await db.query(`update org_policy set cap_usd = 1 where id = 1`);

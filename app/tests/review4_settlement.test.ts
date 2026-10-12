@@ -38,16 +38,16 @@ describe("review4 M4: the connector's reported cost is bounded by the estimate",
     expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0500", reported: "99999999.0000" }]);
     const next = await queue(); expect(next.status).toBe("queued"); nextJob = next.job_id as string;
   });
-  it("probe 2, 0 reported: settled at 0 (DEC-125 takes a reported cost up to the estimate), the report recorded", async () => {
+  it("probe 2, 0 reported: settled at the estimate (DEC-128: a paid job always settles at its estimate), the report recorded", async () => {
     const job = nextJob; await complete(job, { cost_usd: 0 });
-    expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0000", reported: "0.0000" }]);
+    expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0500", reported: "0.0000" }]);
   });
   it("probe 3, none reported: settled at the estimate, nothing recorded as reported", async () => {
     const job = (await queue()).job_id as string; await complete(job);
     expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0500", reported: null }]);
   });
-  it("a negative report counts as 0, never as a credit", async () => {
+  it("a negative report changes nothing: settled at the estimate (DEC-128), never a credit", async () => {
     const job = (await queue()).job_id as string; await complete(job, { cost_usd: -5 });
-    expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0000", reported: "-5.0000" }]);
+    expect(await row(job)).toEqual([{ status: "settled", amount_usd: "0.0500", reported: "-5.0000" }]);
   });
 });
