@@ -18,7 +18,7 @@ Projects get no secret scan from the kit; CyberOS's gate has one. In CyberOS, `r
 
 ## 4. Releasing
 
-Releases are made in the kit's repository only. Stephen pushes a tag `kit-vX.Y.Z` on a commit of `impl/first-wave`, and `.github/workflows/kit-release.yml` takes it from there:
+Releases are made in the kit's repository only. The release a tree prepares is declared in `sdd/tools/kit-version` (one line, `X.Y.Z`); the pull request that prepares a release bumps it, and `kit_release.py build` and `push` refuse any other version, so a tag can only name the release the reviewed tree declares. The tree declares 0.1.3, the first release that accepts `.` as `implementation.dir` (DEC-115); only Stephen tags it (DEC-123). Stephen pushes a tag `kit-vX.Y.Z` on a commit of `impl/first-wave`, and `.github/workflows/kit-release.yml` takes it from there:
 - it checks that the commit is on that branch and runs the kit's tests and the records check;
 - it builds the archive with `sdd/tools/kit_release.py build` (from the tagged commit's files as git holds them, never the working tree: the same commit gives the same bytes);
 - a separate job signs it with `SDD_KIT_SIGNING_KEY` (`/usr/bin/ssh-keygen -Y sign -n sdd-kit`). That job gets the archive as an artifact, checks its SHA-256 against the build job's, and runs no repository code, so a merged change cannot reach the key by putting another program on PATH;

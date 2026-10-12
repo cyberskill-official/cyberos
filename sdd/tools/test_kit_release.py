@@ -81,6 +81,12 @@ class Release(unittest.TestCase):
             key.unlink()
         self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
 
+    def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.1.3 is the release that accepts '.' (DEC-115, DEC-123)
+        self.assertEqual(kit_release.declared_version(), "0.1.3")   # sdd/tools/kit-version, as committed
+        with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.1\.3\)"):
+            kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp)])
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
     def test_the_first_release_creates_the_package(self):   # run 38022388249: tags/list is 404 before the first push
         self.fake.missing = True
         kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)

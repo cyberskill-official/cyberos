@@ -9,6 +9,9 @@
       and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
       refused: a release is never replaced, so a pinned SHA-256 stays valid.
 
+The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
+the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
+
 The archive holds the tools, their templates, the approval workflows, the signer's public key and docs/guide/kit.md;
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
 manifest format come from kit.py, so release and install cannot disagree.
@@ -41,6 +44,18 @@ def tracked(paths, rev="HEAD"):
         data = subprocess.run([*git, "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
         out[name] = (data, mode == b"100755")
     return out
+
+
+DECLARED = "sdd/tools/kit-version"   # the release this tree prepares; the archive's member of the same name is the tag's
+
+
+def declared_version(rev="HEAD"):
+    """The version sdd/tools/kit-version declares at `rev`, as git holds it (never the working tree)."""
+    got = tracked([DECLARED], rev).get(DECLARED)
+    if got is None: raise SystemExit(f"{DECLARED} is not committed: declare the release this tree prepares (X.Y.Z)")
+    v = got[0].decode("utf-8").strip()
+    if not kit.VERSION_RE.fullmatch(v): raise SystemExit(f"{DECLARED} holds {v!r}, not X.Y.Z")
+    return v
 
 
 def is_test(path):
@@ -100,6 +115,9 @@ def main(argv=None):
     p.add_argument("--signature", required=True); p.add_argument("--package", default=PACKAGE); p.add_argument("--revision", default="")
     a = ap.parse_args(argv)
     if not kit.VERSION_RE.fullmatch(a.version): ap.error(f"--version {a.version!r} is not X.Y.Z")
+    declared = declared_version()
+    if a.version != declared:   # audit4-F129: the tag names the release the reviewed tree prepares, nothing else
+        raise SystemExit(f"--version {a.version} is not the version this tree declares ({DECLARED}: {declared})")
     # the signer key comes from git like every other member, never from the working tree (nit-c-R, review 6078274992)
     key = tracked([f"sdd/tools/{SIGNER}"]).get(f"sdd/tools/{SIGNER}")
     if key is None: raise SystemExit(f"sdd/tools/{SIGNER} is not committed: commit the release signer's public key first")
