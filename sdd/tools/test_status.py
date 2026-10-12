@@ -167,6 +167,13 @@ class StatusCheck(unittest.TestCase):
                  f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
         self.assertFails(r"is a staging check that cites no stored report")
 
+    def test_a_row_that_only_opens_a_staging_run_is_no_staging_check(self):
+        # a pending item asking for a remote-suite run is not the run (PRG-756 false positive)
+        self.prg("Fixture batch merged", "reported complete", "Claude (implementer)",
+                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite, owner tester due now")
+        code, out = run(self.root)
+        self.assertNotIn("is a staging check that cites no stored report", out)
+
     def test_staging_row_citing_a_stored_report_passes(self):
         self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
                  f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging report-sha256:{self.STAGED[1]}")

@@ -667,7 +667,8 @@ for i, c, line in prg:
 # Mac", escapes the rule above, and the next run overwrites the file
 STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
 for i, c, line in prg:
-    if EVID["manifest"] and num(i) >= STAGING_FROM and re.search(r"resolves:\S*-staging|remote suite", line) and not REPORT_TOKEN.search(line):
+    # the run is the row's subject or a resolves: of a staging item; a remote suite only asked for in a pending: is not one
+    if EVID["manifest"] and num(i) >= STAGING_FROM and (re.search(r"resolves:\S*-staging", line) or "remote suite" in c[2].lower()) and not REPORT_TOKEN.search(line):
         fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
