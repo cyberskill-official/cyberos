@@ -19,6 +19,12 @@ export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: 
   return { available: false, reason: NO_PROFILE };
 }
 
+// ---------- context selections (F-061): a removal is not optimistic ----------
+export function applyRemoval<S extends { id: string }>(selections: S[], id: string, r: Resp): { selections: S[]; message: string } {
+  if (r?.ok) return { selections: selections.filter((x) => x.id !== id), message: "" };
+  return { selections, message: `Not removed${r ? ` (${r.status})` : ""}: ${why(r)}; it is still part of the context` };
+}
+
 // ---------- Gate 2 refusals (F-057): the same states as Gate 1 ----------
 export type Gate2Refusal = { kind: "stale"; message: string; cited: string; current: string | null } | { kind: "decided"; message: string } | { kind: "message"; message: string };
 export function gate2Refusal(r: Resp, cited: string, current: string | null): Gate2Refusal {

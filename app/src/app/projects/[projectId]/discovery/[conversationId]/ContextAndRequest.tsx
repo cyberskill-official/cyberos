@@ -7,9 +7,11 @@
 import { useEffect, useState } from "react";
 import type { InferenceRequestResult, JobView } from "@/domain/inference";
 import { api } from "@/ui/api";
-import { aiRefusalText, composeOutcome } from "@/ui/outcomes";
+import { aiRefusalText, applyRemoval, composeOutcome, why, type Resp } from "@/ui/outcomes";
 
 const rid = () => crypto.randomUUID();
+// Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
+const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
 export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
@@ -22,8 +24,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     if (!queuedId) return;
     let stop = false;
     const tick = async () => {
-      const r = await fetch(`/api/v1/inference/jobs/${queuedId}`, { cache: "no-store" });
-      if (!stop && r.ok) { const v = (await r.json()) as JobView; setJob(v); if (["completed", "failed", "expired", "cancelled"].includes(v.state)) return; }
+      const r = await call(`/api/v1/inference/jobs/${queuedId}`);
+      if (!stop && r?.ok) { const v = r.data as JobView; setJob(v); if (["completed", "failed", "expired", "cancelled"].includes(v.state)) return; }
       if (!stop) setTimeout(() => void tick(), 3000);
     };
     void tick();
@@ -31,20 +33,20 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   }, [queuedId]);
   async function cancel() {
     if (!queuedId) return;
-    const r = await fetch(`/api/v1/inference/jobs/${queuedId}/cancel`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ requestId: rid() }) });
-    setMsg(r.ok ? "Request cancelled." : `Not cancelled: ${(await r.json()).error}`);
+    const r = await call(`/api/v1/inference/jobs/${queuedId}/cancel`, { requestId: rid() });
+    setMsg(r?.ok ? "Request cancelled." : `Not cancelled: ${why(r)}`);
   }
 
   async function add() {
-    const r = await fetch(`/api/v1/conversations/${conversationId}/context`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ refType, refId, requestId: rid() }) });
-    const b = await r.json();
-    if (!r.ok) { setMsg(r.status === 404 ? "Not a reference of this project." : `Not selected: ${b.error}`); return; }
+    const r = await call(`/api/v1/conversations/${conversationId}/context`, { refType, refId, requestId: rid() });
+    if (!r?.ok) { setMsg(r?.status === 404 ? "Not a reference of this project." : `Not selected: ${why(r)}`); return; }
+    const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((s) => [...s, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); setMsg("");
   }
   async function remove(id: string) {
-    await fetch(`/api/v1/conversations/${conversationId}/context/${id}?requestId=${rid()}`, { method: "DELETE" });
-    setSelections((s) => s.filter((x) => x.id !== id));
+    // Not optimistic: the list changes only when the server removed the selection (AC-05: what is shown is what is sent).
+    const r = await call(`/api/v1/conversations/${conversationId}/context/${id}?requestId=${rid()}`, undefined, "DELETE");
+    const o = applyRemoval(selections, id, r); setSelections(o.selections); setMsg(o.message);
   }
   async function request() {
     // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
