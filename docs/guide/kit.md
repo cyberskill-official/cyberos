@@ -239,6 +239,7 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 
 ## 12. Not supported yet
 
+- **Licence and terms.** The kit has no licence or terms yet: no release carries a licence, terms or notice file, and no kit file carries a copyright header. Terms for projects that use the kit are pending with CyberSkill (open item `kit-licence`), to be settled before the kit pilot and before any project outside CyberSkill receives it. Until they are, ask the maintainers (section 2) before you commit `sdd/kit.py`, the kit's workflows or its rendered templates into a public repository, or into one whose own licence would then cover them.
 - **Re-rendering scaffolded files on update.** An update changes `sdd/sdd.toml` and `sdd/kit.py` only. Workflows (`sdd-gate.yml`, `review-evidence*.yml`, `kit-update.yml`), `AGENTS.md` and the other scaffolded files keep the release they were written from; no command updates them from a newer release's templates. The workflows' stamp makes the difference visible (section 10), but merging the template changes is done by hand.
 - **Pinning a chosen older release without its `sha256`.** `update` always takes the newest release that verifies; for another one you need its `sha256` from the maintainers.
 - **A public channel for the installer, the signer line or the pin.** The package is private and refuses anonymous reads; `kit.py` and `kit-signer.pub` come from the maintainers by the hand-over in section 2, checked against the fingerprint over a second channel.
