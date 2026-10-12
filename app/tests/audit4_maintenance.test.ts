@@ -1,0 +1,133 @@
+// REC-AUDIT-004 F-024, DEC-126: "Recovery in progress" (spec section 13) is an organization-level maintenance flag in the
+// database. S sets and clears it through set_maintenance (replay scoped like the other transition functions, logged in
+// request_log); each window is one row of maintenance_windows, ended once and never rewritten. While a window is open every
+// write function refuses with ERR_MAINTENANCE before anything else; reads keep working.
+//
+// Write function (the definition this file and migration 0060 share): a function in schema public, not a trigger, that
+// service_role may execute and whose body contains a data-changing statement (INSERT INTO, UPDATE ... SET, DELETE FROM).
+// Two are exempt by name: set_maintenance (the switch itself; clearing must work while the flag is set) and
+// authorize_object_access (it records a read in object_access_log; reads keep working). A function that writes only by
+// calling a write function is refused by its callee's guard.
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { open, seed, U, type Db } from "./db";
+
+let db: Db; let project: string;
+const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Promise<T> => {
+  const ph = args.map((_, i) => `$${i + 1}`).join(",");
+  return (await db.query<{ r: T }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
+};
+const rid = () => randomUUID();
+const EXEMPT = ["authorize_object_access", "set_maintenance"];
+/** The 68 write functions that carry the guard (migration 0060). */
+const GUARDED = `add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
+  cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
+  create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
+  designate_evidence_reviewer expire_jobs export_project_archive export_task_bundle gate1_approve gate2_accept grant_god log_and_return
+  mark_ready pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
+  record_coverage_unit record_handoff record_lesson record_migration_dry_run record_override record_projection record_proof record_release
+  record_review record_run_manifest record_submission_review remove_member report_progress reserve_allowance resolve_finding
+  revoke_attestation revoke_device revoke_god rollback_adapter_migration save_draft select_context set_adapter_config set_ai_pause
+  set_assumption_status set_authorization settle_job_reservation settle_reservation stage_attachment start_conversation
+  submit_delivery`.split(/\s+/);
+/** The write functions by the definition above (exemptions included, so the test sees them). */
+const writeFunctions = async () => (await db.query<{ proname: string; sig: string; call: string; src: string }>(`
+  select p.proname, p.oid::regprocedure::text as sig, p.prosrc as src,
+         format('select %s(%s)', p.oid::regproc, coalesce((select string_agg(format('null::%s', format_type(t, null)), ', ' order by o)
+                                                             from unnest(p.proargtypes) with ordinality as a(t, o)), '')) as call
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype
+    and has_function_privilege('service_role', p.oid, 'EXECUTE')
+    and p.prosrc ~* '(insert\\s+into|update\\s+[a-z_.]+\\s+set|delete\\s+from)'
+  order by 1, 2`)).rows;
+/** The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. */
+const guardFirst = (src: string) => {
+  const i = src.search(/\bbegin\b/i);
+  return i >= 0 && /^\s*($|declare\b)/i.test(src.slice(0, i)) && /^begin\s+perform maintenance_guard\(\);/i.test(src.slice(i));
+};
+
+beforeAll(async () => {
+  db = await open(); ({ project } = await seed(db));
+});
+
+describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", () => {
+  it("only S may set it; a member is refused and nothing is recorded", async () => {
+    await expect(rpc("set_maintenance", [true, "restore drill", U.demo, rid()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from maintenance_windows`)).rows[0].n).toBe(0);
+    await expect(rpc("set_maintenance", [true, "  ", U.stephen, rid()])).rejects.toThrow(/ERR_UNPROCESSABLE/);
+  });
+
+  it("S sets it with a reason; the window records reason, actor and time; the call is replayed for S alone", async () => {
+    const r = rid();
+    const set = await rpc<{ status: string; window_id: string; reason: string; started_at: string }>("set_maintenance", [true, "restore drill", U.stephen, r]);
+    expect(set.status).toBe("set"); expect(set.reason).toBe("restore drill");
+    const w = (await db.query<{ reason: string; started_by: string; started_at: string; ended_at: string | null }>(
+      `select reason, started_by, started_at, ended_at from maintenance_windows where id = $1`, [set.window_id])).rows[0];
+    expect(w).toMatchObject({ reason: "restore drill", started_by: U.stephen, ended_at: null });
+    expect(w.started_at).toBeTruthy();
+    expect(await rpc("set_maintenance", [true, "restore drill", U.stephen, r])).toEqual(set);                 // retry: the recorded response
+    await expect(rpc("set_maintenance", [true, "restore drill", U.demo, r])).rejects.toThrow(/ERR_CONFLICT/);   // another actor's id
+    const log = await db.query(`select 1 from request_log where request_id = $1 and operation = 'set_maintenance' and actor_id = $2`, [r, U.stephen]);
+    expect(log.rows.length).toBe(1);
+    expect((await rpc<{ status: string }>("set_maintenance", [true, "again", U.stephen, rid()])).status).toBe("unchanged");
+  });
+
+  it("while it is set a member's write is refused with ERR_MAINTENANCE naming the reason; S's writes too", async () => {
+    await expect(rpc("create_draft", [project, "During recovery", U.demo, rid()])).rejects.toThrow(/ERR_MAINTENANCE: .*restore drill/);
+    await expect(rpc("create_package", [project, "During recovery", U.stephen, rid()])).rejects.toThrow(/ERR_MAINTENANCE/);
+    await expect(rpc("add_member", [project, U.outsider, U.stephen, rid()])).rejects.toThrow(/ERR_MAINTENANCE/);
+  });
+
+  it("every write function refuses while it is set, whatever its arguments (the guard runs first)", async () => {
+    const fns = (await writeFunctions()).filter((f) => !EXEMPT.includes(f.proname));
+    for (const f of fns) await expect(db.query(f.call), f.sig).rejects.toThrow(/ERR_MAINTENANCE/);
+  });
+
+  it("reads keep working while it is set", async () => {
+    expect((await rpc<{ project: { id: string } } & Record<string, unknown>>("project_view", [project, U.demo]))).toBeTruthy();
+    expect((await db.query(`select * from my_projects($1)`, [U.demo])).rows.length).toBe(1);
+    expect(await rpc("resume_view", [U.demo])).toBeTruthy();
+    const v = await rpc<{ active: boolean; reason: string; started_at: string }>("maintenance_view", [U.demo]);
+    expect(v).toMatchObject({ active: true, reason: "restore drill" }); expect(v.started_at).toBeTruthy();
+  });
+
+  it("a member cannot clear it; S clears it, recorded once; writes work again", async () => {
+    await expect(rpc("set_maintenance", [false, null, U.demo, rid()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    const cleared = await rpc<{ status: string }>("set_maintenance", [false, "restore verified", U.stephen, rid()]);
+    expect(cleared.status).toBe("cleared");
+    const w = (await db.query<{ ended_by: string; end_reason: string; ended_at: string }>(`select ended_by, end_reason, ended_at from maintenance_windows`)).rows;
+    expect(w).toHaveLength(1); expect(w[0]).toMatchObject({ ended_by: U.stephen, end_reason: "restore verified" }); expect(w[0].ended_at).toBeTruthy();
+    expect((await rpc<{ status: string }>("set_maintenance", [false, null, U.stephen, rid()])).status).toBe("unchanged");
+    expect((await rpc<{ draft_id: string }>("create_draft", [project, "After recovery", U.demo, rid()])).draft_id).toBeTruthy();
+    expect(await rpc("maintenance_view", [U.demo])).toMatchObject({ active: false });
+  });
+
+  it("the history is not rewritable: a window is ended once, never edited or deleted, whatever the role", async () => {
+    const id = (await db.query<{ id: string }>(`select id from maintenance_windows limit 1`)).rows[0].id;
+    await expect(db.query(`update maintenance_windows set reason = 'rewritten' where id = $1`, [id])).rejects.toThrow(/immutable/);
+    await expect(db.query(`update maintenance_windows set ended_at = now() where id = $1`, [id])).rejects.toThrow(/immutable/);
+    await expect(db.query(`delete from maintenance_windows where id = $1`, [id])).rejects.toThrow(/immutable/);
+    const ix = await db.query(`select 1 from pg_indexes where schemaname = 'public' and tablename = 'maintenance_windows' and indexdef ilike 'create unique index%where (ended_at is null)%'`);
+    expect(ix.rows.length, "at most one open window").toBe(1);
+    const s = (await rpc<{ history: unknown[] }>("maintenance_view", [U.stephen])).history;
+    expect(Array.isArray(s)).toBe(true);
+    expect((await rpc<Record<string, unknown>>("maintenance_view", [U.demo])).history).toBeUndefined();   // history is S's
+  });
+
+  it("every write function carries the guard as its first statement; the exemptions are exactly the two named", async () => {
+    const fns = await writeFunctions();
+    const names = fns.map((f) => f.proname);
+    expect(names.filter((n) => EXEMPT.includes(n)).sort()).toEqual(EXEMPT);
+    // The guarded list, pinned: a new write function changes this list in review, and must carry the guard to pass below.
+    expect(names.filter((n) => !EXEMPT.includes(n))).toEqual(GUARDED);
+    const unguarded = fns.filter((f) => !EXEMPT.includes(f.proname) && !guardFirst(f.src)).map((f) => f.sig);
+    expect(unguarded).toEqual([]);
+  });
+
+  it("the switch and the guard are server-only functions", async () => {
+    for (const sig of ["set_maintenance(boolean,text,uuid,uuid)", "maintenance_guard()", "maintenance_view(uuid)"]) {
+      for (const role of ["anon", "authenticated"])
+        expect((await db.query<{ ok: boolean }>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, sig])).rows[0].ok, `${role} ${sig}`).toBe(false);
+    }
+  });
+});

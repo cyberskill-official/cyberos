@@ -56,6 +56,23 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
   );
 }
 
+/** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
+ *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
+export function MaintenanceControl({ active }: { active: boolean }) {
+  const { run, msg, busy } = useAction(); const [reason, setReason] = useState("");
+  const send = (on: boolean) => void run(api("/api/v1/admin/maintenance", { active: on, reason: reason.trim() || null, requestId: rid() })).then((r) => { if (r?.ok) setReason(""); });
+  return (
+    <p>
+      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder={active ? "note (optional, kept in the history)" : "reason (shown to every user)"} />{" "}
+      {active
+        ? <button disabled={busy} onClick={() => send(false)}>End recovery</button>
+        : <button disabled={busy || !reason.trim()} onClick={() => send(true)}>Start recovery (read-only)</button>}
+      <Msg msg={msg} />
+    </p>
+  );
+}
+
 /** The approver's controls on the project page: members and AI pause (REQ-J01-02; spec section 13 paused state). */
 export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
   projectId: string; members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>;
