@@ -564,5 +564,54 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("w.ps1: UTF-16", r.stdout)
 
 
+class Precheck(unittest.TestCase):
+    """REC-AUDIT-004 F-069: precheck.sh never reports a pass after skipping a scanner, refuses a scanner that cannot run
+    or is not the gate's version, and runs the gate's steps."""
+    PRE = REPO / "sdd/tools/precheck.sh"
+
+    def run_pre(self, *args, **env):
+        env = {**os.environ, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", **env}   # never the whole rehearsal: it runs these tests
+        return subprocess.run(["bash", str(self.PRE), *args], cwd=REPO, env=env, capture_output=True, text=True, timeout=60)
+
+    def stub(self, d, name, body):
+        p = Path(d) / name; p.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8"); p.chmod(0o755); return str(p)
+
+    def test_a_missing_scanner_is_no_pass(self):
+        r = self.run_pre("--skip-app", SEMGREP="no-such-semgrep-xyz", GITLEAKS="no-such-gitleaks-xyz")
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 2, out[-2000:])
+        self.assertIn("semgrep", out); self.assertIn("gitleaks", out); self.assertNotIn("precheck passed —", out)
+
+    def test_a_scanner_that_cannot_run_or_is_another_version_fails(self):
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            broken = self.stub(d, "broken", "echo 'cannot start' >&2; exit 3")
+            sem_ok, leaks_ok = self.stub(d, "sem", f"echo {semgrep_pin}"), self.stub(d, "leaks", f"echo v{gitleaks_pin}")
+            for env, needle in (({"SEMGREP": broken, "GITLEAKS": leaks_ok}, "semgrep exists but cannot run"),
+                                ({"SEMGREP": sem_ok, "GITLEAKS": broken}, "gitleaks exists but cannot run"),
+                                ({"SEMGREP": self.stub(d, "old", "echo 1.0.0"), "GITLEAKS": leaks_ok}, f"not the gate's {semgrep_pin}")):
+                r = self.run_pre("--skip-app", **env)
+                self.assertEqual(r.returncode, 1, (env, r.stdout[-2000:], r.stderr[-2000:])); self.assertIn(needle, r.stdout + r.stderr)
+            r = self.run_pre("--skip-app", SEMGREP=sem_ok, GITLEAKS=leaks_ok)   # the control: the gate's versions pass
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = self.run_pre("--skip-app", "--allow-partial", SEMGREP="no-such-semgrep-xyz", GITLEAKS=leaks_ok)
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn("semgrep: no, gitleaks: yes", r.stdout)
+
+    def pins(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
+
+    def test_precheck_runs_the_gates_steps(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        pre = self.PRE.read_text(encoding="utf-8")
+        tests = lambda t: sorted(re.findall(r"sdd/tools/test_\w+\.py", re.search(r"python3 -m unittest[^\n]*", t).group(0)))
+        self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
+                     "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
+                     "-name '*.bak' -o -name '*.bak[0-9]*'"):
+            self.assertIn(step, pre, step); self.assertIn(step, wf, step)
+        self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
+
+
 if __name__ == "__main__":
     unittest.main()

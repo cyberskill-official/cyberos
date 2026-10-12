@@ -220,6 +220,11 @@ jobs:
             tools="$tools/sdd/tools"
           fi
           SDD_ROOT="$PWD" python3 "$tools/governed_paths.py" --base "$base"
+      - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
+        run: |
+          backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
+          if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
+          echo "none"
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
