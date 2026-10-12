@@ -3,8 +3,8 @@
 //                                                           node scripts/readonly-checks.mjs PRODUCTION_DATABASE_URL
 // The argument names the environment variable that holds the connection string; the string itself is never printed.
 // Everything runs inside one READ ONLY transaction with a statement timeout: nothing can be written.
-// Reports: migration level; public functions that anon or authenticated can EXECUTE (only is_current_member may be
-// executable by authenticated, nothing by anon, trigger functions included — 0012, 0025); public tables without row-level security; default
+// Reports: migration level; public functions that anon or authenticated can EXECUTE (only is_member_here may be
+// executable by authenticated, nothing by anon, trigger functions included — 0012, 0025, 0047); public tables without row-level security; default
 // privileges that would grant EXECUTE on future functions; per-table row counts and project names (main must hold only
 // labelled test rows — DEC-043, DEC-066). Exit 1 when a privilege or RLS expectation fails.
 import { connectClient } from "./pg-connect.mjs";
@@ -45,7 +45,7 @@ try {
     where n.nspname = 'public'
       and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
     order by 1`);
-  const allowed = new Set(["is_current_member"]);
+  const allowed = new Set(["is_member_here"]);   // 0047 (REC-AUDIT-004 F-037); is_current_member until 0046
   console.log(`\npublic functions executable by anon or authenticated: ${fns.length}`);
   for (const f of fns) {
     const ok = !f.anon && f.authenticated && allowed.has(f.name);

@@ -7,7 +7,7 @@
 // Object names:
 //   table / view / sequence  public.<relation>
 //   column                   public.<relation>.<column>
-//   function                 public.<name>(<argument types>)       e.g. public.is_current_member(uuid, uuid)
+//   function                 public.<name>(<argument types>)       e.g. public.is_member_here(uuid)
 //   default                  default:<owner role>:<schema | *>:<tables | sequences | functions>   (* = all schemas)
 
 export type Grantee = "PUBLIC" | "anon" | "authenticated";
@@ -64,8 +64,8 @@ const PLATFORM_DEFAULTS: CatalogEntry[] = (["tables", "sequences", "functions"] 
 
 export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
   ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}`, since: m })),
-  { grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE",
-    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself", since: "0012" },
+  { grantee: "authenticated", kind: "function", object: "public.is_member_here(uuid)", privilege: "EXECUTE",
+    reason: "RLS policies evaluate is_member_here() as the calling role; security definer, stable, answers only for auth.uid() (0047, REC-AUDIT-004 F-037; replaces the 0012 grant on is_current_member(uuid, uuid), whose user argument was the caller's choice)", since: "0047" },
   ...PLATFORM_DEFAULTS,
 ];
 
