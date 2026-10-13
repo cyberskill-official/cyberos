@@ -647,6 +647,24 @@ class GovernedPaths(unittest.TestCase):
             gp.enforcement_changes(self.root, self.base)
         self.assertNotEqual(raised.exception.code, 0)
 
+    def test_a_git_show_failing_on_both_sides_fails_closed(self):
+        # review8-notes N-2: git show failing at the base and at HEAD read as None twice, which compared equal, so a
+        # removed gate step and a changed sdd.toml read as no change
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write(".github/workflows/sdd-gate.yml", wf.replace(gate_step(wf), ""))
+        self.write("sdd/sdd.toml", toml(GOVERNED + ["ai"])); self.commit("drop the step, widen the list")
+        self.assertTrue(gp.enforcement_changes(self.root, base))   # seen when git works
+        real = gp.git
+        gp.git = lambda root, *args: None if args and args[0] == "show" else real(root, *args)
+        with self.assertRaises(SystemExit) as raised:
+            gp.enforcement_changes(self.root, base)
+        self.assertNotEqual(raised.exception.code, 0)
+
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
         listed = re.search(r"(?m)^governed = \[(.*)\]", cfg_text)
