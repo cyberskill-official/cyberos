@@ -314,8 +314,8 @@ class GovernedPaths(unittest.TestCase):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
         base = git(self.root, "rev-parse", "HEAD")
-        self.write(".github/workflows/sdd-gate.yml", wf.replace("timeout-minutes: 15", "timeout-minutes: 16", 1)); self.commit("other step")
-        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # another part of the workflow
+        self.write(".github/workflows/sdd-gate.yml", wf.replace("npm run typecheck && npm test", "npm run typecheck && npm test --silent", 1)); self.commit("other step")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step of another job (a job's own keys are compared: security review of 355f9ede)
         step = gate_step(wf); self.assertIsNotNone(step)
         self.write(".github/workflows/sdd-gate.yml", wf.replace(step, "")); self.commit("drop the step")
         code, out = self.run_tool("--base", base)
@@ -571,8 +571,37 @@ class GovernedPaths(unittest.TestCase):
         impostor = "  shadow:\n    name: gate\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n"
         self.write(".github/workflows/sdd-gate.yml", wf[:jobs] + impostor + wf[jobs:]); self.commit("a job named gate")
         code, out = self.run_tool("--base", base)
-        self.assertEqual(code, 1, out); self.assertIn("reports a required check", out)
+        self.assertEqual(code, 1, out); self.assertIn("decides which required check it reports", out)
         code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "x [gate-change]"}); self.assertEqual(code, 0, out)
+
+    def test_a_job_named_gate_in_any_yaml_form_is_an_enforcement_change(self):
+        # security review of 355f9ede: a name read by indentation misses a flow mapping or a block scalar; any job added
+        # to sdd-gate.yml, or any change to a job's own keys, is an enforcement change whatever its name's syntax
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        jobs = wf.index("\njobs:\n") + len("\njobs:\n")
+        app = wf.index("\n  app:\n") + 1
+        for label, text in (
+                ("flow mapping", wf[:jobs] + '  shadow: {name: gate, runs-on: ubuntu-24.04, steps: [{run: "true"}]}\n' + wf[jobs:]),
+                ("block scalar", wf[:jobs] + "  shadow:\n    name: >-\n      gate\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n" + wf[jobs:]),
+                ("an existing job renamed", wf[:app] + wf[app:].replace("  app:\n", "  app:\n    name: \"gate\"\n", 1))):
+            with self.subTest(form=label):
+                self.assertNotEqual(text, wf)
+                self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"impostor {label}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn("enforcement change", out)
+
+    def test_a_failing_git_diff_fails_closed(self):
+        # security review of 355f9ede: a git call that fails must not read as "no change"
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        real = gp.git
+        gp.git = lambda root, *args: None if args and args[0] == "diff" else real(root, *args)
+        with self.assertRaises(SystemExit) as raised:
+            gp.enforcement_changes(self.root, self.base)
+        self.assertNotEqual(raised.exception.code, 0)
 
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
