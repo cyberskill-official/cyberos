@@ -205,6 +205,37 @@ def gate_step(text):
     return m.group(0).rstrip() if m else None
 
 
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+def gate_prelude(text):
+    """(top-level settings, gate job keys, earlier steps) of a workflow text, or None when it has no gate job: what runs
+    before the governed-paths step or around it and can change what it runs (review 6131483403 low 3). Top-level: every
+    key but jobs (env, defaults, permissions, on). Gate job keys: if, needs, env, runs-on, container and the rest,
+    everything of the job but its steps. Earlier steps: each step before the governed-paths step that names $GITHUB_PATH
+    or $GITHUB_ENV or runs an action (uses:). Comment and blank lines are dropped. This reads the YAML by indentation,
+    not with a YAML parser, and finds a variable only by its name: a step that writes $GITHUB_ENV through a name it
+    builds at run time, or a later step that changes nothing here, is not seen. It makes the usual edits visible; it
+    cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
+    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    top, job, steps, section, in_job, in_steps = [], [], [], None, False, False
+    for l in lines:
+        if indent(l) == 0: section = l.split(":", 1)[0].strip()
+        if section != "jobs": top.append(l); continue
+        if indent(l) <= 2: in_job, in_steps = l.strip() == "gate:", False; continue
+        if not in_job: continue
+        if indent(l) == 4: in_steps = l.strip() == "steps:"
+        if in_steps and indent(l) > 4:
+            if l.lstrip().startswith("- ") and (not steps or indent(l) <= indent(steps[-1][0])): steps.append([l])
+            elif steps: steps[-1].append(l)
+        elif not in_steps or l.strip() == "steps:": job.append(l)
+    if not job: return None
+    gate = next((n for n, s in enumerate(steps) if re.match(r"\s*- name: Governed paths\b", s[0])), len(steps))
+    risky = ["\n".join(s) for s in steps[:gate] if any(re.search(r"GITHUB_PATH|GITHUB_ENV|^\s*(- )?uses:", x) for x in s)]
+    return "\n".join(top), "\n".join(job), risky
+
+
 def enforcement_changes(root, base):
     """What base..HEAD changes of the gate's own enforcement: the WATCHED files, the workflow step, the [repository],
     [implementation] and [kit] tables of sdd/sdd.toml as parsed, and the two allow-list values."""
@@ -212,9 +243,14 @@ def enforcement_changes(root, base):
     status = (git(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", *WATCHED) or "").split("\0")
     for st, name in zip(status[0::2], status[1::2]):
         out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')}")
-    was, now = gate_step(git(root, "show", f"{base}:{WORKFLOW}")), gate_step(git(root, "show", f"HEAD:{WORKFLOW}"))
+    wf0, wf1 = git(root, "show", f"{base}:{WORKFLOW}"), git(root, "show", f"HEAD:{WORKFLOW}")
+    was, now = gate_step(wf0), gate_step(wf1)
     if was != now:
         out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
+    p0, p1 = gate_prelude(wf0), gate_prelude(wf1)
+    for i, what in enumerate(("top-level settings (env, defaults, permissions, on)", "gate job (if, needs, env and its other keys)",
+                              "step before the governed-paths step that names $GITHUB_PATH or $GITHUB_ENV or runs an action")):
+        if (p0 and p0[i]) != (p1 and p1[i]): out.append(f"{WORKFLOW}: {what} changed")
     if git(root, "show", f"{base}:{CONFIG}") != git(root, "show", f"HEAD:{CONFIG}"):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
         if t0 is None or t1 is None:
