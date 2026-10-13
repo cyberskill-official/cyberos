@@ -274,6 +274,11 @@ jobs:
           backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
           if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
           echo "none"
+      - name: No tracked source file is matched by an ignore rule (LSN-002; precheck.sh also checks untracked ones)
+        run: |
+          hidden="$(git ls-files -ci --exclude-standard -- app sdd docs .github)"
+          if [ -n "$hidden" ]; then printf '%s\n' "$hidden"; echo "an ignore rule matches these tracked files, so a new file beside them would be hidden from git: anchor the rule (LSN-002)"; exit 1; fi
+          echo "none"
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
@@ -284,6 +289,13 @@ jobs:
         # the checksum-verified gitleaks the secret-scan step left in the workspace goes on PATH, so the gitleaks-backed
         # scan tests run here instead of skipping (T-1, review 6083604295)
         run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+      # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
+      # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen)
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.10"
+      - name: The same tests under Python 3.10, the kit's floor (LSN-015)
+        run: PATH="$PWD:$PATH" python3.10 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

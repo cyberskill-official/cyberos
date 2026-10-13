@@ -9,6 +9,7 @@ Read `AGENTS.md` first and follow its arrival protocol. You are an implementer (
 
 **Conventions the check enforces** (from PRG-178; REC-AUDIT-002, PLAN-RW-001)
 - One task per commit, task id first in the subject; the tasks of one feature or work package share one branch and one pull request, related work joins it and unrelated work gets its own (C-37 v0.6, DEC-086).
+- `sdd/tools` runs on Python 3.10 or later: nothing newer than 3.10 without a fallback (`tomllib` has one in `sdd_config.py`). The gate runs the tool tests on the runner's Python and again on 3.10 (LSN-015).
 - A task row reported complete carries `files:` (each path must exist in git), `deviations:` (what the task text asks for and the work does not do, or `none`) and `docs:`.
 - A later row binds the task to its commit: `commit:<sha> for:<T-ID>`; a staging check names the tested commit.
 - Open items name an owner and a due point; spec debt opens `pending:spec-debt-<DEC-id>`; no gate verdict while spec debt is open.
