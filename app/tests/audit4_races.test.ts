@@ -52,6 +52,14 @@ beforeAll(async () => { db = await open(); await seed(db); });
 afterAll(async () => { await db.close?.(); });
 
 describe.skipIf(!REMOTE)("REC-AUDIT-004 races on real Postgres (staging)", () => {
+  it("control: two calls that share no lock are reported as not waiting, so a missing lock fails these tests", async () => {
+    const p = await project();
+    await withSessions(db, 2, async ([a, b]) => {
+      await expect(race(a, b, ["create_draft", [p, "one", U.demo, randomUUID()]], ["create_draft", [p, "two", U.demo, randomUUID()]]))
+        .rejects.toThrow(/did not wait/);
+    });
+  });
+
   it("F-088: removing a member while the same member is appointed approver leaves an approver who is still a member", async () => {
     const p = await project();
     await withSessions(db, 2, async ([a, b]) => {
