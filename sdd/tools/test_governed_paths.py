@@ -140,6 +140,20 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", self.base)
         self.assertEqual(code, 1, out); self.assertIn("not governed: README.md/evil.py", out)
 
+    # review 6138206684 low 1: a governed entry that is a file at the base governs that file only, but once deleted it
+    # would govern a directory of that name in the next pull request; the deletion is an enforcement change
+    def test_deleting_a_governed_file_is_an_enforcement_change(self):
+        self.write(".actrc", "-P x\n"); self.write("sdd/sdd.toml", toml(GOVERNED + [".actrc"])); self.commit("actrc [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "rm", "-q", ".actrc"); self.commit("drop .actrc")   # PR 1, undeclared
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: governed file .actrc deleted", out)
+        code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "drop .actrc [gate-change]"})
+        self.assertEqual(code, 0, out)
+        self.write("docs/a.md", "a\n"); self.commit("a governed directory's file")   # deleting other files stays allowed
+        git(self.root, "rm", "-q", "docs/a.md"); self.commit("drop it")
+        code, out = self.run_tool("--base", git(self.root, "rev-parse", "HEAD~1")); self.assertEqual(code, 0, out)
+
     def test_a_symlink_out_of_its_governed_path_fails(self):
         self.write("docs/a.md", "a\n")
         os.symlink("../app", self.root / "docs/applink"); os.symlink("/etc/passwd", self.root / "sdd/pw")

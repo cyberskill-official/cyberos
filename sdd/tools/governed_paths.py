@@ -4,7 +4,8 @@
 A change may add or modify files only under the entries of [repository] governed in sdd/sdd.toml (directories such
 as sdd, docs and .github, and named root files) or under [implementation] dir ("." makes the whole repository the
 implementation). Anything else, a directory such as ai/ or a new root file, fails: code there would reach the
-working branch with no test, lint, audit or review the gate knows of. Deleting a file is always allowed. An entry
+working branch with no test, lint, audit or review the gate knows of. Deleting a file is allowed (deleting a file a
+governed entry names is an enforcement change, below). An entry
 that is a file at the base commit governs that file only (README.md/x.py is not governed); an entry that is not a
 path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it. Git's
 own names (-z, never re-split or normalized) are judged by the same rule, sdd_config.repo_path: a changed path with a
@@ -285,6 +286,11 @@ def enforcement_changes(root, base):
     (g0, d0, _), (g1, d1, _) = config_at(root, base), config_at(root, "HEAD")
     if g0 != g1: out.append(f"[repository] governed {g0} -> {g1}")
     if d0 != d1: out.append(f"[implementation] dir {d0!r} -> {d1!r}")
+    # a governed entry that is a file at the base governs that file only; deleted (or made a directory), it would govern
+    # a directory of that name from the next pull request on (review 6138206684 low 1)
+    for g in validate(g0, d0)[0]:
+        if (git(root, "cat-file", "-t", f"{base}:{g}") or "").strip() == "blob" and (git(root, "cat-file", "-t", f"HEAD:{g}") or "").strip() != "blob":
+            out.append(f"governed file {g} deleted (an entry that is not a file governs a directory of that name)")
     return out
 
 
