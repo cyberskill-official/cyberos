@@ -10,6 +10,11 @@
 -- Rate-limiting the route at the edge is not done here (no middleware limits it; review 6131483403 low 5 suggests it).
 -- pair_device is redefined from its current definition with only the anchored text changed; the block fails the migration
 -- unless each anchor occurs exactly once. tests/review5_pairing.test.ts, tests/review4_pairing.test.ts.
+-- Correction to 0068's header (review 6131483403 low 6; 0068 is applied history and is not edited): it says set_maintenance
+-- now checks S before replay "as every other transition function since 0037 does". That is not so. add_member,
+-- remove_member, record_review, declare_contribution and apply_proposal (among others) still call replay before any
+-- authorization. Replay is scoped to request, operation and actor, so a replayed answer never crosses users; the order is
+-- the same low as review 6130228167 noted on 0036, not a rule the transition functions share.
 
 -- one row a minute: merge any duplicates (none can exist under 0065's lock), then make the minute unique
 with d as (delete from pairing_failures returning at, n)
