@@ -77,8 +77,8 @@ jobs:
   # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
   # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails here,
   # since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and the base
-  # commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than run the
-  # change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
+  # commit's copy of the check runs; a base that is not a readable commit, or governs paths but has no checker, fails
+  # closed rather than run the change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
   # 6131483403 low 3). A change to the checker or sdd_config.py, the [repository], [implementation] or [kit] table, the
   # workflow's top-level settings, this whole job, or the gate job's keys and its steps up to the one that requires this
   # job fails unless the pull request title or head commit message carries [gate-change].
@@ -111,21 +111,26 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
           tools=sdd/tools
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
-              # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
-              tools="$(mktemp -d)"
-              git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
-              git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
-            # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
-            # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
-            # never had it (the bootstrap) runs this change's own copy
-            elif [ -n "$(git log -1 --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
+          # a base that is not a commit here (a push whose before was force-pushed away, a missing or zero id) fails
+          # closed: nothing could say whether it had the checker, so this change's own copy may not run (review8-notes N-3)
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "governed paths: the base '${base}' is not a readable commit; failing closed rather than running this change's own copy"
+            exit 1
+          fi
+          if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+            # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
+            tools="$(mktemp -d)"
+            git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
+            git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
+          # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
+          # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
+          # never had it (the bootstrap) runs this change's own copy. --full-history, since a checker a merge dropped
+          # lies on a parent that history simplification does not follow (review8-L2)
+          elif [ -n "$(git log -1 --full-history --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
           except Exception: raise SystemExit(0)   # not TOML, or no tomllib: taken as listing it, so this fails closed
           raise SystemExit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
-              echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
-              exit 1
-            fi
+            echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+            exit 1
           fi
           SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 -I "$tools/governed_paths.py" --base "$base"
 

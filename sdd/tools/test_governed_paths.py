@@ -363,12 +363,44 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_step(base)
         self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
 
-    def test_the_gate_step_bootstraps_from_a_base_that_never_had_the_checker(self):
-        # the first pull request that brings the checker (#288): its base never had it and lists no governed key
+    def orphan(self, toml_text):
+        """A fresh history on branch fresh with only sdd/sdd.toml: no checker in any commit of it."""
         git(self.root, "checkout", "-q", "--orphan", "fresh"); git(self.root, "rm", "-rq", "--cached", ".")
         for p in list(self.root.iterdir()):
             if p.name != ".git": shutil.rmtree(p) if p.is_dir() else p.unlink()
-        self.write("sdd/sdd.toml", '[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n'); self.commit("no checker yet")
+        self.write("sdd/sdd.toml", toml_text); self.commit("no checker yet")
+
+    def test_the_gate_step_fails_closed_when_a_merge_dropped_the_checker(self):
+        # review8-L2: the checker lived on a side branch and a merge dropped it; the merge's tree equals its first
+        # parent's, so git log's history simplification follows that parent only and never sees the side branch
+        self.orphan('[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n')
+        git(self.root, "checkout", "-q", "-b", "side")
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("the checker, on a side branch [gate-change]")
+        git(self.root, "checkout", "-q", "fresh"); git(self.root, "merge", "-q", "-s", "ours", "--no-edit", "side")
+        base = git(self.root, "rev-parse", "HEAD")
+        simplified = git(self.root, "log", "-1", "--format=%H", base, "--", "sdd/tools/governed_paths.py")
+        self.assertEqual(simplified, "", "the shape this test needs: simplification misses the side branch")
+        self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n"); self.commit("permissive copy")
+        code, out = self.run_step(base)
+        self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
+        self.assertNotIn("every path is fine", out)
+
+    def test_the_gate_step_fails_closed_when_the_base_is_not_readable(self):
+        # review8-notes N-3: a base that is not a commit here (a push whose before was force-pushed away, a missing or
+        # zero id) may not fall through to the change's own copy of the checker
+        self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n"); self.commit("permissive copy")
+        for base in ("f" * 40, "0" * 40, ""):
+            for event in ("pull_request", "push"):
+                with self.subTest(base=base, event=event):
+                    code, out = self.run_step(base, env={"EVENT": event, "PUSH_BEFORE": base})
+                    self.assertNotEqual(code, 0, out); self.assertIn("is not a readable commit", out)
+                    self.assertNotIn("every path is fine", out)
+
+    def test_the_gate_step_bootstraps_from_a_base_that_never_had_the_checker(self):
+        # the first pull request that brings the checker (#288): its base never had it and lists no governed key
+        self.orphan('[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n')
         base = git(self.root, "rev-parse", "HEAD")
         for f in ("governed_paths.py", "sdd_config.py"):
             self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
