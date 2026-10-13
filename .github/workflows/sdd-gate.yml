@@ -1,12 +1,15 @@
 # SDD gate (PLAN-RW-001: RW-SAFE-04, RW-ENF-01; cost changes 2026-10-04, Stephen's choice B).
-# Two jobs instead of five (GitHub bills each job rounded up to a whole minute):
-#   app  — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
-#          succeeds immediately with "skipped: no app/ change", so the required check never hangs.
-#   gate — secret scan first (before any code from the pull request runs), then the governed-paths check (DEC-116),
-#          records check, stored-report
-#          verification, status/evidence/kit fixture tests, generated-docs check, dependency audit, ESLint and Semgrep
-#          (T-QUAL01-01), schema snapshot (T-QUAL01-02); then fails unless `app` succeeded.
-#          `gate` is the one required status check of the branch ruleset (RW-ENF-03).
+# Three jobs (GitHub bills each job rounded up to a whole minute):
+#   app            — typecheck + Vitest (PGlite). Runs only when the change touches app/ or this workflow; otherwise it
+#                    succeeds immediately with "skipped: no app/ change", so the required check never hangs.
+#   governed-paths — the governed-paths check (DEC-116) alone on its own runner: a checkout, then the check, nothing else
+#                    (review 6138206684 M1).
+#   gate           — first fails unless `governed-paths` succeeded, then the secret scan (before any code from the pull
+#                    request runs), records check, stored-report verification, status/evidence/kit fixture tests,
+#                    generated-docs check, dependency audit, ESLint and Semgrep (T-QUAL01-01), schema snapshot
+#                    (T-QUAL01-02); then fails unless `app` succeeded.
+#                    `gate` is the required status check of the branch ruleset (RW-ENF-03), with review-evidence; the
+#                    governed-paths job reaches the ruleset only through gate.
 # Superseded pull-request runs are cancelled; push runs on impl/first-wave never are (they are the evidence for
 # the merged commit). Actions are pinned by commit SHA. Nothing deploys, provisions or reads secrets.
 # Local rehearsal: sdd/tools/precheck.sh (fast, no Docker) or `act` (docs/guide/local-ci.md).
@@ -71,10 +74,61 @@ jobs:
           path: app/tests/reports/vitest.json
           retention-days: 90   # gate evidence outlives a wave (REC-AUDIT-002 F-06); custody copy is RW-SAFE-03
 
+  # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
+  # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails here,
+  # since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and the base
+  # commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than run the
+  # change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
+  # 6131483403 low 3). A change to the checker or sdd_config.py, the [repository], [implementation] or [kit] table, the
+  # workflow's top-level settings, this whole job, or the gate job's keys and its steps up to the one that requires this
+  # job fails unless the pull request title or head commit message carries [gate-change].
+  # The isolation (review 6138206684 M1): this job runs on its own runner with a checkout and the check only, so no other
+  # step of this workflow runs before it there (a step of the gate job could otherwise plant a usercustomize.py in the
+  # user site, a git or python3 earlier on PATH, or a ~/.gitconfig); the checkout keeps no credentials; every python3
+  # runs with -I (no user site, no PYTHON* variable, no script or working directory on sys.path). gate requires this job
+  # as its first step, before its own checkout, so nothing of the pull request has run on gate's runner when it reads the
+  # result. What the isolation cannot do: a pull request runs its own copy of this workflow, so it can drop this job, its
+  # step or gate's requirement of it, and then nothing here runs at all. The [gate-change] comparison makes that visible
+  # and deliberate; the control is who may push and merge (DEC-117, then the code-owner rule of revision v0.8, DEC-097;
+  # review 6130228167 M1, review4-ruleset-prt).
+  governed-paths:
+    name: governed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0        # the base commit and the whole range
+          persist-credentials: false
+      - name: Governed paths (the change stays inside the paths SDD governs)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          tools=sdd/tools
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+              tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
+              tools="$tools/sdd/tools"
+            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'import sys, tomllib
+          try: t = tomllib.load(sys.stdin.buffer)
+          except Exception: sys.exit(0)   # not TOML: taken as listing it, so this fails closed
+          sys.exit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
+              echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+              exit 1
+            fi
+          fi
+          SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 -I "$tools/governed_paths.py" --base "$base"
+
   gate:
     name: gate
     if: always()
-    needs: [app]
+    needs: [app, governed-paths]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -82,11 +136,19 @@ jobs:
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
       GIT_NO_REPLACE_OBJECTS: "1"   # refs/replace/* cannot change what a commit's tree reads
     steps:
+      # First, before the checkout and any code of the pull request on this runner (review 6138206684 M1): the required
+      # check gate fails when the governed-paths job did not succeed.
+      - name: The governed-paths job succeeded
+        env:
+          GOVERNED: ${{ needs.governed-paths.result }}
+        run: |
+          echo "governed paths: ${GOVERNED}"
+          [ "${GOVERNED}" = success ] || { echo "the governed-paths job did not succeed"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           fetch-depth: 0        # the drift check diffs against the approved Gate 1 commit; gitleaks reads history
           fetch-tags: true      # custody tags baseline-*-accepted, gate1-*
-      # First, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
+      # Next, before any step runs code from the pull request (R-L1, review 6056200062): only git, the gitleaks
       # release and an isolated python3 -I that parses sdd/sdd.toml as data run here; gitleaks takes its rules from
       # .github/gitleaks.toml and none of its configuration from the rest of the tree (S-M1, T-L1).
       - name: Secret scan (gitleaks, checksum-verified release binary)
@@ -203,41 +265,6 @@ jobs:
               i = end + 1
           for sha, e in bad: print(f"{sha}: commit object holds {e}; the secret scan reads UTF-8 only, commit it again as UTF-8")
           sys.exit(1 if bad else 0)'
-      # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
-      # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails
-      # here, since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and
-      # the base commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than
-      # run the change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml with
-      # an isolated python3 -I, so a quoted or dotted key is seen; review 6131483403 low 3). A change to the checker or
-      # sdd_config.py, this step, the [repository], [implementation] or [kit] table, the workflow's top-level settings,
-      # this job's keys (if, needs, env) or an earlier step of this job that names $GITHUB_PATH or $GITHUB_ENV or runs an
-      # action fails unless the pull request title or head commit message carries [gate-change]. Those last checks read
-      # the YAML by indentation and find a variable by its name, so a step that builds the name at run time is not seen.
-      # None of this stops a pull request that edits this step out of its own copy of the workflow, which is what runs:
-      # the control for that is who may push and merge (DEC-117, then the code-owner rule of revision v0.8, DEC-097), not
-      # this step (review 6130228167 M1)
-      - name: Governed paths (the change stays inside the paths SDD governs)
-        env:
-          EVENT: ${{ github.event_name }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
-          tools=sdd/tools
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
-              tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
-              tools="$tools/sdd/tools"
-            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'import sys, tomllib
-          try: t = tomllib.load(sys.stdin.buffer)
-          except Exception: sys.exit(0)   # not TOML: taken as listing it, so this fails closed
-          sys.exit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
-              echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
-              exit 1
-            fi
-          fi
-          SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 "$tools/governed_paths.py" --base "$base"
       - name: No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069)
         run: |
           backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"

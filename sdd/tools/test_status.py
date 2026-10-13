@@ -72,6 +72,12 @@ class StatusCheck(unittest.TestCase):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         gate = wf[wf.index("\n  gate:\n"):]
         steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", gate)
+        # review 6138206684 M1: before the checkout, gate's one earlier step reads the governed-paths job's result, with no
+        # repository on the runner
+        self.assertEqual(steps[0][0], "The governed-paths job succeeded", steps[:3])
+        first = gate[gate.index("- name: The governed-paths job succeeded"):gate.index("\n      - ", gate.index("- name: The governed-paths job succeeded") + 1)]
+        self.assertNotIn("sdd/tools", first); self.assertNotIn("python3", first); self.assertIn("needs.governed-paths.result", first)
+        steps = steps[1:]
         self.assertTrue(steps[0][1].startswith("actions/checkout@"), steps[:2])
         self.assertTrue(steps[1][0].startswith("Secret scan"), steps[:2])
         scan = gate[gate.index("- name: Secret scan"):gate.index("\n      - ", gate.index("- name: Secret scan") + 1)]
