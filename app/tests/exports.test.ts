@@ -182,4 +182,16 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     expect(s).toMatchObject({ id: outOfScope.submission_id, output_ref: "commit Y", in_scope: false, accepted: false, decision: null });
     expect(s.runs).toEqual([expect.objectContaining({ id: runOut.run_manifest_id, out_of_scope_tasks: ["T-ELSEWHERE-01"] })]);
   });
+
+  it("out-of-scope work cannot satisfy acceptance: with every criterion satisfied, Gate 2 still refuses it (AC-29, 0075)", async () => {
+    for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [outOfScope.submission_id, outOfScope.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
+    const blockers = (await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [outOfScope.submission_id])).rows[0].b;
+    expect(blockers).toEqual([`run ${runOut.run_manifest_id} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+    await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
+      .rejects.toThrow(/not acceptable: .*outside the approved revision's tasks/);
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const s = t.deliveries.find((x: any) => x.title === "Unbounded delivery").submissions[0];
+    expect(s.acceptance_blockers).toEqual(blockers);
+  });
 });
