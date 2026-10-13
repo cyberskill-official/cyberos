@@ -91,8 +91,8 @@ class Release(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
 
-    def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.1.3 is the release that accepts '.' (DEC-115, DEC-123)
-        self.assertEqual(kit_release.declared_version(), "0.1.3")   # sdd/tools/kit-version, as committed
+    def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.2.0 is the release that accepts '.' (DEC-115, DEC-123; MINOR: PRG-808)
+        self.assertEqual(kit_release.declared_version(), "0.2.0")   # sdd/tools/kit-version, as committed
         with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.1\.3\)"):
             kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp)])
         self.assertEqual(list(self.tmp.iterdir()), [])
@@ -460,7 +460,7 @@ class Release(unittest.TestCase):
         self.assertTrue(any(m.startswith(".github/workflows/sdd-gate.yml carries no kit stamp")
                             for m in sdd_config.scaffold_drift(sdd_config.load(toml)[0], b)))
         v, _ = sdd_init.init(self.tmp / "vendored", values, release=None, out=quiet)   # the source tree's declared release
-        self.assertTrue((v / ".github/workflows/sdd-gate.yml").read_text().startswith("# sdd-kit-scaffold: 0.1.3 "))
+        self.assertTrue((v / ".github/workflows/sdd-gate.yml").read_text().startswith("# sdd-kit-scaffold: 0.2.0 "))
         self.assertEqual(sdd_config.scaffold_drift(sdd_config.load(v / "sdd/sdd.toml")[0], v), [])   # no pin: nothing to compare
 
     def test_the_guides_print_the_committed_signer_fingerprint(self):   # audit4-F136: first contact compares it

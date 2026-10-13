@@ -258,3 +258,18 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 ## 13. What stays convention, not configuration
 
 Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`, `pending:`/`resolves:`, `session:start`/`end`, `next:`, `commit:… for:…`, `override:`, `main-schema:`), `T-` task ids and the generated-block markers are the SDD method itself and are the same in every repository.
+
+## 14. Release notes
+
+### 0.2.0
+
+A MINOR release: it changes three workflow templates. After `python3 sdd/kit.py update` and `install`, compare each of your workflows with the new templates in `.sdd/kit/sdd/tools/templates/`, apply what changed, and set its first line to `# sdd-kit-scaffold: 0.2.0 …` (section 10); until then `sdd_init.py verify` fails and the records check warns.
+
+- Workflow stamps: every workflow the kit writes now starts with `# sdd-kit-scaffold: X.Y.Z`, and `verify` compares it with the `[kit]` pin. Workflows written by 0.1.2 carry no stamp, so they are reported once after this update.
+- `kit-update.yml`: opens its pull request with the workflow's own token only and reads no personal token any more; reads `[kit]` without `tomllib`, so it runs on Python 3.10; commits the verified `sdd/sdd.toml` and `sdd/kit.py` on a new branch `sdd-kit/<version>-<first 12 hex of sha256>-<run>-<attempt>` every time, never reusing a branch it finds; skips a release only for its own account's one-commit pull request (open with exactly these files, or closed); refuses any other changed or new path; and when the pull request cannot be opened, deletes its branch and fails naming the repository setting.
+- `review-evidence-installed.yml`: the pull request that adopts the kit (its base has no `sdd/kit.py` yet) is judged by its own installer and pin, with a notice saying so; every later pull request by the base branch's. Its header no longer claims a code-owner control that a CODEOWNERS file alone does not give.
+- `sdd-gate.yml`: the header names both required checks, `gate` and `review-evidence`.
+- `implementation.dir` may be `.` (the repository root) (DEC-115).
+- The installer refuses a release whose archive names another version than its tag, and a release is never pushed over an existing tag.
+- Section 2: the package token is a classic personal access token with only `read:packages` (GitHub Packages accepts no fine-grained token); the first-contact address `info@cyberskill.world` is confirmed.
+
