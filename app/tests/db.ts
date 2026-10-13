@@ -91,11 +91,11 @@ export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts
   let out!: T;
   const run = async () => {
     await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub', '${sub}', false);`);
-    let failed = false;
-    try { out = await fn(); } catch (e) { failed = true; throw e; } finally {
-      try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
-      catch (e) { if (!failed) throw e; }   // an aborted transaction refuses the reset; keep fn's error
-    }
+    let failed = false, error: unknown;
+    try { out = await fn(); } catch (e) { failed = true; error = e; }
+    try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+    catch (e) { if (!failed) throw e; }   // an aborted transaction refuses the reset; keep fn's error
+    if (failed) throw error;
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
   inRole.add(db);
