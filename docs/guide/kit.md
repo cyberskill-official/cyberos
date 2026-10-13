@@ -263,13 +263,23 @@ Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`
 
 ### 0.2.0
 
-A MINOR release: it changes three workflow templates. After `python3 sdd/kit.py update` and `install`, compare each of your workflows with the new templates in `.sdd/kit/sdd/tools/templates/`, apply what changed, and set its first line to `# sdd-kit-scaffold: 0.2.0 …` (section 10); until then `sdd_init.py verify` fails and the records check warns.
+A MINOR release: it changes workflow templates and the scaffold templates, and the records check enforces four new rules on existing rows. After `python3 sdd/kit.py update` and `install`, do the following before you merge the update.
 
-- Workflow stamps: every workflow the kit writes now starts with `# sdd-kit-scaffold: X.Y.Z`, and `verify` compares it with the `[kit]` pin. Workflows written by 0.1.2 carry no stamp, so they are reported once after this update.
+Checks that can newly fail on an existing project, and what to set:
+- `[enforcement]` gained four keys, each enforced from row 1 by default: `checks_from_prg` (a task reported complete leaves no completion field empty and names `checks:` on its row or its binding row), `files_at_commit_from_prg` (each `files:` path of a completion is in the commit its binding row names), `staging_report_from_prg` (a staging-check row cites its stored report as `report-sha256:`) and `standing_open_from` (the standing register may not call an item open that the ledger resolved; `""` = always). Rows written before 0.2.0 were not held to them: set the three `*_from_prg` keys to your next PRG number and `standing_open_from` to today's date (`YYYY-MM-DD`), so the rules apply from here on.
+- `[review] approval_optional_authors` may no longer name a `[bot]` account (an update pull request would merge with nobody approving it), and with a non-empty list an approver who is not exempt needs another approver. `verify` and `status.py --check` fail until the lists comply.
+- Workflow stamps: every workflow the kit writes now starts with `# sdd-kit-scaffold: X.Y.Z`, and `verify` compares it with the `[kit]` pin. Workflows written by 0.1.2 carry none. Compare each workflow with the new templates in `.sdd/kit/sdd/tools/templates/`, apply what changed, and set its first line to `# sdd-kit-scaffold: 0.2.0 …` (section 10).
+
+Workflow templates:
 - `kit-update.yml`: opens its pull request with the workflow's own token only and reads no personal token any more; reads `[kit]` without `tomllib`, so it runs on Python 3.10; commits the verified `sdd/sdd.toml` and `sdd/kit.py` on a new branch `sdd-kit/<version>-<first 12 hex of sha256>-<run>-<attempt>` every time, never reusing a branch it finds; skips a release only for its own account's one-commit pull request (open with exactly these files, or closed); refuses any other changed or new path; and when the pull request cannot be opened, deletes its branch and fails naming the repository setting.
 - `review-evidence-installed.yml`: the pull request that adopts the kit (its base has no `sdd/kit.py` yet) is judged by its own installer and pin, with a notice saying so; every later pull request by the base branch's. Its header no longer claims a code-owner control that a CODEOWNERS file alone does not give.
 - `sdd-gate.yml`: the header names both required checks, `gate` and `review-evidence`.
+
+Scaffold templates (they only matter for files you have not edited; compare and take what applies):
+- `AGENTS.md`: a step 0 (`python3 sdd/kit.py install` when `sdd/kit.py` exists), the one standing authorization the kit brings (the `kit-update` workflow may push its `sdd-kit/…` branch and open its pull request, nothing else), and `sdd/tools/**` no longer listed among the living records.
+- `sdd.toml`, `plan.md`, `spec.md`, `tasks.md`: tool paths are written for the installed form (`.sdd/kit/sdd/tools/…`), and the `sdd.toml` comments say which tools the kit does not ship.
+
+Other changes:
 - `implementation.dir` may be `.` (the repository root) (DEC-115).
 - The installer refuses a release whose archive names another version than its tag, and a release is never pushed over an existing tag.
 - Section 2: the package token is a classic personal access token with only `read:packages` (GitHub Packages accepts no fine-grained token); the first-contact address `info@cyberskill.world` is confirmed.
-
