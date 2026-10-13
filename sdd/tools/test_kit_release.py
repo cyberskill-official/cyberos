@@ -93,7 +93,7 @@ class Release(unittest.TestCase):
 
     def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.2.0 is the release that accepts '.' (DEC-115, DEC-123; MINOR: PRG-808)
         self.assertEqual(kit_release.declared_version(), "0.2.0")   # sdd/tools/kit-version, as committed
-        with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.1\.3\)"):
+        with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.2\.0\)"):
             kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp)])
         self.assertEqual(list(self.tmp.iterdir()), [])
 
