@@ -263,6 +263,18 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l", out)
 
+    def test_a_dot_dot_through_a_symlink_name_with_an_hfs_ignorable_code_point_fails(self):
+        # review8-L1: HFS+ ignores the code points git's core.protectHFS skips (U+200C and others), so docs/b‌ is
+        # docs/b on such a checkout
+        self.stage("120000", self.blob("."), "docs/b"); self.commit_index("self link")
+        base = git(self.root, "rev-parse", "HEAD")
+        for n, ch in enumerate(("‌", "‏", "‪", "⁯", "﻿")):
+            self.stage("120000", self.blob(f"b{ch}/../app"), f"docs/l{n}")
+        self.commit_index("links through b with an ignorable code point")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out)
+        for n in range(5): self.assertIn(f"symlink points outside its governed path: docs/l{n}", out)
+
     def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
         self.write("docs/a.md", "a\n"); self.commit("a")
         base = git(self.root, "rev-parse", "HEAD")

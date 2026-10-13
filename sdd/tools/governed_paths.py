@@ -167,10 +167,17 @@ def allowed(path, roots, impl):
     return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
 
 
+# the code points HFS+ ignores in a name, as git's core.protectHFS skips them (utf8.c, next_hfs_char): docs/b‌ is
+# docs/b on such a checkout (review8-L1)
+HFS_IGNORED = dict.fromkeys([0x200C, 0x200D, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF])
+
+
 def fold(path):
-    """A path as a case- and normalization-insensitive filesystem compares it: NFD, then casefolded (APFS and HFS+ on
-    macOS match names insensitive to both; review 6139737039 L-2)."""
-    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+    """A path as a case- and normalization-insensitive filesystem compares it: the code points HFS+ ignores dropped,
+    then NFD, then casefolded (APFS and HFS+ on macOS match names insensitive to both; review 6139737039 L-2). Dropped,
+    not refused: fold models how the filesystem compares, so a link name with one matches the link without it and the
+    walk fails closed there, as it does for a case or normalization variant (review8-L1)."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path.translate(HFS_IGNORED)).casefold())
 
 
 def resolve(at, target, links):
