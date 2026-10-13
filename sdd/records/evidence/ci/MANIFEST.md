@@ -46,6 +46,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | `5cbac477206939e95446443231e77961d5435a42` | yes | 2026-10-05T09:31:55Z | 37290400906 | 11336540702 | `56ef4e508ab1c0448230f688bd6650ff6957a5bdaef26cd7603276557dfe81d1` | 437 | 434 | 0 | True |
 | `66c653637ba29809c64690446c8b15145cf3f18c` | yes | 2026-10-05T10:22:01Z | 37295794995 | 11338642560 | `c6833f24195e74526291dab3dcd993f6858f3aca1bb1cc658179dd7768bd34ef` | 438 | 435 | 0 | True |
 | `7fb5c78f29b082ca5f347b101016ec101da55a6c` | yes | 2026-10-05T10:44:53Z | 37298190934 | 11339179118 | `228c0cd42ef274cfb445a62454e8a007acfc5c149b912af36feb0b37b93a3ae5` | 445 | 442 | 0 | True |
+| `b963c92449d08ef5525b9891bae1bc7a89ecd752` | yes | 2026-10-13T10:13:30Z | 38381393848 | 11804070575 | `0ab39884d1b888e2d0e34b5642ea1e74a20d14a4b7e3edaf0220a2301f4975c3` | 698 | 695 | 0 | True |
 
 ## Staging-branch runs (remote mode, run on Stephen's machine)
 
@@ -54,6 +55,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | 2026-10-04 04:12 +07 baseline | `ba367ddb` | `../staging/ba367ddb/vitest.json` | `98e23f5537c558de3b9c8c0eae1d21acaafe48b8971a3c1bf9a5ad9db8e94131` | 218 | 218 | 0 | PRG-187 |
 | 2026-10-02 00:4x +07 first branch check | not recorded (before commit binding) | `../staging/PRG-051/vitest-staging.json` | `ca2e0265bb4c11f3fbc897244bae26deacb1f426aa0629855e00f2447e3eaaa7` | 83 | 83 | 0 | PRG-051 |
 | 2026-10-05 02:17 +07 p3-staging (0025–0027 applied, SSL enforced, --no-file-parallelism) | `9f2b8f971b2d92aa75ed671857894af9cddece9d` | `../staging/9f2b8f971b2d92aa75ed671857894af9cddece9d/vitest.json` | `cad9267c9a139299e00a2990688234822303280190b79634612f971ed23cc057` | 303 | 302 | 0 | PRG-291 |
+| 2026-10-13 19:59:19-20:07:51 +07, remote suite against staging aizqfuyuyghzzwgyiffm after migrations 0036-0074, 696 passed 1 failed 1 skipped | `b963c92449d08ef5525b9891bae1bc7a89ecd752` | `../staging/b963c92449d08ef5525b9891bae1bc7a89ecd752/vitest.json` | `9614e602d8956d60f9e90fd89cca8efe867c9b9e895460299cb6c5cbdf972c90` | 698 | 696 | 1 | PRG-795 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 

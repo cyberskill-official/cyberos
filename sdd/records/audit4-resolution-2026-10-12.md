@@ -134,3 +134,74 @@ Batch B main commits (fix/audit4-db, merged 3021a99d), as PRG-756 lists them, wi
 | F-047, F-035, F-037, F-034, F-102 | f440c731, c8b107fb, 4efcd207, 31944ed5, 17e0f0b5 | audit4_evidence_reviewer, audit4_reads, audit4_pairing, audit4_order tests |
 
 Section 5 lists F-002 and F-064 as fixed; both hold only with DEC-117 carried out (d117-write-readback), because a pull request runs its own copy of the gate workflow. The review's medium 1 (review4-M1) is that residual. F-063's record corrections, standing section 6 member-write-access and LSN-008's control text, were made on 2026-10-13 (PRG-766 session).
+
+## 8. G2 matrix: status of AC-01 to AC-42 at b963c924 (2026-10-13 20:10 +07)
+
+"verified" means tests that name the criterion pass in the stored reports CI 0ab39884 and staging 9614e602 (both at b963c924); it is the reported-complete level of C-40, not done: done needs the evidence reviewer's approval (C-35, C-40), which the first Gate 2 path carries (DEC-122 (4)). A criterion counts as named when a test title or the test file's header names it. Counts: blocked 2, due at T-PLAN03-08 1, due at T-READY01-01 1, due at T-READY01-02 2, due at T-SOURCE01-03 1, partial 3, verified 32.
+
+| AC | Status | Evidence or what remains |
+|---|---|---|
+| AC-01 | due at T-READY01-01 | No test names it; the loop of two admitted members runs only as the local Playwright smoke of 2026-10-04 (F-026). Due with the integrated candidate in the preview environment (DEC-118) |
+| AC-02 | verified | drafts, readpaths, audit4_maintenance and 10 more files name it; the real Google sign-in half is a manual step at T-READY01-01 (T-GUI01-02 caveat) |
+| AC-03 | verified | membership.test.ts (file header), api/admin.test.ts |
+| AC-04 | verified | discovery.test.ts (file header) |
+| AC-05 | verified | context_allowance.test.ts, 4 tests |
+| AC-06 | due at T-PLAN03-08 | Recorded evaluations per enabled profile; thresholds P03-2 and default profile P03-6 open; attestations attest-demo-workstation, ollama-reattest |
+| AC-07 | verified | context_allowance, audit4_settlement (DEC-128) |
+| AC-08 | verified | drafts.test.ts; the parallel race ran on staging in PRG-051 |
+| AC-09 | verified | gate1, gate_overrides, audit4_gates (F-043) |
+| AC-10 | verified | gate1, gate2 and both override files, 10 tests including the F-023 cases |
+| AC-11 | verified | gate1.test.ts |
+| AC-12 | verified | exports.test.ts, 3 tests including the F-029 edited-copy check |
+| AC-13 | verified | gate1.test.ts |
+| AC-14 | verified | deliveries, gate1, gate2, audit4_out_of_date |
+| AC-15 | verified | deliveries.test.ts 9 tests, attachments; the bucket test is staging-bucket-test |
+| AC-16 | verified | assessments, gate2, gate2_overrides, 9 tests |
+| AC-17 | verified | gate2.test.ts |
+| AC-18 | verified | gate1, gate2 and override files, 10 tests; real races of F-088 to F-091 open (audit4-db-staging) |
+| AC-19 | due at T-READY01-02 | Loader and provenance with isolated records; the actual seed at T-SETUP01-02 |
+| AC-20 | due at T-READY01-02 | Stable and preview arrangement; needs preview-environment |
+| AC-21 | blocked | Recovery drill T-PLAN02-09; needs preview-environment and the export runner (F-078, T-PLAN02-06-runner) |
+| AC-22 | partial | Database half verified (ac22_native_loop.test.ts, F-032); the integrated run is due at T-READY01-01 |
+| AC-23 | verified | exports.test.ts, 4 tests; trusted recovery import is outside the first Gate 2 (DEC-118, F-01) |
+| AC-24 | verified | adapter_toggles.test.ts |
+| AC-25 | verified | openspec, speckit, projections, 20 tests |
+| AC-26 | verified | handoffs.test.ts; the manual Cursor and Claude Code continuation is due at T-READY01-01 |
+| AC-27 | partial | Connector tests verified (12 named tests); two evaluated backends through the GUI due at T-PLAN03-08 |
+| AC-28 | verified | adapter_migrations.test.ts, 10 tests |
+| AC-29 | verified | exports.test.ts, 5 tests including the F-022 delivery trace |
+| AC-30 | verified | capabilities.test.ts |
+| AC-31 | verified | api/coverage, source.test.ts |
+| AC-32 | due at T-SOURCE01-03 | source.test.ts covers the parts; the clean isolated regeneration of the slice is deferred after the first Gate 2 (DEC-124, F-008), while T-READY01-03 asks it before live use |
+| AC-33 | blocked | No test; T-SOURCE01-04 not started; deferred with F-008 (DEC-124) |
+| AC-34 | verified | god, gate_overrides, gate2_overrides |
+| AC-35 | verified | god.test.ts |
+| AC-36 | verified | resume, api/admin, 9 tests |
+| AC-37 | verified | api/cookies, api/session, 15 tests |
+| AC-38 | partial | Header tests verified (11); the deployed-origin HSTS part is blocked on preview-environment (F-025) |
+| AC-39 | verified | privileges.test.ts, 12 tests, on staging too |
+| AC-40 | verified | tls.test.ts; the three staging TLS tests ran and passed in the staging run |
+| AC-41 | verified | assessments, api/assessments |
+| AC-42 | verified | gate2, api/gate2, gate2_overrides, 10 tests |
+
+## 9. G8 checklist: human-only checks (2026-10-13 20:10 +07)
+
+Each row is a step only a person may take. A row leaves this list by a dated line under it naming the progress row that records it done and its read-back. Done in this session, recorded: team core lowered to Triage (DEC-130, PRG-791); staging run of 0036 to 0074, authorized by Stephen and executed by the agent (PRG-794, PRG-795).
+
+| Step | Owner | Due |
+|---|---|---|
+| Main push of 0036 to 0074 under DEC-066 | Stephen (per-push authorization naming the files) | after staging-bucket-test and audit4-db-staging |
+| d130-residual: DattruongRyan1912 and the two organization owners keep push | Stephen | v0.8 code-owner rule active and read back; DattruongRyan1912 after his review |
+| ai-repo-move and audit4-pr289: review of the ai/ work, #289 included (DEC-129) | Stephen | after his review |
+| cloud-secrets: remove the production values and the CLI token from the cloud environment (F-080) | Stephen | 2026-10-12, overdue |
+| kit-0.1.3-tag: tag release 0.1.3 | Stephen | before kit-pilot |
+| kit-licence, kit-key-custody, kit-token-replace (DEC-123) | Stephen | before kit-pilot |
+| Revision v0.8: constitution v0.7 adoption (C-31) | Stephen | before the v0.8 Gate 1 |
+| Revision v0.8: C-11 review RV8 | Demo | before the v0.8 Gate 1 |
+| Revision v0.8: Gate 1 verdict | Stephen | before the first Gate 2 (DEC-118) |
+| preview-environment: authorize the preview deployment (DEC-118) | Stephen | after the v0.8 Gate 1 |
+| Evidence review of the integrated candidate (DEC-122 (4)) | Demo | before the first Gate 2 |
+| attest-demo-workstation renewal (F-084) | Stephen | 2026-11-04 10:28 UTC |
+| Backup operator access (F-079) | Stephen | 2026-10-31 |
+| Delete the seven app/.next-check-* builds (F-110) | Stephen | any time |
+| Monthly process review (C-41) | Stephen and Demo | 2026-11-02 |
