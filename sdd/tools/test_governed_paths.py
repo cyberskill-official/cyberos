@@ -297,6 +297,60 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_step(base)
         self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
 
+    # review 6131483403 medium 1: the loader and the configuration that moves the checker are enforcement too, and the
+    # configuration at a revision is read from that revision's sdd/sdd.toml, never through the checkout or a loader
+    def tools_base(self):
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("tools"); return git(self.root, "rev-parse", "HEAD")
+
+    def edit(self, rel, old, new):
+        text = (self.root / rel).read_text(encoding="utf-8"); self.assertEqual(text.count(old), 1, f"{old!r} in {rel}")
+        self.write(rel, text.replace(old, new))
+
+    def test_route_a_a_loader_that_widens_the_list_is_an_enforcement_change_and_widens_nothing(self):
+        base = self.tools_base()
+        self.edit("sdd/tools/sdd_config.py", "    return cfg, problems\n\n\n# GitHub login",
+                  '    cfg["repository"]["governed"] = list(cfg["repository"]["governed"]) + ["ai"]\n    return cfg, problems\n\n\n# GitHub login')
+        self.commit("sdd: tidy the loader")   # PR 1, undeclared
+        code, out = self.run_step(base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/tools/sdd_config.py modified", out)
+        pr1 = git(self.root, "rev-parse", "HEAD")
+        self.write("ai/x.py", "x\n"); self.commit("ai")   # PR 2, whose base is PR 1
+        code, out = self.run_step(pr1)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+
+    def test_route_b_a_kit_line_does_not_move_the_checker_out_of_the_comparison(self):
+        base = self.tools_base()
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[kit]\npackage = "x"\n')
+        self.edit("sdd/tools/governed_paths.py", "def allowed(path, roots, impl):\n", "def allowed(path, roots, impl):\n    return True\n")
+        self.commit("sdd: kit package and a tidy")   # undeclared
+        code, out = self.run_step(base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("enforcement change: sdd/tools/governed_paths.py modified", out)
+        self.assertIn("enforcement change: sdd/sdd.toml [kit]", out)
+
+    def test_the_kit_repository_and_implementation_sections_are_enforcement(self):
+        base = self.tools_base()
+        for extra, section in (('\n[kit]\npackage = "x"\n', "[kit]"), ('\n[repository]\nlegacy_tip = ""\n', "[repository]")):
+            with self.subTest(section=section):
+                text = toml(GOVERNED).replace('\n[repository]\n', '\n[repository]\nlegacy_tip = ""\n') if section == "[repository]" else toml(GOVERNED) + extra
+                self.write("sdd/sdd.toml", text); self.commit(f"edit {section}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn(f"enforcement change: sdd/sdd.toml {section}", out)
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[ids]\npackage_prefix = "SDD"\n'); self.commit("another section")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # other sections are not the gate's
+
+    def test_the_configuration_comes_from_the_revision_not_the_checkout(self):
+        # the working tree's sdd/sdd.toml (what SDD_ROOT points at) widens the list; the committed one does not
+        self.write("ai/x.py", "x\n"); self.commit("ai")
+        (self.root / "sdd/sdd.toml").write_text(toml(GOVERNED + ["ai"]) + '\n[kit]\npackage = "x"\n', encoding="utf-8")
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+        sys.path.insert(0, str(HERE)); import governed_paths
+        self.assertEqual(governed_paths.CHECKER, "sdd/tools/governed_paths.py")
+        self.assertIn("sdd/tools/sdd_config.py", governed_paths.WATCHED)
+
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
         listed = re.search(r"(?m)^governed = \[(.*)\]", cfg_text)
