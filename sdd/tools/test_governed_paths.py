@@ -337,6 +337,27 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_step(base)
         self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
 
+    # review 6138206684 low 3: the base copy is read blob by blob (git show), so the base tree's .gitattributes
+    # (export-ignore) cannot drop the checker or its module from it
+    def test_the_gate_step_runs_the_base_checker_despite_export_ignore(self):
+        for f in ("governed_paths.py", "sdd_config.py"):
+            with self.subTest(ignored=f):
+                git(self.root, "checkout", "-q", "--detach", self.base)
+                for g in ("governed_paths.py", "sdd_config.py"):
+                    self.write(f"sdd/tools/{g}", (HERE / g).read_text(encoding="utf-8"))
+                self.write("sdd/tools/.gitattributes", f"{f} export-ignore\n"); self.commit("tools [gate-change]")
+                base = git(self.root, "rev-parse", "HEAD")
+                self.write("ai/x.py", "x\n"); self.commit("ai")
+                code, out = self.run_step(base)
+                self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+                self.assertNotIn("No such file", out); self.assertNotIn("ModuleNotFoundError", out)
+
+    def test_the_fail_closed_parse_imports_inside_its_try(self):   # a missing tomllib (3.10) fails closed too
+        script = step_script((REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8"))
+        parse = script[script.index("python3 -I -c '"):]; parse = parse[:parse.index("'; then")]
+        lines = parse.splitlines()
+        self.assertRegex(lines[0], r"-c 'try: import sys, tomllib\b"); self.assertNotIn("git archive", script)
+
     # review 6131483403 low 3: the fail-closed test parses the base's sdd.toml, so a quoted or dotted key is seen
     def test_the_gate_step_fails_closed_on_a_quoted_or_dotted_governed_key(self):
         for name, text in (("quoted", '[implementation]\ndir = "app"\n\n[repository]\n"governed" = ["sdd", "docs"]\n'),

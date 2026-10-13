@@ -113,12 +113,13 @@ jobs:
           tools=sdd/tools
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
-              tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
-              tools="$tools/sdd/tools"
-            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'import sys, tomllib
-          try: t = tomllib.load(sys.stdin.buffer)
-          except Exception: sys.exit(0)   # not TOML: taken as listing it, so this fails closed
-          sys.exit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
+              # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
+              tools="$(mktemp -d)"
+              git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
+              git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
+            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
+          except Exception: raise SystemExit(0)   # not TOML, or no tomllib: taken as listing it, so this fails closed
+          raise SystemExit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
               echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
               exit 1
             fi
