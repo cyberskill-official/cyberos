@@ -214,10 +214,21 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
   };
 
   it("a run recorded by a member the delivery does not declare cannot block it (0077: no member can stop another's Gate 2)", async () => {
-    await runFor(contract, "commit P", ["T-ELSEWHERE-02"], R);   // R is a member, but neither contributor nor operator of the delivery
+    const poison = await runFor(contract, "commit P", ["T-ELSEWHERE-02"], R);   // R is a member, but neither contributor nor operator of the delivery
     const s = await assessed("Delivery another member raced", "commit P");
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
     expect((await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable()])).status).toBe("accepted");
+    // the trace counts the runs the gate counts (0078): accepted and in scope, the other member's run shown as not counted
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const v = t.deliveries.find((x: any) => x.title === "Delivery another member raced").submissions[0];
+    expect(v).toMatchObject({ accepted: true, in_scope: true });
+    expect(v.runs).toEqual([expect.objectContaining({ id: poison.run_manifest_id, counted: false, recorded_by: R, out_of_scope_tasks: ["T-ELSEWHERE-02"] })]);
+  });
+
+  it("a cited run that is not a run manifest of the project is refused whatever is cited (0078)", async () => {
+    const s = await assessed("Delivery citing a stranger run", "commit S");
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(randomUUID())]))
+      .rejects.toThrow(/the cited run is not a run manifest of this project/);
   });
 
   it("the run an acceptance cites is scope-checked at the acceptance, not only after it (0077)", async () => {

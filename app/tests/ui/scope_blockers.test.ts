@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { isScopeBlocker, SCOPE_BLOCKER_END } from "@/ui/outcomes";
 
 describe("scope blockers are told apart from the ones a C-12 override stands in for (AC-29, 0076)", () => {
-  it("the migration writes the ending the panel matches", () => {
-    const sql = readFileSync(join(__dirname, "..", "..", "supabase", "migrations", "0076_scope_never_overridden.sql"), "utf8");
+  it("the schema writes the ending the panel matches", () => {   // the snapshot holds the newest definition of scope_blockers
+    const sql = readFileSync(join(__dirname, "..", "..", "supabase", "schema.snapshot.sql"), "utf8");
     expect(sql).toContain(`outside the approved revision''s tasks: ${SCOPE_BLOCKER_END}`);
   });
   it("a scope blocker is recognized; the evidence blockers are not", () => {
