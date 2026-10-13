@@ -8,7 +8,7 @@ export default async function DraftPage({ params }: { params: Promise<{ projectI
   if (!(await currentUserId())) return <main><p>Sign in to continue.</p></main>;
   let draft;
   try { draft = await readDraft(await sessionClient(), projectId, draftId); }
-  catch { return <main><p>Not found.</p></main>; }
+  catch { return <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: "Not found" }]}><p>Not found.</p></Shell>; }
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: draft.title || "Untitled draft" }]}>
       <h1>{draft.title || "Untitled draft"}</h1>

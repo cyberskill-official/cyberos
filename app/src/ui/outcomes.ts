@@ -78,3 +78,9 @@ export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string
 /** "Apply to draft" is off while an apply is in flight (REC-AUDIT-004 F-090 residual: a double click proposed and applied twice
  *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
 export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
+
+/** An acceptance blocker that names out-of-scope work (AC-29). No GOD override stands in for it (C-32; gate2_accept refuses
+ *  it before any cited override, migration 0076), so the Gate 2 panel never offers C-12 for it. Matched on the fixed ending
+ *  scope_blockers writes; tests/ui/scope_blockers.test.ts pins the two together. */
+export const SCOPE_BLOCKER_END = "out-of-scope work cannot satisfy acceptance (AC-29)";
+export const isScopeBlocker = (b: string): boolean => b.endsWith(SCOPE_BLOCKER_END);

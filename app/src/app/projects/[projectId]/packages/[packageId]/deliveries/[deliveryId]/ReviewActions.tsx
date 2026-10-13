@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
-import { gate2Refusal, type Gate2Refusal } from "@/ui/outcomes";
+import { gate2Refusal, isScopeBlocker, type Gate2Refusal } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migration 0026). */
@@ -46,10 +46,12 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, criteri
   const inScope = changedUnits.filter((u) => generatedScope.generated_units.some((g) => overlap(u, g)));
   const gsUnproved = inScope.length > 0 && (!contractId || !runId);   // the C-12 override is the only stand-in for a missing proof
   const last = (rule: string) => overrides.filter((o) => o.rule_id === rule).at(-1) ?? null;
-  const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = blockers.length || gsUnproved ? last("C-12") : null;
+  // out-of-scope work (AC-29) is refused whatever override is cited (C-32; migration 0076): C-12 stands in for the rest only
+  const scope = blockers.filter(isScopeBlocker); const evidence = blockers.filter((b) => !isScopeBlocker(b));
+  const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = evidence.length || gsUnproved ? last("C-12") : null;
   // the one override this verdict would name; acceptance is possible only if it covers every unmet condition
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
-  const acceptable = changedUnits.length > 0 && (!reviewRequired || reviewOverride !== null) && ((blockers.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
+  const acceptable = changedUnits.length > 0 && scope.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
   return (
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       {assessmentRefusal ? <p><strong>Assess</strong> — <small>{assessmentRefusal}</small></p> : (
@@ -81,12 +83,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, criteri
           <input value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" style={{ width: "35%" }} />{" "}
           <button disabled={!oRationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/overrides`, { projectId, rule, subjectSha256: submissionSha, rationale: oRationale, requestId: rid() }),
             `Override of ${rule} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
-          <small>At Gate 2, C-11 stands in for the own-contribution review and C-12 for evidence sufficiency. Never for actor, digest, a superseded revision, a newer version or attribution.</small></p>
+          <small>At Gate 2, C-11 stands in for the own-contribution review and C-12 for evidence sufficiency. Never for actor, digest, a superseded revision, a newer version, attribution or out-of-scope work (AC-29).</small></p>
       )}
       {isApprover && canAccept && (
         <p><strong>Gate 2</strong>{" "}
           {reviewOverride && <span>You contributed; no review by another member — a recorded GOD override of C-11 by {reviewOverride.actor_email} stands in for it. </span>}
-          {evidenceOverride && !reviewRequired && <span>{blockers.length} blocker(s) — a recorded GOD override of C-12 by {evidenceOverride.actor_email} stands in for evidence sufficiency. </span>}
+          {scope.length > 0 && <span>Out-of-scope work (AC-29): {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
+          {evidenceOverride && !reviewRequired && <span>{evidence.length} blocker(s) — a recorded GOD override of C-12 by {evidenceOverride.actor_email} stands in for evidence sufficiency. </span>}
           <br /><label>Units this version changes (one path or component per line; checked against coverage inventory {generatedScope.coverage_version.slice(0, 12)}…)<br />
             <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} style={{ width: "60%" }} /></label><br />
           {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>

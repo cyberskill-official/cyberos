@@ -1,8 +1,10 @@
 // REC-AUDIT-004 F-088 to F-091 and F-099, the races themselves (audit4-db-staging; audit4_locks.test.ts asserts the locks and
 // indexes in the function bodies, since PGlite runs one connection and nothing interleaves there). Staging (remote) mode only.
 // Each race: session A calls the first function inside an open transaction; session B calls the second, which must WAIT on A's
-// lock (pg_blocking_pids); A commits; B then sees A's effect and the invariant holds. Without the lock B would not wait: the
-// test fails with "did not wait", and B's stale check is what the finding describes.
+// lock (pg_blocking_pids); A commits; B then sees A's effect and the invariant holds. The wait proves the two calls are
+// ordered; the outcome assertions prove it is the right lock: without it, F-088 and F-091 do not wait at all ("did not wait"),
+// while F-089, F-090 and F-099 still wait on another lock (a foreign key, the proposal row, the unique index) but then decide on
+// stale reads, and their outcome assertions fail (an approval that succeeds, a conflict version, a unique violation).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withSessions, type Db, type Session } from "./db";
