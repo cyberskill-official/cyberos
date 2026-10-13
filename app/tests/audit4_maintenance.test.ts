@@ -39,7 +39,7 @@ const writeFunctions = async () => (await db.query<{ proname: string; sig: strin
          format('select %s(%s)', p.oid::regproc, coalesce((select string_agg(format('null::%s', format_type(t, null)), ', ' order by o)
                                                              from unnest(p.proargtypes) with ordinality as a(t, o)), '')) as call
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype
+  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)   -- not callable: row and event triggers (the platform's rls_auto_enable on staging)
     and has_function_privilege('service_role', p.oid, 'EXECUTE')
     and p.prosrc ~* $1
   order by 1, 2`, [WRITES])).rows;
