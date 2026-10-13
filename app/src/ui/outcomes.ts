@@ -68,3 +68,19 @@ export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: 
   if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
   return { kind: "message", message: `Not sent (${r.status}): ${why(r)}${r.status === 401 ? " — sign in again; your text is still here" : ""}` };
 }
+
+/** The draft "Start discovery" uses: the one picked if it is still listed, else the first listed (j02-draft-selector:
+ *  the selection was set once from the first render, so a draft created afterwards left the button disabled). */
+export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {
+  return drafts.some((d) => d.id === picked) ? picked : (drafts[0]?.id ?? "");
+}
+
+/** "Apply to draft" is off while an apply is in flight (REC-AUDIT-004 F-090 residual: a double click proposed and applied twice
+ *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
+export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
+
+/** An acceptance blocker that names out-of-scope work (AC-29). No GOD override stands in for it (C-32; gate2_accept refuses
+ *  it before any cited override, migration 0076), so the Gate 2 panel never offers C-12 for it. Matched on the fixed ending
+ *  scope_blockers writes; tests/ui/scope_blockers.test.ts pins the two together. */
+export const SCOPE_BLOCKER_END = "out-of-scope work cannot satisfy acceptance (AC-29)";
+export const isScopeBlocker = (b: string): boolean => b.endsWith(SCOPE_BLOCKER_END);

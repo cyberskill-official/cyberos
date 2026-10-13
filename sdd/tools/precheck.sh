@@ -48,6 +48,21 @@ step "no backup files";          # T-QUAL01-03: backups are never ignored, so a 
 backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
 if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
 echo "none"
+step "no ignored source file";   # LSN-002: an unanchored ignore rule once hid a page, its actions and its API route from git
+roots=(app/src app/supabase app/tests app/connector app/e2e app/generation app/scripts sdd docs .github)
+# tool output that is meant to be ignored: Finder files, Python caches, the Supabase CLI's temp dir, Vitest's reports
+ignored="$(git ls-files --others --ignored --exclude-standard --directory -- "${roots[@]}" \
+  | grep -Ev '(^|/)\.DS_Store$|(^|/)__pycache__/$|^app/supabase/\.temp/$|^app/tests/reports/[^/]+\.json$' || true)"
+if [ -n "$ignored" ]; then printf '%s\n' "$ignored"; echo "an ignore rule hides these source paths from git: anchor the rule to the output it is meant for (LSN-002)"; exit 1; fi
+echo "none"
+if [ -d _incoming ]; then        # LSN-016, LSN-020: a hand-over is checked by its bytes and against the current branch
+  step "_incoming hand-over: SHA-256 and diff against the branch"
+  find _incoming -type f -print0 | sort -z | while IFS= read -r -d '' f; do
+    shasum -a 256 "$f"; target="${f#_incoming/}"
+    if [ -e "$target" ]; then git diff --no-index --stat -- "$target" "$f" || true; else echo "  new file: $target"; fi
+  done
+  echo "compare each SHA-256 with the one the sending session recorded, and review each diff before moving a file (LSN-016, LSN-020)"
+fi
 step "governed paths";           # DEC-116: against the working branch, as the gate compares a pull request with its base
 base="$(git merge-base HEAD "origin/$(python3 sdd/tools/sdd_config.py get implementation.branch)" 2>/dev/null || true)"
 python3 sdd/tools/governed_paths.py --base "$base"

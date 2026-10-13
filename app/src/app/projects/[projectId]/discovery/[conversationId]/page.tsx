@@ -1,6 +1,7 @@
 import { currentUserId, sessionClient } from "@/db/server";
 import { discoveryAiState } from "@/ui/outcomes";
 import { Discovery } from "./Discovery";
+import { Shell } from "@/ui/Shell";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
   const { projectId, conversationId } = await params;
@@ -15,9 +16,10 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const { data: settings } = await db.from("project_settings").select("ai_paused, paused_reason").eq("project_id", projectId).maybeSingle();
   const aiState = discoveryAiState(settings as { ai_paused: boolean; paused_reason: string | null } | null);
   return (
-    <main>
+    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" },
+      { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: "Draft" }, { label: "Discovery" }]}>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
       <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} />
-    </main>
+    </Shell>
   );
 }

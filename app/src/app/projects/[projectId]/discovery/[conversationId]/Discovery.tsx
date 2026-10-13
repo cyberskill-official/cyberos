@@ -7,7 +7,7 @@ import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest } from "./ContextAndRequest";
 import { api } from "@/ui/api";
-import { why, type Resp } from "@/ui/outcomes";
+import { applyDisabled, why, type Resp } from "@/ui/outcomes";
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
@@ -22,7 +22,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
   const [proposal, setProposal] = useState(""); const [version, setVersion] = useState(draftVersion);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState(""); const [applying, setApplying] = useState(false);
 
   const refresh = useCallback(async () => {
     const r = await call(`/api/v1/conversations/${conversationId}`);
@@ -50,6 +50,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   async function applyProposal() {
     let content: Record<string, unknown>;
     try { content = JSON.parse(proposal); } catch { setMsg("Proposal must be valid JSON"); return; }
+    setApplying(true);
+    try { await proposeAndApply(content); } finally { setApplying(false); }
+  }
+  async function proposeAndApply(content: Record<string, unknown>) {
     const p = await call(`/api/v1/conversations/${conversationId}/proposals`, { baseVersion: version, content, source: "manual", requestId: rid() });
     if (!p?.ok) { setMsg(refused("Not proposed", p)); return; }
     const a = await call(`/api/v1/proposals/${(p.data as { proposal_id: string }).proposal_id}/apply`, { requestId: rid() });
@@ -95,7 +99,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         <h2 id="p-title">Proposal → draft (version {version})</h2>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
         <textarea value={proposal} onChange={(e) => setProposal(e.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} placeholder='{"intent": "..."}' />
-        <p><button onClick={() => void applyProposal()} disabled={!proposal.trim()}>Apply to draft</button></p>
+        <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
         {conflict && <ConflictState conflict={conflict}
           onRetryOnCurrent={(cur) => { setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
           onKeepMine={(yours) => { setVersion(conflict.current.version); setProposal(JSON.stringify(yours.content, null, 2)); setConflict(null); }} />}

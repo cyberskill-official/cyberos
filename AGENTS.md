@@ -24,7 +24,7 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 - Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`; DEC-088 approve `1d7e7b9a`; DEC-090 approve `3c9db733`.
 - Governing approved subject: `3c9db733` (DEC-090); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
-- Implementation: `app/` with 74 migrations (latest `0074_attestations_history_guard.sql`).
+- Implementation: `app/` with 78 migrations (latest `0078_trace_counts_gate_runs.sql`).
 - Main Supabase project schema: `0035_member_source_manual` (PRG-514); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
@@ -51,6 +51,7 @@ Conventions the status tool depends on:
 - Open-item ids are task ids (`T-…`), finding ids (`F-nn`), decision ids (`P0x-n`) or a slug **defined in the row that opens it**; `resolves:` reuses the exact id (not a suffixed variant).
 - Timestamps come from the clock, never from memory: `date '+%Y-%m-%d %H:%M %z'` on a machine set to Asia/Saigon; on a machine without that time zone (cloud containers often lack time-zone data and silently print UTC) use `date -u -d '+7 hours' '+%Y-%m-%d %H:%M +07'` (LSN-017). Rows must not travel back in time.
 - Facts about GitHub or database state (who merged, whether a check passed or was bypassed, a ruleset, a schema version) enter a record only from read-back output — the API or CLI, or Stephen's screenshot — cited in the row; anything else is written as reported by its source and marked unverified (LSN-023, REC-AUDIT-003).
+- A file carried by hand between machines (an `_incoming/` hand-over; a cloud session normally pushes its own branch instead, DEC-081) is checked by its bytes: the sending session's row lists each file's SHA-256, the file is re-hashed on arrival before `git add`, a new version uses a new staged path, and each file is diffed against the current branch before it is moved, never moved unchanged from an older base; `sdd/tools/precheck.sh` prints both (LSN-016, LSN-020).
 - A literal `|` inside a table cell is written `\|`. Decision rows have 5 cells, progress rows 6. IDs are sequential (`DEC-nnn`, `PRG-nnn`); take the next number after `git pull`, and if two sessions collide, the later one renumbers before pushing (the tool flags duplicates).
 - Every new DEC row is reflected in `sdd/records/standing.md` in the same session.
 - **Remediation-wave conventions** (REC-AUDIT-002, PLAN-RW-001; from 2026-10-04 — the status tool enforces them from RW-ENF-04 on):

@@ -30,16 +30,19 @@ const GUARDED = `add_member admit_user answer_question apply_adapter_migration a
   revoke_attestation revoke_device revoke_god rollback_adapter_migration save_draft select_context set_adapter_config set_ai_pause
   set_assumption_status set_authorization settle_job_reservation settle_reservation stage_attachment start_conversation
   submit_delivery`.split(/\s+/);
+/** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
+ *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
+const WRITES = String.raw`(insert\s+into|update\s+(only\s+)?[a-z_."]+(\s+(as\s+)?[a-z_]+)?\s+set\M|delete\s+from|merge\s+into|\mexecute\M)`;
 /** The write functions by the definition above (exemptions included, so the test sees them). */
 const writeFunctions = async () => (await db.query<{ proname: string; sig: string; call: string; src: string }>(`
   select p.proname, p.oid::regprocedure::text as sig, p.prosrc as src,
          format('select %s(%s)', p.oid::regproc, coalesce((select string_agg(format('null::%s', format_type(t, null)), ', ' order by o)
                                                              from unnest(p.proargtypes) with ordinality as a(t, o)), '')) as call
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype
+  where n.nspname = 'public' and p.prokind = 'f' and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)   -- not callable: row and event triggers (the platform's rls_auto_enable on staging)
     and has_function_privilege('service_role', p.oid, 'EXECUTE')
-    and p.prosrc ~* '(insert\\s+into|update\\s+[a-z_.]+\\s+set|delete\\s+from)'
-  order by 1, 2`)).rows;
+    and p.prosrc ~* $1
+  order by 1, 2`, [WRITES])).rows;
 /** The guard is the first statement: the body's first `begin`, preceded only by a declare section, is followed by the call. */
 const guardFirst = (src: string) => {
   const i = src.search(/\bbegin\b/i);
@@ -48,6 +51,18 @@ const guardFirst = (src: string) => {
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
+});
+
+describe("the write-function pattern the guard test selects by (review 6130228167 low 3)", () => {
+  it("matches every form of a write, which the first pattern missed", async () => {
+    const OLD = String.raw`(insert\s+into|update\s+[a-z_.]+\s+set|delete\s+from)`;
+    for (const body of ["update only drafts set title = 'x'", "update drafts d set title = 'x'", "update drafts as d set title = 'x'",
+      'update "drafts" set title = \'x\'', "merge into drafts d using x on true when matched then update set title = 'x'",
+      "execute format('truncate %I', t)"]) {
+      const r = (await db.query<{ wide: boolean; old: boolean }>(`select $1 ~* $2 as wide, $1 ~* $3 as old`, [body, WRITES, OLD])).rows[0];
+      expect(r, body).toEqual({ wide: true, old: false });
+    }
+  });
 });
 
 describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", () => {

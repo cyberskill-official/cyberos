@@ -41,8 +41,9 @@ push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner ru
   python3 <tools>/governed_paths.py --base ""          no comparable base: every file of HEAD, against HEAD's list
   (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
 
-Exit 0 when every path is governed, 1 when one is not or an enforcement change is undeclared, 2 on a usage or git
-error. Standard library only.
+Exit 0 when every path is governed; 1 when one is not, an enforcement change is undeclared, or a git command fails
+(failing closed, must); 2 on a usage error (argparse). The gate reads only zero or not (review8-notes N-1). Standard
+library only.
 """
 import argparse, os, posixpath, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
@@ -95,6 +96,15 @@ def must(root, *args):
     return out
 
 
+def text_at(root, rev, path):
+    """The text of `path` at `rev`, None when `rev` has no such path. A git failure stops the check (must) instead of
+    reading as an absent file, since one on both sides would compare equal, no change (review8-notes N-2): the commit
+    must be readable, presence is read from its tree (a missing blob is not an absent path), and a listed path must show."""
+    must(root, "cat-file", "-e", f"{rev}^{{commit}}")
+    if not must(root, "ls-tree", "-z", "--name-only", rev, "--", path).strip("\0"): return None
+    return must(root, "show", f"{rev}:{path}")
+
+
 def repo_root():
     """SDD_ROOT, else the work tree that holds this file (sdd_config's own rule, without importing its configuration)."""
     if os.environ.get("SDD_ROOT"): return Path(os.environ["SDD_ROOT"]).resolve()
@@ -113,7 +123,7 @@ def parse_toml(text):
 
 def toml_at(root, rev):
     """(tables, problem) of sdd/sdd.toml as committed at `rev`, parsed as data; (None, why) when absent or not TOML."""
-    text = git(root, "show", f"{rev}:{CONFIG}")
+    text = text_at(root, rev, CONFIG)
     if text is None: return None, f"{CONFIG} is not readable at {rev[:12]}; the kit's defaults apply"
     try: return parse_toml(text), None
     except Exception as e: return None, f"{CONFIG} at {rev[:12]} is not valid TOML ({e}); the kit's defaults apply"
@@ -167,10 +177,17 @@ def allowed(path, roots, impl):
     return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
 
 
+# the code points HFS+ ignores in a name, as git's core.protectHFS skips them (utf8.c, next_hfs_char): docs/b‌ is
+# docs/b on such a checkout (review8-L1)
+HFS_IGNORED = dict.fromkeys([0x200C, 0x200D, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF])
+
+
 def fold(path):
-    """A path as a case- and normalization-insensitive filesystem compares it: NFD, then casefolded (APFS and HFS+ on
-    macOS match names insensitive to both; review 6139737039 L-2)."""
-    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+    """A path as a case- and normalization-insensitive filesystem compares it: the code points HFS+ ignores dropped,
+    then NFD, then casefolded (APFS and HFS+ on macOS match names insensitive to both; review 6139737039 L-2). Dropped,
+    not refused: fold models how the filesystem compares, so a link name with one matches the link without it and the
+    walk fails closed there, as it does for a case or normalization variant (review8-L1)."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path.translate(HFS_IGNORED)).casefold())
 
 
 def resolve(at, target, links):
@@ -291,7 +308,7 @@ def enforcement_changes(root, base):
     status = must(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", *WATCHED).split("\0")
     for st, name in zip(status[0::2], status[1::2]):
         out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')}")
-    wf0, wf1 = git(root, "show", f"{base}:{WORKFLOW}"), git(root, "show", f"HEAD:{WORKFLOW}")
+    wf0, wf1 = text_at(root, base, WORKFLOW), text_at(root, "HEAD", WORKFLOW)
     was, now = gate_step(wf0), gate_step(wf1)
     if was != now:
         out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
@@ -316,7 +333,7 @@ def enforcement_changes(root, base):
                               f"{PATHS_JOB} job (its keys and every step)",
                               f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)")):
         if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
-    if git(root, "show", f"{base}:{CONFIG}") != git(root, "show", f"HEAD:{CONFIG}"):
+    if text_at(root, base, CONFIG) != text_at(root, "HEAD", CONFIG):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
         if t0 is None or t1 is None:
             out.append(f"{CONFIG} changed and is not readable as TOML at " + ("both commits" if t0 is None and t1 is None else "the base" if t0 is None else "HEAD"))

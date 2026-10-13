@@ -448,7 +448,7 @@ def scaffold_drift(cfg, root=None):
         if not p.is_file(): continue
         m = _STAMP_RE.match(p.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0])
         if m is None:
-            out.append(f".github/workflows/{name} carries no kit stamp (written before kit 0.1.3, or its first line was changed): "
+            out.append(f".github/workflows/{name} carries no kit stamp (written before kit 0.2.0, or its first line was changed): "
                        f"compare it with {templates}, then make its first line '# sdd-kit-scaffold: {pin} …'")
         elif m.group(1) != pin:
             out.append(f".github/workflows/{name} was written by kit {m.group(1)}; the pinned kit is {pin}: compare it with "

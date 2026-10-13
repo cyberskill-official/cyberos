@@ -77,8 +77,8 @@ jobs:
   # SDD governs only the paths [repository] governed and [implementation] dir list in sdd/sdd.toml (DEC-116;
   # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails here,
   # since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and the base
-  # commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than run the
-  # change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
+  # commit's copy of the check runs; a base that is not a readable commit, or governs paths but has no checker, fails
+  # closed rather than run the change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml as data; review
   # 6131483403 low 3). A change to the checker or sdd_config.py, the [repository], [implementation] or [kit] table, the
   # workflow's top-level settings, this whole job, or the gate job's keys and its steps up to the one that requires this
   # job fails unless the pull request title or head commit message carries [gate-change].
@@ -111,21 +111,26 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
           tools=sdd/tools
-          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
-              # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
-              tools="$(mktemp -d)"
-              git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
-              git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
-            # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
-            # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
-            # never had it (the bootstrap) runs this change's own copy
-            elif [ -n "$(git log -1 --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
+          # a base that is not a commit here (a push whose before was force-pushed away, a missing or zero id) fails
+          # closed: nothing could say whether it had the checker, so this change's own copy may not run (review8-notes N-3)
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "governed paths: the base '${base}' is not a readable commit; failing closed rather than running this change's own copy (a branch's first push or a force push: the next push to the branch runs the check against a readable base)"
+            exit 1
+          fi
+          if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
+            # blob by blob, so no .gitattributes of the base tree (export-ignore) drops a file (review 6138206684 low 3)
+            tools="$(mktemp -d)"
+            git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
+            git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
+          # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
+          # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
+          # never had it (the bootstrap) runs this change's own copy. --full-history, since a checker a merge dropped
+          # lies on a parent that history simplification does not follow (review8-L2)
+          elif [ -n "$(git log -1 --full-history --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
           except Exception: raise SystemExit(0)   # not TOML, or no tomllib: taken as listing it, so this fails closed
           raise SystemExit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
-              echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
-              exit 1
-            fi
+            echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+            exit 1
           fi
           SDD_ROOT="$PWD" SDD_GATE_DECLARED="$PR_TITLE" python3 -I "$tools/governed_paths.py" --base "$base"
 
@@ -134,7 +139,7 @@ jobs:
     if: always()
     needs: [app, governed-paths]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20   # the tool tests run twice since LSN-015 (runner python3, then 3.10); 10 cut Semgrep off on #292
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -274,6 +279,11 @@ jobs:
           backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \( -name '*.bak' -o -name '*.bak[0-9]*' \) -print)"
           if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
           echo "none"
+      - name: No tracked source file is matched by an ignore rule (LSN-002; precheck.sh also checks untracked ones)
+        run: |
+          hidden="$(git ls-files -ci --exclude-standard -- app sdd docs .github)"
+          if [ -n "$hidden" ]; then printf '%s\n' "$hidden"; echo "an ignore rule matches these tracked files, so a new file beside them would be hidden from git: anchor the rule (LSN-002)"; exit 1; fi
+          echo "none"
       - name: Records check
         run: python3 sdd/tools/status.py --check
       - name: Generated status blocks are current
@@ -284,6 +294,15 @@ jobs:
         # the checksum-verified gitleaks the secret-scan step left in the workspace goes on PATH, so the gitleaks-backed
         # scan tests run here instead of skipping (T-1, review 6083604295)
         run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+      # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
+      # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen)
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        id: py310
+        with:
+          python-version: "3.10"
+          update-environment: false   # the later steps (the Semgrep venv among them) keep the runner's python3
+      - name: The same tests under Python 3.10, the kit's floor (LSN-015)
+        run: PATH="$PWD:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

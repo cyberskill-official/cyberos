@@ -16,7 +16,7 @@ The installer (`sdd/kit.py`) holds no kit logic: it reads the pin, downloads the
 ## 2. Prerequisites
 
 - Python 3.10 or later and git. The tools use the standard library only; on 3.11 and later `sdd/sdd.toml` is read with `tomllib`, on 3.10 with a built-in parser for the TOML subset the kit writes. The shipped workflows need no more than 3.10 either, so they also run on a self-hosted runner with 3.10.
-- A read-only token for the kit's package (`ghcr.io/cyberskill-official/sdd-kit`, private), used for nothing else. Make it a fine-grained token with read access to packages only and an expiry date, owned by an account that can read the kit package and nothing more (a machine account, never an organization owner's own account). Record the expiry date with the project's open items and renew the token before it lapses. If GitHub refuses a fine-grained token for the package (ghcr.io has so far accepted only classic tokens for packages), use a classic token with only the `read:packages` scope from that same account: a classic token reads every package its owner can read, so the account must be able to read nothing but the kit. Put it in `SDD_KIT_TOKEN` on your machine and as the repository secret `SDD_KIT_TOKEN` (section 7).
+- A read-only token for the kit's package (`ghcr.io/cyberskill-official/sdd-kit`, private), used for nothing else. Make it a classic personal access token with only the `read:packages` scope and an expiry date: GitHub Packages, ghcr.io included, accepts only classic tokens, and a fine-grained token has no packages permission to give (GitHub's documentation, "Working with the Container registry", read 2026-10-13). A classic token reads every package its owner can read, so create it on an account that can read the kit package and nothing more (a machine account, never an organization owner's own account). Record the expiry date with the project's open items and renew the token before it lapses. Put it in `SDD_KIT_TOKEN` on your machine and as the repository secret `SDD_KIT_TOKEN` (section 7).
 - From the kit's maintainers: the installer file `kit.py` and the release signer's public key line (`kit-signer.pub`). Both are small text files; the signer line is what makes every later check meaningful, so take it from the maintainers, not from a copy someone sent you. First contact works like this:
   - Who: the kit is maintained by CyberSkill; Stephen Cheng holds the release key and hands the files over. Ask for them at `info@cyberskill.world`, naming your repository.
   - How: the maintainer sends `kit.py`, `kit-signer.pub` and the pin of the current release (`version` and `sha256`) through one channel (an email, or a file in a repository you were given access to).
@@ -258,3 +258,28 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 ## 13. What stays convention, not configuration
 
 Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`, `pending:`/`resolves:`, `session:start`/`end`, `next:`, `commit:… for:…`, `override:`, `main-schema:`), `T-` task ids and the generated-block markers are the SDD method itself and are the same in every repository.
+
+## 14. Release notes
+
+### 0.2.0
+
+A MINOR release: it changes workflow templates and the scaffold templates, and the records check enforces four new rules on existing rows. After `python3 sdd/kit.py update` and `install`, do the following before you merge the update.
+
+Checks that can newly fail on an existing project, and what to set:
+- `[enforcement]` gained four keys, each enforced from row 1 by default: `checks_from_prg` (a task reported complete leaves no completion field empty and names `checks:` on its row or its binding row), `files_at_commit_from_prg` (each `files:` path of a completion is in the commit its binding row names), `staging_report_from_prg` (a staging-check row cites its stored report as `report-sha256:`) and `standing_open_from` (the standing register may not call an item open that the ledger resolved; `""` = always). Rows written before 0.2.0 were not held to them: set the three `*_from_prg` keys to your next PRG number and `standing_open_from` to today's date (`YYYY-MM-DD`), so the rules apply from here on.
+- `[review] approval_optional_authors` may no longer name a `[bot]` account (an update pull request would merge with nobody approving it), and with a non-empty list an approver who is not exempt needs another approver. `verify` and `status.py --check` fail until the lists comply.
+- Workflow stamps: every workflow the kit writes now starts with `# sdd-kit-scaffold: X.Y.Z`, and `verify` compares it with the `[kit]` pin. Workflows written by 0.1.2 carry none. Compare each workflow with the new templates in `.sdd/kit/sdd/tools/templates/`, apply what changed, and set its first line to `# sdd-kit-scaffold: 0.2.0 …` (section 10).
+
+Workflow templates:
+- `kit-update.yml`: opens its pull request with the workflow's own token only and reads no personal token any more; reads `[kit]` without `tomllib`, so it runs on Python 3.10; commits the verified `sdd/sdd.toml` and `sdd/kit.py` on a new branch `sdd-kit/<version>-<first 12 hex of sha256>-<run>-<attempt>` every time, never reusing a branch it finds; skips a release only for its own account's one-commit pull request (open with exactly these files, or closed); refuses any other changed or new path; and when the pull request cannot be opened, deletes its branch and fails naming the repository setting.
+- `review-evidence-installed.yml`: the pull request that adopts the kit (its base has no `sdd/kit.py` yet) is judged by its own installer and pin, with a notice saying so; every later pull request by the base branch's. Its header no longer claims a code-owner control that a CODEOWNERS file alone does not give.
+- `sdd-gate.yml`: the header names both required checks, `gate` and `review-evidence`.
+
+Scaffold templates (they only matter for files you have not edited; compare and take what applies):
+- `AGENTS.md`: a step 0 (`python3 sdd/kit.py install` when `sdd/kit.py` exists), the one standing authorization the kit brings (the `kit-update` workflow may push its `sdd-kit/…` branch and open its pull request, nothing else), and `sdd/tools/**` no longer listed among the living records.
+- `sdd.toml`, `plan.md`, `spec.md`, `tasks.md`: tool paths are written for the installed form (`.sdd/kit/sdd/tools/…`), and the `sdd.toml` comments say which tools the kit does not ship.
+
+Other changes:
+- `implementation.dir` may be `.` (the repository root) (DEC-115).
+- The installer refuses a release whose archive names another version than its tag, and a release is never pushed over an existing tag.
+- Section 2: the package token is a classic personal access token with only `read:packages` (GitHub Packages accepts no fine-grained token); the first-contact address `info@cyberskill.world` is confirmed.

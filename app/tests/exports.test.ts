@@ -135,10 +135,10 @@ describe("AC-29 trace and lessons as proposals", () => {
 describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4-F022)", () => {
   const R = "00000000-0000-4000-8000-000000000005";
   const CHECKS = [{ check: "race test", criterion: "AC-08" }, { check: "denial matrix", criterion: "AC-02" }];
-  let accepted: any; let outOfScope: any; let runIn: any; let runOut: any;
-  const runFor = async (k: any, output: string, tasks: string[]) => rpc("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration",
+  let accepted: any; let outOfScope: any; let runIn: any; let runOut: any; let contract: any;
+  const runFor = async (k: any, output: string, tasks: string[], by = U.stephen) => rpc("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration",
     JSON.stringify({ package: rev.content_sha256 }), JSON.stringify({ tasks }), "[]", "{}", "regenerate", "ws-1", "{}", output,
-    JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: "pass", evidence: "vitest.json" }))), "[]", "[]", U.stephen, randomUUID()]);
+    JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: "pass", evidence: "vitest.json" }))), "[]", "[]", by, randomUUID()]);
   const submit = (title: string, output: string) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, "d".repeat(64), "Claude Code",
     JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
     JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "race ok", check_ref: "race test", object_sha256: PRESENT, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
@@ -148,9 +148,9 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
     await rpc("add_member", [project, R, U.stephen, randomUUID()]);
     await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
-    const k = await rpc("create_generation_contract", [project, rev.revision_id, "trace-slice", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
+    const k = contract = await rpc("create_generation_contract", [project, rev.revision_id, "trace-slice", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
     runIn = await runFor(k, "commit X", ["T-GUI01-03", "T-GUI01-04"]);
-    runOut = await runFor(k, "commit Y", ["T-ELSEWHERE-01"]);
+    runOut = await runFor(k, "commit Y", ["T-ELSEWHERE-01"], U.demo);   // recorded by the delivery's declared contributor (0077)
     accepted = await submit("Bounded delivery", "commit X");
     for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [accepted.submission_id, accepted.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
     await rpc("gate2_accept", [accepted.submission_id, accepted.content_sha256, U.stephen, randomUUID(), null,
@@ -181,5 +181,60 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = t.deliveries.find((x: any) => x.title === "Unbounded delivery").submissions[0];
     expect(s).toMatchObject({ id: outOfScope.submission_id, output_ref: "commit Y", in_scope: false, accepted: false, decision: null });
     expect(s.runs).toEqual([expect.objectContaining({ id: runOut.run_manifest_id, out_of_scope_tasks: ["T-ELSEWHERE-01"] })]);
+  });
+
+  it("out-of-scope work cannot satisfy acceptance: with every criterion satisfied, Gate 2 still refuses it (AC-29, 0075)", async () => {
+    for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [outOfScope.submission_id, outOfScope.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
+    const blockers = (await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [outOfScope.submission_id])).rows[0].b;
+    expect(blockers).toEqual([`run ${runOut.run_manifest_id} worked on task T-ELSEWHERE-01, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+    await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
+      .rejects.toThrow(/not acceptable: .*outside the approved revision's tasks/);
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const s = t.deliveries.find((x: any) => x.title === "Unbounded delivery").submissions[0];
+    expect(s.acceptance_blockers).toEqual(blockers);
+  });
+
+  it("a GOD override of C-12 does not stand in for scope: C-32 lets overrides bypass process rules only (0076)", async () => {
+    await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);
+    const o = await rpc("record_override", [project, "C-12", "delivery", outOfScope.submission_id, outOfScope.content_sha256, "test: C-12 on an out-of-scope delivery", U.stephen, randomUUID()]);
+    await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), o.override_id,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
+      .rejects.toThrow(/outside the approved revision's tasks.*scope is never overridden/);
+    const d = await db.query(`select 1 from decisions where submission_id = $1`, [outOfScope.submission_id]);
+    expect(d.rows).toEqual([]);
+  });
+
+  const notApplicable = async (run?: string) => JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"],
+    coverage_version: await rpc("coverage_inventory_version", [project]), ...(run ? { run_manifest_id: run } : {}) });
+  const assessed = async (title: string, output: string) => {
+    const s = await submit(title, output);
+    for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
+    return s;
+  };
+
+  it("a run recorded by a member the delivery does not declare cannot block it (0077: no member can stop another's Gate 2)", async () => {
+    const poison = await runFor(contract, "commit P", ["T-ELSEWHERE-02"], R);   // R is a member, but neither contributor nor operator of the delivery
+    const s = await assessed("Delivery another member raced", "commit P");
+    expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
+    expect((await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable()])).status).toBe("accepted");
+    // the trace counts the runs the gate counts (0078): accepted and in scope, the other member's run shown as not counted
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const v = t.deliveries.find((x: any) => x.title === "Delivery another member raced").submissions[0];
+    expect(v).toMatchObject({ accepted: true, in_scope: true });
+    expect(v.runs).toEqual([expect.objectContaining({ id: poison.run_manifest_id, counted: false, recorded_by: R, out_of_scope_tasks: ["T-ELSEWHERE-02"] })]);
+  });
+
+  it("a cited run that is not a run manifest of the project is refused whatever is cited (0078)", async () => {
+    const s = await assessed("Delivery citing a stranger run", "commit S");
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(randomUUID())]))
+      .rejects.toThrow(/the cited run is not a run manifest of this project/);
+  });
+
+  it("the run an acceptance cites is scope-checked at the acceptance, not only after it (0077)", async () => {
+    const s = await assessed("Delivery citing another run", "commit Q");
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable(runOut.run_manifest_id)]))
+      .rejects.toThrow(/T-ELSEWHERE-01, outside the approved revision's tasks.*scope is never overridden/);
+    expect((await db.query(`select 1 from decisions where submission_id = $1`, [s.submission_id])).rows).toEqual([]);
   });
 });

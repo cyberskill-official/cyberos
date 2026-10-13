@@ -263,6 +263,18 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l", out)
 
+    def test_a_dot_dot_through_a_symlink_name_with_an_hfs_ignorable_code_point_fails(self):
+        # review8-L1: HFS+ ignores the code points git's core.protectHFS skips (U+200C and others), so docs/b‌ is
+        # docs/b on such a checkout
+        self.stage("120000", self.blob("."), "docs/b"); self.commit_index("self link")
+        base = git(self.root, "rev-parse", "HEAD")
+        for n, ch in enumerate(("‌", "‏", "‪", "⁯", "﻿")):
+            self.stage("120000", self.blob(f"b{ch}/../app"), f"docs/l{n}")
+        self.commit_index("links through b with an ignorable code point")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out)
+        for n in range(5): self.assertIn(f"symlink points outside its governed path: docs/l{n}", out)
+
     def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
         self.write("docs/a.md", "a\n"); self.commit("a")
         base = git(self.root, "rev-parse", "HEAD")
@@ -351,12 +363,44 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_step(base)
         self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
 
-    def test_the_gate_step_bootstraps_from_a_base_that_never_had_the_checker(self):
-        # the first pull request that brings the checker (#288): its base never had it and lists no governed key
+    def orphan(self, toml_text):
+        """A fresh history on branch fresh with only sdd/sdd.toml: no checker in any commit of it."""
         git(self.root, "checkout", "-q", "--orphan", "fresh"); git(self.root, "rm", "-rq", "--cached", ".")
         for p in list(self.root.iterdir()):
             if p.name != ".git": shutil.rmtree(p) if p.is_dir() else p.unlink()
-        self.write("sdd/sdd.toml", '[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n'); self.commit("no checker yet")
+        self.write("sdd/sdd.toml", toml_text); self.commit("no checker yet")
+
+    def test_the_gate_step_fails_closed_when_a_merge_dropped_the_checker(self):
+        # review8-L2: the checker lived on a side branch and a merge dropped it; the merge's tree equals its first
+        # parent's, so git log's history simplification follows that parent only and never sees the side branch
+        self.orphan('[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n')
+        git(self.root, "checkout", "-q", "-b", "side")
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("the checker, on a side branch [gate-change]")
+        git(self.root, "checkout", "-q", "fresh"); git(self.root, "merge", "-q", "-s", "ours", "--no-edit", "side")
+        base = git(self.root, "rev-parse", "HEAD")
+        simplified = git(self.root, "log", "-1", "--format=%H", base, "--", "sdd/tools/governed_paths.py")
+        self.assertEqual(simplified, "", "the shape this test needs: simplification misses the side branch")
+        self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n"); self.commit("permissive copy")
+        code, out = self.run_step(base)
+        self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
+        self.assertNotIn("every path is fine", out)
+
+    def test_the_gate_step_fails_closed_when_the_base_is_not_readable(self):
+        # review8-notes N-3: a base that is not a commit here (a push whose before was force-pushed away, a missing or
+        # zero id) may not fall through to the change's own copy of the checker
+        self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n"); self.commit("permissive copy")
+        for base in ("f" * 40, "0" * 40, ""):
+            for event in ("pull_request", "push"):
+                with self.subTest(base=base, event=event):
+                    code, out = self.run_step(base, env={"EVENT": event, "PUSH_BEFORE": base})
+                    self.assertNotEqual(code, 0, out); self.assertIn("is not a readable commit", out)
+                    self.assertNotIn("every path is fine", out)
+
+    def test_the_gate_step_bootstraps_from_a_base_that_never_had_the_checker(self):
+        # the first pull request that brings the checker (#288): its base never had it and lists no governed key
+        self.orphan('[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n')
         base = git(self.root, "rev-parse", "HEAD")
         for f in ("governed_paths.py", "sdd_config.py"):
             self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
@@ -601,6 +645,44 @@ class GovernedPaths(unittest.TestCase):
         gp.git = lambda root, *args: None if args and args[0] == "diff" else real(root, *args)
         with self.assertRaises(SystemExit) as raised:
             gp.enforcement_changes(self.root, self.base)
+        self.assertNotEqual(raised.exception.code, 0)
+
+    def test_a_git_show_failing_on_both_sides_fails_closed(self):
+        # review8-notes N-2: git show failing at the base and at HEAD read as None twice, which compared equal, so a
+        # removed gate step and a changed sdd.toml read as no change
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write(".github/workflows/sdd-gate.yml", wf.replace(gate_step(wf), ""))
+        self.write("sdd/sdd.toml", toml(GOVERNED + ["ai"])); self.commit("drop the step, widen the list")
+        self.assertTrue(gp.enforcement_changes(self.root, base))   # seen when git works
+        real = gp.git
+        gp.git = lambda root, *args: None if args and args[0] == "show" else real(root, *args)
+        with self.assertRaises(SystemExit) as raised:
+            gp.enforcement_changes(self.root, base)
+        self.assertNotEqual(raised.exception.code, 0)
+
+    def test_a_missing_blob_is_not_read_as_an_absent_file(self):
+        # C-37 review low 5: presence came from cat-file -e rev:path, which also fails when the blob object is missing (a
+        # partial clone, a damaged store); absent on both sides read as no change
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test_blob", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write(".github/workflows/sdd-gate.yml", wf.replace(gate_step(wf), ""))
+        self.write("sdd/sdd.toml", toml(GOVERNED + ["ai"])); self.commit("drop the step, widen the list")
+        real = gp.git
+        def blobless(root, *args):   # every blob read fails; trees and commits still read
+            if args[:2] == ("cat-file", "-e") and ":" in args[2] or args[:1] == ("show",): return None
+            return real(root, *args)
+        gp.git = blobless
+        with self.assertRaises(SystemExit) as raised:
+            gp.enforcement_changes(self.root, base)
         self.assertNotEqual(raised.exception.code, 0)
 
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):

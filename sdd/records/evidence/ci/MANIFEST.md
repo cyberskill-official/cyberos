@@ -47,6 +47,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | `66c653637ba29809c64690446c8b15145cf3f18c` | yes | 2026-10-05T10:22:01Z | 37295794995 | 11338642560 | `c6833f24195e74526291dab3dcd993f6858f3aca1bb1cc658179dd7768bd34ef` | 438 | 435 | 0 | True |
 | `7fb5c78f29b082ca5f347b101016ec101da55a6c` | yes | 2026-10-05T10:44:53Z | 37298190934 | 11339179118 | `228c0cd42ef274cfb445a62454e8a007acfc5c149b912af36feb0b37b93a3ae5` | 445 | 442 | 0 | True |
 | `b963c92449d08ef5525b9891bae1bc7a89ecd752` | yes | 2026-10-13T10:13:30Z | 38381393848 | 11804070575 | `0ab39884d1b888e2d0e34b5642ea1e74a20d14a4b7e3edaf0220a2301f4975c3` | 698 | 695 | 0 | True |
+| `7a665c91cc9596f1f38e59ffcaddb330816e6f00` | yes | 2026-10-13T16:26:00Z | 38429702832 | 11830388681 | `0228c432151b6f488ead0fef3e061fac150330c630643372ada673fa6a067534` | 698 | 695 | 0 | True |
 
 ## Staging-branch runs (remote mode, run on Stephen's machine)
 
@@ -59,6 +60,9 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | 2026-10-13 21:35:25-21:43:10 +07, npm test remote mode on aizqfuyuyghzzwgyiffm under the PRG-794 guard (bucket test fix) | `a5ecfc84aa3511faad382505bbf9fa9e95a697bd` | `../staging/a5ecfc84aa3511faad382505bbf9fa9e95a697bd/vitest.json` | `1271493184b028e92ecb51b8fa9382473f7058057892f1dbaede6d3dfe2c54bc` | 698 | 697 | 0 | PRG-802 |
 | 2026-10-13 21:45:01-21:53:17 +07, npm test remote mode on aizqfuyuyghzzwgyiffm under the PRG-794 guard (review follow-ups) | `8926eeec0590cbab9a1c7e66e1f6e43890dc26b6` | `../staging/8926eeec0590cbab9a1c7e66e1f6e43890dc26b6/vitest.json` | `b287f8891788991996b5a4f38cc2a964bcd49d76435d949c21ddb15502f712b9` | 698 | 697 | 0 | PRG-803 |
 | 2026-10-13 22:09:56-22:18:20 +07, npm test remote mode on aizqfuyuyghzzwgyiffm under the PRG-794 guard (lint fix, head of the branch) | `a9b2e22dd1545ea4d936ead26ee5d43e8644a016` | `../staging/a9b2e22dd1545ea4d936ead26ee5d43e8644a016/vitest.json` | `01ba34ce358c3b55a7d3572e082d1cb5aa0ed03277aa4296d0be7fe04d092f9c` | 698 | 697 | 0 | PRG-804 |
+| 2026-10-14 00:25:40-00:33:41 +07, npm test remote mode on aizqfuyuyghzzwgyiffm at 0075 under the PRG-794 guard (2 failed: event-trigger function selected) | `1d93b088471cde3dc60fbbe805657031198d379b` | `../staging/1d93b088471cde3dc60fbbe805657031198d379b/vitest.json` | `4d345c315aa3392cee84870c80d30bfc90b19fca7551ea7d82340681978cb5f9` | 714 | 711 | 2 | PRG-811 |
+| 2026-10-14 00:58:10-01:06:25 +07, npm test remote mode on aizqfuyuyghzzwgyiffm at 0076 under the PRG-794 guard (the branch's code head) | `466d4f8e7e941299568db565569789b63621b7ca` | `../staging/466d4f8e7e941299568db565569789b63621b7ca/vitest.json` | `436aa661dbe8a283538078715ff1321ac218111f831cb021c3889ab3d3de218a` | 718 | 717 | 0 | PRG-813 |
+| 2026-10-14 02:06:16-02:14:27 +07, npm test remote mode on aizqfuyuyghzzwgyiffm at 0078 under the PRG-794 guard (security fixes 0077, 0078) | `3e430f56e32922923dcdbe31f4b857556df946c2` | `../staging/3e430f56e32922923dcdbe31f4b857556df946c2/vitest.json` | `30303626b171c76a6de7e8f70dd66061a606a56019e2033d778fba5d12100288` | 721 | 720 | 0 | PRG-823 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 

@@ -3,20 +3,20 @@ id: OPS-RUNBOOK-001
 title: Recovery runbook (draft)
 version: 0.1-draft
 status: draft — must be rehearsed in the pre-live drill (T-PLAN02-09) before it counts as evidence
-derives_from: PLAN-SDD-001 §3; DEC-002, DEC-011, DEC-016, DEC-018, DEC-023; baseline D-025, §4 "Restore after incident"
+derives_from: PLAN-SDD-001 §3; DEC-002, DEC-011, DEC-016, DEC-018, DEC-023 (its PITR deferral superseded), DEC-026, DEC-027; baseline D-025, §4 "Restore after incident"
 ---
 
 # Recovery runbook v0.1 (draft)
 
 Roles (DEC-018): **primary operator / detection owner** Stephen Cheng; **backup operator** Demo; escalation to Stephen as organization authority. Coverage: Saigon business hours, best effort outside. Every incident gets a record in `sdd/records/decisions.md` afterwards with its true detection time, decisions, recovery point and what was lost (C-17).
 
-Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after detection. Until PITR is enabled (DEC-023), the database recovery point for platform loss is the last **daily** backup — acceptable only while the project holds test data.
+Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after detection. PITR is permanently off (DEC-026); D-025 is kept by 30-minute logical exports of the production database to the private Blob store `cyberos-blob` (DEC-027, ADR-004). Until that export runs (T-PLAN02-06; its runner is not chosen yet, T-PLAN02-06-runner), the database recovery point is the last **daily** Supabase backup, acceptable only while the project holds test data.
 
 ## 0. Before any incident (setup checklist)
-- [ ] Compute Small confirmed; PITR 7-day enabled **before the pre-live drill** (DEC-023).
+- [ ] Compute Small confirmed; PITR stays off (DEC-026); the 30-minute logical export runs and one export has been restored into a scratch project **before the pre-live drill** (T-PLAN02-06, DEC-027).
 - [ ] Spend Cap on; Vercel spend alert set.
 - [ ] Two owners on the Supabase organization and the Vercel team; 2FA recovery codes in the password manager.
-- [ ] Blob store credentials in the password manager; mirror job and sweeper deployed (T-PLAN02-05); daily export running (T-PLAN02-06).
+- [ ] Blob store credentials in the password manager; mirror job and sweeper deployed (T-PLAN02-05); the 30-minute logical export running (T-PLAN02-06, DEC-027).
 - [ ] Health probe and alerts live (T-PLAN02-08); nightly decision-journal hash check.
 - [ ] Reconciliation and disclosure templates (§7) reviewed by the approver.
 
@@ -35,8 +35,8 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 ## 3. Class (b) — logical corruption or bad migration (DEC-011)
 1. Establish the **pre-incident point** from evidence (journal hash check, logs, first bad write).
 2. Decide the path with the approver:
-   - **Caught early (within ~1 h):** PITR restore **in place** to the pre-incident point (project inaccessible during the restore; duration depends on database size). Legitimate writes after that point are lost and must be disclosed.
-   - **Caught late:** **Restore to a new project** at the pre-incident point (database-only copy). Keep the damaged project **read-only** as the source for reconciliation.
+   - **Restore point:** there is no point-in-time restore (PITR permanently off, DEC-026). Use the newest 30-minute logical export taken before the pre-incident point (DEC-027); until the export runs (T-PLAN02-06), the newest daily Supabase backup before it. Legitimate writes after that point are lost and must be disclosed.
+   - **Where:** **restore to a new project** (database-only copy) and keep the damaged project **read-only** as the source for reconciliation. Whether a daily backup can be restored into a new project rather than in place is unverified; confirm it in the pre-live drill, and restore in place only with the approver, when nothing in the damaged copy needs reconciling.
 3. In the restored/new project: disable **pg_cron / pg_net** jobs immediately (they auto-execute after restore), re-create the Google Auth provider and redirect URLs, rotate API keys into Vercel, rebuild buckets and rehydrate attachments **by hash** from the Blob mirror, re-apply Realtime and extension settings, custom domains if any. JWT rotation invalidates all sessions: members sign in again.
 4. Reconcile post-incident **immutable** records (decisions, submissions, evidence bindings, findings) from the damaged copy where each is demonstrably valid (hash chain intact, actor and subject consistent). Drafts and mutable state are not reconstructed; list them as lost.
 5. Run the functional checks (§6), record **T-restore-complete** and **T-functional-OK**, publish the disclosure (§7).
@@ -46,10 +46,10 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 2. Re-run the parity sweeper; record the count restored and count missing.
 
 ## 5. Classes (d)–(g)
-- **(d) Provider/regional outage:** wait with the GUI in the unavailable state, or — if the outage is prolonged and backups are reachable — restore to a new project in another region from PITR/mirror (feasibility unverified; disclose). D-025 covers recoverable incidents; a prolonged provider outage may exceed 4 h.
+- **(d) Provider/regional outage:** wait with the GUI in the unavailable state, or — if the outage is prolonged and backups are reachable — restore to a new project in another region from the latest logical export and the Blob mirror (feasibility unverified; disclose). D-025 covers recoverable incidents; a prolonged provider outage may exceed 4 h.
 - **(e) Credential/JWT compromise:** rotate Supabase keys and JWT secret, the Google OAuth client secret and Vercel tokens; revoke workstation pairings; review access logs; no data restore unless tampering is found (then class (b)).
 - **(f) Account lockout / owner unavailable:** second owner or break-glass credentials from the password manager; record the use.
-- **(g) Project deletion:** only the daily logical export and the mirror cover this class: create a new project, import the latest export, rehydrate attachments, reconfigure as in §3.3; disclose the loss window.
+- **(g) Project deletion:** only the logical exports (30-minute and daily, DEC-027) and the mirror cover this class: create a new project, import the latest export, rehydrate attachments, reconfigure as in §3.3; disclose the loss window.
 
 ## 6. Functional checks before declaring "usable"
 Google sign-in for two admitted members · cross-project denial via GUI and direct API · records and relationships for a test project · attachment bytes hash-match and links · decision-history hash chain verified · task-bundle export readable · health probe green.

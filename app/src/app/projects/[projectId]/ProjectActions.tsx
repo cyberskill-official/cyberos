@@ -2,8 +2,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
+import { selectedDraft } from "@/ui/outcomes";
 export function ProjectActions({ projectId, drafts }: { projectId: string; drafts: Array<{ id: string; title: string }> }) {
-  const router = useRouter(); const [title, setTitle] = useState(""); const [pkg, setPkg] = useState(""); const [draft, setDraft] = useState(drafts[0]?.id ?? ""); const [intent, setIntent] = useState(""); const [msg, setMsg] = useState("");
+  const router = useRouter(); const [title, setTitle] = useState(""); const [pkg, setPkg] = useState(""); const [picked, setDraft] = useState(drafts[0]?.id ?? ""); const draft = selectedDraft(picked, drafts); const [intent, setIntent] = useState(""); const [msg, setMsg] = useState("");
   const run = async (p: Promise<ApiResult>) => { const r = await p; setMsg(r.ok ? "" : `Refused: ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
   return (
     <div style={{ display: "grid", gap: ".5rem" }}>
