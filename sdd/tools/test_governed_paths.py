@@ -246,6 +246,14 @@ class GovernedPaths(unittest.TestCase):
         self.assertIn("symlink points outside its governed path: docs/l -> b/../app", out)
         self.assertIn("symlink points outside its governed path: docs/m -> b/b/b/../../../x", out)
 
+    # review 6138206684 low 2: on a case-insensitive checkout docs/l is docs/L, so the walk compares casefolded paths
+    def test_a_dot_dot_through_a_case_variant_of_a_symlink_fails(self):
+        self.stage("120000", self.blob("."), "docs/L"); self.commit_index("self link")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("l/../app"), "docs/m"); self.commit_index("link through l")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/m -> l/../app", out)
+
     def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
         self.write("docs/a.md", "a\n"); self.commit("a")
         base = git(self.root, "rev-parse", "HEAD")

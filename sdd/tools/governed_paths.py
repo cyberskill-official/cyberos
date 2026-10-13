@@ -160,8 +160,11 @@ def resolve(at, target, links):
     """The repository path a relative symlink `target` in directory `at` reaches, walked one component at a time as
     the filesystem does; "" when it is absolute, empty, climbs above the root, or passes through (or ends at) another
     symlink of `links`. No lexical normalization first, so a link that a ".." cancels is still seen (review 6131483403
-    low 2: docs/b -> . with docs/l -> b/../app)."""
+    low 2: docs/b -> . with docs/l -> b/../app). Paths are compared casefolded, since a case-insensitive checkout (macOS,
+    Windows) reads docs/l as docs/L (review 6138206684 low 2); a real directory that differs from a link only in case
+    then fails too, closed."""
     if not target or target.startswith("/"): return ""
+    links = {l.casefold() for l in links}
     parts = [x for x in at.split("/") if x]
     for c in target.split("/"):
         if c in ("", "."): continue
@@ -169,7 +172,7 @@ def resolve(at, target, links):
             if not parts: return ""
             parts.pop(); continue
         parts.append(c)
-        if "/".join(parts) in links: return ""
+        if "/".join(parts).casefold() in links: return ""
     return "/".join(parts)
 
 
