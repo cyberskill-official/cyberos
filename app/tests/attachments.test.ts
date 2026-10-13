@@ -73,7 +73,7 @@ describe("the private bucket and its membership policies (DEC-120)", () => {
   });
   it("a signed-in user reads no object directly (reads go through the 60 s signed URL, 0062); nobody writes directly", async () => {
     // Real storage needs the second bucket to exist (objects_bucketId_fkey), and the staging reset never empties
-    // storage; so the fixture lives in one rolled-back transaction, on staging as on PGlite (staging-bucket-test).
+    // storage; so the fixture lives in one rolled-back transaction, on staging as on PGlite (PRG-801).
     await withRollback(db, async () => {
       await db.query(`insert into storage.buckets (id, name) values ('other-bucket', 'other-bucket') on conflict (id) do nothing`);
       await db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1), ('evidence', $2), ('other-bucket', $3)`,
@@ -91,7 +91,8 @@ describe("the private bucket and its membership policies (DEC-120)", () => {
       expect(await seen(U.pending)).toEqual([]);   // member but not admitted
       await asUser(db, U.demo, async () => {
         await db.exec("savepoint direct_write");   // the refusal aborts the transaction; roll back to here
-        await expect(db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [`evidence/${project}/${"d".repeat(64)}`])).rejects.toThrow();
+        await expect(db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [`evidence/${project}/${"d".repeat(64)}`]))
+          .rejects.toThrow(/row-level security/);   // the RLS refusal itself, not any error
         await db.exec("rollback to savepoint direct_write");
       });
     });

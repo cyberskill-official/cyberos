@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { open, type Db } from "./db";
+import { open, withRollback, type Db } from "./db";
 import { PRIVILEGE_CATALOG, type CatalogEntry } from "./privilege-catalog";
 
 type Held = { grantee: string; kind: string; object: string; privilege: string; source: string };
@@ -122,13 +122,6 @@ const report = (r: SweepResult) => [
   ...r.missing.map((m) => `MISSING (declared, not held) ${m.grantee} ${m.privilege} on ${m.kind} ${m.object}`),
 ];
 
-/** Run `fn` inside a transaction that is always rolled back (remote mode: on one pinned connection). */
-async function rolledBack(db: Db, fn: () => Promise<void>) {
-  const run = async () => { await db.exec("begin"); try { await fn(); } finally { await db.exec("rollback"); } };
-  const pin = (db as Db & { pin?: (f: () => Promise<void>) => Promise<void> }).pin;   // remote mode only (tests/db.ts)
-  if (pin) await pin(run); else await run();
-}
-
 let db: Db;
 beforeAll(async () => { db = await open(); });
 afterAll(async () => { await db.close?.(); });
@@ -166,7 +159,7 @@ describe("AC-39 catalog sweep", () => {
   ];
   for (const [label, sql, expected] of seeds) {
     it(`a seeded undeclared grant fails the sweep: ${label}`, async () => {
-      await rolledBack(db, async () => {
+      await withRollback(db, async () => {
         const role = (await db.query<{ r: string }>(`select current_user::text as r`)).rows[0].r;
         await db.exec(sql);
         const keys = (await sweep(db)).undeclared.map(key);
@@ -177,7 +170,7 @@ describe("AC-39 catalog sweep", () => {
 
   it("migration 0025 converges a drifted database back to the catalog (T-SEC01-05)", async () => {
     const lockdown = readFileSync(join(__dirname, "..", "supabase", "migrations", "0025_privilege_lockdown.sql"), "utf8");
-    await rolledBack(db, async () => {
+    await withRollback(db, async () => {
       // drift as found or produced before 0025: the old remote harness grant, a callable trigger function, open defaults
       await db.exec(`grant select on all tables in schema public to authenticated;
         grant execute on function public.overrides_immutable() to public, anon, authenticated;

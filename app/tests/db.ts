@@ -12,7 +12,8 @@ export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<
 
 const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may truncate
 
-/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency.
+/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency,
+ *  except inside asRole and withRollback, which pin one.
  *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
   if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
@@ -78,24 +79,34 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Run `fn` under one database role — the ONLY place in the tests that changes role (T-SEC01-04, ADR-008 §5;
  *  privileges.test.ts fails on a role change anywhere else). `sub` sets the JWT subject that auth.uid() reads.
  *  Remote mode pins one pooled connection so the role, the claim and the probes share it (PRG-085, PRG-122);
- *  PGlite is a single connection anyway. The role and the claim are reset even when `fn` throws. */
+ *  PGlite is a single connection anyway. The role and the claim are reset even when `fn` throws; inside withRollback
+ *  the rollback restores them when a failed statement leaves the transaction unable to run the reset, and `fn`'s
+ *  error is the one reported. Not nestable and not concurrent on one db: the inner reset would drop the outer role,
+ *  and the pinned connection is shared, so either is refused. */
 export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts: { sub?: string | null } = {}): Promise<T> {
   if (!DB_ROLES.includes(role)) throw new Error(`asRole: unknown role ${JSON.stringify(role)}`);
   const sub = opts.sub ?? "";
   if (sub && !UUID_RE.test(sub)) throw new Error(`asRole: sub must be a uuid, got ${JSON.stringify(sub)}`);
+  if (inRole.has(db)) throw new Error("asRole: already inside asRole on this db (nested or concurrent)");
   let out!: T;
   const run = async () => {
     await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub', '${sub}', false);`);
-    try { out = await fn(); } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+    let failed = false;
+    try { out = await fn(); } catch (e) { failed = true; throw e; } finally {
+      try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+      catch (e) { if (!failed) throw e; }   // an aborted transaction refuses the reset; keep fn's error
+    }
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-  if (pin) await pin(run); else await run();
+  inRole.add(db);
+  try { if (pin) await pin(run); else await run(); } finally { inRole.delete(db); }
   return out;
 }
+const inRole = new WeakSet<Db>();
 
 /** Runs fn in one transaction that is always rolled back, on one connection in remote mode: for fixtures the staging
  *  reset cannot remove (it truncates public only), such as rows in storage.buckets and storage.objects, where direct
- *  deletes are refused by the platform's protect_delete trigger. A statement expected to fail inside fn needs a
+ *  deletes are refused by the platform's protect_objects_delete trigger. A statement expected to fail inside fn needs a
  *  savepoint, since an error aborts the transaction. */
 export async function withRollback(db: Db, fn: () => Promise<void>) {
   const run = async () => { await db.exec("begin"); try { await fn(); } finally { await db.exec("rollback"); } };
