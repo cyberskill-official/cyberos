@@ -65,7 +65,8 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
         {rev.ready_at && <p>Ready since {new Date(rev.ready_at).toLocaleString()}</p>}
       </Panel>
       <Panel title="Accountable contributors (humans; agent identity is not attribution)">
-        <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
+        {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
+          : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
         {rev.status !== "approved" && rev.status !== "superseded" && <p>
           <select value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
@@ -73,6 +74,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/contributions`, { humanId: human, kind, agentLabel: agent || null, requestId: rid() }), "Contribution declared.")}>Declare</button></p>}
       </Panel>
       <Panel title="Exact-subject review (a member other than the approver)">
+        {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact subject.</p>}
         <ul>{v.reviews.map((r) => <li key={r.id}>{v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}</li>)}</ul>
         {canReview && <p>
           <input value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" style={{ width: "50%" }} />{" "}
@@ -89,6 +91,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <small>C-10 stands in for the readiness condition at Gate 1; C-11 for the own-contribution review; C-12 applies at Gate 2 (SDD-GUI-04). Integrity rules (C-08, C-14, C-17, C-30) are not offered and cannot be recorded.</small>
         </Panel>)}
       <Panel title="Gate 1">
+        {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on the exact subject once it is ready.</p>}
         <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {new Date(d.decided_at).toLocaleString()} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /></li>)}</ul>
         {v.is_approver && decidable && (
