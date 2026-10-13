@@ -21,7 +21,8 @@ async function openRemote(url: string): Promise<Db> {
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
     exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
-    pin: async (fn) => { pinned = await pool.connect(); try { await fn(); } finally { pinned.release(); pinned = null; } },
+    // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection
+    pin: async (fn) => { if (pinned) return fn(); pinned = await pool.connect(); try { await fn(); } finally { pinned.release(); pinned = null; } },
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
@@ -90,6 +91,16 @@ export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
   if (pin) await pin(run); else await run();
   return out;
+}
+
+/** Runs fn in one transaction that is always rolled back, on one connection in remote mode: for fixtures the staging
+ *  reset cannot remove (it truncates public only), such as rows in storage.buckets and storage.objects, where direct
+ *  deletes are refused by the platform's protect_delete trigger. A statement expected to fail inside fn needs a
+ *  savepoint, since an error aborts the transaction. */
+export async function withRollback(db: Db, fn: () => Promise<void>) {
+  const run = async () => { await db.exec("begin"); try { await fn(); } finally { await db.exec("rollback"); } };
+  const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+  if (pin) await pin(run); else await run();
 }
 
 /** A signed-in user's session: role authenticated with auth.uid() = userId (RLS reads). */

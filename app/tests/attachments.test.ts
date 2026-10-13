@@ -4,7 +4,7 @@
 // The private bucket and its membership policies are created by migration 0051 (a stand-in storage schema under PGlite).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { asUser, open, seed, U, type Db } from "./db";
+import { asUser, open, seed, U, withRollback, type Db } from "./db";
 
 let db: Db; let project: string; let other: string;
 const rpc = async (fn: string, args: unknown[]) => {
@@ -72,18 +72,28 @@ describe("the private bucket and its membership policies (DEC-120)", () => {
     expect(b.rows).toEqual([{ public: false, file_size_limit: String(100 * 1024 * 1024) }]);
   });
   it("a signed-in user reads no object directly (reads go through the 60 s signed URL, 0062); nobody writes directly", async () => {
-    await db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1), ('evidence', $2), ('other-bucket', $3)`,
-      [`evidence/${project}/${SHA2}`, `evidence/${other}/${SHA2}`, `evidence/${project}/x`]);
-    const seen = async (user: string) => {
-      let names: string[] = [];
-      await asUser(db, user, async () => { names = (await db.query<{ name: string }>(`select name from storage.objects order by name`)).rows.map((r) => r.name); });
-      return names;
-    };
-    expect(await seen(U.demo)).toEqual([]);   // a current member included (review4 M2)
-    expect(await seen(U.outsider)).toEqual([]);
-    expect(await seen(U.pending)).toEqual([]);   // member but not admitted
-    await asUser(db, U.demo, async () => {
-      await expect(db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [`evidence/${project}/${"d".repeat(64)}`])).rejects.toThrow();
+    // Real storage needs the second bucket to exist (objects_bucketId_fkey), and the staging reset never empties
+    // storage; so the fixture lives in one rolled-back transaction, on staging as on PGlite (staging-bucket-test).
+    await withRollback(db, async () => {
+      await db.query(`insert into storage.buckets (id, name) values ('other-bucket', 'other-bucket') on conflict (id) do nothing`);
+      await db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1), ('evidence', $2), ('other-bucket', $3)`,
+        [`evidence/${project}/${SHA2}`, `evidence/${other}/${SHA2}`, `evidence/${project}/x`]);
+      const n = await db.query<{ n: number }>(`select count(*)::int as n from storage.objects where name in ($1, $2, $3)`,
+        [`evidence/${project}/${SHA2}`, `evidence/${other}/${SHA2}`, `evidence/${project}/x`]);
+      expect(n.rows[0].n).toBe(3);   // the fixture is really there, so the reads below have rows to hide
+      const seen = async (user: string) => {
+        let names: string[] = [];
+        await asUser(db, user, async () => { names = (await db.query<{ name: string }>(`select name from storage.objects order by name`)).rows.map((r) => r.name); });
+        return names;
+      };
+      expect(await seen(U.demo)).toEqual([]);   // a current member included (review4 M2)
+      expect(await seen(U.outsider)).toEqual([]);
+      expect(await seen(U.pending)).toEqual([]);   // member but not admitted
+      await asUser(db, U.demo, async () => {
+        await db.exec("savepoint direct_write");   // the refusal aborts the transaction; roll back to here
+        await expect(db.query(`insert into storage.objects (bucket_id, name) values ('evidence', $1)`, [`evidence/${project}/${"d".repeat(64)}`])).rejects.toThrow();
+        await db.exec("rollback to savepoint direct_write");
+      });
     });
   });
 });
