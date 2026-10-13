@@ -68,3 +68,9 @@ export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: 
   if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
   return { kind: "message", message: `Not sent (${r.status}): ${why(r)}${r.status === 401 ? " — sign in again; your text is still here" : ""}` };
 }
+
+/** The draft "Start discovery" uses: the one picked if it is still listed, else the first listed (j02-draft-selector:
+ *  the selection was set once from the first render, so a draft created afterwards left the button disabled). */
+export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {
+  return drafts.some((d) => d.id === picked) ? picked : (drafts[0]?.id ?? "");
+}
