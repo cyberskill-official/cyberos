@@ -22,8 +22,15 @@ async function openRemote(url: string): Promise<Db> {
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
     exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
-    // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection
-    pin: async (fn) => { if (pinned) return fn(); pinned = await pool.connect(); try { await fn(); } finally { pinned.release(); pinned = null; } },
+    // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection. A client whose work failed is
+    // destroyed, never pooled: its role, claim or transaction may not have been reset (PRG-804 L4)
+    pin: async (fn) => {
+      if (pinned) return fn();
+      const client = pinned = await pool.connect();
+      let failure: Error | undefined;
+      try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
+      finally { pinned = null; client.release(failure); }
+    },
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
@@ -107,12 +114,23 @@ const inRole = new WeakSet<Db>();
 /** Runs fn in one transaction that is always rolled back, on one connection in remote mode: for fixtures the staging
  *  reset cannot remove (it truncates public only), such as rows in storage.buckets and storage.objects, where direct
  *  deletes are refused by the platform's protect_objects_delete trigger. A statement expected to fail inside fn needs a
- *  savepoint, since an error aborts the transaction. */
+ *  savepoint, since an error aborts the transaction. Not nestable and not concurrent on one db: a nested begin is a
+ *  no-op and the inner rollback would end the outer transaction, so what the outer fn does next would commit (PRG-806).
+ *  When the rollback itself fails (a broken connection), fn's error is the one reported. */
 export async function withRollback(db: Db, fn: () => Promise<void>) {
-  const run = async () => { await db.exec("begin"); try { await fn(); } finally { await db.exec("rollback"); } };
+  if (inTx.has(db)) throw new Error("withRollback: already inside withRollback on this db (nested or concurrent)");
+  const run = async () => {
+    await db.exec("begin");
+    let failed = false, error: unknown;
+    try { await fn(); } catch (e) { failed = true; error = e; }
+    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; }
+    if (failed) throw error;
+  };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-  if (pin) await pin(run); else await run();
+  inTx.add(db);
+  try { if (pin) await pin(run); else await run(); } finally { inTx.delete(db); }
 }
+const inTx = new WeakSet<Db>();
 
 /** A signed-in user's session: role authenticated with auth.uid() = userId (RLS reads). */
 export async function asUser(db: Db, userId: string | null, fn: () => Promise<void>) {
