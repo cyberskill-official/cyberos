@@ -117,10 +117,13 @@ jobs:
               tools="$(mktemp -d)"
               git show "$base:sdd/tools/governed_paths.py" > "$tools/governed_paths.py"
               git show "$base:sdd/tools/sdd_config.py" > "$tools/sdd_config.py"
-            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
+            # fail closed when the base once had the checker (deleted since: whatever its sdd.toml now says, the checker
+            # would govern by the kit's defaults, review 6139737039 L-3) or lists [repository] governed; only a base that
+            # never had it (the bootstrap) runs this change's own copy
+            elif [ -n "$(git log -1 --format=%H "$base" -- sdd/tools/governed_paths.py)" ] || git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'try: import sys, tomllib; t = tomllib.load(sys.stdin.buffer)
           except Exception: raise SystemExit(0)   # not TOML, or no tomllib: taken as listing it, so this fails closed
           raise SystemExit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
-              echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
+              echo "governed paths: the base ${base:0:12} lists [repository] governed or once had the checker, but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
               exit 1
             fi
           fi

@@ -337,6 +337,33 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_step(self.base)
         self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
 
+    def test_the_gate_step_fails_closed_when_the_base_once_had_the_checker(self):
+        # review 6139737039 L-3: a base whose sdd.toml no longer lists governed (the checker then governs by the kit's
+        # defaults) and whose checker was deleted must not let the change judge itself; a base that never had the
+        # checker (the bootstrap) still runs the change's own copy
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("tools [gate-change]")
+        git(self.root, "rm", "-q", "sdd/tools/governed_paths.py")
+        self.write("sdd/sdd.toml", '[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n'); self.commit("checker and list gone [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n"); self.commit("permissive copy")
+        code, out = self.run_step(base)
+        self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
+
+    def test_the_gate_step_bootstraps_from_a_base_that_never_had_the_checker(self):
+        # the first pull request that brings the checker (#288): its base never had it and lists no governed key
+        git(self.root, "checkout", "-q", "--orphan", "fresh"); git(self.root, "rm", "-rq", "--cached", ".")
+        for p in list(self.root.iterdir()):
+            if p.name != ".git": shutil.rmtree(p) if p.is_dir() else p.unlink()
+        self.write("sdd/sdd.toml", '[implementation]\ndir = "app"\n\n[repository]\nlegacy_tip = ""\n'); self.commit("no checker yet")
+        base = git(self.root, "rev-parse", "HEAD")
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("the checker arrives [gate-change]")
+        code, out = self.run_step(base, env={"PR_TITLE": "bootstrap [gate-change]"})
+        self.assertEqual(code, 0, out); self.assertNotIn("failing closed", out)
+
     def test_the_gate_step_runs_the_base_commits_checker(self):
         for f in ("governed_paths.py", "sdd_config.py"):
             self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
