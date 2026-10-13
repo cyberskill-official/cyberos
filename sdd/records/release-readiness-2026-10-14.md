@@ -76,3 +76,9 @@ Open in code but not taken here, with the reason: T-PORT01-02-zip and org-policy
 
 - REC-AUDIT-001 F-11 (concurrent sessions) is not closed: 8eaf4646 reports open sessions on other remote branches, but the ledger keeps it partly because cloud sessions reach the remote only on merge, which that change does not address.
 - governed_paths.py is not a newly shipped kit tool (it is not in sdd_init.TOOLS or the 0.2.0 archive); the release note does not say it is.
+
+## 7. Dated 2026-10-14: the scope check after the security review of the pushed branch
+
+After pull request #292 was opened, a background security review of the pushed commits found two issues in migration 0076: any current member could block another delivery's Gate 2 for good, by recording a run manifest with that delivery's output commit and an unrelated task (run manifests are member-recorded and immutable, and 0076 made scope non-overridable); and the run an acceptance cites was scope-checked only after the decision. Stephen chose to count only the runs the delivery's declared humans recorded, plus the cited run, checked at acceptance (DEC-132, PRG-820). Migration 0077 does that, and 0078 makes the trace count the same runs (a review round reproduced the trace saying "accepted, not in scope") and refuses a cited run of another project. Both are on staging (PRG-821, PRG-822); the suite passed there at 3e430f56 (PRG-823).
+
+The security review then flagged 0077 as a control regression, which is the trade-off the question named: a run recorded by a member the delivery does not declare is not counted. Neither rule is complete while nothing binds a run to the delivery it produced; that binding is the open item scope-run-binding, due before the first Gate 2. The smaller review findings are tracked as scope-review-lows, among them the confirmation that operators count as declared humans.
