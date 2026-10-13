@@ -194,4 +194,14 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const s = t.deliveries.find((x: any) => x.title === "Unbounded delivery").submissions[0];
     expect(s.acceptance_blockers).toEqual(blockers);
   });
+
+  it("a GOD override of C-12 does not stand in for scope: C-32 lets overrides bypass process rules only (0076)", async () => {
+    await rpc("grant_god", [U.stephen, U.stephen, randomUUID()]);
+    const o = await rpc("record_override", [project, "C-12", "delivery", outOfScope.submission_id, outOfScope.content_sha256, "test: C-12 on an out-of-scope delivery", U.stephen, randomUUID()]);
+    await expect(rpc("gate2_accept", [outOfScope.submission_id, outOfScope.content_sha256, U.stephen, randomUUID(), o.override_id,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]))
+      .rejects.toThrow(/outside the approved revision's tasks.*scope is never overridden/);
+    const d = await db.query(`select 1 from decisions where submission_id = $1`, [outOfScope.submission_id]);
+    expect(d.rows).toEqual([]);
+  });
 });
