@@ -19,7 +19,7 @@ async function openRemote(url: string): Promise<Db> {
   if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
   const pool = connectPool(url, { max: 8 });
   let pinned: PoolClient | null = null;
-  const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
+  const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
     exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
     // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection. A client whose work failed is
@@ -31,6 +31,7 @@ async function openRemote(url: string): Promise<Db> {
       try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
       finally { pinned = null; client.release(failure); }
     },
+    session: () => pool.connect(),   // withSessions: a dedicated connection per racing transaction
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
@@ -131,6 +132,27 @@ export async function withRollback(db: Db, fn: () => Promise<void>) {
   try { if (pin) await pin(run); else await run(); } finally { inTx.delete(db); }
 }
 const inTx = new WeakSet<Db>();
+
+/** A connection of its own, for races: it holds its own transaction while another session waits on its locks. */
+export type Session = { pid: number; query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> };
+
+/** Remote mode only (PGlite is one connection, so nothing interleaves there): `n` dedicated pool connections for race tests
+ *  (REC-AUDIT-004 F-088 to F-091, audit4-db-staging). They run as the login role, as the other tests' function calls do (the
+ *  functions authorize by their actor argument), and are destroyed afterwards, never pooled, since a race may leave a
+ *  transaction open. */
+export async function withSessions(db: Db, n: number, fn: (sessions: Session[]) => Promise<void>) {
+  const connect = (db as any).session as undefined | (() => Promise<PoolClient>);
+  if (!connect) throw new Error("withSessions: remote mode only (STAGING_DATABASE_URL)");
+  const clients: PoolClient[] = [];
+  try {
+    for (let i = 0; i < n; i++) clients.push(await connect());
+    const sessions = await Promise.all(clients.map(async (c) => ({
+      pid: (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0].pid,
+      query: (sql: string, params?: unknown[]) => c.query(sql, params as any[]) as any,
+    })));
+    await fn(sessions);
+  } finally { for (const c of clients) c.release(true); }
+}
 
 /** A signed-in user's session: role authenticated with auth.uid() = userId (RLS reads). */
 export async function asUser(db: Db, userId: string | null, fn: () => Promise<void>) {
