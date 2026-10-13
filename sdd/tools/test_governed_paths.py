@@ -665,6 +665,26 @@ class GovernedPaths(unittest.TestCase):
             gp.enforcement_changes(self.root, base)
         self.assertNotEqual(raised.exception.code, 0)
 
+    def test_a_missing_blob_is_not_read_as_an_absent_file(self):
+        # C-37 review low 5: presence came from cat-file -e rev:path, which also fails when the blob object is missing (a
+        # partial clone, a damaged store); absent on both sides read as no change
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test_blob", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow [gate-change]")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.write(".github/workflows/sdd-gate.yml", wf.replace(gate_step(wf), ""))
+        self.write("sdd/sdd.toml", toml(GOVERNED + ["ai"])); self.commit("drop the step, widen the list")
+        real = gp.git
+        def blobless(root, *args):   # every blob read fails; trees and commits still read
+            if args[:2] == ("cat-file", "-e") and ":" in args[2] or args[:1] == ("show",): return None
+            return real(root, *args)
+        gp.git = blobless
+        with self.assertRaises(SystemExit) as raised:
+            gp.enforcement_changes(self.root, base)
+        self.assertNotEqual(raised.exception.code, 0)
+
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
         listed = re.search(r"(?m)^governed = \[(.*)\]", cfg_text)

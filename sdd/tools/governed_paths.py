@@ -99,9 +99,9 @@ def must(root, *args):
 def text_at(root, rev, path):
     """The text of `path` at `rev`, None when `rev` has no such path. A git failure stops the check (must) instead of
     reading as an absent file, since one on both sides would compare equal, no change (review8-notes N-2): the commit
-    must be readable, and a path cat-file -e finds must then show."""
+    must be readable, presence is read from its tree (a missing blob is not an absent path), and a listed path must show."""
     must(root, "cat-file", "-e", f"{rev}^{{commit}}")
-    if git(root, "cat-file", "-e", f"{rev}:{path}") is None: return None
+    if not must(root, "ls-tree", "-z", "--name-only", rev, "--", path).strip("\0"): return None
     return must(root, "show", f"{rev}:{path}")
 
 

@@ -49,7 +49,7 @@ backups="$(find . -path ./.git -prune -o -name node_modules -prune -o -type f \(
 if [ -n "$backups" ]; then printf '%s\n' "$backups"; echo "backup files in the tree — delete them (REC-AUDIT-002 F-12)"; exit 1; fi
 echo "none"
 step "no ignored source file";   # LSN-002: an unanchored ignore rule once hid a page, its actions and its API route from git
-roots=(app/src app/supabase app/tests app/connector app/e2e app/generation sdd docs .github)
+roots=(app/src app/supabase app/tests app/connector app/e2e app/generation app/scripts sdd docs .github)
 # tool output that is meant to be ignored: Finder files, Python caches, the Supabase CLI's temp dir, Vitest's reports
 ignored="$(git ls-files --others --ignored --exclude-standard --directory -- "${roots[@]}" \
   | grep -Ev '(^|/)\.DS_Store$|(^|/)__pycache__/$|^app/supabase/\.temp/$|^app/tests/reports/[^/]+\.json$' || true)"

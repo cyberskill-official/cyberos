@@ -114,7 +114,7 @@ jobs:
           # a base that is not a commit here (a push whose before was force-pushed away, a missing or zero id) fails
           # closed: nothing could say whether it had the checker, so this change's own copy may not run (review8-notes N-3)
           if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            echo "governed paths: the base '${base}' is not a readable commit; failing closed rather than running this change's own copy"
+            echo "governed paths: the base '${base}' is not a readable commit; failing closed rather than running this change's own copy (a branch's first push or a force push: the next push to the branch runs the check against a readable base)"
             exit 1
           fi
           if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
@@ -297,10 +297,12 @@ jobs:
       # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
       # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen)
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        id: py310
         with:
           python-version: "3.10"
+          update-environment: false   # the later steps (the Semgrep venv among them) keep the runner's python3
       - name: The same tests under Python 3.10, the kit's floor (LSN-015)
-        run: PATH="$PWD:$PATH" python3.10 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+        run: PATH="$PWD:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22

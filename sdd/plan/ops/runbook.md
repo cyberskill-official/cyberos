@@ -16,7 +16,7 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 - [ ] Compute Small confirmed; PITR stays off (DEC-026); the 30-minute logical export runs and one export has been restored into a scratch project **before the pre-live drill** (T-PLAN02-06, DEC-027).
 - [ ] Spend Cap on; Vercel spend alert set.
 - [ ] Two owners on the Supabase organization and the Vercel team; 2FA recovery codes in the password manager.
-- [ ] Blob store credentials in the password manager; mirror job and sweeper deployed (T-PLAN02-05); daily export running (T-PLAN02-06).
+- [ ] Blob store credentials in the password manager; mirror job and sweeper deployed (T-PLAN02-05); the 30-minute logical export running (T-PLAN02-06, DEC-027).
 - [ ] Health probe and alerts live (T-PLAN02-08); nightly decision-journal hash check.
 - [ ] Reconciliation and disclosure templates (§7) reviewed by the approver.
 
@@ -49,7 +49,7 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 - **(d) Provider/regional outage:** wait with the GUI in the unavailable state, or — if the outage is prolonged and backups are reachable — restore to a new project in another region from the latest logical export and the Blob mirror (feasibility unverified; disclose). D-025 covers recoverable incidents; a prolonged provider outage may exceed 4 h.
 - **(e) Credential/JWT compromise:** rotate Supabase keys and JWT secret, the Google OAuth client secret and Vercel tokens; revoke workstation pairings; review access logs; no data restore unless tampering is found (then class (b)).
 - **(f) Account lockout / owner unavailable:** second owner or break-glass credentials from the password manager; record the use.
-- **(g) Project deletion:** only the daily logical export and the mirror cover this class: create a new project, import the latest export, rehydrate attachments, reconfigure as in §3.3; disclose the loss window.
+- **(g) Project deletion:** only the logical exports (30-minute and daily, DEC-027) and the mirror cover this class: create a new project, import the latest export, rehydrate attachments, reconfigure as in §3.3; disclose the loss window.
 
 ## 6. Functional checks before declaring "usable"
 Google sign-in for two admitted members · cross-project denial via GUI and direct API · records and relationships for a test project · attachment bytes hash-match and links · decision-history hash chain verified · task-bundle export readable · health probe green.
