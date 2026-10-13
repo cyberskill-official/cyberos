@@ -7,7 +7,11 @@
   python3 sdd/tools/kit_release.py push --version X.Y.Z --archive A --signature S [--package P] [--revision SHA]
       verify S (ssh-keygen -Y sign -n sdd-kit) against sdd/tools/kit-signer.pub, then push the archive, the signature
       and the manifest to the registry under the tag X.Y.Z (token: GITHUB_TOKEN). A version already published is
-      refused: a release is never replaced, so a pinned SHA-256 stays valid.
+      refused: a release is never replaced, so a pinned SHA-256 stays valid. The release workflow does not run this
+      command: its publish job runs kit.publish_release from the verified archive itself (audit4-F067).
+
+The version a release may carry is declared in sdd/tools/kit-version (as committed): build and push refuse any other, so
+the tag kit-vX.Y.Z and the tree agree. Bump that file in the pull request that prepares the next release.
 
 The archive holds the tools, their templates, the approval workflows, the signer's public key and docs/guide/kit.md;
 never CyberOS's records, plans or implementation (DEC-103). Standard library only; the registry client and the
@@ -41,6 +45,18 @@ def tracked(paths, rev="HEAD"):
         data = subprocess.run([*git, "cat-file", "blob", obj.decode()], capture_output=True, check=True).stdout
         out[name] = (data, mode == b"100755")
     return out
+
+
+DECLARED = "sdd/tools/kit-version"   # the release this tree prepares; the archive's member of the same name is the tag's
+
+
+def declared_version(rev="HEAD"):
+    """The version sdd/tools/kit-version declares at `rev`, as git holds it (never the working tree)."""
+    got = tracked([DECLARED], rev).get(DECLARED)
+    if got is None: raise SystemExit(f"{DECLARED} is not committed: declare the release this tree prepares (X.Y.Z)")
+    v = got[0].decode("utf-8").strip()
+    if not kit.VERSION_RE.fullmatch(v): raise SystemExit(f"{DECLARED} holds {v!r}, not X.Y.Z")
+    return v
 
 
 def is_test(path):
@@ -80,16 +96,9 @@ def build_archive(signer, version):
 
 
 def publish(registry, version, archive, signature, signer, revision=""):
-    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published."""
-    kit.verify_signature(archive, signature, signer)
-    # a package that does not exist yet answers 404: it holds no version, so the first release may go ahead
-    if version in registry.list_tags(missing_ok=True): raise kit.KitError(f"{version} is already published; a release is never replaced")
-    manifest = kit.build_manifest(archive, signature, {
-        "org.opencontainers.image.version": version, "org.opencontainers.image.source": SOURCE,
-        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
-    for blob in (kit.EMPTY_CONFIG, archive, signature): registry.push_blob(blob)
-    registry.push_manifest(version, manifest)
-    return "sha256:" + hashlib.sha256(manifest).hexdigest()
+    """Verify, then push one release; returns the manifest's digest. Refuses a version that is already published. The
+    logic is kit.publish_release, which the release workflow runs from the verified archive's own installer."""
+    return kit.publish_release(registry, version, archive, signature, signer, revision, SOURCE)
 
 
 def main(argv=None):
@@ -100,6 +109,9 @@ def main(argv=None):
     p.add_argument("--signature", required=True); p.add_argument("--package", default=PACKAGE); p.add_argument("--revision", default="")
     a = ap.parse_args(argv)
     if not kit.VERSION_RE.fullmatch(a.version): ap.error(f"--version {a.version!r} is not X.Y.Z")
+    declared = declared_version()
+    if a.version != declared:   # audit4-F129: the tag names the release the reviewed tree prepares, nothing else
+        raise SystemExit(f"--version {a.version} is not the version this tree declares ({DECLARED}: {declared})")
     # the signer key comes from git like every other member, never from the working tree (nit-c-R, review 6078274992)
     key = tracked([f"sdd/tools/{SIGNER}"]).get(f"sdd/tools/{SIGNER}")
     if key is None: raise SystemExit(f"sdd/tools/{SIGNER} is not committed: commit the release signer's public key first")

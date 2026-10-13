@@ -101,7 +101,7 @@ const routeClasses: Array<[string, () => Promise<Res>, (r: Res) => void]> = [
   ["attachment download POST /api/v1/objects/:sha/access", () => get(`/api/v1/objects/${SHA}/access`, { method: "POST", host: localHost(), body: JSON.stringify({ projectId: "00000000-0000-4000-8000-000000000099" }) }), (r) => expect(r.status).toBe(401)],
   ["error: unknown page (404)", () => get("/no-such-page", { host: localHost() }), (r) => expect(r.status).toBe(404)],
   ["redirect: /auth/callback without code", () => get("/auth/callback", { host: localHost() }), (r) => { expect([302, 303, 307, 308]).toContain(r.status); expect(r.headers.location).toMatch(/\?signin=missing-code$/); }],
-  ["redirect: /auth/signout", () => get("/auth/signout", { host: localHost() }), (r) => expect([302, 303, 307, 308]).toContain(r.status)],
+  ["redirect: POST /auth/signout", () => get("/auth/signout", { method: "POST", host: localHost() }), (r) => expect([302, 303, 307, 308]).toContain(r.status)],
 ];
 
 describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin ${REMOTE}` : "built app on localhost"})`, () => {

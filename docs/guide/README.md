@@ -11,6 +11,7 @@ Short guides for the people and agents who work in CyberOS's spec-driven develop
 | Implementing or analysing agent | Claude Code, Codex, Cursor driven by Stephen (DEC-041) | [agent.md](agent.md) |
 | Anyone pushing a change | — | [local-ci.md](local-ci.md) — check locally before pushing |
 | Anyone starting another SDD repository | — | [kit.md](kit.md) — `sdd_init.py` and `sdd/sdd.toml` |
+| Anyone changing or releasing the kit | Stephen Cheng tags releases (DEC-108, DEC-112) | [kit-maintainers.md](kit-maintainers.md) - building, testing, signing and releasing the kit (not shipped to projects) |
 
 Lifecycle for every change: Constitution → Specification → Plan → Tasks → **Gate 1** → implementation → Verify → **Gate 2** → separately authorized release. Approval state is never read from a file header: it lives in the decision log (repository) and the app's decision records. Current facts: run `python3 sdd/tools/status.py`, and read `sdd/records/standing.md`.
 

@@ -5,11 +5,12 @@ GitHub runs the `sdd gate` workflow on every pull request and on every merge int
 ## 1. `sdd/tools/precheck.sh` — fast, no Docker (use this by default)
 
 ```sh
-sdd/tools/precheck.sh            # records check, docs check, fixture tests, audit, secret scan, typecheck + tests
-sdd/tools/precheck.sh --skip-app # records-only change
+sdd/tools/precheck.sh                  # the gate's checks; the script prints each step (see its header)
+sdd/tools/precheck.sh --skip-app       # records-only change
+sdd/tools/precheck.sh --allow-partial  # run without Semgrep or gitleaks; the result says "partial"
 ```
 
-Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it never touches the staging branch. Secret scanning needs `brew install gitleaks`; without it the step is skipped and CI still scans.
+Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it never touches the staging branch. Semgrep and gitleaks are checked first, against the versions the gate pins in `.github/workflows/sdd-gate.yml` (`pipx install semgrep==<SEMGREP_VERSION>`; gitleaks `<GITLEAKS_VERSION>`): one that is installed but cannot run, or is another version, fails; one that is missing stops the script with exit 2 before anything runs. `--allow-partial` runs the rest and ends with "precheck passed (partial: ...)"; the gate still runs both scanners on GitHub.
 
 ## 2. `act` — run the workflow file itself in Docker (when the workflow changes)
 

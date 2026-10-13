@@ -70,6 +70,8 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
   const stats = { connections: 0, sslRequests: 0, plaintext: 0, handshakes: 0 };
   let mode: "tls" | "refuse" = "tls";
   let server: Server; let port = 0;
+  // Every connection the fake server accepts resolves one of these when its socket has closed (REC-AUDIT-004 F-115).
+  const serverClosed: Array<Promise<void>> = [];
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "tls-rehearsal-"));
     const ossl = (...a: string[]) => execFileSync("openssl", a, { cwd: dir, stdio: "ignore" });
@@ -80,6 +82,7 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
     [caA, caB, key, cert] = ["caA.crt", "caB.crt", "srv.key", "srv.crt"].map((f) => readFileSync(join(dir, f), "utf8"));
     server = createServer((sock) => {
       stats.connections++;
+      serverClosed.push(new Promise<void>((r) => sock.once("close", () => r())));
       sock.on("error", () => {});
       sock.once("data", (buf) => {
         if (buf.length >= 8 && buf.readInt32BE(4) === 80877103) {             // SSLRequest
@@ -99,27 +102,34 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
 
   // pg resolves and dials the host itself; this stream sends the dial to the local fake server while TLS still checks
   // the certificate against the non-localhost name in the URL.
-  const toFake = () => { const s = new Socket(); const dial = s.connect.bind(s) as (p: number, h: string) => Socket; (s as unknown as { connect: () => Socket }).connect = () => dial(port, "127.0.0.1"); return s; };
+  // Every stream pg asks for is recorded, so a second connection (a retry, with or without TLS) is counted on the client side too.
+  const streams: Socket[] = [];
+  const toFake = () => { const s = new Socket(); streams.push(s); const dial = s.connect.bind(s) as (p: number, h: string) => Socket; (s as unknown as { connect: () => Socket }).connect = () => dial(port, "127.0.0.1"); return s; };
+  const closed = (s: Socket) => new Promise<void>((r) => { if (s.closed) r(); else s.once("close", () => r()); });
   const attempt = async (host: string, ca: string) => {
-    const before = { ...stats };
+    const before = { ...stats }; const firstStream = streams.length; const firstServer = serverClosed.length;
     const c = connectClient(`postgresql://u:p@${host}:5432/postgres`, { ca, stream: toFake as never, connectionTimeoutMillis: 5000 });
     const err = await c.connect().then(() => null, (e: Error & { code?: string }) => e);
-    await new Promise((r) => setTimeout(r, 300));   // time for any (forbidden) retry to show up
     await c.end().catch(() => {});
-    return { err, delta: { connections: stats.connections - before.connections, sslRequests: stats.sslRequests - before.sslRequests, plaintext: stats.plaintext - before.plaintext, handshakes: stats.handshakes - before.handshakes } };
+    // The end of the attempt is a signal, not a timing window (F-115): the client has ended, so it opens nothing more; every
+    // stream it asked for is closed; and the server has seen each of its connections close, so its counts are final.
+    await Promise.all(streams.slice(firstStream).map(closed));
+    await Promise.all(serverClosed.slice(firstServer));
+    return { err, delta: { streams: streams.length - firstStream, connections: stats.connections - before.connections, sslRequests: stats.sslRequests - before.sslRequests,
+      plaintext: stats.plaintext - before.plaintext, handshakes: stats.handshakes - before.handshakes } };
   };
 
   it("pinned CA that did not sign the certificate: the TLS handshake fails, one attempt, no plaintext retry", async () => {
     mode = "tls";
     const { err, delta } = await attempt("db.fake-staging.test", caB);
     expect(err?.message ?? "").toMatch(/self[- ]signed|unable to (get|verify)|certificate/i);
-    expect(delta).toEqual({ connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
+    expect(delta).toEqual({ streams: 1, connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
   });
   it("certificate for another host name: fails (verify-full checks the name), no retry", async () => {
     mode = "tls";
     const { err, delta } = await attempt("other.fake-staging.test", caA);
     expect(err?.message ?? "").toMatch(/altnames|hostname|does not match/i);
-    expect(delta).toEqual({ connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
+    expect(delta).toEqual({ streams: 1, connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
   });
   it("control: with the CA that signed it the handshake succeeds (the failure above is the verification)", async () => {
     mode = "tls";
@@ -131,7 +141,7 @@ describe.skipIf(!hasOpenssl)("AC-40 local TLS rehearsal: unverifiable certificat
     mode = "refuse";
     const { err, delta } = await attempt("db.fake-staging.test", caA);
     expect(err?.message ?? "").toMatch(/does not support SSL/);
-    expect(delta).toEqual({ connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
+    expect(delta).toEqual({ streams: 1, connections: 1, sslRequests: 1, plaintext: 0, handshakes: 0 });
   });
 });
 

@@ -3,8 +3,9 @@
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { verifyHandoff } from "@/domain/handoffs";
+import { requireUuid } from "@/domain/membership";
 import { actor, handle } from "../../../../_lib";
 export const GET = (_req: Request, ctx: { params: Promise<{ handoffId: string }> }) => handle(async () => {
-  const { handoffId } = await ctx.params; const actorId = await actor();
+  const { handoffId: raw } = await ctx.params; const actorId = await actor(); const handoffId = requireUuid(raw, "handoffId");
   return NextResponse.json(await verifyHandoff(transitionClient(), handoffId, actorId));
 });

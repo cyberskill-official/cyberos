@@ -39,6 +39,8 @@ describe("POST /packages/:id/deliveries", () => {
     expect((await post(body({ revisionSha256: "f".repeat(64) }))).status).toBe(412);
     expect((await post(body({ declarations: [{ human_id: U.demo, role: "contributor" }, { human_id: U.demo, role: "contributor" }] }))).status).toBe(422);
     expect((await post(body({ evidence: "not an array" }))).status).toBe(422);
+    const badTime = await post(body({ evidence: [{ criterion_id: "AC-15", result: "pass", summary: "ok", observed_at: "yesterday" }] }));   // audit4-F050
+    expect(badTime.status).toBe(422); expect(badTime.body.message).toMatch(/observed_at must be an ISO 8601 time/);
     expect((await post(body(), randomUUID())).status).toBe(404);
     as(U.outsider); expect((await post(body())).status).toBe(403);
     as(null); expect((await post(body())).status).toBe(401);

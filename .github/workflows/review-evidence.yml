@@ -2,8 +2,10 @@
 # under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
 # someone other than its author has approved its current head commit. The rule and the list run from the BASE
 # branch's copies of sdd/tools/review_evidence.py and sdd/sdd.toml.
-# A pull request cannot change the rule that judges it, short of editing this workflow itself (protect /.github/
-# with CODEOWNERS). It runs only for pull requests into the working branch, and again when
+# A pull request cannot change the rule that judges it, short of editing this workflow itself. A CODEOWNERS file
+# alone does not close that: only a ruleset rule requiring an approval or a code-owner review on /.github/ does, and
+# protect-impl-first-wave has neither until revision v0.8 (DEC-097). It runs only for pull requests into the working
+# branch, and again when
 # a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
 # It runs only on pull-request events; each edit adds one more run on the same head commit, and
 # review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or

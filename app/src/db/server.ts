@@ -52,12 +52,19 @@ export function cookieClient(source: CookieSource, sink: CookieSink, origin: str
   });
 }
 
-/** The request's origin as the server sees it (for the Secure decision): forwarded host first, then Host. */
-async function requestOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-  const proto = h.get("x-forwarded-proto") ?? (isLocalhost(host) ? "http" : "https");
+/** The request's origin for the Secure decision (AC-37; REC-AUDIT-004 F-041). Client-supplied forwarded headers are never trusted
+ *  on their own: a configured APP_ORIGIN wins; X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
+ *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
+export function requestOriginFrom(h: { get(name: string): string | null }, env: Record<string, string | undefined> = process.env): string {
+  if (env.APP_ORIGIN) { try { return new URL(env.APP_ORIGIN).origin; } catch { /* malformed: fall through */ } }
+  const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
+  const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
+  const fwdProto = trusted ? h.get("x-forwarded-proto") : null;
+  const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocalhost(host) ? "http" : "https";
   return `${proto}://${host}`;
+}
+async function requestOrigin(): Promise<string> {
+  return requestOriginFrom(await headers());
 }
 
 /** Session client for pages and route handlers. It may write refreshed cookies where Next allows (route handlers);

@@ -1,0 +1,42 @@
+// REC-AUDIT-004 F-039: sign-out was a GET with SameSite=Lax cookies, so any site could end a session by a top-level navigation (and a
+// prefetch once did, PRG-267). Sign-out is a POST from a same-origin form now; a GET signs nobody out.
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
+import { LAST_USE_COOKIE, signLastUse } from "@/db/server";
+import * as signoutRoute from "@/app/auth/signout/route";
+import { Shell } from "@/ui/Shell";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const DEMO = "00000000-0000-4000-8000-000000000002"; const SID = "44444444-4444-4444-8444-444444444444";
+const origin = "https://cyberos.cyberskill.world";
+let auth: FakeAuth;
+beforeAll(() => authEnv());
+afterEach(() => vi.unstubAllGlobals());
+const request = async (method: string) => {
+  auth = new FakeAuth(); vi.stubGlobal("fetch", auth.fetch);
+  const s = auth.issue(DEMO, SID);
+  const marker = { name: LAST_USE_COOKIE, value: await signLastUse(SID, Date.now()) };
+  return new Request(`${origin}/auth/signout`, { method, headers: { cookie: cookieHeader([sessionCookie(s), marker]) } });
+};
+const routes = signoutRoute as Record<string, ((r: Request) => Promise<Response>) | undefined>;
+
+describe("sign-out is a POST (audit4-F039)", () => {
+  it("POST revokes the session, removes the cookies and redirects with 303", async () => {
+    const res = await routes.POST!(await request("POST"));
+    expect(res.status).toBe(303); expect(res.headers.get("location")).toBe(`${origin}/`);
+    expect(auth.calls).toContain("POST /auth/v1/logout");
+    const set = res.headers.getSetCookie().join("\n");
+    for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(set).toMatch(new RegExp(`${name}=;[^\\n]*Max-Age=0`, "i"));
+  });
+  it("a GET (a cross-site link or a prefetch) signs nobody out", async () => {
+    expect(routes.GET).toBeUndefined();   // Next.js answers 405 for a method the route does not export
+  });
+  it("the sign-out control is a same-origin POST form", () => {
+    const html = renderToStaticMarkup(Shell({ crumbs: [], children: null }));
+    const form = /<form[^>]*>/.exec(html)?.[0] ?? "";
+    expect(form).toContain(`method="post"`); expect(form).toContain(`action="/auth/signout"`);
+    expect(html).not.toMatch(/<a[^>]*href="\/auth\/signout"/);
+  });
+});

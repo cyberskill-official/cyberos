@@ -53,4 +53,5 @@ Conventions the status tool depends on:
 
 - Append to the logs; never edit or delete an earlier entry. Never edit an approved file: a change is a new revision needing renewed Gate 1.
 - Consequential actions (push, merge, deploy, spend, provision, delete) need explicit authorization from the owner for that action.
+- The one standing authorization the kit brings: the owner who installs `.github/workflows/kit-update.yml` (installed projects) authorizes that workflow, and nothing else, to push a new `sdd-kit/…` branch holding a verified kit update, to open a pull request from it, and to delete that branch when the pull request cannot be opened. It never merges: its author is `github-actions[bot]`, which can never be exempt from approval, so a person approves every new `sdd/kit.py` before it merges.
 - When input is needed, ask exactly one question with options and a recommendation.

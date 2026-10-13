@@ -522,6 +522,13 @@ class Registry:
             _check_digest(body, ref, what="manifest")
         return body
 
+    def has_manifest(self, ref: str) -> bool:
+        """Whether the registry serves a manifest under `ref` (200) or none (404); any other answer is an error. The
+        release tool asks before a push: a tag list can lag or be cut short, the manifest under the tag cannot."""
+        status, _, _ = self._call("GET", f"/v2/{self.repo}/manifests/{ref}", cap=MANIFEST_MAX,
+                                  headers={"Accept": MANIFEST_MEDIA_TYPE}, ok=(200, 404))
+        return status == 200
+
     def get_blob(self, descriptor: dict, cap: int) -> bytes:
         size = descriptor.get("size")
         if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= cap:
@@ -587,6 +594,22 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
     manifest = build_manifest(archive, signature, annotations)
     reg.push_manifest(version, manifest)
     return "sha256:" + _sha256(manifest)
+
+
+def publish_release(reg: Registry, version: str, archive: bytes, signature: bytes, signer: str, revision: str = "",
+                    source: str = "") -> str:
+    """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
+    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
+    workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
+    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line."""
+    if not VERSION_RE.fullmatch(version):
+        raise KitError(f"{version!r} is not X.Y.Z")
+    verify_sshsig(archive, signature, signer)
+    if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
+        raise KitError(f"{version} is already published; a release is never replaced")
+    return push_release(reg, version, archive, signature, {
+        "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
+        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
 
 
 def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):

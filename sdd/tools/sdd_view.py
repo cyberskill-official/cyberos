@@ -53,7 +53,8 @@ def inline(t):
 
 
 def cells(line):
-    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+    """Cells as the shared parser reads them (sdd_config.cells, REC-AUDIT-004 F-106), '\\|' shown as '|'."""
+    return [c.replace("\\|", "|") for c in sdd_config.cells(line)]
 
 
 def markdown(text):

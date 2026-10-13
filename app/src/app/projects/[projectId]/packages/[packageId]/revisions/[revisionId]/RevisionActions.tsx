@@ -3,14 +3,16 @@
 // and the current subject shown — never substituted), exports of the approved revision. T-GOD-02: GOD override panel
 // (a current holder records an override of a process rule on this exact digest, REQ-J05-04) and Gate 1 citing an override in
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
+import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
+import { StaleDecision } from "@/ui/StaleDecision";
 import { download } from "../../PackageActions";
 
 export type RevisionView = {
-  revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null };
+  revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
   content: unknown; is_approver: boolean; is_god: boolean; actor_contributed: boolean; readiness_blockers: string[];
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string }>;
@@ -25,6 +27,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const [examined, setExamined] = useState(""); const [blocking, setBlocking] = useState(0); const [findings, setFindings] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
   const [msg, setMsg] = useState(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
+  const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
   const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
 
   async function approve(overrideId: string | null = null) {
@@ -41,6 +44,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   async function exportBundle() {
     const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
     if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
+    setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     download(`task-bundle-${r.data.export_id}.json`, r.data); router.refresh();
   }
   const reviewedByOther = v.reviews.some((r) => r.subject_sha256 === subject && r.reviewer_id !== actorId);
@@ -95,11 +99,12 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
               <button onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve exact subject ${subject.slice(0, 12)}… citing override of ${cite.rule_id} (Gate 1)` : `Approve exact subject ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the C-11 review or an override of C-11; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
-        {stale && <div role="alert" style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
-          <strong>Decision refused — your view is out of date.</strong> {stale.message}. You cited <code>{subject.slice(0, 12)}…</code>; the current subject is <code>{(stale.current ?? "").slice(0, 12)}…</code>. Nothing was substituted. <button onClick={() => router.refresh()}>Reload the current subject</button></div>}
+        {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}
         {decided && <div role="alert"><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {decided.decided_at}. Retries manufacture nothing.</div>}
       </Panel>
-      {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p></Panel>}
+      {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
+        <p><small>Scope: this approved revision and its tasks, with the attachments it names. {EXPORT_WARNING}</small></p>
+        {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</Panel>}
       {msg && <p role="status">{msg}</p>}
     </>
   );

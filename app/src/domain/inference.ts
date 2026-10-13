@@ -20,7 +20,7 @@ export const deselectContext = (db: SupabaseClient, a: { selectionId: string; ac
   call<{ status: "removed" }>(db, "deselect_context", { p_selection: a.selectionId, p_actor: a.actorId, p_request_id: a.requestId });
 
 export type InferenceRequestResult = {
-  status: "queued" | "refused"; reason: "profile_unavailable" | "cap" | null; job_id: string;
+  status: "queued" | "refused"; reason: "profile_unavailable" | "cap" | "paused" | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
 };
@@ -29,7 +29,7 @@ export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: 
 
 export const allowanceStatus = (db: SupabaseClient) => call<InferenceRequestResult["allowance"]>(db, "allowance_status", {});
 
-/** HTTP status for a captured request: 202 queued, 423 profile unavailable, 402 cap (architecture §3). */
+/** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). */
 export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or

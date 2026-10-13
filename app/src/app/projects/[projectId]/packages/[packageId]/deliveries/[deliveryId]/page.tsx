@@ -78,7 +78,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
-          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers}

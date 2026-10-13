@@ -1,13 +1,15 @@
 // Declared privilege catalog — the single authoritative allow-list of what PUBLIC, `anon` and `authenticated` may hold
 // in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in privileges.test.ts imports this file and fails
 // on any privilege or default privilege those grantees hold that is not declared here, and on any declared entry that
-// the database does not hold. Change it only through a reviewed pull request; every entry names grantee, object,
+// the database does not hold. service_role is outside this catalog: it holds UPDATE and DELETE on every table (0011), and
+// the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056; TRUNCATE revoked and refused by a statement trigger since 0064,
+// tests/audit4_immutability.test.ts, tests/audit4_history.test.ts). Change it only through a reviewed pull request; every entry names grantee, object,
 // privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
 //
 // Object names:
 //   table / view / sequence  public.<relation>
 //   column                   public.<relation>.<column>
-//   function                 public.<name>(<argument types>)       e.g. public.is_current_member(uuid, uuid)
+//   function                 public.<name>(<argument types>)       e.g. public.is_member_here(uuid)
 //   default                  default:<owner role>:<schema | *>:<tables | sequences | functions>   (* = all schemas)
 
 export type Grantee = "PUBLIC" | "anon" | "authenticated";
@@ -64,8 +66,8 @@ const PLATFORM_DEFAULTS: CatalogEntry[] = (["tables", "sequences", "functions"] 
 
 export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
   ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}`, since: m })),
-  { grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE",
-    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself", since: "0012" },
+  { grantee: "authenticated", kind: "function", object: "public.is_member_here(uuid)", privilege: "EXECUTE",
+    reason: "RLS policies evaluate is_member_here() as the calling role; security definer, stable, answers only for auth.uid() (0047, REC-AUDIT-004 F-037; replaces the 0012 grant on is_current_member(uuid, uuid), whose user argument was the caller's choice)", since: "0047" },
   ...PLATFORM_DEFAULTS,
 ];
 

@@ -119,3 +119,26 @@ describe("T-GUI03-03 authorization and progress", () => {
     expect((await db.query<{ n: number }>(`select count(*)::int as n from authorizations where package_id = $1`, [pkg])).rows[0].n).toBe(3);
   });
 });
+
+// REC-AUDIT-004 F-023: the two AC-10 cases plan section 6 row 10 names beside approver contribution and unresolved attribution.
+describe("AC-10 at Gate 1: mere upload and AI-assisted contribution (plan §6 row 10)", () => {
+  const current = async () => (await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c;
+  it("AC-10 mere upload does not trigger: the approver creates and readies the revision, another member is the sole declared contributor, and approval needs no review", async () => {
+    const r = await newRev(await current(), { plan: { text: "uploaded by the approver, written by Demo" } }, U.stephen);
+    await declare(r.revision_id, U.demo, U.stephen);
+    await ready(r.revision_id, r.content_sha256, U.stephen);
+    const row = await db.query<{ created_by: string }>(`select created_by from package_revisions where id = $1`, [r.revision_id]);
+    expect(row.rows[0].created_by).toBe(U.stephen);                                        // the approver did upload it
+    expect((await db.query<{ n: number }>(`select count(*)::int n from reviews where revision_id = $1`, [r.revision_id])).rows[0].n).toBe(0);
+    expect((await approve(r.revision_id, r.content_sha256)).status).toBe("approved");
+  });
+  it("AC-10 AI-assisted contribution: the approver applied an AI proposal (kind 'applied', agent label) and approval requires another member's review", async () => {
+    const r = await newRev(await current(), { plan: { text: "AI proposal applied by the approver" } });
+    await declare(r.revision_id, U.demo);
+    await rpc("declare_contribution", [r.revision_id, U.stephen, "applied", "Claude Fable 5.1", U.stephen, randomUUID()]);
+    await ready(r.revision_id, r.content_sha256);
+    await expect(approve(r.revision_id, r.content_sha256)).rejects.toThrow(/review required/);
+    await review(r.revision_id, r.content_sha256, U.demo, 0);
+    expect((await approve(r.revision_id, r.content_sha256)).status).toBe("approved");
+  });
+});

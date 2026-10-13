@@ -5,12 +5,15 @@
 # install the kit release that supplies review_evidence.py, so a pull request cannot change the rule that judges it.
 # Two exceptions: while the base has no sdd/kit.py (before the kit is adopted) any pull request is judged by its own
 # installer, pin and [review] lists, with a notice saying so, so after the adoption merges re-run this check on every
-# other open pull request into the working branch; and a pull request can still edit this workflow itself, so protect
-# /.github/ with CODEOWNERS. It runs only for pull requests into the working branch, and again when a pull request is edited, so a
+# other open pull request into the working branch; and a pull request can still edit this workflow itself, which only
+# a ruleset rule closes: require code owner review with a CODEOWNERS file naming reviewers for /.github/ (a CODEOWNERS
+# file alone enforces nothing; docs/guide/kit.md section 7). It runs only for pull requests into the working branch,
+# and again when a pull request is edited, so a
 # changed base is judged again. Before an approval it fails on purpose ("waiting for ..."); each edit adds one more run
 # on the same head commit, and review-evidence-rerun.yml re-runs every pull-request run of the head when a review is
 # submitted, edited or dismissed, so no stale failed run remains beside the current one.
-# It reads the secret SDD_KIT_TOKEN (a token that can read the kit package; not needed when the package is public).
+# It reads the secret SDD_KIT_TOKEN (a read-only token for the kit package only, with an expiry: kit.md section 2;
+# not needed when the package is public).
 # Make both `gate` and `review-evidence` required status checks of the working branch (`gate` is sdd-gate.yml).
 name: review evidence
 on:

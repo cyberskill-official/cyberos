@@ -1,12 +1,15 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+/** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
+export const SignOut = () => (
+  <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
+);
 export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; label: string }>; children: ReactNode }) {
   return (
     <main>
       <nav aria-label="Breadcrumb" style={{ fontSize: ".9rem", marginBottom: "1rem" }}>
         <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
-        {/* a plain link: next/link prefetches in production builds, and prefetching this route handler signs the user out */}
-        <span style={{ float: "right" }}><a href="/auth/signout">Sign out</a></span>
+        <span style={{ float: "right" }}><SignOut /></span>
       </nav>
       {children}
     </main>

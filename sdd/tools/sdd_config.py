@@ -47,7 +47,24 @@ KIT_DEFAULTS = {
     "living": {"paths": ["sdd/records", "sdd/plan/ops", "sdd/plan/eval", "sdd/tools"]},
     # main_push_from_prg: rows carrying main-schema:<migration> from this row on must name the authorization, each
     # file's SHA-256 and the configuration digest (LSN-010); a project starts at 1
-    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1},
+    "enforcement": {"live_session_hours": 6, "long_row": 2500, "main_push_from_prg": 1, "quoted_time_from_prg": 1, "quoted_time_from_dec": 1,
+                    # staging_report_from_prg: from this row on, a staging-check row cites its report as a stored
+                    # report-sha256:<digest> (REC-AUDIT-004 F-077; LSN-013)
+                    "staging_report_from_prg": 1,
+                    # checks_from_prg: from this row on, a task reported complete leaves no completion field empty
+                    # and names checks:<suite: files/tests passed> on its row or binding row (REC-AUDIT-004 F-075)
+                    "checks_from_prg": 1,
+                    # standing_open_from: once the standing register's last change-log row is dated on or after this
+                    # day (YYYY-MM-DD), the register may not call an item open that the ledger resolved; before it,
+                    # a warning; "" = always enforced (REC-AUDIT-004 F-016)
+                    "standing_open_from": "",
+                    # files_at_commit_from_prg: from this row on, each files: path of a completion must be in the
+                    # commit its binding row names (commit:<sha> for:<T-ID>), or changed by it; before it, a path
+                    # passes when it existed in any commit (REC-AUDIT-002 F-04, REC-AUDIT-004 F-013)
+                    "files_at_commit_from_prg": 1},
+    # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
+    # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
+    "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},
     # holders of a role before the current one: [[roles.former]] tables (role, name, until = the time of the last row
     # they held it at, "YYYY-MM-DD HH:MM +hh"); their gate verdicts and overrides up to then stay valid (M1, PR #271)
     # agents: names an agent may sign a records row with; on a main-push row every name is a person of [roles] or one
@@ -321,6 +338,18 @@ def load(path=CONFIG_FILE):
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?")
 
 
+def repo_path(entry):
+    """True when `entry` names one path inside the repository that git and every filesystem the gate meets read
+    alike: relative (no leading "/"), parts split on "/" only (a trailing "/" is allowed), none of them empty, "." or
+    "..", ".git" in any case, or ending in "." or " " (Windows drops those); no backslash, control character or byte
+    that is not UTF-8 (read as a surrogate). The one rule for [repository] governed, implementation.dir and every
+    path governed_paths.py judges (review 6130228167)."""
+    if not isinstance(entry, str) or not entry or entry.startswith("/") or "\\" in entry: return False
+    if any(ord(ch) < 32 or ord(ch) == 127 or 0xDC80 <= ord(ch) <= 0xDCFF for ch in entry): return False
+    parts = entry.rstrip("/").split("/")
+    return all(x and x not in (".", "..") and x.casefold() != ".git" and not x.endswith((".", " ")) for x in parts)
+
+
 def check_values(cfg, missing=()):
     """(problems, notes) about the project values themselves: empty names, malformed GitHub logins and ids, and the
     approval rules that could never be met. `missing` lists "section.key" already reported missing by load()."""
@@ -342,6 +371,10 @@ def check_values(cfg, missing=()):
         for x in logins:
             if not LOGIN.fullmatch(x): problems.append(f"review.{key}: {x!r} is not a GitHub login")
         if len({x.casefold() for x in logins}) != len(logins): problems.append(f"review.{key} names a login twice")
+    for x in rv["approval_optional_authors"]:   # audit4-F131: the kit-update pull request's author is a bot
+        if x.casefold().endswith("[bot]"):
+            problems.append(f"review.approval_optional_authors: {x}: a bot cannot be exempt from approval — the kit-update "
+                            "pull request (author github-actions[bot]) would merge a new sdd/kit.py with nobody approving it")
     approvers = {x.casefold() for x in rv["approvers"]}
     exempt = {x.casefold() for x in rv["approval_optional_authors"]}
     if not approvers:
@@ -365,6 +398,9 @@ def check_values(cfg, missing=()):
     tip = cfg["repository"]["legacy_tip"]
     if tip and not re.fullmatch(r"[0-9a-f]{40}", tip):   # a short id can be shadowed by a tag (nit d, review 6057732754)
         problems.append(f"repository.legacy_tip {tip!r} is not a full 40-digit commit id (or \"\" for all history)")
+    for g in cfg["repository"]["governed"]:   # relative paths inside the repository (governed_paths.py, DEC-116)
+        if not repo_path(g):
+            problems.append(f"repository.governed: {g!r} is not a path inside the repository")
     br = cfg["implementation"]["branch"]
     if br and (not re.fullmatch(r"[A-Za-z0-9._/-]+", br) or ".." in br or br.startswith(("-", "/")) or br.endswith(("/", ".lock"))):
         problems.append(f"implementation.branch {br!r} is not a valid branch name")
@@ -392,6 +428,34 @@ def kit_problems(kit):
     return out
 
 
+# audit4-F132: every workflow sdd_init.py writes names, on its first line, the kit release it was written from. An update
+# changes only [kit] and sdd/kit.py, so a stamp that differs from the pin means the workflow may no longer match what
+# the pinned release's tools expect (an input of review_evidence.py, a step of the gate).
+SCAFFOLD_STAMP = "# sdd-kit-scaffold: {version} (the kit release this file was written from; sdd_init.py verify compares it with [kit])"
+_STAMP_RE = re.compile(r"# sdd-kit-scaffold: (\S+)")
+KIT_WORKFLOWS = ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml")
+
+
+def scaffold_drift(cfg, root=None):
+    """Messages for each kit-written workflow whose stamp is missing or names another release than the [kit] pin; none
+    when nothing is pinned (the kit's own repository, a vendored scaffold)."""
+    root = Path(root) if root else ROOT
+    pin = cfg["kit"]["version"]
+    if not pin: return []
+    out, templates = [], f"the templates of {pin} (.sdd/kit/sdd/tools/templates/ after python3 sdd/kit.py install)"
+    for name in KIT_WORKFLOWS:
+        p = root / ".github/workflows" / name
+        if not p.is_file(): continue
+        m = _STAMP_RE.match(p.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0])
+        if m is None:
+            out.append(f".github/workflows/{name} carries no kit stamp (written before kit 0.1.3, or its first line was changed): "
+                       f"compare it with {templates}, then make its first line '# sdd-kit-scaffold: {pin} …'")
+        elif m.group(1) != pin:
+            out.append(f".github/workflows/{name} was written by kit {m.group(1)}; the pinned kit is {pin}: compare it with "
+                       f"{templates}, apply what changed, then set its first line to '# sdd-kit-scaffold: {pin} …'")
+    return out
+
+
 def verify_paths(cfg, root=None):
     """Problems with the files the project values name: the specification, the implementation and migrations
     directories, the evidence manifest and the generated-doc targets must exist where they are set."""
@@ -413,6 +477,25 @@ def verify_paths(cfg, root=None):
 
 SIGNING = re.compile(r"\b(?:verdicts?|approv(?:er|ers|e|ed|al|es|ing)|accept(?:s|ed)?|reject(?:s|ed)?|sign(?:ed|s)?(?![-\s]in\b)|decisions?|decided|override|god)\b", re.I)   # N-L4, review 6053628761
 NEGATED = re.compile(r"\b(?:not|no)\s+(?:the\s+|a\s+|an\s+)?\w+", re.I)   # "not the approver", "no authorization"
+
+# cells of the log rows (AGENTS.md: decision rows have 5 cells, progress rows 6)
+RECORD_CELLS = {"DEC": 5, "PRG": 6}
+
+
+def raw_cells(line):
+    """Cells of a Markdown table row, split on unescaped pipes; '\\|' stays in the cell as written."""
+    return [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
+
+
+def cells(line, expected=None):
+    """Cells of a Markdown table row, the one parser every tool uses (REC-AUDIT-004 F-106). '\\|' is a literal pipe and
+    stays as written. A row with more cells than `expected` (default: 5 for a DEC row, 6 for a PRG row, no limit for
+    other rows) has an unescaped '|' inside a cell: the surplus is joined into the last cell with ' | ', so every tool
+    reads the same columns; status.py warns about it. Fewer cells are returned as read."""
+    out = raw_cells(line)
+    if expected is None: expected = RECORD_CELLS.get(re.sub(r"-\d+$", "", out[0]))
+    if expected and len(out) > expected: out = out[:expected - 1] + [" | ".join(out[expected - 1:])]
+    return out
 
 
 def _parts(cell):

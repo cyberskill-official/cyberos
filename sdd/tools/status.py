@@ -101,10 +101,10 @@ def rows(path, prefix, cells_expected):
     if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        if len(cells) > cells_expected:
-            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
-            cells = cells[:cells_expected - 1] + [" | ".join(cells[cells_expected - 1:])]
+        read = len(sdd_config.raw_cells(line))
+        cells = sdd_config.cells(line, cells_expected)   # the parser every tool shares (REC-AUDIT-004 F-106)
+        if read > cells_expected:
+            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {read} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
         elif len(cells) < cells_expected:
             fail(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — malformed row")
         out.append((cells[0], cells, line))
@@ -139,6 +139,7 @@ if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
     elif any(kit_rec.get(k) != KIT_PIN[k] for k in ("package", "version", "sha256")): have = kit_name(kit_rec)
     else: have = None
     if have: warn(f"the installed kit (.sdd/kit) is {have}, the pin is {kit_name(KIT_PIN)}: run python3 sdd/kit.py install")
+    for drift in sdd_config.scaffold_drift(CFG, ROOT): warn(drift)   # audit4-F132; sdd_init.py verify fails the same
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -328,6 +329,39 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
+# REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
+# re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
+# warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
+if STANDING.is_file():
+    OPEN_FROM = CFG["enforcement"]["standing_open_from"]
+    if OPEN_FROM and not re.fullmatch(r"\d{4}-\d\d-\d\d", OPEN_FROM):
+        fail(f"configuration: enforcement.standing_open_from = {OPEN_FROM!r} is not a date YYYY-MM-DD")
+    st_lines = STANDING.read_text(encoding="utf-8").splitlines()
+    # the date is the latest row of the change log only, so a table row elsewhere or an appended back-dated row does
+    # not move it (review 6130228167 lows)
+    log_at = next((n_ for n_, l_ in enumerate(st_lines) if re.match(r"## Change log\b", l_)), len(st_lines))
+    log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
+    st_enforced = not OPEN_FROM or bool(log_dates and max(log_dates) >= OPEN_FROM)
+    closed_by = {}   # id -> the row that last resolved it
+    for i, c, line in decs + prg:
+        for m in TOKEN.finditer(line):
+            if m.group(1) == "resolves": closed_by[m.group(2)] = i
+    ID_ = r"`?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`?"
+    section = None
+    for n_, l_ in enumerate(st_lines, 1):
+        if l_.startswith("## "): section = re.match(r"## (\d+)\.", l_).group(1) if re.match(r"## (\d+)\.", l_) else None
+        # sections 1-7 say what is in force; section 8 and the change log are history and keep what they said
+        if section not in ("1", "2", "3", "4", "5", "6", "7"): continue
+        said = []
+        for m in re.finditer(r"\bopen:\s*" + ID_ + r"((?:\s*,\s*" + ID_ + r")*)", l_):
+            said += [m.group(1)] + re.findall(ID_, m.group(2))
+        if section == "6" and l_.startswith("| ") and not re.match(r"\|\s*(?:Id\b|-)", l_):
+            said += [x.strip(" `") for x in l_.split("|")[1].split(",")]   # an id cell holds no pipe
+        for k in dict.fromkeys(said):
+            if k in closed_by and not state.get(k):
+                (fail if st_enforced else warn)(f"{STANDING.relative_to(ROOT)} calls {k} open (line {n_}), but {closed_by[k]} resolved it"
+                                                 " — write it as done with that row" + ("" if st_enforced else
+                                                 f" (a failure once the register's change log reaches enforcement.standing_open_from {OPEN_FROM})"))
 if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
@@ -434,7 +468,7 @@ for oid, refs in blobs.items():
         elif row.startswith("| PRG-") and "session:end" in row: open_s = None
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
 for open_s, refs in live.items():
-    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    cells = sdd_config.cells(open_s)
     t = when(cells[1]) if len(cells) > 1 else None
     if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
         where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
@@ -602,6 +636,15 @@ for i, c, line in prg:
         for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
     for x in shas:
         if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled in and checks: named (REC-AUDIT-004 F-075)
+FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
+EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
+FILLED = r"[ \t]*(?!" + FIELD_TOKENS + r")[^\s|.;,]"     # some text before the next field
+def names_checks(line):
+    """True when a checks: value, up to the next field or cell, names a count (a suite with files/tests passed); a
+    placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
+    return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
+               for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
 ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
 complete_tasks = {}
 for i, c, line in prg:
@@ -612,11 +655,43 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
         if field not in c[5]: fail(f"{i} task:{tid} reported complete without `{field}`")
+        elif num(i) >= CHECKS_FROM and re.search(re.escape(field) + EMPTY_FIELD, c[5]): fail(f"{i} task:{tid} reported complete with an empty `{field}` — write `none` when there is nothing to name")
     e = ends_after(num(i))
     if e is not None and not any(num(j) <= e for j, _ in bound.get(tid, []) if num(j) > num(i)):
         fail(f"{i} task:{tid} reported complete but no row before its session ended binds it to a commit (`commit:<sha> for:{tid}`)")
+    # AGENTS.md: the check row names checks:<suite: files/tests passed> (REC-AUDIT-004 F-075), on the task row or a
+    # binding row of the task before its session ends
+    elif e is not None and num(i) >= CHECKS_FROM:
+        window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
+        if not any(names_checks(l_) for l_ in window):
+            fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
+# REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, every files: path of a completion
+# is in a commit its row or a binding row before its session ended names (commit:<sha>), or is changed by that commit
+# (a deleted file); 9b alone accepts a path that existed in any commit on any ref
+FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
+def at_commit(commit, path):
+    return git("cat-file", "-e", f"{commit}:{path}") is not None or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
 for i, c, line in prg:
-    if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
+    tid, e = m.group(1), ends_after(num(i))
+    shas = sorted({x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)
+                   and git("cat-file", "-e", f"{x}^{{commit}}") is not None})
+    if not shas: continue   # unbound, or bound to an unknown commit: reported above
+    absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
+    if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
+                       f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
+# a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
+# "staging check", "remote mode": PRG-470 and PRG-511 read "Staging check of ... npm test in remote mode", review
+# 6130228167 M6). Not read: the notes cell, and any session:start or session:end row (PRG-507, PRG-512). So a pending:
+# that only asks for a run is not a staging check, and a staging run recorded only in a notes cell or a session row is
+# not checked either: such a row may omit commit:<sha> and still pass (by design; review 6131483403 low 6)
+STAGING_WORDS = re.compile(r"remote suite|staging check|remote mode", re.I)
+def staging_check(c, line):
+    if re.search(r"resolves:\S*-staging", line): return True
+    return not re.search(r"session:(?:start|end)", c[2]) and bool(STAGING_WORDS.search(c[2]) or STAGING_WORDS.search(c[3]))
+for i, c, line in prg:
+    if num(i) >= ENFORCE_PRG and (re.search(r"resolves:\S*-staging|remote suite", line) or staging_check(c, line)) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
 
 # 9d. hygiene warnings for new rows: owner and due point for opened items, row length
@@ -651,6 +726,13 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
+# a staging check names its report by a stored digest (REC-AUDIT-004 F-077, LSN-013): a SHA-256 in prose, "kept on the
+# Mac", escapes the rule above, and the next run overwrites the file
+STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
+for i, c, line in prg:
+    # the run is the row's subject or status, or a resolves: of a staging item; a run only asked for in a pending: is not one
+    if EVID["manifest"] and num(i) >= STAGING_FROM and staging_check(c, line) and not REPORT_TOKEN.search(line):
+        fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
@@ -668,6 +750,22 @@ starts_cfg = [("from_prg", EVID["from_prg"]), *((f"package_from_prg.{k}", v) for
 if EVID["tasks"]: starts_cfg.append(("tasks_from_prg", EVID["tasks_from_prg"]))
 for k, v in starts_cfg:
     if v > last_prg + 1: fail(f"configuration: evidence.{k} = {v} lies past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+# the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
+last_dec = max((num(i) for i, _, _ in decs), default=0)
+for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
+    v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
+    if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
+# standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
+DATE_AHEAD = 30
+v = CFG["enforcement"]["standing_open_from"]
+if re.fullmatch(r"\d{4}-\d\d-\d\d", v or "") and v > (NOW + datetime.timedelta(days=DATE_AHEAD)).date().isoformat():
+    fail(f"configuration: enforcement.standing_open_from = {v!r} lies more than {DATE_AHEAD} days past today, so the register rule is never enforced")
+# files_at_commit_from_prg may be set a little ahead of the ledger on purpose, so that the rows recording the change that
+# introduces the rule (bound before it) pass; while it is ahead it is a warning, never silent, and at most AHEAD rows
+AHEAD = 50
+v = CFG["enforcement"]["files_at_commit_from_prg"]
+if v > last_prg + 1 + AHEAD: fail(f"configuration: enforcement.files_at_commit_from_prg = {v} lies more than {AHEAD} rows past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+elif v > last_prg + 1: warn(f"enforcement.files_at_commit_from_prg = {v}: completions are checked against their bound commit only from PRG-{v:03d} on (the ledger is at PRG-{last_prg:03d})")
 ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
 for pk, _, tasks in packages:
     starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]

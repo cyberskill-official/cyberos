@@ -1,0 +1,12 @@
+// Spec section 13 "Stale client on a decision": the decision is refused with the current subject shown and no substitution of
+// changed content. One component for Gate 1 (RevisionActions) and Gate 2 (ReviewActions), so the state renders without a click
+// and is tested as server-rendered markup (REC-AUDIT-004 F-024).
+export function StaleDecision({ message, cited, current, onReload }: { message: string; cited: string; current: string | null | undefined; onReload: () => void }) {
+  return (
+    <div role="alert" style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
+      <strong>Decision refused — your view is out of date.</strong> {message}. You cited <code>{cited.slice(0, 12)}…</code>; the current subject is{" "}
+      {current ? <code>{current.slice(0, 12)}…</code> : <em>unknown (reload to see it)</em>}. Nothing was substituted.{" "}
+      <button onClick={onReload}>Reload the current subject</button>
+    </div>
+  );
+}

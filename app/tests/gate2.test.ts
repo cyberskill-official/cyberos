@@ -95,6 +95,27 @@ describe("Gate 2 — accept one exact delivery", () => {
     expect((await accept(s)).status).toBe("accepted");
   });
 
+  // REC-AUDIT-004 F-023: plan section 6 row 10 also names mere upload and AI-assisted contribution.
+  it("AC-10 at Gate 2, mere upload does not trigger: the approver submits a delivery whose sole declared contributor is another member, and acceptance needs no review", async () => {
+    const s = await rpc("submit_delivery", [pkg, null, "Uploaded by the approver", rev.revision_id, rev.content_sha256, "commit upload", null, null,
+      decl(U.demo), ev, null, U.stephen, randomUUID()]);
+    await assessAll(s);
+    expect((await db.query<{ submitter_id: string }>(`select submitter_id from submissions where id = $1`, [s.submission_id])).rows[0].submitter_id).toBe(U.stephen);
+    expect(await rpc("approver_contributed_to", [s.submission_id])).toBe(false);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from submission_reviews where submission_id = $1`, [s.submission_id])).rows[0].n).toBe(0);
+    expect((await accept(s)).status).toBe("accepted");
+  });
+
+  it("AC-10 at Gate 2, AI-assisted contribution: the approver operated an agent for the delivery, and acceptance requires another member's review", async () => {
+    const declarations = JSON.stringify([{ human_id: U.demo, role: "contributor" }, { human_id: U.stephen, role: "operator", agent_label: "Claude Code" }]);
+    const s = await rpc("submit_delivery", [pkg, null, "AI-assisted by the approver", rev.revision_id, rev.content_sha256, "commit ai", null, "Claude Code",
+      declarations, ev, null, U.demo, randomUUID()]);
+    await assessAll(s);
+    await expect(accept(s)).rejects.toThrow(/review required/);
+    await rpc("record_submission_review", [s.submission_id, s.content_sha256, "read the agent's diff and the evidence", U.demo, randomUUID()]);
+    expect((await accept(s)).status).toBe("accepted");
+  });
+
   it("AC-14: after a replacement Gate 1 approval, an old-only submission can no longer be accepted; earlier acceptances stay", async () => {
     const old = await submit(); await assessAll(old);
     const accepted = await submit(); await assessAll(accepted); await accept(accepted);
@@ -280,5 +301,27 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     await acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
     const after = await rpc("delivery_view", [s.delivery_id, U.demo]);
     expect(after.submissions[0].decision.generated_scope).toMatchObject({ applies: true, condition: "proof", run_manifest_id: r.run_manifest_id });
+  });
+});
+
+// REC-AUDIT-004 F-028: spec section 7 step 3 ("missing bytes ... block acceptance"), AC-16. Evidence whose attachment binding was
+// tombstoned (or is missing) after submission no longer counts: Gate 2 lists it as a blocker and refuses.
+describe("Gate 2 rechecks evidence attachments (audit4-F028)", () => {
+  it("an attachment tombstoned between submission and acceptance blocks acceptance; the blockers list it", async () => {
+    const SHA = "7".repeat(64);
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [SHA, `evidence/${project}/${SHA}`, U.demo]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [SHA, project, U.demo]);
+    const apkg = (await rpc("create_package", [project, "Attachments", U.stephen, randomUUID()])).package_id;
+    const r = await rpc("create_revision", [apkg, null, content("att"), U.demo, randomUUID()]);
+    await rpc("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+    await rpc("mark_ready", [r.revision_id, r.content_sha256, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, randomUUID(), null]);
+    const s = await rpc("submit_delivery", [apkg, null, "With report", r.revision_id, r.content_sha256, "commit att", "d".repeat(64), null, decl(U.demo),
+      JSON.stringify([{ criterion_id: "AC-16", result: "pass", summary: "report", object_sha256: SHA, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
+                      { criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, randomUUID()]);
+    await assessAll(s);
+    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [SHA, project]);
+    expect(await rpc("acceptance_blockers", [s.submission_id])).toContain(`criterion AC-16 evidence attachment ${SHA.slice(0, 12)} is no longer bound to this project (tombstoned or missing)`);
+    await expect(accept(s)).rejects.toThrow(/no longer bound to this project/);
   });
 });

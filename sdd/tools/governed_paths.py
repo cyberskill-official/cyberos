@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""Governed paths: the gate refuses a change to any path SDD does not govern (REC-AUDIT-004 F-002, F-064; DEC-116).
+
+A change may add or modify files only under the entries of [repository] governed in sdd/sdd.toml (directories such
+as sdd, docs and .github, and named root files) or under [implementation] dir ("." makes the whole repository the
+implementation). Anything else, a directory such as ai/ or a new root file, fails: code there would reach the
+working branch with no test, lint, audit or review the gate knows of. Deleting a file is allowed (deleting a file a
+governed entry names is an enforcement change, below). An entry
+that is a file at the base commit governs that file only (README.md/x.py is not governed); an entry that is not a
+path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it. Git's
+own names (-z, never re-split or normalized) are judged by the same rule, sdd_config.repo_path: a changed path with a
+"..", "." or ".git" part, a backslash, a part ending in "." or " ", or a control character is not governed, and case
+counts (APP/ is not app/). A symlink may not point outside the governed directory that holds it nor through another
+symlink (its target is walked component by component against HEAD's tree, never normalized first), and a submodule
+is never governed.
+
+The allow-list is read from sdd/sdd.toml as committed at the base commit, never from the change itself, so the
+change's own edit of the list does not judge that change: a new implementation directory is added to the configuration
+in one pull request and its code follows in another.
+
+A change to the gate's own enforcement is reported as an "enforcement change" and fails unless it is declared with the
+token [gate-change] in the head commit's message (or, for a merge commit, its last parent's) or in SDD_GATE_DECLARED
+(the gate passes the pull request title there). The enforcement is this file and sdd_config.py (the path rule and the
+TOML reader it imports), in sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's
+configuration), in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
+check runs there alone, review 6138206684 M1) and how the gate job requires it (gate's keys and its steps up to the one
+that reads the job's result), any job of sdd-gate.yml added or removed or with its own keys changed (a job's name
+decides which required check it reports, and YAML can write a name in forms this reader would miss; security review
+of 355f9ede), any change to another workflow under .github/workflows/ (any of its jobs can report a required check;
+review 6139737039 L-1), and the [repository], [implementation] and [kit] tables of sdd/sdd.toml as parsed.
+Deleting one of them counts too. The configuration at a revision is that
+revision's sdd/sdd.toml parsed as data (tomllib, or the kit's subset reader on Python 3.10), never through a loader and
+never from the checkout: sdd_config is imported with SDD_ROOT pointing at an empty directory, so a working tree's
+sdd/sdd.toml (a [kit] line that moves TOOLS_REL, say) reaches nothing here (review 6131483403 M1). The token makes such a change visible and deliberate; it does not make it safe. A pull request runs its own
+copy of the workflow, so it can drop the job or gate's requirement of it, and then nothing here runs at all. The job's
+isolation (its own runner, no other step before the check, python3 -I) stops an earlier step from switching the check
+off through files; it does not stop that. The control that holds is who can
+push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner rule of revision v0.8, DEC-097, is active).
+
+  python3 <tools>/governed_paths.py --base <commit>    files added or modified in <commit>..HEAD
+  python3 <tools>/governed_paths.py --base ""          no comparable base: every file of HEAD, against HEAD's list
+  (<tools> is .sdd/kit/sdd/tools in a project that installs the kit, sdd/tools in the kit's own repository)
+
+Exit 0 when every path is governed, 1 when one is not or an enforcement change is undeclared, 2 on a usage or git
+error. Standard library only.
+"""
+import argparse, os, posixpath, re, subprocess, sys, tempfile, unicodedata
+from pathlib import Path
+
+_HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(_HERE))
+
+
+def _import_sdd_config():
+    """sdd_config for its path rule, its defaults and its Python 3.10 TOML reader only. It reads <SDD_ROOT>/sdd/sdd.toml
+    when imported, so SDD_ROOT points at an empty directory for the import and no checkout's configuration is read
+    (review 6131483403 M1, route B); nothing here uses its CONFIG, ROOT or TOOLS_REL."""
+    saved = os.environ.get("SDD_ROOT")
+    with tempfile.TemporaryDirectory() as empty:
+        os.environ["SDD_ROOT"] = empty
+        try:
+            import sdd_config
+        finally:
+            if saved is None: os.environ.pop("SDD_ROOT", None)
+            else: os.environ["SDD_ROOT"] = saved
+    return sdd_config
+
+
+sdd_config = _import_sdd_config()
+
+ZERO = "0" * 40
+TOKEN = "[gate-change]"   # declares a change to the gate's own enforcement (review 6130228167 M1)
+WORKFLOW = ".github/workflows/sdd-gate.yml"
+CONFIG = "sdd/sdd.toml"
+# the enforcement's files, as constants (review 6131483403 M1): the checker and the module it imports, in the kit's own
+# layout and in an installed kit's
+CHECKER = "sdd/tools/governed_paths.py"
+WATCHED = (CHECKER, "sdd/tools/sdd_config.py", ".sdd/kit/sdd/tools/governed_paths.py", ".sdd/kit/sdd/tools/sdd_config.py")
+SECTIONS = ("repository", "implementation", "kit")   # the tables of sdd/sdd.toml whose change is an enforcement change
+
+
+def git(root, *args):
+    """stdout of a git command in `root`, or None when it fails. Bytes that are not UTF-8 come back as surrogates, which
+    sdd_config.repo_path refuses, so a name is never decoded into something it is not."""
+    r = subprocess.run(["git", "--no-replace-objects", "-C", str(root), *args], capture_output=True,
+                       encoding="utf-8", errors="surrogateescape")
+    return r.stdout if r.returncode == 0 else None
+
+
+def must(root, *args):
+    """git(), but a failure stops the check (exit 1) instead of reading as empty output: an enforcement diff that cannot
+    be computed is not "no change" (security review of 355f9ede)."""
+    out = git(root, *args)
+    if out is None: raise SystemExit(f"governed paths: git {' '.join(args[:2])} failed; failing closed")
+    return out
+
+
+def repo_root():
+    """SDD_ROOT, else the work tree that holds this file (sdd_config's own rule, without importing its configuration)."""
+    if os.environ.get("SDD_ROOT"): return Path(os.environ["SDD_ROOT"]).resolve()
+    top = git(_HERE, "rev-parse", "--show-toplevel")
+    return Path(top.strip()) if top else _HERE.parents[1]
+
+
+def parse_toml(text):
+    """The tables of a TOML text: tomllib (3.11+), or the kit's subset reader on 3.10. No defaults are merged."""
+    try:
+        import tomllib
+    except ImportError:
+        return sdd_config.loads_subset(text)
+    return tomllib.loads(text)
+
+
+def toml_at(root, rev):
+    """(tables, problem) of sdd/sdd.toml as committed at `rev`, parsed as data; (None, why) when absent or not TOML."""
+    text = git(root, "show", f"{rev}:{CONFIG}")
+    if text is None: return None, f"{CONFIG} is not readable at {rev[:12]}; the kit's defaults apply"
+    try: return parse_toml(text), None
+    except Exception as e: return None, f"{CONFIG} at {rev[:12]} is not valid TOML ({e}); the kit's defaults apply"
+
+
+def config_at(root, rev):
+    """(governed entries, implementation dir, problems) from sdd/sdd.toml as committed at `rev`, read directly from that
+    revision's text (review 6131483403 M1): a missing or mistyped value is the kit's default, as in sdd_config.load."""
+    data, problem = toml_at(root, rev)
+    problems = [problem] if problem else []
+    table = lambda name: data[name] if isinstance(data, dict) and isinstance(data.get(name), dict) else {}
+    default_governed, default_impl = sdd_config.DEFAULTS["repository"]["governed"], sdd_config.DEFAULTS["implementation"]["dir"]
+    governed = table("repository").get("governed", default_governed)
+    if not (isinstance(governed, list) and all(isinstance(g, str) for g in governed)):
+        problems.append("repository.governed must be a list of strings; the kit's default applies"); governed = default_governed
+    impl = table("implementation").get("dir", default_impl)
+    if not isinstance(impl, str):
+        problems.append("implementation.dir must be a string; the kit's default applies"); impl = default_impl
+    return list(governed), impl, problems
+
+
+inside = sdd_config.repo_path   # one rule for the configured entries and the changed paths (review 6130228167)
+
+
+def validate(governed, impl):
+    """(governed, impl, problems): entries that are not paths inside the repository govern nothing, as
+    sdd_config.check_values refuses them; implementation.dir "." (the whole repository) is allowed by design."""
+    problems = [f"repository.governed: {g!r} is not a path inside the repository; it governs nothing" for g in governed if not inside(g)]
+    if impl not in ("", ".") and not inside(impl):
+        problems.append(f"implementation.dir: {impl!r} is not a path inside the repository; it governs nothing"); impl = ""
+    return [g.rstrip("/") for g in governed if inside(g)], impl if impl == "." else impl.rstrip("/"), problems
+
+
+def roots_at(root, rev, governed, impl):
+    """[(path, kind)]: a governed entry that is a file at `rev` governs that file only; any other entry and the
+    implementation directory govern everything under them."""
+    out = [(g, "file" if (git(root, "cat-file", "-t", f"{rev}:{g}") or "").strip() == "blob" else "dir") for g in governed]
+    return out + ([(impl, "dir")] if impl and impl != "." else [])
+
+
+def under(path, r):
+    return path == r or path.startswith(r + "/")
+
+
+def allowed(path, roots, impl):
+    """True when `path` is a path inside the repository (sdd_config.repo_path) and is a governed file or lies under a
+    governed directory or the implementation directory. Plain string comparison of git's own names: no
+    normalization that git or a checkout would not make (review 6130228167)."""
+    if not inside(path): return False
+    if impl == ".": return True
+    return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
+
+
+def fold(path):
+    """A path as a case- and normalization-insensitive filesystem compares it: NFD, then casefolded (APFS and HFS+ on
+    macOS match names insensitive to both; review 6139737039 L-2)."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+
+
+def resolve(at, target, links):
+    """The repository path a relative symlink `target` in directory `at` reaches, walked one component at a time as
+    the filesystem does; "" when it is absolute, empty, climbs above the root, or passes through (or ends at) another
+    symlink of `links`. No lexical normalization first, so a link that a ".." cancels is still seen (review 6131483403
+    low 2: docs/b -> . with docs/l -> b/../app). Paths are compared casefolded, since a case-insensitive checkout (macOS,
+    Windows) reads docs/l as docs/L (review 6138206684 low 2), and macOS reads an NFC and an NFD name alike (review 6139737039
+    L-2); a real directory that differs from a link only in case
+    then fails too, closed."""
+    if not target or target.startswith("/"): return ""
+    links = {fold(l) for l in links}
+    parts = [x for x in at.split("/") if x]
+    for c in target.split("/"):
+        if c in ("", "."): continue
+        if c == "..":
+            if not parts: return ""
+            parts.pop(); continue
+        parts.append(c)
+        if fold("/".join(parts)) in links: return ""
+    return "/".join(parts)
+
+
+def special_entries(root, paths, roots, impl):
+    """[(path, why)] for each submodule among `paths` at HEAD (its content lies in another repository), and each
+    symlink whose target leaves the governed directory holding it (the whole repository when implementation.dir is
+    "."), is not a path inside the repository, or passes through another symlink; a symlink in place of a governed
+    file always does."""
+    modes = git(root, "ls-tree", "-r", "-z", "HEAD") or ""
+    entries = {e.split("\t", 1)[1]: e.split(" ", 1)[0] for e in modes.split("\0") if "\t" in e}
+    links = {k for k, m in entries.items() if m == "120000"}
+    out = []
+    for p in paths:
+        mode = entries.get(p)
+        if mode == "160000": out.append((p, f"submodule: {p} (its content is outside this repository)")); continue
+        if mode != "120000": continue
+        target = git(root, "cat-file", "blob", f"HEAD:{p}") or ""
+        held = [r for r, kind in roots if kind == "dir" and under(p, r) and p != r]
+        home = max(held, key=len) if held else ("" if impl == "." else None)
+        to = resolve(posixpath.dirname(p), target, links)
+        ok = home is not None and bool(to) and inside(to) and "\\" not in target and (home == "" or under(to, home))
+        if not ok: out.append((p, f"symlink points outside its governed path: {p} -> {target}"))
+    return out
+
+
+def changed(root, base):
+    """Files added, copied, modified, renamed to or retyped in base..HEAD, as git names them (-z: no quoting); with
+    --no-renames a rename or copy is its old name deleted and its new name added, so the new name is judged and the
+    deletion is allowed, as every deletion is."""
+    out = git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d", "-z", base, "HEAD")
+    if out is None: raise SystemExit(f"governed paths: git diff {base[:12]}..HEAD failed")
+    return [n for n in out.split("\0") if n]
+
+
+def gate_step(text):
+    """The governed-paths step of a workflow text, from its `- name:` line to the next step; None when absent."""
+    m = re.search(r"(?m)^( *)- name: Governed paths\b.*\n(?:\1  .*\n|[ \t]*\n)*", text or "")
+    return m.group(0).rstrip() if m else None
+
+
+def indent(line):
+    return len(line) - len(line.lstrip(" "))
+
+
+GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
+REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-first-wave requires from GitHub Actions (DEC-070)
+WORKFLOWS = ".github/workflows/"
+
+
+def workflow_jobs(text):
+    """{job id: (key lines, [step lines, ...])} of a workflow text, read by indentation (two spaces per level, as this
+    repository writes it), not with a YAML parser. Comment and blank lines are dropped; key lines are everything of the
+    job but its steps."""
+    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    jobs, section, job, in_steps = {}, None, None, False
+    for l in lines:
+        if indent(l) == 0: section, job = l.split(":", 1)[0].strip(), None; continue
+        if section != "jobs": continue
+        if indent(l) <= 2: job, in_steps = l.strip().rstrip(":").strip(), False; jobs.setdefault(job, ([], [])); continue
+        if job is None: continue
+        keys, steps = jobs[job]
+        if indent(l) == 4: in_steps = l.strip() == "steps:"
+        if in_steps and indent(l) > 4:
+            if l.lstrip().startswith("- ") and (not steps or indent(l) <= indent(steps[-1][0])): steps.append([l])
+            elif steps: steps[-1].append(l)
+        else: keys.append(l)
+    return jobs
+
+
+def gate_prelude(text):
+    """(top-level settings, the governed-paths job, how gate requires it) of a workflow text, each None when absent: the
+    units whose change is an enforcement change (review 6138206684 M1). Top-level: every key but jobs (env, defaults,
+    permissions, on). The governed-paths job: the whole job, its keys and every step, since the check runs there alone and
+    nothing else shares its runner. How gate requires it: gate's own keys (if, needs, env and the rest) and its steps up
+    to and including the first that reads needs.governed-paths (all of them when none does), so moving, weakening or
+    removing that requirement, or putting a step before it, is seen. Comment and blank lines are dropped. This reads the
+    YAML by indentation; it cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
+    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    top, section = [], None
+    for l in lines:
+        if indent(l) == 0: section = l.split(":", 1)[0].strip()
+        if section != "jobs": top.append(l)
+    jobs = workflow_jobs(text)
+    unit = lambda keys, steps: "\n".join(keys + [x for s in steps for x in s])
+    paths = unit(*jobs[PATHS_JOB]) if PATHS_JOB in jobs else None
+    gate = None
+    if GATE_JOB in jobs:
+        keys, steps = jobs[GATE_JOB]
+        n = next((i for i, s in enumerate(steps) if any(f"needs.{PATHS_JOB}" in x for x in s)), len(steps) - 1)
+        gate = unit(keys, steps[:n + 1])
+    return "\n".join(top), paths, gate
+
+
+def enforcement_changes(root, base):
+    """What base..HEAD changes of the gate's own enforcement: the WATCHED files, the workflow step, the [repository],
+    [implementation] and [kit] tables of sdd/sdd.toml as parsed, and the two allow-list values."""
+    out = []
+    status = must(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", *WATCHED).split("\0")
+    for st, name in zip(status[0::2], status[1::2]):
+        out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')}")
+    wf0, wf1 = git(root, "show", f"{base}:{WORKFLOW}"), git(root, "show", f"HEAD:{WORKFLOW}")
+    was, now = gate_step(wf0), gate_step(wf1)
+    if was != now:
+        out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
+    # any other job of the workflow: added, removed, or its own keys (name:, if:, runs-on and the rest; not its steps)
+    # changed. A job's name decides which check it reports, and a name is not read here, since YAML can write it in
+    # forms an indentation reader misses (a flow mapping, a block scalar); so any such change is one (review 6139737039
+    # L-1, security review of 355f9ede)
+    j0 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf0).items()}
+    j1 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf1).items()}
+    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB}):
+        if j0.get(job) != j1.get(job):
+            what = "added" if job not in j0 else "removed" if job not in j1 else "keys changed"
+            out.append(f"{WORKFLOW}: job {job} {what} (a job's name decides which required check it reports: {', '.join(REQUIRED)})")
+    # any other workflow: a job of it can report a required check too, and none of them is compared step by step
+    # (review 6139737039 L-1); a change to one is an enforcement change
+    other = must(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", WORKFLOWS).split("\0")
+    for st, name in zip(other[0::2], other[1::2]):
+        if name != WORKFLOW:
+            out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')} (a workflow can report a required check)")
+    p0, p1 = gate_prelude(wf0), gate_prelude(wf1)
+    for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
+                              f"{PATHS_JOB} job (its keys and every step)",
+                              f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)")):
+        if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
+    if git(root, "show", f"{base}:{CONFIG}") != git(root, "show", f"HEAD:{CONFIG}"):
+        (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
+        if t0 is None or t1 is None:
+            out.append(f"{CONFIG} changed and is not readable as TOML at " + ("both commits" if t0 is None and t1 is None else "the base" if t0 is None else "HEAD"))
+        else:
+            out += [f"{CONFIG} [{s}] changed" for s in SECTIONS if t0.get(s) != t1.get(s)]
+    (g0, d0, _), (g1, d1, _) = config_at(root, base), config_at(root, "HEAD")
+    if g0 != g1: out.append(f"[repository] governed {g0} -> {g1}")
+    if d0 != d1: out.append(f"[implementation] dir {d0!r} -> {d1!r}")
+    # a governed entry that is a file at the base governs that file only; deleted (or made a directory), it would govern
+    # a directory of that name from the next pull request on (review 6138206684 low 1)
+    for g in validate(g0, d0)[0]:
+        if (git(root, "cat-file", "-t", f"{base}:{g}") or "").strip() == "blob" and (git(root, "cat-file", "-t", f"HEAD:{g}") or "").strip() != "blob":
+            out.append(f"governed file {g} deleted (an entry that is not a file governs a directory of that name)")
+    return out
+
+
+def declared(root):
+    """True when the head commit's message, its last parent's when it is a merge, or SDD_GATE_DECLARED holds TOKEN."""
+    texts = [os.environ.get("SDD_GATE_DECLARED", ""), git(root, "log", "-1", "--format=%B", "HEAD") or ""]
+    parents = (git(root, "rev-list", "--parents", "-n", "1", "HEAD") or "").split()[1:]
+    if len(parents) > 1: texts.append(git(root, "log", "-1", "--format=%B", parents[-1]) or "")
+    return any(TOKEN in t for t in texts)
+
+
+def comparable(root, base):
+    return bool(base) and base != ZERO and git(root, "cat-file", "-e", f"{base}^{{commit}}") is not None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Fail when a change touches a path SDD does not govern.")
+    ap.add_argument("--base", required=True, help='the commit the change is compared with ("" when there is none)')
+    a = ap.parse_args(argv)
+    root = repo_root()
+    enforcement = []
+    if comparable(root, a.base):
+        paths, rev, scope = changed(root, a.base), a.base, f"{a.base[:12]}..HEAD"
+        enforcement = enforcement_changes(root, a.base)
+    else:
+        out = git(root, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+        if out is None: raise SystemExit("governed paths: HEAD is not readable")
+        paths, rev, scope = [n for n in out.split("\0") if n], "HEAD", "every file of HEAD (no comparable base)"
+    governed, impl, problems = config_at(root, rev)
+    governed, impl, invalid = validate(governed, impl)
+    for p in problems + invalid: print(f"config at {rev[:12]}: {p}")
+    roots = roots_at(root, rev, governed, impl)
+    bad = sorted(p for p in paths if not allowed(p, roots, impl))
+    links = special_entries(root, [p for p in paths if p not in bad], roots, impl)
+    for _, why in links: print(why)
+    where = f"[repository] governed {governed} and [implementation] dir {impl!r} at {rev[:12]}"
+    for e in enforcement: print(f"enforcement change: {e}")
+    undeclared = bool(enforcement) and not declared(root)
+    if enforcement and not undeclared: print(f"governed paths: the enforcement change is declared with {TOKEN}")
+    if undeclared:
+        print(f"governed paths: this change alters the gate's own enforcement; if that is intended, put {TOKEN} in the pull "
+              "request title or the head commit's message, so the change is visible and deliberate (review 6130228167 M1; "
+              "what controls it is who may push and merge, DEC-117 and DEC-097)")
+    if bad:
+        for p in bad: print(f"not governed: {p if p.isprintable() else repr(p)}")   # a newline in a name cannot forge a line
+        print(f"governed paths: {len(bad)} of {len(paths)} changed files in {scope} lie outside {where}. SDD governs only "
+              "these paths (DEC-116); work elsewhere belongs in its own repository, or its directory is added to "
+              "[implementation] or [repository] governed by a pull request of its own first")
+        return 1
+    print(f"governed paths: all {len(paths)} changed files in {scope} lie within {where}")
+    if links: print(f"governed paths: {len(links)} symlink(s) or submodule(s) lead outside the governed paths")
+    return 1 if undeclared or links else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

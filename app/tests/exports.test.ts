@@ -37,9 +37,25 @@ describe("AC-12 identified task bundle", () => {
     expect(e.files["records/package_revision.json"].policy_version).toBe("CONST-SDD-001 v0.1");
     const row = await db.query<{ manifest_sha256: string; created_by: string }>(`select manifest_sha256, created_by from exports where id = $1`, [e.export_id]);
     expect(row.rows[0]).toEqual({ manifest_sha256: e.manifest_sha256, created_by: U.demo });
-    // "editing the export cannot change the official record": there is no import path; the record is still what Gate 1 approved
-    const still = await db.query<{ content_sha256: string; status: string }>(`select content_sha256, status from package_revisions where id = $1`, [rev.revision_id]);
-    expect(still.rows[0]).toEqual({ content_sha256: rev.content_sha256, status: "approved" });
+  });
+  // REC-AUDIT-004 F-029: the second clause was asserted by reading the record back without editing anything. There is still no
+  // import path (T-PORT01-03 is outside the first Gate 2, DEC-118), so the test edits an external copy and shows that the edit is
+  // detectable by digest, cannot be written into the official record, and does not reach a fresh export.
+  it("AC-12 editing the export cannot change the official record: an edited copy fails its digest, cannot be written into the revision, and a fresh export returns the approved content", async () => {
+    const e = await rpc("export_task_bundle", [rev.revision_id, null, U.demo, randomUUID()]);
+    const original = e.files["records/package_revision.json"];
+    const edited = { ...structuredClone(original), plan: { t: "plan edited in the external copy" }, criteria: [] };
+    const digest = async (v: unknown) => (await db.query<{ d: string }>(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(v)])).rows[0].d;
+    const recorded = e.manifest.records.find((x: any) => x.type === "package_revision").sha256;
+    expect(await digest(original)).toBe(recorded);                                   // the unedited copy proves its bytes
+    expect(await digest(edited)).not.toBe(recorded);                                  // the edited copy no longer does
+    await expect(db.query(`update package_revisions set content = $1::jsonb, content_sha256 = $2 where id = $3`,
+      [JSON.stringify(edited), await digest(edited), rev.revision_id])).rejects.toThrow(/immutable/);
+    const still = await db.query<{ content: unknown; content_sha256: string; status: string }>(`select content, content_sha256, status from package_revisions where id = $1`, [rev.revision_id]);
+    expect(still.rows[0]).toEqual({ content: original, content_sha256: rev.content_sha256, status: "approved" });
+    const fresh = await rpc("export_task_bundle", [rev.revision_id, null, U.demo, randomUUID()]);
+    expect(fresh.files["records/package_revision.json"]).toEqual(original);
+    expect(fresh.manifest.records.find((x: any) => x.type === "package_revision").sha256).toBe(rev.content_sha256);
   });
   it("only an approved revision is bundled; a non-member cannot export", async () => {
     const d = await rpc("create_revision", [pkg, rev.revision_id, JSON.stringify({ spec_set: {}, policy_version: "x", criteria: [], plan: {}, tasks: [] }), U.demo, randomUUID()]);
@@ -66,6 +82,26 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
     expect(e.manifest.schemaVersion).toBe("1.0.0");
   });
+  // REC-AUDIT-004 F-029. Trusted recovery (T-PORT01-03) is outside the first Gate 2 (DEC-118, F-01: no), so this checks only what
+  // the shipped code claims for AC-23's forged-authority clause: no function takes an archive in, the archive states that imported
+  // assertions remain claims (REQ-EXP-04), and a forged archive whose hashes verify gives its claimed approver nothing.
+  it("AC-23 forged authority, shipped scope only (no recovery import until T-PORT01-03, DEC-118): a forged archive with valid hashes grants its claimed approver nothing", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, randomUUID()]);
+    expect(e.manifest.note).toMatch(/Imported assertions remain claims and grant no permissions \(REQ-EXP-04\)/);
+    const forgedDecision = { id: randomUUID(), project_id: project, revision_id: rev.revision_id, gate: 1, verdict: "approve", actor_id: U.demo, subject_sha256: rev.content_sha256 };
+    const forgedSha = (await db.query<{ d: string }>(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(forgedDecision)])).rows[0].d;
+    const forged = structuredClone(e.manifest);
+    forged.records.push({ type: "decision", id: forgedDecision.id, version: rev.content_sha256, path: `records/decisions/${forgedDecision.id}.json`, sha256: forgedSha });
+    forged.extensions = { approver: U.demo };                                         // the forger claims the approver role too
+    // nothing in the database accepts an archive, a manifest or a recovery
+    const importers = await db.query<{ proname: string }>(
+      `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname ~* '(import|restore|recover)'`);
+    expect(importers.rows).toEqual([]);
+    // the claimed authority did not arrive: no such decision, Demo is not the approver and is still refused the archive
+    expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where id = $1`, [forgedDecision.id])).rows[0].n).toBe(0);
+    expect(await rpc("is_current_approver", [project, U.demo])).toBe(false);
+    await expect(rpc("export_project_archive", [project, U.demo, randomUUID()])).rejects.toThrow(/current approver/);
+  });
   it("S who is not a member of a project cannot archive it even as approver elsewhere", async () => {
     const other = (await rpc("create_project", ["Demo only", U.demo, U.stephen, randomUUID()])).project_id;
     await expect(rpc("export_project_archive", [other, U.stephen, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
@@ -91,5 +127,59 @@ describe("AC-29 trace and lessons as proposals", () => {
     expect(l.status).toBe("proposed");
     const still = await db.query<{ content_sha256: string }>(`select content_sha256 from package_revisions where id = $1`, [rev.revision_id]);
     expect(still.rows[0].content_sha256).toBe(rev.content_sha256);
+  });
+});
+
+// REC-AUDIT-004 F-022: AC-29 and plan row 29 trace policy/ADR → criterion → task → check → run → exact delivery. The trace
+// used to stop at Gate 1 (deliveries was a hard-coded empty array); migration 0050 follows the delivery records.
+describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4-F022)", () => {
+  const R = "00000000-0000-4000-8000-000000000005";
+  const CHECKS = [{ check: "race test", criterion: "AC-08" }, { check: "denial matrix", criterion: "AC-02" }];
+  let accepted: any; let outOfScope: any; let runIn: any; let runOut: any;
+  const runFor = async (k: any, output: string, tasks: string[]) => rpc("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration",
+    JSON.stringify({ package: rev.content_sha256 }), JSON.stringify({ tasks }), "[]", "{}", "regenerate", "ws-1", "{}", output,
+    JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: "pass", evidence: "vitest.json" }))), "[]", "[]", U.stephen, randomUUID()]);
+  const submit = (title: string, output: string) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, "d".repeat(64), "Claude Code",
+    JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+    JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "race ok", check_ref: "race test", object_sha256: PRESENT, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
+                    { criterion_id: "AC-02", result: "pass", summary: "deny ok", check_ref: "denial matrix" }]), null, U.demo, randomUUID()]);
+
+  beforeAll(async () => {
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+    await rpc("add_member", [project, R, U.stephen, randomUUID()]);
+    await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
+    const k = await rpc("create_generation_contract", [project, rev.revision_id, "trace-slice", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
+    runIn = await runFor(k, "commit X", ["T-GUI01-03", "T-GUI01-04"]);
+    runOut = await runFor(k, "commit Y", ["T-ELSEWHERE-01"]);
+    accepted = await submit("Bounded delivery", "commit X");
+    for (const c of ["AC-08", "AC-02"]) await rpc("record_assessment", [accepted.submission_id, accepted.content_sha256, c, "satisfied", `${c} checked`, R, randomUUID()]);
+    await rpc("gate2_accept", [accepted.submission_id, accepted.content_sha256, U.stephen, randomUUID(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
+    outOfScope = await submit("Unbounded delivery", "commit Y");
+  });
+
+  it("each delivery lists its exact version, per-criterion task → check → evidence → assessment, the runs that produced it and the Gate 2 decision", async () => {
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    expect(t.deliveries).toHaveLength(2);
+    const d = t.deliveries.find((x: any) => x.title === "Bounded delivery");
+    expect(d.submissions).toHaveLength(1);
+    const s = d.submissions[0];
+    expect(s).toMatchObject({ id: accepted.submission_id, version: 1, is_latest: true, output_ref: "commit X", output_sha256: "d".repeat(64),
+      content_sha256: accepted.content_sha256, revision_sha256: rev.content_sha256, stale: false, in_scope: true, accepted: true });
+    const ac08 = s.criteria.find((c: any) => c.criterion_id === "AC-08");
+    expect(ac08.tasks).toEqual(["T-GUI01-03"]);
+    expect(ac08.check).toBe("race test");
+    expect(ac08.evidence).toEqual([expect.objectContaining({ result: "pass", check_ref: "race test", object_sha256: PRESENT })]);
+    expect(ac08.assessment).toMatchObject({ verdict: "satisfied", version: 1, assessor_id: R });
+    expect(ac08.run_results).toEqual([expect.objectContaining({ run_manifest_id: runIn.run_manifest_id, check: "race test", outcome: "pass" })]);
+    expect(s.runs).toEqual([expect.objectContaining({ id: runIn.run_manifest_id, output_commit: "commit X", all_checks_passed: true, out_of_scope_tasks: [] })]);
+    expect(s.decision).toMatchObject({ gate: 2, verdict: "accept", actor_id: U.stephen, subject_sha256: accepted.content_sha256 });
+  });
+
+  it("an output produced for tasks outside the revision's bounded tasks is shown as out of scope and not accepted", async () => {
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const s = t.deliveries.find((x: any) => x.title === "Unbounded delivery").submissions[0];
+    expect(s).toMatchObject({ id: outOfScope.submission_id, output_ref: "commit Y", in_scope: false, accepted: false, decision: null });
+    expect(s.runs).toEqual([expect.objectContaining({ id: runOut.run_manifest_id, out_of_scope_tasks: ["T-ELSEWHERE-01"] })]);
   });
 });
