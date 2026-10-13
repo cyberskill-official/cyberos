@@ -74,3 +74,7 @@ export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: 
 export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {
   return drafts.some((d) => d.id === picked) ? picked : (drafts[0]?.id ?? "");
 }
+
+/** "Apply to draft" is off while an apply is in flight (REC-AUDIT-004 F-090 residual: a double click proposed and applied twice
+ *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
+export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
