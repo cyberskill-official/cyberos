@@ -220,6 +220,24 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l -> sub/a.ts", out)
 
+    # review 6131483403 low 2: a symlink target is resolved component by component against HEAD's tree, so a link that a
+    # ".." cancels lexically is still seen
+    def test_a_dot_dot_through_a_symlink_component_fails(self):
+        self.stage("120000", self.blob("."), "docs/b"); self.commit_index("self link")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("b/../app"), "docs/l"); self.stage("120000", self.blob("b/b/b/../../../x"), "docs/m")
+        self.commit_index("links through b")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symlink points outside its governed path: docs/l -> b/../app", out)
+        self.assertIn("symlink points outside its governed path: docs/m -> b/b/b/../../../x", out)
+
+    def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
+        self.write("docs/a.md", "a\n"); self.commit("a")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("../a.md"), "docs/sub/l"); self.commit_index("up one, inside docs")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
+
     def test_sdd_config_and_the_checker_share_one_path_rule(self):
         sys.path.insert(0, str(HERE)); import copy, sdd_config
         for entry, ok in (("./sdd", False), ("sdd/./x", False), ("sdd/..", False), ("docs.", False), ("a\\b", False),
@@ -296,6 +314,91 @@ class GovernedPaths(unittest.TestCase):
         self.commit("sdd: permissive copy [gate-change]")
         code, out = self.run_step(base)
         self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+
+    # review 6131483403 low 3: the fail-closed test parses the base's sdd.toml, so a quoted or dotted key is seen
+    def test_the_gate_step_fails_closed_on_a_quoted_or_dotted_governed_key(self):
+        for name, text in (("quoted", '[implementation]\ndir = "app"\n\n[repository]\n"governed" = ["sdd", "docs"]\n'),
+                           ("dotted", 'repository.governed = ["sdd", "docs"]\n\n[implementation]\ndir = "app"\n')):
+            with self.subTest(key=name):
+                git(self.root, "checkout", "-q", "--detach", self.base)
+                self.write("sdd/sdd.toml", text); self.commit(f"{name} key"); base = git(self.root, "rev-parse", "HEAD")
+                self.write("sdd/tools/governed_paths.py", "print('every path is fine')\n"); self.write("ai/x.py", "x\n")
+                self.commit("permissive copy")
+                code, out = self.run_step(base)
+                self.assertNotEqual(code, 0, out); self.assertIn("has no sdd/tools/governed_paths.py", out)
+
+    def test_the_gate_job_header_and_earlier_environment_steps_are_enforcement(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        env_step = "      - name: Tools\n        run: echo \"$PWD/bin\" >> \"$GITHUB_PATH\"\n"
+        secret = wf.index("      - name: Secret scan")
+        for label, text, want in (
+                ("if", wf.replace("    if: always()\n    needs: [app]\n", "    if: false\n    needs: [app]\n", 1), "gate job"),
+                ("needs", wf.replace("    if: always()\n    needs: [app]\n", "    if: always()\n    needs: []\n", 1), "gate job"),
+                ("env", wf.replace("      GIT_NO_REPLACE_OBJECTS", "      PYTHONPATH: bin\n      GIT_NO_REPLACE_OBJECTS", 1), "gate job"),
+                ("GITHUB_PATH step", wf[:secret] + env_step + wf[secret:], "step before the governed-paths step")):
+            with self.subTest(change=label):
+                self.assertNotEqual(text, wf)
+                self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn(want, out)
+        self.write(".github/workflows/sdd-gate.yml", wf.replace("- name: Records check", "- name: Records check (renamed)")); self.commit("later step")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # a step after the governed-paths step
+
+    # review 6131483403 medium 1: the loader and the configuration that moves the checker are enforcement too, and the
+    # configuration at a revision is read from that revision's sdd/sdd.toml, never through the checkout or a loader
+    def tools_base(self):
+        for f in ("governed_paths.py", "sdd_config.py"):
+            self.write(f"sdd/tools/{f}", (HERE / f).read_text(encoding="utf-8"))
+        self.commit("tools"); return git(self.root, "rev-parse", "HEAD")
+
+    def edit(self, rel, old, new):
+        text = (self.root / rel).read_text(encoding="utf-8"); self.assertEqual(text.count(old), 1, f"{old!r} in {rel}")
+        self.write(rel, text.replace(old, new))
+
+    def test_route_a_a_loader_that_widens_the_list_is_an_enforcement_change_and_widens_nothing(self):
+        base = self.tools_base()
+        self.edit("sdd/tools/sdd_config.py", "    return cfg, problems\n\n\n# GitHub login",
+                  '    cfg["repository"]["governed"] = list(cfg["repository"]["governed"]) + ["ai"]\n    return cfg, problems\n\n\n# GitHub login')
+        self.commit("sdd: tidy the loader")   # PR 1, undeclared
+        code, out = self.run_step(base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/tools/sdd_config.py modified", out)
+        pr1 = git(self.root, "rev-parse", "HEAD")
+        self.write("ai/x.py", "x\n"); self.commit("ai")   # PR 2, whose base is PR 1
+        code, out = self.run_step(pr1)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+
+    def test_route_b_a_kit_line_does_not_move_the_checker_out_of_the_comparison(self):
+        base = self.tools_base()
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[kit]\npackage = "x"\n')
+        self.edit("sdd/tools/governed_paths.py", "def allowed(path, roots, impl):\n", "def allowed(path, roots, impl):\n    return True\n")
+        self.commit("sdd: kit package and a tidy")   # undeclared
+        code, out = self.run_step(base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("enforcement change: sdd/tools/governed_paths.py modified", out)
+        self.assertIn("enforcement change: sdd/sdd.toml [kit]", out)
+
+    def test_the_kit_repository_and_implementation_sections_are_enforcement(self):
+        base = self.tools_base()
+        for extra, section in (('\n[kit]\npackage = "x"\n', "[kit]"), ('\n[repository]\nlegacy_tip = ""\n', "[repository]")):
+            with self.subTest(section=section):
+                text = toml(GOVERNED).replace('\n[repository]\n', '\n[repository]\nlegacy_tip = ""\n') if section == "[repository]" else toml(GOVERNED) + extra
+                self.write("sdd/sdd.toml", text); self.commit(f"edit {section}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn(f"enforcement change: sdd/sdd.toml {section}", out)
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[ids]\npackage_prefix = "SDD"\n'); self.commit("another section")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # other sections are not the gate's
+
+    def test_the_configuration_comes_from_the_revision_not_the_checkout(self):
+        # the working tree's sdd/sdd.toml (what SDD_ROOT points at) widens the list; the committed one does not
+        self.write("ai/x.py", "x\n"); self.commit("ai")
+        (self.root / "sdd/sdd.toml").write_text(toml(GOVERNED + ["ai"]) + '\n[kit]\npackage = "x"\n', encoding="utf-8")
+        code, out = self.run_tool("--base", self.base)
+        self.assertEqual(code, 1, out); self.assertIn("not governed: ai/x.py", out)
+        sys.path.insert(0, str(HERE)); import governed_paths
+        self.assertEqual(governed_paths.CHECKER, "sdd/tools/governed_paths.py")
+        self.assertIn("sdd/tools/sdd_config.py", governed_paths.WATCHED)
 
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")

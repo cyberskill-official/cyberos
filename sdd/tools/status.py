@@ -683,8 +683,9 @@ for i, c, line in prg:
                        f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
 # a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
 # "staging check", "remote mode": PRG-470 and PRG-511 read "Staging check of ... npm test in remote mode", review
-# 6130228167 M6). The notes cell is not read for these words, so a pending: that only asks for a run is not one, and
-# neither is a session:start or session:end row, which names the session's runs and is not one of them (PRG-507, PRG-512)
+# 6130228167 M6). Not read: the notes cell, and any session:start or session:end row (PRG-507, PRG-512). So a pending:
+# that only asks for a run is not a staging check, and a staging run recorded only in a notes cell or a session row is
+# not checked either: such a row may omit commit:<sha> and still pass (by design; review 6131483403 low 6)
 STAGING_WORDS = re.compile(r"remote suite|staging check|remote mode", re.I)
 def staging_check(c, line):
     if re.search(r"resolves:\S*-staging", line): return True

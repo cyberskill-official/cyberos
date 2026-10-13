@@ -207,10 +207,15 @@ jobs:
       # REC-AUDIT-004 F-002, F-064): a change that adds or modifies a file anywhere else (ai/, a new root file) fails
       # here, since nothing in this gate tests, lints, audits or reviews it. The list is read from the base commit and
       # the base commit's copy of the check runs; a base that governs paths but has no checker fails closed rather than
-      # run the change's own copy. A change to the checker, this step or the two allow-list keys fails unless the pull
-      # request title or head commit message carries [gate-change]. This does not stop a pull request that edits this
-      # step out of its own copy of the workflow, which is what runs: the control for that is who may push and merge
-      # (DEC-117, then the code-owner rule of revision v0.8, DEC-097), not this step (review 6130228167 M1)
+      # run the change's own copy (whether it lists [repository] governed is read by parsing the base's sdd/sdd.toml with
+      # an isolated python3 -I, so a quoted or dotted key is seen; review 6131483403 low 3). A change to the checker or
+      # sdd_config.py, this step, the [repository], [implementation] or [kit] table, the workflow's top-level settings,
+      # this job's keys (if, needs, env) or an earlier step of this job that names $GITHUB_PATH or $GITHUB_ENV or runs an
+      # action fails unless the pull request title or head commit message carries [gate-change]. Those last checks read
+      # the YAML by indentation and find a variable by its name, so a step that builds the name at run time is not seen.
+      # None of this stops a pull request that edits this step out of its own copy of the workflow, which is what runs:
+      # the control for that is who may push and merge (DEC-117, then the code-owner rule of revision v0.8, DEC-097), not
+      # this step (review 6130228167 M1)
       - name: Governed paths (the change stays inside the paths SDD governs)
         env:
           EVENT: ${{ github.event_name }}
@@ -224,7 +229,10 @@ jobs:
             if git cat-file -e "$base:sdd/tools/governed_paths.py" 2>/dev/null; then
               tools="$(mktemp -d)"; git archive "$base" sdd/tools/governed_paths.py sdd/tools/sdd_config.py | tar -x -C "$tools"
               tools="$tools/sdd/tools"
-            elif git show "$base:sdd/sdd.toml" 2>/dev/null | grep -Eq '^[[:space:]]*governed[[:space:]]*='; then
+            elif git show "$base:sdd/sdd.toml" 2>/dev/null | python3 -I -c 'import sys, tomllib
+          try: t = tomllib.load(sys.stdin.buffer)
+          except Exception: sys.exit(0)   # not TOML: taken as listing it, so this fails closed
+          sys.exit(0 if isinstance(t.get("repository"), dict) and "governed" in t["repository"] else 1)'; then
               echo "governed paths: the base ${base:0:12} lists [repository] governed but has no sdd/tools/governed_paths.py; failing closed rather than running this change's own copy (restore the checker first)"
               exit 1
             fi
