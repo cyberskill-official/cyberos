@@ -26,6 +26,14 @@ const queue = async (profile: string) => (await rpc("create_inference_request", 
 const claim = async (job: string) => { const c = await rpc("connector_claim", [TOK]); expect(c.job_id).toBe(job); return c; };
 const result = (job: string, assurance: Json | undefined) => rpc("connector_result", [TOK, job, JSON.stringify({ proposal: { intent: "x" }, ...(assurance ? { observed: { assurance } } : {}) }), randomUUID()]);
 const cleanup = (job: string) => rpc("connector_fail", [TOK, job, "assurance_unmet", "test cleanup", randomUUID()]);
+// Since 0074 a row guard refuses any UPDATE of device_attestations but the supersession columns (agent review 6138206684 low 4).
+// These tests move a row's dates to simulate time passing, so that one statement runs with the guard off, as the owner, in one
+// transaction (as a backfilling migration does, 0049).
+const backdate = async (sql: string, params: unknown[]) => {
+  await db.exec("begin; alter table device_attestations disable trigger device_attestations_guard");
+  try { await db.query(sql, params); await db.exec("alter table device_attestations enable trigger device_attestations_guard; commit"); }
+  catch (e) { await db.exec("rollback"); throw e; }
+};
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -119,7 +127,7 @@ describe("result assurance is re-checked on the server", () => {
   });
   it("an expired attestation no longer counts", async () => {
     const id = (await attest({ expires: new Date(Date.now() + 3600_000).toISOString() })).attestation_id as string;
-    await db.query(`update device_attestations set expires_at = now() - interval '1 second' where id = $1`, [id]);
+    await backdate(`update device_attestations set expires_at = now() - interval '1 second' where id = $1`, [id]);
     const j = await queue(t2Profile); const c = await claim(j);
     expect((c.assurance as Json).attestation).toBeNull();
     await expect(result(j, { tier: "T2", attestation_id: id, config_sha256: CFG })).rejects.toThrow(/not the current attestation/);
@@ -151,11 +159,11 @@ describe("maximum attestation age 30 days (DEC-083, migration 0031)", () => {
   });
   it("an attestation older than 30 days is no longer current, whatever its stored expiry says", async () => {
     const a = await att(null);
-    await db.query(`update device_attestations set attested_at = now() - interval '31 days', expires_at = null where id = $1`, [a.attestation_id]);
+    await backdate(`update device_attestations set attested_at = now() - interval '31 days', expires_at = null where id = $1`, [a.attestation_id]);
     expect(await cur()).toBeNull();
-    await db.query(`update device_attestations set attested_at = now() - interval '29 days', expires_at = now() + interval '300 days' where id = $1`, [a.attestation_id]);
+    await backdate(`update device_attestations set attested_at = now() - interval '29 days', expires_at = now() + interval '300 days' where id = $1`, [a.attestation_id]);
     expect((await cur())?.id).toBe(a.attestation_id);   // within 30 days of attestation
-    await db.query(`update device_attestations set attested_at = now() - interval '30 days 1 minute' where id = $1`, [a.attestation_id]);
+    await backdate(`update device_attestations set attested_at = now() - interval '30 days 1 minute' where id = $1`, [a.attestation_id]);
     expect(await cur()).toBeNull();
   });
 });

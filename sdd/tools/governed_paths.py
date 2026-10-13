@@ -4,7 +4,8 @@
 A change may add or modify files only under the entries of [repository] governed in sdd/sdd.toml (directories such
 as sdd, docs and .github, and named root files) or under [implementation] dir ("." makes the whole repository the
 implementation). Anything else, a directory such as ai/ or a new root file, fails: code there would reach the
-working branch with no test, lint, audit or review the gate knows of. Deleting a file is always allowed. An entry
+working branch with no test, lint, audit or review the gate knows of. Deleting a file is allowed (deleting a file a
+governed entry names is an enforcement change, below). An entry
 that is a file at the base commit governs that file only (README.md/x.py is not governed); an entry that is not a
 path inside the repository (".", "./", one with "..") governs nothing, as sdd_config.check_values refuses it. Git's
 own names (-z, never re-split or normalized) are judged by the same rule, sdd_config.repo_path: a changed path with a
@@ -21,12 +22,16 @@ A change to the gate's own enforcement is reported as an "enforcement change" an
 token [gate-change] in the head commit's message (or, for a merge commit, its last parent's) or in SDD_GATE_DECLARED
 (the gate passes the pull request title there). The enforcement is this file and sdd_config.py (the path rule and the
 TOML reader it imports), in sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's
-configuration), the governed-paths step of .github/workflows/sdd-gate.yml, and the [repository], [implementation] and
-[kit] tables of sdd/sdd.toml as parsed. Deleting one of them counts too. The configuration at a revision is that
+configuration), in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
+check runs there alone, review 6138206684 M1) and how the gate job requires it (gate's keys and its steps up to the one
+that reads the job's result), and the [repository], [implementation] and [kit] tables of sdd/sdd.toml as parsed.
+Deleting one of them counts too. The configuration at a revision is that
 revision's sdd/sdd.toml parsed as data (tomllib, or the kit's subset reader on Python 3.10), never through a loader and
 never from the checkout: sdd_config is imported with SDD_ROOT pointing at an empty directory, so a working tree's
 sdd/sdd.toml (a [kit] line that moves TOOLS_REL, say) reaches nothing here (review 6131483403 M1). The token makes such a change visible and deliberate; it does not make it safe. A pull request runs its own
-copy of the workflow, so it can drop the step, and then nothing here runs at all. The control that holds is who can
+copy of the workflow, so it can drop the job or gate's requirement of it, and then nothing here runs at all. The job's
+isolation (its own runner, no other step before the check, python3 -I) stops an earlier step from switching the check
+off through files; it does not stop that. The control that holds is who can
 push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner rule of revision v0.8, DEC-097, is active).
 
   python3 <tools>/governed_paths.py --base <commit>    files added or modified in <commit>..HEAD
@@ -155,8 +160,11 @@ def resolve(at, target, links):
     """The repository path a relative symlink `target` in directory `at` reaches, walked one component at a time as
     the filesystem does; "" when it is absolute, empty, climbs above the root, or passes through (or ends at) another
     symlink of `links`. No lexical normalization first, so a link that a ".." cancels is still seen (review 6131483403
-    low 2: docs/b -> . with docs/l -> b/../app)."""
+    low 2: docs/b -> . with docs/l -> b/../app). Paths are compared casefolded, since a case-insensitive checkout (macOS,
+    Windows) reads docs/l as docs/L (review 6138206684 low 2); a real directory that differs from a link only in case
+    then fails too, closed."""
     if not target or target.startswith("/"): return ""
+    links = {l.casefold() for l in links}
     parts = [x for x in at.split("/") if x]
     for c in target.split("/"):
         if c in ("", "."): continue
@@ -164,7 +172,7 @@ def resolve(at, target, links):
             if not parts: return ""
             parts.pop(); continue
         parts.append(c)
-        if "/".join(parts) in links: return ""
+        if "/".join(parts).casefold() in links: return ""
     return "/".join(parts)
 
 
@@ -209,31 +217,51 @@ def indent(line):
     return len(line) - len(line.lstrip(" "))
 
 
-def gate_prelude(text):
-    """(top-level settings, gate job keys, earlier steps) of a workflow text, or None when it has no gate job: what runs
-    before the governed-paths step or around it and can change what it runs (review 6131483403 low 3). Top-level: every
-    key but jobs (env, defaults, permissions, on). Gate job keys: if, needs, env, runs-on, container and the rest,
-    everything of the job but its steps. Earlier steps: each step before the governed-paths step that names $GITHUB_PATH
-    or $GITHUB_ENV or runs an action (uses:). Comment and blank lines are dropped. This reads the YAML by indentation,
-    not with a YAML parser, and finds a variable only by its name: a step that writes $GITHUB_ENV through a name it
-    builds at run time, or a later step that changes nothing here, is not seen. It makes the usual edits visible; it
-    cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
+GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
+
+
+def workflow_jobs(text):
+    """{job id: (key lines, [step lines, ...])} of a workflow text, read by indentation (two spaces per level, as this
+    repository writes it), not with a YAML parser. Comment and blank lines are dropped; key lines are everything of the
+    job but its steps."""
     lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
-    top, job, steps, section, in_job, in_steps = [], [], [], None, False, False
+    jobs, section, job, in_steps = {}, None, None, False
     for l in lines:
-        if indent(l) == 0: section = l.split(":", 1)[0].strip()
-        if section != "jobs": top.append(l); continue
-        if indent(l) <= 2: in_job, in_steps = l.strip() == "gate:", False; continue
-        if not in_job: continue
+        if indent(l) == 0: section, job = l.split(":", 1)[0].strip(), None; continue
+        if section != "jobs": continue
+        if indent(l) <= 2: job, in_steps = l.strip().rstrip(":").strip(), False; jobs.setdefault(job, ([], [])); continue
+        if job is None: continue
+        keys, steps = jobs[job]
         if indent(l) == 4: in_steps = l.strip() == "steps:"
         if in_steps and indent(l) > 4:
             if l.lstrip().startswith("- ") and (not steps or indent(l) <= indent(steps[-1][0])): steps.append([l])
             elif steps: steps[-1].append(l)
-        elif not in_steps or l.strip() == "steps:": job.append(l)
-    if not job: return None
-    gate = next((n for n, s in enumerate(steps) if re.match(r"\s*- name: Governed paths\b", s[0])), len(steps))
-    risky = ["\n".join(s) for s in steps[:gate] if any(re.search(r"GITHUB_PATH|GITHUB_ENV|^\s*(- )?uses:", x) for x in s)]
-    return "\n".join(top), "\n".join(job), risky
+        else: keys.append(l)
+    return jobs
+
+
+def gate_prelude(text):
+    """(top-level settings, the governed-paths job, how gate requires it) of a workflow text, each None when absent: the
+    units whose change is an enforcement change (review 6138206684 M1). Top-level: every key but jobs (env, defaults,
+    permissions, on). The governed-paths job: the whole job, its keys and every step, since the check runs there alone and
+    nothing else shares its runner. How gate requires it: gate's own keys (if, needs, env and the rest) and its steps up
+    to and including the first that reads needs.governed-paths (all of them when none does), so moving, weakening or
+    removing that requirement, or putting a step before it, is seen. Comment and blank lines are dropped. This reads the
+    YAML by indentation; it cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
+    lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
+    top, section = [], None
+    for l in lines:
+        if indent(l) == 0: section = l.split(":", 1)[0].strip()
+        if section != "jobs": top.append(l)
+    jobs = workflow_jobs(text)
+    unit = lambda keys, steps: "\n".join(keys + [x for s in steps for x in s])
+    paths = unit(*jobs[PATHS_JOB]) if PATHS_JOB in jobs else None
+    gate = None
+    if GATE_JOB in jobs:
+        keys, steps = jobs[GATE_JOB]
+        n = next((i for i, s in enumerate(steps) if any(f"needs.{PATHS_JOB}" in x for x in s)), len(steps) - 1)
+        gate = unit(keys, steps[:n + 1])
+    return "\n".join(top), paths, gate
 
 
 def enforcement_changes(root, base):
@@ -248,9 +276,10 @@ def enforcement_changes(root, base):
     if was != now:
         out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
     p0, p1 = gate_prelude(wf0), gate_prelude(wf1)
-    for i, what in enumerate(("top-level settings (env, defaults, permissions, on)", "gate job (if, needs, env and its other keys)",
-                              "step before the governed-paths step that names $GITHUB_PATH or $GITHUB_ENV or runs an action")):
-        if (p0 and p0[i]) != (p1 and p1[i]): out.append(f"{WORKFLOW}: {what} changed")
+    for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
+                              f"{PATHS_JOB} job (its keys and every step)",
+                              f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)")):
+        if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
     if git(root, "show", f"{base}:{CONFIG}") != git(root, "show", f"HEAD:{CONFIG}"):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
         if t0 is None or t1 is None:
@@ -260,6 +289,11 @@ def enforcement_changes(root, base):
     (g0, d0, _), (g1, d1, _) = config_at(root, base), config_at(root, "HEAD")
     if g0 != g1: out.append(f"[repository] governed {g0} -> {g1}")
     if d0 != d1: out.append(f"[implementation] dir {d0!r} -> {d1!r}")
+    # a governed entry that is a file at the base governs that file only; deleted (or made a directory), it would govern
+    # a directory of that name from the next pull request on (review 6138206684 low 1)
+    for g in validate(g0, d0)[0]:
+        if (git(root, "cat-file", "-t", f"{base}:{g}") or "").strip() == "blob" and (git(root, "cat-file", "-t", f"HEAD:{g}") or "").strip() != "blob":
+            out.append(f"governed file {g} deleted (an entry that is not a file governs a directory of that name)")
     return out
 
 
