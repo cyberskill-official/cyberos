@@ -559,8 +559,6 @@ class Registry:
             target = urllib.parse.urljoin(self.base + target if "://" not in target else target, m.group(1))
         raise KitError("tag list has too many pages")
 
-    tags = list_tags   # name the release tool imports
-
     def blob_exists(self, digest: str) -> bool:
         status, _, _ = self._call("HEAD", f"/v2/{self.repo}/blobs/{digest}", ok=(200, 404))
         return status == 200
