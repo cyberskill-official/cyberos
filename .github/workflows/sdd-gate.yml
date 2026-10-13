@@ -139,7 +139,7 @@ jobs:
     if: always()
     needs: [app, governed-paths]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20   # the tool tests run twice since LSN-015 (runner python3, then 3.10); 10 cut Semgrep off on #292
     env:
       GITLEAKS_VERSION: 8.30.1
       GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
