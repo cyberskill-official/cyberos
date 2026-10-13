@@ -24,7 +24,9 @@ token [gate-change] in the head commit's message (or, for a merge commit, its la
 TOML reader it imports), in sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's
 configuration), in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
 check runs there alone, review 6138206684 M1) and how the gate job requires it (gate's keys and its steps up to the one
-that reads the job's result), and the [repository], [implementation] and [kit] tables of sdd/sdd.toml as parsed.
+that reads the job's result), a job of sdd-gate.yml other than gate whose id or name is a required check (gate,
+review-evidence), any change to another workflow under .github/workflows/ (any of its jobs can report a required check;
+review 6139737039 L-1), and the [repository], [implementation] and [kit] tables of sdd/sdd.toml as parsed.
 Deleting one of them counts too. The configuration at a revision is that
 revision's sdd/sdd.toml parsed as data (tomllib, or the kit's subset reader on Python 3.10), never through a loader and
 never from the checkout: sdd_config is imported with SDD_ROOT pointing at an empty directory, so a working tree's
@@ -225,6 +227,8 @@ def indent(line):
 
 
 GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
+REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-first-wave requires from GitHub Actions (DEC-070)
+WORKFLOWS = ".github/workflows/"
 
 
 def workflow_jobs(text):
@@ -245,6 +249,18 @@ def workflow_jobs(text):
             elif steps: steps[-1].append(l)
         else: keys.append(l)
     return jobs
+
+
+def required_reporters(text):
+    """Job ids of a workflow, other than gate itself, that report a required check: their id or their name: is one of
+    REQUIRED. GitHub reports a check run per job under its name (its id when it has none), and the ruleset matches the
+    name, so such a job can stand in for the real one (review 6139737039 L-1)."""
+    out = []
+    for job, (keys, _) in workflow_jobs(text).items():
+        names = {job.casefold()} | {k.split(":", 1)[1].strip().strip("'\"").casefold() for k in keys
+                                    if indent(k) == 4 and k.strip().startswith("name:")}
+        if job != GATE_JOB and names & set(REQUIRED): out.append(job)
+    return sorted(out)
 
 
 def gate_prelude(text):
@@ -282,6 +298,15 @@ def enforcement_changes(root, base):
     was, now = gate_step(wf0), gate_step(wf1)
     if was != now:
         out.append(f"{WORKFLOW} governed-paths step " + ("removed" if now is None else "added" if was is None else "changed"))
+    r0, r1 = required_reporters(wf0), required_reporters(wf1)
+    for job in sorted(set(r1) - set(r0)):
+        out.append(f"{WORKFLOW}: job {job} reports a required check ({', '.join(REQUIRED)})")
+    # any other workflow: a job of it can report a required check too, and none of them is compared step by step
+    # (review 6139737039 L-1); a change to one is an enforcement change
+    other = (git(root, "diff", "--name-status", "--no-renames", "-z", base, "HEAD", "--", WORKFLOWS) or "").split("\0")
+    for st, name in zip(other[0::2], other[1::2]):
+        if name != WORKFLOW:
+            out.append(f"{name} {dict(A='added', D='deleted').get(st[:1], 'modified')} (a workflow can report a required check)")
     p0, p1 = gate_prelude(wf0), gate_prelude(wf1)
     for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
                               f"{PATHS_JOB} job (its keys and every step)",

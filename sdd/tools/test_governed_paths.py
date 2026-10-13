@@ -68,7 +68,7 @@ class GovernedPaths(unittest.TestCase):
 
     def test_governed_and_implementation_paths_pass(self):
         self.write("app/b.ts", "export {}\n"); self.write("sdd/records/x.md", "x\n"); self.write("docs/a.md", "a\n")
-        self.write(".github/workflows/w.yml", "on: push\n"); self.write("README.md", "# y\n"); self.commit("ok")
+        self.write(".github/dependabot.yml", "version: 2\n"); self.write("README.md", "# y\n"); self.commit("ok")   # a workflow would be an enforcement change (review 6139737039 L-1)
         code, out = self.run_tool("--base", self.base)
         self.assertEqual(code, 0, out)
 
@@ -526,6 +526,26 @@ class GovernedPaths(unittest.TestCase):
         secret = wf.index("      - name: Secret scan")   # after gate's requirement: another runner, it reaches nothing of the check
         self.write(".github/workflows/sdd-gate.yml", wf[:secret] + env_step + wf[secret:]); self.commit("a later gate step")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
+
+    def test_a_workflow_that_can_report_a_required_check_is_an_enforcement_change(self):
+        # review 6139737039 L-1: the ruleset requires the contexts gate and review-evidence from GitHub Actions, and any
+        # job of any workflow with that name reports one; the comparison read only sdd-gate.yml
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        green = "on: pull_request\njobs:\n  gate:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n"
+        self.write(".github/workflows/x.yml", green); self.commit("another workflow with a job gate")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: .github/workflows/x.yml added", out)
+        self.write(".github/workflows/x.yml", green.replace("  gate:\n", "  other:\n    name: review-evidence\n")); self.commit("named, not by id")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 1, out)
+        git(self.root, "rm", "-q", ".github/workflows/x.yml"); self.commit("gone again")
+        jobs = wf.index("\njobs:\n") + len("\njobs:\n")   # a second job of sdd-gate.yml that reports gate by name
+        impostor = "  shadow:\n    name: gate\n    runs-on: ubuntu-24.04\n    steps:\n      - run: true\n"
+        self.write(".github/workflows/sdd-gate.yml", wf[:jobs] + impostor + wf[jobs:]); self.commit("a job named gate")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("reports a required check", out)
+        code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "x [gate-change]"}); self.assertEqual(code, 0, out)
 
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
