@@ -254,6 +254,15 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/m -> l/../app", out)
 
+    def test_a_dot_dot_through_a_unicode_normalization_variant_of_a_symlink_fails(self):
+        # review 6139737039 L-2: APFS and HFS+ match names insensitive to normalization; docs/\u00e9 (NFC) and docs/e\u0301
+        # (NFD) are one name on a macOS checkout
+        self.stage("120000", self.blob("."), "docs/\u00e9"); self.commit_index("self link, NFC")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("e\u0301/../app"), "docs/l"); self.commit_index("link through the NFD form")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l", out)
+
     def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
         self.write("docs/a.md", "a\n"); self.commit("a")
         base = git(self.root, "rev-parse", "HEAD")

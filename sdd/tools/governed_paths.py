@@ -41,7 +41,7 @@ push and merge: DEC-117 (only Stephen and Demo hold push until the code-owner ru
 Exit 0 when every path is governed, 1 when one is not or an enforcement change is undeclared, 2 on a usage or git
 error. Standard library only.
 """
-import argparse, os, posixpath, re, subprocess, sys, tempfile
+import argparse, os, posixpath, re, subprocess, sys, tempfile, unicodedata
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -156,15 +156,22 @@ def allowed(path, roots, impl):
     return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
 
 
+def fold(path):
+    """A path as a case- and normalization-insensitive filesystem compares it: NFD, then casefolded (APFS and HFS+ on
+    macOS match names insensitive to both; review 6139737039 L-2)."""
+    return unicodedata.normalize("NFD", unicodedata.normalize("NFD", path).casefold())
+
+
 def resolve(at, target, links):
     """The repository path a relative symlink `target` in directory `at` reaches, walked one component at a time as
     the filesystem does; "" when it is absolute, empty, climbs above the root, or passes through (or ends at) another
     symlink of `links`. No lexical normalization first, so a link that a ".." cancels is still seen (review 6131483403
     low 2: docs/b -> . with docs/l -> b/../app). Paths are compared casefolded, since a case-insensitive checkout (macOS,
-    Windows) reads docs/l as docs/L (review 6138206684 low 2); a real directory that differs from a link only in case
+    Windows) reads docs/l as docs/L (review 6138206684 low 2), and macOS reads an NFC and an NFD name alike (review 6139737039
+    L-2); a real directory that differs from a link only in case
     then fails too, closed."""
     if not target or target.startswith("/"): return ""
-    links = {l.casefold() for l in links}
+    links = {fold(l) for l in links}
     parts = [x for x in at.split("/") if x]
     for c in target.split("/"):
         if c in ("", "."): continue
@@ -172,7 +179,7 @@ def resolve(at, target, links):
             if not parts: return ""
             parts.pop(); continue
         parts.append(c)
-        if "/".join(parts).casefold() in links: return ""
+        if fold("/".join(parts)) in links: return ""
     return "/".join(parts)
 
 
