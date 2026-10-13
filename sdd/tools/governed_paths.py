@@ -10,7 +10,8 @@ path inside the repository (".", "./", one with "..") governs nothing, as sdd_co
 own names (-z, never re-split or normalized) are judged by the same rule, sdd_config.repo_path: a changed path with a
 "..", "." or ".git" part, a backslash, a part ending in "." or " ", or a control character is not governed, and case
 counts (APP/ is not app/). A symlink may not point outside the governed directory that holds it nor through another
-symlink, and a submodule is never governed.
+symlink (its target is walked component by component against HEAD's tree, never normalized first), and a submodule
+is never governed.
 
 The allow-list is read from sdd/sdd.toml as committed at the base commit, never from the change itself, so the
 change's own edit of the list does not judge that change: a new implementation directory is added to the configuration
@@ -150,6 +151,23 @@ def allowed(path, roots, impl):
     return any(path == r or (kind == "dir" and under(path, r)) for r, kind in roots)
 
 
+def resolve(at, target, links):
+    """The repository path a relative symlink `target` in directory `at` reaches, walked one component at a time as
+    the filesystem does; "" when it is absolute, empty, climbs above the root, or passes through (or ends at) another
+    symlink of `links`. No lexical normalization first, so a link that a ".." cancels is still seen (review 6131483403
+    low 2: docs/b -> . with docs/l -> b/../app)."""
+    if not target or target.startswith("/"): return ""
+    parts = [x for x in at.split("/") if x]
+    for c in target.split("/"):
+        if c in ("", "."): continue
+        if c == "..":
+            if not parts: return ""
+            parts.pop(); continue
+        parts.append(c)
+        if "/".join(parts) in links: return ""
+    return "/".join(parts)
+
+
 def special_entries(root, paths, roots, impl):
     """[(path, why)] for each submodule among `paths` at HEAD (its content lies in another repository), and each
     symlink whose target leaves the governed directory holding it (the whole repository when implementation.dir is
@@ -166,10 +184,8 @@ def special_entries(root, paths, roots, impl):
         target = git(root, "cat-file", "blob", f"HEAD:{p}") or ""
         held = [r for r, kind in roots if kind == "dir" and under(p, r) and p != r]
         home = max(held, key=len) if held else ("" if impl == "." else None)
-        to = posixpath.normpath(posixpath.join(posixpath.dirname(p), target)) if target and not target.startswith("/") else ""
-        prefixes = ["/".join(to.split("/")[:n]) for n in range(1, to.count("/") + 2)] if to else []
-        ok = home is not None and bool(to) and inside(to) and "\\" not in target and (home == "" or under(to, home)) \
-            and not any(x in links for x in prefixes)
+        to = resolve(posixpath.dirname(p), target, links)
+        ok = home is not None and bool(to) and inside(to) and "\\" not in target and (home == "" or under(to, home))
         if not ok: out.append((p, f"symlink points outside its governed path: {p} -> {target}"))
     return out
 

@@ -220,6 +220,24 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("symlink points outside its governed path: docs/l -> sub/a.ts", out)
 
+    # review 6131483403 low 2: a symlink target is resolved component by component against HEAD's tree, so a link that a
+    # ".." cancels lexically is still seen
+    def test_a_dot_dot_through_a_symlink_component_fails(self):
+        self.stage("120000", self.blob("."), "docs/b"); self.commit_index("self link")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("b/../app"), "docs/l"); self.stage("120000", self.blob("b/b/b/../../../x"), "docs/m")
+        self.commit_index("links through b")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("symlink points outside its governed path: docs/l -> b/../app", out)
+        self.assertIn("symlink points outside its governed path: docs/m -> b/b/b/../../../x", out)
+
+    def test_a_dot_dot_that_stays_inside_without_a_symlink_passes(self):
+        self.write("docs/a.md", "a\n"); self.commit("a")
+        base = git(self.root, "rev-parse", "HEAD")
+        self.stage("120000", self.blob("../a.md"), "docs/sub/l"); self.commit_index("up one, inside docs")
+        code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
+
     def test_sdd_config_and_the_checker_share_one_path_rule(self):
         sys.path.insert(0, str(HERE)); import copy, sdd_config
         for entry, ok in (("./sdd", False), ("sdd/./x", False), ("sdd/..", False), ("docs.", False), ("a\\b", False),
