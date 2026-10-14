@@ -1469,7 +1469,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (171 names, 171 signatures): final definitions after all migrations
+-- Functions (172 names, 172 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2226,7 +2226,7 @@ begin
    where r.project_id = s.project_id
      and (r.id = v_cited
           or exists (select 1 from submission_runs sr where sr.submission_id = s.id and sr.run_manifest_id = r.id)
-          or (r.output_commit = s.output_ref and r.created_at <= s.created_at
+          or (same_commit(r.output_commit, s.output_ref) and r.created_at <= s.created_at
               and (r.created_by = s.submitter_id
                    or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by))));
   return v_out;
@@ -2592,7 +2592,7 @@ begin
                   'all_checks_passed', not exists (select 1 from jsonb_array_elements(r.results) x where x->>'outcome' is distinct from 'pass'),
                   'assessment', (select jsonb_build_object('verdict', p.verdict, 'assessor', (select email from users where id = p.assessed_by), 'at', p.created_at)
                                  from proofs p where p.run_manifest_id = r.id and generation_proof_assessor_ok(p.id, s.id) order by p.seq desc limit 1)) order by r.created_at)
-                  from run_manifests r where r.project_id = s.project_id and r.output_commit = s.output_ref), '[]'::jsonb));
+                  from run_manifests r where r.project_id = s.project_id and same_commit(r.output_commit, s.output_ref)), '[]'::jsonb));   -- DEC-135
 end $function$;
 GRANT EXECUTE ON FUNCTION public.delivery_generated_scope(p_submission uuid) TO service_role;
 
@@ -3212,7 +3212,7 @@ begin
   if coalesce(r.source_hashes->>'package', '') <> s.revision_sha256 then
     v_out := v_out || to_jsonb(format('generated scope (AC-42): the regeneration ran from another source — package digest %s is not the approved revision %s', coalesce(r.source_hashes->>'package', 'none'), s.revision_sha256));
   end if;
-  if r.output_commit is distinct from s.output_ref then
+  if lower(btrim(coalesce(r.output_commit, ''))) <> lower(btrim(s.output_ref)) then   -- DEC-135
     v_out := v_out || to_jsonb(format('generated scope (AC-42): the regeneration evidence is for another output (%s), not the delivered output %s', coalesce(r.output_commit, 'none'), s.output_ref));
   else
     foreach u in array p_units loop
@@ -5133,6 +5133,21 @@ AS $function$
 $function$;
 GRANT EXECUTE ON FUNCTION public.run_out_of_scope_tasks(p_run uuid, p_revision uuid) TO service_role;
 
+-- same_commit
+CREATE OR REPLACE FUNCTION public.same_commit(a text, b text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select case when a is null or b is null then false
+              when lower(btrim(a)) = lower(btrim(b)) then true
+              when lower(btrim(a)) ~ '^[0-9a-f]{7,64}$' and lower(btrim(b)) ~ '^[0-9a-f]{7,64}$'
+                then starts_with(lower(btrim(a)), lower(btrim(b))) or starts_with(lower(btrim(b)), lower(btrim(a)))
+              else false end;
+$function$;
+GRANT EXECUTE ON FUNCTION public.same_commit(a text, b text) TO service_role;
+
 -- save_draft
 CREATE OR REPLACE FUNCTION public.save_draft(p_project uuid, p_draft uuid, p_expected_version integer, p_content jsonb, p_actor uuid, p_request_id uuid)
  RETURNS jsonb
@@ -5595,7 +5610,7 @@ begin
     if v_run = any (v_runs) then raise exception 'ERR_UNPROCESSABLE: run % is named twice', v_run using errcode = 'P0001'; end if;
     select output_commit into v_commit from run_manifests where id = v_run and project_id = v_project;
     if not found then raise exception 'ERR_UNPROCESSABLE: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
-    if v_commit is distinct from btrim(p_output_ref) then
+    if lower(btrim(coalesce(v_commit, ''))) <> lower(btrim(p_output_ref)) then   -- DEC-135: equal after trimming and lower-casing
       raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), btrim(p_output_ref) using errcode = 'P0001';
     end if;
     v_runs := v_runs || v_run;
@@ -5690,7 +5705,7 @@ begin
   v_counted := counted_scope_runs(s.id, null);   -- the runs Gate 2 counts (0078): in_scope agrees with the gate
   select coalesce(array_agg(r.id order by r.created_at, r.id), '{}') into v_run_ids from run_manifests r
    where r.project_id = s.project_id
-     and (r.output_commit = s.output_ref or r.id = try_uuid(v_dec.generated_scope->>'run_manifest_id'));
+     and (same_commit(r.output_commit, s.output_ref) or r.id = try_uuid(v_dec.generated_scope->>'run_manifest_id'));   -- DEC-135
   select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'kind', r.kind, 'contract_id', r.contract_id, 'output_commit', r.output_commit,
            'task_scope', r.task_scope, 'results', r.results, 'created_at', r.created_at,
            'all_checks_passed', not exists (select 1 from jsonb_array_elements(r.results) x where x->>'outcome' is distinct from 'pass'),

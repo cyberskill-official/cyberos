@@ -19,7 +19,11 @@
 --   recognizes scope blockers by the ending of the message (release-readiness-lows); delivery_generated_scope gives each run
 --   whether the version names it, who recorded it, its out-of-scope tasks (the panel can see a cited run's scope), its contract
 --   digest and whether it ran from the approved revision (the panel can show the proof's blockers before the decision);
--- - run_candidates lists the project's runs for the submit form.
+-- - run_candidates lists the project's runs for the submit form;
+-- - same_commit (DEC-135): a run matches a version's commit when they are equal after trimming spaces and lower-casing, or,
+--   both hexadecimal of 7 or more characters, one is a prefix of the other; counting, the trace and the run lists use it, so a
+--   commit spelled another way (a space, the case, a short or full id) no longer hides a run; a named run and the proof's output
+--   check need equality after trimming and lower-casing. A non-hex reference spelled two ways still does not match.
 -- Note (release-readiness-lows): 0076 repeated acceptance_blockers and generated_scope_proof unchanged beside the functions it
 -- changed; they are harmless, the definitions equal the earlier ones, and an applied migration is not edited.
 -- Submissions made before this migration name no runs: an acceptance of one cannot cite a run; a new version can.
@@ -51,6 +55,14 @@ create or replace function run_out_of_scope_tasks(p_run uuid, p_revision uuid) r
                       where pr.id = p_revision and rt->>'id' = t.task);
 $$;
 
+create or replace function same_commit(a text, b text) returns boolean language sql immutable set search_path = public as $$
+  select case when a is null or b is null then false
+              when lower(btrim(a)) = lower(btrim(b)) then true
+              when lower(btrim(a)) ~ '^[0-9a-f]{7,64}$' and lower(btrim(b)) ~ '^[0-9a-f]{7,64}$'
+                then starts_with(lower(btrim(a)), lower(btrim(b))) or starts_with(lower(btrim(b)), lower(btrim(a)))
+              else false end;
+$$;
+
 create or replace function counted_scope_runs(p_submission uuid, p_cited_run uuid default null) returns uuid[] language plpgsql stable security definer set search_path = public as $$
 declare s submissions; v_cited uuid; v_out uuid[];
 begin
@@ -64,7 +76,7 @@ begin
    where r.project_id = s.project_id
      and (r.id = v_cited
           or exists (select 1 from submission_runs sr where sr.submission_id = s.id and sr.run_manifest_id = r.id)
-          or (r.output_commit = s.output_ref and r.created_at <= s.created_at
+          or (same_commit(r.output_commit, s.output_ref) and r.created_at <= s.created_at
               and (r.created_by = s.submitter_id
                    or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by))));
   return v_out;
@@ -166,7 +178,7 @@ begin
     if v_run = any (v_runs) then raise exception 'ERR_UNPROCESSABLE: run % is named twice', v_run using errcode = 'P0001'; end if;
     select output_commit into v_commit from run_manifests where id = v_run and project_id = v_project;
     if not found then raise exception 'ERR_UNPROCESSABLE: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
-    if v_commit is distinct from btrim(p_output_ref) then
+    if lower(btrim(coalesce(v_commit, ''))) <> lower(btrim(p_output_ref)) then   -- DEC-135: equal after trimming and lower-casing
       raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), btrim(p_output_ref) using errcode = 'P0001';
     end if;
     v_runs := v_runs || v_run;
@@ -334,7 +346,7 @@ begin
                   'all_checks_passed', not exists (select 1 from jsonb_array_elements(r.results) x where x->>'outcome' is distinct from 'pass'),
                   'assessment', (select jsonb_build_object('verdict', p.verdict, 'assessor', (select email from users where id = p.assessed_by), 'at', p.created_at)
                                  from proofs p where p.run_manifest_id = r.id and generation_proof_assessor_ok(p.id, s.id) order by p.seq desc limit 1)) order by r.created_at)
-                  from run_manifests r where r.project_id = s.project_id and r.output_commit = s.output_ref), '[]'::jsonb));
+                  from run_manifests r where r.project_id = s.project_id and same_commit(r.output_commit, s.output_ref)), '[]'::jsonb));   -- DEC-135
 end $function$;
 
 CREATE OR REPLACE FUNCTION public.delivery_view(p_delivery uuid, p_actor uuid)
@@ -396,9 +408,118 @@ begin
       from submissions s join package_revisions r on r.id = s.revision_id where s.delivery_id = v.id), '[]'::jsonb));
 end $function$;
 
-revoke execute on function run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), run_candidates(uuid, uuid),
+CREATE OR REPLACE FUNCTION public.generated_scope_proof(p_submission uuid, p_units text[], p_contract uuid, p_run uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare s submissions; k generation_contracts; r run_manifests; p proofs; u text; v_out jsonb := '[]'::jsonb; v_units text := array_to_string(p_units, ', ');
+begin
+  select * into s from submissions where id = p_submission;
+  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  if p_contract is null then
+    return jsonb_build_object('proof_id', null, 'blockers', jsonb_build_array(format('generated scope (AC-42): the delivery changes generated unit(s) %s and no generation manifest is attached', v_units)));
+  end if;
+  select * into k from generation_contracts where id = p_contract and project_id = s.project_id and frozen_at is not null;
+  if not found then
+    return jsonb_build_object('proof_id', null, 'blockers', jsonb_build_array('generated scope (AC-42): the attached generation manifest is not a frozen generation contract of this project'));
+  end if;
+  if k.revision_id is distinct from s.revision_id then
+    v_out := v_out || to_jsonb(format('generated scope (AC-42): generation contract %s v%s does not match the approved generation contract — it does not belong to the approved revision this delivery implements', k.name, k.version));
+  end if;
+  if p_run is null then
+    return jsonb_build_object('proof_id', null, 'blockers', v_out || to_jsonb(format('generated scope (AC-42): no regeneration/check evidence attached for the exact delivered output %s', s.output_ref)));
+  end if;
+  select * into r from run_manifests where id = p_run and project_id = s.project_id;
+  if not found then
+    return jsonb_build_object('proof_id', null, 'blockers', v_out || to_jsonb('generated scope (AC-42): the attached regeneration run is not a run manifest of this project'::text));
+  end if;
+  if r.contract_id <> k.id or r.contract_sha256 <> k.contract_sha256 then
+    v_out := v_out || to_jsonb(format('generated scope (AC-42): the regeneration evidence is for another configuration — run %s used another generation contract than the attached manifest %s v%s', r.id, k.name, k.version));
+  end if;
+  if coalesce(r.source_hashes->>'package', '') <> s.revision_sha256 then
+    v_out := v_out || to_jsonb(format('generated scope (AC-42): the regeneration ran from another source — package digest %s is not the approved revision %s', coalesce(r.source_hashes->>'package', 'none'), s.revision_sha256));
+  end if;
+  if lower(btrim(coalesce(r.output_commit, ''))) <> lower(btrim(s.output_ref)) then   -- DEC-135
+    v_out := v_out || to_jsonb(format('generated scope (AC-42): the regeneration evidence is for another output (%s), not the delivered output %s', coalesce(r.output_commit, 'none'), s.output_ref));
+  else
+    foreach u in array p_units loop
+      if not exists (select 1 from jsonb_object_keys(r.output_hashes) o where units_overlap(o, u)) then
+        v_out := v_out || to_jsonb(format('generated scope (AC-42): code-only patch — generated unit %s changed but the regeneration did not produce it', u));
+      end if;
+    end loop;
+  end if;
+  if exists (select 1 from jsonb_array_elements(r.results) x where x->>'outcome' is distinct from 'pass') then
+    v_out := v_out || to_jsonb('generated scope (AC-42): not every approved deciding check of the regeneration passed'::text);
+  end if;
+  select * into p from proofs x where x.run_manifest_id = r.id and generation_proof_assessor_ok(x.id, p_submission) order by x.seq desc limit 1;
+  if not found then
+    v_out := v_out || to_jsonb('generated scope (AC-42): the regeneration checks lack an independent assessment (by the project''s evidence reviewer, who is neither a declared contributor nor the submitter)'::text);
+  elsif p.verdict <> 'pass' then
+    v_out := v_out || to_jsonb('generated scope (AC-42): the independent assessment of the regeneration failed'::text);
+  end if;
+  return jsonb_build_object('proof_id', case when jsonb_array_length(v_out) = 0 then p.id end, 'blockers', v_out);
+end $function$;
+
+CREATE OR REPLACE FUNCTION public.trace_submission(p_submission uuid, p_revision_sha256 text, p_tasks jsonb, p_task_ids jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare s submissions; v_dec decisions; v_runs jsonb; v_criteria jsonb; v_run_ids uuid[]; v_counted uuid[];
+begin
+  select * into s from submissions where id = p_submission;
+  if not found then return null; end if;
+  select * into v_dec from decisions d where d.submission_id = s.id and d.gate = 2;
+  -- the runs that produced this exact delivered output: same output commit in the project, or the run the decision cites
+  v_counted := counted_scope_runs(s.id, null);   -- the runs Gate 2 counts (0078): in_scope agrees with the gate
+  select coalesce(array_agg(r.id order by r.created_at, r.id), '{}') into v_run_ids from run_manifests r
+   where r.project_id = s.project_id
+     and (same_commit(r.output_commit, s.output_ref) or r.id = try_uuid(v_dec.generated_scope->>'run_manifest_id'));   -- DEC-135
+  select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'kind', r.kind, 'contract_id', r.contract_id, 'output_commit', r.output_commit,
+           'task_scope', r.task_scope, 'results', r.results, 'created_at', r.created_at,
+           'all_checks_passed', not exists (select 1 from jsonb_array_elements(r.results) x where x->>'outcome' is distinct from 'pass'),
+           'counted', r.id = any(v_counted), 'recorded_by', r.created_by,
+           'out_of_scope_tasks', coalesce((select jsonb_agg(t order by t) from jsonb_array_elements_text(
+               case when jsonb_typeof(r.task_scope->'tasks') = 'array' then r.task_scope->'tasks' else '[]'::jsonb end) t
+             where not p_task_ids ? t), '[]'::jsonb)) order by r.created_at, r.id), '[]'::jsonb)
+    into v_runs from run_manifests r where r.id = any(v_run_ids);
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'criterion_id', c->>'id', 'check', c->>'check',
+           'tasks', coalesce((select jsonb_agg(t->>'id' order by t->>'id') from jsonb_array_elements(p_tasks) t
+                               where jsonb_typeof(t->'criteria') = 'array' and t->'criteria' ? (c->>'id')), '[]'::jsonb),
+           'evidence', coalesce((select jsonb_agg(jsonb_build_object('result', ei.result, 'summary', ei.summary, 'check_ref', ei.check_ref,
+                                   'object_sha256', ei.object_sha256, 'performer', ei.performer, 'observed_at', ei.observed_at) order by ei.id)
+                                 from evidence_items ei where ei.submission_id = s.id and ei.criterion_id = c->>'id'), '[]'::jsonb),
+           'assessment', (select jsonb_build_object('verdict', a.verdict, 'version', a.version, 'assessor_id', a.assessor_id, 'at', a.created_at)
+                            from assessments a where a.submission_id = s.id and a.criterion_id = c->>'id' order by a.version desc limit 1),
+           'run_results', coalesce((select jsonb_agg(jsonb_build_object('run_manifest_id', r.id, 'check', x->>'check', 'outcome', x->>'outcome', 'evidence', x->>'evidence')
+                                      order by r.created_at, r.id, x->>'check')
+                                    from run_manifests r cross join lateral jsonb_array_elements(r.results) x
+                                    where r.id = any(v_run_ids) and x->>'criterion' = c->>'id'), '[]'::jsonb)) order by c->>'id'), '[]'::jsonb)
+    into v_criteria from package_revisions pr cross join lateral jsonb_array_elements(coalesce(pr.content->'criteria', '[]'::jsonb)) c where pr.id = s.revision_id;
+  return jsonb_build_object(
+    'id', s.id, 'version', s.version, 'created_at', s.created_at,
+    'is_latest', s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id),
+    'output_ref', s.output_ref, 'output_sha256', s.output_sha256, 'content_sha256', s.content_sha256,
+    'revision_sha256', s.revision_sha256, 'stale', s.revision_sha256 is distinct from p_revision_sha256,
+    'criteria', v_criteria,
+    'runs', v_runs,
+    'in_scope', not exists (select 1 from jsonb_array_elements(v_runs) r where (r->>'counted')::boolean and jsonb_array_length(r->'out_of_scope_tasks') > 0),
+    'decision', case when v_dec.id is null then null else jsonb_build_object('id', v_dec.id, 'gate', v_dec.gate, 'verdict', v_dec.verdict,
+                  'actor_id', v_dec.actor_id, 'decided_at', v_dec.decided_at, 'subject_sha256', v_dec.subject_sha256, 'override_id', v_dec.override_id,
+                  'generated_scope', v_dec.generated_scope) end,
+    'accepted', v_dec.id is not null and v_dec.verdict = 'accept' and v_dec.subject_sha256 = s.content_sha256,
+    'acceptance_blockers', acceptance_blockers(s.id));
+end $function$;
+
+revoke execute on function same_commit(text, text), generated_scope_proof(uuid, text[], uuid, uuid), trace_submission(uuid, text, jsonb, jsonb),
+  run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), run_candidates(uuid, uuid),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), gate2_accept(uuid, text, uuid, uuid, uuid, jsonb),
   delivery_generated_scope(uuid), delivery_view(uuid, uuid) from public, anon, authenticated;
-grant execute on function run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), run_candidates(uuid, uuid),
+grant execute on function same_commit(text, text), generated_scope_proof(uuid, text[], uuid, uuid), trace_submission(uuid, text, jsonb, jsonb),
+  run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), run_candidates(uuid, uuid),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), gate2_accept(uuid, text, uuid, uuid, uuid, jsonb),
   delivery_generated_scope(uuid), delivery_view(uuid, uuid) to service_role;

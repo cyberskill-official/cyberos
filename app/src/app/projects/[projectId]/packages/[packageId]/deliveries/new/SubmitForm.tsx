@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { normCommit } from "@/ui/outcomes";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -23,8 +24,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const [named, setNamed] = useState<string[]>([]);
   // the page lists the project's newest runs; an older run is named by its id, and the server checks it (project, output commit)
   const [extra, setExtra] = useState("");
-  const forOutput = runs.filter((x) => outputRef.trim() !== "" && x.output_commit === outputRef.trim());
-  const extraIds = extra.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+  // a named run's commit equals the delivered version after trimming and lower-casing (DEC-135); ids compare in lower case
+  const forOutput = runs.filter((x) => outputRef.trim() !== "" && normCommit(x.output_commit) === normCommit(outputRef));
+  const extraIds = extra.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.

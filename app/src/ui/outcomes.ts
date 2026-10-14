@@ -93,6 +93,9 @@ export const overlap = (a: string, b: string): boolean => {
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 };
 
+/** A commit as DEC-135 compares a named run's with the delivered version's: spaces trimmed, lower case. */
+export const normCommit = (c: string | null | undefined): string => (c ?? "").replace(/^ +| +$/g, "").toLowerCase();
+
 /** A run as delivery_generated_scope lists it (0026, 0079). */
 export type ScopeRun = { id: string; contract_id: string; contract_sha256: string; kind: string; output_commit: string | null; outputs: string[];
   all_checks_passed: boolean; source_matches: boolean; named: boolean; recorded_by: string; out_of_scope_tasks: string[];
@@ -109,7 +112,7 @@ export function proofBlockers(o: { changed: readonly string[]; contract: { id: s
   if (!r.named) out.push("the run is not one this version names (DEC-133)");
   if (r.contract_id !== o.contract.id || r.contract_sha256 !== o.contract.contract_sha256) out.push("the run used another generation contract than the attached manifest");
   if (!r.source_matches) out.push("the run did not start from the approved revision");
-  if (r.output_commit !== o.outputRef) out.push(`the run is for another output (${r.output_commit ?? "none"})`);
+  if (normCommit(r.output_commit) !== normCommit(o.outputRef)) out.push(`the run is for another output (${r.output_commit ?? "none"})`);
   // each changed unit once, trimmed like the database's array_agg(distinct btrim(x))
   else for (const u of [...new Set(o.changed.map((c) => c.replace(/^ +| +$/g, "")))]) if (!r.outputs.some((x) => overlap(x, u))) out.push(`code-only patch: ${u} changed but the run did not produce it`);
   if (!r.all_checks_passed) out.push("not every approved deciding check of the run passed");
