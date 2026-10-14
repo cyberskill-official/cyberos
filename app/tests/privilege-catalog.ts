@@ -53,6 +53,7 @@ const RLS_READ_TABLES: Array<[table: string, migration: string]> = [
   ["adapter_migrations", "0023"],
   ["handoffs", "0024"],
   ["evidence_reviewer_designations", "0027"],
+  ["submission_runs", "0079"],
 ];
 
 // ---------- platform defaults (Supabase) ----------

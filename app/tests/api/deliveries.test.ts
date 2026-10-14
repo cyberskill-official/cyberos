@@ -41,6 +41,11 @@ describe("POST /packages/:id/deliveries", () => {
     expect((await post(body({ evidence: "not an array" }))).status).toBe(422);
     const badTime = await post(body({ evidence: [{ criterion_id: "AC-15", result: "pass", summary: "ok", observed_at: "yesterday" }] }));   // audit4-F050
     expect(badTime.status).toBe(422); expect(badTime.body.message).toMatch(/observed_at must be an ISO 8601 time/);
+    // DEC-133: the named runs reach the transition, which checks them; a malformed list is refused before it
+    expect((await post(body({ runs: "run-1" }))).status).toBe(422);
+    expect((await post(body({ runs: ["run-1"] }))).body.message).toMatch(/runs\[0\]/);
+    const unknownRun = await post(body({ runs: [randomUUID()] }));
+    expect(unknownRun.status).toBe(422); expect(unknownRun.body.message).toMatch(/is not a run manifest of this project/);
     expect((await post(body(), randomUUID())).status).toBe(404);
     as(U.outsider); expect((await post(body())).status).toBe(403);
     as(null); expect((await post(body())).status).toBe(401);
