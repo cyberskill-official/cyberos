@@ -39,13 +39,14 @@ describe("the panel shows what the generated-scope proof would refuse (release-r
   it("a matching, named, independently assessed run gives no blocker", () => expect(check(good)).toEqual([]));
   it("each condition of generated_scope_proof is shown when it fails", () => {
     expect(check(good, null)).toEqual(["no generation manifest is attached"]);
-    expect(check(null)).toEqual(["no regeneration run is attached for the delivered output commit G"]);
+    expect(check(null)).toEqual(["no regeneration run is attached for the delivered output commit G (only a run this version names can be cited; a new version can name one)"]);
     expect(check({ ...good, named: false })).toEqual(["the run is not one this version names (DEC-133)"]);
     expect(check({ ...good, contract_id: "k2" })).toEqual(["the run used another generation contract than the attached manifest"]);
     expect(check({ ...good, contract_sha256: "b".repeat(64) })).toEqual(["the run used another generation contract than the attached manifest"]);
     expect(check({ ...good, source_matches: false })).toEqual(["the run did not start from the approved revision"]);
     expect(check({ ...good, output_commit: "commit H" })).toEqual(["the run is for another output (commit H)"]);
     expect(check(good, k, ["app/src/gen/a.ts", "app/src/gen/patched.ts"])).toEqual(["code-only patch: app/src/gen/patched.ts changed but the run did not produce it"]);
+    expect(check(good, k, ["app/src/gen/patched.ts", " app/src/gen/patched.ts "])).toEqual(["code-only patch: app/src/gen/patched.ts changed but the run did not produce it"]);   // once, as the database
     expect(check({ ...good, all_checks_passed: false })).toEqual(["not every approved deciding check of the run passed"]);
     expect(check({ ...good, assessment: null })).toEqual(["the run's checks lack an independent assessment by the evidence reviewer"]);
     expect(check({ ...good, assessment: { ...good.assessment!, verdict: "fail" } })).toEqual(["the independent assessment of the run failed"]);

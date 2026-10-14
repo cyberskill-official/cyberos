@@ -21,7 +21,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const [att, setAtt] = useState<Record<number, string>>({});
   // DEC-133: the version names the runs that produced it; only runs whose output commit is the delivered version can be named
   const [named, setNamed] = useState<string[]>([]);
+  // the page lists the project's newest runs; an older run is named by its id, and the server checks it (project, output commit)
+  const [extra, setExtra] = useState("");
   const forOutput = runs.filter((x) => outputRef.trim() !== "" && x.output_commit === outputRef.trim());
+  const extraIds = extra.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
@@ -51,7 +54,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),
       evidence: ev.filter((e) => e.summary.trim()).map((e) => ({ criterion_id: e.criterion_id, result: e.result, summary: e.summary, check_ref: e.check_ref || null, object_sha256: e.object_sha256 || null,
         performer: e.performer.trim() || null, observed_at: e.observed_at ? new Date(e.observed_at).toISOString() : null })),
-      runs: named.filter((id) => forOutput.some((x) => x.id === id)), requestId });
+      runs: [...new Set([...named.filter((id) => forOutput.some((x) => x.id === id)), ...extraIds])], requestId });
     setBusy(false);
     if (!r.ok) { setMsg(`Not submitted (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
     router.push(`/projects/${projectId}/packages/${packageId}/deliveries/${r.data.delivery_id}`);
@@ -72,7 +75,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {new Date(x.created_at).toLocaleString()}
               {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance, AC-29)</strong>}</label></p>))}
-        <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs your declared contributors and operators recorded count too.</small></p>
+        <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
+        <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>
       <Panel title="Who is accountable (U-06) — separate from you as submitter and from the tool">
         {decls.map((d, i) => (

@@ -1,13 +1,17 @@
--- CyberOS SDD — schema v0, part 79: a delivery names the runs that produced it, and Gate 2 counts them (DEC-133,
--- scope-run-binding; amends 0077 and 0078), with the scope review's lows (scope-review-lows, release-readiness-lows).
+-- CyberOS SDD — schema v0, part 79: a delivery names the runs that produced it, and Gate 2 counts them with the submitter's
+-- runs, all fixed at submission (DEC-133, DEC-134, scope-run-binding; amends 0077 and 0078), with the scope review's lows
+-- (scope-review-lows, release-readiness-lows).
 -- Until now a run manifest reached a delivery only through its output commit, and any current member may record a run with any
 -- commit, so 0077 counted only the runs the delivery's declared humans recorded: a stranger could not block a delivery, but
 -- out-of-scope work recorded by an undeclared member went uncounted. Now:
 -- - submit_delivery takes p_runs, the run manifest ids of the delivered version: each a run of the project with the delivered
 --   output commit (so recorded before the submission), no duplicates, at most 100; they join the submission's digest and the
 --   immutable table submission_runs;
--- - counted_scope_runs counts the named runs as well as the declared humans' (contributors and operators, confirmed by DEC-133)
---   and the cited run; a run nobody named or declared still does not count, and stays visible in the trace as not counted;
+-- - counted_scope_runs counts the named runs; the runs with the delivered output commit that the submitter or a declared human
+--   (contributor or operator, confirmed by DEC-133) recorded no later than the submission (DEC-134: the submitter cannot leave
+--   their own run out by declaring someone else, and nobody changes a submitted version's result afterwards); and the cited run.
+--   A run recorded by a member who is neither, and named by nobody, still does not count (DEC-134's residual,
+--   scope-unnamed-runs); it stays visible in the trace as not counted;
 -- - gate2_accept refuses a cited run the version does not name, so the run an acceptance rests on was bound at submission;
 --   and it records the cited run on the decision whether or not generated scope applies (the run was checked; scope-review-lows);
 -- - scope_blockers computes the counted runs once (scope-review-lows);
@@ -60,8 +64,9 @@ begin
    where r.project_id = s.project_id
      and (r.id = v_cited
           or exists (select 1 from submission_runs sr where sr.submission_id = s.id and sr.run_manifest_id = r.id)
-          or (r.output_commit = s.output_ref
-              and exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by)));
+          or (r.output_commit = s.output_ref and r.created_at <= s.created_at
+              and (r.created_by = s.submitter_id
+                   or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by))));
   return v_out;
 end $$;
 

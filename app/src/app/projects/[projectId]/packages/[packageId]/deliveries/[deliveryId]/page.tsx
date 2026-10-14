@@ -38,7 +38,8 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
       {!decided && gs.generated_units.length > 0 && gs.runs.length === 0 && <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>}
       {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
       {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
-            {r.named ? "named by this version" : <em>not named by this version (counted only if a declared human recorded it)</em>};{" "}
+            {r.named ? "named by this version" : decided?.run_manifest_id === r.id ? "cited by the decision"
+              : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
             {r.out_of_scope_tasks.length > 0 ? <strong>tasks outside the approved revision: {r.out_of_scope_tasks.join(", ")}</strong> : "tasks within the approved revision"};{" "}
             checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
             {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>}

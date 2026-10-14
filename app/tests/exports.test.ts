@@ -271,13 +271,49 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     await expect(submit("Twice", "commit N", [at.run_manifest_id, at.run_manifest_id])).rejects.toThrow(/is named twice/);
     await expect(submit("Not an id", "commit N", ["run-1"])).rejects.toThrow(/every named run is a run manifest id/);
     await expect(submit("Unknown", "commit N", [randomUUID()])).rejects.toThrow(/is not a run manifest of this project/);
-    const s = await submit("Named once", "commit N", [at.run_manifest_id]);
-    const digest = (await db.query<{ d: string }>(`select content_sha256 as d from submissions where id = $1`, [s.submission_id])).rows[0].d;
-    expect(digest).toBe(s.content_sha256);
+    const at2 = await runFor(contract, "commit N", ["T-GUI01-04"], R);
+    const ids = [at.run_manifest_id, at2.run_manifest_id];
+    const s = await submit("Named once", "commit N", [...ids].reverse());
+    // the digest covers the named runs, sorted, so the order they are given in does not matter and a different list differs
+    const row = (await db.query<any>(`select s.*, (select jsonb_agg(jsonb_build_object('human_id', d.human_id, 'role', d.role)) from submission_declarations d where d.submission_id = s.id) decl
+      from submissions s where id = $1`, [s.submission_id])).rows[0];
+    const doc = (runs: string[]) => ({ delivery_id: row.delivery_id, version: row.version, package_id: row.package_id, revision_id: row.revision_id, revision_sha256: row.revision_sha256,
+      output_ref: row.output_ref, output_sha256: row.output_sha256, tool_label: row.tool_label, note: row.note, submitter_id: row.submitter_id, declarations: row.decl,
+      evidence: [{ criterion_id: "AC-08", result: "pass", summary: "race ok", check_ref: "race test", object_sha256: PRESENT, performer: "demo", observed_at: "2026-10-12T09:00:00Z" },
+                 { criterion_id: "AC-02", result: "pass", summary: "deny ok", check_ref: "denial matrix" }], runs });
+    const digest = async (v: unknown) => (await db.query<{ d: string }>(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(v)])).rows[0].d;
+    expect(await digest(doc([...ids].sort()))).toBe(s.content_sha256);
+    expect(await digest(doc([ids[0]]))).not.toBe(s.content_sha256);
+    expect(await digest(doc([]))).not.toBe(s.content_sha256);
     for (const sql of [`update submission_runs set run_manifest_id = '${runIn.run_manifest_id}' where submission_id = '${s.submission_id}'`,
                        `delete from submission_runs where submission_id = '${s.submission_id}'`])
       await expect(db.exec(sql)).rejects.toThrow();
-    expect((await db.query(`select run_manifest_id from submission_runs where submission_id = $1`, [s.submission_id])).rows).toEqual([{ run_manifest_id: at.run_manifest_id }]);
+    expect((await db.query<{ run_manifest_id: string }>(`select run_manifest_id from submission_runs where submission_id = $1 order by run_manifest_id::text`, [s.submission_id])).rows
+      .map((r) => r.run_manifest_id)).toEqual([...ids].sort());
+  });
+
+  it("the submitter's own run counts though the submitter declares someone else; a declared human's later run does not change a submitted version (DEC-134)", async () => {
+    const W = "00000000-0000-4000-8000-000000000007";
+    await db.exec(`insert into users (id, email, admitted_at) values ('${W}', 'submitter@cyberskill.world', now())`);
+    await rpc("add_member", [project, W, U.stephen, randomUUID()]);
+    const own = await runFor(contract, "commit W", ["T-ELSEWHERE-04"], W);   // recorded by the submitter, named by nobody
+    const s = await rpc("submit_delivery", [pkg, null, "Submitted for someone else", rev.revision_id, rev.content_sha256, "commit W", null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
+    expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
+      .toEqual([`run ${own.run_manifest_id} worked on task T-ELSEWHERE-04, outside the approved revision's tasks: out-of-scope work cannot satisfy acceptance (AC-29)`]);
+    const later = await assessed("Delivery a contributor ran again later", "commit L");
+    await runFor(contract, "commit L", ["T-ELSEWHERE-05"], U.demo);          // the declared contributor, after the submission
+    expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [later.submission_id])).rows[0].b).toEqual([]);
+    expect((await rpc("gate2_accept", [later.submission_id, later.content_sha256, U.stephen, randomUUID(), null, await notApplicable()])).status).toBe("accepted");
+  });
+
+  it("run_candidates lists the project's runs to members only, newest first, with each run's out-of-scope tasks (DEC-133)", async () => {
+    const c = await rpc("run_candidates", [pkg, U.demo]);
+    const all = (await db.query<{ id: string }>(`select id from run_manifests where project_id = $1 order by created_at desc, id`, [project])).rows.map((r) => r.id);
+    expect(c.map((x: any) => x.id)).toEqual(all);
+    expect(c.find((x: any) => x.id === runOut.run_manifest_id)).toMatchObject({ output_commit: "commit Y", out_of_scope_tasks: ["T-ELSEWHERE-01"], recorded_by: "demo@cyberskill.world" });
+    await expect(rpc("run_candidates", [pkg, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("run_candidates", [randomUUID(), U.demo])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 
   it("a named, in-scope cited run is recorded on the decision even when generated scope does not apply (scope-review-lows)", async () => {

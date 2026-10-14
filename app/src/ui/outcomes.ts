@@ -103,13 +103,15 @@ export type ScopeRun = { id: string; contract_id: string; contract_sha256: strin
  *  generated_scope_proof and gate2_accept's run checks (0026, 0079); the database decides. */
 export function proofBlockers(o: { changed: readonly string[]; contract: { id: string; contract_sha256: string } | null; run: ScopeRun | null; outputRef: string }): string[] {
   if (!o.contract) return ["no generation manifest is attached"];
-  if (!o.run) return [`no regeneration run is attached for the delivered output ${o.outputRef}`];
+  // a version cites only a run it names (DEC-133): a run recorded for this output but not named needs a new version that names it
+  if (!o.run) return [`no regeneration run is attached for the delivered output ${o.outputRef} (only a run this version names can be cited; a new version can name one)`];
   const r = o.run; const out: string[] = [];
   if (!r.named) out.push("the run is not one this version names (DEC-133)");
   if (r.contract_id !== o.contract.id || r.contract_sha256 !== o.contract.contract_sha256) out.push("the run used another generation contract than the attached manifest");
   if (!r.source_matches) out.push("the run did not start from the approved revision");
   if (r.output_commit !== o.outputRef) out.push(`the run is for another output (${r.output_commit ?? "none"})`);
-  else for (const u of o.changed) if (!r.outputs.some((x) => overlap(x, u))) out.push(`code-only patch: ${u} changed but the run did not produce it`);
+  // each changed unit once, trimmed like the database's array_agg(distinct btrim(x))
+  else for (const u of [...new Set(o.changed.map((c) => c.replace(/^ +| +$/g, "")))]) if (!r.outputs.some((x) => overlap(x, u))) out.push(`code-only patch: ${u} changed but the run did not produce it`);
   if (!r.all_checks_passed) out.push("not every approved deciding check of the run passed");
   if (!r.assessment) out.push("the run's checks lack an independent assessment by the evidence reviewer");
   else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");

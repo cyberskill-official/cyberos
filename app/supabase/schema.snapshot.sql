@@ -2226,8 +2226,9 @@ begin
    where r.project_id = s.project_id
      and (r.id = v_cited
           or exists (select 1 from submission_runs sr where sr.submission_id = s.id and sr.run_manifest_id = r.id)
-          or (r.output_commit = s.output_ref
-              and exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by)));
+          or (r.output_commit = s.output_ref and r.created_at <= s.created_at
+              and (r.created_by = s.submitter_id
+                   or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = r.created_by))));
   return v_out;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.counted_scope_runs(p_submission uuid, p_cited_run uuid) TO service_role;
