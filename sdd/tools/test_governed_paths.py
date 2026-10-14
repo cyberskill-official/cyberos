@@ -685,6 +685,35 @@ class GovernedPaths(unittest.TestCase):
             gp.enforcement_changes(self.root, base)
         self.assertNotEqual(raised.exception.code, 0)
 
+    def with_config_entry(self, mode, kind, sha):
+        """A commit on the base whose sdd/sdd.toml is the entry `mode kind sha` (mktree, as a crafted push would)."""
+        top = [r for r in git(self.root, "ls-tree", "-z", self.base).split("\0") if r]
+        sdd = next(r for r in top if r.endswith("\tsdd")).split()[2]
+        rows = [r for r in git(self.root, "ls-tree", "-z", sdd).split("\0") if r and not r.endswith("\tsdd.toml")]
+        sdd = self.mktree(rows + [f"{mode} {kind} {sha}\tsdd.toml"])
+        tree = self.mktree([r for r in top if not r.endswith("\tsdd")] + [f"040000 tree {sdd}\tsdd"])
+        return git(self.root, "commit-tree", tree, "-p", self.base, "-m", "crafted")
+
+    def test_a_config_path_that_is_not_a_regular_file_fails_closed(self):
+        # release-readiness lows: text_at read `git show rev:path` for whatever the path named, so a directory, a
+        # submodule or a symlink at sdd/sdd.toml came back as a tree listing, a commit or a link target, read as its text
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("gp_under_test_type", HERE / "governed_paths.py")
+        gp = importlib.util.module_from_spec(spec); spec.loader.exec_module(gp)
+        self.assertEqual(gp.text_at(self.root, self.base, "sdd/sdd.toml"), toml(GOVERNED))
+        self.assertIsNone(gp.text_at(self.root, self.base, "sdd/absent.toml"))
+        directory = self.mktree([f"100644 blob {self.blob(toml(GOVERNED + ['ai']))}\tx"])
+        for name, entry in (("directory", ("040000", "tree", directory)), ("submodule", ("160000", "commit", self.base)),
+                            ("symlink", ("120000", "blob", self.blob("../README.md")))):
+            with self.subTest(entry=name):
+                rev = self.with_config_entry(*entry)
+                with self.assertRaises(SystemExit) as raised:
+                    gp.text_at(self.root, rev, "sdd/sdd.toml")
+                self.assertIn("not a regular file", str(raised.exception.code))
+                git(self.root, "update-ref", "HEAD", rev)
+                code, out = self.run_tool("--base", self.base)
+                self.assertEqual(code, 1, out); self.assertIn("sdd/sdd.toml", out); self.assertIn("not a regular file", out)
+
     def test_the_repository_itself_passes_and_the_gate_runs_the_check(self):
         cfg_text = (REPO / "sdd/sdd.toml").read_text(encoding="utf-8")
         listed = re.search(r"(?m)^governed = \[(.*)\]", cfg_text)
