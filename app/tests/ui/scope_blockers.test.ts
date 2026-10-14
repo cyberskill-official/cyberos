@@ -45,6 +45,7 @@ describe("the panel shows what the generated-scope proof would refuse (release-r
     expect(check({ ...good, contract_sha256: "b".repeat(64) })).toEqual(["the run used another generation contract than the attached manifest"]);
     expect(check({ ...good, source_matches: false })).toEqual(["the run did not start from the approved revision"]);
     expect(check({ ...good, output_commit: "commit H" })).toEqual(["the run is for another output (commit H)"]);
+    expect(check({ ...good, output_commit: " Commit G " })).toEqual([]);   // DEC-135: trimmed and lower-cased, as the database
     expect(check(good, k, ["app/src/gen/a.ts", "app/src/gen/patched.ts"])).toEqual(["code-only patch: app/src/gen/patched.ts changed but the run did not produce it"]);
     expect(check(good, k, ["app/src/gen/patched.ts", " app/src/gen/patched.ts "])).toEqual(["code-only patch: app/src/gen/patched.ts changed but the run did not produce it"]);   // once, as the database
     expect(check({ ...good, all_checks_passed: false })).toEqual(["not every approved deciding check of the run passed"]);

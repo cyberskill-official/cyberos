@@ -255,6 +255,10 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
       run_manifest_id: r.run_manifest_id, proof_id: p.proof_id, override_id: null, overridden_conditions: [] });
     const row = (await db.query<any>(`select generated_scope from decisions where id = $1`, [a.decision_id])).rows[0];
     expect(row.generated_scope.condition).toBe("proof");
+    // DEC-135: a named run spelled in another case and with spaces is the delivered output for the proof too
+    const rc = await run({ output: " Commit CASE " }); await proof(rc.run_manifest_id);
+    const sc = await ready("commit case", [rc.run_manifest_id]);
+    expect((await acceptGs(sc, await stmt({ contract_id: k.contract_id, run_manifest_id: rc.run_manifest_id }))).generated_scope).toMatchObject({ condition: "proof", run_manifest_id: rc.run_manifest_id });
   });
 
   it("out of scope: accepted only with a non-applicability record naming the inventory version; refused when it lacks it or contradicts the inventory", async () => {
