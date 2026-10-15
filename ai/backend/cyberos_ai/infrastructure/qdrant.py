@@ -1,5 +1,7 @@
 """Qdrant connection and collection setup."""
 
+from datetime import datetime
+
 from fastapi import Request
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
@@ -33,12 +35,34 @@ async def ensure_collection(client: AsyncQdrantClient, name: str, dimensions: in
         raise DependencyUnavailableError("qdrant", str(exc)) from exc
 
 
+def validity_filter(as_of: datetime | None) -> models.Filter:
+    """Chunks valid now (`valid_to` unset), or valid at `as_of`: valid_from <= as_of < valid_to (PoC-A, #297).
+
+    A point written before PoC-A has neither field: it counts as current and is left out of questions about the past.
+    """
+    if as_of is None:
+        return models.Filter(must=[models.IsEmptyCondition(is_empty=models.PayloadField(key="valid_to"))])
+    return models.Filter(
+        must=[
+            models.FieldCondition(key="valid_from", range=models.DatetimeRange(lte=as_of)),
+            models.Filter(
+                should=[
+                    models.IsEmptyCondition(is_empty=models.PayloadField(key="valid_to")),
+                    models.FieldCondition(key="valid_to", range=models.DatetimeRange(gt=as_of)),
+                ]
+            ),
+        ]
+    )
+
+
 async def search_chunks(
-    client: AsyncQdrantClient, collection: str, vector: list[float], limit: int
+    client: AsyncQdrantClient, collection: str, vector: list[float], limit: int, as_of: datetime | None = None
 ) -> list[models.ScoredPoint]:
-    """The `limit` chunks nearest to `vector`, with their payloads."""
+    """The `limit` chunks nearest to `vector` among those valid now, or at `as_of`, with their payloads."""
     try:
-        response = await client.query_points(collection, query=vector, limit=limit, with_payload=True)
+        response = await client.query_points(
+            collection, query=vector, query_filter=validity_filter(as_of), limit=limit, with_payload=True
+        )
     except ResponseHandlingException as exc:
         raise DependencyUnavailableError("qdrant", str(exc)) from exc
     except UnexpectedResponse as exc:

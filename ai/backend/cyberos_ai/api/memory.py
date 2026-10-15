@@ -5,7 +5,7 @@ import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, StringConstraints
+from pydantic import AwareDatetime, BaseModel, StringConstraints
 
 from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.retrieval import HybridRetriever, SearchResult
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/api/v1/memory", tags=["memory"], dependencies=[Depen
 
 class SearchRequest(BaseModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+    as_of: AwareDatetime | None = None  # answer from what was valid then (PoC-A); a time needs its offset
 
 
 class SearchResponse(BaseModel):
@@ -32,7 +33,7 @@ def get_retriever(request: Request) -> HybridRetriever:
 @router.post("/search")
 async def search(body: SearchRequest, retriever: Annotated[HybridRetriever, Depends(get_retriever)]) -> SearchResponse:
     started = time.perf_counter()
-    results = await retriever.search(body.query)
+    results = await retriever.search(body.query, as_of=body.as_of)
     took_ms = round((time.perf_counter() - started) * 1000)
     log.info("[memory.search] %d results in %d ms", len(results), took_ms)
     return SearchResponse(query=body.query, results=results, took_ms=took_ms)

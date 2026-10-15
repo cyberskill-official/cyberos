@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -10,10 +12,11 @@ from tests.conftest import auth_headers, make_settings
 
 class FakeRetriever:
     def __init__(self, results=(), error=None):
-        self.results, self.error, self.queries = list(results), error, []
+        self.results, self.error, self.queries, self.as_ofs = list(results), error, [], []
 
-    async def search(self, query):
+    async def search(self, query, as_of=None):
         self.queries.append(query)
+        self.as_ofs.append(as_of)
         if self.error:
             raise self.error
         return self.results
@@ -66,7 +69,14 @@ async def test_search_returns_results_with_citation_metadata_and_timing():
     body = response.json()
     assert body["query"] == "API gửi mail đăng ký ảnh hưởng bảng nào?"
     assert body["results"] == [
-        {"text": "API_Endpoint post_email", "score": 0.91, "source": "graph", "spec_ids": ["SPC-3"], "headings": []}
+        {
+            "text": "API_Endpoint post_email",
+            "score": 0.91,
+            "source": "graph",
+            "spec_ids": ["SPC-3"],
+            "headings": [],
+            "revision": None,  # only a vector result names the spec revision it was read from (PoC-A)
+        }
     ]
     assert isinstance(body["took_ms"], int)
     assert retriever.queries == ["API gửi mail đăng ký ảnh hưởng bảng nào?"]
@@ -93,3 +103,26 @@ async def test_an_openai_failure_answers_503_without_echoing_the_upstream_messag
     assert response.status_code == 503
     assert response.json()["error"] == "OPENAI_UNAVAILABLE"
     assert "sk-" not in response.text
+
+
+async def test_the_time_asked_about_reaches_the_retriever():
+    retriever = FakeRetriever()
+
+    response = await post(app_with(retriever), {"query": "q", "as_of": "2026-10-01T12:00:00+07:00"})
+
+    assert response.status_code == 200
+    assert retriever.as_ofs == [datetime(2026, 10, 1, 5, 0, tzinfo=UTC)]
+
+
+async def test_a_time_without_a_timezone_is_refused():
+    response = await post(app_with(FakeRetriever()), {"query": "q", "as_of": "2026-10-01T12:00:00"})
+
+    assert response.status_code == 422
+
+
+async def test_no_time_means_now():
+    retriever = FakeRetriever()
+
+    await post(app_with(retriever), {"query": "q"})
+
+    assert retriever.as_ofs == [None]

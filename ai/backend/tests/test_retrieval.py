@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import openai
@@ -222,3 +223,43 @@ async def test_without_a_reranker_graph_facts_fill_the_results_after_the_vector_
     results = await retriever(qdrant, terms=["x"], facts=[fact], reranker=DownReranker()).search("q")
 
     assert [(r.source, r.text) for r in results] == [("vector", "only chunk"), ("graph", "API x")]
+
+
+async def test_closed_chunks_are_left_out_unless_asked_about_their_time(qdrant):
+    t1 = datetime(2026, 10, 1, tzinfo=UTC)
+    t2 = t1 + timedelta(days=1)
+
+    def point(pid, content, revision, valid_from, valid_to):
+        payload = {
+            "spec_id": "SPC-2",
+            "headings": ["# 1. Tổng quan"],
+            "content": content,
+            "status": "APPROVED",
+            "chunk_index": 0,
+            "chunk_key": f"k{pid}-0",
+            "revision": revision,
+            "valid_from": valid_from.isoformat(),
+            "valid_to": valid_to and valid_to.isoformat(),
+        }
+        return models.PointStruct(id=pid, vector=[1.0, 0.0, 0.0, 0.0], payload=payload)
+
+    await qdrant.upsert(
+        COLLECTION,
+        points=[point(1, "bảng payments", "1", t1, t2), point(2, "bảng payment_transactions", "2", t2, None)],
+    )
+
+    now = await retriever(qdrant).search("bảng nào?")
+    then = await retriever(qdrant).search("bảng nào?", as_of=t1 + timedelta(hours=1))
+    before = await retriever(qdrant).search("bảng nào?", as_of=t1 - timedelta(hours=1))
+
+    assert [(r.text, r.revision) for r in now] == [("bảng payment_transactions", "2")]
+    assert [(r.text, r.revision) for r in then] == [("bảng payments", "1")]
+    assert before == []
+
+
+async def test_chunks_written_before_provenance_count_as_current(qdrant):
+    await add_chunks(qdrant, "Mật khẩu tối thiểu 12 ký tự")
+
+    results = await retriever(qdrant).search("mật khẩu?")
+
+    assert [(r.text, r.revision) for r in results] == [("Mật khẩu tối thiểu 12 ký tự", None)]

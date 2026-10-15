@@ -10,6 +10,7 @@ import logging
 import time
 from collections.abc import Awaitable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol, TypeVar
 
 import openai
@@ -50,6 +51,7 @@ class SearchResult(BaseModel):
     source: Literal["vector", "graph"]
     spec_ids: list[str]
     headings: list[str] = []
+    revision: str | None = None  # the spec revision a vector result's chunk was first written in (PoC-A)
 
 
 @dataclass(frozen=True)
@@ -76,10 +78,10 @@ class HybridRetriever:
         self._graph = graph
         self._reranker = reranker
 
-    async def search(self, query: str) -> list[SearchResult]:
+    async def search(self, query: str, as_of: datetime | None = None) -> list[SearchResult]:
         started = time.perf_counter()
         (semantic, semantic_ms), (relational, relational_ms) = await asyncio.gather(
-            _timed(self._semantic(query)), _timed(self._relational(query))
+            _timed(self._semantic(query, as_of)), _timed(self._relational(query))
         )
         candidates = list({c.rerank_text: c for c in [*semantic, *relational]}.values())
         try:
@@ -104,9 +106,9 @@ class HybridRetriever:
         )
         return [r for r in ranked if r.score >= MIN_SCORE][:TOP_K]
 
-    async def _semantic(self, query: str) -> list[_Candidate]:
+    async def _semantic(self, query: str, as_of: datetime | None) -> list[_Candidate]:
         [vector] = await self._embedder.embed([query])
-        points = await search_chunks(self._qdrant, self._collection, vector, SEMANTIC_LIMIT)
+        points = await search_chunks(self._qdrant, self._collection, vector, SEMANTIC_LIMIT, as_of)
         return [
             _Candidate(
                 rerank_text="\n".join([*p.payload["headings"], p.payload["content"]]),
@@ -116,6 +118,7 @@ class HybridRetriever:
                     source="vector",
                     spec_ids=[p.payload["spec_id"]],
                     headings=p.payload["headings"],
+                    revision=p.payload.get("revision"),
                 ),
             )
             for p in points
