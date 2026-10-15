@@ -109,22 +109,26 @@ export const recordSubmissionReview = (db: SupabaseClient, submissionId: string,
 /** The generated-scope statement every Gate 2 decision carries (AC-42; T-EVID01-01, migration 0026). */
 export type GeneratedScope = { applies: boolean; condition: "proof" | "not_applicable" | "overridden"; coverage_version: string; changed_units: string[];
   generated_units: string[]; generated_changes: string[]; contract_id: string | null; run_manifest_id: string | null; proof_id: string | null;
-  override_id: string | null; overridden_conditions: string[] };
+  override_id: string | null; overridden_conditions: string[]; acknowledged_runs?: string[] };
 /** Shape check only; whether the statement holds against the coverage inventory, and the proof, are the database's (gate2_accept).
  *  An absent statement is passed on as absent, so the refusal of a decision silent on generated scope comes from one place. */
 export function parseGeneratedScope(v: unknown): Record<string, unknown> | null {
   if (v == null) return null;
-  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "generatedScope must be an object {applies, changedUnits, coverageVersion, contractId?, runManifestId?}");
+  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "generatedScope must be an object {applies, changedUnits, coverageVersion, contractId?, runManifestId?, acknowledgedRuns?}");
   const g = v as Record<string, unknown>;
   if (typeof g.applies !== "boolean") throw new DomainError("UNPROCESSABLE", "generatedScope.applies must be true or false");
   if (!Array.isArray(g.changedUnits) || g.changedUnits.length === 0 || g.changedUnits.length > 500
       || g.changedUnits.some((u) => typeof u !== "string" || !u.trim() || u.length > 500))
     throw new DomainError("UNPROCESSABLE", "generatedScope.changedUnits must list the units the delivery changes (paths or components)");
   const id = (x: unknown, name: string) => (x == null || x === "" ? null : requireUuid(x, name));
+  // DEC-136: the uncounted out-of-scope runs of the delivered output the approver acknowledges; which ones is the database's
+  if (g.acknowledgedRuns != null && (!Array.isArray(g.acknowledgedRuns) || g.acknowledgedRuns.length > 200))
+    throw new DomainError("UNPROCESSABLE", "generatedScope.acknowledgedRuns must list run manifest ids");
+  const acknowledged = g.acknowledgedRuns == null ? {} : { acknowledged_runs: (g.acknowledgedRuns as unknown[]).map((x, i) => requireUuid(x, `generatedScope.acknowledgedRuns[${i}]`)) };
   return { applies: g.applies, changed_units: g.changedUnits.map((u: string) => u.trim()),
     // the version is checked by the database (missing or stale is refused there with the reason)
     coverage_version: g.coverageVersion == null || g.coverageVersion === "" ? null : requireSha(g.coverageVersion, "generatedScope.coverageVersion"),
-    contract_id: id(g.contractId, "generatedScope.contractId"), run_manifest_id: id(g.runManifestId, "generatedScope.runManifestId") };
+    contract_id: id(g.contractId, "generatedScope.contractId"), run_manifest_id: id(g.runManifestId, "generatedScope.runManifestId"), ...acknowledged };
 }
 export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
   call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string;

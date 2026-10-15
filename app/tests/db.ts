@@ -54,6 +54,11 @@ export async function open(): Promise<Db> {
     create role service_role nologin bypassrls;
     create role anon nologin;
     grant usage on schema public to authenticated;
+    -- the hosted platform's default privileges for objects the migration role creates in public: without them a table a
+    -- migration forgets to revoke from service_role passed here and failed only on staging (0080, scope-binding-lows)
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
   // Supabase Storage stand-in: the tables, the helper and the grants migration 0051 relies on (storage.buckets,
   // storage.objects with row-level security, storage.foldername()), shaped like the platform's (REC-AUDIT-004 F-052, DEC-120).

@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
-import { gate2Refusal, overlap, proofBlockers, splitBlockers, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
@@ -42,6 +42,10 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   // an acceptance cites only a run this version names (DEC-133, 0079)
   const named = generatedScope.runs.filter((r) => r.named);
   const [runId, setRunId] = useState(named[0]?.id ?? "");
+  // DEC-136: runs of this output Gate 2 does not count that worked out of scope never block, but the approver acknowledges each
+  const toAcknowledge = generatedScope.runs.filter((r) => r.to_acknowledge);
+  const [acked, setAcked] = useState<string[]>([]);
+  const pendingAck = unacknowledged(generatedScope.runs, acked);
   const changedUnits = changed.split("\n").map((u) => u.trim()).filter(Boolean);
   const inScope = changedUnits.filter((u) => generatedScope.generated_units.some((g) => overlap(u, g)));
   // what the proof would refuse for the attached contract and run, shown before the decision; the C-12 override is the only stand-in
@@ -54,7 +58,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = evidence.length || gsUnproved ? last("C-12") : null;
   // the one override this verdict would name; acceptance is possible only if it covers every unmet condition
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
-  const acceptable = changedUnits.length > 0 && scope.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
+  const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
   return (
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       {assessmentRefusal ? <p><strong>Assess</strong> — <small>{assessmentRefusal}</small></p> : (
@@ -103,13 +107,19 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 <select value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
                   {named.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select>
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded GOD override of C-12 stands in for it."}</small></>}</span>}<br />
+          {toAcknowledge.length > 0 && <><small>Runs of this output that Gate 2 does not count (neither named nor recorded by the submitter or a declared human)
+            worked on tasks outside the approved revision. They do not block, but you acknowledge each before accepting (DEC-136); this is not an override and does not count them:</small>
+            {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
+              onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
+              run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <button disabled={!acceptable} title={acceptable ? "" : "State the changed units and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
-                contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null } }),
+                contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
+                acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
               cite ? `Accepted at Gate 2 — ${cite.rule_id} overridden by GOD ${cite.actor_email}.` : "Accepted at Gate 2.")}>
             {cite ? `Accept this exact version citing override of ${cite.rule_id}` : "Accept this exact version"}</button>{" "}
-          <small>{!acceptable ? (reviewRequired && blockers.length ? "Needs the review (or a C-11 override) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review (C-11).")
+          <small>{!acceptable ? pendingAck.length > 0 && changedUnits.length > 0 && scope.length === 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first (DEC-136).` : (reviewRequired && blockers.length ? "Needs the review (or a C-11 override) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review (C-11).")
             : "Your explicit decision; nothing accepts automatically."}</small></p>
       )}
       {refusal?.kind === "stale" && <StaleDecision message={refusal.message} cited={refusal.cited} current={refusal.current} onReload={() => router.refresh()} />}

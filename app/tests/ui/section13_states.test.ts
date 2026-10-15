@@ -138,7 +138,11 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const after = await deliveryPage(pkg, s.delivery_id);
     expect(after).toContain("Version 1 — commit on v1 — Out of date");
     expect(after).toContain("superseded; reconcile and resubmit against the current approved revision");
-    expect(after).toMatch(/Submit a new version<\/a>/);
+    // the approver is not one of the delivery's owners, so the resubmission path is the owners' (DEC-137)
+    expect(after).not.toMatch(/Submit a new version<\/a>/);
+    expect(after).toContain("add a version to it (DEC-137); start a new delivery instead.");
+    as(U.demo);   // the submitter and declared contributor
+    try { expect(await deliveryPage(pkg, s.delivery_id)).toMatch(/Submit a new version<\/a>/); } finally { as(U.stephen); }
   });
 
   it("§13 adapter unavailable or incompatible: reason and supported range shown; only projections are disabled", async () => {

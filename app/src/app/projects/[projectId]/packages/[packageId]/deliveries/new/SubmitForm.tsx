@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
-import { normCommit } from "@/ui/outcomes";
+import { normCommit, sameCommit } from "@/ui/outcomes";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -25,7 +25,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   // the page lists the project's newest runs; an older run is named by its id, and the server checks it (project, output commit)
   const [extra, setExtra] = useState("");
   // a named run's commit equals the delivered version after trimming and lower-casing (DEC-135); ids compare in lower case
-  const forOutput = runs.filter((x) => outputRef.trim() !== "" && normCommit(x.output_commit) === normCommit(outputRef));
+  const forOutput = runs.filter((x) => normCommit(outputRef) !== "" && normCommit(x.output_commit) === normCommit(outputRef));
+  // runs that match only as a short or full hex id (DEC-135): they count when you or a declared human recorded them, but cannot be named
+  const byPrefix = runs.filter((x) => normCommit(outputRef) !== "" && !forOutput.includes(x) && sameCommit(x.output_commit, outputRef));
   const extraIds = extra.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
@@ -71,12 +73,16 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
       <Panel title="Runs that produced this version (DEC-133)">
-        {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
+        {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
           Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {new Date(x.created_at).toLocaleString()}
               {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance, AC-29)</strong>}</label></p>))}
+        {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
+          version), but they count in Gate 2&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
+          <ul>{byPrefix.map((x) => <li key={x.id}>run {x.id.slice(0, 8)} ({x.kind}) for {x.output_commit}, recorded by {x.recorded_by}
+            {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")}</strong>}</li>)}</ul></>}
         <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
         <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>

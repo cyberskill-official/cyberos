@@ -12,7 +12,10 @@ const panel = () => readFileSync(join(__dirname, "..", "..", "src", "app", "proj
 describe("scope blockers are told apart from the ones a C-12 override stands in for (AC-29, 0076, 0079)", () => {
   it("delivery_view gives each version its scope blockers and named runs as fields", () => {   // the snapshot holds the newest definitions
     const sql = readFileSync(join(__dirname, "..", "..", "supabase", "schema.snapshot.sql"), "utf8");
-    expect(sql).toContain("'scope_blockers', scope_blockers(s.id),");
+    expect(sql).toContain("'scope_blockers', sb.blockers,");   // computed once per version (0081)
+    expect(sql).toContain("cross join lateral (select counted_scope_runs(s.id) as counted) cr");   // counted once (0082)
+    expect(sql).toContain("cross join lateral (select scope_blockers(s.id, null, cr.counted) as blockers) sb");
+    expect(sql).toContain("'generated_scope', delivery_generated_scope(s.id, cr.counted),");
     expect(sql).toMatch(/'runs', coalesce\(\(select jsonb_agg\(sr\.run_manifest_id/);
   });
   it("the split uses the field, not the wording: a quoted scope message in a finding stays an evidence blocker", () => {
@@ -32,7 +35,7 @@ describe("scope blockers are told apart from the ones a C-12 override stands in 
 describe("the panel shows what the generated-scope proof would refuse (release-readiness-lows) and cites only named runs (DEC-133)", () => {
   const k = { id: "k1", contract_sha256: "a".repeat(64) };
   const good: ScopeRun = { id: "r1", contract_id: "k1", contract_sha256: "a".repeat(64), kind: "clean-regeneration", output_commit: "commit G", outputs: ["app/src/gen/a.ts"],
-    all_checks_passed: true, source_matches: true, named: true, recorded_by: "demo@cyberskill.world", out_of_scope_tasks: [],
+    all_checks_passed: true, source_matches: true, named: true, to_acknowledge: false, recorded_by: "demo@cyberskill.world", out_of_scope_tasks: [],
     assessment: { verdict: "pass", assessor: "reviewer@cyberskill.world", at: "2026-10-14T07:00:00Z" } };
   const check = (run: ScopeRun | null, contract: typeof k | null = k, changed = ["app/src/gen/a.ts"]) => proofBlockers({ changed, contract, run, outputRef: "commit G" });
 
