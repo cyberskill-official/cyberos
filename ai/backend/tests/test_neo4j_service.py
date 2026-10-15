@@ -325,3 +325,20 @@ async def test_neighborhoods_answer_for_now_or_for_a_past_time(neo4j, tag):
     assert f"{tag}_payments (MODIFIES)" in then[0].text
     assert f"{tag}_payment_transactions" not in then[0].text
     assert before == []
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="PoC-A known limit: a relationship keeps one interval for all its sources, not one per source",
+)
+async def test_deleting_a_source_leaves_a_shared_fact_valid_only_while_the_other_source_stated_it(neo4j, tag):
+    service = Neo4jService(neo4j)
+    extraction = graph(tag, "login", f"{tag}_spc_1")
+    await apply(service, tag, extraction, key="k1", at=T1)
+    await apply(service, tag, extraction, source="SPC-5", key="k9", at=T1)
+    await apply(service, tag, removed={"k1"}, at=T2)  # SPC-1 stops; SPC-5 alone keeps it open
+
+    await service.delete_source(f"{tag}-SPC-5", observed_at=T3 + timedelta(days=1))
+
+    # without SPC-5 the fact held only while SPC-1 stated it; today it stays valid until the deletion
+    assert await intervals(neo4j, tag) == [(T1, T2)]
