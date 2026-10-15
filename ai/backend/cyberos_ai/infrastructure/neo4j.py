@@ -91,17 +91,23 @@ SET n.sources = [s IN n.sources WHERE s <> $source_id],
 """
 
 
-_NEIGHBORHOODS = """
-MATCH (n) WHERE n.name IS NOT NULL AND any(t IN $terms WHERE n.name CONTAINS t)
+# valid now (no valid_to), or at $as_of: valid_from <= $as_of < valid_to
+_VALID = (
+    "(($as_of IS NULL AND {v}.valid_to IS NULL) OR "
+    "($as_of IS NOT NULL AND {v}.valid_from <= $as_of AND ({v}.valid_to IS NULL OR {v}.valid_to > $as_of)))"
+)
+
+_NEIGHBORHOODS = f"""
+MATCH (n) WHERE n.name IS NOT NULL AND any(t IN $terms WHERE n.name CONTAINS t) AND {_VALID.format(v="n")}
 WITH n, size([t IN $terms WHERE n.name CONTAINS t]) AS hits
 ORDER BY hits DESC, n.id
 LIMIT $limit
-OPTIONAL MATCH (n)-[r]-(m)
+OPTIONAL MATCH (n)-[r]-(m) WHERE {_VALID.format(v="r")}
 WITH n, hits, r, m ORDER BY startNode(r) = n DESC, type(r), m.id
-WITH n, hits, collect(CASE WHEN r IS NULL THEN NULL ELSE {
+WITH n, hits, collect(CASE WHEN r IS NULL THEN NULL ELSE {{
     type: type(r), outgoing: startNode(r) = n, other_label: labels(m)[0], other_name: m.name,
     spec_ids: coalesce(r.spec_ids, [])
-} END) AS links
+}} END) AS links
 RETURN n.id AS id, labels(n)[0] AS label, n.name AS name, coalesce(n.spec_ids, []) AS spec_ids, links
 ORDER BY hits DESC, id
 """
@@ -135,13 +141,14 @@ class Neo4jService:
                 database_=self._database,
             )
 
-    async def neighborhoods(self, terms: list[str], limit: int = 10) -> list[GraphFact]:
-        """Nodes whose name contains any term (most terms first), each with its one-hop neighborhood (issue 1.4)."""
+    async def neighborhoods(self, terms: list[str], limit: int = 10, as_of: datetime | None = None) -> list[GraphFact]:
+        """Nodes whose name contains any term (most terms first), each with its one-hop neighborhood (issue 1.4); only
+        what holds now, or what held at `as_of` (PoC-A)."""
         if not terms:
             return []
         try:
             records, _, _ = await self._driver.execute_query(
-                _NEIGHBORHOODS, terms=terms, limit=limit, database_=self._database
+                _NEIGHBORHOODS, terms=terms, limit=limit, as_of=as_of, database_=self._database
             )
         except (ServiceUnavailable, AuthError) as exc:
             raise DependencyUnavailableError("neo4j", str(exc)) from exc

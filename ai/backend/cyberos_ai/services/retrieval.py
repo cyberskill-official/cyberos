@@ -38,7 +38,9 @@ class TermExtractor(Protocol):
 
 
 class Graph(Protocol):
-    async def neighborhoods(self, terms: list[str], limit: int = ...) -> list[GraphFact]: ...
+    async def neighborhoods(
+        self, terms: list[str], limit: int = ..., as_of: datetime | None = ...
+    ) -> list[GraphFact]: ...
 
 
 class Reranker(Protocol):
@@ -81,7 +83,7 @@ class HybridRetriever:
     async def search(self, query: str, as_of: datetime | None = None) -> list[SearchResult]:
         started = time.perf_counter()
         (semantic, semantic_ms), (relational, relational_ms) = await asyncio.gather(
-            _timed(self._semantic(query, as_of)), _timed(self._relational(query))
+            _timed(self._semantic(query, as_of)), _timed(self._relational(query, as_of))
         )
         candidates = list({c.rerank_text: c for c in [*semantic, *relational]}.values())
         try:
@@ -124,12 +126,12 @@ class HybridRetriever:
             for p in points
         ]
 
-    async def _relational(self, query: str) -> list[_Candidate]:
+    async def _relational(self, query: str, as_of: datetime | None) -> list[_Candidate]:
         # the graph only adds facts to the vector results: when it or the model naming its terms is down, the search
         # still answers from the vector side
         try:
             terms = await self._term_extractor.terms(query)
-            facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT) if terms else []
+            facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT, as_of=as_of) if terms else []
         except (DependencyUnavailableError, openai.OpenAIError) as exc:
             log.warning("[HybridRetriever] graph side unavailable, vector results only: %s", type(exc).__name__)
             return []

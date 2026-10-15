@@ -294,3 +294,34 @@ async def test_deleting_a_source_keeps_the_history_other_sources_wrote(neo4j, ta
     await service.delete_source(f"{tag}-SPC-5", observed_at=T3 + timedelta(days=1))
 
     assert await intervals(neo4j, tag) == [(T1, T2)]
+
+
+async def test_neighborhoods_answer_for_now_or_for_a_past_time(neo4j, tag):
+    service = Neo4jService(neo4j)
+    checkout = f"api:{tag}_post_checkout"
+
+    def writes_to(table: str) -> GraphExtraction:
+        return GraphExtraction(
+            nodes=[Node(id=checkout, label="API_Endpoint"), Node(id=f"db_table:{tag}_{table}", label="Database_Table")],
+            edges=[Edge(source_id=checkout, target_id=f"db_table:{tag}_{table}", relation_type="MODIFIES")],
+        )
+
+    await apply(service, tag, writes_to("payments"), key="k1", at=T1)
+    await service.apply_revision(
+        SourceRevision(f"{tag}-SPC-2", "2", "hash2"),
+        added={"k2": writes_to("payment_transactions")},
+        removed=set(),
+        kept=set(),
+        observed_at=T2,
+    )
+    await apply(service, tag, removed={"k1"}, at=T2)
+
+    now = await service.neighborhoods([f"{tag}_post_checkout"])
+    then = await service.neighborhoods([f"{tag}_post_checkout"], as_of=T1 + timedelta(hours=1))
+    before = await service.neighborhoods([f"{tag}_post_checkout"], as_of=T1 - timedelta(hours=1))
+
+    assert f"{tag}_payment_transactions (MODIFIES)" in now[0].text
+    assert f"{tag}_payments (MODIFIES)" not in now[0].text
+    assert f"{tag}_payments (MODIFIES)" in then[0].text
+    assert f"{tag}_payment_transactions" not in then[0].text
+    assert before == []

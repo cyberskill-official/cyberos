@@ -37,10 +37,11 @@ class FakeTerms:
 
 class FakeGraph:
     def __init__(self, facts):
-        self.facts, self.calls = facts, []
+        self.facts, self.calls, self.as_ofs = facts, [], []
 
-    async def neighborhoods(self, terms, limit=10):
+    async def neighborhoods(self, terms, limit=10, as_of=None):
         self.calls.append(terms)
+        self.as_ofs.append(as_of)
         return self.facts
 
 
@@ -50,7 +51,7 @@ class FailingTerms:
 
 
 class FailingGraph:
-    async def neighborhoods(self, terms, limit=10):
+    async def neighborhoods(self, terms, limit=10, as_of=None):
         raise DependencyUnavailableError("neo4j", "connection refused")
 
 
@@ -263,3 +264,13 @@ async def test_chunks_written_before_provenance_count_as_current(qdrant):
     results = await retriever(qdrant).search("mật khẩu?")
 
     assert [(r.text, r.revision) for r in results] == [("Mật khẩu tối thiểu 12 ký tự", None)]
+
+
+async def test_the_time_asked_about_reaches_the_graph_too(qdrant):
+    graph = FakeGraph([])
+    at = datetime(2026, 10, 1, tzinfo=UTC)
+
+    await retriever(qdrant, terms=["payments"], graph=graph).search("q", as_of=at)
+    await retriever(qdrant, terms=["payments"], graph=graph).search("q")
+
+    assert graph.as_ofs == [at, None]
