@@ -134,6 +134,7 @@ describe("AC-29 trace and lessons as proposals", () => {
 // used to stop at Gate 1 (deliveries was a hard-coded empty array); migration 0050 follows the delivery records.
 describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4-F022)", () => {
   const R = "00000000-0000-4000-8000-000000000005";
+  const W = "00000000-0000-4000-8000-000000000007";   // a member who submits for someone else (DEC-134, DEC-135, 0081)
   const CHECKS = [{ check: "race test", criterion: "AC-08" }, { check: "denial matrix", criterion: "AC-02" }];
   let accepted: any; let outOfScope: any; let runIn: any; let runOut: any; let contract: any;
   const runFor = async (k: any, output: string, tasks: string[], by = U.stephen) => rpc("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration",
@@ -148,6 +149,8 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
     await rpc("add_member", [project, R, U.stephen, randomUUID()]);
     await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${W}', 'submitter@cyberskill.world', now())`);
+    await rpc("add_member", [project, W, U.stephen, randomUUID()]);
     const k = contract = await rpc("create_generation_contract", [project, rev.revision_id, "trace-slice", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
     runIn = await runFor(k, "commit X", ["T-GUI01-03", "T-GUI01-04"]);
     runOut = await runFor(k, "commit Y", ["T-ELSEWHERE-01"], U.demo);   // recorded by the delivery's declared contributor (0077)
@@ -293,9 +296,6 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
   });
 
   it("the submitter's own run counts though the submitter declares someone else; a declared human's later run does not change a submitted version (DEC-134)", async () => {
-    const W = "00000000-0000-4000-8000-000000000007";
-    await db.exec(`insert into users (id, email, admitted_at) values ('${W}', 'submitter@cyberskill.world', now())`);
-    await rpc("add_member", [project, W, U.stephen, randomUUID()]);
     const own = await runFor(contract, "commit W", ["T-ELSEWHERE-04"], W);   // recorded by the submitter, named by nobody
     const s = await rpc("submit_delivery", [pkg, null, "Submitted for someone else", rev.revision_id, rev.content_sha256, "commit W", null, null,
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
@@ -308,7 +308,6 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
   });
 
   it("a commit spelled another way (spaces, case, a short or full hex id) does not hide the submitter's run; a non-hex reference must match after trimming and case (DEC-135)", async () => {
-    const W = "00000000-0000-4000-8000-000000000007";   // the member of the DEC-134 test, submitting for someone else
     const sub = (title: string, output: string, runs: string[] = []) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, null, null,
       JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID(), JSON.stringify(runs)]);
     const blockers = async (s: any) => (await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b;
@@ -327,6 +326,75 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     // residual (scope-unnamed-runs): a non-hex reference spelled two ways does not match
     await runFor(contract, "release-1", ["T-ELSEWHERE-08"], W);
     expect(await blockers(await sub("Tag spelled otherwise", "release 1"))).toEqual([]);
+  });
+
+  it("same_commit: a prefix matches only when both are hexadecimal of 7 to 64 characters (DEC-135's hex guard and minimum, scope-binding-lows)", async () => {
+    const same = async (a: string | null, b: string | null) => (await db.query<{ m: boolean }>(`select same_commit($1, $2) as m`, [a, b])).rows[0].m;
+    const full = "abcdef0123456789abcdef0123456789abcdef01";
+    expect(await same(full, "abcdef0")).toBe(true);                 // 7 characters: the minimum
+    expect(await same(full, "abcdef")).toBe(false);                 // 6 characters: too short to be a prefix
+    expect(await same("abcdef0123", "ABCDEF0")).toBe(true);         // case does not matter
+    expect(await same("abcdefg123", "abcdefg")).toBe(false);        // not hexadecimal: no prefix rule
+    expect(await same("abcdef0-x", "abcdef0")).toBe(false);         // one side not hexadecimal
+    expect(await same("a".repeat(65), "a".repeat(7))).toBe(false);  // longer than 64: not a commit id
+    expect(await same("release 1", "release 1")).toBe(true);        // equal after trimming and lower-casing, hex or not
+    expect(await same(null, "abcdef0")).toBe(false);
+  });
+
+  it("whitespace of any kind around a commit hides no run: tabs, line breaks, no-break and zero-width spaces are trimmed; a control character inside is refused (0081)", async () => {
+    const sub = (title: string, output: string, runs: string[] = []) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID(), JSON.stringify(runs)]);
+    expect((await db.query<{ m: boolean }>(`select same_commit(E'\\tcommit q\\n', 'Commit Q') and same_commit('commit q' || chr(160), chr(8203) || 'COMMIT Q') as m`)).rows[0].m).toBe(true);
+    const run = await runFor(contract, "\tCommit Q\u00a0\n", ["T-ELSEWHERE-09"], W);
+    expect((await db.query<{ o: string }>(`select output_commit as o from run_manifests where id = $1`, [run.run_manifest_id])).rows[0].o).toBe("Commit Q");
+    const s = await sub("Pasted with a line break", "commit q\r\n");
+    expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
+      .toEqual([expect.stringContaining(`run ${run.run_manifest_id} worked on task T-ELSEWHERE-09`)]);
+    expect((await sub("Named across whitespace", "\u200bcommit q\t", [run.run_manifest_id])).status).toBe("submitted");
+    await expect(runFor(contract, "commit\u0007q", ["T-GUI01-03"], W)).rejects.toThrow(/control character/);
+    await expect(runFor(contract, " \t ", ["T-GUI01-03"], W)).rejects.toThrow(/empty/);
+  });
+
+  it("a task scope that is not an object with a list of task ids is refused when written, and a stored one is out of scope, never in scope (0081)", async () => {
+    const runWith = (scope: unknown) => rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration",
+      JSON.stringify({ package: rev.content_sha256 }), JSON.stringify(scope), "[]", "{}", "regenerate", "ws-1", "{}", "commit S",
+      JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: "pass", evidence: "vitest.json" }))), "[]", "[]", W, randomUUID()]);
+    for (const bad of [["T-ELSEWHERE-10"], { tasks: "T-ELSEWHERE-10" }, { tasks: [1] }, { tasks: [{ id: "T-ELSEWHERE-10" }] }, { tasks: null }, "T-ELSEWHERE-10"])
+      await expect(runWith(bad)).rejects.toThrow(/task_scope must be an object/);
+    expect((await runWith({ tasks: [] })).status).toBe("recorded");
+    // a run stored before the check (written here past the trigger, as a row from before 0081 would be)
+    const id = randomUUID();
+    await db.exec("alter table run_manifests disable trigger run_manifests_shape");
+    try {
+      await db.query(`insert into run_manifests (id, project_id, contract_id, contract_sha256, source_hashes, task_scope, actual_inputs, toolchain, recipe_command,
+          environment_ref, output_commit, output_hashes, results, kind, request_id, created_by, created_at)
+        values ($1, $2, $3, $4, $5, '{"tasks": "T-ELSEWHERE-10"}', '[]', '{}', 'regenerate', 'ws-1', 'commit S', $6, '[]', 'clean-regeneration', $7, $8, now() - interval '1 minute')`,
+        [id, project, contract.contract_id, contract.contract_sha256, JSON.stringify({ package: rev.content_sha256 }), JSON.stringify({ "app/src/x.ts": "a".repeat(64) }), randomUUID(), W]);
+    } finally { await db.exec("alter table run_manifests enable trigger run_manifests_shape"); }
+    const s = await rpc("submit_delivery", [pkg, null, "Run with an unreadable scope", rev.revision_id, rev.content_sha256, "commit S", null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
+    expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b)
+      .toEqual([`run ${id} records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)`]);
+    const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
+    const sub0 = t.deliveries.find((x: any) => x.title === "Run with an unreadable scope").submissions[0];
+    expect(sub0.in_scope).toBe(false);
+    expect(sub0.runs.find((r: any) => r.id === id)).toMatchObject({ counted: true, out_of_scope_tasks: ["unreadable task scope"] });
+  });
+
+  it("the runs DEC-134 counts are fixed at submission: a run committed after it does not count, whatever its transaction's start time (0081)", async () => {
+    const s = await rpc("submit_delivery", [pkg, null, "Fixed at submission", rev.revision_id, rev.content_sha256, "commit F", null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID()]);
+    // a run of the submitter for the delivered commit, committed after the submission with an earlier transaction start
+    await db.query(`insert into run_manifests (project_id, contract_id, contract_sha256, source_hashes, task_scope, actual_inputs, toolchain, recipe_command,
+        environment_ref, output_commit, output_hashes, results, kind, request_id, created_by, created_at)
+      values ($1, $2, $3, '{}', '{"tasks": ["T-ELSEWHERE-11"]}', '[]', '{}', 'regenerate', 'ws-1', 'commit F', '{"x": "y"}', '[]', 'clean-regeneration', $4, $5,
+              (select created_at - interval '1 millisecond' from submissions where id = $6))`,
+      [project, contract.contract_id, contract.contract_sha256, randomUUID(), W, s.submission_id]);
+    expect((await db.query<{ b: string[] }>(`select scope_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
+    expect((await db.query<{ r: string[] }>(`select scope_runs as r from submissions where id = $1`, [s.submission_id])).rows[0].r).toEqual([]);
+    // the view gives the same blockers as acceptance_blockers, with scope_blockers computed once
+    const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
+    expect(v.acceptance_blockers).toEqual((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b);
   });
 
   it("run_candidates lists the project's runs to members only, newest first, with each run's out-of-scope tasks (DEC-133)", async () => {

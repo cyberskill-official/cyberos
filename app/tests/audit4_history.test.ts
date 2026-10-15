@@ -31,7 +31,7 @@ beforeAll(async () => {
     values ($1, 'gen', 1, repeat('1', 64), '[]', '{}', '{}', '[]', '[]', repeat('2', 64), now(), $2) returning id`, [project, U.stephen]);
   const r = await db.query<{ id: string }>(`insert into run_manifests (project_id, contract_id, contract_sha256, source_hashes, task_scope,
       actual_inputs, toolchain, recipe_command, environment_ref, output_hashes, results, kind, request_id, created_by)
-    values ($1, $2, repeat('2', 64), '{}', '[]', '[]', '{}', 'make', 'env', '{}', '{}', 'repair', $3, $4) returning id`,
+    values ($1, $2, repeat('2', 64), '{}', '{}', '[]', '{}', 'make', 'env', '{}', '{}', 'repair', $3, $4) returning id`,
     [project, c.rows[0].id, randomUUID(), U.stephen]);
   await db.query(`insert into proofs (project_id, run_manifest_id, kind, verdict, assessed_by) values ($1, $2, 'regeneration', 'pass', $3)`,
     [project, r.rows[0].id, U.stephen]);
