@@ -76,6 +76,20 @@ MERGE (s:Source {id: $source_id})
 SET s.revision = $revision, s.content_hash = $content_hash, s.observed_at = $now, s.chunk_keys = $chunk_keys
 """
 
+_PURGE_EDGES = """
+MATCH ()-[r]->() WHERE $source_id IN coalesce(r.sources, [])
+SET r.sources = [s IN r.sources WHERE s <> $source_id],
+    r.asserted_by = [a IN r.asserted_by WHERE NOT a STARTS WITH $prefix],
+    r.spec_ids = [s IN r.spec_ids WHERE s <> $source_id]
+"""
+
+_PURGE_NODES = """
+MATCH (n) WHERE $source_id IN coalesce(n.sources, [])
+SET n.sources = [s IN n.sources WHERE s <> $source_id],
+    n.asserted_by = [a IN n.asserted_by WHERE NOT a STARTS WITH $prefix],
+    n.spec_ids = [s IN n.spec_ids WHERE s <> $source_id]
+"""
+
 
 _NEIGHBORHOODS = """
 MATCH (n) WHERE n.name IS NOT NULL AND any(t IN $terms WHERE n.name CONTAINS t)
@@ -91,6 +105,12 @@ WITH n, hits, collect(CASE WHEN r IS NULL THEN NULL ELSE {
 RETURN n.id AS id, labels(n)[0] AS label, n.name AS name, coalesce(n.spec_ids, []) AS spec_ids, links
 ORDER BY hits DESC, id
 """
+
+
+@dataclass(frozen=True)
+class DeleteResult:
+    relationships: int  # deleted: no other source ever stated them
+    nodes: int
 
 
 @dataclass(frozen=True)
@@ -148,6 +168,12 @@ class Neo4jService:
         async with self._driver.session(database=self._database) as session:
             return await session.execute_write(_apply, source, added, removed, kept, observed_at)
 
+    async def delete_source(self, source_id: str, *, observed_at: datetime) -> DeleteResult:
+        """Forget a source, past included: what only it stated is deleted, what it shared loses its name and assertions,
+        and a fact it alone kept open closes now. Questions about the past no longer see it either (PoC-A)."""
+        async with self._driver.session(database=self._database) as session:
+            return await session.execute_write(_delete_source, source_id, observed_at)
+
     async def legacy_count(self) -> int:
         """Nodes and relationships written before PoC-A: they have no provenance and would never close."""
         rels, _, _ = await self._driver.execute_query(
@@ -166,6 +192,22 @@ class Neo4jService:
             "MATCH (n) WHERE NOT n:Source AND n.asserted_by IS NULL DETACH DELETE n", database_=self._database
         )
         return dropped
+
+
+async def _delete_source(tx: AsyncManagedTransaction, source_id: str, now: datetime) -> DeleteResult:
+    params = {"source_id": source_id, "prefix": f"{source_id}#"}
+    await tx.run(_PURGE_EDGES, **params)
+    edges = await (await tx.run("MATCH ()-[r]->() WHERE r.sources = [] DELETE r RETURN count(*) AS c")).single()
+    await tx.run(
+        "MATCH ()-[r]->() WHERE r.open AND size(r.asserted_by) = 0 SET r.open = false, r.valid_to = $now", now=now
+    )
+    await tx.run(_PURGE_NODES, **params)
+    nodes = await (await tx.run("MATCH (n) WHERE n.sources = [] DETACH DELETE n RETURN count(*) AS c")).single()
+    await tx.run(
+        "MATCH (n) WHERE n.valid_to IS NULL AND n.asserted_by = [] AND NOT n:Source SET n.valid_to = $now", now=now
+    )
+    await tx.run("MATCH (s:Source {id: $source_id}) DELETE s", source_id=source_id)
+    return DeleteResult(relationships=edges["c"], nodes=nodes["c"])
 
 
 async def _apply(

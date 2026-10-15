@@ -43,6 +43,12 @@ class DocumentStore:
         payload = points[0].payload
         return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"])
 
+    async def delete(self, spec_id: str) -> None:
+        async with _unavailable_as_error():
+            await self._client.delete(
+                self._collection, points_selector=models.PointIdsList(points=[_point_id(spec_id)])
+            )
+
     async def all(self) -> list[SpecDocument]:
         """Every stored spec, by id (the catalog of list_sdd_specs)."""
         docs, offset = [], None

@@ -238,3 +238,16 @@ async def test_whole_documents_go_to_the_document_store(tmp_path, qdrant):
     stored = await documents.get("SPC-2")
     assert stored.title == "Luồng thanh toán"
     assert stored.content == doc.read_text()
+
+
+async def test_deleting_a_source_removes_all_its_points_past_and_present(tmp_path, qdrant):
+    from cyberos_ai.services.ingestion import delete_source_chunks
+
+    doc = write(tmp_path / "a.md", "SDD-A", 3)
+    other = write(tmp_path / "b.md", "SDD-B", 2)
+    await ingest([doc, other], qdrant)
+    write(doc, "SDD-A", 2)
+    await ingest([doc], qdrant, at=T2)  # one closed point
+
+    assert await delete_source_chunks(qdrant, COLLECTION, "SDD-A") == 3
+    assert {p["spec_id"] for p in await payloads(qdrant)} == {"SDD-B"}

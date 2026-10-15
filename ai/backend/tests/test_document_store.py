@@ -50,3 +50,12 @@ async def test_all_specs_are_listed_by_id(store):
     await store.put("SPC-1", title="Đăng nhập", content="a")
 
     assert [(d.spec_id, d.title) for d in await store.all()] == [("SPC-1", "Đăng nhập"), ("SPC-2", "Thanh toán")]
+
+
+async def test_a_deleted_spec_is_gone(store):
+    await store.put("SPC-5", title="Từ điển dữ liệu", content="---\nid: SPC-5\n---\n")
+
+    await store.delete("SPC-5")
+    await store.delete("SPC-5")  # deleting again is not an error
+
+    assert await store.get("SPC-5") is None

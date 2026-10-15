@@ -250,3 +250,47 @@ async def test_neighborhoods_rank_nodes_matching_more_terms_first_and_respect_th
 
 async def test_no_terms_means_no_neighborhoods(neo4j):
     assert await Neo4jService(neo4j).neighborhoods([]) == []
+
+
+async def test_deleting_a_source_purges_what_only_it_stated_and_keeps_shared_facts(neo4j, tag):
+    service = Neo4jService(neo4j)
+    shared = graph(tag, "login", f"{tag}_spc_1")
+    only_spc_5 = GraphExtraction(
+        nodes=[
+            Node(id=f"db_table:{tag}_users", label="Database_Table"),
+            Node(id=f"db_table:{tag}_audit", label="Database_Table"),
+        ],
+        edges=[Edge(source_id=f"db_table:{tag}_audit", target_id=f"db_table:{tag}_users", relation_type="DEPENDS_ON")],
+    )
+    await apply(service, tag, shared, key="k1")
+    await apply(service, tag, shared, source="SPC-5", key="k9")
+    await apply(service, tag, only_spc_5, source="SPC-5", key="k8", kept={"k9"})
+
+    result = await service.delete_source(f"{tag}-SPC-5", observed_at=T2)
+
+    assert (result.relationships, result.nodes) == (1, 1)  # DEPENDS_ON and the audit table
+    named, _, _ = await neo4j.execute_query(
+        "MATCH (n) WHERE n.id CONTAINS $tag AND ($s IN coalesce(n.sources, []) OR $s IN coalesce(n.spec_ids, []))"
+        " RETURN count(n) AS c",
+        tag=tag,
+        s=f"{tag}-SPC-5",
+    )
+    assert named[0]["c"] == 0
+    records, _, _ = await neo4j.execute_query(
+        "MATCH (:Feature {id: $f})-[r:MODIFIES]->(t) RETURN r.open AS open, r.spec_ids AS specs, t.spec_ids AS table",
+        f=f"feature:{tag}_login",
+    )
+    assert [(r["open"], r["specs"], r["table"]) for r in records] == [(True, [f"{tag}-SPC-1"], [f"{tag}-SPC-1"])]
+    assert await service.known_chunk_keys(f"{tag}-SPC-5") == set()
+
+
+async def test_deleting_a_source_keeps_the_history_other_sources_wrote(neo4j, tag):
+    service = Neo4jService(neo4j)
+    extraction = graph(tag, "login", f"{tag}_spc_1")
+    await apply(service, tag, extraction, key="k1", at=T1)
+    await apply(service, tag, removed={"k1"}, at=T2)
+    await apply(service, tag, extraction, source="SPC-5", key="k9", at=T3)
+
+    await service.delete_source(f"{tag}-SPC-5", observed_at=T3 + timedelta(days=1))
+
+    assert await intervals(neo4j, tag) == [(T1, T2)]

@@ -117,6 +117,14 @@ async def ingest_documents(
     )
 
 
+async def delete_source_chunks(qdrant: AsyncQdrantClient, collection: str, spec_id: str) -> int:
+    """Every point of the spec, closed ones included: a deleted source leaves nothing behind (PoC-A)."""
+    of_spec = models.Filter(must=[_of_spec(spec_id)])
+    removed = (await qdrant.count(collection, count_filter=of_spec, exact=True)).count
+    await qdrant.delete(collection, points_selector=models.FilterSelector(filter=of_spec))
+    return removed
+
+
 def _payload(source: SourceRevision, key: str, chunk: SpecChunk, now: datetime) -> dict:
     # `revision` is the spec revision the chunk was first written in: an unchanged chunk keeps its point, and so its
     # first revision, across later revisions of the document
