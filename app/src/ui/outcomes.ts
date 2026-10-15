@@ -93,8 +93,25 @@ export const overlap = (a: string, b: string): boolean => {
   return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 };
 
-/** A commit as DEC-135 compares a named run's with the delivered version's: spaces trimmed, lower case. */
-export const normCommit = (c: string | null | undefined): string => (c ?? "").replace(/^ +| +$/g, "").toLowerCase();
+// the whitespace the database's trim_commit removes around a commit (0081): JavaScript's \s plus the zero-width characters
+const EDGE_SPACE = /^[\s\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]+|[\s\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]+$/g;
+
+/** A commit as DEC-135 compares a named run's with the delivered version's (norm_commit, 0081): any edge whitespace trimmed, lower case. */
+export const normCommit = (c: string | null | undefined): string => (c ?? "").replace(EDGE_SPACE, "").toLowerCase();
+
+/** same_commit (0079, 0081): equal after normCommit, or both hexadecimal of 7 to 64 characters and one a prefix of the other. */
+export function sameCommit(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a == null || b == null) return false;
+  const x = normCommit(a), y = normCommit(b), hex = /^[0-9a-f]{7,64}$/;
+  return x === y || (hex.test(x) && hex.test(y) && (x.startsWith(y) || y.startsWith(x)));
+}
+
+/** How the delivery page labels a run of the delivered output: only a named run can be cited (DEC-133). */
+export const runStanding = (r: { id: string; named: boolean }, citedRunId: string | null | undefined): "named" | "cited" | "unnamed" =>
+  r.named ? "named" : citedRunId === r.id ? "cited" : "unnamed";
+
+/** Whether the page warns that no run can be cited: none of the listed runs is named, though some may match by prefix. */
+export const noNamedRun = (runs: readonly { named: boolean }[]): boolean => !runs.some((r) => r.named);
 
 /** A run as delivery_generated_scope lists it (0026, 0079). */
 export type ScopeRun = { id: string; contract_id: string; contract_sha256: string; kind: string; output_commit: string | null; outputs: string[];

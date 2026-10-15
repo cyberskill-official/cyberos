@@ -4,6 +4,7 @@ import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } f
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
 import type { GeneratedScope } from "@/domain/deliveries";
 import type { EvidenceReviewer } from "@/domain/membership";
+import { noNamedRun, runStanding } from "@/ui/outcomes";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -35,10 +36,12 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
         : <p><em>Gate 2 is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
-      {!decided && gs.generated_units.length > 0 && gs.runs.length === 0 && <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>}
+      {/* only a named run can be cited (DEC-133): a run that matches the output only by a short or full id is listed below but cannot be */}
+      {!decided && gs.generated_units.length > 0 && noNamedRun(gs.runs) && <p>Blocker if generated scope applies: <strong>no regeneration run this version names is recorded for output {outputRef}</strong>
+        {gs.runs.length > 0 && <> (the runs below match it but are not named; Gate 2 cites only a named run, and a new version can name one)</>}.</p>}
       {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
       {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
-            {r.named ? "named by this version" : decided?.run_manifest_id === r.id ? "cited by the decision"
+            {runStanding(r, decided?.run_manifest_id) === "named" ? "named by this version" : runStanding(r, decided?.run_manifest_id) === "cited" ? "cited by the decision"
               : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
             {r.out_of_scope_tasks.length > 0 ? <strong>tasks outside the approved revision: {r.out_of_scope_tasks.join(", ")}</strong> : "tasks within the approved revision"};{" "}
             checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}

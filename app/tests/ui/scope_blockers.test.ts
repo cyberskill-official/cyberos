@@ -12,7 +12,8 @@ const panel = () => readFileSync(join(__dirname, "..", "..", "src", "app", "proj
 describe("scope blockers are told apart from the ones a C-12 override stands in for (AC-29, 0076, 0079)", () => {
   it("delivery_view gives each version its scope blockers and named runs as fields", () => {   // the snapshot holds the newest definitions
     const sql = readFileSync(join(__dirname, "..", "..", "supabase", "schema.snapshot.sql"), "utf8");
-    expect(sql).toContain("'scope_blockers', scope_blockers(s.id),");
+    expect(sql).toContain("'scope_blockers', sb.blockers,");   // computed once per version (0081)
+    expect(sql).toContain("cross join lateral (select scope_blockers(s.id) as blockers) sb");
     expect(sql).toMatch(/'runs', coalesce\(\(select jsonb_agg\(sr\.run_manifest_id/);
   });
   it("the split uses the field, not the wording: a quoted scope message in a finding stays an evidence blocker", () => {
