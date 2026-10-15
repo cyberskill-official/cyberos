@@ -1,15 +1,19 @@
-"""Extract a knowledge graph from SDD Markdown files with gpt-4o-mini and merge it into Neo4j (issue 1.3).
+"""Extract a knowledge graph from SDD Markdown files into Neo4j, keeping its history (issue 1.3, PoC-A #297).
 
 Usage (PATH is a Markdown file or a directory of them; default: mock_data):
   in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph [PATH ...]
   from ai/backend:       uv run --env-file ../.env python -m scripts.ingest_sdd_to_graph [PATH ...]
-Running it again is safe: nodes and relationships are MERGEd. Chunks the model answers badly are logged and skipped.
+  forget a spec and every fact only it stated:  ... -m scripts.ingest_sdd_to_graph --delete SPC-5
+Running it again is safe: only chunks that changed go to the model, and the facts of removed chunks are closed (kept
+for questions about the past). A graph written before PoC-A has no provenance: drop it once with --drop-legacy, then
+ingest again.
 """
 
 import argparse
 import asyncio
 import logging
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from neo4j import AsyncGraphDatabase
@@ -19,15 +23,14 @@ from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.services.graph_extraction import GraphExtractor
-from cyberos_ai.services.graph_ingestion import ingest_graph
-from cyberos_ai.services.ingestion import load_chunks
+from cyberos_ai.services.graph_ingestion import ingest_graph_revision
+from cyberos_ai.services.ingestion import load_source
 
 log = logging.getLogger("ingest_graph")
 
 
-async def main(paths: list[Path]) -> None:
+async def main(paths: list[Path], delete: list[str], drop_legacy: bool) -> None:
     settings = get_settings()
-    chunks = [chunk for path in paths for chunk in load_chunks(path)]
     openai_client = build_openai_client(settings)
     auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
     extractor = GraphExtractor(
@@ -36,29 +39,54 @@ async def main(paths: list[Path]) -> None:
         prompt=load_prompt("graph_extraction"),
         reasoning_effort=settings.llm_reasoning_effort,
     )
-    started = time.perf_counter()
+    now = datetime.now(UTC)
     try:
         async with AsyncGraphDatabase.driver(settings.neo4j_uri, auth=auth) as driver:
             store = Neo4jService(driver)
             await store.ensure_constraints()
-            report = await ingest_graph(chunks, extractor=extractor, store=store)
+            if drop_legacy:
+                log.info("dropped %d nodes and relationships written before PoC-A", await store.drop_legacy())
+            elif await store.legacy_count():
+                raise SystemExit(
+                    "the graph holds facts written before PoC-A (no provenance): run once with --drop-legacy, "
+                    "then ingest again"
+                )
+            for spec_id in delete:
+                result = await store.delete_source(spec_id, observed_at=now)
+                log.info(
+                    "%s deleted: %d relationships and %d nodes purged", spec_id, result.relationships, result.nodes
+                )
+            for path in paths:
+                source, chunks = load_source(path)
+                started = time.perf_counter()
+                report = await ingest_graph_revision(source, chunks, extractor=extractor, store=store, observed_at=now)
+                log.info(
+                    "%s (%s): %d chunks, %d extracted, %d skipped, %d kept, %d removed; "
+                    "relationships %d opened, %d closed, in %.1fs",
+                    source.source_id,
+                    source.revision,
+                    report.chunks,
+                    report.extracted,
+                    report.skipped,
+                    report.kept,
+                    report.removed,
+                    report.opened,
+                    report.closed,
+                    time.perf_counter() - started,
+                )
     finally:
         await openai_client.close()
-    log.info(
-        "%d files, %d chunks: %d stored, %d skipped in %.1fs",
-        len(paths),
-        report.chunks,
-        report.stored,
-        report.skipped,
-        time.perf_counter() - started,
-    )
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("paths", nargs="*", type=Path, default=[Path("mock_data")])
-    markdown_files = sorted({f for p in parser.parse_args().paths for f in (p.glob("*.md") if p.is_dir() else [p])})
-    if not markdown_files:
+    parser.add_argument("paths", nargs="*", type=Path)
+    parser.add_argument("--delete", action="append", default=[], metavar="SPEC_ID")
+    parser.add_argument("--drop-legacy", action="store_true")
+    args = parser.parse_args()
+    paths = args.paths or ([] if args.delete or args.drop_legacy else [Path("mock_data")])
+    markdown_files = sorted({f for p in paths for f in (p.glob("*.md") if p.is_dir() else [p])})
+    if not markdown_files and not args.delete and not args.drop_legacy:
         raise SystemExit("no Markdown files given")
-    asyncio.run(main(markdown_files))
+    asyncio.run(main(markdown_files, args.delete, args.drop_legacy))

@@ -37,7 +37,9 @@ docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DI
 ```
 
 Each file needs an `id:` in its frontmatter (the file name is used otherwise). Chunks are split on `#`/`##`/`###`,
-at most 800 tokens each; tables and code blocks are never cut.
+at most 800 tokens each; tables and code blocks are never cut. Running it again embeds only the chunks that changed; a
+removed chunk is closed (`valid_to`), not deleted, so a search can still ask about the past. `--delete SPC-5` forgets a
+spec, past included.
 
 Extract the knowledge graph (gpt-4o-mini, Structured Outputs) into Neo4j; also safe to run again:
 
@@ -51,6 +53,10 @@ The extraction prompt is `backend/prompts/graph_extraction.yaml`; the ontology (
 `Database_Table`, `API_Endpoint`, `Role`; relations `DEFINES`, `CALLS`, `MODIFIES`, `DEPENDS_ON`) is enforced by
 `backend/cyberos_ai/services/graph_models.py`. A chunk the model answers badly is logged as a warning and skipped.
 
+The graph keeps its history the same way: only changed chunks go to the model, and facts of removed chunks close. A
+graph ingested before this change must be dropped once (`… -m scripts.ingest_sdd_to_graph --drop-legacy`), then
+ingested again.
+
 Search both memories (issue 1.4). Qdrant and Neo4j are queried concurrently, results are re-ranked by
 `BAAI/bge-reranker-v2-m3`, scores below 0.3 dropped, the best 5 returned with their `spec_ids`. Every call needs a
 Supabase access token; locally, `scripts.dev_token` mints one from the local `SUPABASE_JWT_SECRET` (as above):
@@ -59,6 +65,9 @@ Supabase access token; locally, `scripts.dev_token` mints one from the local `SU
 curl -X POST localhost:8000/api/v1/memory/search -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"query": "API gửi mail đăng ký ảnh hưởng đến bảng nào?"}'
 ```
+
+Add `"as_of": "2026-10-15T09:00:00+07:00"` to the body to search what was valid at that time; vector results then carry
+the spec `revision` they were read from.
 
 The re-ranker is a separate service with the TEI `/rerank` API. On CPU it takes about 4 s per pair, so during
 development on a Mac run it on the GPU (first start downloads the model, about 2.2 GB):

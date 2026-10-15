@@ -1,9 +1,11 @@
-"""Ingest SDD Markdown files into Qdrant (issue 1.2).
+"""Ingest SDD Markdown files into Qdrant, keeping their history (issue 1.2, PoC-A #297).
 
 Usage (SOURCE_DIR defaults to mock_data):
   in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
   from ai/backend:       uv run --env-file ../.env python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
-Running it again is safe: points are upserted by (spec_id, chunk_index) and stale chunks are removed.
+  forget a spec, past included:  ... -m scripts.ingest_sdd_to_vector --delete SPC-5
+Running it again is safe: only changed chunks are embedded; removed chunks are closed, not deleted (questions about the
+past still find them). Points written before PoC-A are replaced on their spec's next ingestion.
 """
 
 import argparse
@@ -17,46 +19,59 @@ from qdrant_client import AsyncQdrantClient
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.openai_client import build_openai_client
-from cyberos_ai.infrastructure.qdrant import ensure_collection
+from cyberos_ai.infrastructure.qdrant import ensure_collection, validity_filter
 from cyberos_ai.services.embedding import EmbeddingService
-from cyberos_ai.services.ingestion import ingest_documents
+from cyberos_ai.services.ingestion import delete_source_chunks, ingest_documents
 
 log = logging.getLogger("ingest")
 
 
-async def main(paths: list[Path]) -> None:
+async def main(paths: list[Path], delete: list[str]) -> None:
     settings = get_settings()
     openai_client = build_openai_client(settings)
     qdrant = AsyncQdrantClient(url=settings.qdrant_url)
     embedder = EmbeddingService(openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
+    collection = settings.qdrant_collection
     started = time.perf_counter()
     try:
-        await ensure_collection(qdrant, settings.qdrant_collection, settings.embedding_dimensions)
+        await ensure_collection(qdrant, collection, settings.embedding_dimensions)
         documents = DocumentStore(qdrant, collection=settings.documents_collection)
         await documents.ensure()
-        report = await ingest_documents(
-            paths, embedder=embedder, qdrant=qdrant, collection=settings.qdrant_collection, documents=documents
-        )
-        total = (await qdrant.count(settings.qdrant_collection, exact=True)).count
+        for spec_id in delete:
+            removed = await delete_source_chunks(qdrant, collection, spec_id)
+            await documents.delete(spec_id)
+            log.info("%s deleted: %d points", spec_id, removed)
+        if paths:
+            report = await ingest_documents(
+                paths, embedder=embedder, qdrant=qdrant, collection=collection, documents=documents
+            )
+            total = (await qdrant.count(collection, exact=True)).count
+            current = (await qdrant.count(collection, count_filter=validity_filter(None), exact=True)).count
+            log.info(
+                "ingested %d documents, %d chunks (%d embedded, %d closed) in %.1fs; "
+                "collection %s holds %d points, %d current",
+                report.documents,
+                report.chunks,
+                report.added,
+                report.closed,
+                time.perf_counter() - started,
+                collection,
+                total,
+                current,
+            )
     finally:
         await qdrant.close()
         await openai_client.close()
-    log.info(
-        "ingested %d documents, %d chunks in %.1fs; collection %s now holds %d points",
-        report.documents,
-        report.chunks,
-        time.perf_counter() - started,
-        settings.qdrant_collection,
-        total,
-    )
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("source", nargs="?", type=Path, default=Path("mock_data"))
-    source = parser.parse_args().source
-    markdown_files = sorted(source.glob("*.md"))
-    if not markdown_files:
+    parser.add_argument("source", nargs="?", type=Path)
+    parser.add_argument("--delete", action="append", default=[], metavar="SPEC_ID")
+    args = parser.parse_args()
+    source = args.source or (None if args.delete else Path("mock_data"))
+    markdown_files = sorted(source.glob("*.md")) if source else []
+    if source and not markdown_files:
         raise SystemExit(f"no Markdown files in {source}")
-    asyncio.run(main(markdown_files))
+    asyncio.run(main(markdown_files, args.delete))
