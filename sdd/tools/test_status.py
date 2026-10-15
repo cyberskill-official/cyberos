@@ -221,6 +221,15 @@ class StatusCheck(unittest.TestCase):
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
         self.assertFails(r"written inside implementer session")
 
+    def test_an_unclosed_analyst_session_does_not_hide_a_later_implementer_decision(self):   # PRG-926: PRG-918 had no session:end
+        # an analyst session left open used to stay open for good, so every later decision counted as inside it
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.assertFails(r"written inside implementer session")
+        code, out = run(self.root)
+        self.assertRegex(out, r"treated as ended at the next session:start: [^\n]*\(ended by PRG-\d+\)")
+
     def test_decision_inside_an_analyst_session_passes(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
