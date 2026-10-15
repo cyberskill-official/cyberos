@@ -5196,8 +5196,9 @@ AS $function$
 begin
   if new.output_commit is not null then
     new.output_commit := trim_commit(new.output_commit);
-    if new.output_commit = '' or new.output_commit ~ '[[:cntrl:]\u00a0\u1680\u180e\u2000-\u200b\u200c\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]' then
-      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a control character or an invisible or no-break space' using errcode = 'P0001';
+    -- DEC-139: printable ASCII and the plain space only (code points 32 to 126), checked by code point, not by a locale's classes
+    if new.output_commit = '' or exists (select 1 from regexp_split_to_table(new.output_commit, '') ch where ascii(ch) not between 32 and 126) then
+      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a character other than printable ASCII and plain spaces (DEC-139)' using errcode = 'P0001';
     end if;
   end if;
   if not task_scope_ok(new.task_scope) then
