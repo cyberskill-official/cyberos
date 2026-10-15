@@ -169,3 +169,9 @@ RV8 by Demo on candidate 2 (review 5531041238 on #300, CHANGES_REQUESTED, PRG-90
 | RV8-02 | ADR-007 Decision 3: a Read member, or any account not on the list, cannot satisfy `review-evidence` once the approver list is set and read from the base branch; while it is empty any non-author counts |
 
 What RV8 still has open on the reviewer's side (rv8-complete, PRG-909): the reviewer's own hash run at the final candidate, sections 9 and 10 of this annex, and the DEC rows and baseline sections the changes cite (`sdd/records/decisions.md`, `docs/product/baseline-v0.2.md`). Subject hashes of candidate 3 are in the progress log (PRG-912).
+
+## 11. Package candidate 4 (2026-10-15)
+
+RV8's follow-up on candidate 3 (review 5531342098 on #300, CHANGES_REQUESTED, PRG-915) closed RV8-01 and RV8-02 and found RV8-03 (blocking): C-37 said that until the read-back no account but Stephen's and Demo's holds push, which drops the residuals DEC-130 accepted. Candidate 4, commit `a13fd967`, states them in C-37 and in ADR-007 Decision 4 and its residuals bullet, citing DEC-117 and DEC-130; nothing else changes. The specification, plan, tasks and architecture.md are unchanged from candidate 3.
+
+Where the reviewer finds each source: the package commit holds the approved files only. This annex (sections 9 to 11) and the decision log (DEC-146 onward) are in the records commits after it, so they are read at the head of #300, not at the package commit. Subject hashes of candidate 4 are in the progress log (PRG-916).
