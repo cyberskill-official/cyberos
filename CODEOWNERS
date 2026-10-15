@@ -1,7 +1,0 @@
-# Code owners: the suggested-reviewer list only (DEC-097 item 3). The ruleset protect-impl-first-wave requires no
-# approval and no code-owner review (read back PRG-546), so this file enforces nothing today. Stephen's (zintaen's)
-# pull requests merge on the required checks without an approval (sdd/sdd.toml [review] approval_optional_authors,
-# DEC-086); anyone else's need an approval by someone other than the author (review-evidence). Code-owner review on
-# /.github/ becomes a rule only with revision v0.8 and its Gate 1 (DEC-097, ADR-007 Decision 4). The agent never
-# approves or merges.
-*    @zintaen @cyberskill-demo
