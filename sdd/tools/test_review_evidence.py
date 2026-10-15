@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import sys, unittest
+import re, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -11,6 +11,12 @@ def quiet(f):   # review_config explains a refused configuration on stdout; keep
     return g
 optional_authors, review_config = quiet(review_evidence.optional_authors), quiet(review_evidence.review_config)
 from review_evidence import decide, verdict
+
+
+def with_approvers(toml_text, value):   # the fixtures set the list whatever the repository's own value is (REV-SDD-008 step 2)
+    out, n = re.subn(r"^approvers = .*$", f"approvers = {value}", toml_text, count=1, flags=re.M)
+    assert n == 1, "sdd.toml has no approvers line"
+    return out
 REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 
 H, OLD = "a" * 40, "b" * 40
@@ -91,14 +97,14 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             full = REPO_TOML.read_text(encoding="utf-8")
             p.write_text(full, encoding="utf-8")
             self.assertEqual(optional_authors(p), ["zintaen"])                         # complete file, explicit list
-            p.write_text(full.replace('approvers = []', 'approvers = ["cyberskill-demo"]'), encoding="utf-8")
+            p.write_text(with_approvers(full, '["cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), ([], []))                               # invalid: the exempt author is not an approver
-            p.write_text(full.replace('approvers = []', 'approvers = ["zintaen", "cyberskill-demo"]'), encoding="utf-8")
+            p.write_text(with_approvers(full, '["zintaen", "cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
     def test_a_problem_outside_review_keeps_the_approvers(self):   # REC-AUDIT-004 F-137: fail closed, never wider
         import tempfile
-        full = REPO_TOML.read_text(encoding="utf-8").replace('approvers = []', 'approvers = ["zintaen", "cyberskill-demo"]')
+        full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sdd.toml"
             for edit in (('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'),   # a bad value elsewhere
@@ -141,8 +147,8 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
     def test_exempt_author_passes_whatever_the_list(self):
         passed, _ = decide([], "zintaen", H, ["zintaen"], self.LIST); self.assertTrue(passed)
 
-    def test_repository_list_is_empty_until_the_v08_gate(self):
-        self.assertEqual(review_config(), (["zintaen"], []))
+    def test_repository_list_is_set_after_the_v08_gate(self):   # DEC-099, DEC-149: REV-SDD-008 section 2 step 2
+        self.assertEqual(review_config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
 
 class Bots(unittest.TestCase):   # H-1, review 6086357463
