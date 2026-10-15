@@ -590,11 +590,16 @@ hist = []   # historical observations: printed, never failed
 
 # 9a. sessions, and who wrote each decision
 sessions = []   # [start id, start time, kind, end time]
+unclosed = []   # sessions a later session:start ended because they had no session:end of their own (PRG-926)
 for i, c, line in prg:
     if "session:start" in line:
         kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
+        if sessions and sessions[-1][3] is None:   # an open session ends where the next one starts, never later
+            sessions[-1][3] = when(c[1])
+            if num(sessions[-1][0]) >= ENFORCE_PRG: unclosed.append(f"{sessions[-1][0]} (ended by {i})")
         sessions.append([i, when(c[1]), kind, None])
     if "session:end" in line and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
 for i, c, line in decs:
     t = when(c[1])
