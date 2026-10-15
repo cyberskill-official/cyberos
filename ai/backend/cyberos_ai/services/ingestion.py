@@ -1,14 +1,17 @@
-"""Ingest SDD Markdown documents into Qdrant (issue 1.2).
+"""Ingest SDD Markdown documents into Qdrant (issue 1.2), keeping their history (PoC-A, #297).
 
-Chunks are embedded in batches of BATCH_SIZE, batches run concurrently, and every chunk is upserted under a point id
-derived from (spec_id, chunk_index), so running the ingestion again overwrites instead of duplicating. Chunks a
-re-ingested document no longer has are deleted.
+Every chunk is keyed by its headings and content (services/provenance.py). Re-ingesting a document embeds only the
+chunks it did not have, closes the chunks it no longer has (`valid_to` set; the point stays, for questions about the
+past) and leaves the others alone. A point is keyed by (spec_id, chunk key, valid_from), so a chunk put back later
+starts a new interval. Points written before PoC-A (no `chunk_key`) are deleted on the document's next ingestion.
 """
 
 import asyncio
 import uuid
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -16,6 +19,7 @@ from qdrant_client import AsyncQdrantClient, models
 
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.services.chunking import SpecChunk, chunk_markdown, parse_frontmatter
+from cyberos_ai.services.provenance import SourceRevision, keyed_chunks, plan_revision, source_revision
 
 BATCH_SIZE = 100
 CONCURRENCY = 4
@@ -29,18 +33,26 @@ class Embedder(Protocol):
 @dataclass(frozen=True)
 class IngestReport:
     documents: int
-    chunks: int
+    chunks: int  # chunks of the documents as they are now
+    added: int = 0  # embedded and written by this run
+    closed: int = 0  # no longer in their document: valid_to set by this run
 
 
-def point_id(spec_id: str, chunk_index: int) -> str:
-    return str(uuid.uuid5(_POINT_NAMESPACE, f"{spec_id}:{chunk_index}"))
+def point_id(spec_id: str, key: str, valid_from: datetime) -> str:
+    return str(uuid.uuid5(_POINT_NAMESPACE, f"{spec_id}#{key}#{valid_from.isoformat()}"))
+
+
+def load_source(path: Path) -> tuple[SourceRevision, list[SpecChunk]]:
+    text = path.read_text(encoding="utf-8")
+    meta, body = parse_frontmatter(text)
+    spec_id = str(meta.get("id") or path.stem)
+    # the status the spec declares (APPROVED, DRAFT…); a spec without one keeps the schema's default
+    status = str(meta.get("status") or SpecChunk.model_fields["status"].default)
+    return source_revision(spec_id, text, meta), chunk_markdown(body, spec_id=spec_id, status=status)
 
 
 def load_chunks(path: Path) -> list[SpecChunk]:
-    meta, body = parse_frontmatter(path.read_text(encoding="utf-8"))
-    # the status the spec declares (APPROVED, DRAFT…); a spec without one keeps the schema's default
-    status = str(meta.get("status") or SpecChunk.model_fields["status"].default)
-    return chunk_markdown(body, spec_id=str(meta.get("id") or path.stem), status=status)
+    return load_source(path)[1]
 
 
 def embedding_text(chunk: SpecChunk) -> str:
@@ -55,46 +67,90 @@ async def ingest_documents(
     qdrant: AsyncQdrantClient,
     collection: str,
     documents: DocumentStore | None = None,
+    observed_at: datetime | None = None,
 ) -> IngestReport:
     """Chunks to `collection`; with `documents`, each whole file too, for get_full_spec_content (issue 2.2)."""
-    per_spec: dict[str, list[SpecChunk]] = {}
-    whole: dict[str, tuple[str, str]] = {}
+    now = observed_at or datetime.now(UTC)
+    sources: dict[str, tuple[SourceRevision, list[SpecChunk], Path]] = {}
     for path in paths:
-        chunks = load_chunks(path)
-        spec_id = chunks[0].spec_id if chunks else None
-        if spec_id in per_spec:
-            raise ValueError(f"spec id {spec_id} appears in more than one document ({path})")
-        if spec_id:
-            per_spec[spec_id] = chunks
-            text = path.read_text(encoding="utf-8")
-            whole[spec_id] = (str(parse_frontmatter(text)[0].get("title") or spec_id), text)
+        source, chunks = load_source(path)
+        if source.source_id in sources:
+            raise ValueError(f"spec id {source.source_id} appears in more than one document ({path})")
+        sources[source.source_id] = (source, chunks, path)
 
-    all_chunks = [chunk for chunks in per_spec.values() for chunk in chunks]
+    to_add: list[tuple[SourceRevision, str, SpecChunk]] = []
+    closed = 0
+    for source, chunks, _ in sources.values():
+        await _drop_legacy(qdrant, collection, source.source_id)
+        open_points = await _open_points(qdrant, collection, source.source_id)
+        plan = plan_revision(set(open_points), keyed_chunks(chunks))
+        stale = [pid for key in plan.removed for pid in open_points[key]]
+        if stale:
+            await qdrant.set_payload(collection, payload={"valid_to": now.isoformat()}, points=stale)
+            closed += len(stale)
+        to_add += [(source, key, chunk) for key, chunk in plan.added]
+
     limit = asyncio.Semaphore(CONCURRENCY)
 
-    async def store(batch: list[SpecChunk]) -> None:
+    async def store(batch: list[tuple[SourceRevision, str, SpecChunk]]) -> None:
         async with limit:
-            vectors = await embedder.embed([embedding_text(c) for c in batch])
+            vectors = await embedder.embed([embedding_text(chunk) for _, _, chunk in batch])
             points = [
-                models.PointStruct(id=point_id(c.spec_id, c.chunk_index), vector=v, payload=c.model_dump())
-                for c, v in zip(batch, vectors, strict=True)
+                models.PointStruct(
+                    id=point_id(source.source_id, key, now), vector=vector, payload=_payload(source, key, chunk, now)
+                )
+                for (source, key, chunk), vector in zip(batch, vectors, strict=True)
             ]
             await qdrant.upsert(collection, points=points)
 
-    await asyncio.gather(*(store(all_chunks[i : i + BATCH_SIZE]) for i in range(0, len(all_chunks), BATCH_SIZE)))
-    for spec_id, chunks in per_spec.items():
-        await _delete_from(qdrant, collection, spec_id, first_stale_index=len(chunks))
+    await asyncio.gather(*(store(to_add[i : i + BATCH_SIZE]) for i in range(0, len(to_add), BATCH_SIZE)))
     if documents is not None:
-        for spec_id, (title, text) in whole.items():
-            await documents.put(spec_id, title=title, content=text)
-    return IngestReport(documents=len(per_spec), chunks=len(all_chunks))
-
-
-async def _delete_from(qdrant: AsyncQdrantClient, collection: str, spec_id: str, first_stale_index: int) -> None:
-    stale = models.Filter(
-        must=[
-            models.FieldCondition(key="spec_id", match=models.MatchValue(value=spec_id)),
-            models.FieldCondition(key="chunk_index", range=models.Range(gte=first_stale_index)),
-        ]
+        for source, _, path in sources.values():
+            text = path.read_text(encoding="utf-8")
+            title = str(parse_frontmatter(text)[0].get("title") or source.source_id)
+            await documents.put(source.source_id, title=title, content=text)
+    return IngestReport(
+        documents=len(sources),
+        chunks=sum(len(chunks) for _, chunks, _ in sources.values()),
+        added=len(to_add),
+        closed=closed,
     )
-    await qdrant.delete(collection, points_selector=models.FilterSelector(filter=stale))
+
+
+def _payload(source: SourceRevision, key: str, chunk: SpecChunk, now: datetime) -> dict:
+    # `revision` is the spec revision the chunk was first written in: an unchanged chunk keeps its point, and so its
+    # first revision, across later revisions of the document
+    return chunk.model_dump() | {
+        "chunk_key": key,
+        "revision": source.revision,
+        "valid_from": now.isoformat(),
+        "valid_to": None,
+    }
+
+
+def _of_spec(spec_id: str) -> models.FieldCondition:
+    return models.FieldCondition(key="spec_id", match=models.MatchValue(value=spec_id))
+
+
+async def _drop_legacy(qdrant: AsyncQdrantClient, collection: str, spec_id: str) -> None:
+    legacy = models.Filter(
+        must=[_of_spec(spec_id), models.IsEmptyCondition(is_empty=models.PayloadField(key="chunk_key"))]
+    )
+    await qdrant.delete(collection, points_selector=models.FilterSelector(filter=legacy))
+
+
+async def _open_points(qdrant: AsyncQdrantClient, collection: str, spec_id: str) -> dict[str, list[str]]:
+    """The spec's open points by chunk key (a key normally has one point; more only after a crash mid-run)."""
+    still_open = models.Filter(
+        must=[_of_spec(spec_id), models.IsEmptyCondition(is_empty=models.PayloadField(key="valid_to"))]
+    )
+    found: dict[str, list[str]] = defaultdict(list)
+    offset = None
+    while True:
+        points, offset = await qdrant.scroll(
+            collection, scroll_filter=still_open, limit=256, offset=offset, with_payload=True, with_vectors=False
+        )
+        for point in points:
+            found[point.payload["chunk_key"]].append(str(point.id))
+        if offset is None:
+            return found
