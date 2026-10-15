@@ -158,3 +158,14 @@ An agent pre-review of candidate 1 by a separate session that had not seen the w
 | PR8-09 | This annex: section 1 cites plan section 2 and qualifies "No product requirement changes"; section 6's pairing row marked superseded |
 
 Subject hashes of candidate 2 are recorded in the progress log (PRG-906); architecture.md and ADR-001 to ADR-006 and ADR-008 are unchanged from candidate 1.
+
+## 10. Package candidate 3 (2026-10-15)
+
+RV8 by Demo on candidate 2 (review 5531041238 on #300, CHANGES_REQUESTED, PRG-909) found RV8-01 (blocking: the focus clause of REQ-UI-01 had no deciding check) and RV8-02 (non-blocking: ADR-007 Decision 3's Read-member sentence needed the activation qualifier). Candidate 3, commit `d98d3837`, fixes both; the constitution and architecture.md are unchanged from candidate 2.
+
+| Finding | Fix in candidate 3 |
+|---|---|
+| RV8-01 | Stephen chose the focus target (DEC-146): after a refreshing action focus returns to the triggering control, or, when that control is gone, to the message announcing the result. REQ-UI-01 states it; AC-45, plan section 6 row 45 and T-QUAL01-06 add a browser assertion of the focused element after each refreshing action the smoke exercises, with a seeded case that leaves focus on the page body and must fail |
+| RV8-02 | ADR-007 Decision 3: a Read member, or any account not on the list, cannot satisfy `review-evidence` once the approver list is set and read from the base branch; while it is empty any non-author counts |
+
+What RV8 still has open on the reviewer's side (rv8-complete, PRG-909): the reviewer's own hash run at the final candidate, sections 9 and 10 of this annex, and the DEC rows and baseline sections the changes cite (`sdd/records/decisions.md`, `docs/product/baseline-v0.2.md`). Subject hashes of candidate 3 are in the progress log (PRG-912).
