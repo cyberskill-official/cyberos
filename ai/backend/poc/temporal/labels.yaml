@@ -1,0 +1,46 @@
+# What each spec must stop, start or keep stating after a revision (PoC-A, #297). An entity is a node of `label`
+# whose name matches the regular expression `pattern`, asserted (open) by the spec. rev1 is the baseline: no labels.
+rev2:
+  specs:
+    SPC-2:
+      removed:
+        - {label: Database_Table, pattern: "^payments$"}
+      added:
+        - {label: Database_Table, pattern: "^payment_transactions$"}
+        - {label: Database_Table, pattern: "^refunds$"}
+        - {label: API_Endpoint, pattern: "refund$"}
+      kept:
+        - {label: Database_Table, pattern: "^orders$"}
+        - {label: Database_Table, pattern: "^users$"}
+        - {label: API_Endpoint, pattern: "payments_checkout$"}
+        - {label: API_Endpoint, pattern: "vnpay_ipn$"}
+    SPC-3:
+      removed:
+        - {label: Database_Table, pattern: "^email_outbox$"}
+        - {label: API_Endpoint, pattern: "auth_verify$"}
+      added:
+        - {label: Database_Table, pattern: "^notification_queue$"}
+        - {label: API_Endpoint, pattern: "verify_otp$"}
+      kept:
+        - {label: Database_Table, pattern: "^users$"}
+        - {label: Database_Table, pattern: "^email_verifications$"}
+        - {label: Database_Table, pattern: "^email_templates$"}
+        - {label: API_Endpoint, pattern: "auth_register$"}
+        - {label: API_Endpoint, pattern: "notifications_email$"}
+    SPC-4:  # unchanged: nothing may close
+      kept:
+        - {label: Database_Table, pattern: "^users$"}
+        - {label: Database_Table, pattern: "^audit_logs$"}
+        - {label: Database_Table, pattern: "^login_sessions$"}
+        - {label: Role, pattern: "^admin$"}
+        - {label: API_Endpoint, pattern: "users_me$"}
+rev3:
+  delete: [SPC-5]
+  specs:
+    SPC-2:
+      removed:
+        - {label: Database_Table, pattern: "^refunds$"}
+        - {label: API_Endpoint, pattern: "refund$"}
+      kept:
+        - {label: Database_Table, pattern: "^payment_transactions$"}
+        - {label: Database_Table, pattern: "^orders$"}
