@@ -1,8 +1,9 @@
 # Ten questions asked for the time of a revision (as_of: the end of that revision's ingestion), answered from the
 # top-5 results of HybridRetriever.search (PoC-A, #297). A question passes when some result contains one of
 # expect_any (case-insensitive; none listed: no requirement), no result contains any of expect_none, no result names
-# a spec of expect_spec_absent, and (expect_revision) some vector result holding an expected text was first written
-# in that spec revision. An unchanged chunk keeps the revision it was first written in.
+# a spec of expect_spec_absent, every spec of expect_spec_present is named, and (expect_revision) some vector result
+# holding an expected text was first written in that spec revision. An unchanged chunk keeps the revision it was first
+# written in. A control (ask_after) is asked right after that revision is ingested, to show the same question can fail.
 - id: Q1
   question: Dịch vụ Payment sở hữu bảng nào?
   as_of: rev1
@@ -50,3 +51,8 @@
   question: Từ điển dữ liệu của bảng users nằm ở spec nào?
   as_of: rev2
   expect_spec_absent: [SPC-5]  # asked after rev3 deleted it: a deleted spec is gone from the past too
+- id: Q10-control
+  question: Từ điển dữ liệu của bảng users nằm ở spec nào?
+  as_of: rev2
+  ask_after: rev2  # before rev3 deletes SPC-5: the spec must be found, so Q10's empty answer is the deletion's doing
+  expect_spec_present: [SPC-5]
