@@ -174,7 +174,11 @@ def summarize(report: dict) -> dict:
     wrongly_closed = [f"{r['spec']} {r['label']} {r['pattern']}" for r in kept if not r["after"]]
     answered = sum(q["ok"] for q in report["questions"])
     gone = report["delete"]
+    # SPC-4 never changes: rev2 may only send the model the chunks rev1 skipped (a skipped chunk is retried), and close
+    # nothing
+    first = report["revisions"]["rev1"]["graph"].get("SPC-4", {})
     unchanged = report["revisions"]["rev2"]["graph"].get("SPC-4", {})
+    resent = unchanged.get("extracted", -1) + unchanged.get("skipped", 0)
     checks = {
         "invalidation recall >= 0.95": recall is not None and recall >= 0.95,
         "0 kept entities wrongly closed": not wrongly_closed,
@@ -183,7 +187,9 @@ def summarize(report: dict) -> dict:
             gone["nodes"] == gone["relationships"] == gone["source_nodes"] == gone["points"] == 0
         ),
         "shared users table survives": gone["users_table_open"] and "SPC-5" not in gone["users_table_specs"],
-        "unchanged SPC-4 not extracted again": unchanged.get("extracted") == 0 and unchanged.get("closed") == 0,
+        "unchanged SPC-4 not extracted again": (
+            resent == first.get("skipped") and unchanged.get("removed") == 0 and unchanged.get("closed") == 0
+        ),
     }
     return {
         "invalidation_recall": recall,
