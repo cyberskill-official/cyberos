@@ -120,3 +120,23 @@ What this adds to the package and the review:
 - Reviewer (RV8, section 3) adds one check: each row above against its DEC rows, that nothing more or less is decided, and that the residual of DEC-135 is stated rather than dropped.
 - Records after the Gate 1: one `resolves:spec-debt-DEC-nnn` per token above in the Gate 1 row; standing section 3 lines for DEC-093 to DEC-140 lose their "open: spec-debt" notes in the same session.
 - Scope kept: v0.8 does not move the delivery logistics out of the constitution into an operations annex (DEC-143, records-growth); C-37 keeps its text plus the additions above.
+
+## 8. Package candidate 1 as written (2026-10-15)
+
+Written by the analyst on branch `rev/v0.8-2026-10-15`, commit `204a93f8`, at Stephen's request (PRG-902), after DEC-145 settled section 4 step 1 (agents stay under zintaen for now; this revision states nothing about agent accounts). The commit holds the approved files only; the records ride in the commits around it. Subject hashes are recorded in the progress log (PRG-903), not here, so the review request carries no expected values (C-36); RV8 computes them at the commit.
+
+| File | Version | What changed |
+|---|---|---|
+| `sdd/constitution.md` | 0.7 | C-34 (`.github/` needs a code owner's approval), C-35 (session end between analyst and implementer, DEC-122), C-36 (listed approvers, DEC-099), C-37 (code-owner review of `.github/`, listed approvers, the generated-block exemption of DEC-096, rule A and the settings rows of DEC-122, the ruleset sentence of DEC-097); traceability rows |
+| `sdd/specs/sdd-first-gui/spec.md` | 0.5 | Section 5 Delivery row (owners add versions, DEC-137; reject verdict and Changes requested, DEC-144); section 6 submit row (named runs, ASCII reference), Gate 2 row (counted runs, acknowledgement), inference row (source AI only from the connector); section 7 bind fields (DEC-127); REQ-AI-02 (proposal shape, DEC-093), REQ-AI-07 (settlement, DEC-128), REQ-AI-08 refinement (pairing limits); REQ-UI-01 (accessibility); AC-02 (protected org policy and profiles), AC-29 (matching and ASCII rules, DEC-135 residual stated); new AC-44, AC-45, AC-46; traceability row |
+| `sdd/plan/plan.md` | 0.8 | Section 1: path to the first Gate 2 (DEC-118), the kit as process tooling (DEC-142); section 2 delivery-controls row (DEC-097, DEC-099); section 6 heading and its sentence (section 5 of this annex), rows 02, 07, 15, 17, 29 and new rows 44 to 46 |
+| `sdd/plan/adr/ADR-007-...md` | amended | Context (the workflow gap); Decision 2 (`.github/` approval, listed approvers, DEC-096, DEC-122), Decision 3 (listed approvers; corrected "cannot change the rule"), Decision 4 (code-owner review, `.github/CODEOWNERS`); two alternatives; consequences |
+| `sdd/plan/architecture.md` | 0.2 | Header and title line only (REC-AUDIT-001 F-2) |
+| `sdd/tasks/tasks.md` | 0.8 | T-READY01-01 (T-PORT01-03 left out, DEC-118; AC-44 to AC-46 added); section 17 delivery rule (DEC-097, DEC-099); new T-QUAL01-06 (accessibility pass, AC-45) |
+
+Points for readiness and RV8 beyond section 3:
+
+- The specification changes, so section 1's sentence "No product requirement changes and no work package is added" no longer holds: REQ-UI-01 and AC-45 are not in baseline section 9 (added under DEC-121 like AC-41 under DEC-068), and T-QUAL01-06 is a new task in the authorized package SDD-QUAL-01. The Gate 1 verdict should therefore name its scope explicitly (for example `scope:SDD-QUAL-01` for T-QUAL01-06) rather than add no scope token as section 4 step 5 first assumed.
+- AC-43 stays reserved; the new criteria are AC-44 to AC-46.
+- Until the Gate 1 verdict names this commit, `status.py --check` fails on this branch with "approved content EDITED since Gate 1" (C-13, by design), so the branch's pull request cannot pass `gate` before the verdict row is on it.
+- Section 2's follow-ups (the CODEOWNERS pull request, the approver list, the ruleset change and the probe) stay after the Gate 1, in that order.
