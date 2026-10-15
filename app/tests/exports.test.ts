@@ -216,11 +216,22 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     return s;
   };
 
-  it("a run recorded by a member the delivery does not declare cannot block it (0077: no member can stop another's Gate 2)", async () => {
+  it("a run recorded by a member the delivery does not declare cannot block it (0077), but the approver acknowledges it to accept (DEC-136)", async () => {
     const poison = await runFor(contract, "commit P", ["T-ELSEWHERE-02"], R);   // R is a member, but neither contributor nor operator of the delivery
     const s = await assessed("Delivery another member raced", "commit P");
     expect((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b).toEqual([]);
-    expect((await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable()])).status).toBe("accepted");
+    const ack = async (runs?: string[]) => JSON.stringify({ ...JSON.parse(await notApplicable()), ...(runs ? { acknowledged_runs: runs } : {}) });
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack()]))
+      .rejects.toThrow(new RegExp(`run\\(s\\) ${poison.run_manifest_id} of the delivered output .* the approver acknowledges each to accept \\(DEC-136\\)`));
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack([poison.run_manifest_id, runIn.run_manifest_id])]))
+      .rejects.toThrow(/need no acknowledgement/);
+    await expect(rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, JSON.stringify({ ...JSON.parse(await ack()), acknowledged_runs: "all" })]))
+      .rejects.toThrow(/acknowledged_runs is a list of run manifest ids/);
+    const v0 = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
+    expect(v0.generated_scope.runs).toEqual([expect.objectContaining({ id: poison.run_manifest_id, named: false, to_acknowledge: true })]);
+    const a = await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await ack([poison.run_manifest_id])]);
+    expect(a.status).toBe("accepted");
+    expect(a.generated_scope.acknowledged_runs).toEqual([poison.run_manifest_id]);   // recorded on the decision; still not counted
     // the trace counts the runs the gate counts (0078): accepted and in scope, the other member's run shown as not counted
     const t = await rpc("trace_revision", [rev.revision_id, U.demo]);
     const v = t.deliveries.find((x: any) => x.title === "Delivery another member raced").submissions[0];
@@ -395,6 +406,29 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     // the view gives the same blockers as acceptance_blockers, with scope_blockers computed once
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
     expect(v.acceptance_blockers).toEqual((await db.query<{ b: string[] }>(`select acceptance_blockers($1) as b`, [s.submission_id])).rows[0].b);
+  });
+
+  it("only uncounted out-of-scope runs recorded by the submission need acknowledging: a later run or an in-scope one does not (DEC-136)", async () => {
+    await runFor(contract, "commit K", ["T-GUI01-03"], R);                 // an undeclared member's run, within the revision's tasks
+    const s = await assessed("Delivery with in-scope and later runs", "commit K");
+    await runFor(contract, "commit K", ["T-ELSEWHERE-12"], R);             // out of scope, but recorded after the submission
+    expect((await db.query<{ r: string[] }>(`select runs_to_acknowledge($1) as r`, [s.submission_id])).rows[0].r).toEqual([]);
+    const a = await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable()]);
+    expect(a.generated_scope.acknowledged_runs).toEqual([]);
+  });
+
+  it("only a delivery's owners add a version: its creator, a version's submitter and a declared human; the approver and other members start a new delivery (DEC-137)", async () => {
+    const again = (delivery: string, actor: string, decl = U.demo) => rpc("submit_delivery", [pkg, delivery, null, rev.revision_id, rev.content_sha256, "commit O", null, null,
+      JSON.stringify([{ human_id: decl, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, actor, randomUUID(), "[]"]);
+    const first = await rpc("submit_delivery", [pkg, null, "Owned delivery", rev.revision_id, rev.content_sha256, "commit O", null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID(), "[]"]);
+    for (const outsider of [R, U.stephen])   // a member, and the approver, neither creator, submitter nor declared
+      await expect(again(first.delivery_id, outsider)).rejects.toThrow(/only the delivery's owners .* start a new delivery \(DEC-137\)/);
+    expect((await rpc("delivery_view", [first.delivery_id, R])).can_add_version).toBe(false);
+    expect((await rpc("delivery_view", [first.delivery_id, U.demo])).can_add_version).toBe(true);
+    expect((await again(first.delivery_id, U.demo)).version).toBe(2);               // the declared human
+    expect((await again(first.delivery_id, W, R)).version).toBe(3);                 // the creator, declaring R this time
+    expect((await again(first.delivery_id, R)).version).toBe(4);                   // R, declared on version 3, is now an owner
   });
 
   it("run_candidates lists the project's runs to members only, newest first, with each run's out-of-scope tasks (DEC-133)", async () => {

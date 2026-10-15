@@ -6,7 +6,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { open, type Db } from "../db";
-import { noNamedRun, normCommit, runStanding, sameCommit } from "@/ui/outcomes";
+import { noNamedRun, normCommit, runStanding, sameCommit, unacknowledged } from "@/ui/outcomes";
+import { parseGeneratedScope } from "@/domain/deliveries";
 
 const src = (...p: string[]) => readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", ...p), "utf8");
 const CASES: [string | null, string | null][] = [
@@ -51,5 +52,28 @@ describe("runs on the delivery page and the submit form (DEC-133, scope-binding-
     const f = src("new", "SubmitForm.tsx");
     expect(f).toMatch(/const byPrefix = runs\.filter\(\(x\) => normCommit\(outputRef\) !== "" && !forOutput\.includes\(x\) && sameCommit\(x\.output_commit, outputRef\)\);/);
     expect(f).toMatch(/byPrefix\.length > 0 &&/);
+  });
+});
+
+describe("the approver acknowledges uncounted out-of-scope runs (DEC-136) and only owners add versions (DEC-137)", () => {
+  it("acceptance waits until every run to acknowledge is ticked; runs that need none are ignored", () => {
+    const runs = [{ id: "a", to_acknowledge: true }, { id: "b", to_acknowledge: false }, { id: "c", to_acknowledge: true }];
+    expect(unacknowledged(runs, [])).toEqual(["a", "c"]);
+    expect(unacknowledged(runs, ["a"])).toEqual(["c"]);
+    expect(unacknowledged(runs, ["a", "c", "b"])).toEqual([]);
+    const panel = src("[deliveryId]", "ReviewActions.tsx");
+    expect(panel).toMatch(/const acceptable = changedUnits\.length > 0 && scope\.length === 0 && pendingAck\.length === 0 &&/);
+    expect(panel).toMatch(/acknowledgedRuns: toAcknowledge\.map\(\(r\) => r\.id\)\.filter\(\(id\) => acked\.includes\(id\)\)/);
+  });
+  it("the route passes acknowledged runs on as ids, and refuses anything else", () => {
+    const base = { applies: false, changedUnits: ["app/src/x.ts"], coverageVersion: "a".repeat(64) };
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(parseGeneratedScope({ ...base, acknowledgedRuns: [id] })).toMatchObject({ acknowledged_runs: [id] });
+    expect(parseGeneratedScope(base)).not.toHaveProperty("acknowledged_runs");
+    expect(() => parseGeneratedScope({ ...base, acknowledgedRuns: "all" })).toThrow(/acknowledgedRuns must list run manifest ids/);
+    expect(() => parseGeneratedScope({ ...base, acknowledgedRuns: ["not-a-uuid"] })).toThrow();
+  });
+  it("the page offers a new version only to the delivery's owners", () => {
+    expect(src("[deliveryId]", "page.tsx")).toMatch(/\{v\.can_add_version \? <Link href=\{`\$\{base\}\/deliveries\/new\?delivery=/);
   });
 });

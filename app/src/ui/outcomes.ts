@@ -110,12 +110,16 @@ export function sameCommit(a: string | null | undefined, b: string | null | unde
 export const runStanding = (r: { id: string; named: boolean }, citedRunId: string | null | undefined): "named" | "cited" | "unnamed" =>
   r.named ? "named" : citedRunId === r.id ? "cited" : "unnamed";
 
+/** The runs the approver must still acknowledge before accepting (DEC-136, 0082): uncounted out-of-scope runs not yet ticked. */
+export const unacknowledged = (runs: readonly { id: string; to_acknowledge: boolean }[], acked: readonly string[]): string[] =>
+  runs.filter((r) => r.to_acknowledge && !acked.includes(r.id)).map((r) => r.id);
+
 /** Whether the page warns that no run can be cited: none of the listed runs is named, though some may match by prefix. */
 export const noNamedRun = (runs: readonly { named: boolean }[]): boolean => !runs.some((r) => r.named);
 
 /** A run as delivery_generated_scope lists it (0026, 0079). */
 export type ScopeRun = { id: string; contract_id: string; contract_sha256: string; kind: string; output_commit: string | null; outputs: string[];
-  all_checks_passed: boolean; source_matches: boolean; named: boolean; recorded_by: string; out_of_scope_tasks: string[];
+  all_checks_passed: boolean; source_matches: boolean; named: boolean; to_acknowledge: boolean; recorded_by: string; out_of_scope_tasks: string[];
   assessment: { verdict: string; assessor: string; at: string } | null };
 
 /** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding

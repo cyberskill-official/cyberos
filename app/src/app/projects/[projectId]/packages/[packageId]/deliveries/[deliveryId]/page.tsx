@@ -19,7 +19,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   assessment_refusal: string | null;
   findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string; can_resolve: boolean;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
-type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean;
+type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
   is_god: boolean; override_rules: string[]; submissions: Sub[] };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
@@ -43,6 +43,8 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
       {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
             {runStanding(r, decided?.run_manifest_id) === "named" ? "named by this version" : runStanding(r, decided?.run_manifest_id) === "cited" ? "cited by the decision"
               : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
+            {r.to_acknowledge && <><strong>not counted, and the approver acknowledges it before accepting (DEC-136)</strong>;{" "}</>}
+            {decided?.acknowledged_runs?.includes(r.id) && <><strong>acknowledged by the decision, not counted (DEC-136)</strong>;{" "}</>}
             {r.out_of_scope_tasks.length > 0 ? <strong>tasks outside the approved revision: {r.out_of_scope_tasks.join(", ")}</strong> : "tasks within the approved revision"};{" "}
             checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
             {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>}
@@ -61,7 +63,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <h1>{v.delivery.title}</h1>
       <p><strong>Who may assess (REQ-ACC-07):</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {new Date(v.evidence_reviewer.since).toLocaleString()} — never a declared contributor, the submitter or the approver.</>
         : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
-      <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link></p>
+      <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link>
+        : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it (DEC-137); start a new delivery instead.</small>}</p>
       {v.submissions.map((s) => (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
           {s.decision && <p><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact subject {sha(s.decision.subject_sha256)}.{" "}
