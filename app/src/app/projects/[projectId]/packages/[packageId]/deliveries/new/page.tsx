@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { SubmitForm, type RunCandidate } from "./SubmitForm";
 export const dynamic = "force-dynamic";
 type Pkg = { package: { id: string; title: string; current_approved_revision: string | null } };
 type Rev = { revision: { id: string; rev: number; content_sha256: string }; content: { criteria?: Array<{ id: string; text: string; check?: string }> }; members: Array<{ user_id: string; email: string }> };
-type Del = { delivery: { id: string; title: string; package_id: string }; submissions: Array<{ version: number }> };
+type Del = { delivery: { id: string; title: string; package_id: string }; can_add_version: boolean; submissions: Array<{ version: number }> };
 // Result form (T-GUI04-01, REQ-J05-01, AC-15): submits against the package's current approved revision; ?delivery=<id> adds a new version.
 export default async function NewDelivery({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams: Promise<{ delivery?: string }> }) {
   const { projectId, packageId } = await params; const { delivery } = await searchParams;
@@ -20,6 +21,11 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   const runs = await loadView<RunCandidate[]>("run_candidates", { p_package: packageId });   // the runs a version may name (DEC-133)
   if ("error" in runs || !runs.actorId) return <Gate state={"error" in runs ? runs.error : "ERROR"} />;
   if (delivery) { const d = await loadView<Del>("delivery_view", { p_delivery: delivery }); if ("error" in d || !d.actorId) return <Gate state={"error" in d ? d.error : "ERROR"} />; existing = d.data; }
+  // DEC-137: only the delivery's owners add a version; anyone else is told so here, not only when the server refuses the submission
+  if (existing && !existing.can_add_version) return (
+    <Shell crumbs={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
+      <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it (DEC-137).{" "}
+        <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Panel></Shell>);
   return (
     <Shell crumbs={crumbs}>
       <h1>{existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery"}</h1>

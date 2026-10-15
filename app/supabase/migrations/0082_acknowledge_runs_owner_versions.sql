@@ -11,8 +11,29 @@
 -- - delivery_owner / submit_delivery: a version is added to an existing delivery only by its creator, the submitter of one of its
 --   versions or a human one of its versions declares; anyone else starts a new delivery (refused with the reason, 422). The
 --   latest-version rule of gate2_accept (AC-17) is unchanged; delivery_view says whether the viewer may add a version.
+-- - scope_blockers, runs_to_acknowledge and delivery_generated_scope take the counted runs when the caller has them, so delivery_view
+--   computes counted_scope_runs once per version (C-37 review of 7b6ecd62, low 5); gate2_accept refuses a run acknowledged twice.
 
 alter table submissions add column if not exists matching_runs uuid[];
+drop function if exists scope_blockers(uuid, uuid);
+drop function if exists delivery_generated_scope(uuid);
+
+create or replace function scope_blockers(p_submission uuid, p_cited_run uuid default null, p_counted uuid[] default null) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare s submissions; v_out jsonb := '[]'::jsonb; v_counted uuid[]; o record;
+begin
+  select * into s from submissions where id = p_submission;
+  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  v_counted := coalesce(p_counted, counted_scope_runs(p_submission, p_cited_run));   -- once, or as the caller computed it (0082)
+  for o in select r.id, r.created_at, task_scope_ok(r.task_scope) as readable from run_manifests r where r.id = any(v_counted) order by r.created_at, r.id loop
+    if not o.readable then
+      v_out := v_out || to_jsonb(format('run %s records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)', o.id));
+    else
+      v_out := v_out || coalesce((select jsonb_agg(to_jsonb(format('run %s worked on task %s, outside the approved revision''s tasks: out-of-scope work cannot satisfy acceptance (AC-29)', o.id, t)) order by t)
+                                    from jsonb_array_elements_text(run_out_of_scope_tasks(o.id, s.revision_id)) t), '[]'::jsonb);
+    end if;
+  end loop;
+  return v_out;
+end $$;
 
 create or replace function delivery_owner(p_delivery uuid, p_actor uuid) returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from deliveries where id = p_delivery and created_by = p_actor)
@@ -20,12 +41,12 @@ create or replace function delivery_owner(p_delivery uuid, p_actor uuid) returns
       or exists (select 1 from submission_declarations d join submissions x on x.id = d.submission_id where x.delivery_id = p_delivery and d.human_id = p_actor);
 $$;
 
-create or replace function runs_to_acknowledge(p_submission uuid, p_cited_run uuid default null) returns uuid[] language plpgsql stable security definer set search_path = public as $$
+create or replace function runs_to_acknowledge(p_submission uuid, p_cited_run uuid default null, p_counted uuid[] default null) returns uuid[] language plpgsql stable security definer set search_path = public as $$
 declare s submissions; v_counted uuid[]; v_out uuid[];
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_counted := counted_scope_runs(p_submission, p_cited_run);
+  v_counted := coalesce(p_counted, counted_scope_runs(p_submission, p_cited_run));
   select coalesce(array_agg(r.id order by r.created_at, r.id), '{}') into v_out from run_manifests r
    where r.project_id = s.project_id and not (r.id = any(v_counted))
      and (r.id = any(s.matching_runs)
@@ -209,6 +230,10 @@ begin
           or exists (select 1 from jsonb_array_elements(p_generated_scope->'acknowledged_runs') x where jsonb_typeof(x) <> 'string' or try_uuid(x #>> '{}') is null)) then
     raise exception 'ERR_UNPROCESSABLE: acknowledged_runs is a list of run manifest ids (DEC-136)' using errcode = 'P0001';
   end if;
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(p_generated_scope) = 'object' and jsonb_typeof(p_generated_scope->'acknowledged_runs') = 'array'
+                                                      then p_generated_scope->'acknowledged_runs' else '[]'::jsonb end) x group by try_uuid(x) having count(*) > 1) then
+    raise exception 'ERR_UNPROCESSABLE: a run is acknowledged once (DEC-136)' using errcode = 'P0001';
+  end if;
   select coalesce(array_agg(distinct try_uuid(x)), '{}') into v_ack
     from jsonb_array_elements_text(case when jsonb_typeof(p_generated_scope) = 'object' and jsonb_typeof(p_generated_scope->'acknowledged_runs') = 'array'
                                         then p_generated_scope->'acknowledged_runs' else '[]'::jsonb end) x;
@@ -280,7 +305,7 @@ begin
     'overridden_blockers', case when v_rule = 'C-12' then v_block else '[]'::jsonb end, 'generated_scope', v_gs));
 end $function$;
 
-CREATE OR REPLACE FUNCTION public.delivery_generated_scope(p_submission uuid)
+CREATE OR REPLACE FUNCTION public.delivery_generated_scope(p_submission uuid, p_counted uuid[] DEFAULT NULL::uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -290,7 +315,7 @@ declare s submissions; v_ack uuid[];
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_ack := runs_to_acknowledge(s.id);   -- DEC-136
+  v_ack := runs_to_acknowledge(s.id, null, p_counted);   -- DEC-136
   return jsonb_build_object(
     'coverage_version', coverage_inventory_version(s.project_id),
     'generated_units', coalesce((select jsonb_agg(c.unit order by c.unit) from current_coverage_units(s.project_id) c where c.classification = 'generated'), '[]'::jsonb),
@@ -360,18 +385,19 @@ begin
         'overrides', overrides_for_subject('delivery', s.id),
         'override_count', (select count(*) from overrides o where o.subject_kind = 'delivery' and o.subject_id = s.id),
         'is_latest', s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id),
-        'generated_scope', delivery_generated_scope(s.id),
+        'generated_scope', delivery_generated_scope(s.id, cr.counted),
         'assessment_refusal', assessment_refusal(s.id, p_actor),
         'blockers', submission_blockers(s.id),
         'acceptance_blockers', acceptance_blockers_unscoped(s.id) || sb.blockers,   -- 0081: scope_blockers once per version
         'scope_blockers', sb.blockers,
         'runs', coalesce((select jsonb_agg(sr.run_manifest_id order by sr.run_manifest_id) from submission_runs sr where sr.submission_id = s.id), '[]'::jsonb)) order by s.version desc)
-      from submissions s join package_revisions r on r.id = s.revision_id cross join lateral (select scope_blockers(s.id) as blockers) sb where s.delivery_id = v.id), '[]'::jsonb));
+      from submissions s join package_revisions r on r.id = s.revision_id cross join lateral (select counted_scope_runs(s.id) as counted) cr
+        cross join lateral (select scope_blockers(s.id, null, cr.counted) as blockers) sb where s.delivery_id = v.id), '[]'::jsonb));
 end $function$;
 
-revoke execute on function delivery_owner(uuid, uuid), runs_to_acknowledge(uuid, uuid),
+revoke execute on function delivery_owner(uuid, uuid), runs_to_acknowledge(uuid, uuid, uuid[]), scope_blockers(uuid, uuid, uuid[]),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), gate2_accept(uuid, text, uuid, uuid, uuid, jsonb),
-  delivery_generated_scope(uuid), delivery_view(uuid, uuid) from public, anon, authenticated;
-grant execute on function delivery_owner(uuid, uuid), runs_to_acknowledge(uuid, uuid),
+  delivery_generated_scope(uuid, uuid[]), delivery_view(uuid, uuid) from public, anon, authenticated;
+grant execute on function delivery_owner(uuid, uuid), runs_to_acknowledge(uuid, uuid, uuid[]), scope_blockers(uuid, uuid, uuid[]),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), gate2_accept(uuid, text, uuid, uuid, uuid, jsonb),
-  delivery_generated_scope(uuid), delivery_view(uuid, uuid) to service_role;
+  delivery_generated_scope(uuid, uuid[]), delivery_view(uuid, uuid) to service_role;

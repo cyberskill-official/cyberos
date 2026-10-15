@@ -2,9 +2,10 @@
 -- afa50299, PRG-866; amends 0076, 0079).
 -- - trim_commit / norm_commit: a commit reference is trimmed of every kind of leading and trailing whitespace (tabs, line breaks,
 --   no-break and zero-width spaces, not only spaces); same_commit, the named-run check of submit_delivery and the proof's output
---   check use it, so a commit pasted with a line break no longer hides a run (DEC-135's rule, applied to all whitespace);
--- - run_manifest_shape: a run manifest is checked when it is written: its output commit is stored trimmed, and an empty one or one
---   holding a control character is refused; its task_scope must be an object whose tasks, when given, is a list of task ids.
+--   check use it, so whitespace around a commit no longer hides a run (DEC-135's rule, applied to all whitespace);
+-- - run_manifest_shape: a run manifest is checked when it is written: its output commit is stored trimmed, and one that is empty or
+--   holds a control character (tab and line breaks included) or an invisible or no-break space inside is refused (C-37 review of
+--   7b6ecd62, low 1); its task_scope must be an object whose tasks, when given, is a list of task ids.
 --   Until now any JSON was stored, and a task list that was not an array counted as no tasks, so as in scope;
 -- - task_scope_ok: runs stored before this check with a task scope that is not such a list are out of scope wherever scope is
 --   read (run_out_of_scope_tasks, scope_blockers, the trace), with their own blocker, instead of counting as in scope;
@@ -14,6 +15,8 @@
 --   after it. Versions submitted before this migration (scope_runs null) keep the time comparison;
 -- - acceptance_blockers_unscoped: acceptance_blockers without the scope part, so delivery_view computes scope_blockers once per
 --   version instead of twice (acceptance_blockers is unchanged for its other callers).
+-- Residual: a plain space inside a commit is allowed (a non-hex reference such as a tag may hold one), and a hex commit with one
+-- inside stops being hex and matches only its exact spelling (DEC-135's residual).
 -- Unchanged on purpose: a hexadecimal reference of 7 or more characters matches as a prefix even when it is all digits, as DEC-135
 -- states; a named run still needs the exact commit after trimming and lower-casing (DEC-135).
 
@@ -51,8 +54,8 @@ create or replace function run_manifest_shape() returns trigger language plpgsql
 begin
   if new.output_commit is not null then
     new.output_commit := trim_commit(new.output_commit);
-    if new.output_commit = '' or new.output_commit ~ '[[:cntrl:]]' then
-      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a control character' using errcode = 'P0001';
+    if new.output_commit = '' or new.output_commit ~ '[[:cntrl:]\u00a0\u1680\u180e\u2000-\u200b\u200c\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]' then
+      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a control character or an invisible or no-break space' using errcode = 'P0001';
     end if;
   end if;
   if not task_scope_ok(new.task_scope) then

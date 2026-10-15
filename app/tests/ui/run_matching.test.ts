@@ -75,5 +75,7 @@ describe("the approver acknowledges uncounted out-of-scope runs (DEC-136) and on
   });
   it("the page offers a new version only to the delivery's owners", () => {
     expect(src("[deliveryId]", "page.tsx")).toMatch(/\{v\.can_add_version \? <Link href=\{`\$\{base\}\/deliveries\/new\?delivery=/);
+    // and the new-version page tells anyone else before they fill the form (C-37 review of 7b6ecd62, low 4)
+    expect(src("new", "page.tsx")).toMatch(/if \(existing && !existing\.can_add_version\) return \(/);
   });
 });

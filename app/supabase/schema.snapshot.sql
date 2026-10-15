@@ -2585,7 +2585,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.declare_contribution(p_revision uuid, p_human uuid, p_kind text, p_agent_label text, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- delivery_generated_scope
-CREATE OR REPLACE FUNCTION public.delivery_generated_scope(p_submission uuid)
+CREATE OR REPLACE FUNCTION public.delivery_generated_scope(p_submission uuid, p_counted uuid[] DEFAULT NULL::uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -2595,7 +2595,7 @@ declare s submissions; v_ack uuid[];
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_ack := runs_to_acknowledge(s.id);   -- DEC-136
+  v_ack := runs_to_acknowledge(s.id, null, p_counted);   -- DEC-136
   return jsonb_build_object(
     'coverage_version', coverage_inventory_version(s.project_id),
     'generated_units', coalesce((select jsonb_agg(c.unit order by c.unit) from current_coverage_units(s.project_id) c where c.classification = 'generated'), '[]'::jsonb),
@@ -2613,7 +2613,7 @@ begin
                                  from proofs p where p.run_manifest_id = r.id and generation_proof_assessor_ok(p.id, s.id) order by p.seq desc limit 1)) order by r.created_at)
                   from run_manifests r where r.project_id = s.project_id and same_commit(r.output_commit, s.output_ref)), '[]'::jsonb));   -- DEC-135
 end $function$;
-GRANT EXECUTE ON FUNCTION public.delivery_generated_scope(p_submission uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.delivery_generated_scope(p_submission uuid, p_counted uuid[]) TO service_role;
 
 -- delivery_owner
 CREATE OR REPLACE FUNCTION public.delivery_owner(p_delivery uuid, p_actor uuid)
@@ -2680,13 +2680,14 @@ begin
         'overrides', overrides_for_subject('delivery', s.id),
         'override_count', (select count(*) from overrides o where o.subject_kind = 'delivery' and o.subject_id = s.id),
         'is_latest', s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id),
-        'generated_scope', delivery_generated_scope(s.id),
+        'generated_scope', delivery_generated_scope(s.id, cr.counted),
         'assessment_refusal', assessment_refusal(s.id, p_actor),
         'blockers', submission_blockers(s.id),
         'acceptance_blockers', acceptance_blockers_unscoped(s.id) || sb.blockers,   -- 0081: scope_blockers once per version
         'scope_blockers', sb.blockers,
         'runs', coalesce((select jsonb_agg(sr.run_manifest_id order by sr.run_manifest_id) from submission_runs sr where sr.submission_id = s.id), '[]'::jsonb)) order by s.version desc)
-      from submissions s join package_revisions r on r.id = s.revision_id cross join lateral (select scope_blockers(s.id) as blockers) sb where s.delivery_id = v.id), '[]'::jsonb));
+      from submissions s join package_revisions r on r.id = s.revision_id cross join lateral (select counted_scope_runs(s.id) as counted) cr
+        cross join lateral (select scope_blockers(s.id, null, cr.counted) as blockers) sb where s.delivery_id = v.id), '[]'::jsonb));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.delivery_view(p_delivery uuid, p_actor uuid) TO service_role;
 
@@ -3125,6 +3126,10 @@ begin
      and (jsonb_typeof(p_generated_scope->'acknowledged_runs') <> 'array'
           or exists (select 1 from jsonb_array_elements(p_generated_scope->'acknowledged_runs') x where jsonb_typeof(x) <> 'string' or try_uuid(x #>> '{}') is null)) then
     raise exception 'ERR_UNPROCESSABLE: acknowledged_runs is a list of run manifest ids (DEC-136)' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(p_generated_scope) = 'object' and jsonb_typeof(p_generated_scope->'acknowledged_runs') = 'array'
+                                                      then p_generated_scope->'acknowledged_runs' else '[]'::jsonb end) x group by try_uuid(x) having count(*) > 1) then
+    raise exception 'ERR_UNPROCESSABLE: a run is acknowledged once (DEC-136)' using errcode = 'P0001';
   end if;
   select coalesce(array_agg(distinct try_uuid(x)), '{}') into v_ack
     from jsonb_array_elements_text(case when jsonb_typeof(p_generated_scope) = 'object' and jsonb_typeof(p_generated_scope->'acknowledged_runs') = 'array'
@@ -5191,8 +5196,8 @@ AS $function$
 begin
   if new.output_commit is not null then
     new.output_commit := trim_commit(new.output_commit);
-    if new.output_commit = '' or new.output_commit ~ '[[:cntrl:]]' then
-      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a control character' using errcode = 'P0001';
+    if new.output_commit = '' or new.output_commit ~ '[[:cntrl:]\u00a0\u1680\u180e\u2000-\u200b\u200c\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]' then
+      raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a control character or an invisible or no-break space' using errcode = 'P0001';
     end if;
   end if;
   if not task_scope_ok(new.task_scope) then
@@ -5219,7 +5224,7 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.run_out_of_scope_tasks(p_run uuid, p_revision uuid) TO service_role;
 
 -- runs_to_acknowledge
-CREATE OR REPLACE FUNCTION public.runs_to_acknowledge(p_submission uuid, p_cited_run uuid DEFAULT NULL::uuid)
+CREATE OR REPLACE FUNCTION public.runs_to_acknowledge(p_submission uuid, p_cited_run uuid DEFAULT NULL::uuid, p_counted uuid[] DEFAULT NULL::uuid[])
  RETURNS uuid[]
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -5229,7 +5234,7 @@ declare s submissions; v_counted uuid[]; v_out uuid[];
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_counted := counted_scope_runs(p_submission, p_cited_run);
+  v_counted := coalesce(p_counted, counted_scope_runs(p_submission, p_cited_run));
   select coalesce(array_agg(r.id order by r.created_at, r.id), '{}') into v_out from run_manifests r
    where r.project_id = s.project_id and not (r.id = any(v_counted))
      and (r.id = any(s.matching_runs)
@@ -5237,7 +5242,7 @@ begin
      and jsonb_array_length(run_out_of_scope_tasks(r.id, s.revision_id)) > 0;
   return v_out;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.runs_to_acknowledge(p_submission uuid, p_cited_run uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.runs_to_acknowledge(p_submission uuid, p_cited_run uuid, p_counted uuid[]) TO service_role;
 
 -- same_commit
 CREATE OR REPLACE FUNCTION public.same_commit(a text, b text)
@@ -5305,7 +5310,7 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.save_draft(p_project uuid, p_draft uuid, p_expected_version integer, p_content jsonb, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- scope_blockers
-CREATE OR REPLACE FUNCTION public.scope_blockers(p_submission uuid, p_cited_run uuid DEFAULT NULL::uuid)
+CREATE OR REPLACE FUNCTION public.scope_blockers(p_submission uuid, p_cited_run uuid DEFAULT NULL::uuid, p_counted uuid[] DEFAULT NULL::uuid[])
  RETURNS jsonb
  LANGUAGE plpgsql
  STABLE SECURITY DEFINER
@@ -5315,7 +5320,7 @@ declare s submissions; v_out jsonb := '[]'::jsonb; v_counted uuid[]; o record;
 begin
   select * into s from submissions where id = p_submission;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_counted := counted_scope_runs(p_submission, p_cited_run);   -- once, not per row
+  v_counted := coalesce(p_counted, counted_scope_runs(p_submission, p_cited_run));   -- once, or as the caller computed it (0082)
   for o in select r.id, r.created_at, task_scope_ok(r.task_scope) as readable from run_manifests r where r.id = any(v_counted) order by r.created_at, r.id loop
     if not o.readable then
       v_out := v_out || to_jsonb(format('run %s records a task scope that is not a list of task ids, so its scope cannot be checked: unreadable scope cannot satisfy acceptance (AC-29)', o.id));
@@ -5326,7 +5331,7 @@ begin
   end loop;
   return v_out;
 end $function$;
-GRANT EXECUTE ON FUNCTION public.scope_blockers(p_submission uuid, p_cited_run uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.scope_blockers(p_submission uuid, p_cited_run uuid, p_counted uuid[]) TO service_role;
 
 -- select_context
 CREATE OR REPLACE FUNCTION public.select_context(p_conversation uuid, p_ref_type text, p_ref_id text, p_actor uuid, p_request_id uuid)
