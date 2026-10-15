@@ -8,7 +8,9 @@ import { requireSha } from "./packages";
 export type Declaration = { human_id: string; role: "contributor" | "operator"; agent_label: string | null };
 export type Evidence = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
 export type SubmitInput = { packageId: string; deliveryId: string | null; title: string | null; revisionId: string; revisionSha256: string; outputRef: string;
-  outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string };
+  outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string;
+  /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */
+  runs: string[] };
 
 const opt = (v: unknown, name: string, max = 500): string | null => {
   if (v == null || v === "") return null;
@@ -33,6 +35,13 @@ function evidenceItems(v: unknown): Evidence[] {
   return items as unknown as Evidence[];
 }
 
+/** Named runs: absent means none; otherwise up to 100 run manifest ids. */
+function runIds(v: unknown): string[] {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.length > 100) throw new DomainError("UNPROCESSABLE", "runs must be an array of up to 100 run manifest ids");
+  return v.map((x, i) => requireUuid(x, `runs[${i}]`));
+}
+
 /** Validates the request body shape; the transition function checks authority, references, declarations and evidence. */
 export function parseSubmission(b: Record<string, unknown>, packageId: string, actorId: string): SubmitInput {
   const outputRef = opt(b.outputRef, "outputRef", 300);
@@ -50,6 +59,7 @@ export function parseSubmission(b: Record<string, unknown>, packageId: string, a
     evidence: evidenceItems(b.evidence),
     note: opt(b.note, "note", 2000),
     requestId: requireUuid(b.requestId, "requestId"),
+    runs: runIds(b.runs),
   };
 }
 
@@ -57,7 +67,7 @@ export async function submitDelivery(db: SupabaseClient, a: SubmitInput) {
   const { data, error } = await db.rpc("submit_delivery", {
     p_package: a.packageId, p_delivery: a.deliveryId, p_title: a.title, p_revision: a.revisionId, p_revision_sha256: a.revisionSha256,
     p_output_ref: a.outputRef, p_output_sha256: a.outputSha256, p_tool_label: a.toolLabel, p_declarations: a.declarations, p_evidence: a.evidence,
-    p_note: a.note, p_actor: a.actorId, p_request_id: a.requestId });
+    p_note: a.note, p_actor: a.actorId, p_request_id: a.requestId, p_runs: a.runs });
   if (error) throw fromPostgres(error);
   return data as { status: "submitted"; package_id: string; delivery_id: string; submission_id: string; version: number; content_sha256: string; blockers: string[] };
 }

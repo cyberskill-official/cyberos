@@ -99,9 +99,15 @@ def must(root, *args):
 def text_at(root, rev, path):
     """The text of `path` at `rev`, None when `rev` has no such path. A git failure stops the check (must) instead of
     reading as an absent file, since one on both sides would compare equal, no change (review8-notes N-2): the commit
-    must be readable, presence is read from its tree (a missing blob is not an absent path), and a listed path must show."""
+    must be readable, presence is read from its tree (a missing blob is not an absent path), and a listed path must show.
+    A listed path that is not a regular file stops the check too: a directory or a submodule would show as a tree
+    listing or a commit, and a symlink (mode 120000, a blob to git) as its target string, none of them the file."""
     must(root, "cat-file", "-e", f"{rev}^{{commit}}")
-    if not must(root, "ls-tree", "-z", "--name-only", rev, "--", path).strip("\0"): return None
+    entry = must(root, "ls-tree", "-z", rev, "--", path).split("\0")[0]
+    if not entry: return None
+    mode, kind = entry.split()[:2]
+    if kind != "blob" or mode not in ("100644", "100755"):
+        raise SystemExit(f"governed paths: {path} at {rev[:12]} is not a regular file (mode {mode} {kind}); failing closed")
     return must(root, "show", f"{rev}:{path}")
 
 

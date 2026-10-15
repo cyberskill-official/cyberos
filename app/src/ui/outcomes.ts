@@ -79,8 +79,44 @@ export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string
  *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
 export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
 
-/** An acceptance blocker that names out-of-scope work (AC-29). No GOD override stands in for it (C-32; gate2_accept refuses
- *  it before any cited override, migration 0076), so the Gate 2 panel never offers C-12 for it. Matched on the fixed ending
- *  scope_blockers writes; tests/ui/scope_blockers.test.ts pins the two together. */
-export const SCOPE_BLOCKER_END = "out-of-scope work cannot satisfy acceptance (AC-29)";
-export const isScopeBlocker = (b: string): boolean => b.endsWith(SCOPE_BLOCKER_END);
+/** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
+ *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the
+ *  scope blockers as their own field (0079), so nothing is recognized by the wording of a message (release-readiness-lows). */
+export function splitBlockers(acceptance: readonly string[], scope: readonly string[]): { scope: string[]; evidence: string[] } {
+  const s = new Set(scope);
+  return { scope: [...scope], evidence: acceptance.filter((b) => !s.has(b)) };
+}
+
+/** Same reading as the database's units_overlap: the same path, or one contains the other. */
+export const overlap = (a: string, b: string): boolean => {
+  const x = a.trim().replace(/\/+$/, ""), y = b.trim().replace(/\/+$/, "");
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+};
+
+/** A commit as DEC-135 compares a named run's with the delivered version's: spaces trimmed, lower case. */
+export const normCommit = (c: string | null | undefined): string => (c ?? "").replace(/^ +| +$/g, "").toLowerCase();
+
+/** A run as delivery_generated_scope lists it (0026, 0079). */
+export type ScopeRun = { id: string; contract_id: string; contract_sha256: string; kind: string; output_commit: string | null; outputs: string[];
+  all_checks_passed: boolean; source_matches: boolean; named: boolean; recorded_by: string; out_of_scope_tasks: string[];
+  assessment: { verdict: string; assessor: string; at: string } | null };
+
+/** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding
+ *  (release-readiness-lows: with both attached the panel treated the proof as present even when it would fail). Mirrors
+ *  generated_scope_proof and gate2_accept's run checks (0026, 0079); the database decides. */
+export function proofBlockers(o: { changed: readonly string[]; contract: { id: string; contract_sha256: string } | null; run: ScopeRun | null; outputRef: string }): string[] {
+  if (!o.contract) return ["no generation manifest is attached"];
+  // a version cites only a run it names (DEC-133): a run recorded for this output but not named needs a new version that names it
+  if (!o.run) return [`no regeneration run is attached for the delivered output ${o.outputRef} (only a run this version names can be cited; a new version can name one)`];
+  const r = o.run; const out: string[] = [];
+  if (!r.named) out.push("the run is not one this version names (DEC-133)");
+  if (r.contract_id !== o.contract.id || r.contract_sha256 !== o.contract.contract_sha256) out.push("the run used another generation contract than the attached manifest");
+  if (!r.source_matches) out.push("the run did not start from the approved revision");
+  if (normCommit(r.output_commit) !== normCommit(o.outputRef)) out.push(`the run is for another output (${r.output_commit ?? "none"})`);
+  // each changed unit once, trimmed like the database's array_agg(distinct btrim(x))
+  else for (const u of [...new Set(o.changed.map((c) => c.replace(/^ +| +$/g, "")))]) if (!r.outputs.some((x) => overlap(x, u))) out.push(`code-only patch: ${u} changed but the run did not produce it`);
+  if (!r.all_checks_passed) out.push("not every approved deciding check of the run passed");
+  if (!r.assessment) out.push("the run's checks lack an independent assessment by the evidence reviewer");
+  else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");
+  return out;
+}

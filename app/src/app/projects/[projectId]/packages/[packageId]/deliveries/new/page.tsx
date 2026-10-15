@@ -1,6 +1,6 @@
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
-import { SubmitForm } from "./SubmitForm";
+import { SubmitForm, type RunCandidate } from "./SubmitForm";
 export const dynamic = "force-dynamic";
 type Pkg = { package: { id: string; title: string; current_approved_revision: string | null } };
 type Rev = { revision: { id: string; rev: number; content_sha256: string }; content: { criteria?: Array<{ id: string; text: string; check?: string }> }; members: Array<{ user_id: string; email: string }> };
@@ -17,13 +17,15 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   const r = await loadView<Rev>("revision_view", { p_revision: current });
   if ("error" in r || !r.actorId) return <Gate state={"error" in r ? r.error : "ERROR"} />;
   let existing: Del | null = null;
+  const runs = await loadView<RunCandidate[]>("run_candidates", { p_package: packageId });   // the runs a version may name (DEC-133)
+  if ("error" in runs || !runs.actorId) return <Gate state={"error" in runs ? runs.error : "ERROR"} />;
   if (delivery) { const d = await loadView<Del>("delivery_view", { p_delivery: delivery }); if ("error" in d || !d.actorId) return <Gate state={"error" in d ? d.error : "ERROR"} />; existing = d.data; }
   return (
     <Shell crumbs={crumbs}>
       <h1>{existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery"}</h1>
       <p>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the approver's Gate 2.</p>
       <SubmitForm projectId={projectId} packageId={packageId} revisionId={r.data.revision.id} revisionSha={r.data.revision.content_sha256}
-        criteria={r.data.content.criteria ?? []} members={r.data.members} actorId={p.actorId} delivery={existing ? { id: existing.delivery.id, title: existing.delivery.title, nextVersion: (existing.submissions[0]?.version ?? 0) + 1 } : null} />
+        criteria={r.data.content.criteria ?? []} members={r.data.members} runs={runs.data} actorId={p.actorId} delivery={existing ? { id: existing.delivery.id, title: existing.delivery.title, nextVersion: (existing.submissions[0]?.version ?? 0) + 1 } : null} />
     </Shell>
   );
 }

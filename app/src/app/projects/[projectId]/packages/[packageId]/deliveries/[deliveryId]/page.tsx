@@ -9,7 +9,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
-  criteria: string[]; acceptance_blockers: string[]; approver_contributed: boolean; is_latest: boolean;
+  criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; approver_contributed: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null } | null;
   generated_scope: GeneratedScopeContext;
@@ -35,9 +35,14 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
         : <p><em>Gate 2 is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
-      {!decided && gs.generated_units.length > 0 && (gs.runs.length === 0 ? <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>
-        : <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}: checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
-            {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>)}
+      {!decided && gs.generated_units.length > 0 && gs.runs.length === 0 && <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>}
+      {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
+      {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
+            {r.named ? "named by this version" : decided?.run_manifest_id === r.id ? "cited by the decision"
+              : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
+            {r.out_of_scope_tasks.length > 0 ? <strong>tasks outside the approved revision: {r.out_of_scope_tasks.join(", ")}</strong> : "tasks within the approved revision"};{" "}
+            checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
+            {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>}
     </div>
   );
 }
@@ -78,10 +83,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
-          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
-            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers}
+            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && s.is_latest && s.is_current_revision && !s.decision} overrideRules={v.override_rules}
             reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} />

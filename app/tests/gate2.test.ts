@@ -178,13 +178,17 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
       o.output === undefined ? "commit G" : o.output, JSON.stringify(o.outputs ?? { "app/src/gen/a.ts": "a".repeat(64) }),
       JSON.stringify(CHECKS.map((c) => ({ ...c, outcome: o.outcome ?? "pass", evidence: "vitest.json" }))), "[]", "[]", U.stephen, randomUUID()]);
   const proof = (runId: string, actor = R, verdict = "pass") => rpc("record_proof", [runId, verdict, "checks re-run in a clean workspace", "[]", actor, randomUUID()]);
-  const gsubmit = (output = "commit G") => rpc("submit_delivery", [gpkg, null, "Generated delivery", grev.revision_id, grev.content_sha256, output,
-    null, "Claude Code", decl(U.demo), ev, null, U.demo, randomUUID()]);
+  // DEC-133: a delivery names the runs that produced it when it is submitted, and an acceptance cites one of them
+  const gsubmit = (output = "commit G", runs: string[] = []) => rpc("submit_delivery", [gpkg, null, "Generated delivery", grev.revision_id, grev.content_sha256, output,
+    null, "Claude Code", decl(U.demo), ev, null, U.demo, randomUUID(), JSON.stringify(runs)]);
   const version = () => rpc("coverage_inventory_version", [project]);
   const stmt = async (o: Record<string, unknown>) => JSON.stringify({ applies: true, changed_units: ["app/src/gen/a.ts"], coverage_version: await version(), ...o });
   const acceptGs = (s: { submission_id: string; content_sha256: string }, gs: string | null, override: string | null = null) =>
     rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), override, gs]);
-  const ready = async (output = "commit G") => { const s = await gsubmit(output); await assessAll(s, R); return s; };
+  const ready = async (output = "commit G", runs: string[] = []) => { const s = await gsubmit(output, runs); await assessAll(s, R); return s; };
+  // the proof's own checks, for a run no acceptance can cite any more (a version names only runs of its own output commit, DEC-133)
+  const proofBlockers = async (s: { submission_id: string }, runId: string, units = ["app/src/gen/a.ts"]) =>
+    (await db.query<{ b: any }>(`select generated_scope_proof($1, $2::text[], $3, $4) as b`, [s.submission_id, units, k.contract_id, runId])).rows[0].b.blockers as string[];
 
   beforeAll(async () => {
     gpkg = (await rpc("create_package", [project, "Generated slice", U.stephen, randomUUID()])).package_id;
@@ -203,42 +207,47 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     const s = await ready();
     await expect(acceptGs(s, await stmt({}))).rejects.toThrow(/no generation manifest is attached/);
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id }))).rejects.toThrow(/no regeneration\/check evidence attached for the exact delivered output commit G/);
-    const r1 = await run();
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    const r1 = await run(); const s1 = await ready("commit G", [r1.run_manifest_id]);
+    await expect(acceptGs(s1, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
     await proof(r1.run_manifest_id, U.demo);                            // the contributor and submitter: not independent
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    await expect(acceptGs(s1, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
     // 0027 (T-EVID01-05): independent means the evidence reviewer designated when the proof was recorded, not just any other member
     const M = "00000000-0000-4000-8000-000000000006";
     await db.exec(`insert into users (id, email, admitted_at) values ('${M}', 'member@cyberskill.world', now())`);
     await rpc("add_member", [project, M, U.stephen, randomUUID()]);
     await proof(r1.run_manifest_id, M);
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
-    const r2 = await run({ outcome: "fail" }); await proof(r2.run_manifest_id);
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r2.run_manifest_id }))).rejects.toThrow(/not every approved deciding check of the regeneration passed/);
-    const r3 = await run(); await proof(r3.run_manifest_id, R, "fail");
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r3.run_manifest_id }))).rejects.toThrow(/independent assessment of the regeneration failed/);
-    expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where submission_id = $1`, [s.submission_id])).rows[0].n).toBe(0);
+    await expect(acceptGs(s1, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
+    const r2 = await run({ outcome: "fail" }); await proof(r2.run_manifest_id); const s2 = await ready("commit G", [r2.run_manifest_id]);
+    await expect(acceptGs(s2, await stmt({ contract_id: k.contract_id, run_manifest_id: r2.run_manifest_id }))).rejects.toThrow(/not every approved deciding check of the regeneration passed/);
+    const r3 = await run(); await proof(r3.run_manifest_id, R, "fail"); const s3 = await ready("commit G", [r3.run_manifest_id]);
+    await expect(acceptGs(s3, await stmt({ contract_id: k.contract_id, run_manifest_id: r3.run_manifest_id }))).rejects.toThrow(/independent assessment of the regeneration failed/);
+    for (const x of [s, s1, s2, s3])
+      expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where submission_id = $1`, [x.submission_id])).rows[0].n).toBe(0);
   });
 
   it("in scope, refused: a manifest whose generation contract or approved source does not match; a proof for another configuration or output; a code-only patch", async () => {
-    const s = await ready();
     const ro = await run({ contract: other }); await proof(ro.run_manifest_id);
-    await expect(acceptGs(s, await stmt({ contract_id: other.contract_id, run_manifest_id: ro.run_manifest_id }))).rejects.toThrow(/does not match the approved generation contract/);
     const src = await run({ source: "f".repeat(64) }); await proof(src.run_manifest_id);
+    const good = await run(); await proof(good.run_manifest_id);
+    const s = await ready("commit G", [ro.run_manifest_id, src.run_manifest_id, good.run_manifest_id]);
+    await expect(acceptGs(s, await stmt({ contract_id: other.contract_id, run_manifest_id: ro.run_manifest_id }))).rejects.toThrow(/does not match the approved generation contract/);
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: src.run_manifest_id }))).rejects.toThrow(/ran from another source/);
     await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: ro.run_manifest_id }))).rejects.toThrow(/for another configuration/);
+    // a run of another output cannot be named (DEC-133), so it cannot be cited; the proof still refuses it on its own
     const out = await run({ output: "commit H" }); await proof(out.run_manifest_id);
-    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: out.run_manifest_id }))).rejects.toThrow(/for another output \(commit H\), not the delivered output commit G/);
-    const good = await run(); await proof(good.run_manifest_id);
+    await expect(gsubmit("commit G", [out.run_manifest_id])).rejects.toThrow(/produced output commit H, not the delivered version commit G/);
+    await expect(acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: out.run_manifest_id }))).rejects.toThrow(/the cited run is not one this version names/);
+    expect(await proofBlockers(s, out.run_manifest_id)).toContain("generated scope (AC-42): the regeneration evidence is for another output (commit H), not the delivered output commit G");
     await expect(acceptGs(s, await stmt({ changed_units: ["app/src/gen/a.ts", "app/src/gen/patched.ts"], contract_id: k.contract_id, run_manifest_id: good.run_manifest_id })))
       .rejects.toThrow(/code-only patch — generated unit app\/src\/gen\/patched.ts changed but the regeneration did not produce it/);
     const patchOnly = await ready("commit P");                           // delivered output is a hand patch; the only proof is for the generator's output
-    await expect(acceptGs(patchOnly, await stmt({ contract_id: k.contract_id, run_manifest_id: good.run_manifest_id }))).rejects.toThrow(/another output \(commit G\), not the delivered output commit P/);
+    await expect(acceptGs(patchOnly, await stmt({ contract_id: k.contract_id, run_manifest_id: good.run_manifest_id }))).rejects.toThrow(/the cited run is not one this version names/);
+    expect(await proofBlockers(patchOnly, good.run_manifest_id)).toContain("generated scope (AC-42): the regeneration evidence is for another output (commit G), not the delivered output commit P");
   });
 
   it("in scope, accepted with a matching, independently assessed proof; the decision records the proof and the inventory version", async () => {
-    const s = await ready("commit OK");
     const r = await run({ output: "commit OK", outputs: { "app/src/gen/a.ts": "a".repeat(64), "app/src/gen/b.ts": "b".repeat(64) } }); const p = await proof(r.run_manifest_id);
+    const s = await ready("commit OK", [r.run_manifest_id]);
     const v = await version();
     const a = await acceptGs(s, JSON.stringify({ applies: true, changed_units: ["app/src/gen/a.ts", "app/src/gen/b.ts", "app/src/hand/x.ts"], coverage_version: v, contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
     expect(a.status).toBe("accepted");
@@ -246,6 +255,10 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
       run_manifest_id: r.run_manifest_id, proof_id: p.proof_id, override_id: null, overridden_conditions: [] });
     const row = (await db.query<any>(`select generated_scope from decisions where id = $1`, [a.decision_id])).rows[0];
     expect(row.generated_scope.condition).toBe("proof");
+    // DEC-135: a named run spelled in another case and with spaces is the delivered output for the proof too
+    const rc = await run({ output: " Commit CASE " }); await proof(rc.run_manifest_id);
+    const sc = await ready("commit case", [rc.run_manifest_id]);
+    expect((await acceptGs(sc, await stmt({ contract_id: k.contract_id, run_manifest_id: rc.run_manifest_id }))).generated_scope).toMatchObject({ condition: "proof", run_manifest_id: rc.run_manifest_id });
   });
 
   it("out of scope: accepted only with a non-applicability record naming the inventory version; refused when it lacks it or contradicts the inventory", async () => {
@@ -291,12 +304,13 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
   });
 
   it("the delivery view shows the condition: inventory version, generated units, contracts and runs for the exact output, and the recorded decision", async () => {
-    const s = await ready("commit V"); const r = await run({ output: "commit V" }); await proof(r.run_manifest_id);
+    const r = await run({ output: "commit V" }); await proof(r.run_manifest_id); const s = await ready("commit V", [r.run_manifest_id]);
     const v = await rpc("delivery_view", [s.delivery_id, U.demo]);
     const gs = v.submissions[0].generated_scope;
     expect(gs.coverage_version).toBe(await version()); expect(gs.generated_units).toEqual(["app/src/gen"]);
     expect(gs.contracts.map((c: any) => c.id)).toEqual([k.contract_id]);
     expect(gs.runs).toEqual([expect.objectContaining({ id: r.run_manifest_id, output_commit: "commit V", all_checks_passed: true, outputs: ["app/src/gen/a.ts"],
+      named: true, source_matches: true, contract_sha256: k.contract_sha256, out_of_scope_tasks: [],
       assessment: expect.objectContaining({ verdict: "pass", assessor: "reviewer@cyberskill.world" }) })]);
     await acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
     const after = await rpc("delivery_view", [s.delivery_id, U.demo]);
