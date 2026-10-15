@@ -118,8 +118,9 @@ SDD-SOURCE-01 = 522
 # Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
 # review happens when the author requests one (C-37 v0.7, DEC-086). Every other author, Dependabot included, needs an
 # approval on the head commit by an account under approvers below, other than the author. Read from the base branch by
-# review_evidence.py. Separately, a pull request that changes /.github/ needs a code owner's approval (.github/CODEOWNERS,
-# ruleset, DEC-150), the exempt authors' included.
+# review_evidence.py. Separately, a pull request that changes /.github/ needs a code owner's approval of its current
+# head commit (.github/CODEOWNERS, ruleset, DEC-150), the exempt authors' included; see review-evidence.yml's header for
+# what the ruleset does not yet enforce.
 approval_optional_authors = ["zintaen"]
 # Only approvals by these accounts count for review-evidence (C-36 v0.7, DEC-099, DEC-100); [] would count any account
 # other than the author. Set after the revision v0.8 Gate 1 (DEC-149, REV-SDD-008 section 2 step 2).

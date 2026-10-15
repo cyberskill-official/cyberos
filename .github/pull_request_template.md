@@ -10,4 +10,4 @@
 ## For the reviewer
 <!-- only when a human review is requested: what to examine -->
 
-Pull requests opened by Stephen merge when the required checks pass; a human review happens on request (C-37 v0.6, DEC-086). Any other pull request needs an approval of its latest commit by someone other than its author; a message is optional (DEC-077).
+Pull requests opened by Stephen merge when the required checks pass; a human review happens on request (C-37 v0.7, DEC-086). Any other pull request needs an approval of its latest commit by an account under `[review] approvers` in sdd/sdd.toml, other than its author; a message is optional (DEC-077, DEC-099). A pull request that changes `.github/`, Stephen's included, also needs a code owner's approval of its latest commit (.github/CODEOWNERS, DEC-097, DEC-150). A pull request with an agent review merges only with no finding of medium or higher severity open (rule A, DEC-122).
