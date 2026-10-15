@@ -141,3 +141,21 @@ async def test_reasoning_effort_is_sent_only_when_configured():
 
     assert "reasoning_effort" not in plain.calls[0]  # gpt-4o-mini refuses the parameter
     assert local.calls[0]["reasoning_effort"] == "none"  # Ollama: no thinking, several times faster
+
+
+async def test_a_chunk_still_timing_out_after_the_retries_is_skipped_for_the_next_run(caplog):
+    caplog.set_level(logging.WARNING)
+    request = httpx2.Request("POST", "http://localhost:11434/v1/chat/completions")
+    api = FakeChatAPI(json.dumps(VALID), errors=[openai.APITimeoutError(request=request) for _ in range(6)])
+
+    assert await extractor(api).extract(CHUNK) is None
+    assert len(api.calls) == 6
+    assert "SPC-1" in caplog.text and "skipped" in caplog.text
+
+
+async def test_a_wrong_api_key_still_stops_the_run():
+    request = httpx2.Request("POST", "https://api.openai.com/v1/chat/completions")
+    error = openai.AuthenticationError("bad key", response=httpx2.Response(401, request=request), body=None)
+
+    with pytest.raises(openai.AuthenticationError):
+        await extractor(FakeChatAPI(json.dumps(VALID), errors=[error])).extract(CHUNK)
