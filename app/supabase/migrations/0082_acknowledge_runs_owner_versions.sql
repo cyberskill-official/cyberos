@@ -11,6 +11,9 @@
 -- - delivery_owner / submit_delivery: a version is added to an existing delivery only by its creator, the submitter of one of its
 --   versions or a human one of its versions declares; anyone else starts a new delivery (refused with the reason, 422). The
 --   latest-version rule of gate2_accept (AC-17) is unchanged; delivery_view says whether the viewer may add a version.
+-- - submit_delivery refuses a delivered output reference that, trimmed, holds anything but printable ASCII and plain spaces
+--   (DEC-140, extending DEC-139 to the delivery's side of the match: an invisible character there hid the submitter's run); the
+--   reference is trimmed of every kind of whitespace (trim_commit) before the check and stored so, which equals btrim for a plain one.
 -- - scope_blockers, runs_to_acknowledge and delivery_generated_scope take the counted runs when the caller has them, so delivery_view
 --   computes counted_scope_runs once per version (C-37 review of 7b6ecd62, low 5); gate2_accept refuses a run acknowledged twice.
 
@@ -77,7 +80,10 @@ begin
     raise exception 'ERR_UNPROCESSABLE: revision % has not passed Gate 1; deliveries implement approved revisions only', p_revision using errcode = 'P0001';
   end if;
   if p_revision_sha256 is distinct from v_rev.content_sha256 then raise exception 'ERR_STALE: revision digest does not match' using errcode = 'P0001'; end if;
-  if p_output_ref is null or length(btrim(p_output_ref)) = 0 then raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) is required' using errcode = 'P0001'; end if;
+  if p_output_ref is null or length(trim_commit(p_output_ref)) = 0 then raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) is required' using errcode = 'P0001'; end if;
+  if not printable_ascii(trim_commit(p_output_ref)) then   -- DEC-140: checked and stored trimmed of every kind of whitespace (0081)
+    raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) holds a character other than printable ASCII and plain spaces (DEC-140)' using errcode = 'P0001';
+  end if;
   if p_output_sha256 is not null and p_output_sha256 !~ '^[0-9a-f]{64}$' then raise exception 'ERR_UNPROCESSABLE: outputSha256 must be a 64-hex sha256' using errcode = 'P0001'; end if;
 
   -- declarations: admitted current members only; operator needs the agent it ran; no duplicates or contradictions
@@ -123,7 +129,7 @@ begin
     select output_commit into v_commit from run_manifests where id = v_run and project_id = v_project;
     if not found then raise exception 'ERR_UNPROCESSABLE: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
     if coalesce(norm_commit(v_commit), '') <> norm_commit(p_output_ref) then   -- DEC-135: equal after trimming and lower-casing (0081: any whitespace)
-      raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), btrim(p_output_ref) using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), trim_commit(p_output_ref) using errcode = 'P0001';
     end if;
     v_runs := v_runs || v_run;
   end loop;
@@ -155,10 +161,10 @@ begin
   end if;
 
   v_sha := canonical_sha256(jsonb_build_object('delivery_id', v_delivery, 'version', v_version, 'package_id', p_package, 'revision_id', p_revision,
-             'revision_sha256', p_revision_sha256, 'output_ref', btrim(p_output_ref), 'output_sha256', p_output_sha256, 'tool_label', p_tool_label,
+             'revision_sha256', p_revision_sha256, 'output_ref', trim_commit(p_output_ref), 'output_sha256', p_output_sha256, 'tool_label', p_tool_label,
              'note', p_note, 'submitter_id', p_actor, 'declarations', p_declarations, 'evidence', p_evidence, 'runs', to_jsonb(v_runs)));
   insert into submissions (delivery_id, project_id, package_id, version, revision_id, revision_sha256, output_ref, output_sha256, tool_label, note, submitter_id, content_sha256, request_id, scope_runs, matching_runs)
-    values (v_delivery, v_project, p_package, v_version, p_revision, p_revision_sha256, btrim(p_output_ref), p_output_sha256, p_tool_label, p_note, p_actor, v_sha, p_request_id, v_scope, v_matching)
+    values (v_delivery, v_project, p_package, v_version, p_revision, p_revision_sha256, trim_commit(p_output_ref), p_output_sha256, p_tool_label, p_note, p_actor, v_sha, p_request_id, v_scope, v_matching)
     returning id into v_id;
   insert into submission_declarations (submission_id, project_id, human_id, role, agent_label)
     select v_id, v_project, try_uuid(x->>'human_id'), x->>'role', nullif(btrim(coalesce(x->>'agent_label', '')), '') from jsonb_array_elements(p_declarations) x;

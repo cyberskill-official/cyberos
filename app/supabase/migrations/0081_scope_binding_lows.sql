@@ -39,6 +39,12 @@ create or replace function same_commit(a text, b text) returns boolean language 
               else false end;
 $$;
 
+-- a commit reference DEC-139 and DEC-140 accept: not empty, and only printable ASCII and the plain space (code points 32 to 126),
+-- checked by code point, not by a locale's character classes
+create or replace function printable_ascii(t text) returns boolean language sql immutable set search_path = public as $$
+  select coalesce(t <> '' and not exists (select 1 from regexp_split_to_table(t, '') ch where ascii(ch) not between 32 and 126), false);
+$$;
+
 -- a task scope Gate 2 can read: an object whose tasks, when present, is an array of strings
 create or replace function task_scope_ok(ts jsonb) returns boolean language sql immutable set search_path = public as $$
   select coalesce(jsonb_typeof(ts) = 'object'
@@ -56,7 +62,7 @@ begin
   if new.output_commit is not null then
     new.output_commit := trim_commit(new.output_commit);
     -- DEC-139: printable ASCII and the plain space only (code points 32 to 126), checked by code point, not by a locale's classes
-    if new.output_commit = '' or exists (select 1 from regexp_split_to_table(new.output_commit, '') ch where ascii(ch) not between 32 and 126) then
+    if not printable_ascii(new.output_commit) then
       raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a character other than printable ASCII and plain spaces (DEC-139)' using errcode = 'P0001';
     end if;
   end if;
@@ -420,11 +426,11 @@ begin
     'acceptance_blockers', acceptance_blockers(s.id));
 end $function$;
 
-revoke execute on function trim_commit(text), norm_commit(text), same_commit(text, text), task_scope_ok(jsonb), unreadable_task_scope(), run_manifest_shape(),
+revoke execute on function printable_ascii(text), trim_commit(text), norm_commit(text), same_commit(text, text), task_scope_ok(jsonb), unreadable_task_scope(), run_manifest_shape(),
   run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), acceptance_blockers_unscoped(uuid), acceptance_blockers(uuid),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), generated_scope_proof(uuid, text[], uuid, uuid),
   delivery_view(uuid, uuid), trace_submission(uuid, text, jsonb, jsonb) from public, anon, authenticated;
-grant execute on function trim_commit(text), norm_commit(text), same_commit(text, text), task_scope_ok(jsonb), unreadable_task_scope(),
+grant execute on function printable_ascii(text), trim_commit(text), norm_commit(text), same_commit(text, text), task_scope_ok(jsonb), unreadable_task_scope(),
   run_out_of_scope_tasks(uuid, uuid), counted_scope_runs(uuid, uuid), scope_blockers(uuid, uuid), acceptance_blockers_unscoped(uuid), acceptance_blockers(uuid),
   submit_delivery(uuid, uuid, text, uuid, text, text, text, text, jsonb, jsonb, text, uuid, uuid, jsonb), generated_scope_proof(uuid, text[], uuid, uuid),
   delivery_view(uuid, uuid), trace_submission(uuid, text, jsonb, jsonb) to service_role;

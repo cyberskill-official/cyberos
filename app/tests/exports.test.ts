@@ -374,6 +374,17 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     expect((await runFor(contract, "v1.2.3-rc_1+build~2", ["T-GUI01-03"], W)).status).toBe("recorded");   // printable ASCII punctuation
   });
 
+  it("a delivered output reference holds only printable ASCII and plain spaces, so no character hides a run from the delivery's side (DEC-140)", async () => {
+    const sub = (output: string) => rpc("submit_delivery", [pkg, null, "Delivered with a hidden character", rev.revision_id, rev.content_sha256, output, null, null,
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-08", result: "pass", summary: "ok" }]), null, W, randomUUID(), "[]"]);
+    for (const c of [0x09, 0x7f, 0xa0, 0xad, 0x200b, 0x200e, 0x202e, 0x2066, 0x3164, 0xfeff])
+      await expect(sub(`abc1234${String.fromCodePoint(c)}def5678`)).rejects.toThrow(/outputRef .* other than printable ASCII and plain spaces \(DEC-140\)/);
+    const edged = await sub("\u00a0abc1234def5678\r\n");                          // whitespace around is trimmed first (0081), then checked
+    expect((await db.query<{ o: string }>(`select output_ref as o from submissions where id = $1`, [edged.submission_id])).rows[0].o).toBe("abc1234def5678");
+    await expect(sub("bản-phát-hành-1")).rejects.toThrow(/DEC-140/);
+    expect((await sub("  release 3  ")).status).toBe("submitted");                  // plain spaces, trimmed around
+  });
+
   it("a task scope that is not an object with a list of task ids is refused when written, and a stored one is out of scope, never in scope (0081)", async () => {
     const runWith = (scope: unknown) => rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration",
       JSON.stringify({ package: rev.content_sha256 }), JSON.stringify(scope), "[]", "{}", "regenerate", "ws-1", "{}", "commit S",

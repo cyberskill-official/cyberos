@@ -1472,7 +1472,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (180 names, 180 signatures): final definitions after all migrations
+-- Functions (181 names, 181 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3882,6 +3882,17 @@ begin
 end $function$;
 GRANT EXECUTE ON FUNCTION public.pair_device(p_code text, p_device_name text, p_token_hash text) TO service_role;
 
+-- printable_ascii
+CREATE OR REPLACE FUNCTION public.printable_ascii(t text)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(t <> '' and not exists (select 1 from regexp_split_to_table(t, '') ch where ascii(ch) not between 32 and 126), false);
+$function$;
+GRANT EXECUTE ON FUNCTION public.printable_ascii(t text) TO service_role;
+
 -- project_adapters
 CREATE OR REPLACE FUNCTION public.project_adapters(p_project uuid, p_actor uuid)
  RETURNS jsonb
@@ -5197,7 +5208,7 @@ begin
   if new.output_commit is not null then
     new.output_commit := trim_commit(new.output_commit);
     -- DEC-139: printable ASCII and the plain space only (code points 32 to 126), checked by code point, not by a locale's classes
-    if new.output_commit = '' or exists (select 1 from regexp_split_to_table(new.output_commit, '') ch where ascii(ch) not between 32 and 126) then
+    if not printable_ascii(new.output_commit) then
       raise exception 'ERR_UNPROCESSABLE: the output commit is empty or holds a character other than printable ASCII and plain spaces (DEC-139)' using errcode = 'P0001';
     end if;
   end if;
@@ -5679,7 +5690,10 @@ begin
     raise exception 'ERR_UNPROCESSABLE: revision % has not passed Gate 1; deliveries implement approved revisions only', p_revision using errcode = 'P0001';
   end if;
   if p_revision_sha256 is distinct from v_rev.content_sha256 then raise exception 'ERR_STALE: revision digest does not match' using errcode = 'P0001'; end if;
-  if p_output_ref is null or length(btrim(p_output_ref)) = 0 then raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) is required' using errcode = 'P0001'; end if;
+  if p_output_ref is null or length(trim_commit(p_output_ref)) = 0 then raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) is required' using errcode = 'P0001'; end if;
+  if not printable_ascii(trim_commit(p_output_ref)) then   -- DEC-140: checked and stored trimmed of every kind of whitespace (0081)
+    raise exception 'ERR_UNPROCESSABLE: outputRef (the delivered version) holds a character other than printable ASCII and plain spaces (DEC-140)' using errcode = 'P0001';
+  end if;
   if p_output_sha256 is not null and p_output_sha256 !~ '^[0-9a-f]{64}$' then raise exception 'ERR_UNPROCESSABLE: outputSha256 must be a 64-hex sha256' using errcode = 'P0001'; end if;
 
   -- declarations: admitted current members only; operator needs the agent it ran; no duplicates or contradictions
@@ -5725,7 +5739,7 @@ begin
     select output_commit into v_commit from run_manifests where id = v_run and project_id = v_project;
     if not found then raise exception 'ERR_UNPROCESSABLE: run % is not a run manifest of this project', v_run using errcode = 'P0001'; end if;
     if coalesce(norm_commit(v_commit), '') <> norm_commit(p_output_ref) then   -- DEC-135: equal after trimming and lower-casing (0081: any whitespace)
-      raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), btrim(p_output_ref) using errcode = 'P0001';
+      raise exception 'ERR_UNPROCESSABLE: run % produced output %, not the delivered version %', v_run, coalesce(v_commit, 'none'), trim_commit(p_output_ref) using errcode = 'P0001';
     end if;
     v_runs := v_runs || v_run;
   end loop;
@@ -5757,10 +5771,10 @@ begin
   end if;
 
   v_sha := canonical_sha256(jsonb_build_object('delivery_id', v_delivery, 'version', v_version, 'package_id', p_package, 'revision_id', p_revision,
-             'revision_sha256', p_revision_sha256, 'output_ref', btrim(p_output_ref), 'output_sha256', p_output_sha256, 'tool_label', p_tool_label,
+             'revision_sha256', p_revision_sha256, 'output_ref', trim_commit(p_output_ref), 'output_sha256', p_output_sha256, 'tool_label', p_tool_label,
              'note', p_note, 'submitter_id', p_actor, 'declarations', p_declarations, 'evidence', p_evidence, 'runs', to_jsonb(v_runs)));
   insert into submissions (delivery_id, project_id, package_id, version, revision_id, revision_sha256, output_ref, output_sha256, tool_label, note, submitter_id, content_sha256, request_id, scope_runs, matching_runs)
-    values (v_delivery, v_project, p_package, v_version, p_revision, p_revision_sha256, btrim(p_output_ref), p_output_sha256, p_tool_label, p_note, p_actor, v_sha, p_request_id, v_scope, v_matching)
+    values (v_delivery, v_project, p_package, v_version, p_revision, p_revision_sha256, trim_commit(p_output_ref), p_output_sha256, p_tool_label, p_note, p_actor, v_sha, p_request_id, v_scope, v_matching)
     returning id into v_id;
   insert into submission_declarations (submission_id, project_id, human_id, role, agent_label)
     select v_id, v_project, try_uuid(x->>'human_id'), x->>'role', nullif(btrim(coalesce(x->>'agent_label', '')), '') from jsonb_array_elements(p_declarations) x;
