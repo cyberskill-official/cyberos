@@ -13,7 +13,7 @@ from tenacity.wait import wait_base
 RETRYABLE = (openai.RateLimitError, openai.APITimeoutError, openai.APIConnectionError, openai.InternalServerError)
 
 
-def _is_transient(exc: BaseException) -> bool:
+def is_transient(exc: BaseException) -> bool:
     # 501: the server does not implement the request (a local model without structured output); retrying cannot help
     return isinstance(exc, RETRYABLE) and getattr(exc, "status_code", None) != 501
 
@@ -26,7 +26,7 @@ def _caused_by_transient(exc: BaseException | None) -> bool:
     judge through instructor, which re-raises an OpenAI rate limit as its own exception)."""
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
-        if _is_transient(exc):
+        if is_transient(exc):
             return True
         seen.add(id(exc))
         exc = exc.__cause__
@@ -37,7 +37,7 @@ def openai_retrying(
     wait: wait_base | None = None, max_attempts: int = 6, *, through_wrappers: bool = False
 ) -> AsyncRetrying:
     return AsyncRetrying(
-        retry=retry_if_exception(_caused_by_transient if through_wrappers else _is_transient),
+        retry=retry_if_exception(_caused_by_transient if through_wrappers else is_transient),
         wait=wait or wait_random_exponential(multiplier=1, max=30),
         stop=stop_after_attempt(max_attempts),
         reraise=True,

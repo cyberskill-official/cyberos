@@ -1,7 +1,9 @@
 """Spec chunks -> LLM graph extraction -> the graph store, one source revision at a time (issue 1.3, PoC-A #297).
 
 Only the chunks the store does not hold yet go to the model; the store closes the facts of chunks the revision no
-longer has. A chunk the model answers badly is not recorded, so the next run tries it again; it is never fatal.
+longer has. A chunk the model answers badly is not recorded, so the next run tries it again; it is never fatal. A
+request that fails (after its retries) applies nothing of the revision: otherwise the revision would retract the chunk
+an edited chunk replaces before the edited one was read. The other requests are cancelled and the error raised.
 """
 
 import asyncio
@@ -68,8 +70,12 @@ async def ingest_graph_revision(
         async with limit:
             return key, await extractor.extract(chunk)
 
-    results = await asyncio.gather(*(extract(key, chunk) for key, chunk in plan.added))
-    added = {key: graph for key, graph in results if graph is not None}
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(extract(key, chunk)) for key, chunk in plan.added]
+    except ExceptionGroup as failures:
+        raise failures.exceptions[0] from None
+    added = {key: graph for key, graph in (task.result() for task in tasks) if graph is not None}
     result = await store.apply_revision(source, added=added, removed=plan.removed, kept=plan.kept, observed_at=now)
     return GraphReport(
         chunks=len(chunks),

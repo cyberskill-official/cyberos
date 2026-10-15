@@ -143,14 +143,24 @@ async def test_reasoning_effort_is_sent_only_when_configured():
     assert local.calls[0]["reasoning_effort"] == "none"  # Ollama: no thinking, several times faster
 
 
-async def test_a_chunk_still_timing_out_after_the_retries_is_skipped_for_the_next_run(caplog):
-    caplog.set_level(logging.WARNING)
+async def test_a_chunk_still_timing_out_after_the_retries_raises_so_the_revision_is_not_applied():
+    # skipping it would let the revision retract the chunk it replaced (PoC-A, final review)
     request = httpx2.Request("POST", "http://localhost:11434/v1/chat/completions")
     api = FakeChatAPI(json.dumps(VALID), errors=[openai.APITimeoutError(request=request) for _ in range(6)])
 
-    assert await extractor(api).extract(CHUNK) is None
+    with pytest.raises(openai.APITimeoutError):
+        await extractor(api).extract(CHUNK)
     assert len(api.calls) == 6
-    assert "SPC-1" in caplog.text and "skipped" in caplog.text
+
+
+async def test_a_model_without_structured_output_stops_the_run_at_once():
+    request = httpx2.Request("POST", "http://localhost:11434/v1/chat/completions")
+    error = openai.InternalServerError("not implemented", response=httpx2.Response(501, request=request), body=None)
+    api = FakeChatAPI(json.dumps(VALID), errors=[error])
+
+    with pytest.raises(openai.InternalServerError):
+        await extractor(api).extract(CHUNK)
+    assert len(api.calls) == 1
 
 
 async def test_a_wrong_api_key_still_stops_the_run():

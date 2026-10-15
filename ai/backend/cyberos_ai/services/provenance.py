@@ -2,8 +2,11 @@
 
 A spec is a source. Each of its chunks is keyed by a hash of its headings and content, so a chunk that did not change
 between two revisions keeps its key, its vectors and its graph facts and is never sent to a model again; only new keys
-are embedded and extracted, and only removed keys are closed. The graph is extracted by an LLM, so "the model did not
-say it this time" is never read as "the spec stopped saying it": only a chunk that is gone retracts facts.
+are embedded and extracted, and only removed keys are closed. The graph is extracted by an LLM, and an unchanged chunk
+is never asked again, so "the model did not say it this time" cannot close its facts. An edited chunk is a new key,
+read from scratch: a fact its old version stated and the model does not repeat closes. When the model answers the new
+key invalidly, the old key still closes (the new key is retried on the next run): keeping it open would block the
+spec's retractions for good, since some chunks always fail. A failed request applies nothing (graph_ingestion.py).
 """
 
 import hashlib

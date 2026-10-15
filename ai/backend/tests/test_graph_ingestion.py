@@ -1,4 +1,9 @@
+import asyncio
 from datetime import UTC, datetime
+
+import httpx2
+import openai
+import pytest
 
 from cyberos_ai.services.chunking import SpecChunk
 from cyberos_ai.services.graph_ingestion import RevisionResult, ingest_graph_revision
@@ -93,3 +98,33 @@ async def test_a_skipped_chunk_is_not_recorded_so_the_next_run_tries_it_again():
     assert (first.extracted, first.skipped) == (2, 1)
     assert retry.seen == ["SPC-1 part 1"]
     assert (second.extracted, second.kept) == (1, 2)
+
+
+class StalledExtractor:
+    """Raises `error` for the chunk whose content is `fails`; every other chunk waits until it is cancelled."""
+
+    def __init__(self, fails: str, error: Exception):
+        self.fails, self.error, self.cancelled = fails, error, []
+
+    async def extract(self, c: SpecChunk):
+        if c.content == self.fails:
+            raise self.error
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cancelled.append(c.content)
+            raise
+
+
+async def test_a_failed_request_applies_nothing_and_cancels_the_other_requests():
+    # nothing of the revision is written, so it cannot retract chunks whose replacement never arrived; the next run
+    # does the whole revision again
+    store = FakeStore()
+    timeout = openai.APITimeoutError(request=httpx2.Request("POST", "http://localhost:11434/v1/chat/completions"))
+    extractor = StalledExtractor("SPC-1 part 0", timeout)
+
+    with pytest.raises(openai.APITimeoutError):
+        await ingest_graph_revision(SOURCE, [chunk(0), chunk(1)], extractor=extractor, store=store, observed_at=AT)
+
+    assert store.applied == []
+    assert extractor.cancelled == ["SPC-1 part 1"]
