@@ -38,8 +38,7 @@ docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DI
 
 Each file needs an `id:` in its frontmatter (the file name is used otherwise). Chunks are split on `#`/`##`/`###`,
 at most 800 tokens each; tables and code blocks are never cut. Running it again embeds only the chunks that changed; a
-removed chunk is closed (`valid_to`), not deleted, so a search can still ask about the past. `--delete SPC-5` forgets a
-spec, past included.
+removed chunk is closed (`valid_to`), not deleted, so a search can still ask about the past.
 
 Extract the knowledge graph (gpt-4o-mini, Structured Outputs) into Neo4j; also safe to run again:
 
@@ -54,8 +53,16 @@ The extraction prompt is `backend/prompts/graph_extraction.yaml`; the ontology (
 `backend/cyberos_ai/services/graph_models.py`. A chunk the model answers badly is logged as a warning and skipped.
 
 The graph keeps its history the same way: only changed chunks go to the model, and facts of removed chunks close. A
-graph ingested before this change must be dropped once (`… -m scripts.ingest_sdd_to_graph --drop-legacy`), then
-ingested again.
+spec whose model call still fails after the retries is not applied at all; the run goes on with the others and exits
+1 naming it, so run it again. A graph ingested before this change must be dropped once
+(`… -m scripts.ingest_sdd_to_graph --drop-legacy`), then ingested again.
+
+To forget a spec, past included, delete it from both memories (each script handles its own store):
+
+```sh
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector --delete SPC-5  # Qdrant points + whole document
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph --delete SPC-5   # every fact only SPC-5 stated
+```
 
 Search both memories (issue 1.4). Qdrant and Neo4j are queried concurrently, results are re-ranked by
 `BAAI/bge-reranker-v2-m3`, scores below 0.3 dropped, the best 5 returned with their `spec_ids`. Every call needs a
