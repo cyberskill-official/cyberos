@@ -117,10 +117,9 @@ SDD-SOURCE-01 = 522
 # review happens when the author requests one (C-37 v0.6, DEC-086). Every other author, Dependabot included, still needs
 # an approval by someone other than the author on the head commit. Read from the base branch by review_evidence.py.
 approval_optional_authors = ["zintaen"]
-# Only approvals by these accounts count for review-evidence; [] = any account other than the author (C-36 v0.6).
-# DEC-099: ["zintaen", "cyberskill-demo"] is set when revision v0.8 is approved at Gate 1, not before (C-36 v0.6 counts
-# any non-author approval until then).
-approvers = []
+# Only approvals by these accounts count for review-evidence (C-36 v0.7, DEC-099, DEC-100); [] would count any account
+# other than the author. Set after the revision v0.8 Gate 1 (DEC-149, REV-SDD-008 section 2 step 2).
+approvers = ["zintaen", "cyberskill-demo"]
 
 [roles]
 # The designated approver signs Gate 1 and Gate 2 verdicts (DEC-010); the evidence reviewer is the second person at the
