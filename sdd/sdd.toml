@@ -56,7 +56,9 @@ default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-br
 legacy_tip = "8ea47c620bb1c3b124c732c3118faf2d38206454"   # secret scan range legacy_tip..HEAD (precheck.sh); "" = whole history
 # The paths SDD governs besides [implementation] dir: the gate fails a change that adds or modifies a file anywhere else
 # (governed_paths.py; REC-AUDIT-004 F-002, F-064; DEC-116: ai/ is an experiment in its own repository). The list is read
-# from the base commit, so widening it is a pull request of its own.
+# from the base commit, so widening it is a pull request of its own. "CODEOWNERS" stays listed although the root file was
+# removed (REV-SDD-008 section 2 step 1): a root CODEOWNERS added again stays a governed change, and GitHub would read
+# .github/CODEOWNERS first anyway (agent review 6199187322 AR-01).
 governed = ["sdd", "docs", ".github", ".claude", ".actrc", ".gitignore", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md"]
 
 [ids]
@@ -114,8 +116,10 @@ SDD-SOURCE-01 = 522
 
 [review]
 # Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
-# review happens when the author requests one (C-37 v0.6, DEC-086). Every other author, Dependabot included, still needs
-# an approval by someone other than the author on the head commit. Read from the base branch by review_evidence.py.
+# review happens when the author requests one (C-37 v0.7, DEC-086). Every other author, Dependabot included, needs an
+# approval on the head commit by an account under approvers below, other than the author. Read from the base branch by
+# review_evidence.py. Separately, a pull request that changes /.github/ needs a code owner's approval (.github/CODEOWNERS,
+# ruleset, DEC-150), the exempt authors' included.
 approval_optional_authors = ["zintaen"]
 # Only approvals by these accounts count for review-evidence (C-36 v0.7, DEC-099, DEC-100); [] would count any account
 # other than the author. Set after the revision v0.8 Gate 1 (DEC-149, REV-SDD-008 section 2 step 2).
