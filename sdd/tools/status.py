@@ -213,7 +213,7 @@ verdicts = []
 for i, c, line in decs:
     m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
-    m = re.search(r"GATE ([12]) — (APPROVED|ACCEPTED|REJECTED)", line)
+    m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
     if m:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))

@@ -43,13 +43,13 @@ def facts():
     decs, prg = _rows("decisions", "DEC"), _rows("progress", "PRG")
     const = None
     for i, line in decs:
-        m = re.search(r"CONSTITUTION v(\d+\.\d+) — ADOPTED", line)
+        m = re.search(r"CONSTITUTION v(\d+\.\d+) [—-] ADOPTED", line)   # em dash or hyphen (CO-01, DEC-148)
         if m: const = (m.group(1), i)
     gates = []
     for i, line in decs:
         m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})(?:\s+scope:([A-Za-z0-9,_-]+))?", line)
         if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], m.group(4) or "")); continue
-        m = re.search(r"GATE ([12]) — (APPROVED|ACCEPTED|REJECTED)", line)
+        m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)
         if m:
             sha = re.search(r"\b([0-9a-f]{40})\b", line)
             gates.append((i, m.group(1), m.group(2).lower(), sha.group(1)[:8] if sha else "?", ""))
