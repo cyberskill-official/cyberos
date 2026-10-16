@@ -10,7 +10,7 @@ this directory is the only writable code location.
 - Governing approved subject: `a13fd967` (DEC-149); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
 - Implementation: `app/` with 82 migrations (latest `0082_acknowledge_runs_owner_versions.sql`).
-- Main Supabase project schema: `0035_member_source_manual` (PRG-514); pushes only with Stephen's per-push authorization — see the standing register.
+- Main Supabase project schema: `0082_acknowledge_runs_owner_versions` (PRG-987); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
