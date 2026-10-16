@@ -596,7 +596,10 @@ for i, c, line in prg:
         kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
         if sessions and sessions[-1][3] is None:   # an open session ends where the next one starts, never later
             sessions[-1][3] = when(c[1])
-            if num(sessions[-1][0]) >= ENFORCE_PRG: unclosed.append(f"{sessions[-1][0]} (ended by {i})")
+            if num(sessions[-1][0]) >= ENFORCE_PRG:
+                if sessions[-1][3]: unclosed.append(f"{sessions[-1][0]} (ended by {i})")   # AR-03, review 6196392456: only an end that parsed
+                if sessions[-1][2] == "analyst" and kind == "implementer":   # AR-02: C-35 needs a session end between the kinds
+                    fail(f"analyst session {sessions[-1][0]} has no session:end before implementer session {i} — C-35 needs a session end between them")
         sessions.append([i, when(c[1]), kind, None])
     if "session:end" in line and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
 if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
