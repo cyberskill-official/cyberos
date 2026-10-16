@@ -223,12 +223,30 @@ class StatusCheck(unittest.TestCase):
 
     def test_an_unclosed_analyst_session_does_not_hide_a_later_implementer_decision(self):   # PRG-926: PRG-918 had no session:end
         # an analyst session left open used to stay open for good, so every later decision counted as inside it
-        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
-        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
         self.assertFails(r"written inside implementer session")
         code, out = run(self.root)
-        self.assertRegex(out, r"treated as ended at the next session:start: [^\n]*\(ended by PRG-\d+\)")
+        self.assertRegex(out, rf"treated as ended at the next session:start: [^\n]*{a} \(ended by {i}\)")   # AR-01, review 6196392456: the fixture's own ids
+
+    def test_analyst_then_implementer_with_no_session_end_fails(self):   # AR-02, review 6196392456: C-35 needs the end
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"analyst session {a} has no session:end before implementer session {i}")
+
+    def test_analyst_then_analyst_with_no_session_end_only_warns(self):   # AR-02: same kind stays a warning
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        b = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-b owner tester due now", t="2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"{a} \(ended by {b}\)")
+
+    def test_a_session_ended_at_an_unparsable_time_is_not_listed_as_ended(self):   # AR-03, review 6196392456
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        b = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-b owner tester due now", t="sometime")
+        code, out = run(self.root)
+        self.assertNotRegex(out, rf"{a} \(ended by {b}\)")
 
     def test_decision_inside_an_analyst_session_passes(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")

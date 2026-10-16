@@ -315,6 +315,15 @@ class Release(unittest.TestCase):
         with self.assertRaisesRegex(kit.KitError, "already published"):
             kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
 
+    def test_a_concurrent_publish_that_replaces_the_tag_is_reported(self):   # review4-lows-rest-2: atomic kit publish
+        # a manifest PUT under a tag overwrites; another publisher landing after the check is seen on the read-back
+        real = self.reg.push_manifest
+        def raced(tag, manifest):
+            real(tag, manifest); self.fake.manifests[tag] = manifest.replace(b'"sdd-kit"', b'"other"')
+        self.reg.push_manifest = raced
+        with self.assertRaisesRegex(kit.KitError, "0.1.0 under the tag is not the manifest just pushed"):
+            kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate

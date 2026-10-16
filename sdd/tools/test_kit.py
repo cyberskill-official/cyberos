@@ -483,13 +483,14 @@ class Kit(unittest.TestCase):
     def test_an_agent_name_that_reads_as_a_retraction_does_not_authorize(self):   # nit A, review 6084721324
         import sdd_init
         toml = self.root / "sdd/sdd.toml"; keep_toml = toml.read_text(encoding="utf-8")
-        toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", "Retracted", "Voided", "Superseded"]}}), encoding="utf-8")
         log = self.root / "sdd/records/progress.md"; keep = log.read_text(encoding="utf-8")
         row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
         try:
-            for cell, expect in (("Kit Tester (authorization); Retracted (record)", 1), ("Kit Tester (authorization); Voided (record)", 1),
-                                 ("Kit Tester (authorization); Superseded (record)", 1), ("Kit Tester (authorization); Claude (record)", 0)):
+            for name, expect in (("Retracted", 1), ("Voided", 1), ("Superseded", 1), ("Retracting", 1), ("Revoking", 1), ("Withdrew", 1),
+                                 ("Unauthorized", 1), ("Claude", 0)):   # L-1, review 6086357463: one agent per case, inflected words too
+                cell = f"Kit Tester (authorization); {name} (record)"
                 with self.subTest(cell=cell):
+                    toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", name]}}), encoding="utf-8")
                     self.append("sdd/records/progress.md", row.format(cell))
                     code, out = tool("status.py", self.root, "--check")
                     log.write_text(keep, encoding="utf-8")
