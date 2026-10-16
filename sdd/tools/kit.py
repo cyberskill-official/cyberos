@@ -599,15 +599,23 @@ def publish_release(reg: Registry, version: str, archive: bytes, signature: byte
     """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
     as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
     workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
-    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line."""
+    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line.
+
+    Not atomic (review4-lows-rest-2): the blobs go first and the manifest PUT under the tag is the one step that makes a
+    release, so a publish cut short leaves no tag and a rerun completes it. But the registry offers no create-only PUT:
+    a second publisher of the same version between the check and the PUT replaces the tag. The workflow's concurrency
+    group serializes releases; the read-back after the PUT reports a replacement it sees, not one landing later."""
     if not VERSION_RE.fullmatch(version):
         raise KitError(f"{version!r} is not X.Y.Z")
     verify_sshsig(archive, signature, signer)
     if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
         raise KitError(f"{version} is already published; a release is never replaced")
-    return push_release(reg, version, archive, signature, {
+    digest = push_release(reg, version, archive, signature, {
         "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
         "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+    if "sha256:" + _sha256(reg.get_manifest(version)) != digest:
+        raise KitError(f"{version} under the tag is not the manifest just pushed ({digest}); a concurrent publish replaced it")
+    return digest
 
 
 def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):
