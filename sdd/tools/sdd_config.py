@@ -408,6 +408,11 @@ def check_values(cfg, missing=()):
         notes.append("implementation.migrations is set but implementation.dir is empty")
     for a in r.get("agents", []):   # one word each: an agent name is never prose (nit 1, review 6083604295)
         if not re.fullmatch(r"[A-Z][A-Za-z0-9-]*", a): problems.append(f"roles.agents: {a!r} is not one word starting with a capital")
+        elif re.match(r"(?i)(?:un|dis|retract|revok|rescind|withdr|cancel|void|veto|reject|refus|deni|deny|declin|nullif|invalid|revers|"
+                      r"overrul|repeal|abandon|annul|supersed|suspend|withh[eo]ld|pend|postpon|defer|expir|halt|paus|block)", a):
+            # L-1, review 6086357463: status.py's HELD list is whole words, so an inflected one ("Retracting") in a
+            # main-push author cell would authorize; an agent name never carries one, so refuse it where it is configured
+            problems.append(f"roles.agents: {a!r} reads as a withholding or retraction word")
     problems += kit_problems(cfg["kit"])
     return problems, notes
 
