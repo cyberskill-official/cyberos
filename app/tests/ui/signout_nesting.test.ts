@@ -4,8 +4,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
-// The markup is what is under test, so the home page reads a stub client: an admitted organization admin with one project (the
-// shared harness answers every rpc with one value, and my_projects returns a set).
+// The markup is what is under test, so the home page reads a stub client: an admitted organization admin with one project. The
+// shared harness runs each rpc as SQL on PGlite but returns only the first row's value (tests/api/_harness.ts, rows[0]), so a
+// set-returning rpc such as my_projects reaches the page as one record, not a list (pr306-lows, review low 1).
 vi.mock("@/db/server", () => {
   const rpc: Record<string, unknown> = {
     my_projects: [{ project_id: "p1", name: "Project", is_approver: true }],
@@ -30,7 +31,7 @@ function formParents(html: string): string[][] {
   const open: string[] = [], found: string[][] = [];
   for (const [, close, name] of html.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*>/g)) {
     const tag = name.toLowerCase();
-    if (close) { open.splice(open.lastIndexOf(tag)); continue; }
+    if (close) { const at = open.lastIndexOf(tag); if (at >= 0) open.splice(at); continue; }   // an unmatched close drops nothing (nit 1)
     if (tag === "form") found.push(open.filter((t) => PHRASING.has(t)));
     if (!VOID.has(tag)) open.push(tag);
   }
