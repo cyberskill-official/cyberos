@@ -839,8 +839,6 @@ class Precheck(unittest.TestCase):
         self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes "CONSTITUTION v0.7 - ADOPTED" with a hyphen
@@ -855,3 +853,7 @@ class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes
             const, gates, *_ = sdd_docs.facts()
         self.assertEqual(const, ("0.2", "DEC-002"))
         self.assertEqual([g[:3] for g in gates], [("DEC-003", "1", "approved")])
+
+
+if __name__ == "__main__":
+    unittest.main()
