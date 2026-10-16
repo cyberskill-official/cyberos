@@ -235,6 +235,11 @@ class StatusCheck(unittest.TestCase):
         i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
         self.assertFails(rf"analyst session {a} has no session:end before implementer session {i}")
 
+    def test_implementer_then_analyst_with_no_session_end_fails(self):   # review 6221245537 low 1: C-35 needs the end both ways
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
     def test_analyst_then_analyst_with_no_session_end_only_warns(self):   # AR-02: same kind stays a warning
         a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
         b = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-b owner tester due now", t="2099-01-01 10:00 +07")
