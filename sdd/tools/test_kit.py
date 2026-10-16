@@ -704,6 +704,18 @@ class Kit(unittest.TestCase):
         cfg = {**sdd_config.CONFIG, "implementation": {**sdd_config.CONFIG["implementation"], "dir": "app", "schema_snapshot": "db/schema.sql"}}
         self.assertIn("implementation.schema_snapshot db/schema.sql lies outside implementation.dir", sdd_config.check_values(cfg)[1])
 
+    def test_agent_names_refused_only_when_they_read_as_a_retraction(self):   # low 2, review 6221245537
+        def refused(name):
+            cfg = {**sdd_config.CONFIG, "roles": {**sdd_config.CONFIG["roles"], "agents": [name]}}
+            return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agents:")]
+        for name in ("Unity", "Discord", "Dispatch", "Pendo", "Blockly", "Claude", "Codex", "Cursor", "Devin", "Aider", "Copilot"):
+            with self.subTest(name=name): self.assertEqual(refused(name), [])
+        for name in ("Recalled", "Stopped", "Struck", "Retracted", "Voided", "Superseded", "Retracting", "Revoking", "Withdrew",
+                     "Unauthorized", "Pending", "Blocked", "Disallowed", "Unapproved", "Retired", "Rescinded"):
+            with self.subTest(name=name):
+                self.assertEqual(refused(name), [f"roles.agents: {name!r} reads as a withholding or retraction word; "
+                                                 "name the agent by its product (Claude, Codex, Cursor)"])
+
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
         self.check(1, r"missing ids\.package_prefix")
