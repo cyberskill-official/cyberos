@@ -9,7 +9,7 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
     <main>
       <nav aria-label="Breadcrumb" style={{ fontSize: ".9rem", marginBottom: "1rem" }}>
         <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
-        <span style={{ float: "right" }}><SignOut /></span>
+        <div style={{ float: "right" }}><SignOut /></div>
       </nav>
       {children}
     </main>
