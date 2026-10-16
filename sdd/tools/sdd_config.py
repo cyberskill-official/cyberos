@@ -408,14 +408,9 @@ def check_values(cfg, missing=()):
         notes.append("implementation.migrations is set but implementation.dir is empty")
     for a in r.get("agents", []):   # one word each: an agent name is never prose (nit 1, review 6083604295)
         if not re.fullmatch(r"[A-Z][A-Za-z0-9-]*", a): problems.append(f"roles.agents: {a!r} is not one word starting with a capital")
-        elif re.match(r"(?i)(?:unauthori|unapprov|unsign|unconfirm|ungrant|disapprov|disallow|dismiss|retract|revok|rescind|recall|"
-                      r"withdr|cancel|void|veto|reject|refus|deni|deny|declin|nullif|invalid|revers|overrul|repeal|abandon|annul|"
-                      r"supersed|suspend|withh[eo]ld|pending|requested|postpon|defer|expir|halt|paus|blocked|blocking|stopp|struck|"
-                      r"strik|retir|await|outstanding|rolled|(?:not|none|never|later|tbd|missing)\Z)", a):
-            # L-1, review 6086357463: status.py's HELD list is whole words, so an inflected one ("Retracting") in a
-            # main-push author cell would authorize; an agent name never carries one, so refuse it where it is configured.
-            # Specific stems, not bare un/dis/pend/block, so Unity, Discord, Pendo, Blockly pass (low 2, review 6221245537)
-            problems.append(f"roles.agents: {a!r} reads as a withholding or retraction word; name the agent by its product (Claude, Codex, Cursor)")
+        # No word list (Stephen's choice B, PRG-1013): stems refused real tool names (Void, Unity) and still missed inflected
+        # withholding words (reviews 6086357463 L-1, 6221245537, 6222661060); an agent name enters only through a reviewed
+        # sdd.toml change, and status.py's HELD words still stop the plain forms
     problems += kit_problems(cfg["kit"])
     return problems, notes
 
