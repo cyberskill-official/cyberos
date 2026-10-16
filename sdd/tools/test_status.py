@@ -839,5 +839,21 @@ class Precheck(unittest.TestCase):
         self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
 
 
+
+
+class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes "CONSTITUTION v0.7 - ADOPTED" with a hyphen
+    def test_an_adoption_or_verdict_heading_counts_with_a_hyphen_as_with_an_em_dash(self):
+        sys.path.insert(0, str(TOOL.parent))
+        import sdd_docs
+        from unittest import mock
+        rows = [("DEC-001", "| DEC-001 | t | **CONSTITUTION v0.1 — ADOPTED.** | S | x |"),
+                ("DEC-002", "| DEC-002 | t | **CONSTITUTION v0.2 - ADOPTED.** | S | x |"),
+                ("DEC-003", "| DEC-003 | t | **GATE 1 - APPROVED.** " + "a" * 40 + " | S | x |")]
+        with mock.patch.object(sdd_docs, "_rows", lambda name, prefix: rows if name == "decisions" else []):
+            const, gates, *_ = sdd_docs.facts()
+        self.assertEqual(const, ("0.2", "DEC-002"))
+        self.assertEqual([g[:3] for g in gates], [("DEC-003", "1", "approved")])
+
+
 if __name__ == "__main__":
     unittest.main()

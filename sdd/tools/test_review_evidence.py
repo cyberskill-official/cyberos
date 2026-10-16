@@ -14,9 +14,10 @@ from review_evidence import decide, verdict
 
 
 def with_approvers(toml_text, value):   # the fixtures set the list whatever the repository's own value is (REV-SDD-008 step 2)
-    out, n = re.subn(r"^approvers = .*$", f"approvers = {value}", toml_text, count=1, flags=re.M)
-    assert n == 1, "sdd.toml has no approvers line"
-    return out
+    lines = re.findall(r"^approvers = .*$", toml_text, flags=re.M)
+    if len(lines) != 1:   # agent review 6199187322 AR-03: refuse a missing or duplicated line, and not by assert (-O)
+        raise ValueError(f"sdd.toml has {len(lines)} approvers lines, expected 1")
+    return re.sub(r"^approvers = .*$", f"approvers = {value}", toml_text, flags=re.M)
 REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 
 H, OLD = "a" * 40, "b" * 40
