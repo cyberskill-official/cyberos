@@ -42,8 +42,11 @@ class StatusCheck(unittest.TestCase):
         n = max(int(x) for x in re.findall(r"^\| PRG-(\d+) ", text, re.M)) + 1
         last = re.findall(r"^\| PRG-\d+ \| ([^|]+) \|", text, re.M)[-1].strip()
         with open(log, "a", encoding="utf-8") as f:
-            if marks and marks[-1][1] == "start":
-                f.write(f"| PRG-{n:03d} | {last} | session:end - test copy: closes {marks[-1][0]} | reported complete | Claude | next: none |\n")
+            if marks and marks[-1][1] == "start":   # closed in the one-row form, valid on both sides of the DEC-155 cut-over
+                row = re.search(rf"^\| {marks[-1][0]} \| ([^|]+?) \| ([^|]*)", text, re.M)
+                kind = next((k for k in ("analyst", "implementer") if f"{k} session" in row[2]), "other")
+                f.write(f"| PRG-{n:03d} | {last} | session:end - {kind} session, started {row[1]}: test copy closes {marks[-1][0]}"
+                        f" | reported complete | Claude{'' if kind == 'other' else f' ({kind})'} | next: none |\n")
             elif live:   # ponytail: max() of "YYYY-MM-DD HH:MM +07" strings, so the lock is read only in that zone
                 f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
                         f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | next: none |\n")
