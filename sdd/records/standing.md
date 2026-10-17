@@ -101,6 +101,9 @@ authorized-packages: SDD-QUAL-01 (adds T-QUAL01-06) — DEC-149
 - CI (since PR #197, 2026-10-04): `sdd-gate.yml` — required check `gate` (app checks, records check, generated docs, tool tests, dependency audit, secret scan) on every push to `impl/first-wave` and every pull request; `review-evidence.yml` — required check `review-evidence` (DEC-070), re-run on reviews by `review-evidence-rerun.yml` (PR #202). Replaces the tests-only workflow (PRG-048) and `records-check.yml`.
 - Drafting history: SDD v0.1 drafts authored and committed locally under DEC-007 — DEC-008; PLAN-01 architecture proposals and annexes drafted — DEC-025 (both historical; their content was approved at Gate 1).
 
+- **SDD direction (2026-10-17):** the pilot release is GUI-first; real work moves into the web app - DEC-153 (evaluation: PRG-1031; open: spec-v09-pilot). A coding agent's result returns as SDD's own result file that a person uploads, checks and submits; agent API submission waits until after readiness - DEC-154 (open: spec-debt-DEC-154).
+- **Records diet:** monthly verbatim archive of closed progress rows with its hash, one row per session with a live-session lock, rows of about 400 characters, standing.md as current state only, lows batched monthly unless they touch a user journey; CyberOS's own records move into the app in Phase 2 - DEC-155 (open: records-diet). Until the batch lands, the append-only rule of AGENTS.md stands.
+
 ## 4. Spend and environment facts
 
 - Spend authorized for the pilot environment — DEC-017, **as amended**: PITR line withdrawn (DEC-027); Vercel Pro platform fee not incremental because the CyberSkill Pro team already exists (DEC-024); extra deploying seat not taken up until an engineer is named (DEC-029). Any other add-on, cloud AI spend or evaluation budget needs its own entry.
@@ -258,3 +261,4 @@ DEC-002 (PITR variant superseded by DEC-027; mirror stands) · DEC-006 (custody 
 | 2026-10-16 | DEC-151 (ruleset dismisses stale approvals on push) registered - section 2, the revision v0.8 Gate 1 line (PRG-968) | Claude (analyst) |
 | 2026-10-16 | DEC-152 (one push of 0036 to 0082 to main) registered - section 3, after the database line; DEC-151's line marked read back (PRG-975) | Claude (analyst) |
 | 2026-10-16 | Main push of 0036 to 0082 done (PRG-987, PRG-988): section 3 database line at main schema 0082, DEC-152 line marked done | Claude (implementer) |
+| 2026-10-17 | DEC-153, DEC-154, DEC-155 (SDD direction GUI-first, result-file import, records diet) registered - section 3, before section 4 (PRG-1032) | Claude (analyst) |
