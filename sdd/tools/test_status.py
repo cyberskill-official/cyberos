@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import contextlib, datetime, io, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, datetime, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -619,14 +619,16 @@ class StatusCheck(unittest.TestCase):
 
     # REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, each files: path of a
     # completion must be in the commit its binding row names (or changed by it), not merely somewhere in history
+    def plumb(self, *a, inp=None):   # git plumbing on a side index, the working tree untouched
+        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
+               "GIT_INDEX_FILE": str(self.tmp / "fx-index")}
+        return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, input=inp,
+                              env={**os.environ, **who}).stdout.strip()
+
     def side_commits(self):
         """Commits A (adds sdd/fx-ghost.md), B (removes it) and C (adds sdd/fx-other.md) on a side ref, the working
         tree untouched: the ghost exists in history but not in C, and C does not touch it."""
-        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
-               "GIT_INDEX_FILE": str(self.tmp / "fx-index")}
-        def g(*a, inp=None):
-            return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, input=inp,
-                                  env={**os.environ, **who}).stdout.strip()
+        g = self.plumb
         def commit(parent, drop=(), add=()):
             g("read-tree", parent)
             for path in drop: g("update-index", "--force-remove", path)
@@ -732,7 +734,17 @@ class StatusCheck(unittest.TestCase):
         months = re.findall(r"^\| PRG-\d+ \| (\d{4})-(\d\d)", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"), re.M)
         month, (y, m) = "-".join(months[0]), map(int, months[-1])
         now = datetime.datetime(y + m // 12, m % 12 + 1, 1, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
-        for argv in ([["progress", "--month", month, "--actor", "Claude (implementer)"]] if progress else []) + ([["standing-changelog", "--month", month]] if standing and not (self.root / f"sdd/records/archive/standing-changelog-{month}.md").exists() else []):   # the real register may already be archived (cf214bb2)
+        arch, st = self.root / "sdd/records/archive", self.root / "sdd/records/standing.md"
+        for f in sorted(arch.glob("standing-changelog-*.md")) if standing else []:
+            # the real register's change log is archived already (cf214bb2): the copy gets it back, its archive file and
+            # MANIFEST.md row dropped, so the move below really runs (review 6236401287 low 1)
+            pointer = f"Archived to sdd/records/archive/{f.name} (DEC-155); later changes are in git history."
+            text = st.read_text(encoding="utf-8"); self.assertIn(pointer, text)
+            st.write_text(text.replace(pointer, "\n".join(f.read_text(encoding="utf-8").split("\n")[4:-1])), encoding="utf-8")
+            man = arch / "MANIFEST.md"
+            man.write_text("".join(l for l in man.read_text(encoding="utf-8").splitlines(True) if not l.startswith(f"| {f.name} |")), encoding="utf-8")
+            f.unlink()
+        for argv in ([["progress", "--month", month, "--actor", "Claude (implementer)"]] if progress else []) + ([["standing-changelog", "--month", month]] if standing else []):
             with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
                 code = records_archive.main(argv, root=self.root, now=now)
             self.assertEqual(code, 0, out.getvalue())
@@ -769,6 +781,49 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(rf"FAIL — records archive: {f.name}: SHA-256 [0-9a-f]+… does not match MANIFEST.md")
         f.unlink()
         self.assertFails(rf"FAIL — records archive: {f.name} is listed in MANIFEST.md but missing")
+
+    # review 6236401287 M1: MANIFEST.md attests only to itself; the carry rows in the progress log pin each moved month,
+    # and PRG ids increase across the archives (manifest order) and the progress log
+    def rehash(self, f, text):   # an archived file rewritten with its MANIFEST.md SHA-256, as a deliberate edit would
+        man = f.parent / "MANIFEST.md"; old = hashlib.sha256(f.read_bytes()).hexdigest()
+        self.assertNotEqual(f.read_text(encoding="utf-8"), text)
+        f.write_text(text, encoding="utf-8")
+        man.write_text(man.read_text(encoding="utf-8").replace(old, hashlib.sha256(f.read_bytes()).hexdigest()), encoding="utf-8")
+
+    def test_an_archived_row_edited_with_its_hash_rewritten_fails(self):   # M1 (a), (c)
+        f = self.archive_records()
+        self.rehash(f, re.sub(r"(?m)^(\| PRG-001 \| [^|]*\| )", r"\1edited: ", f.read_text(encoding="utf-8"), count=1))
+        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} \(PRG-001 to PRG-\d+, SHA-256 [0-9a-f]+…\), which MANIFEST.md does not list")
+        self.assertFails(rf"FAIL — records archive: MANIFEST.md lists {f.name} \(PRG-001 to PRG-\d+, SHA-256 [0-9a-f]+…\), but no carry row")
+
+    def test_swapped_archived_rows_fail(self):   # M1 (b)
+        f = self.archive_records(); lines = f.read_text(encoding="utf-8").split("\n")
+        k = next(n for n, l in enumerate(lines) if l.startswith("| PRG-500 |"))
+        lines[k], lines[k + 1] = lines[k + 1], lines[k]
+        self.rehash(f, "\n".join(lines))
+        self.assertFails(r"FAIL — records archive: PRG ids do not increase across the archives \(manifest order\) and the progress log: PRG-500 after PRG-501")
+
+    def november(self):   # a second archived month: November's rows with their session row, moved on 1 December
+        self.archive_records()
+        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t="2026-11-02 10:00 +07")
+        self.prg("session:end - implementer session, started 2026-11-02 09:00 +07: fixture", "reported complete", "Claude (implementer)", "next: none", t="2026-11-02 11:00 +07")
+        return self.archive_records()
+
+    def test_a_removed_or_reordered_archive_month_fails(self):   # M1 (a), (b)
+        for case in ("removed", "reordered"):
+            with self.subTest(case):
+                try:
+                    f = self.november(); man = f.parent / "MANIFEST.md"; text = man.read_text(encoding="utf-8")
+                    self.assertEqual(run(self.root)[0], 0)   # the control: two moved months verify
+                    if case == "removed":
+                        f.unlink(); man.write_text(re.sub(rf"(?m)^\| {f.name} \|.*\n", "", text), encoding="utf-8")
+                        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} .*which MANIFEST.md does not list")
+                    else:
+                        a, b = (re.search(rf"(?m)^\| progress-2026-{m}\.md \|.*\n", text).group(0) for m in ("10", "11"))
+                        man.write_text(text.replace(a, "\0").replace(b, a).replace("\0", b), encoding="utf-8")
+                        self.assertFails(r"FAIL — records archive: PRG ids do not increase .*: PRG-001 after PRG-\d+")
+                finally:
+                    self.tearDown()
 
     def test_an_archived_standing_change_log_keeps_the_register_checks(self):   # DEC-155 (d)
         closer = self.stale_open_item()
@@ -819,6 +874,8 @@ class StatusCheck(unittest.TestCase):
         # an implementer session: its completion is bound before the session row ends it (ends_after)
         self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none", t="2099-01-01 09:10 +07")
         self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed", t="2099-01-01 09:20 +07")
+        # a row that names no kind (a main push's author cell admits no "(implementer" label, LSN-010) sits in any session
+        self.prg("Fixture push", "reported complete", "Stephen Cheng (authorization); Claude (record)", "notes", t="2099-01-01 09:25 +07")
         self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 09:30 +07", actor="Claude (implementer per DEC-041)")
         # an analyst session: a decision inside its span was written inside an analyst session; then a session of kind other
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
@@ -827,6 +884,57 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn(f"last session closed: {o}", out)
+
+    # review 6236401287 M2: a session that has not written its row is visible after the cut-over too (C-35, F-11)
+    def test_work_rows_closed_by_a_session_row_of_another_kind_fail(self):   # the review's probe
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        w = self.prg("Fixture work", "in progress", "Claude (implementer per DEC-041)", "pending:fx-hidden owner tester due now", t="2099-01-01 18:00 +07")
+        e = self.one_row("analyst", "2099-01-01 18:30 +07", "2099-01-01 19:00 +07")
+        self.assertFails(rf"FAIL — {w} names implementer in its actor cell, but the session row that closes it, {e}, is an analyst session")
+
+    def test_rows_before_the_start_of_the_session_row_after_them_warn(self):   # a same-kind session stopped without its row
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        w = self.prg("Fixture work", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:00 +07")
+        e = self.one_row("implementer", "2099-01-01 10:00 +07", "2099-01-01 11:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: {w} is earlier than 2099-01-01 10:00, when {e} that closes it started: a session stopped without its row")
+
+    def test_rows_after_the_last_session_row_without_a_live_lock_warn(self):
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%Y-%m-%d %H:%M +07")
+        w = self.prg("Fixture work", "in progress", "Claude (implementer)", "notes", t=now)
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(self.section(out, "Sessions and direction"), rf"WARNING: 1 row\(s\) after the last session row with no live session lock:"
+                         rf" a session is open here or in another clone \({w}, the latest [\d.]+ h ago\) — POSSIBLY LIVE")
+        self.lock(f"kind=implementer started={now} branch=records/x what=fixture")   # the lock of this clone's live session covers them
+        code, out = run(self.root)
+        self.assertNotIn("after the last session row", out)
+
+    def test_rows_after_the_last_session_row_on_another_branch_are_reported(self):   # F-11 after the cut-over
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        log = self.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%Y-%m-%d %H:%M +07")
+        w = self.prg("Fixture work of a cloud session", "in progress", "Claude (implementer)", "notes", t=now)
+        blob = self.plumb("hash-object", "-w", "--stdin", inp=log.read_text(encoding="utf-8")); log.write_text(text, encoding="utf-8")
+        self.plumb("read-tree", self.head); self.plumb("update-index", "--add", "--cacheinfo", f"100644,{blob},sdd/records/progress.md")
+        self.plumb("update-ref", "refs/remotes/origin/fx-elsewhere", self.plumb("commit-tree", self.plumb("write-tree"), "-p", self.head, "-m", "fixture"))
+        self.addCleanup(self.plumb, "update-ref", "-d", "refs/remotes/origin/fx-elsewhere")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: branch origin/fx-elsewhere has 1 row\(s\) after its last session row \({w}, the latest [\d.]+ h ago\) — POSSIBLY LIVE elsewhere")
+        self.assertNotIn("after the last session row with no", out)   # not on this branch
+
+    def test_the_cut_over_crossing_is_one_session(self):   # review 6236401287 nit 1: "PRG-1034 (ended by PRG-1038)"
+        s = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:00 +07")
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t="2099-01-01 09:30 +07")
+        e = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotIn(f"{s} (ended by {e})", out)
+        self.assertIn(f"last session closed: {e}", out)
 
     def lock(self, line):
         p = self.root / ".sdd/session.lock"; p.parent.mkdir(exist_ok=True); p.write_text(line + "\n", encoding="utf-8")
@@ -853,16 +961,18 @@ class StatusCheck(unittest.TestCase):
 
     def test_row_length_from_the_cut_over(self):   # DEC-155 (c)
         n = self.next_id("PRG"); self.set_enforcement(row_chars_from_prg=n)
+        self.archive_records(); a = f"PRG-{n:03d}"   # records_archive.py's carry row lists every open id: no length bound
+        self.assertGreater(len(re.search(rf"(?m)^\| {a} \|.*$", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8")).group(0)), 400)
         w = self.prg("Fixture long row", "reported complete", "Claude", "detail " * 70)
-        # records_archive.py's carry row lists every open id: no length bound
-        a = self.prg("archive: PRG-001 to PRG-002 moved verbatim to sdd/records/archive/progress-2099-01.md (fixture)", "reported complete",
-                     "Claude (implementer)", "open: " + ", ".join(f"fx-{k}" for k in range(150)))
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertNotRegex(out, rf"{a} is \d+ characters")
         self.assertRegex(out, rf"WARNING: {w} is \d+ characters, over enforcement.row_chars_warn 400")
         f = self.prg("Fixture longer row", "reported complete", "Claude", "detail " * 120)
         self.assertFails(rf"FAIL — {f} is \d+ characters, over enforcement.row_chars_fail 800")
+        # review 6236401287 low 3: only the carry row's own form is exempt, not any subject that begins with archive:
+        p = self.prg("archive: fixture prose that begins like a carry row", "reported complete", "Claude", "detail " * 120)
+        self.assertFails(rf"FAIL — {p} is \d+ characters, over enforcement.row_chars_fail 800")
 
     def test_a_records_diet_cut_over_past_the_last_row_fails(self):   # REC-AUDIT-004 F-066 for the DEC-155 keys
         for key in ("session_row_from_prg", "row_chars_from_prg"):
@@ -880,10 +990,12 @@ class StatusCheck(unittest.TestCase):
         # a one-row session is still read as one, so a copy run without the keys sees the real ledger's spans
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
         e = self.one_row("analyst", "2099-01-01 10:00 +07", "2099-01-01 10:10 +07")
+        self.prg("Fixture work after the last session row", "in progress", "Claude (implementer)", "notes", t="2099-01-01 10:20 +07")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn(f"last session closed: {e}", out)
-        for needle in (r"characters, over enforcement", r"session lock", r"one row per session", r"session:end row without", r"actor cell names"):
+        for needle in (r"characters, over enforcement", r"session lock", r"one row per session", r"session:end row without", r"actor cell names",
+                       r"after the last session row", r"in its actor cell, but", r"a session stopped without its row"):
             self.assertNotRegex(out, needle)
 
 
