@@ -741,14 +741,7 @@ class StatusCheck(unittest.TestCase):
     def test_archived_rows_count_for_every_check(self):   # DEC-155 (a)
         code0, out0 = run(self.root)
         self.archive_records(standing=True)
-        # sdd_docs.py reads the main-schema row from progress.md alone, so its blocks would name no schema once the row
-        # is archived: regenerate them here, as an analyst would, to test status.py's own reading of the archive
-        saved = {p: (self.root / p).read_text(encoding="utf-8") for p in ("AGENTS.md", "app/README.md")}   # README.md: tearDown
-        try:
-            subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--write"], env={**os.environ, "SDD_ROOT": str(self.root)}, check=True, capture_output=True)
-            code, out = run(self.root)
-        finally:
-            for p, t in saved.items(): (self.root / p).write_text(t, encoding="utf-8")
+        code, out = run(self.root)   # the generated blocks stay current: sdd_docs.py reads the archive too
         self.assertEqual((code0, code), (0, 0), out[-3000:])
         self.assertRegex(out, r"Records archive \(sdd/records/archive/MANIFEST.md\): 2 file\(s\), \d+ archived progress rows, SHA-256 OK")
         for name in ("Open items", "Task board", "Untracked caveats", "Metrics", "Check summary"):
@@ -759,6 +752,13 @@ class StatusCheck(unittest.TestCase):
         with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
             f.write("| PRG-005 | 2099-01-01 10:00 +07 | Fixture reuses an archived id | reported complete | Claude | notes |\n")
         self.assertFails(r"duplicate PRG ids .*'PRG-005'")
+
+    def test_sdd_docs_reads_an_archived_main_schema_row(self):   # DEC-155 (a): the archive precedes progress.md here too
+        self.archive_records()
+        self.assertNotIn("main-schema:", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"))
+        r = subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--check"], env={**os.environ, "SDD_ROOT": str(self.root)},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)   # the same block, main schema and its row included
 
     def test_a_records_archive_that_does_not_match_its_manifest_fails(self):   # DEC-155 (a): custody like the baselines
         f = self.archive_records()
@@ -1122,6 +1122,11 @@ class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes
             const, gates, *_ = sdd_docs.facts()
         self.assertEqual(const, ("0.2", "DEC-002"))
         self.assertEqual([g[:3] for g in gates], [("DEC-003", "1", "approved")])
+
+
+# The gate and precheck name their test files; the archive tool's tests run with these (records-diet, DEC-155)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_records_archive import Archive  # noqa: E402,F401
 
 
 if __name__ == "__main__":
