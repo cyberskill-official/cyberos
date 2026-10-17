@@ -8,11 +8,11 @@ purpose: work status separate from approval (baseline §4 "Progress" dimension);
 # CyberOS progress log
 
 Rules
-- Append only; never edit or delete an earlier row. One row per status change or work session, newest last.
+- Append only; never edit a row. Each closed month moves verbatim to `archive/` with its hash (DEC-155). Newest last.
 - Columns: ID · time (Asia/Saigon) · task or subject (use the tasks-file ID) · status (not started / in progress / blocked / reported complete) · reporter · evidence and notes.
 - Reported completion is a report, never acceptance (C-15). Acceptance happens only by a Gate 2 entry in `decisions.md`.
 - Open items are tracked with tokens inside the notes: `pending:<ID>` opens one, `resolves:<ID>` closes it. `sdd/tools/status.py` computes the open set from both logs.
-- Agents starting a session append a row containing `session:start` with what they intend to work on; before stopping, a row containing `session:end` and `next:<recommended next step>`. That is the handoff. No `|` inside cells.
+- From PRG-1035 a session is one row written at its end: `session:end - <kind> session, started YYYY-MM-DD HH:MM +07: <what>` with `next:<recommended next step>`; `.sdd/session.lock` marks it while it runs (AGENTS.md step 4). That is the handoff. No `|` inside cells.
 
 | ID | Time | Task / subject | Status | Reporter | Evidence and notes |
 |---|---|---|---|---|---|
