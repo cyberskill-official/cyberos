@@ -519,6 +519,15 @@ class GovernedPaths(unittest.TestCase):
         code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "sdd: add an agent [gate-change]"})
         self.assertEqual(code, 0, out); self.assertIn("declared with [gate-change]", out)
 
+    def test_the_review_section_is_enforcement(self):   # review-table-governed, choice 1A (PRG-1024): who may approve
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[review]\napprovers = ["zintaen"]\n'); self.commit("review")
+        base = self.tools_base()
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[review]\napprovers = ["zintaen", "someone"]\n'); self.commit("add an approver")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/sdd.toml [review]", out)
+        code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "sdd: add an approver [gate-change]"})
+        self.assertEqual(code, 0, out); self.assertIn("declared with [gate-change]", out)
+
     def test_the_configuration_comes_from_the_revision_not_the_checkout(self):
         # the working tree's sdd/sdd.toml (what SDD_ROOT points at) widens the list; the committed one does not
         self.write("ai/x.py", "x\n"); self.commit("ai")
