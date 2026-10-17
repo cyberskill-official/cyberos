@@ -31,6 +31,14 @@ class StatusCheck(unittest.TestCase):
             elif src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
+        # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1014)
+        log = cls.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
+        marks = re.findall(r"^\| (PRG-\d+) \| ([^|]+) \|[^|]*\bsession:(start|end)\b", text, re.M)
+        if marks and marks[-1][2] == "start":
+            n = max(int(x) for x in re.findall(r"^\| PRG-(\d+) ", text, re.M)) + 1
+            with open(log, "a", encoding="utf-8") as f:
+                f.write(f"| PRG-{n:03d} | {marks[-1][1].strip()} | session:end - test copy: closes {marks[-1][0]} | reported complete | Claude | next: none |\n")
 
     @classmethod
     def tearDownClass(cls):

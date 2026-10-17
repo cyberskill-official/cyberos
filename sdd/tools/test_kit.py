@@ -486,8 +486,9 @@ class Kit(unittest.TestCase):
         log = self.root / "sdd/records/progress.md"; keep = log.read_text(encoding="utf-8")
         row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
         try:
-            for name, expect in (("Retracted", 1), ("Voided", 1), ("Superseded", 1), ("Retracting", 1), ("Revoking", 1), ("Withdrew", 1),
-                                 ("Unauthorized", 1), ("Claude", 0)):   # L-1, review 6086357463: one agent per case, inflected words too
+            # status.py's HELD words still stop these; an inflected form ("Retracting") as an agent name is an accepted residual,
+            # controlled by review of sdd.toml (Stephen's choice B, PRG-1013; L-1 of review 6086357463)
+            for name, expect in (("Retracted", 1), ("Voided", 1), ("Superseded", 1), ("Claude", 0)):
                 cell = f"Kit Tester (authorization); {name} (record)"
                 with self.subTest(cell=cell):
                     toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", name]}}), encoding="utf-8")
@@ -704,17 +705,15 @@ class Kit(unittest.TestCase):
         cfg = {**sdd_config.CONFIG, "implementation": {**sdd_config.CONFIG["implementation"], "dir": "app", "schema_snapshot": "db/schema.sql"}}
         self.assertIn("implementation.schema_snapshot db/schema.sql lies outside implementation.dir", sdd_config.check_values(cfg)[1])
 
-    def test_agent_names_refused_only_when_they_read_as_a_retraction(self):   # low 2, review 6221245537
+    def test_agent_names_are_one_capitalized_word_with_no_word_list(self):   # pr308-lows, Stephen's choice B (PRG-1013)
         def refused(name):
             cfg = {**sdd_config.CONFIG, "roles": {**sdd_config.CONFIG["roles"], "agents": [name]}}
             return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agents:")]
-        for name in ("Unity", "Discord", "Dispatch", "Pendo", "Blockly", "Claude", "Codex", "Cursor", "Devin", "Aider", "Copilot"):
-            with self.subTest(name=name): self.assertEqual(refused(name), [])
-        for name in ("Recalled", "Stopped", "Struck", "Retracted", "Voided", "Superseded", "Retracting", "Revoking", "Withdrew",
-                     "Unauthorized", "Pending", "Blocked", "Disallowed", "Unapproved", "Retired", "Rescinded"):
+        for name in ("Void", "Retire", "Recall", "Denigma", "Awaitility", "Unity", "Discord", "Claude", "Codex", "Cursor"):
+            with self.subTest(name=name): self.assertEqual(refused(name), [])   # real tool names: no word list refuses them
+        for name in ("claude", "Retracted by Stephen", "Kit Tester"):
             with self.subTest(name=name):
-                self.assertEqual(refused(name), [f"roles.agents: {name!r} reads as a withholding or retraction word; "
-                                                 "name the agent by its product (Claude, Codex, Cursor)"])
+                self.assertEqual(refused(name), [f"roles.agents: {name!r} is not one word starting with a capital"])
 
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
