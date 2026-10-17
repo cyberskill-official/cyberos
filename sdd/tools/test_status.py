@@ -729,7 +729,7 @@ class StatusCheck(unittest.TestCase):
         months = re.findall(r"^\| PRG-\d+ \| (\d{4})-(\d\d)", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"), re.M)
         month, (y, m) = "-".join(months[0]), map(int, months[-1])
         now = datetime.datetime(y + m // 12, m % 12 + 1, 1, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
-        for argv in ([["progress", "--month", month, "--actor", "Claude (implementer)"]] if progress else []) + ([["standing-changelog", "--month", month]] if standing else []):
+        for argv in ([["progress", "--month", month, "--actor", "Claude (implementer)"]] if progress else []) + ([["standing-changelog", "--month", month]] if standing and not (self.root / f"sdd/records/archive/standing-changelog-{month}.md").exists() else []):   # the real register may already be archived (cf214bb2)
             with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
                 code = records_archive.main(argv, root=self.root, now=now)
             self.assertEqual(code, 0, out.getvalue())
