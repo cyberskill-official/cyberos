@@ -409,8 +409,9 @@ def check_values(cfg, missing=()):
     for a in r.get("agents", []):   # one word each: an agent name is never prose (nit 1, review 6083604295)
         if not re.fullmatch(r"[A-Z][A-Za-z0-9-]*", a): problems.append(f"roles.agents: {a!r} is not one word starting with a capital")
         # No word list (Stephen's choice B, PRG-1013): stems refused real tool names (Void, Unity) and still missed inflected
-        # withholding words (reviews 6086357463 L-1, 6221245537, 6222661060); an agent name enters only through a reviewed
-        # sdd.toml change, and status.py's HELD words still stop the plain forms
+        # withholding words (reviews 6086357463 L-1, 6221245537, 6222661060); an agent name enters only through a change to
+        # sdd.toml [roles], which governed_paths treats as enforcement ([gate-change]; choice A, PRG-1018), and status.py's HELD
+        # words still stop the plain forms
     problems += kit_problems(cfg["kit"])
     return problems, notes
 

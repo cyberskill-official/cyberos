@@ -487,7 +487,7 @@ class Kit(unittest.TestCase):
         row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
         try:
             # status.py's HELD words still stop these; an inflected form ("Retracting") as an agent name is an accepted residual,
-            # controlled by review of sdd.toml (Stephen's choice B, PRG-1013; L-1 of review 6086357463)
+            # visible because a [roles] change needs [gate-change] (choices B and A, PRG-1013, PRG-1018; L-1 of review 6086357463)
             for name, expect in (("Retracted", 1), ("Voided", 1), ("Superseded", 1), ("Claude", 0),
                                  ("Retracting", 0)):   # the accepted residual, pinned (pr309-lows nit 3)
                 cell = f"Kit Tester (authorization); {name} (record)"
