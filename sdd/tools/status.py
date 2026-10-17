@@ -82,6 +82,11 @@ def short(t, n=150):
     return t if len(t) <= n else t[:n - 1] + "…"
 def num(i):
     m = re.search(r"(\d+)$", i); return int(m.group(1)) if m else -1
+def mark(c):
+    """'start' or 'end' when a progress row's subject cell begins with session:start or session:end, else None: a
+    marker quoted in prose opens or closes nothing (review 6224162249 low 3: PRG-1006 closed itself by quoting one)"""
+    m = re.match(r"\s*session:(start|end)\b", c[2]) if len(c) > 2 else None
+    return m.group(1) if m else None
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
     m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-]\d\d)(?::?(\d\d))?)?", cell)
@@ -424,7 +429,7 @@ if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in t
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 
 h("Sessions and direction")
-starts = [(i, c) for i, c, line in prg if "session:start" in line]; ends = [(i, c) for i, c, line in prg if "session:end" in line]
+starts = [(i, c) for i, c, line in prg if mark(c) == "start"]; ends = [(i, c) for i, c, line in prg if mark(c) == "end"]
 if starts:
     last_s = starts[-1]; last_e = ends[-1] if ends else None
     if not last_e or num(last_e[0]) < num(last_s[0]):
@@ -464,8 +469,9 @@ live = {}   # open session row -> branches
 for oid, refs in blobs.items():
     open_s = None
     for row in (git("cat-file", "blob", oid) or "").splitlines():
-        if row.startswith("| PRG-") and "session:start" in row: open_s = row
-        elif row.startswith("| PRG-") and "session:end" in row: open_s = None
+        k = mark(sdd_config.cells(row)) if row.startswith("| PRG-") else None
+        if k == "start": open_s = row
+        elif k == "end": open_s = None
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
 for open_s, refs in live.items():
     cells = sdd_config.cells(open_s)
@@ -592,7 +598,7 @@ hist = []   # historical observations: printed, never failed
 sessions = []   # [start id, start time, kind, end time]
 unclosed = []   # sessions a later session:start ended because they had no session:end of their own (PRG-926)
 for i, c, line in prg:
-    if "session:start" in line:
+    if mark(c) == "start":
         kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
         if sessions and sessions[-1][3] is None:   # an open session ends where the next one starts, never later
             sessions[-1][3] = when(c[1])
@@ -601,7 +607,7 @@ for i, c, line in prg:
                 if {sessions[-1][2], kind} == {"analyst", "implementer"}:   # AR-02, review 6221245537: C-35 needs a session end between the kinds, both ways
                     fail(f"{sessions[-1][2]} session {sessions[-1][0]} has no session:end before {kind} session {i} — C-35 needs a session end between them")
         sessions.append([i, when(c[1]), kind, None])
-    if "session:end" in line and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+    if mark(c) == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
 if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
 for i, c, line in decs:
@@ -653,7 +659,7 @@ def names_checks(line):
     placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
     return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
                for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
-ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
+ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
 complete_tasks = {}
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
@@ -697,7 +703,7 @@ for i, c, line in prg:
 STAGING_WORDS = re.compile(r"remote suite|staging check|remote mode", re.I)
 def staging_check(c, line):
     if re.search(r"resolves:\S*-staging", line): return True
-    return not re.search(r"session:(?:start|end)", c[2]) and bool(STAGING_WORDS.search(c[2]) or STAGING_WORDS.search(c[3]))
+    return not mark(c) and bool(STAGING_WORDS.search(c[2]) or STAGING_WORDS.search(c[3]))
 for i, c, line in prg:
     if num(i) >= ENFORCE_PRG and (re.search(r"resolves:\S*-staging|remote suite", line) or staging_check(c, line)) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
@@ -706,7 +712,7 @@ for i, c, line in prg:
 for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
-    if opens and "session:start" not in c[2] and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
+    if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
     if len(line) > LONG_ROW: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
 

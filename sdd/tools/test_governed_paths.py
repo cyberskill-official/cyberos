@@ -511,6 +511,14 @@ class GovernedPaths(unittest.TestCase):
         self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[ids]\npackage_prefix = "SDD"\n'); self.commit("another section")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)   # other sections are not the gate's
 
+    def test_the_roles_section_is_enforcement(self):   # pr309-lows low 1, choice A (PRG-1018): agents are not word-listed
+        base = self.tools_base()
+        self.write("sdd/sdd.toml", toml(GOVERNED) + '\n[roles]\nagents = ["Claude", "Retracting"]\n'); self.commit("add an agent")
+        code, out = self.run_tool("--base", base)
+        self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/sdd.toml [roles]", out)
+        code, out = self.run_tool("--base", base, env={"SDD_GATE_DECLARED": "sdd: add an agent [gate-change]"})
+        self.assertEqual(code, 0, out); self.assertIn("declared with [gate-change]", out)
+
     def test_the_configuration_comes_from_the_revision_not_the_checkout(self):
         # the working tree's sdd/sdd.toml (what SDD_ROOT points at) widens the list; the committed one does not
         self.write("ai/x.py", "x\n"); self.commit("ai")

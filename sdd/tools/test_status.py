@@ -32,13 +32,15 @@ class StatusCheck(unittest.TestCase):
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
         # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
-        # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1014)
+        # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
+        # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
         log = cls.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
-        marks = re.findall(r"^\| (PRG-\d+) \| ([^|]+) \|[^|]*\bsession:(start|end)\b", text, re.M)
-        if marks and marks[-1][2] == "start":
+        marks = re.findall(r"^\| (PRG-\d+) \|[^|]*\|\s*session:(start|end)\b", text, re.M)
+        if marks and marks[-1][1] == "start":
             n = max(int(x) for x in re.findall(r"^\| PRG-(\d+) ", text, re.M)) + 1
+            last = re.findall(r"^\| PRG-\d+ \| ([^|]+) \|", text, re.M)[-1].strip()
             with open(log, "a", encoding="utf-8") as f:
-                f.write(f"| PRG-{n:03d} | {marks[-1][1].strip()} | session:end - test copy: closes {marks[-1][0]} | reported complete | Claude | next: none |\n")
+                f.write(f"| PRG-{n:03d} | {last} | session:end - test copy: closes {marks[-1][0]} | reported complete | Claude | next: none |\n")
 
     @classmethod
     def tearDownClass(cls):
@@ -247,6 +249,20 @@ class StatusCheck(unittest.TestCase):
         i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
         a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
         self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_session_end_in_prose_does_not_close_a_session(self):   # review 6224162249 low 3: PRG-1006 quoted "no session:end"
+        i = self.prg("session:start — implementer session, fixture: the last row had no session:end", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("fixture work: a session:end comes later", "in progress", "Claude (implementer)", "notes quote session:end", t="2099-01-01 09:30 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_session_start_in_prose_opens_no_session(self):   # review 6224162249 low 3: only a subject that begins with the marker
+        p = self.prg("fixture: quotes session:start — implementer session in prose", "in progress", "Claude (implementer)", "notes quote session:start", t="2099-01-01 09:00 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotRegex(out, rf"session {p}\b")
+        self.assertRegex(out, rf"session {a} started -?[\d.]+ h ago")
 
     def test_analyst_then_analyst_with_no_session_end_only_warns(self):   # AR-02: same kind stays a warning
         a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")

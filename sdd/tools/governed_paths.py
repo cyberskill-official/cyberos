@@ -27,7 +27,8 @@ check runs there alone, review 6138206684 M1) and how the gate job requires it (
 that reads the job's result), any job of sdd-gate.yml added or removed or with its own keys changed (a job's name
 decides which required check it reports, and YAML can write a name in forms this reader would miss; security review
 of 355f9ede), any change to another workflow under .github/workflows/ (any of its jobs can report a required check;
-review 6139737039 L-1), and the [repository], [implementation] and [kit] tables of sdd/sdd.toml as parsed.
+review 6139737039 L-1), and the [repository], [implementation], [kit] and [roles] tables of sdd/sdd.toml as parsed
+([roles]: agent names are not word-listed and enter only through a declared change, pr309-lows low 1, PRG-1018).
 Deleting one of them counts too. The configuration at a revision is that
 revision's sdd/sdd.toml parsed as data (tomllib, or the kit's subset reader on Python 3.10), never through a loader and
 never from the checkout: sdd_config is imported with SDD_ROOT pointing at an empty directory, so a working tree's
@@ -77,7 +78,7 @@ CONFIG = "sdd/sdd.toml"
 # layout and in an installed kit's
 CHECKER = "sdd/tools/governed_paths.py"
 WATCHED = (CHECKER, "sdd/tools/sdd_config.py", ".sdd/kit/sdd/tools/governed_paths.py", ".sdd/kit/sdd/tools/sdd_config.py")
-SECTIONS = ("repository", "implementation", "kit")   # the tables of sdd/sdd.toml whose change is an enforcement change
+SECTIONS = ("repository", "implementation", "kit", "roles")   # the tables of sdd/sdd.toml whose change is an enforcement change
 
 
 def git(root, *args):
