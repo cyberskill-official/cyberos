@@ -8,6 +8,7 @@ records layout, never on the working repository.
 """
 import contextlib, datetime, hashlib, io, os, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -100,9 +101,42 @@ class Archive(unittest.TestCase):
         self.progress(ROWS[:2] + [row(3, "2026-08-31 23:00 +07", "work, no end marker")] + ROWS[3:])
         self.refused("progress", "--month", "2026-08", "--actor", ACTOR, needle=r"last session marker of 2026-08 is PRG-001's session:start")
 
-    def test_lock_refused(self):
-        (self.root / ".sdd").mkdir(); (self.root / ".sdd/session.lock").write_text("live\n")
-        self.refused("progress", "--month", "2026-08", "--actor", ACTOR, needle=r"\.sdd/session\.lock exists")
+    def test_a_month_without_session_markers_moves(self):   # a carry row alone in its month blocked every later month
+        self.progress(ROWS[:3])
+        self.move("2026-08", now=datetime.datetime(2026, 9, 1, 9, 0, tzinfo=TZ))   # carry row PRG-004, alone in 2026-09
+        with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+            f.write(row(5, "2026-10-01 09:00 +07", "session:end - implementer session, started 2026-10-01 08:00 +07: work", "next: more") + "\n")
+        self.move("2026-09")
+        self.assertEqual(self.manifest()["progress-2026-09.md"][1:4], ["1", "PRG-004", "PRG-004"])
+
+    def lock(self, text):
+        (self.root / ".sdd").mkdir(exist_ok=True); (self.root / ".sdd/session.lock").write_text(text + "\n")
+
+    def test_lock_of_a_session_open_across_the_month_end_or_malformed_refused(self):
+        for started in ("2026-08-31 22:00 +07", "2026-07-30 09:00 +07"):
+            self.lock(f"kind=implementer started={started} branch=b what=work")
+            self.refused("progress", "--month", "2026-08", "--actor", ACTOR, needle=rf"session\.lock: a session started {started[:16]}, in or before 2026-08")
+        for text in ("live", "kind=implementer started=2026-02-30 09:00 +07 branch=b what=impossible date"):
+            self.lock(text)
+            self.refused("progress", "--month", "2026-08", "--actor", ACTOR, needle=r"session\.lock is malformed")
+
+    def test_lock_in_a_month_not_yet_ended_is_not_across_its_end(self):   # only the clock refuses
+        self.progress(ROWS[6:])
+        self.lock("kind=implementer started=2026-10-17 14:00 +07 branch=b what=work")
+        self.refused("progress", "--month", "2026-10", "--actor", ACTOR,
+                     needle=r"\Arefused: 2026-10 is not before the current month 2026-10 \(Asia/Saigon clock\): only a closed month moves\n\Z")
+
+    def test_lock_started_after_the_month_is_the_moving_session(self):
+        self.lock("kind=implementer started=2026-10-17 14:00 +07 branch=b what=archive August")
+        self.move("2026-08")
+
+    def test_a_write_that_alters_a_byte_fails_the_verification(self):   # the tool's own re-read after writing
+        real = Path.write_bytes
+        def altered(p, data): return real(p, data.replace(b"resolves:B", b"resolves:b") if p.name == "progress.md" else data)
+        with mock.patch.object(Path, "write_bytes", altered): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL — the archived rows and the live rows are not the rows there were before, in order", out)
+        self.assertIn("restore the written files with git", out)
 
     def test_month_not_first_and_existing_archive_refused(self):
         self.refused("progress", "--month", "2026-09", "--actor", ACTOR, needle=r"PRG-001 \(2026-08\) comes before")

@@ -7,7 +7,9 @@
       its SHA-256 and the items open at the move (pending:/resolves: over the decision log, the earlier archives and
       the progress log, as status.py counts them). Refused unless the month is before the current month (Asia/Saigon
       clock, UTC+7 where the time-zone data is missing: LSN-017), its rows are the first rows of the table, the month's
-      last session marker is a session:end, no .sdd/session.lock marks a live session and the archive file is new
+      last session marker, if it has one, is a session:end, .sdd/session.lock (if present) is well formed and started
+      after the month (the session running the move; one started in or before it is open across the month's end) and
+      the archive file is new
   python3 <tools>/records_archive.py standing-changelog --month YYYY-MM [--dry-run]
       moves the standing register's "## Change log" section to archive/standing-changelog-YYYY-MM.md and leaves one
       pointer line under the heading
@@ -30,6 +32,7 @@ cells = sdd_config.cells   # the shared table-row parser (REC-AUDIT-004 F-106)
 TOKEN = re.compile(r"(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")   # status.py's open-item tokens
 MARK = re.compile(r"\s*session:(start|end)(?![\w-])")   # status.py's mark(): a marker counts only opening the subject
 SEPARATOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+\s*")
+LOCK = re.compile(r"kind=(?:analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d) [+-]\d\d(?::?\d\d)? branch=\S+ what=.*")   # status.py's lock line
 MANIFEST_HEAD = ("# Records archive manifest\n\nEach row is a file of this directory moved verbatim out of the records by "
                  "records_archive.py (DEC-155), with the SHA-256 of its bytes; an archived file is never edited.\n\n"
                  "| File | Rows | First | Last | SHA-256 | Moved |\n|---|---|---|---|---|---|\n")
@@ -72,11 +75,19 @@ def open_items(lines):
     return [k for k, v in state.items() if v]
 
 
-def common(root, arch, name, planned):
+def common(root, arch, name, month, now, planned):
     """Refusals both commands share, and the rows of the progress archives already in the manifest."""
     problems, earlier = ledger(arch, planned)
     problems = [f"the archive does not verify before the move: {p}" for p in problems]
-    if (root / ".sdd/session.lock").exists(): problems.append(".sdd/session.lock exists: a session is live; move records only between sessions")
+    lock = root / ".sdd/session.lock"   # every session writes one (AGENTS.md step 4): only one open across the month's end refuses
+    if lock.exists():
+        text = lock.read_text(encoding="utf-8", errors="replace").strip() if lock.is_file() else ""
+        m = LOCK.fullmatch(text)
+        try: started = m and datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M")
+        except ValueError: started = None
+        if not started: problems.append(f".sdd/session.lock is malformed ({text[:80]!r}): a session may be live; move records after it ends")
+        elif m.group(1)[:7] <= month < f"{now:%Y-%m}":   # started in or before the month, and the month has ended
+            problems.append(f".sdd/session.lock: a session started {m.group(1)}, in or before {month}, is live across the month's end; move {month} after it ends")
     if (arch / name).exists() or f"| {name} |" in (read(arch / "MANIFEST.md", planned) or ""):
         problems.append(f"{(arch / name).relative_to(root).as_posix()} already exists or is in MANIFEST.md: an archived file is never rewritten")
     return problems, earlier
@@ -93,7 +104,7 @@ def progress(root, cfg, month, actor, now, planned):
     def month_of(n):
         m = re.match(r"(\d{4}-\d\d)-\d\d\b", cs[n][1]) if len(cs[n]) > 1 else None; return m.group(1) if m else "?"
     moved = [n for n in idx if month_of(n) == month]
-    problems, earlier = common(root, arch, name, planned)
+    problems, earlier = common(root, arch, name, month, now, planned)
     if month >= f"{now:%Y-%m}": problems.append(f"{month} is not before the current month {now:%Y-%m} (Asia/Saigon clock): only a closed month moves")
     if not actor.strip() or "\n" in actor or re.search(r"(?<!\\)\|", actor):
         problems.append("--actor must be one table cell: not empty, no unescaped | and no line break")
@@ -102,8 +113,8 @@ def progress(root, cfg, month, actor, now, planned):
         bad = next(n for n in idx if n not in moved)
         problems.append(f"{cs[bad][0]} ({month_of(bad)}) comes before the {month} rows: they must be the first rows of the table (archive the months in order)")
     marks = [(cs[n][0], m.group(1)) for n in moved for m in [MARK.match(cs[n][2]) if len(cs[n]) > 2 else None] if m]
-    if not marks: problems.append(f"no session marker is dated {month}: nothing shows the month ends with its sessions closed")
-    elif marks[-1][1] != "end": problems.append(f"the last session marker of {month} is {marks[-1][0]}'s session:start, not a session:end: the month ends with a session open")
+    # a month with no marker at all (a carry row alone, say) moves: status.py judges its sessions
+    if marks and marks[-1][1] != "end": problems.append(f"the last session marker of {month} is {marks[-1][0]}'s session:start, not a session:end: the month ends with a session open")
     head = lines[idx[0] - 2:idx[0]]
     if len(head) != 2 or not head[0].startswith("|") or not SEPARATOR.fullmatch(head[1]):
         problems.append(f"the table's header and separator lines are not right above {cs[idx[0]][0]}")
@@ -140,7 +151,7 @@ def standing(root, cfg, month, now, planned):
     """(problems, summary lines, check) for moving the standing register's change log."""
     st = root / cfg["paths"]["standing"]; arch = (root / cfg["paths"]["progress"]).parent / "archive"; man = arch / "MANIFEST.md"
     name = f"standing-changelog-{month}.md"; dest = arch / name
-    problems, _ = common(root, arch, name, planned)
+    problems, _ = common(root, arch, name, month, now, planned)
     if month > f"{now:%Y-%m}": problems.append(f"{month} is after the current month {now:%Y-%m} (Asia/Saigon clock)")
     lines = (read(st, {}) or "").split("\n")
     at = next((n for n, l in enumerate(lines) if re.match(r"## Change log\b", l)), None)
