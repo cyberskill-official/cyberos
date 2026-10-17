@@ -19,7 +19,7 @@ from sdd/sdd.toml (sdd_config.py; project values have no defaults, a missing one
 import re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sdd_config
+import sdd_config, records_archive
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
@@ -31,12 +31,10 @@ END = "<!-- END GENERATED STATUS -->"
 
 def _rows(key, prefix):
     p = ROOT / CFG["paths"][key]
-    if not p.is_file(): return []
-    out = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.startswith(f"| {prefix}-"):
-            out.append((sdd_config.cells(line)[0], line))
-    return out
+    # DEC-155 (a): the progress rows records_archive.py moved precede progress.md's, in MANIFEST.md order (as status.py)
+    lines = records_archive.ledger(p.parent / "archive", {})[1] if key == "progress" else []
+    if p.is_file(): lines += p.read_text(encoding="utf-8").splitlines()
+    return [(sdd_config.cells(l)[0], l) for l in lines if l.startswith(f"| {prefix}-")]
 
 
 def facts():
