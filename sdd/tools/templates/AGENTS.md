@@ -25,7 +25,7 @@ Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → ex
 1. Run `python3 sdd/tools/status.py` (read-only) and read all of its output: git state, custody, latest decisions, gate verdicts, approved-content drift, standing-register coverage, task board, open items, sessions and the last `next:`. `--check` exits non-zero on failures (CI runs it).
 2. Read `sdd/records/standing.md` and the progress rows since the last `session:end`. Decisions the log resolves are settled; do not re-ask them.
 3. If the tool reports a failed integrity check or approved-content drift, stop and report. If it reports a possibly live session, coordinate before writing: one writing session per clone.
-4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit.
+4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit. The subject cell begins with the marker (`session:start - …`); a marker later in a row opens or closes nothing, and a change of session kind needs a `session:end` first.
 5. Continue from the task board, the open items or the last `next:`, or ask exactly one question.
 
 Copy-ready kickoff prompt for a fresh session (any agent, any clone or cloud checkout):
