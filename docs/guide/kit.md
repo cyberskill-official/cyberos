@@ -257,7 +257,7 @@ A changed or extra file in `.sdd/kit/` is not an error: the next `install` repla
 
 ## 13. What stays convention, not configuration
 
-Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`, `pending:`/`resolves:`, `session:start`/`end`, `next:`, `commit:… for:…`, `override:`, `main-schema:`), `T-` task ids and the generated-block markers are the SDD method itself and are the same in every repository.
+Row formats (5-cell DEC, 6-cell PRG, `\|` escapes), the tokens (`gate:`, `task:`, `pending:`/`resolves:`, `session:start`/`end` (at the start of the subject cell only; a change of session kind needs a `session:end`), `next:`, `commit:… for:…`, `override:`, `main-schema:`), `T-` task ids and the generated-block markers are the SDD method itself and are the same in every repository.
 
 ## 14. Release notes
 

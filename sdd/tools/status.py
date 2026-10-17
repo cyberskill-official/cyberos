@@ -21,6 +21,10 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
                                      so an item can be re-opened)
   - task status rows carry:          task:<T-ID> in the subject cell; the status cell is the task's status
   - session rows carry tokens:       session:start  session:end  next:<free text to end of cell>
+                                     a marker counts only at the start of the subject cell, followed by a space or
+                                     dash-space (the tool rejects only a word character or hyphen there, so
+                                     session:start-up and session:end-of-day are no markers);
+                                     every change of session kind (analyst, implementer, other) needs a session:end (C-35)
   - GOD override rows (D-026, C-32) carry tokens:  override:<rule>  subject:<digest>  (e.g. override:C-11 subject:4e4dee1f…)
     An override is a human decision recorded in the GUI or the decision log; agents never invoke, assume or anticipate one.
   - sdd/records/standing.md (living register) must mention every DEC id exactly as written in the log and may carry
@@ -84,8 +88,9 @@ def num(i):
     m = re.search(r"(\d+)$", i); return int(m.group(1)) if m else -1
 def mark(c):
     """'start' or 'end' when a progress row's subject cell begins with session:start or session:end, else None: a
-    marker quoted in prose opens or closes nothing (review 6224162249 low 3: PRG-1006 closed itself by quoting one)"""
-    m = re.match(r"\s*session:(start|end)\b", c[2]) if len(c) > 2 else None
+    marker quoted in prose opens or closes nothing (review 6224162249 low 3: PRG-1006 closed itself by quoting one), nor
+    does one a word character or hyphen follows (review 6229660737 low 2: session:start-up, session:end-of-day)"""
+    m = re.match(r"\s*session:(start|end)(?![\w-])", c[2]) if len(c) > 2 else None
     return m.group(1) if m else None
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
@@ -604,7 +609,7 @@ for i, c, line in prg:
             sessions[-1][3] = when(c[1])
             if num(sessions[-1][0]) >= ENFORCE_PRG:
                 if sessions[-1][3]: unclosed.append(f"{sessions[-1][0]} (ended by {i})")   # AR-03, review 6196392456: only an end that parsed
-                if {sessions[-1][2], kind} == {"analyst", "implementer"}:   # AR-02, review 6221245537: C-35 needs a session end between the kinds, both ways
+                if sessions[-1][2] != kind:   # AR-02, review 6221245537; review 6229660737 low 2b, PRG-1024: C-35 needs a session end at every change of kind, other included
                     fail(f"{sessions[-1][2]} session {sessions[-1][0]} has no session:end before {kind} session {i} — C-35 needs a session end between them")
         sessions.append([i, when(c[1]), kind, None])
     if mark(c) == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
