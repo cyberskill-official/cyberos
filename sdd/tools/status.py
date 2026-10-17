@@ -40,6 +40,24 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     cites is stored under the evidence directory with that digest in its manifest; every stored file still has its
     manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
     on) cites a stored report on its row or a binding row before its session ends
+  - records diet (DEC-155), opt-in: new [enforcement] keys default to 0 (off) and the archive and the lock are files a
+    project without them does not have, so such a project is checked as before:
+    (a) archive: sdd/records/archive/MANIFEST.md is a table | File | Rows | First | Last | SHA-256 | Moved | (File
+        relative to the archive); a listed file missing or with another SHA-256 fails (custody, like the baselines);
+        the PRG rows of its progress-*.md files precede progress.md's, in manifest order, for every check and view;
+        the carry row records_archive.py appends (subject beginning `archive:`, notes `open: <ids>`) has no length
+        bound and is no caveat
+    (b) a session:end row whose subject begins `session:end - <kind> session, started YYYY-MM-DD HH:MM +ZZ` is a
+        one-row session spanning [started, the row's time]; from enforcement.session_row_from_prg on every session is
+        one: a session:start row, an end without `started`, a start before the previous session row or after its own
+        row, or a kind (analyst, implementer, other) its actor cell does not name ("(analyst", "(implementer",
+        neither) fails. A live session is marked by .sdd/session.lock, one line `kind=<analyst|implementer|other>
+        started=YYYY-MM-DD HH:MM +ZZ branch=<name> what=<text>`: reported possibly live within live_session_hours,
+        else stale; a decision after the last session row is inside an analyst lock started before it
+    (c) from enforcement.row_chars_from_prg on a progress row longer than row_chars_warn characters warns, longer
+        than row_chars_fail fails (before it, long_row warns)
+    (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
+        enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
 import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
@@ -67,6 +85,11 @@ FAILS, WARNS = [], []
 LIVE_SESSION_HOURS = CFG["enforcement"]["live_session_hours"]
 ENFORCE_PRG, ENFORCE_DEC = CFG["enforcement"]["from_prg"], CFG["enforcement"]["from_dec"]   # rows from these ids on are held to the remediation-wave conventions (PLAN-RW-001)
 LONG_ROW = CFG["enforcement"]["long_row"]   # characters; longer rows belong in a dated annex the row cites
+# records diet (DEC-155), each 0 = off: one row per session (b) and row length (c) from these PRG rows on
+SESSION_ROW, ROW_CHARS = CFG["enforcement"]["session_row_from_prg"], CFG["enforcement"]["row_chars_from_prg"]
+ROW_WARN, ROW_FAIL = CFG["enforcement"]["row_chars_warn"], CFG["enforcement"]["row_chars_fail"]
+ARCHIVE = PROGRESS.parent / "archive"; MANIFEST = ARCHIVE / "MANIFEST.md"   # DEC-155 (a)
+LOCK = ROOT / ".sdd/session.lock"   # DEC-155 (b): marks a live session
 TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
 def git(*args, raw=False):
@@ -92,6 +115,14 @@ def mark(c):
     does one a word character or hyphen follows (review 6229660737 low 2: session:start-up, session:end-of-day)"""
     m = re.match(r"\s*session:(start|end)(?![\w-])", c[2]) if len(c) > 2 else None
     return m.group(1) if m else None
+ONE_ROW = re.compile(r"\s*session:end(?![\w-])\s*[-—–]\s*(?:([\w-]+) )?session, started (\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d(?::?\d\d)?)(?!\d)")
+def one_row(c):
+    """DEC-155 (b): (kind, started) when a session:end row's subject begins `session:end - <kind> session, started
+    YYYY-MM-DD HH:MM +ZZ` (a one-row session spanning [started, the row's time]; started None for an impossible date),
+    else None. Read in any row, so a copy run without the keys still sees the spans; enforced from session_row_from_prg"""
+    m = ONE_ROW.match(c[2]) if mark(c) == "end" else None
+    return (m.group(1) if m.group(1) in ("analyst", "implementer") else "other", when(m.group(2))) if m else None
+def after_cut(i): return bool(SESSION_ROW) and num(i) >= SESSION_ROW   # DEC-155 (b): one row per session from here on
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
     m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-]\d\d)(?::?(\d\d))?)?", cell)
@@ -205,10 +236,31 @@ for bl in CFG["custody"]["baselines"]:
             if pinned != recorded: fail(f"baseline {ver}: record says {k} {recorded[:16]}, sdd/sdd.toml pins {pinned[:16]} — STOP AND REPORT")
     else: fail(f"baseline {ver}: markers or frontmatter fields missing; STOP AND REPORT")
     if tag: print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
+# DEC-155 (a), (d): records moved verbatim by records_archive.py, each file's SHA-256 in MANIFEST.md (custody like the
+# baselines). The PRG rows of the progress archives precede progress.md's, in manifest order, for every check and view
+# below; the dates of an archived standing change log count as the register's change log
+archived, archived_log = [], []
+if MANIFEST.is_file():
+    listed, sha_bad = 0, 0
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| ") or line.startswith("| File "): continue
+        c = sdd_config.cells(line); listed += 1; f_ = ARCHIVE / c[0]
+        if len(c) != 6 or not re.fullmatch(r"[0-9a-f]{64}", c[4]):
+            fail(f"records archive: MANIFEST.md row {short(line, 80)!r} is not | File | Rows | First | Last | SHA-256 | Moved |"); continue
+        if not f_.is_file(): sha_bad += 1; fail(f"records archive: {c[0]} is listed in MANIFEST.md but missing; STOP AND REPORT"); continue
+        got = sha256(f_.read_bytes())
+        if got != c[4]: sha_bad += 1; fail(f"records archive: {c[0]}: SHA-256 {got[:16]}… does not match MANIFEST.md {c[4][:16]}…; STOP AND REPORT")
+        if re.fullmatch(r"progress-\d{4}-\d\d\.md", c[0]):
+            rs = rows(f_, "PRG", 6); archived += rs; held = [str(len(rs)), rs[0][0] if rs else "-", rs[-1][0] if rs else "-"]
+            if held != c[1:4]: fail(f"records archive: {c[0]} holds {held[0]} rows {held[1]} to {held[2]}, MANIFEST.md says {c[1]} rows {c[2]} to {c[3]}")
+        elif re.fullmatch(r"standing-changelog-\d{4}-\d\d\.md", c[0]):
+            archived_log += re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", f_.read_text(encoding="utf-8"), re.M)
+    print(f"Records archive ({MANIFEST.relative_to(ROOT).as_posix()}): {listed} file(s), {len(archived)} archived progress rows, "
+          + ("SHA-256 OK" if not sha_bad else f"SHA-256 MISMATCH in {sha_bad} file(s); STOP AND REPORT"))
 
 # 3. Logs
 h("Decision log")
-decs = rows(DECISIONS, "DEC", 5); prg = rows(PROGRESS, "PRG", 6)
+decs = rows(DECISIONS, "DEC", 5); prg = archived + rows(PROGRESS, "PRG", 6)   # DEC-155 (a): the archive first
 print(f"{len(decs)} entries; latest:")
 for i, c, _ in decs[-6:]: print(f"  {i} [{c[1].split(' (')[0][:22]}] {short(c[2])}")
 for name, rs in (("DEC", decs), ("PRG", prg)):
@@ -262,7 +314,9 @@ else:
     if unknown: warn(f"standing register cites ids the log does not have: {unknown}")
     for m in re.finditer(r"^authorized-packages:\s*(.+?)\s*—\s*(DEC-\d{3})", st, re.M):
         for p in sdd_config.package_ids(m.group(1)): authorized.setdefault(p, m.group(2))
-    upd = re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", st, re.M)
+    # DEC-155 (d): once the change log is archived (its heading and a pointer line stay), the later of the file's last
+    # commit and the archived log's latest row
+    upd = re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", st, re.M) or sorted(filter(None, [git("log", "-1", "--format=%cs", "--", STANDING.relative_to(ROOT).as_posix()), *archived_log]))
     print("  last register change:", upd[-1] if upd else "(no change-log rows)")
     print("  → read it after this output; it replaces reading the whole decision log on arrival")
 if authorized: print("  authorized work packages:", ", ".join(f"{p} ({src})" for p, src in sorted(authorized.items())))
@@ -350,7 +404,7 @@ if STANDING.is_file():
     # the date is the latest row of the change log only, so a table row elsewhere or an appended back-dated row does
     # not move it (review 6130228167 lows)
     log_at = next((n_ for n_, l_ in enumerate(st_lines) if re.match(r"## Change log\b", l_)), len(st_lines))
-    log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m]
+    log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m] + archived_log   # DEC-155 (d)
     st_enforced = not OPEN_FROM or bool(log_dates and max(log_dates) >= OPEN_FROM)
     closed_by = {}   # id -> the row that last resolved it
     for i, c, line in decs + prg:
@@ -383,6 +437,7 @@ handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d+)\b", li
 cav = 0
 STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up needed", re.I)   # flagged even when the row opens other items
 for i, c, line in prg:
+    if re.match(r"\s*archive:", c[2]): continue   # records_archive.py's carry row: its notes list open ids, not prose (DEC-155 (a))
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
     opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
@@ -434,7 +489,19 @@ if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in t
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 
 h("Sessions and direction")
-starts = [(i, c) for i, c, line in prg if mark(c) == "start"]; ends = [(i, c) for i, c, line in prg if mark(c) == "end"]
+# DEC-155 (b): from session_row_from_prg on a session is one row written at its end, so a session:start there opens
+# nothing live (9a fails it); .sdd/session.lock marks the live session instead
+starts = [(i, c) for i, c, line in prg if mark(c) == "start" and not after_cut(i)]; ends = [(i, c) for i, c, line in prg if mark(c) == "end"]
+locked = None   # (kind, started) of a well-formed session lock
+if LOCK.is_file():
+    lk = LOCK.read_text(encoding="utf-8", errors="replace").strip()
+    m = re.fullmatch(r"kind=(analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d(?::?\d\d)?) branch=(\S+) what=(.*)", lk)
+    if not (m and when(m.group(2))):
+        warn(f"session lock {LOCK.relative_to(ROOT).as_posix()} is malformed (one line: kind=<analyst|implementer|other> started=YYYY-MM-DD HH:MM +ZZ branch=<name> what=<text>): {short(lk, 80)!r}")
+    else:
+        locked = (m.group(1), when(m.group(2))); age = (NOW - locked[1]).total_seconds() / 3600
+        if age < LIVE_SESSION_HOURS: warn(f"session lock: {m.group(1)} session since {m.group(2)} ({age:.1f} h) — POSSIBLY LIVE: coordinate before writing (branch {m.group(3)}: {short(m.group(4), 80)})")
+        else: warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {m.group(3)}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}")
 if starts:
     last_s = starts[-1]; last_e = ends[-1] if ends else None
     if not last_e or num(last_e[0]) < num(last_s[0]):
@@ -474,9 +541,10 @@ live = {}   # open session row -> branches
 for oid, refs in blobs.items():
     open_s = None
     for row in (git("cat-file", "blob", oid) or "").splitlines():
-        k = mark(sdd_config.cells(row)) if row.startswith("| PRG-") else None
-        if k == "start": open_s = row
-        elif k == "end": open_s = None
+        c_ = sdd_config.cells(row) if row.startswith("| PRG-") else None
+        k = mark(c_) if c_ else None
+        if k == "start" and not after_cut(c_[0]): open_s = row   # DEC-155 (b): a start from the cut-over on opens nothing live
+        elif k == "end": open_s = None   # a one-row session is a session:end row
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
 for open_s, refs in live.items():
     cells = sdd_config.cells(open_s)
@@ -602,23 +670,42 @@ hist = []   # historical observations: printed, never failed
 # 9a. sessions, and who wrote each decision
 sessions = []   # [start id, start time, kind, end time]
 unclosed = []   # sessions a later session:start ended because they had no session:end of their own (PRG-926)
+prev_row = None   # (id, time) of the last session row: a one-row session starts no earlier (DEC-155 (b))
 for i, c, line in prg:
-    if mark(c) == "start":
-        kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
+    k, one = mark(c), one_row(c)
+    if after_cut(i):   # DEC-155 (b): one row per session, written at its end
+        if k == "start": fail(f"{i} is a session:start row: one row per session from PRG-{SESSION_ROW:03d}, written at its end (DEC-155)")
+        elif k == "end" and not (one and one[1]):
+            fail(f"{i} is a session:end row without `<kind> session, started YYYY-MM-DD HH:MM +ZZ` at the start of its subject — one row per session from PRG-{SESSION_ROW:03d} (DEC-155)")
+        elif one:
+            t = when(c[1])
+            if t and one[1] > t: fail(f"{i} started {one[1]:%Y-%m-%d %H:%M}, after its own time {t:%Y-%m-%d %H:%M} (DEC-155)")
+            if prev_row and prev_row[1] and one[1] < prev_row[1]:
+                fail(f"{i} started {one[1]:%Y-%m-%d %H:%M}, before the previous session row {prev_row[0]} ({prev_row[1]:%Y-%m-%d %H:%M}): sessions may not overlap (DEC-155)")
+            # session-kind-actor (PRG-1031, Stephen's "2 ok"): the actor cell's label agrees with the session's kind
+            actor = [x for x in ("analyst", "implementer") if f"({x}" in c[4].casefold()]
+            if actor != ([] if one[0] == "other" else [one[0]]):
+                fail(f"{i} is an {one[0]} session, but its actor cell names {' and '.join(actor) or 'neither analyst nor implementer'} — the kind and the actor's label agree (session-kind-actor, DEC-155)")
+    if k: prev_row = (i, when(c[1]))
+    if k == "start" or (one and one[1]):   # a one-row session spans [started, its row's time]
+        kind = one[0] if one else "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
+        start_t = one[1] if one else when(c[1])
         if sessions and sessions[-1][3] is None:   # an open session ends where the next one starts, never later
-            sessions[-1][3] = when(c[1])
+            sessions[-1][3] = start_t
             if num(sessions[-1][0]) >= ENFORCE_PRG:
                 if sessions[-1][3]: unclosed.append(f"{sessions[-1][0]} (ended by {i})")   # AR-03, review 6196392456: only an end that parsed
                 if sessions[-1][2] != kind:   # AR-02, review 6221245537; review 6229660737 low 2b, PRG-1024: C-35 needs a session end at every change of kind, other included
                     fail(f"{sessions[-1][2]} session {sessions[-1][0]} has no session:end before {kind} session {i} — C-35 needs a session end between them")
-        sessions.append([i, when(c[1]), kind, None])
-    if mark(c) == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+        sessions.append([i, start_t, kind, when(c[1]) if one else None])
+    elif k == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
 if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
+# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started
+spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]] if locked and locked[0] == "analyst" else [])
 for i, c, line in decs:
     t = when(c[1])
     if t is None or first_session is None or t < first_session: continue
-    inside = [x for x in sessions if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
+    inside = [x for x in spans if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
     # minute-resolution times: several sessions can share the decision's minute; any analyst session containing it suffices
     if any(x[2] == "analyst" for x in inside): continue
     impl = [x for x in inside if x[2] == "implementer"]
@@ -715,11 +802,17 @@ for i, c, line in prg:
 
 # 9d. hygiene warnings for new rows: owner and due point for opened items, row length
 for i, c, line in prg:
+    carry = re.match(r"\s*archive:", c[2])   # records_archive.py's carry row lists every open id: no length bound (DEC-155 (a))
+    rule_c = bool(ROW_CHARS) and num(i) >= ROW_CHARS and not carry
+    over = "fail" if len(line) > ROW_FAIL else "warn" if len(line) > ROW_WARN else None
+    if rule_c and over:   # DEC-155 (c): a row keeps to what the next session needs
+        (fail if over == "fail" else warn)(f"{i} is {len(line)} characters, over enforcement.row_chars_{over} {ROW_FAIL if over == 'fail' else ROW_WARN}"
+                                           " — keep the row to what the next session needs; detail goes in the delivery or annex it cites (DEC-155)")
     if num(i) < ENFORCE_PRG: continue
     opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
     if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
-    if len(line) > LONG_ROW: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
+    if len(line) > LONG_ROW and not rule_c and not carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
 
 # 9e. spec debt blocks gate verdicts
 events = sorted(((when(c[1]) or NOW), n_, i, line) for n_, (i, c, line) in enumerate(decs + prg))
@@ -771,7 +864,8 @@ for k, v in starts_cfg:
     if v > last_prg + 1: fail(f"configuration: evidence.{k} = {v} lies past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
 # the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
 last_dec = max((num(i) for i, _, _ in decs), default=0)
-for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec"):
+for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec",
+          "session_row_from_prg", "row_chars_from_prg"):   # DEC-155's two: 0 (off) passes
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
 # standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
