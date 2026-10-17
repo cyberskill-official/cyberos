@@ -32,7 +32,7 @@ def row(n, t, subject, notes="-"):
 ROWS = [row(1, "2026-08-01 09:00 +07", "session:start - fixture", "pending:A pending:B"),
         row(2, "2026-08-02 10:00 +07", "work with a literal \\| pipe", "resolves:A pending:D pending:G"),
         row(3, "2026-08-31 23:00 +07", "session:end - fixture", "next: more"),
-        row(4, "2026-09-01 09:00 +07", "session:end - one-row session started 2026-09-01 08:00 +07", "resolves:B pending:C"),
+        row(4, "2026-09-01 09:00 +07", "session:end - implementer session, started 2026-09-01 08:00 +07: fixture", "resolves:B pending:C"),
         row(5, "2026-09-02 09:00 +07", "work", "resolves:D"),
         row(6, "2026-10-01 09:00 +07", "session:start - this month", "pending:E"),
         row(7, "2026-10-02 09:00 +07", "work", "-")]
