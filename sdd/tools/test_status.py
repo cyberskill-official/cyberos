@@ -35,7 +35,7 @@ class StatusCheck(unittest.TestCase):
         # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
         # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
         log = cls.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
-        marks = re.findall(r"^\| (PRG-\d+) \|[^|]*\|\s*session:(start|end)\b", text, re.M)
+        marks = re.findall(r"^\| (PRG-\d+) \|[^|]*\|\s*session:(start|end)(?![\w-])", text, re.M)
         if marks and marks[-1][1] == "start":
             n = max(int(x) for x in re.findall(r"^\| PRG-(\d+) ", text, re.M)) + 1
             last = re.findall(r"^\| PRG-\d+ \| ([^|]+) \|", text, re.M)[-1].strip()
@@ -263,6 +263,41 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(code, 0, out[-3000:])
         self.assertNotRegex(out, rf"session {p}\b")
         self.assertRegex(out, rf"session {a} started -?[\d.]+ h ago")
+
+    def test_hyphenated_markers_open_and_close_nothing(self):   # review 6229660737 low 2: session:end-of-day, session:start-up
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("session:end-of-day note, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:30 +07")
+        self.prg("session:start-up note, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:45 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_hyphenated_markers_at_the_other_readers(self):   # review 6229660737 nit 3: the staging and owner/due readers
+        p = self.prg("session:start-up note: staging check, fixture", "in progress", "Claude (implementer)", "pending:fx-u", t="2099-01-01 09:00 +07")
+        self.assertFails(rf"{p} is a staging check that does not name the tested commit")
+        code, out = run(self.root)
+        self.assertRegex(out, rf"{p} opens fx-u without naming an owner and a due point")
+
+    def test_hyphenated_end_marker_does_not_end_the_binding_window(self):   # review 6229660737 nit 3: ends_after
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("session:end-of-day note, fixture", "in progress", "Claude (implementer)", "notes")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_implementer_other_analyst_with_no_session_end_fails(self):   # review 6229660737 low 2b, PRG-1024: a session of kind other is no way around C-35
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        o = self.prg("session:start — note, fixture", "in progress", "Claude", "pending:fx-o owner tester due now", t="2099-01-01 09:30 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before other session {o}")
+        code, out = run(self.root)
+        self.assertRegex(out, rf"other session {o} has no session:end before analyst session {a}")
+
+    def test_other_then_implementer_with_no_session_end_fails(self):   # review 6229660737 low 2b
+        o = self.prg("session:start — note, fixture", "in progress", "Claude", "pending:fx-o owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"other session {o} has no session:end before implementer session {i}")
 
     def test_analyst_then_analyst_with_no_session_end_only_warns(self):   # AR-02: same kind stays a warning
         a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
