@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 import { ItemList, when, type Item } from "@/ui/ItemList";
 
-type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; recent: Array<{ operation: string; at: string }> }>; admission: Item[] };
+type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 
 export default async function Home() {
   const actorId = await currentUserId();
@@ -35,7 +35,9 @@ export default async function Home() {
                 <section key={p.project_id}>
                   <h3><Link href={`/projects/${p.project_id}`}>{p.name}</Link>{p.is_approver ? " — you are the approver" : ""}</h3>
                   {p.waiting.length > 0 ? <ItemList items={p.waiting} /> : <p>Nothing waiting on you here.</p>}
-                  {p.recent.length > 0 && <p><small>Your last actions: {p.recent.map((r) => `${r.operation.replace(/_/g, " ")} (${when(r.at)})`).join(" · ")}</small></p>}
+                  {/* each last action links to its record (REQ-J01-05, AC-47) */}
+                  {p.recent.length > 0 && <p><small>Your last actions: {p.recent.map((r, i) => { const t = `${r.operation.replace(/_/g, " ")} (${when(r.at)})`;
+                    return <span key={i}>{i > 0 ? " · " : ""}{r.href ? <Link href={r.href}>{t}</Link> : t}</span>; })}</small></p>}
                 </section>
               ))}
             </>}
