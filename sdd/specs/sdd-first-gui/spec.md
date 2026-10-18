@@ -1,7 +1,7 @@
 ---
 id: SPEC-SDD-001
 title: SDD first usable GUI — specification set
-version: 0.5
+version: 0.6
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 constitution: CONST-SDD-001 v0.7 (C-33…C-41 added in v0.4; C-34 to C-37 amended in v0.5 to v0.7)
@@ -23,7 +23,7 @@ owner: Stephen Cheng
 - **REQ-SCOPE-01 (B)** The first usable increment is a shared, authenticated browser application for Stephen and a small named pilot team that supports persistent discovery, specifications, questions, plans, tasks, human approval, external-work progress, submitted evidence, reviews and delivery acceptance. [§1, D-001, D-002]
 - **REQ-SCOPE-02 (B)** Coding, generation and test execution happen in external tools. The GUI does not embed a coding agent, test runner or execution launcher, and never claims to control external execution. [§1, D-001, D-012]
 - **REQ-SCOPE-03 (B)** Specifications govern all work from the first GUI; the GUI records governing inputs, generated/transitional/excluded boundaries and provenance from the start (see §11). [§5, U-05, AC-31]
-- **REQ-SCOPE-04 (B) Non-goals for the first increment:** embedded coding agents or test execution; automated Git/CI result ingestion; general structured result-file import; automatic cross-project context retrieval; live co-editing or edit locks; required personal paid-provider API accounts; any prior CyberOS functionality or data; unspecified additional CyberOS modules; a Git/CI enforcement connector; an offline authoritative application; a general cross-instance migration UI. [§8 exclusions, §4, §6]
+- **REQ-SCOPE-04 (B) Non-goals for the first increment:** embedded coding agents or test execution; automated Git/CI result ingestion; general structured result-file import (the import of SDD's own result file into the human-operated form, REQ-J05-06, is in scope: DEC-154); automatic cross-project context retrieval; live co-editing or edit locks; required personal paid-provider API accounts; any prior CyberOS functionality or data; unspecified additional CyberOS modules; a Git/CI enforcement connector; an offline authoritative application; a general cross-instance migration UI. [§8 exclusions, §4, §6]
 
 ## 2. Actors and permissions
 
@@ -80,6 +80,7 @@ owner: Stephen Cheng
 - **REQ-J01-02 (B)** S admits users and appoints approvers; A manages already-admitted members, project policy/settings and complete exports within S's limits. Project creation or initial assignment cannot grant broader rights. [J-01, U-04]
 - **REQ-J01-03 (B)** Ordinary members cannot perform administrative actions; direct requests are denied the same way as GUI actions. [AC-02, AC-03]
 - **REQ-J01-04 (P) Resume view.** After sign-in, the home screen shows each user what is waiting on them and where they left off, derived only from records that user may currently read: as approver — ready revisions without a decision, reviews recorded on those revisions, paused packages; as reviewer — revisions the approver contributed to that have no review yet; as member — the current open question of their conversations, conflict versions awaiting reconciliation, proposals not yet applied, readiness blockers on revisions they contributed to; their own most recent actions per project; as S — signed-in users not yet admitted. Every item links to its record. The view grants nothing, decides nothing and changes no state. [J-01, J-04, AC-01 persistence, C-07; P — added by SPEC v0.3 under DEC-054, REC-AUDIT-001]
+- **REQ-J01-05 (P) Complete queues.** The resume view also shows the evidence reviewer the deliveries awaiting assessment and the runs awaiting a proof, and shows a submitter the findings and assessments recorded on their deliveries; a revision with an unresolved blocking finding is shown as blocked, not ready for Gate 1; each "last action" links to its record. [DEC-153; evaluation A7; AC-47]
 
 ### J-02 Discover and write
 - **REQ-J02-01 (B)** Discovery captures intent, questions and answers, non-goals and visible assumptions, persistently. [J-02, D-004]
@@ -87,12 +88,16 @@ owner: Stephen Cheng
 - **REQ-J02-03 (B)** The selected context sent to AI is shown to the user; it consists of the current conversation/specification/plan plus explicitly selected, authorized current-project references. [D-021, AC-05]
 - **REQ-J02-04 (B)** Unsaved work survives failures and conflicts; a stale save cannot overwrite newer saved content; both contributions are preserved and the user must reconcile with the newer version. The same rule applies to AI-generated changes. [D-016, AC-08]
 - **REQ-J02-05 (B)** Manual editing remains fully usable when AI is unavailable, paused or capped. [D-023, AC-07, AC-22]
+- **REQ-J02-06 (P) Discovery history.** A conversation shows every answered question with its answer and every retracted assumption with its retraction time, in order, beside the open question. [DEC-153; evaluation A2; AC-48]
 
 ### J-03 Plan and review
 - **REQ-J03-01 (B)** One package binds specification, criteria, plan and bounded tasks into a single approvable revision. [J-03, D-007]
 - **REQ-J03-02 (P)** The package also carries a policy/constitution version reference, relevant ADRs, change boundaries, verification procedures and documentation obligations. [J-03 proposed additions, §4]
 - **REQ-J03-03 (B)** The package view distinguishes resolved requirements, deferred scope and delegated engineering choices, and exposes blockers and required own-contribution review. [J-03]
 - **REQ-J03-04 (P)** Readiness checks before Gate 1: policy version present, clarification exit, plan/ADR consistency, bounded tasks, criterion-to-check coverage. These checks add no human gate. [§4 Gate 1]
+- **REQ-J03-05 (P) Package from a draft.** A member creates a revision from a draft's latest version: specification, criteria, plan, tasks and non-goals are filled from the draft's fields; a new revision with a predecessor starts from the predecessor's content. Specification, criteria (id, text, check) and tasks (id, criteria covered) are edited as form fields, not raw JSON. [DEC-153; evaluation A1; AC-49]
+- **REQ-J03-06 (P) Findings that converge.** Findings recorded with a review are shown with it; a blocking finding is resolved by its raiser or the approver, with the resolution, actor and time recorded; Gate 1 is blocked only by unresolved blocking findings. [DEC-153; evaluation A3; AC-50]
+- **REQ-J03-07 (P) Rationale.** A Gate 1 or Gate 2 decision recorded in the GUI carries the decider's one-line rationale, shown with the decision. [DEC-153; evaluation A3; AC-50]
 
 ### J-04 Hand off and track
 - **REQ-J04-01 (B)** Users can copy or download identified approved work and a portable checkpoint; the GUI shows current authorization (active/paused) and attributed progress. [J-04, D-010, D-011]
@@ -102,6 +107,8 @@ owner: Stephen Cheng
 - **REQ-J05-01 (B)** The result form records exact package and delivery identifiers, declared accountable human contributors and agent operators (separately from submitter and tool identities), per-criterion evidence, protected attachments and results. [J-05, AC-15]
 - **REQ-J05-02 (B)** Findings, resolutions and per-criterion assessments are recorded; mismatches, missing evidence and blocking findings are shown. Who records each is REQ-ACC-07: assessments by the evidence reviewer only; findings raised by any member and resolved by the approver or the raiser. [J-05, AC-16; DEC-068, AC-41]
 - **REQ-J05-03 (B)** Only the designated approver accepts eligible exact work; U-06 A determines whether own-contribution review is required. [J-05, AC-10, AC-17]
+- **REQ-J05-06 (P) Result file.** A handoff tells the coding agent to write `sdd-result.json` (schema in plan §11): delivered commit, output SHA-256, tool label, runs and per-criterion evidence references. A person uploads it in the result form, which fills its fields; the person checks and submits under their own account. The import refuses a file for another package or revision and submits nothing by itself; agents receive no credentials. [DEC-154; D-011; AC-51]
+- **REQ-J05-07 (P) Evidence that opens.** Members open or download a delivery's evidence attachments through short-lived signed links; the evidence reviewer sees them beside each criterion while assessing. [DEC-153; evaluation A6; AC-52]
 - **REQ-J05-04 (B)** A GOD override is recorded with rule identifier from a closed list, exact subject digest and non-empty rationale, and is displayed on the revision, the package, the delivery and the project home with a running count. It may stand in for the RV review (AC-10), a Gate 1 readiness condition (AC-09) or Gate 2 evidence sufficiency (AC-16); it never substitutes for actor identity, subject digest or ordering checks (AC-18) and is never available for an integrity rule. [D-026, C-32, AC-34, AC-35]
 
 ### J-06 Revise
@@ -179,6 +186,8 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 - **REQ-HND-01 (B)** The universal agent integration is ordinary files plus a copyable prompt/checkpoint; optional Cursor and Claude Code wrappers point to the same neutral package; no SDK, MCP server or paid subscription is required to read records or use the manual workflow. [§8, AC-26]
 - **REQ-HND-02 (B)** Switching tools: save code/patch and results; checkpoint task, source revision, attempts and open findings; export authorized work; verify current authorization; continue from files with another agent; submit evidence against the same stable IDs. Proprietary chats, hidden reasoning, caches and unexported hosted state may not transfer and are never authoritative. [§8]
 - **REQ-HND-03 (P) Handoff bundle adds:** approved source/task/base revision, bounded files/components, required checks, current authorization, attempts and open findings, worktree/patch references and expected return fields; it does not clone every external repository. [§6 handoff artifact]
+- **REQ-HND-04 (P) Files, not wrapped files.** Handoffs, task bundles, project archives and projections download as zip archives holding the ordinary files and the manifest; the JSON form stays available to the API. [DEC-153; evaluation A4; T-PORT01-02; AC-53]
+- **REQ-TRC-01 (P) Trace view.** A revision page and a capability show, on one page, each criterion with its tasks, deliveries, evidence, assessments and verdicts, from the same trace AC-29 checks. [DEC-153; evaluation A8; AC-54]
 
 ## 9. Optional toolkit adapters (Spec Kit, OpenSpec)
 
@@ -219,6 +228,7 @@ Gate operations race against reassignment, supersession and retries in tests; a 
 - **REQ-OPS-01 (B)** Recoverable incidents lose at most one hour of saved changes; a usable GUI (sign-in, permissions, records, attachments, relationships, decision history) is restored within four elapsed hours of detection; a named operator evidences detection time, recovery point, completion and functional checks before live use. [D-025, AC-21]
 - **REQ-OPS-02 (B)** Stable accepted pilot and isolated previews with test data; application and schema changes controlled together; frontend-only revert proves nothing. Deployment is authorized separately from acceptance. [D-017, AC-20, AC-30]
 - **REQ-OPS-03 (B)** Regeneration does not replace backup and recovery of accepted artifacts and operational state; incident evidence entered later keeps its true origin. [§5, §8]
+- **REQ-OPS-04 (P) Pilot environment.** Before the pilot changes of the next release, the GUI runs as a deployed preview with test data, reachable by the pilot members, under its own authorization (DEC-118 preview-environment); a laptop development server does not meet this. [DEC-153; evaluation A10; AC-56]
 
 ### Security baseline (added by SPEC v0.4; detail in plan ADR-008; policy C-38)
 
@@ -245,6 +255,7 @@ These requirements refine the baseline's protection of an authenticated, interne
 | Target vs accepted vs deployed | Three views shown separately with reconciliation prompts for overlaps (P layout) |
 
 - **REQ-UI-01 (P)** Every input, select and textarea in the GUI has a programmatic label (a visible label element or an accessible name); every status, error or result message an action produces is announced through a live region (role status or alert); after an action that refreshes the screen, focus returns to the control that triggered it, or, when that control is no longer on the screen, to the message announcing the result (DEC-146). The first wave does not claim conformance to WCAG 2.2 AA (added by SPEC v0.5 under DEC-121, REC-AUDIT-004 F-058; not in the accepted baseline, which states no accessibility outcome). [DEC-121, AC-45]
+- **REQ-UI-02 (P) Plain language.** Screens use plain words: rule and record identifiers (C-, DEC-, AC-, REQ-) appear only in an expandable detail; a refusal says in one sentence what happened and what to do, with its code in the detail. [DEC-153; evaluation A9; AC-55]
 
 ## 14. Technical constraints (verified 2026-09-30; sources in plan §evidence)
 
@@ -302,6 +313,16 @@ These requirements refine the baseline's protection of an authenticated, interne
 | AC-44 | An AI result that drops a field of its source draft, changes a field's JSON type, or adds a field outside the nine discovery fields is refused with reason invalid_output and stores no proposal, while a conforming result is stored; a member's request to file a proposal, question or assumption with source AI is refused (422) and stores nothing (added by SPEC v0.5 under DEC-093, DEC-094 and DEC-095, resolving spec-debt-DEC-093 and spec-debt-DEC-094; the shape rule refines baseline §8 neutral-response validation, the source rule rests on DEC-094 and DEC-095 only; not a separate baseline §9 criterion) | REQ-AI-02, §6 inference row |
 | AC-45 | An automated accessibility scan run by the Playwright smoke on every screenshot state reports no control without a label or accessible name and no status message outside a live region; after each refreshing action the smoke exercises, the focused element is the triggering control or, when that control is gone, the message announcing the result, and a seeded case that leaves focus on the page body fails; the report is stored with its SHA-256 (added by SPEC v0.5 under DEC-121 and DEC-146, REC-AUDIT-004 F-058; not in baseline §9) | REQ-UI-01 |
 | AC-46 | An issued pairing code is 20 hexadecimal characters and redeems when entered grouped or lower-cased; a malformed value is refused without a lookup and not counted; a used code and a code past its 10 minutes are refused; wrong guesses, including guesses aimed at the code's own prefix, neither invalidate, expire nor block a valid code; past 1000 wrong guesses in a rolling 10 minutes a wrong guess is answered locked with a retry-after time while a valid code still redeems (added by SPEC v0.5 under DEC-121, REC-AUDIT-004 F-034; refinement of baseline §8 workstation pairing; not a separate baseline §9 criterion) | REQ-AI-08 |
+| AC-47 | The evidence reviewer's home lists each delivery awaiting assessment and each run awaiting a proof; a submitter's home lists findings and assessments on their deliveries; a revision with an unresolved blocking finding is listed as blocked, not ready | REQ-J01-05 |
+| AC-48 | After a question is answered and an assumption retracted, the conversation still shows both, with answer and retraction time, in order | REQ-J02-06 |
+| AC-49 | A revision created from a draft carries the draft's specification, criteria, plan, tasks and non-goals; a revision from a predecessor starts with its content; no raw JSON editing is needed to create either | REQ-J03-05 |
+| AC-50 | A blocking finding resolved by its raiser or the approver no longer blocks Gate 1, and its resolution is shown; anyone else's resolution is refused; Gate 1 and Gate 2 decisions show their rationale | REQ-J03-06, REQ-J03-07 |
+| AC-51 | A result file for the right package and revision fills the result form and nothing is submitted until the person submits; a file for another package or revision, or not matching the schema, is refused with the reason | REQ-J05-06 |
+| AC-52 | A member opens a delivery's evidence attachment through a signed link that expires; a non-member is refused; the evidence reviewer sees the attachments beside each criterion | REQ-J05-07 |
+| AC-53 | A handoff, task bundle, archive or projection downloads as a zip whose files and manifest digests match the JSON form | REQ-HND-04 |
+| AC-54 | For an accepted delivery, the revision page shows each criterion with its task, delivery, evidence, assessment and verdict, matching the trace | REQ-TRC-01 |
+| AC-55 | No screen shows a C-, DEC-, AC- or REQ- identifier outside an expandable detail; each refusal shows a sentence saying what to do | REQ-UI-02 |
+| AC-56 | The pilot members sign in and complete a change on the deployed preview, not a development server | REQ-OPS-04 |
 
 ## 16. Open inputs (U) referenced by this specification
 
@@ -335,4 +356,5 @@ Baseline question (not specified): **AC-43 is not allocated in this revision.** 
 | §4 Gate 2 generated-scope paragraph; T-GUI04-03; REC-AUDIT-002 F-08 (SPEC v0.4) | §6 Gate 2 row; AC-42 |
 | §8 neutral response and workstation pairing; §4 Gate 2 scope and delivery states; §3 protected records; DEC-093 to DEC-095, DEC-121, DEC-127, DEC-128, DEC-132 to DEC-140, DEC-144; REC-AUDIT-004 F-034, F-035, F-051 (SPEC v0.5) | §5 Delivery row; §6 submit, Gate 2 and inference rows; §7 bind; REQ-AI-02, REQ-AI-07, REQ-AI-08; AC-02, AC-29; AC-44, AC-46 |
 | Not in the accepted baseline: DEC-121, REC-AUDIT-004 F-058 (SPEC v0.5) | REQ-UI-01; AC-45 |
+| D-011, D-004, J-01 to J-05, §8 handoffs; DEC-153, DEC-154; SDD evaluation A1 to A10 (SPEC v0.6) | REQ-SCOPE-04; REQ-J01-05; REQ-J02-06; REQ-J03-05 to REQ-J03-07; REQ-J05-06, REQ-J05-07; REQ-HND-04; REQ-TRC-01; REQ-UI-02; REQ-OPS-04; AC-47 to AC-56 |
 | D-003, D-015, §3 current checks and direct requests, §6 protected state, §11 "least privilege"; REC-AUDIT-002 F-09, F-11; PLAN-RW-001 E36 (SPEC v0.4) | §12 Security baseline (REQ-SEC-01…04); AC-37–40 |

@@ -1,9 +1,9 @@
 ---
 id: PLAN-SDD-001
 title: SDD first usable GUI — engineering plan
-version: 0.8
+version: 0.9
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
-derives_from: SPEC-SDD-001 v0.5; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.6; BASELINE-SDD-001 v0.2 accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 constitution: CONST-SDD-001 v0.7
 decisions: sdd/records/decisions.md (DEC-001…)
 owner: Stephen Cheng
@@ -275,6 +275,15 @@ Accepted decision against stale authority; attachment reference without bytes; e
 | OPEN-4 | Allowed coding agents — decided (default accepted, DEC-072): the coding agents DEC-041 names (Codex, Cursor, Claude Code), Claude Code in use; adding another is a catalog decision by S (C-39, C-05) | S | Decided — DEC-072 |
 | OPEN-5 | Process review cadence — decided (default accepted, DEC-072): first working day of each month, Stephen and Demo, from `status.py` metrics; each lesson becomes a register row with a control (C-41) | S | Decided — DEC-072 |
 
+
 ## 10. Evidence register (accessed 2026-09-30 unless noted)
 
 Supabase: pricing; compute-and-disk; PITR billing; database backups; restore to a new project (clone-project); Storage S3 compatibility; branching and branching billing; RLS; Realtime authorization. Vercel: Pro plan (2026-09-15); pricing (2026-09-14); regional pricing sin1 (2026-09-14); Blob usage and pricing (2026-09-23); functions limits (2026-08-24); Instant Rollback (2026-07-07). LM Studio: LM Link; chat API; authentication; headless; TTL and auto-evict. Ollama: authentication; cloud; OpenAI compatibility; FAQ. Providers: OpenAI "Your data"; Anthropic "API and data retention"; Google Gemini API terms. Seminar and toolkit pins remain as recorded in the accepted baseline §12. Research observations are not installation tests or proof of runtime compatibility.
+
+## 11. SDD pilot release (revision v0.9; DEC-153, DEC-154)
+
+The next release makes one real change flow from need to Gate 2 in the GUI, by two or more people and a coding agent, with no SQL, console or hand-written JSON step (tasks §21, SDD-PILOT-01). The evaluation behind it is PRG-1031; its readiness criteria R1 to R7 decide when broader CyberOS work may start and are not acceptance criteria of this revision.
+
+**Result file `sdd-result.json`, schema `sdd-result/1` (REQ-J05-06, AC-51).** One JSON object, UTF-8: `schema` ("sdd-result/1"); `package_id`, `revision_id`, `revision_sha256` (copied from the handoff manifest); `delivered_commit` (the output reference, printable ASCII, DEC-139/140); `output_sha256` (optional, 64 hex); `tool` (label, never attribution); `runs` (run-manifest ids the delivery names, DEC-133); `evidence` (one entry per criterion: `criterion_id`, `result` pass, fail or not-applicable, `summary`, optional `attachments` as `{path, sha256}` the person then attaches). Unknown fields are refused. The import only fills the form: declared contributors, operators and the submission itself stay the person's (C-09, D-011); the agent holds no credential.
+
+**Order (P).** T-PILOT01-01, -02, -04, -06, -09 and -10 have no dependency and run in parallel; -03 precedes -07 and -08; -04 precedes -05. Batch tasks that share files or a migration in one branch and pull request; each migration passes the staging suite before main (DEC-066). Phase 1 closes on the first Gate 2 (tasks §21).
