@@ -1,16 +1,17 @@
 """PoC-A evaluation (#297): three revisions of the mock specs through the temporal memory, measured.
 
 rev1 = mock_data; rev2 and rev3 = the files of poc/temporal/revN over the previous revision, minus the specs labels.yaml
-deletes. Each revision is ingested into the memory stores (MEMORY_BACKEND, or --backend: Qdrant + Neo4j for now) at
-its own time, with the real local models. Then:
+deletes. Each revision is ingested into the memory stores (MEMORY_BACKEND, or --backend: Qdrant + Neo4j or Postgres)
+at its own time, with the real local models. Then:
 - labels.yaml: which entities and edges each spec must stop, start or keep stating (invalidation recall, wrong closes);
 - questions.yaml: ten questions asked for the time of a revision (as_of), judged on the top-5 search results, plus
   controls asked right after a revision (`ask_after`) that show a question can fail;
 - the deleted spec leaves no point, node, relationship or Source that names it, and the users table it shared stays.
 
-WIPES the dev Qdrant collections and the whole Neo4j graph (local hosts only), and ingests mock_data again at the end.
+WIPES the backend's dev stores (local hosts only): the Qdrant collections and the whole Neo4j graph, or the Postgres
+schema POSTGRES_SCHEMA; and ingests mock_data again at the end.
 Usage, from ai/backend, with the dev stack, Ollama and the re-ranker running:
-  uv run --env-file ../.env python -m scripts.poc_temporal_eval --wipe [--backend qdrant-neo4j] \
+  uv run --env-file ../.env python -m scripts.poc_temporal_eval --wipe [--backend qdrant-neo4j|postgres] \
     [--out ../evidence/poc-a/eval.json]
 """
 
@@ -23,6 +24,7 @@ from collections import defaultdict
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Protocol
 from urllib.parse import urlparse
 
 import yaml
@@ -40,7 +42,7 @@ log = logging.getLogger("poc_temporal_eval")
 DATA = Path("poc/temporal")
 MOCK = Path("mock_data")
 REVISIONS = ["rev1", "rev2", "rev3"]
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "vector-db", "graph-db", "qdrant", "neo4j"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "vector-db", "graph-db", "qdrant", "neo4j", "pg-memory"}
 
 _STATED = """
 MATCH (n) WHERE n.valid_to IS NULL AND NOT n:Source
@@ -55,9 +57,37 @@ RETURN DISTINCT split(x, '#')[0] AS spec, labels(a)[0] AS from_label, a.name AS 
        labels(b)[0] AS to_label, b.name AS to_name
 """
 
+# the same reads on Postgres: open assertion rows
+_SQL_STATED = """
+SELECT DISTINCT a.source_id AS spec, e.label, e.name
+FROM {s}.entity_assertions a JOIN {s}.entities e ON e.id = a.entity_id WHERE a.valid_to IS NULL
+"""
+
+_SQL_STATED_EDGES = """
+SELECT DISTINCT a.source_id AS spec, f.label AS from_label, f.name AS from_name, t.label AS to_label, t.name AS to_name
+FROM {s}.relation_assertions a JOIN {s}.relations r ON r.id = a.relation_id
+JOIN {s}.entities f ON f.id = r.src JOIN {s}.entities t ON t.id = r.dst
+WHERE a.valid_to IS NULL
+"""
+
+_SQL_LEFTOVERS = """
+SELECT
+    (SELECT count(DISTINCT entity_id) FROM {s}.entity_assertions WHERE source_id = $1) AS nodes,
+    (SELECT count(DISTINCT relation_id) FROM {s}.relation_assertions WHERE source_id = $1) AS relationships,
+    (SELECT count(*) FROM {s}.graph_sources WHERE id = $1) AS source_nodes,
+    (SELECT count(*) FROM {s}.chunks WHERE spec_id = $1) AS points,
+    EXISTS (SELECT 1 FROM {s}.entity_assertions WHERE entity_id = 'db_table:users' AND valid_to IS NULL)
+        AS users_table_open,
+    ARRAY(SELECT DISTINCT source_id FROM {s}.entity_assertions
+          WHERE entity_id = 'db_table:users' AND valid_to IS NULL ORDER BY 1) AS users_table_specs
+"""
+
 
 def require_local(settings) -> None:
-    hosts = {urlparse(settings.qdrant_url).hostname, urlparse(settings.neo4j_uri).hostname}
+    if settings.memory_backend == "postgres":
+        hosts = {urlparse(settings.postgres_url.get_secret_value()).hostname}
+    else:
+        hosts = {urlparse(settings.qdrant_url).hostname, urlparse(settings.neo4j_uri).hostname}
     if not hosts <= LOCAL_HOSTS:
         raise SystemExit(f"refusing to wipe stores that are not local: {sorted(hosts)}")
 
@@ -68,16 +98,6 @@ def revision_files(name: str, previous: dict[str, Path], deleted: list[str]) -> 
     if overlay.is_dir():
         files |= {p.name: p for p in sorted(overlay.glob("*.md"))}
     return {n: p for n, p in files.items() if load_source(p)[0].source_id not in deleted}
-
-
-async def wipe(stores, settings) -> None:
-    for name in (settings.qdrant_collection, settings.documents_collection):
-        if await stores.qdrant.collection_exists(name):
-            await stores.qdrant.delete_collection(name)
-    await stores.neo4j.execute_query("MATCH (n) DETACH DELETE n")
-    await stores.vectors.ensure()
-    await stores.documents.ensure()
-    await stores.graph.ensure()
 
 
 async def ingest_revision(files, deleted, *, stores, extractor, embedder) -> dict:
@@ -97,16 +117,97 @@ async def ingest_revision(files, deleted, *, stores, extractor, embedder) -> dic
     return {"observed_at": now.isoformat(), "vector": asdict(vector), "graph": graph}
 
 
-async def stated(driver) -> dict[str, dict[str, set]]:
-    """Per spec: the nodes (label, name) and the edges (from label, name, to label, name) it asserts."""
-    found: dict[str, dict[str, set]] = defaultdict(lambda: {"nodes": set(), "edges": set()})
-    records, _, _ = await driver.execute_query(_STATED)
-    for r in records:
-        found[r["spec"]]["nodes"].add((r["label"], r["name"]))
-    records, _, _ = await driver.execute_query(_STATED_EDGES)
-    for r in records:
-        found[r["spec"]]["edges"].add((r["from_label"], r["from_name"], r["to_label"], r["to_name"]))
-    return found
+class StoreAdmin(Protocol):
+    """What the evaluation reads and resets beyond the memory ports, per backend."""
+
+    async def wipe(self) -> None: ...
+
+    async def stated(self) -> dict[str, dict[str, set]]:
+        """Per spec: the nodes (label, name) and the edges (from label, name, to label, name) it asserts now."""
+        ...
+
+    async def leftovers(self, spec_id: str) -> dict:
+        """What still names a deleted spec (all 0 when it is gone), and the shared users table."""
+        ...
+
+
+class QdrantNeo4jAdmin:
+    def __init__(self, stores, settings) -> None:
+        self._stores, self._settings = stores, settings
+
+    async def wipe(self) -> None:
+        for name in (self._settings.qdrant_collection, self._settings.documents_collection):
+            if await self._stores.qdrant.collection_exists(name):
+                await self._stores.qdrant.delete_collection(name)
+        await self._stores.neo4j.execute_query("MATCH (n) DETACH DELETE n")
+        await ensure_all(self._stores)
+
+    async def stated(self) -> dict[str, dict[str, set]]:
+        driver = self._stores.neo4j
+        found: dict[str, dict[str, set]] = defaultdict(lambda: {"nodes": set(), "edges": set()})
+        records, _, _ = await driver.execute_query(_STATED)
+        for r in records:
+            found[r["spec"]]["nodes"].add((r["label"], r["name"]))
+        records, _, _ = await driver.execute_query(_STATED_EDGES)
+        for r in records:
+            found[r["spec"]]["edges"].add((r["from_label"], r["from_name"], r["to_label"], r["to_name"]))
+        return found
+
+    async def leftovers(self, spec_id: str) -> dict:
+        driver, collection = self._stores.neo4j, self._settings.qdrant_collection
+
+        async def one(query: str) -> int:
+            records, _, _ = await driver.execute_query(query, s=spec_id)
+            return records[0]["c"]
+
+        names = "($s IN coalesce({v}.sources, []) OR $s IN coalesce({v}.spec_ids, []))"
+        of_spec = models.Filter(must=[models.FieldCondition(key="spec_id", match=models.MatchValue(value=spec_id))])
+        users, _, _ = await driver.execute_query(
+            "MATCH (n:Database_Table {id: 'db_table:users'}) RETURN n.valid_to IS NULL AS open, n.spec_ids AS specs"
+        )
+        return {
+            "nodes": await one(f"MATCH (n) WHERE {names.format(v='n')} RETURN count(n) AS c"),
+            "relationships": await one(f"MATCH ()-[r]->() WHERE {names.format(v='r')} RETURN count(r) AS c"),
+            "source_nodes": await one("MATCH (s:Source {id: $s}) RETURN count(s) AS c"),
+            "points": (await self._stores.qdrant.count(collection, count_filter=of_spec, exact=True)).count,
+            "users_table_open": bool(users and users[0]["open"]),
+            "users_table_specs": users[0]["specs"] if users else [],
+        }
+
+
+class PostgresAdmin:
+    """On the stores' pool, whose search_path is `schema`."""
+
+    def __init__(self, stores, *, schema: str) -> None:
+        self._stores, self._schema = stores, schema
+
+    async def wipe(self) -> None:
+        await self._stores.pg.execute(f'DROP SCHEMA IF EXISTS "{self._schema}" CASCADE')
+        await ensure_all(self._stores)
+
+    async def stated(self) -> dict[str, dict[str, set]]:
+        found: dict[str, dict[str, set]] = defaultdict(lambda: {"nodes": set(), "edges": set()})
+        for r in await self._stores.pg.fetch(_SQL_STATED.format(s=self._schema)):
+            found[r["spec"]]["nodes"].add((r["label"], r["name"]))
+        for r in await self._stores.pg.fetch(_SQL_STATED_EDGES.format(s=self._schema)):
+            found[r["spec"]]["edges"].add((r["from_label"], r["from_name"], r["to_label"], r["to_name"]))
+        return found
+
+    async def leftovers(self, spec_id: str) -> dict:
+        row = await self._stores.pg.fetchrow(_SQL_LEFTOVERS.format(s=self._schema), spec_id)
+        return {**dict(row), "users_table_specs": list(row["users_table_specs"])}
+
+
+def admin_of(stores, settings) -> StoreAdmin:
+    if stores.backend == "postgres":
+        return PostgresAdmin(stores, schema=settings.postgres_schema)
+    return QdrantNeo4jAdmin(stores, settings)
+
+
+async def ensure_all(stores) -> None:
+    await stores.vectors.ensure()
+    await stores.documents.ensure()
+    await stores.graph.ensure()
 
 
 def matches(entities: set[tuple[str, str]], label: str, pattern: str) -> bool:
@@ -277,7 +378,7 @@ async def main(labels: dict, questions: list[dict], backend: str | None) -> dict
     report: dict = {"backend": settings.memory_backend, "revisions": {}, "labels": [], "questions": [], "delete": {}}
     async with services(settings) as s:
         stores = s.stores
-        driver = stores.neo4j
+        admin = admin_of(stores, settings)
         extractor = GraphExtractor(
             s.openai,
             model=settings.llm_model,
@@ -286,7 +387,7 @@ async def main(labels: dict, questions: list[dict], backend: str | None) -> dict
         )
         embedder = EmbeddingService(s.openai, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
         deps = {"stores": stores, "extractor": extractor, "embedder": embedder}
-        await wipe(stores, settings)
+        await admin.wipe()
         try:
             times: dict[str, datetime] = {}
             files: dict[str, Path] = {}
@@ -298,18 +399,18 @@ async def main(labels: dict, questions: list[dict], backend: str | None) -> dict
                 log.info("%s: %s", name, ", ".join(sorted(files)))
                 report["revisions"][name] = await ingest_revision(files.values(), deleted, **deps)
                 times[name] = datetime.now(UTC)
-                after = await stated(driver)
+                after = await admin.stated()
                 report["labels"] += [
                     {"revision": name, **row} for row in check_labels(spec.get("specs", {}), before, after)
                 ]
                 before = after
                 report["questions"] += await ask(s, [q for q in questions if q.get("ask_after") == name], times)
             report["questions"] += await ask(s, [q for q in questions if not q.get("ask_after")], times)
-            report["delete"] = await leftovers(driver, stores.qdrant, settings.qdrant_collection, "SPC-5")
+            report["delete"] = await admin.leftovers("SPC-5")
             report["summary"] = summarize(report)
         finally:  # whatever happened, the dev stores go back to mock_data
             log.info("restoring the dev stores to mock_data")
-            await wipe(stores, settings)
+            await admin.wipe()
             await ingest_revision(revision_files("rev1", {}, []).values(), [], **deps)
     return report
 
@@ -322,7 +423,7 @@ if __name__ == "__main__":
     parser.add_argument("--backend", choices=["qdrant-neo4j", "postgres"], help="default: MEMORY_BACKEND")
     args = parser.parse_args()
     if not args.wipe:
-        raise SystemExit("this deletes the dev Qdrant collections and the Neo4j graph; pass --wipe to go on")
+        raise SystemExit("this deletes the dev memory stores of the backend; pass --wipe to go on")
     labels = yaml.safe_load((DATA / "labels.yaml").read_text(encoding="utf-8"))
     questions = yaml.safe_load((DATA / "questions.yaml").read_text(encoding="utf-8"))
     report = asyncio.run(main(labels, questions, args.backend))

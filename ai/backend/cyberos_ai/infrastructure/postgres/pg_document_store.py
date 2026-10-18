@@ -1,14 +1,12 @@
 """The DocumentStore port on Postgres: whole SDD documents by spec id (PoC-A2, #297)."""
 
-import asyncpg
-
-from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
+from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.memory_ports import SpecDocument
 
 
 class PgDocumentStore:
-    def __init__(self, pool: asyncpg.Pool, *, schema: str, dimensions: int) -> None:
+    def __init__(self, pool: PoolLike, *, schema: str, dimensions: int) -> None:
         self._pool = pool
         self._schema = schema
         self._dimensions = dimensions

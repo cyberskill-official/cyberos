@@ -8,9 +8,7 @@ rows never crowd out the `limit` hits.
 
 from datetime import datetime
 
-import asyncpg
-
-from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
+from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.memory_ports import ChunkHit, EmbeddedChunk, VectorRevisionResult
 from cyberos_ai.services.provenance import SourceRevision
@@ -23,7 +21,7 @@ _VALID_AT = "valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3)"
 
 
 class PgVectorStore:
-    def __init__(self, pool: asyncpg.Pool, *, schema: str, dimensions: int) -> None:
+    def __init__(self, pool: PoolLike, *, schema: str, dimensions: int) -> None:
         self._pool = pool
         self._schema = schema
         self._dimensions = dimensions

@@ -11,7 +11,7 @@ from datetime import datetime
 
 import asyncpg
 
-from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
+from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.graph_models import GraphExtraction
 from cyberos_ai.services.graph_text import GraphFact, graph_fact
@@ -55,7 +55,7 @@ ORDER BY n.hits DESC, n.id
 
 
 class PgGraphStore:
-    def __init__(self, pool: asyncpg.Pool, *, schema: str, dimensions: int) -> None:
+    def __init__(self, pool: PoolLike, *, schema: str, dimensions: int) -> None:
         self._pool = pool
         self._schema = schema
         self._dimensions = dimensions

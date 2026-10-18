@@ -3,10 +3,8 @@
 import re
 from pathlib import Path
 
-import asyncpg
-
 from cyberos_ai.core.exceptions import CollectionMismatchError
-from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
+from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 
 _SCHEMA_SQL = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
 _NAME = re.compile(r"^[a-z_][a-z0-9_]*$")  # the pattern of POSTGRES_SCHEMA: safe to write into SQL unquoted
@@ -18,7 +16,7 @@ WHERE a.attrelid = to_regclass($1) AND a.attname = 'embedding' AND NOT a.attisdr
 """
 
 
-async def ensure_schema(pool: asyncpg.Pool, *, schema: str, dimensions: int) -> bool:
+async def ensure_schema(pool: PoolLike, *, schema: str, dimensions: int) -> bool:
     """Create `schema` and every table of schema.sql in it; True when its `chunks` table did not exist before.
 
     A `chunks` table of another vector size (a different embedding model) is refused: drop the schema and ingest

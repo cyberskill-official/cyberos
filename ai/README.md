@@ -76,6 +76,27 @@ curl -X POST localhost:8000/api/v1/memory/search -H "Authorization: Bearer $TOKE
 Add `"as_of": "2026-10-15T09:00:00+07:00"` to the body to search what was valid at that time; vector results then carry
 the spec `revision` they were read from.
 
+### Choosing the memory backend
+
+`MEMORY_BACKEND` picks where the chunks, documents and graph live (PoC-A2, #297): `qdrant-neo4j` (the default, as
+above) or `postgres`, one Postgres with pgvector for all three. The API, the scripts and the evaluation work the same on
+either; a fact in Postgres keeps one validity interval per source, so deleting a spec leaves a shared fact valid
+exactly while the other specs stated it. To try Postgres, set `PG_MEMORY_PASSWORD` (and `PG_MEMORY_USER`,
+`PG_MEMORY_DB` if you like) in `.env`, start the service, then create the schema and ingest:
+
+```sh
+docker compose --profile postgres up -d pg-memory   # pgvector/pgvector:pg17; port 5433 on the host in development
+# .env: MEMORY_BACKEND=postgres (POSTGRES_URL is set for the ai-backend container from PG_MEMORY_*)
+docker compose up -d ai-backend
+curl -X POST localhost:8000/api/v1/system/init-db -H "Authorization: Bearer $TOKEN"   # {"backend": "postgres", ...}
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector
+docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph
+```
+
+Outside Docker (`uv run --env-file ../.env`), `POSTGRES_URL` in `.env` points at `localhost:5433`. The tables are in the
+schema `POSTGRES_SCHEMA` (default `memory`). The backend starts even when Postgres is down; searches then answer 503
+`postgres unavailable` until it is up. Each backend keeps its own data: switching ingests again.
+
 The re-ranker is a separate service with the TEI `/rerank` API. On CPU it takes about 4 s per pair, so during
 development on a Mac run it on the GPU (first start downloads the model, about 2.2 GB):
 

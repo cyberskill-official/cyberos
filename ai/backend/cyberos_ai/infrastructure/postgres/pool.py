@@ -3,7 +3,8 @@
 The DSN holds the password: no error, log line or traceback built here carries it, only the host and port.
 """
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
@@ -51,6 +52,48 @@ async def create_pool(settings: Settings, *, schema: str | None = None) -> async
         )
     except _CONNECT_ERRORS as exc:
         raise _cannot_connect(dsn, exc) from None
+
+
+class LazyPool:
+    """An asyncpg pool created on first use (spec 4.3): the app starts while Postgres is still down, and every call
+    until it answers fails fast with DependencyUnavailableError, as a Qdrant or Neo4j call does. A failed connect is
+    retried on the next call."""
+
+    def __init__(self, connect: Callable[[], Awaitable[asyncpg.Pool]]) -> None:
+        self._connect = connect
+        self._pool: asyncpg.Pool | None = None
+        self._lock = asyncio.Lock()
+
+    async def pool(self) -> asyncpg.Pool:
+        if self._pool is None:
+            async with self._lock:
+                if self._pool is None:
+                    self._pool = await self._connect()
+        return self._pool
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[asyncpg.Connection]:
+        async with (await self.pool()).acquire() as connection:
+            yield connection
+
+    async def execute(self, query: str, *args) -> str:
+        return await (await self.pool()).execute(query, *args)
+
+    async def fetch(self, query: str, *args) -> list[asyncpg.Record]:
+        return await (await self.pool()).fetch(query, *args)
+
+    async def fetchrow(self, query: str, *args) -> asyncpg.Record | None:
+        return await (await self.pool()).fetchrow(query, *args)
+
+    async def fetchval(self, query: str, *args):
+        return await (await self.pool()).fetchval(query, *args)
+
+    async def close(self) -> None:
+        if self._pool is not None:
+            await self._pool.close()
+
+
+PoolLike = asyncpg.Pool | LazyPool  # what the Postgres stores run their queries on
 
 
 @asynccontextmanager
