@@ -45,6 +45,16 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(formToContent(contentToForm(pred))).toEqual(pred);
   });
 
+  it("nested fields the form does not show survive the round trip, and an edit changes only the edited field (review M1)", () => {
+    const pred = { spec_set: { title: "T", text: "x", version: 3 }, policy_version: "CONST-SDD-001 v0.7",
+      criteria: [{ id: "AC-1", text: "t", check: "vitest", priority: "must" }], plan: { text: "p", milestones: ["m1"] },
+      tasks: [{ id: "T-1", title: "a", criteria: ["AC-1"], text: "task text", description: "task description", estimate: "1d" }] };
+    expect(formToContent(contentToForm(pred))).toEqual(pred);
+    const f = contentToForm(pred);
+    const edited = formToContent({ ...f, tasks: f.tasks.map((t) => ({ ...t, title: "b" })) });
+    expect(edited).toEqual({ ...pred, tasks: [{ ...pred.tasks[0], title: "b" }] });
+  });
+
   it("the package page pre-fills the form from the current approved predecessor, as labelled fields with no JSON template", async () => {
     const pkg = (await q("create_package", [state.project, "Predecessor", U.stephen, rid()])).package_id;
     const c = { spec_set: { title: "Pred title", text: "Pred text" }, policy_version: "CONST-SDD-001 v0.7", adr_refs: [],
@@ -57,7 +67,7 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     const html = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }) }));
     for (const v of ["Pred title", "Pred text", "AC-07", "Pred criterion", "Pred check", "Pred plan", "T-07"]) expect(html).toContain(v);
     expect(html).toMatch(/<input[^>]*aria-label="Task 1 criteria covered"[^>]*value="AC-07"/);
-    expect(html).toContain("Create revision from draft");
+    expect(html).toContain("Fill the form from draft");
     expect(html).toContain(`<option value="${draft}" selected="">A draft</option>`);
     expect(html).not.toContain("&quot;spec_set&quot;");   // no raw JSON template to edit
   });

@@ -1,15 +1,18 @@
 "use client";
 // New revision as form fields (T-PILOT01-01, REQ-J03-05, AC-49): filled from a draft's latest version or from the predecessor's
-// content; fields the form does not show (adr_refs, open_inputs, attachments, capabilities …) stay in an advanced JSON view.
+// content; top-level fields the form does not show (adr_refs, open_inputs, attachments, capabilities …) stay in an advanced JSON view,
+// and nested keys it does not show (spec_set, plan, each criterion and task) are kept as `rest` and merged back unchanged.
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 
-type Criterion = { id: string; text: string; check: string };
-type Task = { id: string; title: string; criteria: string };   // criteria covered, comma-separated in the form
-export type RevisionFormState = { title: string; text: string; requirements: string; criteria: Criterion[]; plan: string; tasks: Task[]; nonGoals: string; policy: string; other: string };
+type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
+type Criterion = { id: string; text: string; check: string; rest?: Rest };
+type Task = { id: string; title: string; criteria: string; rest?: Rest };   // criteria covered, comma-separated in the form
+export type RevisionFormState = { title: string; text: string; requirements: string; criteria: Criterion[]; plan: string; tasks: Task[]; nonGoals: string; policy: string; other: string;
+  specRest?: Rest; planRest?: Rest };
 export const EMPTY_FORM: RevisionFormState = { title: "", text: "", requirements: "", criteria: [], plan: "", tasks: [], nonGoals: "",
   policy: "CONST-SDD-001 v0.7", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
 
@@ -18,6 +21,7 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+const without = (o: Rest, keys: string[]): Rest => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const num = (p: string, i: number) => `${p}-${String(i + 1).padStart(2, "0")}`;
 
 /** A draft's fields (connector/runtime.ts DISCOVERY_FIELDS) onto the revision form; policy and other fields stay as they were. */
@@ -31,23 +35,22 @@ export function draftToForm(draft: Record<string, unknown>, from: RevisionFormSt
 /** A predecessor's content onto the form. */
 export function contentToForm(content: unknown): RevisionFormState {
   const c = obj(content); const spec = obj(c.spec_set); const plan = c.plan;
-  const other = Object.fromEntries(Object.entries(c).filter(([k]) => !FORM_KEYS.includes(k)));
-  return { title: str(spec.title), text: str(spec.text), requirements: strs(spec.requirements).join("\n"),
-    criteria: (Array.isArray(c.criteria) ? c.criteria : []).map((x) => { const o = obj(x); return { id: str(o.id), text: str(o.text), check: str(o.check) }; }),
-    plan: typeof obj(plan).text === "string" ? str(obj(plan).text) : plan == null ? "" : JSON.stringify(plan),
-    tasks: (Array.isArray(c.tasks) ? c.tasks : []).map((x) => { const o = obj(x); return { id: str(o.id), title: str(o.title), criteria: strs(o.criteria).join(", ") }; }),
-    nonGoals: strs(c.non_goals).join("\n"), policy: str(c.policy_version), other: JSON.stringify(other, null, 2) };
+  const planText = typeof obj(plan).text === "string";
+  return { title: str(spec.title), text: str(spec.text), requirements: strs(spec.requirements).join("\n"), specRest: without(spec, ["title", "text", "requirements"]),
+    criteria: (Array.isArray(c.criteria) ? c.criteria : []).map((x) => { const o = obj(x); return { id: str(o.id), text: str(o.text), check: str(o.check), rest: without(o, ["id", "text", "check"]) }; }),
+    plan: planText ? str(obj(plan).text) : plan == null ? "" : JSON.stringify(plan), planRest: planText ? without(obj(plan), ["text"]) : {},
+    tasks: (Array.isArray(c.tasks) ? c.tasks : []).map((x) => { const o = obj(x); return { id: str(o.id), title: str(o.title), criteria: strs(o.criteria).join(", "), rest: without(o, ["id", "title", "criteria"]) }; }),
+    nonGoals: strs(c.non_goals).join("\n"), policy: str(c.policy_version), other: JSON.stringify(without(c, FORM_KEYS), null, 2) };
 }
 
-/** The form back to revision content; throws when the advanced JSON is not an object. */
-// ponytail: spec_set, plan and task keys other than the form's are not carried over; add them to the form when a revision needs one.
+/** The form back to revision content, with each kept `rest` under the form's fields; throws when the advanced JSON is not an object. */
 export function formToContent(f: RevisionFormState): Record<string, unknown> {
   const other: unknown = f.other.trim() ? JSON.parse(f.other) : {};
   if (!other || typeof other !== "object" || Array.isArray(other)) throw new Error("Other fields must be a JSON object");
   const reqs = lines(f.requirements); const nonGoals = lines(f.nonGoals);
-  return { ...other, spec_set: { title: f.title, text: f.text, ...(reqs.length ? { requirements: reqs } : {}) }, policy_version: f.policy,
-    criteria: f.criteria, plan: { text: f.plan },
-    tasks: f.tasks.map((t) => ({ id: t.id, ...(t.title ? { title: t.title } : {}), criteria: t.criteria.split(",").map((x) => x.trim()).filter(Boolean) })),
+  return { ...other, spec_set: { ...f.specRest, title: f.title, text: f.text, ...(reqs.length ? { requirements: reqs } : {}) }, policy_version: f.policy,
+    criteria: f.criteria.map(({ rest, ...c }) => ({ ...rest, ...c })), plan: { ...f.planRest, text: f.plan },
+    tasks: f.tasks.map((t) => ({ ...t.rest, id: t.id, ...(t.title ? { title: t.title } : {}), criteria: t.criteria.split(",").map((x) => x.trim()).filter(Boolean) })),
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };
 }
 
@@ -81,7 +84,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     <Panel title="New revision (predecessor = the revision you are editing)">
       <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
       <p><label>Draft <select value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.length === 0 && <option value="">no drafts</option>}{drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{d.title}</option>)}</select></label>{" "}
-        <button onClick={() => void fillFromDraft()} disabled={!draft}>Create revision from draft</button></p>
+        <button onClick={() => void fillFromDraft()} disabled={!draft}>Fill the form from draft</button></p>
       <fieldset><legend>Specification</legend>
         <p><label>Title <input value={form.title} onChange={(e) => set({ title: e.target.value })} /></label></p>
         <p><label>Text<br /><textarea value={form.text} onChange={(e) => set({ text: e.target.value })} rows={4} {...area} /></label></p>
