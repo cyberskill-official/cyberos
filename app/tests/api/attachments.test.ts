@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import NewDeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { POST as stagePost } from "@/app/api/v1/projects/[projectId]/attachments/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as deliveriesPost } from "@/app/api/v1/packages/[packageId]/deliveries/route";
@@ -18,7 +19,7 @@ const rid = () => randomUUID();
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const BYTES = new TextEncoder().encode("vitest report: 42 passed\n");
 const SHA = createHash("sha256").update(BYTES).digest("hex");
-let packageId: string; let rev: { revision_id: string; content_sha256: string };
+let packageId: string; let deliveryId: string; let rev: { revision_id: string; content_sha256: string };
 const stage = (b: Record<string, unknown> = {}, projectId = state.project) =>
   res(stagePost(req("POST", { sha256: SHA, size: BYTES.byteLength, mime: "text/plain", requestId: rid(), ...b }), ctx({ projectId })));
 const bind = (uploadId: string) => res(bindPost(req("POST", { requestId: rid() }), ctx({ uploadId })));
@@ -69,7 +70,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
       outputSha256: "d".repeat(64), declarations: [{ human_id: U.demo, role: "contributor", agent_label: null }],
       evidence: [{ criterion_id: "AC-15", result: "pass", summary: "report attached", check_ref: "vitest", object_sha256: SHA, performer: "demo", observed_at: "2026-10-12T10:00:00Z" }],
       requestId: rid() }), ctx({ packageId })));
-    expect(sub.status).toBe(201);
+    expect(sub.status).toBe(201); deliveryId = sub.body.delivery_id;
     const acc = await res(accessPost(req("POST", { projectId: state.project }), ctx({ sha: SHA })));
     expect(acc.status).toBe(200); expect(acc.body.url).toContain(`evidence/${state.project}/${SHA}`);
   });
@@ -78,5 +79,27 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(U.demo);
     const html = renderToStaticMarkup(await NewDeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId }), searchParams: Promise.resolve({}) }));
     expect(html).toMatch(/<input[^>]*type="file"[^>]*aria-label="attachment for AC-15"/);
+  });
+
+  // T-PILOT01-06 (AC-52, REQ-J05-07): the attachment opens through a signed link that expires; a non-member is refused; the
+  // evidence reviewer sees it beside each criterion in the assessment form.
+  it("evidence that opens: a member gets an expiring signed link, a non-member 403; the delivery page and the assessment form offer it", async () => {
+    const access = () => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha: SHA })));
+    as(U.stephen);
+    const ok = await access();
+    expect(ok.status).toBe(200); expect(ok.body.expires_in_seconds).toBe(60); expect(ok.body.url).toContain("ttl=60");
+    as(U.outsider); expect((await access()).status).toBe(403);
+    as(null); expect((await access()).status).toBe(401);
+    const R = "00000000-0000-4000-8000-000000000007";
+    const db = state.db!;
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'er@cyberskill.world', now())`);
+    await db.query("select add_member($1,$2,$3,$4)", [state.project, R, U.stephen, rid()]);
+    await db.query("select designate_evidence_reviewer($1,$2,$3,$4)", [state.project, R, U.stephen, rid()]);
+    const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId, deliveryId }) }));
+    const open = /<button[^>]*aria-label="open attachment for AC-15"/g;
+    as(U.demo); expect((await page()).match(open)?.length).toBe(1);   // evidence table only; demo is no assessor
+    as(R); const html = await page();
+    expect(html.match(open)?.length).toBe(2);                         // evidence table and beside AC-15 in the assessment form
+    expect(html).toMatch(/Assess[\s\S]*AC-15[\s\S]*open attachment for AC-15/);
   });
 });

@@ -5,6 +5,7 @@ import { api, rid, type ApiResult } from "@/ui/api";
 import type { Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
+import { EvidenceLink } from "@/ui/EvidenceLink";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -13,8 +14,8 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
-  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
+export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, attachments, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
+  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; attachments: Array<{ criterion_id: string; object_sha256: string | null }>; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext }) {
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
@@ -67,6 +68,9 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <select value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
         <input value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" style={{ width: "40%" }} />{" "}
         <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/assessments`, { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale, requestId: rid() }), "Assessment recorded.", () => setRationale(""))}>Record</button></p>)}
+      {/* the attachments beside each criterion, for the evidence reviewer while assessing (AC-52) */}
+      {!assessmentRefusal && <ul>{criteria.map((c) => { const atts = attachments.filter((e) => e.criterion_id === c && e.object_sha256);
+        return <li key={c}>{c}: {atts.length === 0 ? <em>no attachment</em> : atts.map((e) => <EvidenceLink key={e.object_sha256} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</li>; })}</ul>}
       <p><strong>Finding</strong>{" "}
         <select value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
         <select value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}

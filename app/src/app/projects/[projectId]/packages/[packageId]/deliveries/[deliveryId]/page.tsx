@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
+import { EvidenceLink } from "@/ui/EvidenceLink";
 import type { GeneratedScope } from "@/domain/deliveries";
 import type { EvidenceReviewer } from "@/domain/membership";
 import { noNamedRun, runStanding } from "@/ui/outcomes";
@@ -73,7 +74,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <p>Submitted by {s.submitter} on {new Date(s.at).toLocaleString()} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
           <table><thead><tr><th>criterion</th><th>claimed result</th><th>summary</th><th>check</th><th>attachment</th></tr></thead><tbody>
-            {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{sha(e.object_sha256)}</td></tr>)}
+            {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{e.object_sha256 ? <EvidenceLink projectId={v.delivery.project_id} sha={e.object_sha256} criterion={e.criterion_id} /> : "—"}</td></tr>)}
           </tbody></table>
           <p><strong>Assessments</strong> (current version per criterion; every earlier version is kept)</p>
           <table><thead><tr><th>criterion</th><th>verdict</th><th>rationale</th><th>by</th><th>version</th></tr></thead><tbody>
@@ -89,7 +90,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
-          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} attachments={s.evidence} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
