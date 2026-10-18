@@ -1,19 +1,24 @@
-// Plain language (T-PILOT01-09, REQ-UI-02, AC-55): a refusal says in one sentence what happened and what to do; its code and the
-// server's own message (which may name process rules) are shown only inside an expandable detail. One module for every screen.
+// Plain language (T-PILOT01-09, REQ-UI-02, AC-55): a refusal says in one sentence what happened and what to do. When the server
+// gives a reason, the sentence is that reason in plain words (its rule ids moved out) plus what to do; the code, the status and the
+// server's message as written are shown only inside an expandable detail. One module for every screen.
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
 
-/** One sentence per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer). */
-const SENTENCE: Record<string, string> = {
-  UNAUTHENTICATED: "Your session has ended; sign in again and repeat the action.",
-  FORBIDDEN: "Your role does not allow this here; ask the project's approver or your organization admin if you need it.",
-  NOT_FOUND: "The record was not found or you cannot see it; reload the page and check the link.",
-  CONFLICT: "This clashes with the record's current state or a process rule; reload the page, check what changed and try again.",
-  STALE: "The record changed since you opened it; reload the page and act on the current version.",
-  UNPROCESSABLE: "Something entered was not accepted; check the fields (the details say which) and try again.",
-  UNAVAILABLE: "The service is not available right now, for example during maintenance; try again later.",
-  INTERNAL: "Something went wrong on the server; try again, and tell your organization admin if it keeps happening.",
+/** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
+ *  only when the server gave no message, and what to do. */
+const SENTENCE: Record<string, [string, string]> = {
+  UNAUTHENTICATED: ["Your session has ended", "sign in again and repeat the action"],
+  FORBIDDEN: ["Your role does not allow this here", "ask the project's approver or your organization admin if you need it"],
+  NOT_FOUND: ["The record was not found or you cannot see it", "reload the page and check the link"],
+  CONFLICT: ["This clashes with the record's current state or a process rule", "reload the page, check what changed and try again"],
+  STALE: ["The record changed since you opened it", "reload the page and act on the current version"],
+  UNPROCESSABLE: ["Something entered was not accepted", "check the fields (the details say which) and try again"],
+  UNAVAILABLE: ["The service is not available right now, for example during maintenance", "try again later"],
+  INTERNAL: ["Something went wrong on the server", "try again, and tell your organization admin if it keeps happening"],
 };
+/** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields. */
+const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again" };
+const FALLBACK: [string, string] = ["The request was refused", "try again, or ask your organization admin"];
 const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 412: "STALE", 422: "UNPROCESSABLE", 503: "UNAVAILABLE", 500: "INTERNAL" };
 const str = (d: unknown, k: string): string | undefined =>
   d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined;
@@ -21,7 +26,9 @@ const str = (d: unknown, k: string): string | undefined =>
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r) return "The server could not be reached; check your connection and try again.";
-  return SENTENCE[str(r.data, "error") ?? ""] ?? SENTENCE[BY_STATUS[r.status] ?? ""] ?? "The request was refused; try again, or ask your organization admin.";
+  const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
+  const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
+  return said ? `${said[0].toUpperCase()}${said.slice(1)}; ${AFTER_MESSAGE[key] ?? todo}.` : `${what}; ${todo}.`;
 }
 
 /** The code, the HTTP status and the server's message, for the detail. */
@@ -45,10 +52,13 @@ export const ruleName = (id: string): string => RULES[id] ?? "another process ru
 /** A finding's number as the database writes it ("F-3") in plain words. */
 export const findingLabel = (code: string): string => code.replace(/^F-(\d+)$/, "Finding $1");
 
-const ID = String.raw`(?:C|DEC|AC|U|D|J|REQ)-[\w-]+(?: [A-Z])?`;
+// Only the SDD process's own id shapes are moved: the constitution's C-nn (two digits, optional letter: C-05a), DEC-nnn, the
+// baseline's D-0nn, U-nn, the spec's AC-nn, J-nn and REQ-…. A package's own ids (a criterion "C-1", "D-2", "AC-1", a task "T-1")
+// stay as written; single digits are never a process id. Ceiling: a package id shaped exactly like a process id ("C-12") is moved.
+const ID = /(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2}|AC-\d{2}|J-\d{2}|REQ-[A-Z0-9][\w-]*)\b(?: [A-Z]\b)?/.source;
 const PAREN = new RegExp(String.raw`\s*\(\s*${ID}(?:\s*[,;]\s*(?:and\s+)?${ID})*\s*\)`, "g");   // "(U-06, C-09)", "(AC-42)"
-// bare rule ids only: a bare "AC-01" or "T-1" may be the user's own criterion or task id, which stays as written
-const BARE = /\b(?:C|DEC|U|D)-\d+[a-z]?\b|\bREQ-[A-Z0-9][\w-]*/g;
+// bare ids: not AC-nn or J-nn, which a package may also use for its own criteria
+const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w-]*/g;
 
 /** A server text with its rule references moved out: the plain text and the references. */
 export function plain(text: string): { text: string; refs: string[] } {

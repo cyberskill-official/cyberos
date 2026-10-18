@@ -12,7 +12,7 @@ import { POST as exportsPost } from "@/app/api/v1/exports/route";
 import { POST as adaptersPost } from "@/app/api/v1/projects/[projectId]/adapters/route";
 import { POST as projectPost } from "@/app/api/v1/revisions/[revisionId]/projections/route";
 import { GET as projectionGet } from "@/app/api/v1/projections/[projectionId]/route";
-import { zip, zipEntries } from "@/ui/zip";
+import { zip, zipEntries, downloadZip } from "@/ui/zip";
 
 const rid = () => randomUUID();
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -93,5 +93,21 @@ describe("zip downloads match the JSON form (AC-53)", () => {
     expect(() => zip([{ path: "/x", data: "1" }])).toThrow(/unsafe/);
     expect(sha(zip([{ path: "a/b.md", data: "é" }]))).toBe(sha(zip([{ path: "a/b.md", data: "é" }])));
     expect(text(unzip(zip([{ path: "a/ü.md", data: "é" }])).get("a/ü.md")!)).toBe("é");
+  });
+  it("refuses drive letters, dot segments and backslashes; a case-only difference is a duplicate", () => {
+    for (const path of ["C:/x", "c:x", "a/C:/x", "./a", "a/./b", "a/.", "a\\b", "a/b/"]) expect(() => zip([{ path, data: "1" }]), path).toThrow(/unsafe/);
+    expect(() => zip([{ path: "A.md", data: "1" }, { path: "a.md", data: "2" }])).toThrow(/duplicate/);
+    expect(() => zip([{ path: "a/.b.md", data: "1" }, { path: "a/b..md", data: "2" }])).not.toThrow();
+  });
+  it("revokes the download URL only after the browser has started the download", () => {
+    vi.useFakeTimers();
+    const click = vi.fn(); const revoke = vi.fn();
+    vi.stubGlobal("document", { createElement: () => ({ click }) });
+    vi.stubGlobal("URL", Object.assign(Object.create(URL), { createObjectURL: () => "blob:x", revokeObjectURL: revoke }));
+    try {
+      downloadZip("h", { manifest: {} });
+      expect(click).toHaveBeenCalledOnce(); expect(revoke).not.toHaveBeenCalled();
+      vi.runAllTimers(); expect(revoke).toHaveBeenCalledWith("blob:x");
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
   });
 });

@@ -28,7 +28,7 @@ describe("composing an AI request never renders an error body as a result (audit
     const o = composeOutcome(idle);
     expect(o).toEqual({ kind: "message", message: refusal(idle, "Not sent: ", kept) });
     expect(renderToStaticMarkup(o.kind === "message" ? (o.message as ReactElement) : (null as never)))
-      .toMatch(/^Not sent: Your session has ended; sign in again and repeat the action\. Your text is still here\. <details><summary>Details<\/summary><code>UNAUTHENTICATED \(401\): session idle<\/code><\/details>$/);
+      .toMatch(/^Not sent: Session idle; sign in again and repeat the action\. Your text is still here\. <details><summary>Details<\/summary><code>UNAUTHENTICATED \(401\): session idle<\/code><\/details>$/);
     expect(composeOutcome({ ok: false, status: 500, data: null })).toEqual({ kind: "message", message: refusal({ ok: false, status: 500, data: null }, "Not sent: ", kept) });
     expect(composeOutcome({ ok: true, status: 200, data: { unexpected: true } }).kind).toBe("message");
     expect(composeOutcome(null)).toEqual({ kind: "message", message: refusal(null, "Not sent: ", kept) });

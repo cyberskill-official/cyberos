@@ -18,7 +18,7 @@ import { boot, as, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
-import { refusalSentence, refusalDetail, refusal, Plain } from "@/ui/refusal";
+import { refusalSentence, refusalDetail, refusal, Plain, plain } from "@/ui/refusal";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
@@ -117,7 +117,7 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
   it("each code of the API maps to its own single sentence that says what to do, without the code or a rule id", () => {
     const seen = new Set<string>();
     for (const [status, code] of codes) {
-      const s = refusalSentence(r(status, code, "only S grants GOD (DEC-045)"));
+      const s = refusalSentence(r(status, code));
       expect(s, code).toMatch(/^[A-Z][^.;]*;[^.]+\.$/);   // one sentence: what happened; what to do.
       expect(s).not.toContain(code); expect(s).not.toMatch(RULE_ID); expect(s).not.toContain("GOD");
       seen.add(s);
@@ -135,11 +135,30 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalDetail(null)).toBeNull();
   });
 
+  it("a refusal with a server message leads with that message in plain words and the code's what-to-do; its rule ids and code only in the detail", () => {
+    const gate = r(422, "UNPROCESSABLE", "unresolved blocking findings recorded on this subject (1); the raiser or the approver resolves each");
+    const s = refusalSentence(gate);
+    expect(s).toMatch(/^Unresolved blocking findings recorded on this subject \(1\); the raiser or the approver resolves each\b/);
+    expect(s).not.toMatch(/check the fields/); expect(s).toMatch(/\.$/);
+    expect(refusalSentence(r(409, "CONFLICT", "review required — the approver contributed to this subject (C-11)"))).toMatch(/^Review required — the approver contributed to this subject; .*reload the page/);
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "UNPROCESSABLE"))).toBe(refusalSentence(r(422, "UNPROCESSABLE")));   // the code as message: no message
+    const html = renderToStaticMarkup(refusal(gate, "Not approved: ") as ReactElement);
+    expect(onScreen(html)).toContain("Not approved: Unresolved blocking findings recorded on this subject");
+  });
+
   it("renders the sentence on screen and the code and server message only inside the detail", () => {
     const html = renderToStaticMarkup(refusal(r(409, "CONFLICT", "review required — the approver contributed to this subject (C-11)"), "Not done: ") as ReactElement);
-    expect(onScreen(html)).toContain("Not done: This clashes with the record");
+    expect(onScreen(html)).toContain("Not done: Review required — the approver contributed to this subject");
     expect(onScreen(html)).not.toContain("CONFLICT"); expect(visibleIds(html)).toEqual([]);
     expect(html).toMatch(/<details>[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
+  });
+
+  it("plain() moves only the SDD process's own ids; a package's criterion ids stay as written", () => {
+    expect(plain("criterion C-1 has no task; see D-2 and U-3")).toEqual({ text: "criterion C-1 has no task; see D-2 and U-3", refs: [] });
+    expect(plain("criteria AC-1 and C-7 (AC-1, C-2) are not covered").text).toBe("criteria AC-1 and C-7 (AC-1, C-2) are not covered");
+    const p = plain("approved under C-11 by DEC-045 per D-026 and U-06 (REQ-UI-02, C-05a)");
+    expect(p.text).toBe("approved under the review by another member by a process rule per a process rule and a process rule");
+    expect(p.refs).toEqual(["REQ-UI-02, C-05a", "C-11", "DEC-045", "D-026", "U-06"]);
   });
 
   it("Plain moves the rule references of a server text into a detail", () => {

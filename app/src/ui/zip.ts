@@ -6,13 +6,15 @@ export type ZipEntry = { path: string; data: string | Uint8Array };
 
 const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 const crc32 = (b: Uint8Array) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-const SAFE = /^[^/\\\0][^\\\0]*$/;
+/** A relative path of plain segments: no backslash or NUL, no empty, "." or ".." segment (so no leading "/"), no drive letter. */
+const unsafe = (p: string) => /[\\\0]/.test(p) || p.split("/").some((s) => s === "" || s === "." || s === ".." || /^[a-z]:/i.test(s));
 
 export function zip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder(); const seen = new Set<string>(); const local: Uint8Array[] = []; const central: Uint8Array[] = []; let offset = 0;
   for (const e of entries) {
-    if (!SAFE.test(e.path) || e.path.split("/").some((s) => s === ".." || s === "")) throw new Error(`unsafe zip path ${e.path}`);
-    if (seen.has(e.path)) throw new Error(`duplicate zip path ${e.path}`); seen.add(e.path);
+    if (unsafe(e.path)) throw new Error(`unsafe zip path ${e.path}`);
+    const key = e.path.toLowerCase();   // case-insensitive file systems would merge "A.md" and "a.md"
+    if (seen.has(key)) throw new Error(`duplicate zip path ${e.path}`); seen.add(key);
     const name = enc.encode(e.path); const data = typeof e.data === "string" ? enc.encode(e.data) : e.data; const crc = crc32(data);
     const h = new Uint8Array(30 + name.length); const v = new DataView(h.buffer);
     v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true);   // version 2.0; UTF-8 names; stored
@@ -46,5 +48,6 @@ export function zipEntries(form: { manifest: unknown; files?: unknown; history?:
 /** Browser only: save the JSON form as `<name>.zip`. */
 export function downloadZip(name: string, form: Parameters<typeof zipEntries>[0]) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([zip(zipEntries(form))], { type: "application/zip" }));
-  a.download = `${name}.zip`; a.click(); URL.revokeObjectURL(a.href);
+  a.download = `${name}.zip`; a.click();
+  const url = a.href; setTimeout(() => URL.revokeObjectURL(url), 10_000);   // revoking at once can cancel the download (Firefox)
 }
