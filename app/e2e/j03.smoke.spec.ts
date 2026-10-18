@@ -56,6 +56,7 @@ test("J-03 plan and review", async ({ page, harness }) => {
 
   await harness.signInAs("approver");
   await page.goto(revisionUrl);
+  await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; review found no blocking issue");   // REQ-J03-07
   await page.getByRole("button", { name: /Approve exact subject .* \(Gate 1\)/ }).click();
   await expect(page.getByText(/Gate 1 approved\. Decision .* on subject/)).toBeVisible();
   await page.reload();

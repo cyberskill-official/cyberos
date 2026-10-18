@@ -36,7 +36,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     if (o.kind === "message") setMsg(o.message); else { setMsg(""); setRefusal(o); }
   };
   const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");
-  const [rule, setRule] = useState("C-12"); const [oRationale, setORationale] = useState("");
+  const [rule, setRule] = useState("C-12"); const [oRationale, setORationale] = useState(""); const [gateRationale, setGateRationale] = useState("");
   // Gate 2 states generated scope (AC-42): the changed units, checked against the inventory version shown; when one is generated
   // scope, the generation contract and the regeneration run attached. The database decides; this only prepares the statement.
   const [changed, setChanged] = useState(""); const [contractId, setContractId] = useState(generatedScope.contracts[0]?.id ?? "");
@@ -59,7 +59,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = evidence.length || gsUnproved ? last("C-12") : null;
   // the one override this verdict would name; acceptance is possible only if it covers every unmet condition
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
-  const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired));
+  const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired)) && gateRationale.trim() !== "";
   return (
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       {assessmentRefusal ? <p><strong>Assess</strong> — <small>{assessmentRefusal}</small></p> : (
@@ -116,8 +116,9 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
             {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
               run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
-          <button disabled={!acceptable} title={acceptable ? "" : "State the changed units and resolve the acceptance blockers (or the review) first"}
-            onClick={() => void accept(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null,
+          <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} style={{ width: "50%" }} /></label><br />
+          <button disabled={!acceptable} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
+            onClick={() => void accept(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),

@@ -13,7 +13,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; approver_contributed: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
-  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null } | null;
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
@@ -69,7 +69,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       {v.submissions.map((s) => (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
           {s.decision && <p><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact subject {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} /> A later version inherits nothing from this decision.</p>}
+            <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</p>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
           <p>Submitted by {s.submitter} on {new Date(s.at).toLocaleString()} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>

@@ -15,8 +15,9 @@ export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
   content: unknown; is_approver: boolean; is_god: boolean; actor_contributed: boolean; readiness_blockers: string[];
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
-  reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string }>;
-  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null }>;
+  reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
+    items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { text: string; by: string; at: string } | null }> }>;
+  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
 };
@@ -24,7 +25,8 @@ export type RevisionView = {
 export function RevisionActions({ projectId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
   const router = useRouter(); const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
   const [human, setHuman] = useState(actorId); const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
-  const [examined, setExamined] = useState(""); const [blocking, setBlocking] = useState(0); const [findings, setFindings] = useState("");
+  const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
+  const [resolutions, setResolutions] = useState<Record<string, string>>({}); const [gateRationale, setGateRationale] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
   const [msg, setMsg] = useState(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
@@ -32,7 +34,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
 
   async function approve(overrideId: string | null = null) {
     setStale(null); setDecided(null);
-    const r = await api(`/api/v1/revisions/${rev.id}/approve`, { subjectSha256: subject, requestId: rid(), overrideId });
+    const r = await api(`/api/v1/revisions/${rev.id}/approve`, { subjectSha256: subject, requestId: rid(), overrideId, rationale: gateRationale });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
       const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); return;
@@ -47,6 +49,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     download(`task-bundle-${r.data.export_id}.json`, r.data); router.refresh();
   }
+  // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
+  const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
+  const reviewFindings = [...lines(blockingText).map((text) => ({ severity: "blocking", text })), ...lines(otherText).map((text) => ({ severity: "non_blocking", text }))];
   const reviewedByOther = v.reviews.some((r) => r.subject_sha256 === subject && r.reviewer_id !== actorId);
   const canReview = !v.is_approver && rev.status === "ready";
   // overrides recorded on this exact digest, by the rule they stand in for (REQ-J05-04): C-11 review, C-10 readiness
@@ -75,12 +80,22 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       </Panel>
       <Panel title="Exact-subject review (a member other than the approver)">
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact subject.</p>}
-        <ul>{v.reviews.map((r) => <li key={r.id}>{v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}</li>)}</ul>
+        <ul>{v.reviews.map((r) => { const who = v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
+          {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
+          {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
+            {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${new Date(f.resolution.at).toLocaleString()}: ${f.resolution.text}`}</span>
+              : <strong>{f.severity === "blocking" ? "open (blocks Gate 1)" : "open"}</strong>}
+            {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
+              <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
+                onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
+              <button disabled={!(resolutions[key] ?? "").trim()} onClick={() => void run(api(`/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, { resolution: resolutions[key], requestId: rid() }), `Finding ${f.seq} resolved.`)
+                .then((x) => { if (x.ok) setResolutions((cur) => ({ ...cur, [key]: "" })); })}>Resolve</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
-          <input value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" style={{ width: "50%" }} />{" "}
-          <input type="number" min={0} value={blocking} onChange={(e) => setBlocking(Number(e.target.value))} style={{ width: "4rem" }} /> blocking{" "}
-          <input value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="Findings (JSON array, optional)" />{" "}
-          <button onClick={() => { let f: unknown[] = []; if (findings.trim()) { try { f = JSON.parse(findings); } catch { setMsg("Findings must be a JSON array"); return; } } void run(api(`/api/v1/revisions/${rev.id}/reviews`, { subjectSha256: subject, examined, findings: f, blocking, requestId: rid() }), "Review recorded."); }} disabled={!examined.trim()}>Record review</button></p>}
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" style={{ width: "50%" }} />{" "}
+          <br /><label>Blocking findings, one per line (each blocks Gate 1 until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} style={{ width: "60%" }} /></label>
+          <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} style={{ width: "60%" }} /></label><br />
+          <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/reviews`, { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length, requestId: rid() }), "Review recorded.")
+            .then((x) => { if (x.ok) { setBlockingText(""); setOtherText(""); } })} disabled={!examined.trim()}>Record review</button></p>}
       </Panel>
       <OverrideList overrides={v.overrides} title="GOD overrides on this revision" />
       {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
@@ -93,13 +108,14 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       <Panel title="Gate 1">
         {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on the exact subject once it is ready.</p>}
         <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {new Date(d.decided_at).toLocaleString()} on {sha(d.subject_sha256)}{" "}
-          <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /></li>)}</ul>
+          <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
           <p>{needsReview && !reviewOverride && <span>You contributed to this subject: a review by another member is required first (C-11). </span>}
             {needsReview && reviewOverride && <span>You contributed to this subject; no review by another member — a recorded GOD override of C-11 by {reviewOverride.actor_email} stands in for it (REQ-J05-04). </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded GOD override of C-10 by {readinessOverride.actor_email} stands in for the readiness condition (AC-09). </span>}
+            <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} style={{ width: "50%" }} /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
-              <button onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve exact subject ${subject.slice(0, 12)}… citing override of ${cite.rule_id} (Gate 1)` : `Approve exact subject ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
+              <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve exact subject ${subject.slice(0, 12)}… citing override of ${cite.rule_id} (Gate 1)` : `Approve exact subject ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the C-11 review or an override of C-11; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}

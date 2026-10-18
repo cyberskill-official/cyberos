@@ -52,6 +52,7 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.goto(deliveryUrl);
   await page.getByLabel(/Units this version changes/).fill("app/src/smoke-delivery.ts");
   await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
+  await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");   // REQ-J03-07
   await page.getByRole("button", { name: "Accept this exact version" }).click();
   await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
   await page.reload();

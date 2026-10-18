@@ -29,9 +29,19 @@ export const markReady = (db: SupabaseClient, a: { revisionId: string; subjectSh
   call<{ status: "ready" | "blocked" | "unchanged"; blockers?: string[]; content_sha256?: string }>(db, "mark_ready", { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId });
 export const recordReview = (db: SupabaseClient, a: { revisionId: string; subjectSha256: string; examined: string; findings: unknown[]; blocking: number; actorId: string; requestId: string }) =>
   call<{ status: "reviewed"; review_id: string; blocking_count: number }>(db, "record_review", { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_examined: a.examined, p_findings: a.findings, p_blocking: a.blocking, p_actor: a.actorId, p_request_id: a.requestId });
-export const gate1Approve = (db: SupabaseClient, a: { revisionId: string; subjectSha256: string; actorId: string; requestId: string; overrideId?: string | null }) =>
+// A Gate 1 or Gate 2 decision's rationale (REQ-J03-07, AC-50): one line, optional at the API, required by the GUI (T-PILOT01-03).
+export function optionalRationale(v: unknown): string | null {
+  if (v == null || (typeof v === "string" && !v.trim())) return null;
+  if (typeof v !== "string" || /[\r\n]/.test(v) || v.trim().length > 500) throw new DomainError("UNPROCESSABLE", "rationale must be one line of text (≤ 500)");
+  return v.trim();
+}
+// a finding of a Gate 1 review is resolved by its raiser or the approver, once (REQ-J03-06, migration 0083)
+export const resolveReviewFinding = (db: SupabaseClient, a: { reviewId: string; seq: number; resolution: string; actorId: string; requestId: string }) =>
+  call<{ status: "resolved"; resolution_id: string; review_id: string; seq: number }>(db, "resolve_review_finding",
+    { p_review: a.reviewId, p_seq: a.seq, p_resolution: a.resolution, p_actor: a.actorId, p_request_id: a.requestId });
+export const gate1Approve = (db: SupabaseClient, a: { revisionId: string; subjectSha256: string; actorId: string; requestId: string; overrideId?: string | null; rationale?: string | null }) =>
   call<{ status: "approved" | "already_decided"; decision_id: string; revision_id?: string; subject_sha256?: string; superseded_revision_id?: string | null; verdict?: string; actor_id?: string; decided_at?: string; override_id?: string | null; override_rule?: string | null }>(db, "gate1_approve",
-    { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId, p_override: a.overrideId ?? null });   // p_override: a recorded GOD override on this exact digest (T-GOD-02)
+    { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId, p_override: a.overrideId ?? null, p_rationale: a.rationale ?? null });   // p_override: a recorded GOD override on this exact digest (T-GOD-02)
 export const setAuthorization = (db: SupabaseClient, a: { packageId: string; state: "active" | "paused"; reason: string | null; actorId: string; requestId: string }) =>
   call<{ status: "active" | "paused" }>(db, "set_authorization", { p_package: a.packageId, p_state: a.state, p_reason: a.reason, p_actor: a.actorId, p_request_id: a.requestId });
 export const reportProgress = (db: SupabaseClient, a: { packageId: string; revisionId: string | null; taskRef: string | null; status: string; note: string | null; actorId: string; requestId: string }) =>
