@@ -14,8 +14,25 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByText("Deliveries become possible once a revision passes Gate 1.")).toBeVisible();
   await harness.shot(page, "package-without-revisions");
 
-  await page.locator("textarea").first().fill(JSON.stringify(content("J-03 smoke specification"), null, 2));
-  await page.getByRole("button", { name: "Create revision" }).click();
+  // Form fields, no raw JSON (T-PILOT01-01, AC-49).
+  const c = content("J-03 smoke specification");
+  await page.getByLabel("Title", { exact: true }).fill(c.spec_set.title);
+  await page.getByLabel("Text", { exact: true }).fill(c.spec_set.text);
+  for (const [i, x] of c.criteria.entries()) {
+    await page.getByRole("button", { name: "Add criterion" }).click();
+    await page.getByLabel(`Criterion ${i + 1} id`).fill(x.id);
+    await page.getByLabel(`Criterion ${i + 1} text`).fill(x.text);
+    await page.getByLabel(`Criterion ${i + 1} deciding check`).fill(x.check);
+  }
+  await page.getByLabel("Plan", { exact: true }).fill(c.plan.text);
+  for (const [i, t] of c.tasks.entries()) {
+    await page.getByRole("button", { name: "Add task" }).click();
+    await page.getByLabel(`Task ${i + 1} id`).fill(t.id);
+    await page.getByLabel(`Task ${i + 1} title`).fill(t.title);
+    await page.getByLabel(`Task ${i + 1} criteria covered`).fill(t.criteria.join(", "));
+  }
+  await page.getByLabel("Policy version").fill(c.policy_version);
+  await page.getByRole("button", { name: "Create revision", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
   await expect(page.getByText("no contribution declared (U-06)")).toBeVisible();
   await harness.shot(page, "revision-draft-with-readiness-blocker");
