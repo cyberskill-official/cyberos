@@ -102,8 +102,10 @@ describe("discovery history (T-PILOT01-02; AC-48)", () => {
     const assume = async (text: string) => (await rpc("record_assumption", [c2, text, "manual", U.stephen, randomUUID()])).assumption_id;
     const q1 = (await askIn("Which browsers?")).question_id; await askIn("Which locales?");
     const a1 = await assume("Desktop only"); const a2 = await assume("No offline mode");
-    await rpc("set_assumption_status", [a1, "retracted", U.stephen, randomUUID()]);
-    await answer(q1, "Chrome and Firefox", U.demo);
+    // history is ordered by event time; PGlite's clock can give two consecutive calls the same millisecond, so let it move
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await rpc("set_assumption_status", [a1, "retracted", U.stephen, randomUUID()]); await tick();
+    await answer(q1, "Chrome and Firefox", U.demo); await tick();
     await rpc("set_assumption_status", [a2, "retracted", U.stephen, randomUUID()]);
     const c = await rpc("current_question", [c2, U.stephen]);
     expect(c.question.text).toBe("Which locales?");
