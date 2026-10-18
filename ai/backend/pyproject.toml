@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "CyberOS AI core: memory fabric, agent orchestration and chat streaming (epics #266-#269)"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "asyncpg>=0.32.0",
     "fastapi>=0.142.2",
     "httpx>=0.28.1",
     "langchain>=1,<2",
@@ -14,6 +15,7 @@ dependencies = [
     "langgraph>=1.2.14",
     "neo4j>=6.4.0",
     "openai>=3.26.0",
+    "pgvector>=0.5.1",
     "pydantic-settings>=2.15.0",
     "pyjwt[crypto]>=2.15.1",
     "pyyaml>=6.0.3",

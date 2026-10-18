@@ -123,3 +123,32 @@ def test_the_thorough_model_is_optional_and_an_empty_value_means_unset(clean_env
     required_env(monkeypatch, LLM_MODEL_THOROUGH="", LLM_REASONING_EFFORT_THOROUGH="")
     s = Settings()
     assert s.llm_model_thorough is None and s.llm_reasoning_effort_thorough is None
+
+
+def test_the_memory_backend_defaults_to_qdrant_and_neo4j():
+    from tests.conftest import make_settings
+
+    assert make_settings().memory_backend == "qdrant-neo4j"
+
+
+def test_the_postgres_backend_needs_a_postgres_url(monkeypatch):
+    from tests.conftest import make_settings
+
+    monkeypatch.delenv("POSTGRES_URL", raising=False)  # kept for the integration tests (conftest._KEEP)
+    with pytest.raises(ValidationError, match="POSTGRES_URL"):
+        make_settings(memory_backend="postgres")
+
+
+def test_the_postgres_url_never_shows_in_the_settings_repr():
+    from tests.conftest import make_settings
+
+    settings = make_settings(memory_backend="postgres", postgres_url="postgresql://u:s3cret-pass@h/db")
+
+    assert "s3cret-pass" not in repr(settings)
+
+
+def test_a_schema_name_that_is_not_an_identifier_is_refused():
+    from tests.conftest import make_settings
+
+    with pytest.raises(ValidationError, match="should match pattern"):
+        make_settings(postgres_schema="memory; drop")

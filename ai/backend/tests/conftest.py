@@ -12,9 +12,9 @@ JWT_SECRET = "test-jwt-secret-at-least-32-bytes-long!!"
 
 
 # Variables the app reads from the environment. Tests build their settings explicitly, so values exported for a local
-# run (`uv run --env-file ../.env pytest`, e.g. Ollama's OPENAI_BASE_URL) must not leak in. NEO4J_* stay: the Neo4j
-# integration tests use them.
-_KEEP = {"NEO4J_URI", "NEO4J_PASSWORD"}
+# run (`uv run --env-file ../.env pytest`, e.g. Ollama's OPENAI_BASE_URL) must not leak in. NEO4J_* and POSTGRES_URL
+# stay: the Neo4j and Postgres integration tests use them.
+_KEEP = {"NEO4J_URI", "NEO4J_PASSWORD", "POSTGRES_URL"}
 
 
 @pytest.fixture(autouse=True)

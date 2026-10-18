@@ -5,6 +5,7 @@ so the server refuses to start instead of failing on the first request (issue 1.
 """
 
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -59,6 +60,12 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     langfuse_base_url: str | None = None
     langfuse_environment: str | None = None  # e.g. development, production: traces are filtered by it
+    # where the long-term memory lives (PoC-A2, #297): Qdrant + Neo4j, or one Postgres with pgvector
+    memory_backend: Literal["qdrant-neo4j", "postgres"] = "qdrant-neo4j"
+    postgres_url: SecretStr | None = None  # postgresql://user:password@host:port/db; carries a password
+    postgres_pool_size: int = Field(default=10, ge=1)
+    # the schema the memory tables live in; formatted into SQL, so only a plain identifier is accepted
+    postgres_schema: str = Field(default="memory", pattern=r"^[a-z_][a-z0-9_]*$")
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -70,6 +77,12 @@ class Settings(BaseSettings):
             self.supabase_jwt_secret is None or urlparse(self.supabase_url).hostname not in _LOCAL_HOSTS
         ):
             raise ValueError("DEV_LOGIN needs a local SUPABASE_URL (localhost) and SUPABASE_JWT_SECRET")
+        return self
+
+    @model_validator(mode="after")
+    def _postgres_needs_a_url(self):
+        if self.memory_backend == "postgres" and self.postgres_url is None:
+            raise ValueError("MEMORY_BACKEND=postgres needs POSTGRES_URL")
         return self
 
     @model_validator(mode="after")

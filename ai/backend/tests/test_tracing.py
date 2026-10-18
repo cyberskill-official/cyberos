@@ -175,3 +175,12 @@ def test_a_failure_is_recorded_by_its_type_only_since_its_message_can_hold_a_sec
     _Recorder(observation).fail(ConnectionError("Error connecting to redis://:r3dis-pass@memory-redis:6379"))
 
     assert observation.fields == {"level": "ERROR", "status_message": "ConnectionError"}
+
+
+def test_the_postgres_password_is_masked_in_traces():
+    from cyberos_ai.infrastructure.tracing import secrets_of
+
+    dsn = "postgresql://u:s3cret-pass@h/db"
+    settings = make_settings(**KEYS, memory_backend="postgres", postgres_url=dsn)
+
+    assert dsn in secrets_of(settings)

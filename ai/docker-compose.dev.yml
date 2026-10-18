@@ -29,6 +29,11 @@ services:
       - "6379:6379"
     networks: [data, web]
 
+  pg-memory:
+    ports:
+      - "5433:5432" # 5432 and 54322 stay free for a local Postgres and Supabase
+    networks: [data, web]
+
   reranker:
     ports:
       - "8080:80"

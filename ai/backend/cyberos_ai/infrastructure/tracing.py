@@ -151,16 +151,26 @@ def _exit(context: AbstractContextManager, error: BaseException | None) -> None:
         log.warning("[Tracing] Langfuse failed while closing an observation", exc_info=True)
 
 
+def secrets_of(settings: Settings) -> list[str | None]:
+    """This deployment's own secrets, masked wherever they appear in a trace."""
+
+    def value(secret):
+        return secret.get_secret_value() if secret else None
+
+    return [
+        value(settings.openai_api_key),
+        value(settings.neo4j_password),
+        value(settings.supabase_jwt_secret),
+        value(settings.langfuse_secret_key),
+        value(settings.postgres_url),  # the whole DSN: it holds the password
+    ]
+
+
 def build_tracing(settings: Settings) -> Tracing:
     """Langfuse when both keys are set; a client that cannot start (bad URL, wrong version) leaves tracing off."""
     if not settings.tracing_enabled:
         return Tracing()
-    secrets = [
-        settings.openai_api_key.get_secret_value(),
-        settings.neo4j_password.get_secret_value(),
-        settings.supabase_jwt_secret.get_secret_value() if settings.supabase_jwt_secret else None,
-        settings.langfuse_secret_key.get_secret_value(),
-    ]
+    secrets = secrets_of(settings)
     try:
         from langfuse import Langfuse
 

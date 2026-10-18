@@ -15,6 +15,8 @@ services:
       QDRANT_URL: http://vector-db:6333
       NEO4J_URI: bolt://graph-db:7687
       REDIS_URL: redis://memory-redis:6379/0
+      # used only with MEMORY_BACKEND=postgres (PoC-A2); pg-memory runs under the postgres profile
+      POSTGRES_URL: postgresql://${PG_MEMORY_USER:-cyberos}:${PG_MEMORY_PASSWORD:-}@pg-memory:5432/${PG_MEMORY_DB:-memory}
       # the re-ranker: the cpu-reranker profile below, a GPU server, or none (the search then keeps the vector order)
       RERANKER_URL: ${RERANKER_URL_DOCKER:-http://reranker:80}
       # an OpenAI-compatible server on the host (Ollama, LM Studio) is reached through host.docker.internal
@@ -118,6 +120,27 @@ services:
       retries: 10
     restart: unless-stopped
 
+  pg-memory:
+    # The long-term memory on Postgres + pgvector (PoC-A2, #297), the same major version and extensions as Supabase.
+    # Optional: `docker compose --profile postgres up -d pg-memory`, then MEMORY_BACKEND=postgres. No depends_on from
+    # ai-backend: with the default backend it is not needed, and a stopped one is reported as unavailable, not waited for.
+    profiles: [postgres]
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${PG_MEMORY_USER:-cyberos}
+      POSTGRES_PASSWORD: ${PG_MEMORY_PASSWORD:-} # the image refuses to initialise without one
+      POSTGRES_DB: ${PG_MEMORY_DB:-memory}
+    volumes:
+      - pg_memory_data:/var/lib/postgresql/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
   reranker:
     # Cross-encoder BAAI/bge-reranker-v2-m3 behind Text Embeddings Inference (issue 1.4), kept out of the api image.
     # Optional (`docker compose --profile cpu-reranker up -d`): on CPU it takes about 4 s per pair, far from the
@@ -144,3 +167,4 @@ volumes:
   neo4j_data:
   redis_data:
   reranker_models:
+  pg_memory_data:
