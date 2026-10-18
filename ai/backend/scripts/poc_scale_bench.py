@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
+from neo4j.exceptions import DriverError, Neo4jError
 
 from cyberos_ai.bootstrap import services
 from cyberos_ai.core.config import get_settings
@@ -236,11 +237,28 @@ async def delete_stage(work: Callable[[str], Awaitable], deleted: list[str]) -> 
     return timed.summary()
 
 
-async def budgeted(stage: Awaitable[dict], name: str, n: int) -> tuple[dict | None, str | None]:
+async def budgeted(stage: Awaitable[dict], name: str, n: int, driver) -> tuple[dict | None, str | None]:
     try:
         return await asyncio.wait_for(stage, NEO4J_STAGE_BUDGET_S), None
     except TimeoutError:
-        return None, f"{name} over {NEO4J_STAGE_BUDGET_S // 60} min at N={n}"
+        stopped = await stop_neo4j_transactions(driver)
+        return None, f"{name} over {NEO4J_STAGE_BUDGET_S // 60} min at N={n}; the server transaction {stopped}"
+
+
+async def stop_neo4j_transactions(driver, timeout_s: float = 300) -> str:
+    """wait_for cancels only the client: end the write still running in Neo4j, so it cannot slow what is timed next."""
+    started = time.perf_counter()
+    try:
+        while time.perf_counter() - started < timeout_s:
+            records, _, _ = await driver.execute_query("SHOW TRANSACTIONS YIELD transactionId, currentQuery")
+            running = [r["transactionId"] for r in records if "SHOW TRANSACTIONS" not in (r["currentQuery"] or "")]
+            if not running:
+                return "was ended"
+            await driver.execute_query("TERMINATE TRANSACTIONS $ids", ids=running)
+            await asyncio.sleep(2)
+        return "was still running after 5 min"
+    except (Neo4jError, DriverError) as exc:
+        return f"could not be confirmed ended ({type(exc).__name__})"
 
 
 async def exact_hits(truth_pool, vector: np.ndarray, as_of: datetime | None) -> list[tuple]:
@@ -256,13 +274,40 @@ async def exact_hits(truth_pool, vector: np.ndarray, as_of: datetime | None) -> 
     return [(r["spec_id"], r["chunk_key"], r["valid_from"]) for r in rows]
 
 
-async def search_side(store, truth_pool, asked: list[Query], as_of: datetime | None) -> dict:
+async def ground_truth(settings, base: dict) -> dict[str, list[list[tuple]]]:
+    """The exact top-k of every query, from a sequential scan of the same corpus in a throwaway schema without an HNSW
+    index. Computed before any backend runs and dropped after, so neither its disk, its cache nor its IO lands in a
+    measured run."""
+    truth_settings = settings.model_copy(update={"memory_backend": "postgres"})
+    require_local(truth_settings)
+    pool = await create_pool(truth_settings, schema=TRUTH_SCHEMA)
+    try:
+        await pool.execute(f"DROP SCHEMA IF EXISTS {TRUTH_SCHEMA} CASCADE")
+        truth = PgVectorStore(pool, schema=TRUTH_SCHEMA, dimensions=settings.embedding_dimensions)
+        await truth.ensure()
+        await pool.execute(f"DROP INDEX {TRUTH_SCHEMA}.chunks_embedding")  # never used for the exact answer
+        previous = None
+        for name, corpus, at in base["revisions"]:
+            await vector_stage(truth, corpus, changes(previous, corpus, name), at)
+            previous = corpus
+        for source in base["deleted"]:
+            await truth.delete_source(source)
+        exact = {
+            "now": [await exact_hits(pool, q.vector, None) for q in base["queries_now"]],
+            "as_of_T1": [await exact_hits(pool, q.vector, T1) for q in base["queries_t1"]],
+        }
+    finally:
+        await pool.execute(f"DROP SCHEMA IF EXISTS {TRUTH_SCHEMA} CASCADE")
+        await pool.close()
+    log.info("ground truth computed for %d queries", sum(len(v) for v in exact.values()))
+    return exact
+
+
+async def search_side(store, asked: list[Query], exact: list[list[tuple]], as_of: datetime | None) -> dict:
     timed, recalls = Timed(), []
-    for q in asked:
-        vector = q.vector.tolist()
-        hits = await timed.run(store.search(vector, K, as_of))
-        exact = await exact_hits(truth_pool, q.vector, as_of)
-        recalls.append(recall_at_k([(h.spec_id, h.chunk_key, h.valid_from) for h in hits], exact))
+    for q, answer in zip(asked, exact, strict=True):
+        hits = await timed.run(store.search(q.vector.tolist(), K, as_of))
+        recalls.append(recall_at_k([(h.spec_id, h.chunk_key, h.valid_from) for h in hits], answer))
     return {**timed.summary(), "recall_at_15": round(statistics.mean(recalls), 4), "min_recall": round(min(recalls), 4)}
 
 
@@ -281,24 +326,28 @@ def term_sets(corpus: Corpus, n: int, seed: int) -> list[list[str]]:
 
 
 async def explain(stores, settings, vector: np.ndarray, terms: list[str]) -> dict:
-    table = f"{settings.postgres_schema}.chunks"
-    async with stores.pg.acquire() as connection, connection.transaction():
-        await connection.execute(SEARCH_SETTINGS)
-        search_plan = await connection.fetch(
-            "EXPLAIN (ANALYZE, BUFFERS) " + search_sql(table, at_time=True), vector, K, T1
+    """The plans of the SQL the stores run, now and at T1: the trigram index (spec 6.3), the assertion indexes."""
+    schema = settings.postgres_schema
+    plans = {}
+    for name, at_time in (("now", False), ("as_of_T1", True)):
+        args = (T1,) if at_time else ()
+        async with stores.pg.acquire() as connection, connection.transaction():
+            await connection.execute(SEARCH_SETTINGS)
+            rows = await connection.fetch(
+                "EXPLAIN (ANALYZE, BUFFERS) " + search_sql(f"{schema}.chunks", at_time=at_time), vector, K, *args
+            )
+        plans[f"search_{name}"] = "\n".join(r[0] for r in rows)
+        rows = await stores.pg.fetch(
+            "EXPLAIN (ANALYZE, BUFFERS) " + neighborhoods_sql(schema, at_time=at_time), like_patterns(terms), 10, *args
         )
-    neighborhoods_plan = await stores.pg.fetch(
-        "EXPLAIN (ANALYZE, BUFFERS) " + neighborhoods_sql(settings.postgres_schema, at_time=False),
-        like_patterns(terms),
-        10,
-    )
-    search_text = "\n".join(r[0] for r in search_plan)
-    neighborhoods_text = "\n".join(r[0] for r in neighborhoods_plan)
+        plans[f"neighborhoods_{name}"] = "\n".join(r[0] for r in rows)
+    past, both = plans["neighborhoods_as_of_T1"], ("now", "as_of_T1")
     return {
-        "search_uses_hnsw": "chunks_embedding" in search_text,
-        "neighborhoods_use_trigram": "entities_name_trgm" in neighborhoods_text,
-        "search": search_text,
-        "neighborhoods": neighborhoods_text,
+        "search_uses_hnsw": all("chunks_embedding" in plans[f"search_{w}"] for w in both),
+        "neighborhoods_use_trigram": all("entities_name_trgm" in plans[f"neighborhoods_{w}"] for w in both),
+        "past_neighborhoods_use_assertion_indexes": "Seq Scan on entity_assertions" not in past
+        and "Seq Scan on relation_assertions" not in past,
+        "plans": plans,
     }
 
 
@@ -329,91 +378,124 @@ def volume_sizes(*names: str) -> dict:
         return {n: f"unavailable: {type(exc).__name__}" for n in names}
 
 
-async def wait_for_qdrant_index(stores, settings, timeout_s: float = 600) -> dict:
-    """Qdrant indexes in the background: searches are measured once the collection is green, as in production."""
-    started = time.perf_counter()
+QDRANT_SEARCH_EF = (
+    "unset in the query: Qdrant falls back to the index's ef_construct "
+    "(lib/segment/src/index/hnsw_index/hnsw/read_view/search.rs: params.hnsw_ef.unwrap_or(self.config.ef))"
+)
+SETTLE_POLLS = 5  # one a second
+
+
+async def qdrant_index_settled(client, collection: str, timeout_s: float = 1800) -> dict:
+    """Qdrant builds HNSW in the background, pgvector inside each insert, so the wait after a vector stage belongs to
+    Qdrant's ingest. Settled: green, and points, indexed vectors and segments unchanged for SETTLE_POLLS polls. Segments
+    under the indexing threshold stay unindexed and are searched exactly, as in production."""
+    started, last, stable = time.perf_counter(), None, 0
     while True:
-        info = await stores.qdrant.get_collection(settings.qdrant_collection)
-        if info.status.value == "green" or time.perf_counter() - started > timeout_s:
+        info = await client.get_collection(collection)
+        state = (info.points_count, info.indexed_vectors_count, info.segments_count)
+        stable = stable + 1 if state == last and info.status.value == "green" else 0
+        last = state
+        if stable >= SETTLE_POLLS or time.perf_counter() - started > timeout_s:
             return {
-                "status": info.status.value,
                 "waited_s": round(time.perf_counter() - started, 1),
-                "hnsw_m": info.config.hnsw_config.m,
-                "hnsw_ef_construct": info.config.hnsw_config.ef_construct,
-                "search_ef": "unset in the query: Qdrant searches with ef = ef_construct",
+                "of_which_settle_window_s": SETTLE_POLLS,
+                "status": info.status.value,
+                "points": info.points_count,
+                "indexed_vectors": info.indexed_vectors_count,
+                "segments": info.segments_count,
             }
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
 
 
-async def run_backend(backend: str, base: dict, truth_pool, n: int, restore: bool) -> dict:
+async def measure(backend: str, stores, settings, base: dict, exact: dict, n: int, result: dict) -> None:
+    """Fills `result` as it goes, so a failure keeps what was measured."""
+    neo4j = backend == "qdrant-neo4j"
+    skipped = None
+    previous = None
+    for name, corpus, at in base["revisions"]:
+        todo = changes(previous, corpus, name)
+        stage = {"sources": len(todo), "vector": await vector_stage(stores.vectors, corpus, todo, at)}
+        if neo4j:
+            stage["vector"]["qdrant_index"] = await qdrant_index_settled(stores.qdrant, settings.qdrant_collection)
+        if neo4j and skipped is None:
+            stage["graph"], skipped = await budgeted(graph_stage(stores.graph, todo, at), name, n, stores.neo4j)
+        elif not neo4j:
+            stage["graph"] = await graph_stage(stores.graph, todo, at)
+        result["stages"][name] = stage
+        previous = corpus
+        log.info("%s %s: %s", backend, name, stage)
+    deleted = base["deleted"]
+    stage = {"sources": len(deleted), "vector": await delete_stage(stores.vectors.delete_source, deleted)}
+    graph_delete = delete_stage(lambda src: stores.graph.delete_source(src, observed_at=T4), deleted)
+    if neo4j and skipped is None:
+        stage["graph"], skipped = await budgeted(graph_delete, "delete", n, stores.neo4j)
+    elif not neo4j:
+        stage["graph"] = await graph_delete
+    else:
+        graph_delete.close()  # never awaited: the Neo4j side stopped
+    result["stages"]["delete"] = stage
+    log.info("%s delete: %s", backend, stage)
+
+    if neo4j:
+        info = await stores.qdrant.get_collection(settings.qdrant_collection)
+        result["qdrant_index"] = {
+            **await qdrant_index_settled(stores.qdrant, settings.qdrant_collection),
+            "hnsw_m": info.config.hnsw_config.m,
+            "hnsw_ef_construct": info.config.hnsw_config.ef_construct,
+            "search_ef": QDRANT_SEARCH_EF,
+        }
+        result["neo4j_graph"] = NEO4J_LABEL
+        result["neo4j_skipped"] = skipped
+    else:
+        # fresh statistics for the planner; Qdrant was given its indexing time after every stage
+        tables = ("chunks", "entities", "relations", "entity_assertions", "relation_assertions")
+        await stores.pg.execute("ANALYZE " + ", ".join(f"{settings.postgres_schema}.{t}" for t in tables))
+        result["pg_hnsw"] = {
+            "m": "16 (pgvector default)",
+            "ef_construction": "64 (pgvector default)",
+            "ef_search": EF_SEARCH,
+            "iterative_scan": "relaxed_order",
+        }
+    result["search"] = {
+        "now": await search_side(stores.vectors, base["queries_now"], exact["now"], None),
+        "as_of_T1": await search_side(stores.vectors, base["queries_t1"], exact["as_of_T1"], T1),
+    }
+    if skipped is None:
+        result["neighborhoods"] = {
+            "now": await neighborhood_side(stores.graph, base["terms"], None),
+            "as_of_T1": await neighborhood_side(stores.graph, base["terms"], T1),
+        }
+    if neo4j:
+        result["disk"] = volume_sizes("cyberos-ai_qdrant_data", "cyberos-ai_neo4j_data")
+    else:
+        result["disk"] = {
+            **await postgres_disk(stores.pg, settings.postgres_schema),
+            "volume": volume_sizes("cyberos-ai_pg_memory_data"),  # the same measure as Qdrant's and Neo4j's
+        }
+        result["explain"] = await explain(stores, settings, base["queries_t1"][0].vector, base["terms"][0])
+
+
+async def run_backend(backend: str, base: dict, exact: dict, n: int, restore: bool, save: Callable[[dict], None]):
     settings = get_settings().model_copy(update={"memory_backend": backend})
     require_local(settings)
     result: dict = {"stages": {}}
     async with services(settings) as s:
-        stores = s.stores
-        await admin_of(stores, settings).wipe()
-        neo4j = backend == "qdrant-neo4j"
-        skipped = None
+        await admin_of(s.stores, settings).wipe()
         try:
-            previous = None
-            for name, corpus, at in base["revisions"]:
-                todo = changes(previous, corpus, name)
-                stage = {"sources": len(todo), "vector": await vector_stage(stores.vectors, corpus, todo, at)}
-                if neo4j and skipped is None:
-                    stage["graph"], skipped = await budgeted(graph_stage(stores.graph, todo, at), name, n)
-                elif not neo4j:
-                    stage["graph"] = await graph_stage(stores.graph, todo, at)
-                result["stages"][name] = stage
-                previous = corpus
-                log.info("%s %s: %s", backend, name, stage)
-            deleted = base["deleted"]
-            stage = {"sources": len(deleted), "vector": await delete_stage(stores.vectors.delete_source, deleted)}
-            graph_delete = delete_stage(lambda src: stores.graph.delete_source(src, observed_at=T4), deleted)
-            if neo4j and skipped is None:
-                stage["graph"], skipped = await budgeted(graph_delete, "delete", n)
-            elif not neo4j:
-                stage["graph"] = await graph_delete
-            result["stages"]["delete"] = stage
-            log.info("%s delete: %s", backend, stage)
-
-            if neo4j:
-                result["qdrant_index"] = await wait_for_qdrant_index(stores, settings)
-                result["neo4j_graph"] = NEO4J_LABEL
-                result["neo4j_skipped"] = skipped
-            else:
-                # fresh statistics for the planner; Qdrant was given its indexing time above
-                tables = ("chunks", "entities", "relations", "entity_assertions", "relation_assertions")
-                await stores.pg.execute("ANALYZE " + ", ".join(f"{settings.postgres_schema}.{t}" for t in tables))
-                result["pg_hnsw"] = {
-                    "m": "16 (pgvector default)",
-                    "ef_construction": "64 (pgvector default)",
-                    "ef_search": EF_SEARCH,
-                    "iterative_scan": "relaxed_order",
-                }
-            result["search"] = {
-                "now": await search_side(stores.vectors, truth_pool, base["queries_now"], None),
-                "as_of_T1": await search_side(stores.vectors, truth_pool, base["queries_t1"], T1),
-            }
-            if skipped is None:
-                result["neighborhoods"] = {
-                    "now": await neighborhood_side(stores.graph, base["terms"], None),
-                    "as_of_T1": await neighborhood_side(stores.graph, base["terms"], T1),
-                }
-            if neo4j:
-                result["disk"] = volume_sizes("cyberos-ai_qdrant_data", "cyberos-ai_neo4j_data")
-            else:
-                result["disk"] = {
-                    **await postgres_disk(stores.pg, settings.postgres_schema),
-                    "volume": volume_sizes("cyberos-ai_pg_memory_data"),  # the same measure as Qdrant's and Neo4j's
-                }
-                result["explain"] = await explain(stores, settings, base["queries_t1"][0].vector, base["terms"][0])
+            await measure(backend, s.stores, settings, base, exact, n, result)
+        except Exception as exc:
+            result["error"] = f"{type(exc).__name__}: {exc}"
+            raise
         finally:
+            save(result)  # before the restore: a restore that fails must not lose hours of measurement
             if restore:
-                await restore_mock_data(s, settings)
-    return result
+                try:
+                    await restore_mock_data(s, settings)
+                except Exception:
+                    log.exception("restoring %s to mock_data failed: run the two ingest scripts by hand", backend)
 
 
-async def main(n: int, backends: list[str], restore: bool) -> dict:
+async def main(n: int, backends: list[str], restore: bool, out: Path) -> dict:
     settings = get_settings()
     rev1 = synthetic_corpus(n, dimensions=settings.embedding_dimensions)
     rev2 = revise(rev1, 0.10, seed=2)
@@ -440,25 +522,16 @@ async def main(n: int, backends: list[str], restore: bool) -> dict:
         "queries": QUERIES,
         "backends": {},
     }
-    truth_settings = settings.model_copy(update={"memory_backend": "postgres"})
-    require_local(truth_settings)
-    truth_pool = await create_pool(truth_settings, schema=TRUTH_SCHEMA)
-    try:
-        await truth_pool.execute(f"DROP SCHEMA IF EXISTS {TRUTH_SCHEMA} CASCADE")
-        truth = PgVectorStore(truth_pool, schema=TRUTH_SCHEMA, dimensions=settings.embedding_dimensions)
-        await truth.ensure()
-        previous = None
-        for name, corpus, at in base["revisions"]:
-            await vector_stage(truth, corpus, changes(previous, corpus, name), at)
-            previous = corpus
-        for source in deleted:
-            await truth.delete_source(source)
-        log.info("ground truth loaded into %s", TRUTH_SCHEMA)
-        for backend in backends:
-            report["backends"][backend] = await run_backend(backend, base, truth_pool, n, restore)
-    finally:
-        await truth_pool.execute(f"DROP SCHEMA IF EXISTS {TRUTH_SCHEMA} CASCADE")
-        await truth_pool.close()
+    exact = await ground_truth(settings, base)
+
+    for backend in backends:
+
+        def save(result: dict, backend: str = backend) -> None:
+            report["backends"][backend] = result
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+
+        await run_backend(backend, base, exact, n, restore, save)
     return report
 
 
@@ -476,8 +549,6 @@ if __name__ == "__main__":
         raise SystemExit("this deletes the dev memory stores of the backend; pass --wipe to go on")
     chosen = ["qdrant-neo4j", "postgres"] if args.backend == "both" else [args.backend]
     out = args.out or Path(f"../evidence/poc-a2/scale-{args.chunks}.json")
-    report = asyncio.run(main(args.chunks, chosen, not args.no_restore))
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
+    report = asyncio.run(main(args.chunks, chosen, not args.no_restore, out))
     shown = {b: {k: v for k, v in r.items() if k != "explain"} for b, r in report["backends"].items()}
     print(json.dumps(shown, indent=2, default=str))
