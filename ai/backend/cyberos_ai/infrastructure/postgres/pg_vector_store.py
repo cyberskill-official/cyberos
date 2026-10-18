@@ -20,6 +20,21 @@ _VALID_NOW = "valid_to IS NULL"
 _VALID_AT = "valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3)"
 
 
+SEARCH_SETTINGS = f"SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = {EF_SEARCH}"
+
+
+def search_sql(table: str, *, at_time: bool) -> str:
+    """The k-nearest chunks valid now ($1 vector, $2 limit) or at $3, under SEARCH_SETTINGS (spec 6.4)."""
+    # relaxed_order may return the nearest rows slightly out of order: they are sorted again outside the scan
+    return (
+        "WITH nearest AS MATERIALIZED ("
+        " SELECT spec_id, chunk_key, valid_from, headings, content, revision,"
+        "  embedding <=> $1::vector AS distance"
+        f" FROM {table} WHERE {_VALID_AT if at_time else _VALID_NOW} ORDER BY embedding <=> $1::vector LIMIT $2"
+        ") SELECT *, 1 - distance AS score FROM nearest ORDER BY distance"
+    )
+
+
 class PgVectorStore:
     def __init__(self, pool: PoolLike, *, schema: str, dimensions: int) -> None:
         self._pool = pool
@@ -94,21 +109,10 @@ class PgVectorStore:
             )
 
     async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]:
-        valid = _VALID_NOW if as_of is None else _VALID_AT
-        # relaxed_order may return the nearest rows slightly out of order: they are sorted again outside the scan
-        query = (
-            "WITH nearest AS MATERIALIZED ("
-            " SELECT spec_id, chunk_key, valid_from, headings, content, revision,"
-            "  embedding <=> $1::vector AS distance"
-            f" FROM {self._chunks} WHERE {valid} ORDER BY embedding <=> $1::vector LIMIT $2"
-            ") SELECT *, 1 - distance AS score FROM nearest ORDER BY distance"
-        )
+        query = search_sql(self._chunks, at_time=as_of is not None)
         args = (vector, limit) if as_of is None else (vector, limit, as_of)
         async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
-            # SET LOCAL needs the transaction: asyncpg runs in autocommit
-            await connection.execute(
-                f"SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = {EF_SEARCH}"
-            )
+            await connection.execute(SEARCH_SETTINGS)  # SET LOCAL needs the transaction: asyncpg runs in autocommit
             rows = await connection.fetch(query, *args)
         return [
             ChunkHit(

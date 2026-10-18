@@ -198,6 +198,28 @@ class PostgresAdmin:
         return {**dict(row), "users_table_specs": list(row["users_table_specs"])}
 
 
+def models_of(s, settings) -> dict:
+    """The graph extractor and the embedder ingest_revision needs, on the services' OpenAI client."""
+    return {
+        "extractor": GraphExtractor(
+            s.openai,
+            model=settings.llm_model,
+            prompt=load_prompt("graph_extraction"),
+            reasoning_effort=settings.llm_reasoning_effort,
+        ),
+        "embedder": EmbeddingService(
+            s.openai, model=settings.embedding_model, dimensions=settings.embedding_dimensions
+        ),
+    }
+
+
+async def restore_mock_data(s, settings) -> None:
+    """The dev stores of the services' backend back to mock_data (the eval and the scale bench end with it)."""
+    log.info("restoring the %s dev stores to mock_data", settings.memory_backend)
+    await admin_of(s.stores, settings).wipe()
+    await ingest_revision(revision_files("rev1", {}, []).values(), [], stores=s.stores, **models_of(s, settings))
+
+
 def admin_of(stores, settings) -> StoreAdmin:
     if stores.backend == "postgres":
         return PostgresAdmin(stores, schema=settings.postgres_schema)
@@ -379,14 +401,7 @@ async def main(labels: dict, questions: list[dict], backend: str | None) -> dict
     async with services(settings) as s:
         stores = s.stores
         admin = admin_of(stores, settings)
-        extractor = GraphExtractor(
-            s.openai,
-            model=settings.llm_model,
-            prompt=load_prompt("graph_extraction"),
-            reasoning_effort=settings.llm_reasoning_effort,
-        )
-        embedder = EmbeddingService(s.openai, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
-        deps = {"stores": stores, "extractor": extractor, "embedder": embedder}
+        deps = {"stores": stores, **models_of(s, settings)}
         await admin.wipe()
         try:
             times: dict[str, datetime] = {}
@@ -409,9 +424,7 @@ async def main(labels: dict, questions: list[dict], backend: str | None) -> dict
             report["delete"] = await admin.leftovers("SPC-5")
             report["summary"] = summarize(report)
         finally:  # whatever happened, the dev stores go back to mock_data
-            log.info("restoring the dev stores to mock_data")
-            await admin.wipe()
-            await ingest_revision(revision_files("rev1", {}, []).values(), [], **deps)
+            await restore_mock_data(s, settings)
     return report
 
 

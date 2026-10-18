@@ -210,8 +210,8 @@ class PgGraphStore:
         holds now, or what held at `as_of`. A term matches literally, as Neo4j's CONTAINS does: `_` and `%` too."""
         if not terms:
             return []
-        query = _NEIGHBORHOODS.format(s=self._schema, valid=_VALID_NOW if as_of is None else _VALID_AT)
-        patterns = [f"%{_escape_like(t)}%" for t in terms]
+        query = neighborhoods_sql(self._schema, at_time=as_of is not None)
+        patterns = like_patterns(terms)
         args = (patterns, limit) if as_of is None else (patterns, limit, as_of)
         async with postgres_unavailable():
             rows = await self._pool.fetch(query, *args)
@@ -242,6 +242,11 @@ class PgGraphStore:
         return {r["relation_id"] for r in found}
 
 
-def _escape_like(term: str) -> str:
-    """The term as a literal inside a LIKE pattern (backslash is LIKE's default escape)."""
-    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+def neighborhoods_sql(schema: str, *, at_time: bool) -> str:
+    """Entities matching the patterns ($1) with their links, at most $2, valid now or at $3 (spec 6.3)."""
+    return _NEIGHBORHOODS.format(s=schema, valid=_VALID_AT if at_time else _VALID_NOW)
+
+
+def like_patterns(terms: list[str]) -> list[str]:
+    """Each term as a literal inside a LIKE pattern (backslash is LIKE's default escape), as Neo4j's CONTAINS."""
+    return ["%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%" for t in terms]
