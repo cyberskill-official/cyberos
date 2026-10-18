@@ -9,7 +9,7 @@ import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
 import { StaleDecision } from "@/ui/StaleDecision";
-import { download } from "../../PackageActions";
+import { downloadZip } from "@/ui/zip";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -47,7 +47,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
     const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
     if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
-    download(`task-bundle-${r.data.export_id}.json`, r.data); router.refresh();
+    downloadZip(`task-bundle-${r.data.export_id}`, r.data); router.refresh();
   }
   // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
   const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);

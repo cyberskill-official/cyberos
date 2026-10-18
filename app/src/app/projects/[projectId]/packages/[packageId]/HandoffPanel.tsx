@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { downloadZip } from "@/ui/zip";
 export type HandoffRow = { id: string; revision_id: string; task_ids: string[]; base_ref: string; patch_ref: string | null; from_agent: string | null; to_agent: string | null;
   previous_id: string | null; by: string; at: string; verify: { may_continue: boolean; reasons: string[] } };
 type Task = { id: string; title?: string; text?: string };
@@ -18,8 +19,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
   }
   async function download(id: string) {
     const r = await api(`/api/v1/handoffs/${id}`); if (!r.ok) { setMsg(`Refused (${r.status})`); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
-    a.download = `handoff-${id}.json`; a.click(); URL.revokeObjectURL(a.href);
+    downloadZip(`handoff-${id}`, r.data);   // the ordinary files and manifest.json (REQ-HND-04)
   }
   return (
     <Panel title="Agent handoffs — ordinary files any agent can continue from; grants nothing">

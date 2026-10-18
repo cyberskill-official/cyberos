@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { downloadZip } from "@/ui/zip";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 export function PackageActions({ projectId, packageId, isApprover, authorization, currentApproved }: {
   projectId: string; packageId: string; isApprover: boolean; authorization: string; currentApproved: string | null;
@@ -15,7 +16,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
     const r = await api(`/api/v1/exports`, { kind: "project-archive", scope: { projectId }, requestId: rid() });
     if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
-    download(`project-archive-${r.data.export_id}.json`, r.data); router.refresh();
+    downloadZip(`project-archive-${r.data.export_id}`, r.data); router.refresh();
   }
   return (
     <>
@@ -40,7 +41,4 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
     </>
   );
 }
-export function download(name: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = name; a.click(); URL.revokeObjectURL(a.href);
-}
+

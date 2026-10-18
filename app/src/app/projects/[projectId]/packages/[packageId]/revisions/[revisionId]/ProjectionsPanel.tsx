@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel, sha } from "@/ui/Shell";
+import { downloadZip } from "@/ui/zip";
 type Cfg = { adapter: string; enabled: boolean; generation: number; by?: string; at?: string; probe?: { compatible: boolean; reasons: string[]; supportedRange: string } | null };
 type Proj = { id: string; adapter: string; adapter_version: string; template_digest: string; config_generation: number; manifest: { files: Array<{ path: string; sha256: string; bytes: number }> };
   manifest_sha256: string; loss: { losses: Array<{ field: string; reason: string }>; gaps: Array<{ file: string; section: string }> }; diagnostics: Array<{ severity: string; code: string; message: string }>;
@@ -24,8 +25,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
   async function download(id: string) {
     const r = await api(`/api/v1/projections/${id}`);
     if (!r.ok) { setMsg(`Refused (${r.status})`); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
-    a.download = `projection-${id}.json`; a.click(); URL.revokeObjectURL(a.href);
+    downloadZip(`projection-${id}`, r.data);   // the published files and manifest.json (REQ-HND-04)
   }
   return (
     <Panel title="Toolkit projections — optional exports, never authority (C-19)">
