@@ -36,6 +36,8 @@ class GraphProbe(Protocol):
 
     async def counts(self, tag: str) -> tuple[int, int]: ...
 
+    async def mentions(self, source_id: str) -> int: ...  # nodes, relations or sources that still name it, any time
+
 
 class CypherProbe:
     def __init__(self, driver: AsyncDriver) -> None:
@@ -73,6 +75,16 @@ class CypherProbe:
             tag=tag,
         )
         return records[0]["nodes"], records[0]["rels"]
+
+    async def mentions(self, source_id: str) -> int:
+        named = "($s IN coalesce({v}.sources, []) OR $s IN coalesce({v}.spec_ids, []))"
+        records, _, _ = await self._driver.execute_query(
+            f"CALL {{ MATCH (n) WHERE {named.format(v='n')} RETURN count(n) AS c "
+            f"UNION ALL MATCH ()-[r]->() WHERE {named.format(v='r')} RETURN count(r) AS c "
+            "UNION ALL MATCH (x:Source {id: $s}) RETURN count(x) AS c } RETURN sum(c) AS total",
+            s=source_id,
+        )
+        return records[0]["total"]
 
     async def _relations(self, src_id, rel_type, dst_id, tail: str, as_of: datetime | None = None):
         records, _, _ = await self._driver.execute_query(
@@ -148,3 +160,11 @@ class SqlProbe:
             tag,
         )
         return row["nodes"], row["rels"]
+
+    async def mentions(self, source_id: str) -> int:
+        return await self._pool.fetchval(
+            "SELECT (SELECT count(*) FROM entity_assertions WHERE source_id = $1) "
+            "+ (SELECT count(*) FROM relation_assertions WHERE source_id = $1) "
+            "+ (SELECT count(*) FROM graph_sources WHERE id = $1)",
+            source_id,
+        )

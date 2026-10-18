@@ -6,6 +6,7 @@ leaves the fact valid exactly while the others stated it. A revision runs in one
 it writes its new assertions before it closes those of removed chunks, so a fact that only moved never closes.
 """
 
+import json
 from datetime import datetime
 
 import asyncpg
@@ -13,9 +14,44 @@ import asyncpg
 from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.graph_models import GraphExtraction
-from cyberos_ai.services.graph_text import GraphFact
+from cyberos_ai.services.graph_text import GraphFact, graph_fact
 from cyberos_ai.services.memory_ports import DeleteResult, RevisionResult
 from cyberos_ai.services.provenance import SourceRevision
+
+# VALID(t) over an assertion row `a`: open now, or valid_from <= t < valid_to (the rule of every store)
+_VALID_NOW = "a.valid_to IS NULL"
+_VALID_AT = "a.valid_from <= $3 AND (a.valid_to IS NULL OR a.valid_to > $3)"
+
+# Entities whose name contains a term (most terms first), each with its one-hop links, as Neo4jService returns them:
+# outgoing links first, then by type and the other end's id; spec_ids are the sources whose assertions hold at t.
+_NEIGHBORHOODS = """
+WITH matched AS (
+    SELECT e.id, e.label, e.name,
+        (SELECT count(*) FROM unnest($1::text[]) AS p(pattern) WHERE e.name LIKE p.pattern) AS hits
+    FROM {s}.entities e
+    WHERE e.name LIKE ANY($1::text[])
+      AND EXISTS (SELECT 1 FROM {s}.entity_assertions a WHERE a.entity_id = e.id AND {valid})
+    ORDER BY hits DESC, e.id
+    LIMIT $2
+)
+SELECT n.id, n.label, n.name, n.hits,
+    ARRAY(SELECT DISTINCT a.source_id FROM {s}.entity_assertions a WHERE a.entity_id = n.id AND {valid} ORDER BY 1)
+        AS spec_ids,
+    (SELECT coalesce(json_agg(json_build_object(
+            'type', l.type, 'outgoing', l.outgoing, 'other_label', l.other_label, 'other_name', l.other_name,
+            'spec_ids', l.spec_ids) ORDER BY l.outgoing DESC, l.type, l.other_id), '[]')
+     FROM (
+        SELECT r.type, r.src = n.id AS outgoing, m.id AS other_id, m.label AS other_label, m.name AS other_name,
+            ARRAY(SELECT DISTINCT a.source_id FROM {s}.relation_assertions a
+                  WHERE a.relation_id = r.id AND {valid} ORDER BY 1) AS spec_ids
+        FROM {s}.relations r
+        JOIN {s}.entities m ON m.id = CASE WHEN r.src = n.id THEN r.dst ELSE r.src END
+        WHERE (r.src = n.id OR r.dst = n.id)
+          AND EXISTS (SELECT 1 FROM {s}.relation_assertions a WHERE a.relation_id = r.id AND {valid})
+     ) l) AS links
+FROM matched n
+ORDER BY n.hits DESC, n.id
+"""
 
 
 class PgGraphStore:
@@ -140,10 +176,46 @@ class PgGraphStore:
         return RevisionResult(opened=len(open_after - open_before), closed=len(open_before - open_after))
 
     async def delete_source(self, source_id: str, *, observed_at: datetime) -> DeleteResult:
-        raise NotImplementedError("PoC-A2 Task 8")
+        """Forget a source, past included (spec 6.5): its assertions go, then the relations and entities nothing else
+        asserts. A shared fact keeps only the other sources' intervals, so it holds exactly while they stated it.
+        `observed_at` is unused: nothing needs closing, because validity lives in the assertions."""
+        s = self._schema
+        async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtext('graph:' || $1))", source_id)
+            entity_ids = await connection.fetch(
+                f"DELETE FROM {s}.entity_assertions WHERE source_id = $1 RETURNING entity_id", source_id
+            )
+            relation_ids = await connection.fetch(
+                f"DELETE FROM {s}.relation_assertions WHERE source_id = $1 RETURNING relation_id", source_id
+            )
+            relations = await connection.fetch(
+                f"DELETE FROM {s}.relations r WHERE r.id = ANY($1::bigint[]) "
+                f"AND NOT EXISTS (SELECT 1 FROM {s}.relation_assertions a WHERE a.relation_id = r.id) "
+                "RETURNING r.src, r.dst",
+                sorted({r["relation_id"] for r in relation_ids}),
+            )
+            candidates = {r["entity_id"] for r in entity_ids} | {e for r in relations for e in (r["src"], r["dst"])}
+            nodes = await connection.fetchval(
+                f"WITH gone AS (DELETE FROM {s}.entities e WHERE e.id = ANY($1::text[]) "
+                f"AND NOT EXISTS (SELECT 1 FROM {s}.entity_assertions a WHERE a.entity_id = e.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM {s}.relations r WHERE r.src = e.id OR r.dst = e.id) "
+                "RETURNING 1) SELECT count(*) FROM gone",
+                sorted(candidates),
+            )
+            await connection.execute(f"DELETE FROM {s}.graph_sources WHERE id = $1", source_id)
+        return DeleteResult(relationships=len(relations), nodes=nodes)
 
     async def neighborhoods(self, terms: list[str], limit: int = 10, as_of: datetime | None = None) -> list[GraphFact]:
-        raise NotImplementedError("PoC-A2 Task 8")
+        """Entities whose name contains any term (most terms first), each with its one-hop links (spec 6.3); only what
+        holds now, or what held at `as_of`. A term matches literally, as Neo4j's CONTAINS does: `_` and `%` too."""
+        if not terms:
+            return []
+        query = _NEIGHBORHOODS.format(s=self._schema, valid=_VALID_NOW if as_of is None else _VALID_AT)
+        patterns = [f"%{_escape_like(t)}%" for t in terms]
+        args = (patterns, limit) if as_of is None else (patterns, limit, as_of)
+        async with postgres_unavailable():
+            rows = await self._pool.fetch(query, *args)
+        return [graph_fact({**dict(r), "links": json.loads(r["links"])}) for r in rows]
 
     async def _relation_ids(self, connection: asyncpg.Connection, triples: set[tuple[str, str, str]]) -> set[int]:
         if not triples:
@@ -168,3 +240,8 @@ class PgGraphStore:
             sorted(relation_ids),
         )
         return {r["relation_id"] for r in found}
+
+
+def _escape_like(term: str) -> str:
+    """The term as a literal inside a LIKE pattern (backslash is LIKE's default escape)."""
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

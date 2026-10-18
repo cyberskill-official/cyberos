@@ -6,7 +6,11 @@ Each test's ids carry its `tag`, so on the shared dev Neo4j it never touches oth
 import asyncio
 from datetime import timedelta
 
+import pytest
+
+from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
+from cyberos_ai.services.memory_ports import DeleteResult
 from cyberos_ai.services.provenance import SourceRevision
 from tests.contract.conftest import T1, T2, T3
 
@@ -133,3 +137,172 @@ async def test_two_concurrent_revisions_of_one_source_leave_one_open_row_per_key
     [(start, end)] = await graph_probe.intervals(*modifies(tag))  # whichever run took the lock first opened it
     assert start in (T1, T1 + timedelta(seconds=1)) and end is None
     assert await graph_store.known_chunk_keys(f"{tag}-SPC-1") == {"k1"}
+
+
+def xfail_on_neo4j(store, request, reason: str) -> None:
+    if isinstance(store, Neo4jService):
+        request.applymarker(pytest.mark.xfail(strict=True, reason=reason))
+
+
+def writes_to(tag: str, table: str) -> GraphExtraction:
+    checkout = f"api:{tag}_post_checkout"
+    return GraphExtraction(
+        nodes=[Node(id=checkout, label="API_Endpoint"), Node(id=f"db_table:{tag}_{table}", label="Database_Table")],
+        edges=[Edge(source_id=checkout, target_id=f"db_table:{tag}_{table}", relation_type="MODIFIES")],
+    )
+
+
+async def test_neighborhoods_describe_matched_nodes_with_their_one_hop_links(graph_store, tag):
+    email = f"api:{tag}_post_notifications_email"
+    register = f"api:{tag}_post_auth_register"
+    extraction = GraphExtraction(
+        nodes=[
+            Node(id=email, label="API_Endpoint"),
+            Node(id=register, label="API_Endpoint"),
+            Node(id=f"db_table:{tag}_email_outbox", label="Database_Table"),
+        ],
+        edges=[
+            Edge(source_id=register, target_id=email, relation_type="CALLS"),
+            Edge(source_id=email, target_id=f"db_table:{tag}_email_outbox", relation_type="MODIFIES"),
+        ],
+    )
+    await apply(graph_store, tag, extraction, source="SPC-3")
+
+    facts = await graph_store.neighborhoods([f"{tag}_post_notifications", "nothing_matches_this"])
+
+    assert [f.node_id for f in facts] == [email]
+    assert facts[0].spec_ids == [f"{tag}-SPC-3"]
+    # readable for a Vietnamese query (the re-ranker scored this form 0.65 against 0.19 for "A -[MODIFIES]-> B")
+    assert facts[0].text == (
+        f"API {tag.upper()} /post/notifications/email:\n"
+        f"- ghi vào bảng {tag}_email_outbox (MODIFIES)\n"
+        f"- được gọi bởi API {tag.upper()} /post/auth/register (CALLS)"
+    )
+
+
+async def test_neighborhoods_rank_nodes_matching_more_terms_first_and_respect_the_limit(graph_store, tag):
+    nodes = [Node(id=f"db_table:{tag}_{name}", label="Database_Table") for name in ("users", "user_roles", "orders")]
+    await apply(graph_store, tag, GraphExtraction(nodes=nodes, edges=[]), source="SPC-5")
+
+    facts = await graph_store.neighborhoods([f"{tag}_user", f"{tag}_user_roles"], limit=2)
+
+    assert [f.node_id for f in facts] == [f"db_table:{tag}_user_roles", f"db_table:{tag}_users"]
+
+
+async def test_no_terms_means_no_neighborhoods(graph_store):
+    assert await graph_store.neighborhoods([]) == []
+
+
+async def test_a_term_with_like_wildcards_matches_literally(graph_store, tag):
+    nodes = [Node(id=f"db_table:{tag}_{name}", label="Database_Table") for name in ("users", "user_roles")]
+    await apply(graph_store, tag, GraphExtraction(nodes=nodes, edges=[]), source="SPC-5")
+
+    assert [f.node_id for f in await graph_store.neighborhoods([f"{tag}_user_"])] == [f"db_table:{tag}_user_roles"]
+    assert await graph_store.neighborhoods([f"{tag}_u%s"]) == []
+    assert await graph_store.neighborhoods([f"{tag}\\_users"]) == []
+
+
+async def test_neighborhoods_answer_for_now_or_for_a_past_time(graph_store, tag):
+    await apply(graph_store, tag, writes_to(tag, "payments"), key="k1", at=T1)
+    await graph_store.apply_revision(
+        SourceRevision(f"{tag}-SPC-2", "2", "hash2"),
+        added={"k2": writes_to(tag, "payment_transactions")},
+        removed=set(),
+        kept=set(),
+        observed_at=T2,
+    )
+    await apply(graph_store, tag, removed={"k1"}, at=T2)
+
+    now = await graph_store.neighborhoods([f"{tag}_post_checkout"])
+    then = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T1 + timedelta(hours=1))
+    before = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T1 - timedelta(hours=1))
+
+    assert f"{tag}_payment_transactions (MODIFIES)" in now[0].text
+    assert f"{tag}_payments (MODIFIES)" not in now[0].text
+    assert f"{tag}_payments (MODIFIES)" in then[0].text
+    assert f"{tag}_payment_transactions" not in then[0].text
+    assert before == []
+
+
+async def test_at_the_revision_time_the_new_version_is_valid_and_the_old_is_not(graph_store, tag):
+    await apply(graph_store, tag, writes_to(tag, "payments"), key="k1", at=T1)
+    await graph_store.apply_revision(
+        SourceRevision(f"{tag}-SPC-1", "2", "hash2"),
+        added={"k2": writes_to(tag, "payment_transactions")},
+        removed={"k1"},
+        kept=set(),
+        observed_at=T2,
+    )
+
+    [at] = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T2)
+    [just_before] = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T2 - timedelta(microseconds=1))
+
+    assert f"{tag}_payment_transactions (MODIFIES)" in at.text and f"{tag}_payments (MODIFIES)" not in at.text
+    assert f"{tag}_payments (MODIFIES)" in just_before.text and f"{tag}_payment_transactions" not in just_before.text
+
+
+async def test_a_past_question_cites_the_specs_that_stated_the_fact_then(graph_store, tag, request):
+    xfail_on_neo4j(graph_store, request, "PoC-A minor 4: Neo4j keeps today's spec_ids on a fact, not those of the past")
+    extraction = graph(tag, "login", f"{tag}_spc_1")
+    await apply(graph_store, tag, extraction, key="k1", at=T1)
+    await apply(graph_store, tag, extraction, source="SPC-5", key="k9", at=T3)
+
+    [fact] = await graph_store.neighborhoods([f"{tag}_login"], as_of=T1 + timedelta(hours=1))
+
+    assert fact.spec_ids == [f"{tag}-SPC-1"]
+
+
+async def test_deleting_a_source_purges_what_only_it_stated_and_keeps_shared_facts(graph_store, graph_probe, tag):
+    shared = graph(tag, "login", f"{tag}_spc_1")
+    only_spc_5 = GraphExtraction(
+        nodes=[
+            Node(id=f"db_table:{tag}_users", label="Database_Table"),
+            Node(id=f"db_table:{tag}_audit", label="Database_Table"),
+        ],
+        edges=[Edge(source_id=f"db_table:{tag}_audit", target_id=f"db_table:{tag}_users", relation_type="DEPENDS_ON")],
+    )
+    await apply(graph_store, tag, shared, key="k1")
+    await apply(graph_store, tag, shared, source="SPC-5", key="k9")
+    await apply(graph_store, tag, only_spc_5, source="SPC-5", key="k8", kept={"k9"})
+
+    result = await graph_store.delete_source(f"{tag}-SPC-5", observed_at=T2)
+
+    assert (result.relationships, result.nodes) == (1, 1)  # DEPENDS_ON and the audit table
+    assert await graph_probe.mentions(f"{tag}-SPC-5") == 0
+    assert await graph_probe.counts(tag) == (3, 2)
+    assert await graph_probe.intervals(*modifies(tag)) == [(T1, None)]
+    assert await graph_probe.relation_spec_ids(*modifies(tag)) == [f"{tag}-SPC-1"]
+    assert await graph_probe.node_spec_ids(f"db_table:{tag}_users") == [f"{tag}-SPC-1"]
+    assert await graph_store.known_chunk_keys(f"{tag}-SPC-5") == set()
+
+
+async def test_deleting_a_source_keeps_the_history_other_sources_wrote(graph_store, graph_probe, tag):
+    extraction = graph(tag, "login", f"{tag}_spc_1")
+    await apply(graph_store, tag, extraction, key="k1", at=T1)
+    await apply(graph_store, tag, removed={"k1"}, at=T2)
+    await apply(graph_store, tag, extraction, source="SPC-5", key="k9", at=T3)
+
+    await graph_store.delete_source(f"{tag}-SPC-5", observed_at=T3 + timedelta(days=1))
+
+    assert await graph_probe.intervals(*modifies(tag)) == [(T1, T2)]
+
+
+async def test_deleting_a_source_leaves_a_shared_fact_valid_only_while_the_other_source_stated_it(
+    graph_store, graph_probe, tag, request
+):
+    xfail_on_neo4j(
+        graph_store, request, "PoC-A known limit: a relationship keeps one interval for all its sources, not one each"
+    )
+    extraction = graph(tag, "login", f"{tag}_spc_1")
+    await apply(graph_store, tag, extraction, key="k1", at=T1)
+    await apply(graph_store, tag, extraction, source="SPC-5", key="k9", at=T1)
+    await apply(graph_store, tag, removed={"k1"}, at=T2)  # SPC-1 stops; SPC-5 alone keeps it open
+
+    await graph_store.delete_source(f"{tag}-SPC-5", observed_at=T3 + timedelta(days=1))
+
+    # without SPC-5 the fact held only while SPC-1 stated it
+    assert await graph_probe.intervals(*modifies(tag)) == [(T1, T2)]
+
+
+async def test_deleting_an_unknown_source_deletes_nothing(graph_store, tag):
+    assert await graph_store.delete_source(f"{tag}-SPC-404", observed_at=T1) == DeleteResult(0, 0)
