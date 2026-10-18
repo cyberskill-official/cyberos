@@ -41,3 +41,15 @@ Not changed: `sdd/constitution.md` (v0.7), `sdd/plan/architecture.md`, `sdd/plan
 4. Merge; then SDD-PILOT-01 is implemented in batches (plan §11).
 
 Until the Gate 1 verdict names the package commit, `status.py --check` on this branch reports the approved files as edited; that is expected for a package candidate and clears with the verdict.
+
+## 5. Package candidate 1 (2026-10-18)
+
+Commit `7d66c364247ff4053a421781496c4e75ecc20f21` on `rev/v0.9-2026-10-18`, from `impl/first-wave` f0d3a3ea. Subject SHA-256 at that commit (RV9 recomputes them):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (unchanged, v0.7) | `6f5709f55d8cd31b4441babdd2c2371e9b7cb11c34cd8651ebd5c6dd6aa6075c` |
+| `sdd/specs/sdd-first-gui/spec.md` | `e507cac3e9443f4fa9b425bdfe01fbc6f29ec891f38492ca29585cf0fa9bfc33` |
+| `sdd/plan/plan.md` | `37c6479713d583c31803fed498f732ab66395541e785fdde05af5abcea6561b1` |
+| `sdd/plan/architecture.md` (unchanged) | `2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029` |
+| `sdd/tasks/tasks.md` | `c26cb46bf311cefc158a776977deb21b8ecbc5467b2ddc179b54ee7cd84fbe51` |
