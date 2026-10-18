@@ -14,6 +14,7 @@ from typing import Protocol
 
 from cyberos_ai.services.chunking import SpecChunk
 from cyberos_ai.services.graph_models import GraphExtraction
+from cyberos_ai.services.memory_ports import GraphStore
 from cyberos_ai.services.provenance import SourceRevision, keyed_chunks, plan_revision
 
 CONCURRENCY = 4
@@ -21,26 +22,6 @@ CONCURRENCY = 4
 
 class Extractor(Protocol):
     async def extract(self, chunk: SpecChunk) -> GraphExtraction | None: ...
-
-
-@dataclass(frozen=True)
-class RevisionResult:
-    opened: int  # relationships opened by this revision
-    closed: int  # relationships closed: every chunk that stated them is gone
-
-
-class GraphStore(Protocol):
-    async def known_chunk_keys(self, source_id: str) -> set[str]: ...
-
-    async def apply_revision(
-        self,
-        source: SourceRevision,
-        *,
-        added: dict[str, GraphExtraction],
-        removed: set[str],
-        kept: set[str],
-        observed_at: datetime,
-    ) -> RevisionResult: ...
 
 
 @dataclass(frozen=True)

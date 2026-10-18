@@ -1,21 +1,14 @@
 """Whole SDD documents in a vectorless Qdrant collection, read by spec id (point 4 on #266; issue 2.2 tool 2)."""
 
 import uuid
-from dataclasses import dataclass
 
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.services.memory_ports import SpecDocument
 
 _NAMESPACE = uuid.UUID("0b8f3c2e-4f4a-4c38-9f0e-5c1b6a7d2e91")
-
-
-@dataclass(frozen=True)
-class SpecDocument:
-    spec_id: str
-    title: str
-    content: str  # the Markdown file as written, frontmatter included
 
 
 class DocumentStore:

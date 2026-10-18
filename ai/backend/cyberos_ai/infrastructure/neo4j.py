@@ -10,7 +10,6 @@ again. Labels and relationship types cannot be Cypher parameters; they are forma
 """
 
 from collections import defaultdict
-from dataclasses import dataclass
 from datetime import datetime
 from typing import get_args
 
@@ -18,9 +17,9 @@ from neo4j import AsyncDriver, AsyncManagedTransaction
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.services.graph_ingestion import RevisionResult
 from cyberos_ai.services.graph_models import ID_PREFIX, GraphExtraction, RelationType
-from cyberos_ai.services.graph_text import display_name, relation_line
+from cyberos_ai.services.graph_text import GraphFact, graph_fact
+from cyberos_ai.services.memory_ports import DeleteResult, RevisionResult
 from cyberos_ai.services.provenance import SourceRevision, assertion
 
 _SOURCE_LABEL = "Source"
@@ -113,21 +112,6 @@ ORDER BY hits DESC, id
 """
 
 
-@dataclass(frozen=True)
-class DeleteResult:
-    relationships: int  # deleted: no other source ever stated them
-    nodes: int
-
-
-@dataclass(frozen=True)
-class GraphFact:
-    """A matched node and its one-hop links, as text a re-ranker and an LLM can read."""
-
-    node_id: str
-    text: str
-    spec_ids: list[str]
-
-
 class Neo4jService:
     def __init__(self, driver: AsyncDriver, database: str = "neo4j") -> None:
         self._driver = driver
@@ -152,7 +136,7 @@ class Neo4jService:
             )
         except (ServiceUnavailable, AuthError) as exc:
             raise DependencyUnavailableError("neo4j", str(exc)) from exc
-        return [_fact(record) for record in records]
+        return [graph_fact(record) for record in records]
 
     async def known_chunk_keys(self, source_id: str) -> set[str]:
         records, _, _ = await self._driver.execute_query(
@@ -275,15 +259,3 @@ async def _assert(
         summary = await (await tx.run(query, rows=rows, **params)).consume()
         opened += summary.counters.relationships_created
     return opened
-
-
-def _fact(record) -> GraphFact:
-    head = display_name(record["label"], record["name"])
-    lines = []
-    spec_ids = list(record["spec_ids"])
-    for link in record["links"]:
-        other = display_name(link["other_label"], link["other_name"])
-        lines.append(relation_line(link["type"], link["outgoing"], other))
-        spec_ids += [s for s in link["spec_ids"] if s not in spec_ids]
-    text = "\n".join([f"{head}:", *lines]) if lines else head
-    return GraphFact(node_id=record["id"], text=text, spec_ids=spec_ids)

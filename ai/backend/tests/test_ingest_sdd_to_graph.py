@@ -4,8 +4,8 @@ import httpx2
 import openai
 import pytest
 
-from cyberos_ai.services.graph_ingestion import RevisionResult
 from cyberos_ai.services.graph_models import GraphExtraction, Node
+from cyberos_ai.services.memory_ports import RevisionResult
 from scripts.ingest_sdd_to_graph import ingest_paths
 
 AT = datetime(2026, 10, 1, tzinfo=UTC)

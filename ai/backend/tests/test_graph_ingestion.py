@@ -6,8 +6,9 @@ import openai
 import pytest
 
 from cyberos_ai.services.chunking import SpecChunk
-from cyberos_ai.services.graph_ingestion import RevisionResult, ingest_graph_revision
+from cyberos_ai.services.graph_ingestion import ingest_graph_revision
 from cyberos_ai.services.graph_models import GraphExtraction, Node
+from cyberos_ai.services.memory_ports import RevisionResult
 from cyberos_ai.services.provenance import SourceRevision, keyed_chunks
 
 AT = datetime(2026, 10, 1, tzinfo=UTC)

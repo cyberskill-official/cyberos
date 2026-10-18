@@ -1,5 +1,5 @@
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.infrastructure.document_store import SpecDocument
+from cyberos_ai.services.memory_ports import SpecDocument
 from cyberos_ai.services.retrieval import SearchResult
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.sdd_knowledge import GetFullSpecContent, SearchSddKnowledge, sources_in

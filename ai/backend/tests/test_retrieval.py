@@ -8,8 +8,8 @@ import pytest
 from qdrant_client import AsyncQdrantClient, models
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.infrastructure.neo4j import GraphFact
 from cyberos_ai.infrastructure.qdrant import ensure_collection
+from cyberos_ai.services.graph_text import GraphFact
 from cyberos_ai.services.retrieval import HybridRetriever
 
 COLLECTION = "sdd_specs"

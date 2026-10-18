@@ -18,8 +18,8 @@ from pydantic import BaseModel
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.infrastructure.neo4j import GraphFact
 from cyberos_ai.infrastructure.qdrant import search_chunks
+from cyberos_ai.services.graph_text import GraphFact
 
 log = logging.getLogger(__name__)
 
