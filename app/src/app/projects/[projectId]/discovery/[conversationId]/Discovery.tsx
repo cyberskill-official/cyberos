@@ -1,18 +1,19 @@
 "use client";
 // Guided discovery screen (REQ-J02-02; spec §13): exactly one question on screen, visible assumptions,
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { CurrentQuestion, HistoryItem } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest } from "./ContextAndRequest";
 import { api } from "@/ui/api";
-import { applyDisabled, why, type Resp } from "@/ui/outcomes";
+import { applyDisabled, type Resp } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
-const refused = (what: string, r: Resp) => `${what} (${r ? r.status : "network"}): ${why(r)}`;
+const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
 export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null }: {
   conversationId: string; draftId: string; draftVersion: number;
@@ -22,7 +23,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
   const [proposal, setProposal] = useState(""); const [version, setVersion] = useState(draftVersion);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
-  const [msg, setMsg] = useState(""); const [applying, setApplying] = useState(false);
+  const [msg, setMsg] = useState<ReactNode>(""); const [applying, setApplying] = useState(false);
 
   const refresh = useCallback(async () => {
     const r = await call(`/api/v1/conversations/${conversationId}`);
@@ -76,7 +77,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           <>
             <p style={{ fontSize: "1.1rem" }}>{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} style={{ width: "100%" }} placeholder="Your answer" />
-            <p><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button> {msg}</p>
+            <div><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button> {msg}</div>
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" style={{ width: "70%" }} />{" "}

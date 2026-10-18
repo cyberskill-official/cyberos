@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyRemoval } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 
 const dir = join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]");
 
@@ -20,8 +21,10 @@ describe("discovery client calls are guarded and removals are not optimistic (au
   });
   it("a refused removal keeps the selection listed with a message; an accepted one removes it", () => {
     const sel = [{ id: "a", refType: "draft", refId: "d1", sha: "x" }, { id: "b", refType: "draft", refId: "d2", sha: "y" }];
-    expect(applyRemoval(sel, "a", { ok: false, status: 403, data: { error: "FORBIDDEN" } })).toEqual({ selections: sel, message: "Not removed (403): FORBIDDEN; it is still part of the context" });
-    expect(applyRemoval(sel, "a", null)).toEqual({ selections: sel, message: "Not removed: network error; it is still part of the context" });
+    const still = " It is still part of the context.";   // worded by the refusal module (AC-55)
+    const forbidden = { ok: false, status: 403, data: { error: "FORBIDDEN" } };
+    expect(applyRemoval(sel, "a", forbidden)).toEqual({ selections: sel, message: refusal(forbidden, "Not removed: ", still) });
+    expect(applyRemoval(sel, "a", null)).toEqual({ selections: sel, message: refusal(null, "Not removed: ", still) });
     expect(applyRemoval(sel, "a", { ok: true, status: 200, data: { status: "removed" } })).toEqual({ selections: [sel[1]], message: "" });
   });
 });

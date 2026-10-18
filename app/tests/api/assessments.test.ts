@@ -96,7 +96,7 @@ describe("T-EVID01-05 the delivery view shows who may assess (AC-41 via GUI)", (
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId, deliveryId }) }));
     as(U.stephen); await designate({ userId: R });
     as(R); const asReviewer = await page();
-    expect(asReviewer).toContain("Who may assess (REQ-ACC-07):"); expect(asReviewer).toContain("reviewer@cyberskill.world (you)");
+    expect(asReviewer).toContain("Who may assess:"); expect(asReviewer).toContain("reviewer@cyberskill.world (you)");
     expect(asReviewer).toContain('placeholder="rationale against the evidence"');
     for (const [who, reason] of [[U.stephen, "Only the project&#x27;s evidence reviewer records criterion assessments."], [U.demo, "Only the project&#x27;s evidence reviewer records criterion assessments."],
       [R2, "Only the project&#x27;s evidence reviewer records criterion assessments."]] as const) {

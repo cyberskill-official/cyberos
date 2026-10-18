@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { SaveResult } from "@/domain/drafts";
 import { api } from "@/ui/api";
 import { saveOutcome, unsavedKey } from "@/ui/outcomes";
@@ -22,7 +22,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   const [text, setText] = useState(saved);
   const [recovered, setRecovered] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
-  const [message, setMessage] = useState<string>("");
+  const [message, setMessage] = useState<ReactNode>("");
   const key = unsavedKey(draftId);
 
   useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
@@ -43,7 +43,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
         <button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
         <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
       <textarea value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
-      <p><button onClick={() => { try { void save(version, JSON.parse(text)); } catch { setMessage("Content must be valid JSON"); } }}>Save</button> {message}</p>
+      <div><button onClick={() => { try { void save(version, JSON.parse(text)); } catch { setMessage("Content must be valid JSON"); } }}>Save</button> {message}</div>
       {conflict && (
         <ConflictState conflict={conflict}
           onRetryOnCurrent={(cur) => { setVersion(cur.version); setText(JSON.stringify(cur.content, null, 2)); setConflict(null); }}

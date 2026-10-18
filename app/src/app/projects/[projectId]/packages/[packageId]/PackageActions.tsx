@@ -1,20 +1,21 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 import { downloadZip } from "@/ui/zip";
+import { refusal } from "@/ui/refusal";
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 export function PackageActions({ projectId, packageId, isApprover, authorization, currentApproved }: {
   projectId: string; packageId: string; isApprover: boolean; authorization: string; currentApproved: string | null;
 }) {
   const router = useRouter();
-  const [task, setTask] = useState(""); const [status, setStatus] = useState("in progress"); const [note, setNote] = useState(""); const [reason, setReason] = useState(""); const [lesson, setLesson] = useState(""); const [msg, setMsg] = useState("");
+  const [task, setTask] = useState(""); const [status, setStatus] = useState("in progress"); const [note, setNote] = useState(""); const [reason, setReason] = useState(""); const [lesson, setLesson] = useState(""); const [msg, setMsg] = useState<ReactNode>("");
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
-  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
+  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : refusal(r, "Not done: ")); if (r.ok) router.refresh(); return r; };
   async function exportArchive() {
     const r = await api(`/api/v1/exports`, { kind: "project-archive", scope: { projectId }, requestId: rid() });
-    if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
+    if (!r.ok) { setMsg(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`project-archive-${r.data.export_id}`, r.data); router.refresh();
   }
@@ -37,7 +38,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
       <Panel title="Record a lesson (becomes a proposal, never an edit)">
         <p><input value={lesson} onChange={(e) => setLesson(e.target.value)} style={{ width: "70%" }} /> <button onClick={() => void run(api(`/api/v1/projects/${projectId}/lessons`, { packageId, revisionId: currentApproved, text: lesson, requestId: rid() }), "Lesson proposed.").then(() => setLesson(""))} disabled={!lesson.trim()}>Propose</button></p>
       </Panel>
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </>
   );
 }

@@ -5,11 +5,12 @@
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
+import { Plain, refusal, ruleName } from "@/ui/refusal";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -28,9 +29,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
   const [resolutions, setResolutions] = useState<Record<string, string>>({}); const [gateRationale, setGateRationale] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
-  const [msg, setMsg] = useState(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
+  const [msg, setMsg] = useState<ReactNode>(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
-  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); if (r.ok) router.refresh(); return r; };
+  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : refusal(r, "Not done: ")); if (r.ok) router.refresh(); return r; };
 
   async function approve(overrideId: string | null = null) {
     setStale(null); setDecided(null);
@@ -40,12 +41,12 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); return;
     }
     if (r.status === 409) { setDecided(r.data); return; }
-    if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
-    setMsg(`Gate 1 approved. Decision ${r.data.decision_id} on subject ${subject.slice(0, 12)}…${r.data.override_rule ? ` — ${r.data.override_rule} overridden by GOD (override ${r.data.override_id})` : ""}`); router.refresh();
+    if (!r.ok) { setMsg(refusal(r, "Not approved: ")); return; }
+    setMsg(`Gate 1 approved. Decision ${r.data.decision_id} on subject ${subject.slice(0, 12)}…${r.data.override_rule ? ` — ${ruleName(r.data.override_rule)} overridden (override ${r.data.override_id})` : ""}`); router.refresh();
   }
   async function exportBundle() {
     const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
-    if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
+    if (!r.ok) { setMsg(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
     downloadZip(`task-bundle-${r.data.export_id}`, r.data); router.refresh();
   }
@@ -65,7 +66,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   return (
     <>
       <Panel title="Readiness (checks add no gate)">
-        {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}>{b}</li>)}</ul> : <p>All readiness checks pass.</p>}
+        {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {rev.status === "draft" && <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/ready`, { subjectSha256: subject, requestId: rid() }), "Marked ready.")} disabled={v.readiness_blockers.length > 0}>Mark ready for Gate 1</button>}
         {rev.ready_at && <p>Ready since {new Date(rev.ready_at).toLocaleString()}</p>}
       </Panel>
@@ -78,8 +79,8 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <input value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
           <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/contributions`, { humanId: human, kind, agentLabel: agent || null, requestId: rid() }), "Contribution declared.")}>Declare</button></p>}
       </Panel>
-      <Panel title="Exact-subject review (a member other than the approver)">
-        {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact subject.</p>}
+      <Panel title="Review of this exact content (by a member other than the approver)">
+        {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
         <ul>{v.reviews.map((r) => { const who = v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
@@ -97,26 +98,27 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/reviews`, { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length, requestId: rid() }), "Review recorded.")
             .then((x) => { if (x.ok) { setBlockingText(""); setOtherText(""); } })} disabled={!examined.trim()}>Record review</button></p>}
       </Panel>
-      <OverrideList overrides={v.overrides} title="GOD overrides on this revision" />
+      <OverrideList overrides={v.overrides} title="Rule overrides on this revision" />
       {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
-        <Panel title="Record a GOD override (you are a current holder; process rules only; recorded and displayed, never silent)">
-          <p><select value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.map((r) => <option key={r} value={r}>{r}</option>)}</select>{" "}
+        <Panel title="Record a rule override (you may record overrides; process rules only; recorded and displayed, never silent)">
+          <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" style={{ width: "50%" }} />{" "}
-            <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/revisions/${rev.id}/overrides`, { projectId, rule, subjectSha256: subject, rationale, requestId: rid() }), `Override of ${rule} recorded on subject ${subject.slice(0, 12)}….`).then((r) => { if (r.ok) setRationale(""); })}>Record override on exact subject {subject.slice(0, 12)}…</button></p>
-          <small>C-10 stands in for the readiness condition at Gate 1; C-11 for the own-contribution review; C-12 applies at Gate 2 (SDD-GUI-04). Integrity rules (C-08, C-14, C-17, C-30) are not offered and cannot be recorded.</small>
+            <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/revisions/${rev.id}/overrides`, { projectId, rule, subjectSha256: subject, rationale, requestId: rid() }), `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`).then((r) => { if (r.ok) setRationale(""); })}>Record override on this content {subject.slice(0, 12)}…</button></p>
+          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
+          <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
         </Panel>)}
       <Panel title="Gate 1">
-        {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on the exact subject once it is ready.</p>}
+        {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on this exact content once it is ready.</p>}
         <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {new Date(d.decided_at).toLocaleString()} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
-          <p>{needsReview && !reviewOverride && <span>You contributed to this subject: a review by another member is required first (C-11). </span>}
-            {needsReview && reviewOverride && <span>You contributed to this subject; no review by another member — a recorded GOD override of C-11 by {reviewOverride.actor_email} stands in for it (REQ-J05-04). </span>}
-            {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded GOD override of C-10 by {readinessOverride.actor_email} stands in for the readiness condition (AC-09). </span>}
+          <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
+            {needsReview && reviewOverride && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
+            {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} style={{ width: "50%" }} /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
-              <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve exact subject ${subject.slice(0, 12)}… citing override of ${cite.rule_id} (Gate 1)` : `Approve exact subject ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
-            {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the C-11 review or an override of C-11; one override is named per verdict)</small>}</p>)}
+              <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
+            {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the review by another member or an override of it; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}
         {decided && <div role="alert"><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {decided.decided_at}. Retries manufacture nothing.</div>}
@@ -124,7 +126,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
         <p><small>Scope: this approved revision and its tasks, with the attachments it names. {EXPORT_WARNING}</small></p>
         {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</Panel>}
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </>
   );
 }

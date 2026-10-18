@@ -1,13 +1,14 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
+import { refusal } from "@/ui/refusal";
 type Opt = { id: string; label: string };
-const refused = (r: ApiResult) => `Refused (${r.status}): ${r.data?.error ?? ""} ${r.data?.message ?? ""}`;
+const refused = (r: ApiResult) => refusal(r, "Not recorded: ");
 
 // The designated approver reconciles one exact overlap state; a stale view is refused, never substituted (AC-30).
 export function ReconcileForm({ projectId, capabilityId, stateSha, candidates }: { projectId: string; capabilityId: string; stateSha: string; candidates: Opt[] }) {
-  const router = useRouter(); const [pick, setPick] = useState(candidates[0]?.id ?? ""); const [rationale, setRationale] = useState(""); const [msg, setMsg] = useState("");
+  const router = useRouter(); const [pick, setPick] = useState(candidates[0]?.id ?? ""); const [rationale, setRationale] = useState(""); const [msg, setMsg] = useState<ReactNode>("");
   async function submit() {
     const r = await api(`/api/v1/projects/${projectId}/capabilities/${encodeURIComponent(capabilityId)}/reconciliations`,
       { stateSha256: stateSha, acceptedSubmissionId: candidates.length ? pick : null, rationale, requestId: rid() });
@@ -15,19 +16,19 @@ export function ReconcileForm({ projectId, capabilityId, stateSha, candidates }:
     setMsg(r.ok ? `Reconciled (v${r.data.version}).` : refused(r)); if (r.ok) { setRationale(""); router.refresh(); }
   }
   return (
-    <p><strong>Reconcile</strong> <small>(state {stateSha.slice(0, 12)}…)</small>{" "}
+    <div><strong>Reconcile</strong> <small>(state {stateSha.slice(0, 12)}…)</small>{" "}
       {candidates.length > 0 ? <>current accepted capability: <select value={pick} onChange={(e) => setPick(e.target.value)}>{candidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>{" "}</>
         : <small>nothing accepted yet — record how the intents relate. </small>}
       <input value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="how these changes relate (required)" style={{ width: "40%" }} />{" "}
       <button disabled={!rationale.trim()} onClick={() => void submit()}>Record reconciliation</button>
-      {msg && <><br /><span role="status">{msg}</span></>}</p>
+      {msg && <><br /><span role="status">{msg}</span></>}</div>
   );
 }
 
 // The release authority (S, a current member) records what was actually deployed; only accepted deliveries can be listed.
 export function ReleaseForm({ projectId, accepted }: { projectId: string; accepted: Opt[] }) {
   const router = useRouter(); const [f, setF] = useState({ versionLabel: "", deployedRef: "", schemaVersion: "", configSha256: "", note: "" });
-  const [sel, setSel] = useState<string[]>([]); const [msg, setMsg] = useState("");
+  const [sel, setSel] = useState<string[]>([]); const [msg, setMsg] = useState<ReactNode>("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   async function submit() {
     const r = await api(`/api/v1/projects/${projectId}/releases`, { ...f, note: f.note || null, submissionIds: sel, requestId: rid() });
@@ -44,7 +45,7 @@ export function ReleaseForm({ projectId, accepted }: { projectId: string; accept
         <input type="checkbox" checked={sel.includes(a.id)} onChange={(e) => setSel(e.target.checked ? [...sel, a.id] : sel.filter((x) => x !== a.id))} /> {a.label}</label>)}</fieldset>}
       <p><input value={f.note} onChange={set("note")} placeholder="note (optional)" style={{ width: "50%" }} />{" "}
         <button disabled={!f.versionLabel.trim() || !f.deployedRef.trim() || !f.schemaVersion.trim() || !/^[0-9a-f]{64}$/.test(f.configSha256)} onClick={() => void submit()}>Record release</button></p>
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </div>
   );
 }

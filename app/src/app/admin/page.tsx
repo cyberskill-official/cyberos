@@ -54,8 +54,9 @@ export default async function AdminPage() {
           </>}
         </Panel>
       </section>
-      <Panel title="GOD role (recorded overrides of process rules, C-32)">
-        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "holds GOD" : "no GOD"} <GodToggle userId={u.user_id} isGod={u.is_god} /></li>)}</ul>
+      <Panel title="Rule overrides (who may record an override of a process rule)">
+        <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
+        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} isGod={u.is_god} /></li>)}</ul>
       </Panel>
     </Shell>
   );

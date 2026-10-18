@@ -29,7 +29,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
       <h1>{v.package.title}</h1>
       <p>Current approved revision: {sha(v.package.current_approved_revision)} · Authorization: <strong>{v.authorization}</strong>{v.authorization === "paused" ? " — external work on this package is paused; drafting continues" : ""}</p>
       <Panel title="Revisions (immutable; every edit is a new revision)">
-        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th><th>GOD overrides</th></tr></thead><tbody>
+        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
           {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
         </tbody></table>
       </Panel>
@@ -41,7 +41,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
         {deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
       </Panel>
       <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
-      <OverrideList overrides={v.overrides} title="GOD overrides in this package" />
+      <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
         <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
       </Panel>

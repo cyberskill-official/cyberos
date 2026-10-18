@@ -2,9 +2,10 @@
 // New revision as form fields (T-PILOT01-01, REQ-J03-05, AC-49): filled from a draft's latest version or from the predecessor's
 // content; fields the form does not show (adr_refs, open_inputs, attachments, capabilities …) stay in an advanced JSON view.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { refusal } from "@/ui/refusal";
 
 type Criterion = { id: string; text: string; check: string };
 type Task = { id: string; title: string; criteria: string };   // criteria covered, comma-separated in the form
@@ -58,21 +59,21 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const contentOf = (id: string) => revisions.find((r) => r.id === id)?.content;
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
-  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const [msg, setMsg] = useState("");
+  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const [msg, setMsg] = useState<ReactNode>("");
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
     setForm((f) => ({ ...f, [k]: (f[k] as Array<RevisionFormState[K][number]>).map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   function pickPredecessor(id: string) { setPred(id); setForm(id ? contentToForm(contentOf(id)) : EMPTY_FORM); }
   async function fillFromDraft() {
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
-    if (!r.ok) { setMsg(`Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
+    if (!r.ok) { setMsg(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
     setMsg("Filled from the draft's latest version; review it, then create the revision.");
   }
   async function create() {
     let content; try { content = formToContent(form); } catch (e) { setMsg((e as Error).message); return; }
     const r = await api(`/api/v1/packages/${packageId}/revisions`, { predecessorId: pred || null, content, requestId: rid() });
-    setMsg(r.ok ? "Revision created (unapproved)." : `Refused (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`);
+    setMsg(r.ok ? "Revision created (unapproved)." : refusal(r, "Not created: "));
     if (r.ok) { router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`); }
   }
   const area = { style: { width: "100%" } };
@@ -113,7 +114,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} style={{ width: "100%", fontFamily: "monospace" }} /></label>
       </details>
       <p><button onClick={() => void create()}>Create revision</button></p>
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </Panel>
   );
 }

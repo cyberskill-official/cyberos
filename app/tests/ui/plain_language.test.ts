@@ -1,0 +1,190 @@
+// T-PILOT01-09 (AC-55, REQ-UI-02): no screen shows a rule or record identifier of the SDD process outside an expandable detail,
+// and each refusal says in one sentence what happened and what to do, its code only in the detail. Two scans:
+// 1. the text the app writes — JSX text, string and template literals of the screen modules (pages, their action components,
+//    src/ui) — read through the TypeScript parser, skipping anything in the body of a <details> (a <summary> is on screen, so it
+//    counts), comments, module specifiers and type positions. User content (a package's own criterion ids such as "AC-1") comes
+//    from the database at run time, never from these literals, so it cannot trip this scan.
+// 2. the rendered markup of the main pages against the PGlite-backed harness, for the text the database writes (readiness and
+//    acceptance blockers, finding numbers, overrides); its fixture's own ids ("K1", "W1") do not look like rule ids.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import ts from "typescript";
+import { boot, as, state, serverMock } from "../api/_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import { refusalSentence, refusalDetail, refusal, Plain } from "@/ui/refusal";
+import ProjectPage from "@/app/projects/[projectId]/page";
+import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import AdminPage from "@/app/admin/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+const SRC = fileURLToPath(new URL("../../src", import.meta.url));
+/** C-nn, DEC-nnn, AC-nn, REQ-…, U-nn, D-nnn, F-nnn and the other record prefixes of the SDD process. */
+const RULE_ID = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d|\bREQ-[A-Z0-9]|\bREC-[A-Z]/;
+/** Process jargon a screen words plainly (the term may stay inside a detail). */
+const JARGON = /\b[Ee]xact subject\b|Spec-as-Source|Spec-as-Truth|\bGOD\b|\bgeneration\s*(?:\d|$)|\bask Stephen\b/;
+
+// ---------- scan 1: the app's own literals ----------
+function screenFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    if (statSync(p).isDirectory()) return n === "api" || n === "auth" ? [] : screenFiles(p);
+    return /\.tsx?$/.test(n) && !/route\.ts$/.test(n) ? [p] : [];
+  });
+}
+const tag = (p: ts.Node) => (ts.isJsxElement(p) ? p.openingElement.tagName.getText() : null);
+/** In the body of a <details>: the nearest of <summary> (on screen) and <details> (folded away) decides. */
+const insideDetails = (n: ts.Node): boolean => {
+  for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+    if (tag(p) === "summary") return false;
+    if (tag(p) === "details") return true;
+  }
+  return false;
+};
+/** Not prose: a module specifier, a type, an object key, or a string literal that is one identifier alone ("C-11" as the value a
+ *  control sends or compares); JSX text is always prose. */
+const codeOnly = (n: ts.Node): boolean => {
+  const p = n.parent;
+  return ts.isImportDeclaration(p) || ts.isExportDeclaration(p) || ts.isLiteralTypeNode(p) || ts.isExternalModuleReference(p)
+    || (ts.isPropertyAssignment(p) && p.name === n) || (ts.isStringLiteral(n) && /^[A-Z]+-\d+$/.test(n.text));
+};
+
+/** Every app-written text of a module that matches the pattern outside a <details> body, as "file:line: text". */
+function offending(file: string, text: string, pattern: RegExp): string[] {
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const out: string[] = [];
+  const visit = (n: ts.Node) => {
+    let s: string | null = null;
+    if (ts.isJsxText(n)) s = n.text;
+    else if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) s = n.text;
+    if (s !== null && pattern.test(s) && !insideDetails(n) && !codeOnly(n))
+      out.push(`${relative(SRC, file)}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}: ${s.trim().slice(0, 100)}`);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+const files = [...screenFiles(join(SRC, "app")), ...screenFiles(join(SRC, "ui"))];
+const scan = (pattern: RegExp) => files.flatMap((f) => offending(f, readFileSync(f, "utf8"), pattern));
+
+/** Rendered markup with each <details> body folded away (its <summary> stays: it is on screen), tags removed. */
+const onScreen = (html: string) => html.replace(/<details[^>]*>\s*(?:<summary[^>]*>([\s\S]*?)<\/summary>)?[\s\S]*?<\/details>/g, " $1 ").replace(/<[^>]+>/g, " ");
+const RULE_IDS = /\b(?:C|DEC|AC|U|D|F|J|T|PRG|ADR|LSN|SPEC|REV)-\d[\w-]*|\bREQ-[A-Z0-9][\w-]*|\bREC-[A-Z][\w-]*/g;
+const visibleIds = (html: string) => onScreen(html).match(RULE_IDS) ?? [];
+
+describe("plain language: the app's own text (AC-55)", () => {
+  it("scans the screen modules", () => expect(files.length).toBeGreaterThan(20));
+
+  it("no screen text shows a rule or record identifier outside an expandable detail", () => {
+    expect(scan(RULE_ID)).toEqual([]);
+  });
+
+  it("no screen text uses the process jargon outside an expandable detail", () => {
+    expect(scan(JARGON)).toEqual([]);
+  });
+
+  it("the scan catches an identifier in text or a summary and lets one in a <details> body or in user data pass", () => {
+    const src = `const a = <p>Approved under DEC-012</p>;
+      const b = <details><summary>Rule C-13</summary>C-14 and {\`AC-\${n}\`}</details>;
+      const c = \`blocked by REQ-UI-02\`;
+      const d = <p>{criterion.id}</p>;
+      const e = o.rule_id === "C-11" ? { "C-12": 1 } : null;`;
+    const hits = offending(join(SRC, "x.tsx"), src, RULE_ID);
+    expect(hits.map((h) => h.replace(/^.*: /, ""))).toEqual(["Approved under DEC-012", "Rule C-13", "blocked by REQ-UI-02"]);
+  });
+
+  it("the rendered check folds <details> bodies away and keeps summaries", () => {
+    expect(visibleIds("<p>ok</p><details><summary>Why</summary>C-11, DEC-073</details>")).toEqual([]);
+    expect(visibleIds("<li>K1 passed (U-06)</li>")).toEqual(["U-06"]);
+    expect(visibleIds("<details><summary>approved — C-11</summary>x</details>")).toEqual(["C-11"]);
+  });
+});
+
+describe("refusal messages (AC-55): one sentence saying what happened and what to do; the code only in the detail", () => {
+  const r = (status: number, error?: string, message?: string) => ({ ok: false, status, data: error ? { error, message } : null });
+  const codes: Array<[number, string]> = [[401, "UNAUTHENTICATED"], [403, "FORBIDDEN"], [404, "NOT_FOUND"], [409, "CONFLICT"], [412, "STALE"],
+    [422, "UNPROCESSABLE"], [503, "UNAVAILABLE"], [500, "INTERNAL"]];
+
+  it("each code of the API maps to its own single sentence that says what to do, without the code or a rule id", () => {
+    const seen = new Set<string>();
+    for (const [status, code] of codes) {
+      const s = refusalSentence(r(status, code, "only S grants GOD (DEC-045)"));
+      expect(s, code).toMatch(/^[A-Z][^.;]*;[^.]+\.$/);   // one sentence: what happened; what to do.
+      expect(s).not.toContain(code); expect(s).not.toMatch(RULE_ID); expect(s).not.toContain("GOD");
+      seen.add(s);
+    }
+    expect(seen.size).toBe(codes.length);
+  });
+
+  it("names a refusal by its code, falls back on the HTTP status, and covers a network failure", () => {
+    expect(refusalSentence(r(403, "FORBIDDEN"))).toBe(refusalSentence(r(400, "FORBIDDEN")));
+    expect(refusalSentence(r(412))).toBe(refusalSentence(r(412, "STALE")));
+    expect(refusalSentence(r(418))).toMatch(/^The request was refused;/);
+    expect(refusalSentence(null)).toMatch(/^The server could not be reached;/);
+    expect(refusalDetail(r(422, "UNPROCESSABLE", "a review states what was examined (DEC-036)"))).toBe("UNPROCESSABLE (422): a review states what was examined (DEC-036)");
+    expect(refusalDetail(r(500))).toBe("HTTP 500");
+    expect(refusalDetail(null)).toBeNull();
+  });
+
+  it("renders the sentence on screen and the code and server message only inside the detail", () => {
+    const html = renderToStaticMarkup(refusal(r(409, "CONFLICT", "review required — the approver contributed to this subject (C-11)"), "Not done: ") as ReactElement);
+    expect(onScreen(html)).toContain("Not done: This clashes with the record");
+    expect(onScreen(html)).not.toContain("CONFLICT"); expect(visibleIds(html)).toEqual([]);
+    expect(html).toMatch(/<details>[\s\S]*CONFLICT \(409\): review required[\s\S]*\(C-11\)[\s\S]*<\/details>/);
+  });
+
+  it("Plain moves the rule references of a server text into a detail", () => {
+    const html = renderToStaticMarkup(createElement(Plain, { text: "no contribution declared (U-06)" }));
+    expect(onScreen(html).trim()).toMatch(/^no contribution declared\s+Rules$/);
+    expect(html).toContain("U-06");
+    expect(renderToStaticMarkup(createElement(Plain, { text: "All checks pass" }))).toBe("All checks pass");
+    expect(visibleIds(renderToStaticMarkup(createElement(Plain, { text: "generated scope (AC-42): the approver cannot review for C-11; another member reviews" })))).toEqual([]);
+  });
+});
+
+// ---------- scan 2: rendered pages with the database's own text ----------
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
+const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const rid = () => randomUUID();
+const content = (plan: string) => JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.6",
+  adr_refs: [], plan: { text: plan }, tasks: [{ id: "W1" }], criteria: [{ id: "K1", text: "t", check: "c" }] });
+const page = async (el: Promise<ReactElement>) => renderToStaticMarkup(await el);
+
+describe("plain language: rendered pages (AC-55)", () => {
+  beforeAll(async () => { await boot(); as(U.stephen); });
+
+  it("project, package, revision, delivery and administration pages show no rule id outside a detail", async () => {
+    await q("grant_god", [U.stephen, U.stephen, rid()]);
+    const pkg = (await q("create_package", [state.project, "Plain", U.stephen, rid()])).package_id;
+    const draft = await q("create_revision", [pkg, null, content("no declaration yet"), U.demo, rid()]);   // readiness blocker from the database
+    const r = await q("create_revision", [pkg, null, content("the approver wrote it"), U.stephen, rid()]);
+    await q("declare_contribution", [r.revision_id, U.stephen, "authored", null, U.stephen, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.stephen, rid()]);
+    const o = await q("record_override", [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
+    await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), o.override_id]);
+    const s = await q("submit_delivery", [pkg, null, "Delivery plain", r.revision_id, r.content_sha256, "commit-plain", null, null, "[]",
+      JSON.stringify([{ criterion_id: "K1", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
+    await q("raise_finding", [s.submission_id, s.content_sha256, "blocking", "K1", "no test yet", U.demo, rid()]);
+    const pages = {
+      project: await page(ProjectPage({ params: Promise.resolve({ projectId: state.project }) })),
+      package: await page(PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }) })),
+      draft: await page(RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: draft.revision_id }) })),
+      revision: await page(RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: r.revision_id }) })),
+      delivery: await page(DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: s.delivery_id }) })),
+      admin: await page(AdminPage()),
+    };
+    expect(pages.draft).toContain("no contribution declared");          // the states are on screen …
+    expect(pages.revision).toContain("no second member available this week");
+    expect(pages.delivery).toContain("no test yet");
+    for (const [name, html] of Object.entries(pages)) expect(visibleIds(html), `${name}: ${onScreen(html).match(/.{0,80}\b[A-Z]+-\d.{0,40}/)?.[0]}`).toEqual([]);   // … without their rule ids
+  });
+});

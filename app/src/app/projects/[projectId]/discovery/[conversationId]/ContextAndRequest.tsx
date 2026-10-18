@@ -4,10 +4,11 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason; it can be
 // cancelled; manual editing stays available throughout.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView } from "@/domain/inference";
 import { api } from "@/ui/api";
-import { aiRefusalText, applyRemoval, composeOutcome, why, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, applyRemoval, composeOutcome, type Resp } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
@@ -17,7 +18,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [refId, setRefId] = useState(draftId);
   const [selections, setSelections] = useState<Array<{ id: string; refType: string; refId: string; sha: string }>>([]);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState<ReactNode>("");
   const [job, setJob] = useState<JobView | null>(null);
   const queuedId = result?.status === "queued" ? result.job_id : null;
   useEffect(() => {
@@ -34,12 +35,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   async function cancel() {
     if (!queuedId) return;
     const r = await call(`/api/v1/inference/jobs/${queuedId}/cancel`, { requestId: rid() });
-    setMsg(r?.ok ? "Request cancelled." : `Not cancelled: ${why(r)}`);
+    setMsg(r?.ok ? "Request cancelled." : refusal(r, "Not cancelled: "));
   }
 
   async function add() {
     const r = await call(`/api/v1/conversations/${conversationId}/context`, { refType, refId, requestId: rid() });
-    if (!r?.ok) { setMsg(r?.status === 404 ? "Not a reference of this project." : `Not selected: ${why(r)}`); return; }
+    if (!r?.ok) { setMsg(r?.status === 404 ? "Not a reference of this project." : refusal(r, "Not selected: ")); return; }
     const b = r.data as { selection_id: string; content_sha256: string };
     setSelections((s) => [...s, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); setMsg("");
   }
@@ -60,11 +61,11 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   return (
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
-      <p>
+      <div>
         <select value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input value={refId} onChange={(e) => setRefId(e.target.value)} style={{ width: "55%" }} />{" "}
         <button onClick={() => void add()}>Select</button> {msg}
-      </p>
+      </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
       <p><button onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
       {result && (

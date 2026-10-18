@@ -24,7 +24,7 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   // DEC-137: only the delivery's owners add a version; anyone else is told so here, not only when the server refuses the submission
   if (existing && !existing.can_add_version) return (
     <Shell crumbs={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
-      <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it (DEC-137).{" "}
+      <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it.{" "}
         <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Panel></Shell>);
   return (
     <Shell crumbs={crumbs}>

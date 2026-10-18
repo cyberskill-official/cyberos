@@ -31,7 +31,7 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
     expect(html).toMatch(/aria-label="Approver of First project"/);
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
-    expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Grant GOD<\/button>/);
+    expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
   it("anyone else is refused the administration screen", async () => {
     as(U.demo);

@@ -17,8 +17,9 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
   const groups = ["governing-input", "generated", "transitional", "external-dependency", "excluded"];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: "Coverage inventory" }]}>
-      <h1>Coverage inventory (Spec-as-Source, staged)</h1>
-      <p>What governs, what is demonstrated generated, what is still hand-maintained, what is excluded — with rationale, provenance and the last proof. Limits are shown; history is never deleted.</p>
+      <h1>Coverage inventory</h1>
+      <p>Which parts of the product the specification governs or generates, step by step: what governs, what is demonstrated generated, what is still hand-maintained, what is excluded — with rationale, provenance and the last proof. Limits are shown; history is never deleted.</p>
+      <details><summary>Term</summary><small>Spec-as-Source, staged</small></details>
       {groups.map((g) => (
         <Panel key={g} title={g}>
           {l.data.filter((u) => u.classification === g).length === 0 ? <p><em>none recorded</em></p> :

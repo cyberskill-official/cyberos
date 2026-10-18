@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ruleName } from "@/ui/refusal";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
@@ -30,15 +31,16 @@ export type Override = { id: string; rule_id: string; subject_kind?: string; sub
 export const OverrideBadge = ({ decision, o }: { decision: string; o: Override | null | undefined }) => o ? (
   <details style={{ display: "inline-block", verticalAlign: "middle" }}>
     <summary style={{ cursor: "pointer", background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem", listStyle: "none" }}>
-      {decision} — {o.rule_id} overridden by GOD {o.actor_email} ({new Date(o.at).toLocaleString()})</summary>
+      {decision} — {ruleName(o.rule_id)} overridden by {o.actor_email} ({new Date(o.at).toLocaleString()})</summary>
     <div style={{ fontSize: ".85rem", padding: ".25rem .5rem" }}>Rationale: {o.rationale}</div>
+    <div style={{ fontSize: ".85rem", padding: "0 .5rem" }}><small>Rule {o.rule_id}, recorded under the GOD role</small></div>
   </details>) : null;
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
-export const OverrideList = ({ overrides, title = "GOD overrides" }: { overrides: Override[]; title?: string }) => (
-  <Panel title={`${title} (${overrides.length}) — recorded, immutable, process rules only (C-32)`}>
+export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
+  <Panel title={`${title} (${overrides.length}) — recorded, never changed, process rules only`}>
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
-      <strong>{o.rule_id}</strong> overridden by GOD {o.actor_email} at {new Date(o.at).toLocaleString()}
+      <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {new Date(o.at).toLocaleString()}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}
-      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Override {o.id}</small></details></li>)}</ul>}
+      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small></details></li>)}</ul>}
   </Panel>
 );
