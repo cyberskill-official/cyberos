@@ -207,3 +207,10 @@ describe("plain language: rendered pages (AC-55)", () => {
     for (const [name, html] of Object.entries(pages)) expect(visibleIds(html), `${name}: ${onScreen(html).match(/.{0,80}\b[A-Z]+-\d.{0,40}/)?.[0]}`).toEqual([]);   // … without their rule ids
   });
 });
+
+describe("plain() rewords GOD (AC-55)", () => {
+  it("never shows the term on screen", async () => {
+    const { plain } = await import("@/ui/refusal");
+    expect(plain("A GOD override was recorded by the GOD holder").text).toBe("A rule override was recorded by the override-right holder");
+  });
+});
