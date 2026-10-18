@@ -2,7 +2,7 @@
 // Guided discovery screen (REQ-J02-02; spec §13): exactly one question on screen, visible assumptions,
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
 import { useCallback, useEffect, useState } from "react";
-import type { CurrentQuestion } from "@/domain/discovery";
+import type { CurrentQuestion, HistoryItem } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest } from "./ContextAndRequest";
@@ -75,13 +75,15 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         {state?.question ? (
           <>
             <p style={{ fontSize: "1.1rem" }}>{state.question.text} <small>({state.question.source})</small></p>
-            <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} style={{ width: "100%" }} placeholder="Your answer" />
+            <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} style={{ width: "100%" }} placeholder="Your answer" />
             <p><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button> {msg}</p>
           </>
         ) : <p>No open question. Queue one below.</p>}
-        <p><input value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" style={{ width: "70%" }} />{" "}
+        <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" style={{ width: "70%" }} />{" "}
           <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue</button></p>
       </section>
+
+      <DiscoveryHistory history={state?.history ?? []} />
 
       <section aria-labelledby="a-title">
         <h2 id="a-title">Assumptions (visible)</h2>
@@ -89,7 +91,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
             {a.status === "visible" && <button onClick={() => void setAssumption(a.id, "confirmed")}>Confirm</button>}{" "}
             <button onClick={() => void setAssumption(a.id, "retracted")}>Retract</button></li>))}</ul>
-        <p><input value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" style={{ width: "70%" }} />{" "}
+        <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" style={{ width: "70%" }} />{" "}
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
@@ -105,5 +107,24 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           onKeepMine={(yours) => { setVersion(conflict.current.version); setProposal(JSON.stringify(yours.content, null, 2)); setConflict(null); }} />}
       </section>
     </div>
+  );
+}
+
+// Discovery history (REQ-J02-06; AC-48): answered questions with their answers and retracted assumptions with their retraction
+// time, in the order current_question returns them (oldest first), beside the open question.
+export function DiscoveryHistory({ history }: { history: HistoryItem[] }) {
+  return (
+    <section aria-labelledby="h-title">
+      <h2 id="h-title">History</h2>
+      {history.length === 0 ? <p>Nothing answered or retracted yet.</p> : (
+        <ol>{history.map((h) => h.kind === "answered" ? (
+          <li key={`q-${h.question_id}`}><strong>Q{h.seq}: {h.question}</strong> <small>({h.source})</small><br />
+            Answer: {h.answer} <small>— answered <time dateTime={h.at}>{h.at}</time></small></li>
+        ) : (
+          <li key={`a-${h.id}`}>Assumption retracted: <s>{h.text}</s> <small>({h.source}) — retracted {h.at
+            ? <time dateTime={h.at}>{h.at}</time> : "at a time not recorded"}</small></li>
+        ))}</ol>
+      )}
+    </section>
   );
 }

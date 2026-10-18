@@ -20,7 +20,12 @@ export type CurrentQuestion = {
   question: { question_id: string; seq: number; text: string; source: Source } | null;
   remaining_open: number;
   assumptions: Array<{ id: string; text: string; status: "visible" | "confirmed"; source: Source }>;
+  history: HistoryItem[];   // answered questions and retracted assumptions, oldest first (REQ-J02-06, AC-48; migration 0085)
 };
+// `at`: the answer's time, or the retraction's; null only for an assumption retracted before 0085 with no logged retraction.
+export type HistoryItem =
+  | { kind: "answered"; question_id: string; seq: number; question: string; answer: string; source: Source; at: string }
+  | { kind: "retracted"; id: string; text: string; source: Source; at: string | null };
 
 export const startConversation = (db: SupabaseClient, a: { projectId: string; draftId: string; intent: string; actorId: string; requestId: string }) =>
   call<{ status: "started"; conversation_id: string }>(db, "start_conversation", { p_project: a.projectId, p_draft: a.draftId, p_intent: a.intent, p_actor: a.actorId, p_request_id: a.requestId });

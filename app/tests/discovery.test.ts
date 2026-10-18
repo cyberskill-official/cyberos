@@ -93,3 +93,25 @@ describe("members file discovery records as manual (DEC-094, migration 0035)", (
     expect(ai.rows[0].n).toBe(0);
   });
 });
+
+describe("discovery history (T-PILOT01-02; AC-48)", () => {
+  it("after a question is answered and an assumption retracted, both stay in the conversation, with answer and retraction time, in order", async () => {
+    const c2 = (await rpc("start_conversation", [project, draft, "History", U.stephen, randomUUID()])).conversation_id;
+    const askIn = (text: string) => rpc("ask_question", [c2, text, "manual", U.stephen, randomUUID()]);
+    const assume = async (text: string) => (await rpc("record_assumption", [c2, text, "manual", U.stephen, randomUUID()])).assumption_id;
+    const q1 = (await askIn("Which browsers?")).question_id; await askIn("Which locales?");
+    const a1 = await assume("Desktop only"); const a2 = await assume("No offline mode");
+    await rpc("set_assumption_status", [a1, "retracted", U.stephen, randomUUID()]);
+    await answer(q1, "Chrome and Firefox", U.demo);
+    await rpc("set_assumption_status", [a2, "retracted", U.stephen, randomUUID()]);
+    const c = await rpc("current_question", [c2, U.stephen]);
+    expect(c.question.text).toBe("Which locales?");
+    expect(c.history.map((h: { kind: string }) => h.kind)).toEqual(["retracted", "answered", "retracted"]);
+    expect(c.history[0]).toMatchObject({ kind: "retracted", id: a1, text: "Desktop only" });
+    expect(c.history[1]).toMatchObject({ kind: "answered", question_id: q1, seq: 1, question: "Which browsers?", answer: "Chrome and Firefox" });
+    expect(c.history[2]).toMatchObject({ kind: "retracted", id: a2, text: "No offline mode" });
+    const at = c.history.map((h: { at: string }) => Date.parse(h.at));
+    expect(at.every((t: number) => Number.isFinite(t))).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+});
