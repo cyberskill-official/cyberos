@@ -90,3 +90,27 @@ describe("AC-50 findings that converge, and rationale", () => {
     expect(html).toContain("evidence matches the criterion");
   });
 });
+
+describe("pr315 lows: old reviews and the resolution lock order", () => {
+  it("L2: a review listing a blocking-severity finding with blocking_count 0 (recorded before 0083) does not block Gate 1, as before", async () => {
+    const p2 = (await q("create_package", [state.project, "P-old", U.stephen, rid()])).package_id;
+    const r = await q("create_revision", [p2, null, content("old"), U.demo, rid()]);
+    await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    const db = state.db!;
+    const rv = (await db.query<{ id: string }>(`insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined)
+      values ($1, $2, $3, $4, $5, 0, 'all') returning id`, [r.revision_id, state.project, R, r.content_sha256, JSON.stringify([{ severity: "blocking", text: "old" }])])).rows[0].id;
+    expect((await db.query<{ severity: string }>(`select severity from review_findings_of($1)`, [rv])).rows).toEqual([{ severity: "non_blocking" }]);
+    expect((await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid()])).status).toBe("approved");
+  });
+
+  it("L3: resolve_review_finding takes the project lock, then the package lock, and checks membership and authority under them", async () => {
+    const s = (await state.db!.query<{ s: string }>(`select prosrc as s from pg_proc where proname = 'resolve_review_finding'`)).rows[0].s;
+    const project = s.search(/from projects where id = rv\.project_id for no key update/);
+    const pkgLock = s.search(/from packages where id = v_package for share/);
+    expect(project).toBeGreaterThanOrEqual(0);
+    expect(pkgLock).toBeGreaterThan(project);
+    expect(s.slice(pkgLock).search(/is_current_member\(rv\.project_id, p_actor\)/)).toBeGreaterThan(0);   // re-checked under the lock
+    expect(s.slice(0, pkgLock).search(/is_current_approver/)).toBe(-1);                                     // authority only under the lock
+  });
+});

@@ -1,14 +1,17 @@
 -- CyberOS SDD — schema v0, part 85: discovery history (T-PILOT01-02; REQ-J02-06, AC-48; amends 0004).
 -- - assumptions.retracted_at: when an assumption was retracted; set_assumption_status stamps it on retraction (a repeated
 --   retraction keeps the first time) and clears it when the assumption is confirmed again. Assumptions retracted before this
---   migration take the time of their last retraction in request_log; one without such a row keeps null (time not recorded);
+--   migration take, from request_log, the time of their first retraction since their last confirmation (what the function keeps);
+--   one without such a row keeps null (time not recorded);
 -- - current_question adds history: every answered question with its answer and every retracted assumption with its retraction
 --   time, oldest first, beside the open question and the visible assumptions it already returned.
 
 alter table assumptions add column if not exists retracted_at timestamptz;
 
-update assumptions a set retracted_at = (select max(l.created_at) from request_log l
-    where l.operation = 'set_assumption_status' and l.response->>'assumption_id' = a.id::text and l.response->>'status' = 'retracted')
+update assumptions a set retracted_at = (select min(l.created_at) from request_log l
+    where l.operation = 'set_assumption_status' and l.response->>'assumption_id' = a.id::text and l.response->>'status' = 'retracted'
+      and l.created_at > coalesce((select max(c.created_at) from request_log c where c.operation = 'set_assumption_status'
+        and c.response->>'assumption_id' = a.id::text and c.response->>'status' = 'confirmed'), '-infinity'))
   where a.status = 'retracted' and a.retracted_at is null;
 
 create or replace function set_assumption_status(p_assumption uuid, p_status text, p_actor uuid, p_request_id uuid) returns jsonb language plpgsql security definer set search_path = public as $$

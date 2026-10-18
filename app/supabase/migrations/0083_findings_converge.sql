@@ -1,12 +1,17 @@
 -- CyberOS SDD — schema v0, part 83: findings that converge and gate rationale (T-PILOT01-03, AC-50; REQ-J03-06, REQ-J03-07; DEC-153).
 -- - review_findings_of: the findings of a Gate 1 review, numbered from 1 — each element of reviews.findings (an object whose severity
---   is "blocking" is blocking, anything else is non-blocking), then one blocking finding for each blocking finding the review
---   stated only by count (reviews recorded before this migration, or by a caller that sent a count); derived from the immutable
---   review row, so nothing is backfilled and no review is updated;
+--   is "blocking" is blocking when the review's blocking_count > 0, anything else is non-blocking), then one blocking finding for
+--   each blocking finding the review stated only by count (reviews recorded before this migration, or by a caller that sent a
+--   count); derived from the immutable review row, so nothing is backfilled and no review is updated. A review recorded before
+--   this migration that lists a "blocking" element with blocking_count = 0 did not block Gate 1 (the check was blocking_count > 0)
+--   and still does not; record_review below always stores blocking_count >= the blocking elements it lists, so no new review is
+--   affected;
 -- - record_review records blocking_count as at least the number of blocking findings it lists;
 -- - review_finding_resolutions (append-only, one per finding): resolve_review_finding records the resolution text, actor and time;
 --   only the member who raised the finding (the reviewer) or the current approver resolves it (REQ-ACC-07); anyone else is refused;
---   a resolution is never changed;
+--   a resolution is never changed. It checks membership before any lock, then locks the project (FOR NO KEY UPDATE) and the
+--   package (FOR SHARE) in the order gate1_approve does (0042, F-089), and checks membership and authority again under the locks
+--   (0066/0067), so an approver removed or replaced concurrently cannot resolve;
 -- - gate1_approve is refused only by an unresolved blocking finding of a review of the exact subject (was: any review stating
 --   blocking findings); the C-11 review condition is unchanged;
 -- - decisions.rationale: gate1_approve and gate2_accept take the decider's one-line rationale (p_rationale, optional for direct
@@ -44,7 +49,7 @@ create or replace function review_findings_of(p_review uuid) returns table (seq 
   with r as (select findings, blocking_count from reviews where id = p_review),
   items as (
     select e.ord::integer as seq,
-           case when jsonb_typeof(e.v) = 'object' and e.v->>'severity' = 'blocking' then 'blocking' else 'non_blocking' end as severity,
+           case when r.blocking_count > 0 and jsonb_typeof(e.v) = 'object' and e.v->>'severity' = 'blocking' then 'blocking' else 'non_blocking' end as severity,
            case when jsonb_typeof(e.v) = 'string' then e.v #>> '{}'
                 when jsonb_typeof(e.v) = 'object' and jsonb_typeof(e.v->'text') = 'string' then e.v->>'text' else e.v::text end as body
       from r, jsonb_array_elements(case when jsonb_typeof(r.findings) = 'array' then r.findings else '[]'::jsonb end) with ordinality e(v, ord))
@@ -71,7 +76,9 @@ begin
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(rv.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;   -- before any lock or disclosure
   select package_id into v_package from package_revisions where id = rv.revision_id;
+  perform 1 from projects where id = rv.project_id for no key update;             -- orders the authority checks with appointment and removal (F-089)
   perform 1 from packages where id = v_package for share;                         -- ordered with a Gate 1 deciding this package
+  if not is_current_member(rv.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;   -- under the lock (review4)
   if not exists (select 1 from review_findings_of(p_review) f where f.seq = p_seq) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   -- REQ-ACC-07: a finding is resolved by the approver or by the member who raised it (the reviewer)
   if not (is_current_approver(rv.project_id, p_actor) or rv.reviewer_id = p_actor) then

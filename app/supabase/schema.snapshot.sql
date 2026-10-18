@@ -4971,7 +4971,9 @@ begin
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(rv.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;   -- before any lock or disclosure
   select package_id into v_package from package_revisions where id = rv.revision_id;
+  perform 1 from projects where id = rv.project_id for no key update;             -- orders the authority checks with appointment and removal (F-089)
   perform 1 from packages where id = v_package for share;                         -- ordered with a Gate 1 deciding this package
+  if not is_current_member(rv.project_id, p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;   -- under the lock (review4)
   if not exists (select 1 from review_findings_of(p_review) f where f.seq = p_seq) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   -- REQ-ACC-07: a finding is resolved by the approver or by the member who raised it (the reviewer)
   if not (is_current_approver(rv.project_id, p_actor) or rv.reviewer_id = p_actor) then
@@ -5161,7 +5163,7 @@ AS $function$
   with r as (select findings, blocking_count from reviews where id = p_review),
   items as (
     select e.ord::integer as seq,
-           case when jsonb_typeof(e.v) = 'object' and e.v->>'severity' = 'blocking' then 'blocking' else 'non_blocking' end as severity,
+           case when r.blocking_count > 0 and jsonb_typeof(e.v) = 'object' and e.v->>'severity' = 'blocking' then 'blocking' else 'non_blocking' end as severity,
            case when jsonb_typeof(e.v) = 'string' then e.v #>> '{}'
                 when jsonb_typeof(e.v) = 'object' and jsonb_typeof(e.v->'text') = 'string' then e.v->>'text' else e.v::text end as body
       from r, jsonb_array_elements(case when jsonb_typeof(r.findings) = 'array' then r.findings else '[]'::jsonb end) with ordinality e(v, ord))
