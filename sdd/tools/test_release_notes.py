@@ -4,7 +4,7 @@ tasks and decisions; an unbound task is listed as unbound, never omitted. Runs a
 
   python3 -m unittest sdd/tools/test_release_notes.py
 """
-import json, os, subprocess, sys, tempfile, shutil, unittest
+import hashlib, json, os, subprocess, sys, tempfile, shutil, unittest
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parent / "release_notes.py"
@@ -116,6 +116,23 @@ class ReleaseNotes(unittest.TestCase):
             self.assertEqual(sorted(f["bound"]), ["T-AAA-05"])   # c1 is the start subject, excluded
         finally:
             self.git("checkout", "-q", "--", "sdd/records/decisions.md")
+
+    def test_bindings_in_an_archived_month_are_read(self):   # DEC-155 (a): archived rows precede progress.md's, at every revision
+        want = self.facts(f"{self.base}..{self.end}")
+        log, arch = self.root / "sdd/records/progress.md", self.root / "sdd/records/archive"
+        moved = PRG_HEAD + "".join(l + "\n" for l in log.read_text().splitlines() if l.startswith("| PRG-"))
+        arch.mkdir()
+        (arch / "progress-2026-10.md").write_text(moved)
+        (arch / "MANIFEST.md").write_text("| File | Rows | First | Last | SHA-256 | Moved |\n|---|---|---|---|---|---|\n"
+                                          f"| progress-2026-10.md | 4 | PRG-001 | PRG-004 | {hashlib.sha256(moved.encode()).hexdigest()} | x |\n")
+        log.write_text(PRG_HEAD + "| PRG-005 | 2026-11-01 09:00 +07 | archive: progress-2026-10.md | reported complete | x | open: none |\n")
+        try:
+            self.commit("records: archive 2026-10"); archived = self.head()
+            for args in ((f"{self.base}..{self.end}",), (f"{self.base}..{self.end}", "--ledger", archived), (f"{self.base}..{archived}",)):
+                with self.subTest(args=args):
+                    self.assertEqual(self.facts(*args), want)
+        finally:
+            self.git("reset", "-q", "--hard", self.end)
 
     def test_empty_range(self):
         f = self.facts(f"{self.end}..{self.end}")

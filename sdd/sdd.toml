@@ -76,6 +76,8 @@ checks_from_prg = 753           # a completion names checks:<suite: files/tests 
 staging_report_from_prg = 753   # a staging-check row cites its report as a stored report-sha256:<digest> (REC-AUDIT-004 F-077)
 files_at_commit_from_prg = 776  # a completion's files: are in its bound commit (REC-AUDIT-002 F-04, REC-AUDIT-004 F-013); 20 past PRG-756 so the rows that record this work, bound before it, pass
 standing_open_from = "2026-10-13"   # from the register's first change-log row of this date, an "open" mention of a resolved item fails (REC-AUDIT-004 F-016)
+session_row_from_prg = 1035   # one row per session, written at its end with its start time; a .sdd/session.lock marks a live one (DEC-155 b)
+row_chars_from_prg = 1035     # rows over row_chars_warn (400) warn, over row_chars_fail (800) fail (DEC-155 c)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records

@@ -9,6 +9,7 @@ dist/
 !.env.example
 .sdd/runs/
 .sdd/cache/
+.sdd/session.lock
 
 # Python bytecode from sdd/tools
 __pycache__/

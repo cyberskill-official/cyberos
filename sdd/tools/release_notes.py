@@ -54,6 +54,14 @@ def read_at(rev, path):
     return out if out is not None else ""
 
 
+def progress_at(rev):
+    """progress.md at a revision with the rows records_archive.py moved before it, in MANIFEST.md order (DEC-155 (a));
+    a revision without the archive (older ones) reads progress.md alone."""
+    arch = Path(PROGRESS).parent / "archive"
+    names = [sdd_config.cells(l)[0] for l in read_at(rev, (arch / "MANIFEST.md").as_posix()).splitlines() if l.startswith("| ") and not l.startswith("| File ")]
+    return "\n".join([read_at(rev, (arch / n).as_posix()) for n in names if re.fullmatch(r"progress-\d{4}-\d\d\.md", n)] + [read_at(rev, PROGRESS)])
+
+
 def table_rows(text, prefix):
     """{id: cells} for Markdown table rows starting '| <prefix>-' (cells split on unescaped pipes), in file order."""
     out = {}
@@ -93,11 +101,11 @@ def build(start, end, ledger_rev=None, label=None):
     in_range = {sha: subj for sha, subj in commits}
 
     # ledgers: rows added in the range (end minus start) and the binding ledger (working tree or --ledger)
-    prg_a, prg_b = table_rows(read_at(a, PROGRESS), "PRG"), table_rows(read_at(b, PROGRESS), "PRG")
+    prg_a, prg_b = table_rows(progress_at(a), "PRG"), table_rows(progress_at(b), "PRG")
     dec_a, dec_b = table_rows(read_at(a, DECISIONS), "DEC"), table_rows(read_at(b, DECISIONS), "DEC")
     added_prg = [i for i in prg_b if i not in prg_a]
     added_dec = [i for i in dec_b if i not in dec_a]
-    ledger = table_rows(read_at(ledger_rev, PROGRESS), "PRG")
+    ledger = table_rows(progress_at(ledger_rev), "PRG")
     titles = task_titles(read_at(ledger_rev, TASKS))
 
     # bindings: commit:<sha> for:<ids> in the binding ledger, kept when <sha> is a commit in the range
