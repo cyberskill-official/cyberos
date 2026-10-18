@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
+import { TraceView, type Trace } from "@/ui/TraceView";
 export const dynamic = "force-dynamic";
 type Target = { package_id: string; package_title: string; revision_id: string; rev: number; revision_sha256: string };
 type Acc = { submission_id: string; delivery_id: string; delivery_title: string; version: number; package_id: string; package_title: string; revision_id: string; rev: number;
@@ -22,6 +23,9 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
   const l = await loadView<View>("capability_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const pk = (id: string) => `/projects/${projectId}/packages/${id}`;
+  // the trace of each revision behind a capability: its current intent and the revisions its accepted deliveries implement
+  const revIds = [...new Set(v.capabilities.flatMap((c) => [...c.target.map((t) => t.revision_id), ...c.accepted.map((a) => a.revision_id)]))];
+  const traces = new Map(await Promise.all(revIds.map(async (id) => [id, await loadView<Trace>("trace_revision", { p_revision: id })] as const)));
   const accLink = (a: Acc) => <Link href={`${pk(a.package_id)}/deliveries/${a.delivery_id}`}>{a.delivery_title} v{a.version}</Link>;
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: v.project.name }, { label: "Capabilities" }]}>
@@ -50,6 +54,10 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
               ? <ReconcileForm projectId={projectId} capabilityId={c.capability_id} stateSha={c.state_sha256}
                   candidates={c.accepted.map((a) => ({ id: a.submission_id, label: `${a.delivery_title} v${a.version} (${a.package_title})` }))} />
               : <p><em>{c.overlap_packages} packages change this capability. Awaiting the designated approver's reconciliation.</em></p>)}
+            {[...new Map([...c.target, ...c.accepted].map((r) => [r.revision_id, r])).values()].map((r) => {
+              const t = traces.get(r.revision_id);
+              return t && "data" in t && <details key={r.revision_id} open><summary>Trace of {r.package_title} #{r.rev}</summary><TraceView trace={t.data} projectId={projectId} /></details>;
+            })}
           </Panel>);
       })}
       <Panel title={`Releases (${v.releases.length}) — recorded by the release authority (S); immutable`}>
