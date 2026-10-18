@@ -1,10 +1,12 @@
 """The vector store contract (PoC-A2): what ingestion and search see, whatever the backend."""
 
+import asyncio
 import re
 from datetime import timedelta
 
 import pytest
 
+from cyberos_ai.infrastructure.qdrant import QdrantVectorStore
 from cyberos_ai.services.ingestion import ingest_documents
 from tests.contract.conftest import T1, T2, T3, DownEmbedder, FakeEmbedder
 
@@ -175,3 +177,27 @@ async def test_search_hits_are_sorted_by_score_and_carry_their_identity_and_revi
     assert all(re.fullmatch(r"[0-9a-f]{16}-0", h.chunk_key) for h in hits)
     assert all(h.revision and h.revision.startswith("sha-") for h in hits)
     assert hits[0].headings == ["# 2. Section 2"]
+
+
+async def test_two_concurrent_revisions_of_one_source_leave_one_open_row_per_key(tmp_path, vector_store, request):
+    if isinstance(vector_store, QdrantVectorStore):
+        # documents today's behaviour: two runs a second apart each write their own open point per key
+        request.applymarker(pytest.mark.xfail(strict=True, reason="no lock in the Qdrant store"))
+    doc = write(tmp_path / "a.md", "SDD-A", 5)
+
+    await asyncio.gather(ingest([doc], vector_store), ingest([doc], vector_store, at=T1 + timedelta(seconds=1)))
+
+    hits = await vector_store.search(ANY, limit=1000)
+    assert sorted(h.chunk_key for h in hits) == sorted({h.chunk_key for h in hits})
+    assert {h.chunk_key for h in hits} == await vector_store.known_chunk_keys("SDD-A")
+    assert len(hits) == 5
+
+
+async def test_a_search_still_fills_its_limit_when_most_chunks_are_closed(tmp_path, vector_store):
+    doc = write(tmp_path / "a.md", "SDD-A", 60)
+    await ingest([doc], vector_store)
+    write(doc, "SDD-A", 10)
+    await ingest([doc], vector_store, at=T2)  # closes 50
+
+    assert len(await vector_store.search(ANY, limit=15)) == 10
+    assert len(await vector_store.search(ANY, limit=15, as_of=T2 - timedelta(hours=1))) == 15

@@ -1,0 +1,126 @@
+"""The VectorStore port on Postgres + pgvector (PoC-A2, #297), spec sections 6.1, 6.4 and 6.5.
+
+A chunk version is a row of `chunks`; a revision closes the removed ones (`valid_to` set; the row stays, for questions
+about the past). A revision writes in one transaction, under a lock per source: two runs of the same spec wait for each
+other and leave one open row per key. A search filters by validity inside the HNSW scan (iterative scan), so closed
+rows never crowd out the `limit` hits.
+"""
+
+from datetime import datetime
+
+import asyncpg
+
+from cyberos_ai.infrastructure.postgres.pool import postgres_unavailable
+from cyberos_ai.infrastructure.postgres.schema import ensure_schema
+from cyberos_ai.services.memory_ports import ChunkHit, EmbeddedChunk, VectorRevisionResult
+from cyberos_ai.services.provenance import SourceRevision
+
+EF_SEARCH = 100  # pgvector's hnsw.ef_search; Qdrant's hnsw_ef default is 128 (the scale bench records both)
+
+# VALID(t): valid_from <= t < valid_to, or open now; the same rule as Qdrant's validity_filter and Neo4j's _VALID
+_VALID_NOW = "valid_to IS NULL"
+_VALID_AT = "valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3)"
+
+
+class PgVectorStore:
+    def __init__(self, pool: asyncpg.Pool, *, schema: str, dimensions: int) -> None:
+        self._pool = pool
+        self._schema = schema
+        self._dimensions = dimensions
+        self._chunks = f"{schema}.chunks"
+
+    async def ensure(self) -> bool:
+        return await ensure_schema(self._pool, schema=self._schema, dimensions=self._dimensions)
+
+    async def known_chunk_keys(self, source_id: str) -> set[str]:
+        async with postgres_unavailable():
+            rows = await self._pool.fetch(
+                f"SELECT chunk_key FROM {self._chunks} WHERE spec_id = $1 AND valid_to IS NULL", source_id
+            )
+        return {r["chunk_key"] for r in rows}
+
+    async def apply_revision(
+        self, source: SourceRevision, *, added: list[EmbeddedChunk], removed: set[str], observed_at: datetime
+    ) -> VectorRevisionResult:
+        spec_id = source.source_id
+        async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
+            await connection.execute("SELECT pg_advisory_xact_lock(hashtext('vector:' || $1))", spec_id)
+            # under the lock the open keys cannot change: a key another run already wrote is not written twice
+            already_open = {
+                r["chunk_key"]
+                for r in await connection.fetch(
+                    f"SELECT chunk_key FROM {self._chunks} "
+                    "WHERE spec_id = $1 AND valid_to IS NULL AND chunk_key = ANY($2::text[])",
+                    spec_id,
+                    [e.key for e in added],
+                )
+            }
+            rows = [
+                (
+                    spec_id,
+                    e.key,
+                    source.revision,
+                    e.chunk.headings,
+                    e.chunk.content,
+                    e.chunk.status,
+                    e.chunk.chunk_index,
+                    e.vector,
+                    observed_at,
+                )
+                for e in added
+                if e.key not in already_open
+            ]
+            await connection.executemany(
+                f"INSERT INTO {self._chunks} "
+                "(spec_id, chunk_key, revision, headings, content, status, chunk_index, embedding, valid_from) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
+                "ON CONFLICT (spec_id, chunk_key) WHERE valid_to IS NULL DO NOTHING",
+                rows,
+            )
+            closed = await connection.fetchval(
+                f"WITH closed AS (UPDATE {self._chunks} SET valid_to = $3 "
+                "WHERE spec_id = $1 AND chunk_key = ANY($2::text[]) AND valid_to IS NULL RETURNING 1) "
+                "SELECT count(*) FROM closed",
+                spec_id,
+                sorted(removed),
+                observed_at,
+            )
+        return VectorRevisionResult(added=len(rows), closed=closed)
+
+    async def delete_source(self, source_id: str) -> int:
+        """Every row of the spec, closed ones included: a deleted source leaves nothing behind."""
+        async with postgres_unavailable():
+            return await self._pool.fetchval(
+                f"WITH gone AS (DELETE FROM {self._chunks} WHERE spec_id = $1 RETURNING 1) SELECT count(*) FROM gone",
+                source_id,
+            )
+
+    async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]:
+        valid = _VALID_NOW if as_of is None else _VALID_AT
+        # relaxed_order may return the nearest rows slightly out of order: they are sorted again outside the scan
+        query = (
+            "WITH nearest AS MATERIALIZED ("
+            " SELECT spec_id, chunk_key, valid_from, headings, content, revision,"
+            "  embedding <=> $1::vector AS distance"
+            f" FROM {self._chunks} WHERE {valid} ORDER BY embedding <=> $1::vector LIMIT $2"
+            ") SELECT *, 1 - distance AS score FROM nearest ORDER BY distance"
+        )
+        args = (vector, limit) if as_of is None else (vector, limit, as_of)
+        async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
+            # SET LOCAL needs the transaction: asyncpg runs in autocommit
+            await connection.execute(
+                f"SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = {EF_SEARCH}"
+            )
+            rows = await connection.fetch(query, *args)
+        return [
+            ChunkHit(
+                spec_id=r["spec_id"],
+                chunk_key=r["chunk_key"],
+                valid_from=r["valid_from"],
+                headings=list(r["headings"]),
+                content=r["content"],
+                revision=r["revision"],
+                score=float(r["score"]),
+            )
+            for r in rows
+        ]

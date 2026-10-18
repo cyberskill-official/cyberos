@@ -7,6 +7,7 @@ from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
 from cyberos_ai.infrastructure.postgres.pg_document_store import PgDocumentStore
+from cyberos_ai.infrastructure.postgres.pg_vector_store import PgVectorStore
 from cyberos_ai.infrastructure.qdrant import QdrantVectorStore
 
 DIMENSIONS = 4
@@ -31,14 +32,26 @@ class DownEmbedder:
         raise RuntimeError("embedding service down")
 
 
-@pytest.fixture(params=["qdrant"])
-async def vector_store(request):
-    """A fresh, ensured vector store of 4-dimensional vectors."""
+@pytest.fixture(params=["qdrant", "postgres"])
+def vector_store(request):
+    """A fresh, ensured vector store of 4-dimensional vectors on each backend."""
+    return request.getfixturevalue(f"{request.param}_vector_store")
+
+
+@pytest.fixture
+async def qdrant_vector_store():
     client = AsyncQdrantClient(location=":memory:")
     store = QdrantVectorStore(client, collection="contract_chunks", dimensions=DIMENSIONS)
     await store.ensure()
     yield store
     await client.close()
+
+
+@pytest.fixture
+async def postgres_vector_store(pg_pool, pg_schema):
+    store = PgVectorStore(pg_pool, schema=pg_schema, dimensions=DIMENSIONS)
+    await store.ensure()
+    return store
 
 
 @pytest.fixture(params=["qdrant", "postgres"])
