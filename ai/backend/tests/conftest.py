@@ -6,6 +6,8 @@ import uuid
 
 import jwt
 import pytest
+from neo4j import AsyncGraphDatabase
+from neo4j.exceptions import ServiceUnavailable
 
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.exceptions import DependencyUnavailableError
@@ -78,3 +80,21 @@ async def pg_pool(pg_schema):
     yield pool
     await pool.execute(f'DROP SCHEMA IF EXISTS "{pg_schema}" CASCADE')
     await pool.close()
+
+
+@pytest.fixture
+async def neo4j():
+    """A driver on the Neo4j of NEO4J_URI; skips without one (fails with NEO4J_REQUIRED=1)."""
+    # NEO4J_REQUIRED=1 (CI) turns a missing Neo4j into a failure, so a green run always includes these tests
+    unavailable = pytest.fail if os.environ.get("NEO4J_REQUIRED") == "1" else pytest.skip
+    uri, password = os.environ.get("NEO4J_URI"), os.environ.get("NEO4J_PASSWORD")
+    if not uri or not password:
+        unavailable("NEO4J_URI / NEO4J_PASSWORD not set")
+    driver = AsyncGraphDatabase.driver(uri, auth=("neo4j", password))
+    try:
+        await driver.verify_connectivity()
+    except (ServiceUnavailable, OSError):
+        await driver.close()
+        unavailable(f"Neo4j not reachable at {uri}")
+    yield driver
+    await driver.close()

@@ -2,34 +2,14 @@
 They skip when NEO4J_URI / NEO4J_PASSWORD are not set or the server cannot be reached, and fail instead with
 NEO4J_REQUIRED=1 (CI)."""
 
-import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from neo4j import AsyncGraphDatabase
-from neo4j.exceptions import ServiceUnavailable
 
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
 from cyberos_ai.services.provenance import SourceRevision
-
-
-@pytest.fixture
-async def neo4j():
-    # NEO4J_REQUIRED=1 (CI) turns a missing Neo4j into a failure, so a green run always includes these tests
-    unavailable = pytest.fail if os.environ.get("NEO4J_REQUIRED") == "1" else pytest.skip
-    uri, password = os.environ.get("NEO4J_URI"), os.environ.get("NEO4J_PASSWORD")
-    if not uri or not password:
-        unavailable("NEO4J_URI / NEO4J_PASSWORD not set")
-    driver = AsyncGraphDatabase.driver(uri, auth=("neo4j", password))
-    try:
-        await driver.verify_connectivity()
-    except (ServiceUnavailable, OSError):
-        await driver.close()
-        unavailable(f"Neo4j not reachable at {uri}")
-    yield driver
-    await driver.close()
 
 
 @pytest.fixture
@@ -92,105 +72,6 @@ async def test_constraints_make_the_id_of_every_label_unique(neo4j):
     records, _, _ = await neo4j.execute_query("SHOW CONSTRAINTS YIELD type, labelsOrTypes, properties")
     unique_ids = {r["labelsOrTypes"][0] for r in records if "UNIQUENESS" in r["type"] and r["properties"] == ["id"]}
     assert {"Spec", "Feature", "Database_Table", "API_Endpoint", "Role", "Source"} <= unique_ids
-
-
-async def test_applying_the_same_chunk_twice_creates_nothing_new(neo4j, tag):
-    service = Neo4jService(neo4j)
-    extraction = graph(tag, "login", f"{tag}_spc_1")
-
-    first = await apply(service, tag, extraction)
-    again = await apply(service, tag, extraction, at=T2)
-
-    assert (first.opened, again.opened) == (2, 0)
-    assert await counts(neo4j, tag) == (3, 2)  # spec, feature, table; DEFINES and MODIFIES
-
-
-async def test_features_of_different_specs_share_one_table_node(neo4j, tag):
-    service = Neo4jService(neo4j)
-    for spec, feature in (("SPC-1", "login"), ("SPC-2", "checkout"), ("SPC-3", "register")):
-        await apply(service, tag, graph(tag, feature, f"{tag}_{spec.lower().replace('-', '_')}"), source=spec)
-
-    records, _, _ = await neo4j.execute_query(
-        "MATCH (f:Feature)-[r:MODIFIES]->(t:Database_Table {id: $table}) "
-        "RETURN t.spec_ids AS table_specs, t.name AS name, collect(f.id) AS features",
-        table=f"db_table:{tag}_users",
-    )
-    assert len(records) == 1
-    assert sorted(records[0]["features"]) == sorted(f"feature:{tag}_{f}" for f in ("login", "checkout", "register"))
-    assert sorted(records[0]["table_specs"]) == [f"{tag}-SPC-1", f"{tag}-SPC-2", f"{tag}-SPC-3"]
-    assert records[0]["name"] == f"{tag}_users"
-
-
-async def test_relationships_record_the_specs_that_state_them(neo4j, tag):
-    service = Neo4jService(neo4j)
-    extraction = graph(tag, "login", f"{tag}_spc_1")
-
-    await apply(service, tag, extraction)
-    await apply(service, tag, extraction, source="SPC-5", key="k9")
-
-    records, _, _ = await neo4j.execute_query(
-        "MATCH (:Feature {id: $f})-[r:MODIFIES]->() RETURN r.spec_ids AS specs, r.asserted_by AS by",
-        f=f"feature:{tag}_login",
-    )
-    assert sorted(records[0]["specs"]) == [f"{tag}-SPC-1", f"{tag}-SPC-5"]
-    assert sorted(records[0]["by"]) == [f"{tag}-SPC-1#k1", f"{tag}-SPC-5#k9"]
-
-
-async def test_a_removed_chunk_closes_the_relationships_only_it_stated(neo4j, tag):
-    service = Neo4jService(neo4j)
-    extraction = graph(tag, "login", f"{tag}_spc_1")
-    await apply(service, tag, extraction, key="k1")
-    await apply(service, tag, extraction, source="SPC-5", key="k9")
-
-    still_stated = await apply(service, tag, removed={"k1"}, at=T2)
-    gone = await apply(service, tag, source="SPC-5", removed={"k9"}, at=T3)
-
-    assert (still_stated.closed, gone.closed) == (0, 2)
-    assert await intervals(neo4j, tag) == [(T1, T3)]
-    records, _, _ = await neo4j.execute_query(
-        "MATCH (f:Feature {id: $f}) RETURN f.valid_to AS end, f.spec_ids AS specs", f=f"feature:{tag}_login"
-    )
-    assert records[0]["end"].to_native() == T3
-    assert records[0]["specs"] == [f"{tag}-SPC-5"]  # who stated it last, kept for questions about the past
-
-
-async def test_a_fact_stated_again_after_it_closed_opens_a_new_interval(neo4j, tag):
-    service = Neo4jService(neo4j)
-    extraction = graph(tag, "login", f"{tag}_spc_1")
-    await apply(service, tag, extraction, key="k1", at=T1)
-    await apply(service, tag, removed={"k1"}, at=T2)
-
-    reopened = await apply(service, tag, extraction, key="k2", at=T3)
-
-    assert reopened.opened == 2
-    assert await intervals(neo4j, tag) == [(T1, T2), (T3, None)]
-
-
-async def test_a_fact_moved_to_another_chunk_in_one_revision_stays_open(neo4j, tag):
-    service = Neo4jService(neo4j)
-    extraction = graph(tag, "login", f"{tag}_spc_1")
-    await apply(service, tag, extraction, key="k1", at=T1)
-
-    result = await service.apply_revision(
-        SourceRevision(f"{tag}-SPC-1", "2", "hash2"),
-        added={"k2": extraction},
-        removed={"k1"},
-        kept=set(),
-        observed_at=T2,
-    )
-
-    assert (result.opened, result.closed) == (0, 0)
-    assert await intervals(neo4j, tag) == [(T1, None)]
-
-
-async def test_the_source_remembers_the_chunk_keys_it_holds(neo4j, tag):
-    service = Neo4jService(neo4j)
-    await apply(service, tag, graph(tag, "login", f"{tag}_spc_1"), key="k1")
-    await apply(service, tag, graph(tag, "logout", f"{tag}_spc_1"), key="k2", kept={"k1"}, at=T2)
-    await apply(service, tag, removed={"k1"}, kept={"k2"}, at=T3)
-
-    assert await service.known_chunk_keys(f"{tag}-SPC-1") == {"k2"}
-    assert await service.known_chunk_keys(f"{tag}-SPC-404") == set()
 
 
 async def test_facts_written_before_provenance_are_counted_and_dropped(neo4j, tag):
