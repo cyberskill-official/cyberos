@@ -2,6 +2,9 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from qdrant_client import AsyncQdrantClient, models
 
+from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
+from cyberos_ai.infrastructure.memory_backend import MemoryStores
+from cyberos_ai.infrastructure.qdrant import QdrantVectorStore
 from cyberos_ai.main import create_app
 from tests.conftest import auth_headers, make_settings
 
@@ -17,10 +20,27 @@ async def qdrant():
     await client.close()
 
 
+class NoGraph:
+    async def ensure(self):
+        pass
+
+
+def stores_on(qdrant) -> MemoryStores:
+    return MemoryStores(
+        backend="qdrant-neo4j",
+        vectors=QdrantVectorStore(qdrant, collection="sdd_specs", dimensions=1536),
+        graph=NoGraph(),
+        documents=QdrantDocumentStore(qdrant, collection="sdd_documents"),
+        qdrant=qdrant,
+        neo4j=None,
+        pg=None,
+    )
+
+
 @pytest.fixture
 def app(qdrant):
     app = create_app(settings())
-    app.state.qdrant = qdrant
+    app.state.stores = stores_on(qdrant)
     return app
 
 
@@ -41,7 +61,7 @@ async def test_init_db_creates_the_specs_collection_with_cosine_distance(app, qd
     response = await request(app, "POST", "/api/v1/system/init-db")
 
     assert response.status_code == 200
-    assert response.json() == {"collection": "sdd_specs", "created": True}
+    assert response.json() == {"backend": "qdrant-neo4j", "collection": "sdd_specs", "created": True}
     vectors = (await qdrant.get_collection("sdd_specs")).config.params.vectors
     assert vectors.size == 1536
     assert vectors.distance == models.Distance.COSINE
@@ -53,12 +73,12 @@ async def test_init_db_twice_keeps_the_existing_collection(app):
     response = await request(app, "POST", "/api/v1/system/init-db")
 
     assert response.status_code == 200
-    assert response.json() == {"collection": "sdd_specs", "created": False}
+    assert response.json() == {"backend": "qdrant-neo4j", "collection": "sdd_specs", "created": False}
 
 
 async def test_init_db_reports_an_unreachable_qdrant_as_503():
     app = create_app(settings())
-    app.state.qdrant = AsyncQdrantClient(url="http://127.0.0.1:9", timeout=2, check_compatibility=False)
+    app.state.stores = stores_on(AsyncQdrantClient(url="http://127.0.0.1:9", timeout=2, check_compatibility=False))
 
     response = await request(app, "POST", "/api/v1/system/init-db")
 
@@ -119,3 +139,9 @@ async def test_health_answers_without_a_token_for_container_healthchecks(app):
     response = await request(app, "GET", "/health", headers={})
 
     assert response.status_code == 200 and response.json() == {"status": "ok"}
+
+
+async def test_init_db_reports_the_backend(app):
+    response = await request(app, "POST", "/api/v1/system/init-db")
+
+    assert response.json()["backend"] == "qdrant-neo4j"

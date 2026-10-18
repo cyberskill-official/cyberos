@@ -1,8 +1,8 @@
-"""Hybrid retrieval: semantic (Qdrant) and relational (Neo4j) memory, re-ranked by a cross-encoder (issue 1.4).
+"""Hybrid retrieval: semantic (vector store) and relational (graph) memory, re-ranked by a cross-encoder (issue 1.4).
 
-The two sides run concurrently: embed the query -> top chunks from Qdrant, and LLM terms -> one-hop neighborhoods
-from Neo4j. Their texts are de-duplicated, scored together, and the best few above a threshold are returned with the
-spec ids a citation needs.
+The two sides run concurrently: embed the query -> top chunks from the vector store, and LLM terms -> one-hop
+neighborhoods from the graph (Qdrant + Neo4j, or Postgres: MEMORY_BACKEND, PoC-A2). Their texts are de-duplicated,
+scored together, and the best few above a threshold are returned with the spec ids a citation needs.
 """
 
 import asyncio
@@ -15,11 +15,10 @@ from typing import Literal, Protocol, TypeVar
 
 import openai
 from pydantic import BaseModel
-from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.infrastructure.qdrant import search_chunks
 from cyberos_ai.services.graph_text import GraphFact
+from cyberos_ai.services.memory_ports import VectorStore
 
 log = logging.getLogger(__name__)
 
@@ -67,15 +66,13 @@ class HybridRetriever:
         self,
         *,
         embedder: Embedder,
-        qdrant: AsyncQdrantClient,
-        collection: str,
+        vectors: VectorStore,
         term_extractor: TermExtractor,
         graph: Graph,
         reranker: Reranker,
     ) -> None:
         self._embedder = embedder
-        self._qdrant = qdrant
-        self._collection = collection
+        self._vectors = vectors
         self._term_extractor = term_extractor
         self._graph = graph
         self._reranker = reranker
@@ -110,20 +107,20 @@ class HybridRetriever:
 
     async def _semantic(self, query: str, as_of: datetime | None) -> list[_Candidate]:
         [vector] = await self._embedder.embed([query])
-        points = await search_chunks(self._qdrant, self._collection, vector, SEMANTIC_LIMIT, as_of)
+        hits = await self._vectors.search(vector, SEMANTIC_LIMIT, as_of)
         return [
             _Candidate(
-                rerank_text="\n".join([*p.payload["headings"], p.payload["content"]]),
+                rerank_text="\n".join([*h.headings, h.content]),
                 result=SearchResult(
-                    text=p.payload["content"],
-                    score=p.score,
+                    text=h.content,
+                    score=h.score,
                     source="vector",
-                    spec_ids=[p.payload["spec_id"]],
-                    headings=p.payload["headings"],
-                    revision=p.payload.get("revision"),
+                    spec_ids=[h.spec_id],
+                    headings=h.headings,
+                    revision=h.revision,
                 ),
             )
-            for p in points
+            for h in hits
         ]
 
     async def _relational(self, query: str, as_of: datetime | None) -> list[_Candidate]:

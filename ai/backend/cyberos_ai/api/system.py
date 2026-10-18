@@ -1,24 +1,29 @@
 """Internal system endpoints."""
 
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
-from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.auth import current_user
-from cyberos_ai.infrastructure.qdrant import ensure_collection, get_qdrant
+from cyberos_ai.infrastructure.memory_backend import MemoryStores
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"], dependencies=[Depends(current_user)])
 
 
 class InitDbResponse(BaseModel):
-    collection: str
+    backend: str  # MEMORY_BACKEND (PoC-A2)
+    collection: str  # where the chunks are: the Qdrant collection, or <schema>.chunks in Postgres
     created: bool
 
 
 @router.post("/init-db")
-async def init_db(request: Request, qdrant: Annotated[AsyncQdrantClient, Depends(get_qdrant)]) -> InitDbResponse:
+async def init_db(request: Request) -> InitDbResponse:
+    """Create what the memory needs (chunks, documents, graph constraints); safe to run again."""
     settings = request.app.state.settings
-    created = await ensure_collection(qdrant, settings.qdrant_collection, settings.embedding_dimensions)
-    return InitDbResponse(collection=settings.qdrant_collection, created=created)
+    stores: MemoryStores = request.app.state.stores
+    created = await stores.vectors.ensure()
+    await stores.documents.ensure()
+    await stores.graph.ensure()
+    collection = (
+        settings.qdrant_collection if stores.backend == "qdrant-neo4j" else f"{settings.postgres_schema}.chunks"
+    )
+    return InitDbResponse(backend=stores.backend, collection=collection, created=created)

@@ -8,16 +8,13 @@ from dataclasses import dataclass
 
 import httpx
 from langchain_openai import ChatOpenAI
-from neo4j import AsyncGraphDatabase
 from openai import AsyncOpenAI
-from qdrant_client import AsyncQdrantClient
 from redis.asyncio import Redis
 
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
-from cyberos_ai.infrastructure.document_store import DocumentStore
-from cyberos_ai.infrastructure.neo4j import Neo4jService
+from cyberos_ai.infrastructure.memory_backend import MemoryStores, build_memory
 from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing, build_tracing
 from cyberos_ai.services.agent import ChatAgent
@@ -38,7 +35,7 @@ TRACING_SHUTDOWN_SECONDS = 5  # flushing the last traces must not hold a stoppin
 @dataclass(frozen=True)
 class Services:
     openai: AsyncOpenAI | TracedOpenAI
-    qdrant: AsyncQdrantClient
+    stores: MemoryStores  # the memory backend's stores (MEMORY_BACKEND, PoC-A2)
     retriever: HybridRetriever
     tool_context: ToolContext
     memory: SessionMemoryManager
@@ -50,73 +47,63 @@ class Services:
 
 @asynccontextmanager
 async def services(settings: Settings) -> AsyncIterator[Services]:
-    tracing = build_tracing(settings)
-    openai_client = build_openai_client(settings, tracing)
-    qdrant = AsyncQdrantClient(url=settings.qdrant_url)
-    # a search must fail fast when Neo4j is down, not retry for the driver's default 30 s
-    neo4j = AsyncGraphDatabase.driver(
-        settings.neo4j_uri,
-        auth=(settings.neo4j_user, settings.neo4j_password.get_secret_value()),
-        connection_timeout=2,
-        max_transaction_retry_time=2,
-    )
-    reranker_http = httpx.AsyncClient(base_url=settings.reranker_url, timeout=10)
-    redis = Redis.from_url(settings.redis_url)
-    retriever = HybridRetriever(
-        embedder=EmbeddingService(
-            openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions
-        ),
-        qdrant=qdrant,
-        collection=settings.qdrant_collection,
-        term_extractor=QueryEntityExtractor(
-            openai_client,
-            model=settings.llm_model,
-            prompt=load_prompt("query_entities"),
-            reasoning_effort=settings.llm_reasoning_effort,
-        ),
-        graph=Neo4jService(neo4j),
-        reranker=TeiReranker(reranker_http),
-    )
-    memory = SessionMemoryManager(
-        redis,
-        summarizer=LlmSummarizer(
-            openai_client,
-            model=settings.llm_model,
-            prompt=load_prompt("session_summary"),
-            reasoning_effort=settings.llm_reasoning_effort,
-        ),
-    )
-    documents = DocumentStore(qdrant, collection=settings.documents_collection)
-    try:
-        yield Services(
-            openai_client,
-            qdrant,
-            retriever,
-            ToolContext(retriever=retriever, documents=documents),
-            memory,
-            build_chat_model(settings),
-            SpecSelector(
+    async with build_memory(settings) as stores:
+        tracing = build_tracing(settings)
+        openai_client = build_openai_client(settings, tracing)
+        reranker_http = httpx.AsyncClient(base_url=settings.reranker_url, timeout=10)
+        redis = Redis.from_url(settings.redis_url)
+        retriever = HybridRetriever(
+            embedder=EmbeddingService(
+                openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions
+            ),
+            vectors=stores.vectors,
+            term_extractor=QueryEntityExtractor(
                 openai_client,
                 model=settings.llm_model,
-                prompt=load_prompt("spec_selection"),
+                prompt=load_prompt("query_entities"),
                 reasoning_effort=settings.llm_reasoning_effort,
             ),
-            build_thorough_chat_model(settings),
-            tracing,
+            graph=stores.graph,
+            reranker=TeiReranker(reranker_http),
         )
-    finally:
-        await memory.wait_idle()
-        await redis.aclose()
-        await reranker_http.aclose()
-        await neo4j.close()
-        await qdrant.close()
-        await openai_client.close()
-        try:  # the SDK exports in the background; what is left is flushed here, within a bound
-            await asyncio.wait_for(asyncio.to_thread(tracing.shutdown), TRACING_SHUTDOWN_SECONDS)
-        except TimeoutError:
-            log.warning(
-                "[Tracing] Langfuse took over %d s to flush: the last traces may be lost", TRACING_SHUTDOWN_SECONDS
+        memory = SessionMemoryManager(
+            redis,
+            summarizer=LlmSummarizer(
+                openai_client,
+                model=settings.llm_model,
+                prompt=load_prompt("session_summary"),
+                reasoning_effort=settings.llm_reasoning_effort,
+            ),
+        )
+        try:
+            yield Services(
+                openai_client,
+                stores,
+                retriever,
+                ToolContext(retriever=retriever, documents=stores.documents),
+                memory,
+                build_chat_model(settings),
+                SpecSelector(
+                    openai_client,
+                    model=settings.llm_model,
+                    prompt=load_prompt("spec_selection"),
+                    reasoning_effort=settings.llm_reasoning_effort,
+                ),
+                build_thorough_chat_model(settings),
+                tracing,
             )
+        finally:
+            await memory.wait_idle()
+            await redis.aclose()
+            await reranker_http.aclose()
+            await openai_client.close()
+            try:  # the SDK exports in the background; what is left is flushed here, within a bound
+                await asyncio.wait_for(asyncio.to_thread(tracing.shutdown), TRACING_SHUTDOWN_SECONDS)
+            except TimeoutError:
+                log.warning(
+                    "[Tracing] Langfuse took over %d s to flush: the last traces may be lost",
+                    TRACING_SHUTDOWN_SECONDS,
+                )
 
 
 def build_chat_agent(built: Services, settings: Settings, tools: ToolRegistry, persona: str) -> ChatAgent:

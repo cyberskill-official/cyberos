@@ -7,8 +7,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from cyberos_ai.core.auth import current_user
-from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.services.chunking import SpecChunk, parse_frontmatter
+from cyberos_ai.services.memory_ports import DocumentStore
 
 router = APIRouter(prefix="/api/v1/specs", tags=["specs"], dependencies=[Depends(current_user)])
 

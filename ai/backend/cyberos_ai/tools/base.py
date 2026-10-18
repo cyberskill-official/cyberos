@@ -26,7 +26,7 @@ class ToolContext:
     """Services a tool may use, injected per call."""
 
     retriever: Any  # services.retrieval.HybridRetriever
-    documents: Any  # infrastructure.document_store.DocumentStore
+    documents: Any  # services.memory_ports.DocumentStore
 
 
 class BaseAgentTool(BaseModel):

@@ -117,9 +117,9 @@ async def test_two_documents_with_the_same_spec_id_are_refused(tmp_path, qdrant)
 
 
 async def test_whole_documents_go_to_the_document_store(tmp_path, qdrant):
-    from cyberos_ai.infrastructure.document_store import DocumentStore
+    from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
 
-    documents = DocumentStore(qdrant, collection="sdd_documents")
+    documents = QdrantDocumentStore(qdrant, collection="sdd_documents")
     await documents.ensure()
     doc = tmp_path / "pay.md"
     doc.write_text("---\nid: SPC-2\ntitle: Luồng thanh toán\n---\n# 1. Tổng quan\nText.\n")
@@ -129,3 +129,45 @@ async def test_whole_documents_go_to_the_document_store(tmp_path, qdrant):
     stored = await documents.get("SPC-2")
     assert stored.title == "Luồng thanh toán"
     assert stored.content == doc.read_text()
+
+
+def point(pid, content, revision, valid_from, valid_to):
+    payload = {
+        "spec_id": "SPC-2",
+        "headings": ["# 1. Tổng quan"],
+        "content": content,
+        "status": "APPROVED",
+        "chunk_index": 0,
+        "chunk_key": f"k{pid}-0",
+        "revision": revision,
+        "valid_from": valid_from.isoformat(),
+        "valid_to": valid_to and valid_to.isoformat(),
+    }
+    return models.PointStruct(id=pid, vector=[1.0, 0.0, 0.0, 0.0], payload=payload)
+
+
+async def test_closed_chunks_are_left_out_unless_asked_about_their_time(qdrant):
+    await qdrant.upsert(
+        COLLECTION,
+        points=[point(1, "bảng payments", "1", T1, T2), point(2, "bảng payment_transactions", "2", T2, None)],
+    )
+
+    async def texts(as_of=None):
+        return [(h.content, h.revision) for h in await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10, as_of)]
+
+    assert await texts() == [("bảng payment_transactions", "2")]
+    assert await texts(T1 + timedelta(hours=1)) == [("bảng payments", "1")]
+    assert await texts(T1 - timedelta(hours=1)) == []
+
+
+async def test_chunks_written_before_provenance_count_as_current(qdrant):
+    legacy = models.PointStruct(
+        id=7,
+        vector=[1.0, 0.0, 0.0, 0.0],
+        payload={"spec_id": "SPC-1", "headings": [], "content": "Mật khẩu tối thiểu 12 ký tự", "status": "APPROVED"},
+    )
+    await qdrant.upsert(COLLECTION, points=[legacy])
+
+    hits = await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10)
+
+    assert [(h.content, h.revision, h.chunk_key) for h in hits] == [("Mật khẩu tối thiểu 12 ký tự", None, "")]

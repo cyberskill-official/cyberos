@@ -1,7 +1,8 @@
 """PoC-A evaluation (#297): three revisions of the mock specs through the temporal memory, measured.
 
 rev1 = mock_data; rev2 and rev3 = the files of poc/temporal/revN over the previous revision, minus the specs labels.yaml
-deletes. Each revision is ingested into Qdrant and Neo4j at its own time, with the real local models. Then:
+deletes. Each revision is ingested into the memory stores (MEMORY_BACKEND, or --backend: Qdrant + Neo4j for now) at
+its own time, with the real local models. Then:
 - labels.yaml: which entities and edges each spec must stop, start or keep stating (invalidation recall, wrong closes);
 - questions.yaml: ten questions asked for the time of a revision (as_of), judged on the top-5 search results, plus
   controls asked right after a revision (`ask_after`) that show a question can fail;
@@ -9,7 +10,8 @@ deletes. Each revision is ingested into Qdrant and Neo4j at its own time, with t
 
 WIPES the dev Qdrant collections and the whole Neo4j graph (local hosts only), and ingests mock_data again at the end.
 Usage, from ai/backend, with the dev stack, Ollama and the re-ranker running:
-  uv run --env-file ../.env python -m scripts.poc_temporal_eval --wipe [--out ../evidence/poc-a/eval.json]
+  uv run --env-file ../.env python -m scripts.poc_temporal_eval --wipe [--backend qdrant-neo4j] \
+    [--out ../evidence/poc-a/eval.json]
 """
 
 import argparse
@@ -24,14 +26,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import yaml
-from neo4j import AsyncGraphDatabase
 from qdrant_client import models
 
 from cyberos_ai.bootstrap import services
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
-from cyberos_ai.infrastructure.neo4j import Neo4jService
-from cyberos_ai.infrastructure.qdrant import QdrantVectorStore, ensure_collection
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.graph_extraction import GraphExtractor
 from cyberos_ai.services.graph_ingestion import ingest_graph_revision
@@ -71,38 +70,31 @@ def revision_files(name: str, previous: dict[str, Path], deleted: list[str]) -> 
     return {n: p for n, p in files.items() if load_source(p)[0].source_id not in deleted}
 
 
-async def wipe(s, driver, settings) -> None:
+async def wipe(stores, settings) -> None:
     for name in (settings.qdrant_collection, settings.documents_collection):
-        if await s.qdrant.collection_exists(name):
-            await s.qdrant.delete_collection(name)
-    await ensure_collection(s.qdrant, settings.qdrant_collection, settings.embedding_dimensions)
-    await s.tool_context.documents.ensure()
-    await driver.execute_query("MATCH (n) DETACH DELETE n")
+        if await stores.qdrant.collection_exists(name):
+            await stores.qdrant.delete_collection(name)
+    await stores.neo4j.execute_query("MATCH (n) DETACH DELETE n")
+    await stores.vectors.ensure()
+    await stores.documents.ensure()
+    await stores.graph.ensure()
 
 
-async def ingest_revision(files, deleted, *, s, store, extractor, embedder, settings) -> dict:
+async def ingest_revision(files, deleted, *, stores, extractor, embedder) -> dict:
     now = datetime.now(UTC)
     for spec_id in deleted:
-        await store.delete_source(spec_id, observed_at=now)
-        await vectors_of(s, settings).delete_source(spec_id)
-        await s.tool_context.documents.delete(spec_id)
+        await stores.graph.delete_source(spec_id, observed_at=now)
+        await stores.vectors.delete_source(spec_id)
+        await stores.documents.delete(spec_id)
     vector = await ingest_documents(
-        list(files),
-        embedder=embedder,
-        vectors=vectors_of(s, settings),
-        documents=s.tool_context.documents,
-        observed_at=now,
+        list(files), embedder=embedder, vectors=stores.vectors, documents=stores.documents, observed_at=now
     )
     graph = {}
     for path in files:
         source, chunks = load_source(path)
-        report = await ingest_graph_revision(source, chunks, extractor=extractor, store=store, observed_at=now)
+        report = await ingest_graph_revision(source, chunks, extractor=extractor, store=stores.graph, observed_at=now)
         graph[source.source_id] = asdict(report)
     return {"observed_at": now.isoformat(), "vector": asdict(vector), "graph": graph}
-
-
-def vectors_of(s, settings) -> QdrantVectorStore:
-    return QdrantVectorStore(s.qdrant, collection=settings.qdrant_collection, dimensions=settings.embedding_dimensions)
 
 
 async def stated(driver) -> dict[str, dict[str, set]]:
@@ -277,13 +269,15 @@ async def ask(s, questions: list[dict], times: dict[str, datetime]) -> list[dict
     return judged
 
 
-async def main(labels: dict, questions: list[dict]) -> dict:
+async def main(labels: dict, questions: list[dict], backend: str | None) -> dict:
     settings = get_settings()
+    if backend:
+        settings = settings.model_copy(update={"memory_backend": backend})
     require_local(settings)
-    auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
-    report: dict = {"revisions": {}, "labels": [], "questions": [], "delete": {}}
-    async with services(settings) as s, AsyncGraphDatabase.driver(settings.neo4j_uri, auth=auth) as driver:
-        store = Neo4jService(driver)
+    report: dict = {"backend": settings.memory_backend, "revisions": {}, "labels": [], "questions": [], "delete": {}}
+    async with services(settings) as s:
+        stores = s.stores
+        driver = stores.neo4j
         extractor = GraphExtractor(
             s.openai,
             model=settings.llm_model,
@@ -291,10 +285,9 @@ async def main(labels: dict, questions: list[dict]) -> dict:
             reasoning_effort=settings.llm_reasoning_effort,
         )
         embedder = EmbeddingService(s.openai, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
-        deps = {"s": s, "store": store, "extractor": extractor, "embedder": embedder, "settings": settings}
-        await wipe(s, driver, settings)
+        deps = {"stores": stores, "extractor": extractor, "embedder": embedder}
+        await wipe(stores, settings)
         try:
-            await store.ensure_constraints()
             times: dict[str, datetime] = {}
             files: dict[str, Path] = {}
             before: dict = {}
@@ -312,12 +305,11 @@ async def main(labels: dict, questions: list[dict]) -> dict:
                 before = after
                 report["questions"] += await ask(s, [q for q in questions if q.get("ask_after") == name], times)
             report["questions"] += await ask(s, [q for q in questions if not q.get("ask_after")], times)
-            report["delete"] = await leftovers(driver, s.qdrant, settings.qdrant_collection, "SPC-5")
+            report["delete"] = await leftovers(driver, stores.qdrant, settings.qdrant_collection, "SPC-5")
             report["summary"] = summarize(report)
         finally:  # whatever happened, the dev stores go back to mock_data
             log.info("restoring the dev stores to mock_data")
-            await wipe(s, driver, settings)
-            await store.ensure_constraints()
+            await wipe(stores, settings)
             await ingest_revision(revision_files("rev1", {}, []).values(), [], **deps)
     return report
 
@@ -327,12 +319,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--wipe", action="store_true", help="required: the run deletes the dev stores")
     parser.add_argument("--out", type=Path, default=Path("../evidence/poc-a/eval.json"))
+    parser.add_argument("--backend", choices=["qdrant-neo4j", "postgres"], help="default: MEMORY_BACKEND")
     args = parser.parse_args()
     if not args.wipe:
         raise SystemExit("this deletes the dev Qdrant collections and the Neo4j graph; pass --wipe to go on")
     labels = yaml.safe_load((DATA / "labels.yaml").read_text(encoding="utf-8"))
     questions = yaml.safe_load((DATA / "questions.yaml").read_text(encoding="utf-8"))
-    report = asyncio.run(main(labels, questions))
+    report = asyncio.run(main(labels, questions, args.backend))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
     print(json.dumps(report["summary"], ensure_ascii=False, indent=2))

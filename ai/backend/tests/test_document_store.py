@@ -2,13 +2,13 @@ import pytest
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.core.exceptions import DependencyUnavailableError
-from cyberos_ai.infrastructure.document_store import DocumentStore
+from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
 
 
 @pytest.fixture
 async def store():
     client = AsyncQdrantClient(location=":memory:")
-    s = DocumentStore(client, collection="sdd_documents")
+    s = QdrantDocumentStore(client, collection="sdd_documents")
     await s.ensure()
     yield s
     await client.close()
@@ -41,7 +41,7 @@ async def test_ensure_is_idempotent(store):
 async def test_an_unreachable_qdrant_is_reported_as_unavailable():
     client = AsyncQdrantClient(url="http://127.0.0.1:9", timeout=1, check_compatibility=False)
     with pytest.raises(DependencyUnavailableError):
-        await DocumentStore(client, collection="sdd_documents").get("SPC-1")
+        await QdrantDocumentStore(client, collection="sdd_documents").get("SPC-1")
     await client.close()
 
 

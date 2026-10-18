@@ -10,7 +10,6 @@ import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
 
-from fastapi import Request
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
@@ -28,10 +27,6 @@ _PAYLOAD_INDEXES = {
     "valid_from": models.PayloadSchemaType.DATETIME,
     "valid_to": models.PayloadSchemaType.DATETIME,
 }
-
-
-def get_qdrant(request: Request) -> AsyncQdrantClient:
-    return request.app.state.qdrant
 
 
 async def ensure_collection(client: AsyncQdrantClient, name: str, dimensions: int) -> bool:

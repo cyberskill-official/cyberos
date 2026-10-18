@@ -1,11 +1,12 @@
-"""Ingest SDD Markdown files into Qdrant, keeping their history (issue 1.2, PoC-A #297).
+"""Ingest SDD Markdown files into the vector store, keeping their history (issue 1.2, PoC-A/A2 #297).
 
 Usage (SOURCE_DIR defaults to mock_data):
   in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
   from ai/backend:       uv run --env-file ../.env python -m scripts.ingest_sdd_to_vector [SOURCE_DIR]
   forget a spec, past included:  ... -m scripts.ingest_sdd_to_vector --delete SPC-5
 Running it again is safe: only changed chunks are embedded; removed chunks are closed, not deleted (questions about the
-past still find them). Points written before PoC-A are replaced on their spec's next ingestion.
+past still find them). Points written before PoC-A are replaced on their spec's next ingestion. The store is
+MEMORY_BACKEND's: Qdrant (qdrant-neo4j) or Postgres.
 """
 
 import argparse
@@ -14,12 +15,10 @@ import logging
 import time
 from pathlib import Path
 
-from qdrant_client import AsyncQdrantClient
-
 from cyberos_ai.core.config import get_settings
-from cyberos_ai.infrastructure.document_store import DocumentStore
+from cyberos_ai.infrastructure.memory_backend import build_memory
 from cyberos_ai.infrastructure.openai_client import build_openai_client
-from cyberos_ai.infrastructure.qdrant import QdrantVectorStore, validity_filter
+from cyberos_ai.infrastructure.qdrant import validity_filter
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.ingestion import ingest_documents
 
@@ -29,37 +28,37 @@ log = logging.getLogger("ingest")
 async def main(paths: list[Path], delete: list[str]) -> None:
     settings = get_settings()
     openai_client = build_openai_client(settings)
-    qdrant = AsyncQdrantClient(url=settings.qdrant_url)
     embedder = EmbeddingService(openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
-    collection = settings.qdrant_collection
     started = time.perf_counter()
     try:
-        vectors = QdrantVectorStore(qdrant, collection=collection, dimensions=settings.embedding_dimensions)
-        await vectors.ensure()
-        documents = DocumentStore(qdrant, collection=settings.documents_collection)
-        await documents.ensure()
-        for spec_id in delete:
-            removed = await vectors.delete_source(spec_id)
-            await documents.delete(spec_id)
-            log.info("%s deleted: %d points", spec_id, removed)
-        if paths:
-            report = await ingest_documents(paths, embedder=embedder, vectors=vectors, documents=documents)
-            total = (await qdrant.count(collection, exact=True)).count
-            current = (await qdrant.count(collection, count_filter=validity_filter(None), exact=True)).count
-            log.info(
-                "ingested %d documents, %d chunks (%d embedded, %d closed) in %.1fs; "
-                "collection %s holds %d points, %d current",
-                report.documents,
-                report.chunks,
-                report.added,
-                report.closed,
-                time.perf_counter() - started,
-                collection,
-                total,
-                current,
-            )
+        async with build_memory(settings) as stores:
+            await stores.vectors.ensure()
+            await stores.documents.ensure()
+            for spec_id in delete:
+                removed = await stores.vectors.delete_source(spec_id)
+                await stores.documents.delete(spec_id)
+                log.info("%s deleted: %d chunks", spec_id, removed)
+            if paths:
+                report = await ingest_documents(
+                    paths, embedder=embedder, vectors=stores.vectors, documents=stores.documents
+                )
+                log.info(
+                    "ingested %d documents, %d chunks (%d embedded, %d closed) in %.1fs into %s",
+                    report.documents,
+                    report.chunks,
+                    report.added,
+                    report.closed,
+                    time.perf_counter() - started,
+                    stores.backend,
+                )
+                if stores.qdrant is not None:
+                    collection = settings.qdrant_collection
+                    total = (await stores.qdrant.count(collection, exact=True)).count
+                    current = (
+                        await stores.qdrant.count(collection, count_filter=validity_filter(None), exact=True)
+                    ).count
+                    log.info("collection %s holds %d points, %d current", collection, total, current)
     finally:
-        await qdrant.close()
         await openai_client.close()
 
 

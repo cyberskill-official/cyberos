@@ -30,7 +30,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with services(settings) as built:
-            app.state.qdrant = built.qdrant
+            app.state.stores = built.stores
             app.state.retriever = built.retriever
             app.state.tool_context = built.tool_context
             app.state.memory = built.memory

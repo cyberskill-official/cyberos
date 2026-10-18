@@ -1,4 +1,4 @@
-"""Extract a knowledge graph from SDD Markdown files into Neo4j, keeping its history (issue 1.3, PoC-A #297).
+"""Extract a knowledge graph from SDD Markdown files into the graph store, keeping its history (issue 1.3, PoC-A/A2).
 
 Usage (PATH is a Markdown file or a directory of them; default: mock_data):
   in the ai-backend container:  docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph [PATH ...]
@@ -7,7 +7,8 @@ Usage (PATH is a Markdown file or a directory of them; default: mock_data):
 Running it again is safe: only chunks that changed go to the model, and the facts of removed chunks are closed (kept
 for questions about the past). A spec whose model call still fails after the retries (a timeout, the model down) is
 not applied at all and the others go on; the run then exits 1 naming it, so run again. A graph written before PoC-A
-has no provenance: drop it once with --drop-legacy, then ingest again.
+has no provenance: drop it once with --drop-legacy, then ingest again. The store is MEMORY_BACKEND's: Neo4j
+(qdrant-neo4j) or Postgres.
 """
 
 import argparse
@@ -17,10 +18,9 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from neo4j import AsyncGraphDatabase
-
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
+from cyberos_ai.infrastructure.memory_backend import build_memory
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.services.graph_extraction import GraphExtractor
@@ -65,7 +65,6 @@ async def ingest_paths(paths: list[Path], *, extractor, store, now: datetime) ->
 async def main(paths: list[Path], delete: list[str], drop_legacy: bool) -> list[str]:
     settings = get_settings()
     openai_client = build_openai_client(settings)
-    auth = (settings.neo4j_user, settings.neo4j_password.get_secret_value())
     extractor = GraphExtractor(
         openai_client,
         model=settings.llm_model,
@@ -74,16 +73,19 @@ async def main(paths: list[Path], delete: list[str], drop_legacy: bool) -> list[
     )
     now = datetime.now(UTC)
     try:
-        async with AsyncGraphDatabase.driver(settings.neo4j_uri, auth=auth) as driver:
-            store = Neo4jService(driver)
-            await store.ensure_constraints()
-            if drop_legacy:
-                log.info("dropped %d nodes and relationships written before PoC-A", await store.drop_legacy())
-            elif await store.legacy_count():
-                raise SystemExit(
-                    "the graph holds facts written before PoC-A (no provenance): run once with --drop-legacy, "
-                    "then ingest again"
-                )
+        async with build_memory(settings) as stores:
+            store = stores.graph
+            await store.ensure()
+            if isinstance(store, Neo4jService):  # only a Neo4j graph can hold facts written before PoC-A
+                if drop_legacy:
+                    log.info("dropped %d nodes and relationships written before PoC-A", await store.drop_legacy())
+                elif await store.legacy_count():
+                    raise SystemExit(
+                        "the graph holds facts written before PoC-A (no provenance): run once with --drop-legacy, "
+                        "then ingest again"
+                    )
+            elif drop_legacy:
+                log.warning("--drop-legacy ignored: the %s graph has no facts written before PoC-A", stores.backend)
             for spec_id in delete:
                 result = await store.delete_source(spec_id, observed_at=now)
                 log.info(

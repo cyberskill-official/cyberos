@@ -117,6 +117,13 @@ class Neo4jService:
         self._driver = driver
         self._database = database
 
+    async def ensure(self) -> None:
+        """The GraphStore port's setup: the constraints, with Neo4j down reported as a dependency error."""
+        try:
+            await self.ensure_constraints()
+        except (ServiceUnavailable, AuthError) as exc:
+            raise DependencyUnavailableError("neo4j", str(exc)) from exc
+
     async def ensure_constraints(self) -> None:
         """A uniqueness constraint (and its index) on `id` for every node label and Source; safe to run again."""
         for label in [*ID_PREFIX, _SOURCE_LABEL]:

@@ -11,7 +11,9 @@ from cyberos_ai.services.memory_ports import SpecDocument
 _NAMESPACE = uuid.UUID("0b8f3c2e-4f4a-4c38-9f0e-5c1b6a7d2e91")
 
 
-class DocumentStore:
+class QdrantDocumentStore:
+    """The DocumentStore port on one vectorless Qdrant collection."""
+
     def __init__(self, client: AsyncQdrantClient, *, collection: str) -> None:
         self._client = client
         self._collection = collection
