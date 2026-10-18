@@ -48,6 +48,8 @@ pythonpath = ["."]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# the in-memory Qdrant of the tests ignores payload indexes and says so; the server uses them
+filterwarnings = ["ignore:Payload indexes have no effect in the local Qdrant:UserWarning"]
 
 [dependency-groups]
 dev = [

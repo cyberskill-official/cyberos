@@ -1,12 +1,33 @@
-"""Qdrant connection and collection setup."""
+"""Qdrant connection, collection setup and the Qdrant vector store (PoC-A, PoC-A2 #297).
 
-from datetime import datetime
+A point is keyed by (spec_id, chunk key, valid_from), so a chunk put back later starts a new interval. A revision
+upserts its new chunks before it closes the removed ones (`valid_to` set; the point stays, for questions about the
+past), so a failed embedding writes nothing. Points written before PoC-A (no `chunk_key`) are deleted on their spec's
+next revision.
+"""
+
+import uuid
+from collections import defaultdict
+from datetime import UTC, datetime
 
 from fastapi import Request
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
+from cyberos_ai.services.chunking import SpecChunk
+from cyberos_ai.services.memory_ports import ChunkHit, EmbeddedChunk, VectorRevisionResult
+from cyberos_ai.services.provenance import SourceRevision
+
+UPSERT_BATCH = 100
+_POINT_NAMESPACE = uuid.UUID("5f0c1e52-8a9e-4d0b-9a57-3c6a1c9b2e10")
+_BEFORE_PROVENANCE = datetime(1970, 1, 1, tzinfo=UTC)  # the valid_from a point written before PoC-A reports
+_PAYLOAD_INDEXES = {
+    "spec_id": models.PayloadSchemaType.KEYWORD,
+    "chunk_key": models.PayloadSchemaType.KEYWORD,
+    "valid_from": models.PayloadSchemaType.DATETIME,
+    "valid_to": models.PayloadSchemaType.DATETIME,
+}
 
 
 def get_qdrant(request: Request) -> AsyncQdrantClient:
@@ -71,3 +92,116 @@ async def search_chunks(
             raise DependencyUnavailableError("qdrant", detail) from exc
         raise DependencyUnavailableError("qdrant", f"HTTP {exc.status_code}") from exc
     return response.points
+
+
+class QdrantVectorStore:
+    """The VectorStore port on one Qdrant collection."""
+
+    def __init__(self, client: AsyncQdrantClient, *, collection: str, dimensions: int) -> None:
+        self._client = client
+        self._collection = collection
+        self._dimensions = dimensions
+
+    async def ensure(self) -> bool:
+        created = await ensure_collection(self._client, self._collection, self._dimensions)
+        # the filters of a revision and of a search; Postgres has its own indexes, so the comparison stays fair
+        for field, schema in _PAYLOAD_INDEXES.items():
+            await self._client.create_payload_index(self._collection, field_name=field, field_schema=schema)
+        return created
+
+    async def known_chunk_keys(self, source_id: str) -> set[str]:
+        return set(await self._open_points(source_id))
+
+    async def apply_revision(
+        self, source: SourceRevision, *, added: list[EmbeddedChunk], removed: set[str], observed_at: datetime
+    ) -> VectorRevisionResult:
+        await self._drop_legacy(source.source_id)
+        open_points = await self._open_points(source.source_id)
+        points = [
+            models.PointStruct(
+                id=point_id(source.source_id, e.key, observed_at),
+                vector=e.vector,
+                payload=_payload(source, e.key, e.chunk, observed_at),
+            )
+            for e in added
+        ]
+        for i in range(0, len(points), UPSERT_BATCH):
+            await self._client.upsert(self._collection, points=points[i : i + UPSERT_BATCH])
+        stale = [pid for key in removed for pid in open_points.get(key, [])]
+        if stale:
+            await self._client.set_payload(
+                self._collection, payload={"valid_to": observed_at.isoformat()}, points=stale
+            )
+        return VectorRevisionResult(added=len(points), closed=len(stale))
+
+    async def delete_source(self, source_id: str) -> int:
+        """Every point of the spec, closed ones included: a deleted source leaves nothing behind."""
+        of_spec = models.Filter(must=[_of_spec(source_id)])
+        removed = (await self._client.count(self._collection, count_filter=of_spec, exact=True)).count
+        await self._client.delete(self._collection, points_selector=models.FilterSelector(filter=of_spec))
+        return removed
+
+    async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]:
+        points = await search_chunks(self._client, self._collection, vector, limit, as_of)
+        return [_hit(p) for p in points]
+
+    async def _drop_legacy(self, spec_id: str) -> None:
+        legacy = models.Filter(
+            must=[_of_spec(spec_id), models.IsEmptyCondition(is_empty=models.PayloadField(key="chunk_key"))]
+        )
+        await self._client.delete(self._collection, points_selector=models.FilterSelector(filter=legacy))
+
+    async def _open_points(self, spec_id: str) -> dict[str, list[str]]:
+        """The spec's open points by chunk key (a key normally has one point; more only after a crash mid-run)."""
+        still_open = models.Filter(
+            must=[_of_spec(spec_id), models.IsEmptyCondition(is_empty=models.PayloadField(key="valid_to"))]
+        )
+        found: dict[str, list[str]] = defaultdict(list)
+        offset = None
+        while True:
+            points, offset = await self._client.scroll(
+                self._collection,
+                scroll_filter=still_open,
+                limit=256,
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            for point in points:
+                if "chunk_key" in point.payload:  # a point from before PoC-A: the next revision deletes it
+                    found[point.payload["chunk_key"]].append(str(point.id))
+            if offset is None:
+                return found
+
+
+def point_id(spec_id: str, key: str, valid_from: datetime) -> str:
+    return str(uuid.uuid5(_POINT_NAMESPACE, f"{spec_id}#{key}#{valid_from.isoformat()}"))
+
+
+def _payload(source: SourceRevision, key: str, chunk: SpecChunk, now: datetime) -> dict:
+    # `revision` is the spec revision the chunk was first written in: an unchanged chunk keeps its point, and so its
+    # first revision, across later revisions of the document
+    return chunk.model_dump() | {
+        "chunk_key": key,
+        "revision": source.revision,
+        "valid_from": now.isoformat(),
+        "valid_to": None,
+    }
+
+
+def _hit(point: models.ScoredPoint) -> ChunkHit:
+    payload = point.payload
+    valid_from = payload.get("valid_from")
+    return ChunkHit(
+        spec_id=payload["spec_id"],
+        chunk_key=payload.get("chunk_key", ""),
+        valid_from=datetime.fromisoformat(valid_from) if valid_from else _BEFORE_PROVENANCE,
+        headings=payload["headings"],
+        content=payload["content"],
+        revision=payload.get("revision"),
+        score=point.score,
+    )
+
+
+def _of_spec(spec_id: str) -> models.FieldCondition:
+    return models.FieldCondition(key="spec_id", match=models.MatchValue(value=spec_id))

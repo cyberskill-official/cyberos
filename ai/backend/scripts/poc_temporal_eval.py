@@ -31,11 +31,11 @@ from cyberos_ai.bootstrap import services
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.neo4j import Neo4jService
-from cyberos_ai.infrastructure.qdrant import ensure_collection
+from cyberos_ai.infrastructure.qdrant import QdrantVectorStore, ensure_collection
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.graph_extraction import GraphExtractor
 from cyberos_ai.services.graph_ingestion import ingest_graph_revision
-from cyberos_ai.services.ingestion import delete_source_chunks, ingest_documents, load_source
+from cyberos_ai.services.ingestion import ingest_documents, load_source
 
 log = logging.getLogger("poc_temporal_eval")
 DATA = Path("poc/temporal")
@@ -84,13 +84,12 @@ async def ingest_revision(files, deleted, *, s, store, extractor, embedder, sett
     now = datetime.now(UTC)
     for spec_id in deleted:
         await store.delete_source(spec_id, observed_at=now)
-        await delete_source_chunks(s.qdrant, settings.qdrant_collection, spec_id)
+        await vectors_of(s, settings).delete_source(spec_id)
         await s.tool_context.documents.delete(spec_id)
     vector = await ingest_documents(
         list(files),
         embedder=embedder,
-        qdrant=s.qdrant,
-        collection=settings.qdrant_collection,
+        vectors=vectors_of(s, settings),
         documents=s.tool_context.documents,
         observed_at=now,
     )
@@ -100,6 +99,10 @@ async def ingest_revision(files, deleted, *, s, store, extractor, embedder, sett
         report = await ingest_graph_revision(source, chunks, extractor=extractor, store=store, observed_at=now)
         graph[source.source_id] = asdict(report)
     return {"observed_at": now.isoformat(), "vector": asdict(vector), "graph": graph}
+
+
+def vectors_of(s, settings) -> QdrantVectorStore:
+    return QdrantVectorStore(s.qdrant, collection=settings.qdrant_collection, dimensions=settings.embedding_dimensions)
 
 
 async def stated(driver) -> dict[str, dict[str, set]]:

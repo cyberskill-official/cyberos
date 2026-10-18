@@ -19,9 +19,9 @@ from qdrant_client import AsyncQdrantClient
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.infrastructure.document_store import DocumentStore
 from cyberos_ai.infrastructure.openai_client import build_openai_client
-from cyberos_ai.infrastructure.qdrant import ensure_collection, validity_filter
+from cyberos_ai.infrastructure.qdrant import QdrantVectorStore, validity_filter
 from cyberos_ai.services.embedding import EmbeddingService
-from cyberos_ai.services.ingestion import delete_source_chunks, ingest_documents
+from cyberos_ai.services.ingestion import ingest_documents
 
 log = logging.getLogger("ingest")
 
@@ -34,17 +34,16 @@ async def main(paths: list[Path], delete: list[str]) -> None:
     collection = settings.qdrant_collection
     started = time.perf_counter()
     try:
-        await ensure_collection(qdrant, collection, settings.embedding_dimensions)
+        vectors = QdrantVectorStore(qdrant, collection=collection, dimensions=settings.embedding_dimensions)
+        await vectors.ensure()
         documents = DocumentStore(qdrant, collection=settings.documents_collection)
         await documents.ensure()
         for spec_id in delete:
-            removed = await delete_source_chunks(qdrant, collection, spec_id)
+            removed = await vectors.delete_source(spec_id)
             await documents.delete(spec_id)
             log.info("%s deleted: %d points", spec_id, removed)
         if paths:
-            report = await ingest_documents(
-                paths, embedder=embedder, qdrant=qdrant, collection=collection, documents=documents
-            )
+            report = await ingest_documents(paths, embedder=embedder, vectors=vectors, documents=documents)
             total = (await qdrant.count(collection, exact=True)).count
             current = (await qdrant.count(collection, count_filter=validity_filter(None), exact=True)).count
             log.info(
