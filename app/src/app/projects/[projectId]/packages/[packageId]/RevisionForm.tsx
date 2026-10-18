@@ -10,7 +10,7 @@ type Criterion = { id: string; text: string; check: string };
 type Task = { id: string; title: string; criteria: string };   // criteria covered, comma-separated in the form
 export type RevisionFormState = { title: string; text: string; requirements: string; criteria: Criterion[]; plan: string; tasks: Task[]; nonGoals: string; policy: string; other: string };
 export const EMPTY_FORM: RevisionFormState = { title: "", text: "", requirements: "", criteria: [], plan: "", tasks: [], nonGoals: "",
-  policy: "CONST-SDD-001 v0.1", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
+  policy: "CONST-SDD-001 v0.7", other: JSON.stringify({ adr_refs: [], open_inputs: [], attachments: [] }, null, 2) };
 
 const FORM_KEYS = ["spec_set", "criteria", "plan", "tasks", "non_goals", "policy_version"];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
