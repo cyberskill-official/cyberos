@@ -1,6 +1,9 @@
 -- The memory of the Postgres backend (PoC-A2, #297), spec section 5. The extensions live in public (one per database);
 -- the tables have no schema prefix: ensure_schema() creates the schema and runs this file with search_path = <schema>,
 -- public. {dimensions} is EMBEDDING_DIMENSIONS. Every statement is IF NOT EXISTS: running it again changes nothing.
+-- Two deviations from spec section 5 (PoC-A2 review): the foreign keys do not cascade, so a delete racing another
+-- source's revision fails instead of silently dropping that source's rows (delete_source removes children itself);
+-- and the assertions get full indexes on their fact, since the open-only ones cannot serve a past time or a delete.
 CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
@@ -38,16 +41,16 @@ CREATE INDEX IF NOT EXISTS entities_name_trgm ON entities USING gin (name gin_tr
 
 CREATE TABLE IF NOT EXISTS relations (
     id   bigserial PRIMARY KEY,
-    src  text NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    src  text NOT NULL REFERENCES entities (id),
     type text NOT NULL,                     -- DEFINES, CALLS, MODIFIES, DEPENDS_ON
-    dst  text NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    dst  text NOT NULL REFERENCES entities (id),
     UNIQUE (src, type, dst)
 );
 CREATE INDEX IF NOT EXISTS relations_dst ON relations (dst);
 
 -- graph: assertions, one row per (fact, source, chunk) for each interval of validity
 CREATE TABLE IF NOT EXISTS entity_assertions (
-    entity_id  text        NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    entity_id  text        NOT NULL REFERENCES entities (id),
     source_id  text        NOT NULL,
     chunk_key  text        NOT NULL,
     valid_from timestamptz NOT NULL,
@@ -56,9 +59,10 @@ CREATE TABLE IF NOT EXISTS entity_assertions (
 CREATE UNIQUE INDEX IF NOT EXISTS entity_assertions_open
     ON entity_assertions (entity_id, source_id, chunk_key) WHERE valid_to IS NULL;
 CREATE INDEX IF NOT EXISTS entity_assertions_source ON entity_assertions (source_id, chunk_key);
+CREATE INDEX IF NOT EXISTS entity_assertions_entity ON entity_assertions (entity_id);
 
 CREATE TABLE IF NOT EXISTS relation_assertions (
-    relation_id bigint      NOT NULL REFERENCES relations (id) ON DELETE CASCADE,
+    relation_id bigint      NOT NULL REFERENCES relations (id),
     source_id   text        NOT NULL,
     chunk_key   text        NOT NULL,
     valid_from  timestamptz NOT NULL,
@@ -67,6 +71,7 @@ CREATE TABLE IF NOT EXISTS relation_assertions (
 CREATE UNIQUE INDEX IF NOT EXISTS relation_assertions_open
     ON relation_assertions (relation_id, source_id, chunk_key) WHERE valid_to IS NULL;
 CREATE INDEX IF NOT EXISTS relation_assertions_source ON relation_assertions (source_id, chunk_key);
+CREATE INDEX IF NOT EXISTS relation_assertions_relation ON relation_assertions (relation_id);
 
 CREATE TABLE IF NOT EXISTS graph_sources (
     id           text PRIMARY KEY,

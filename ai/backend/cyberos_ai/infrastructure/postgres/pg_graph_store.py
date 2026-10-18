@@ -15,7 +15,7 @@ from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailab
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.graph_models import GraphExtraction
 from cyberos_ai.services.graph_text import GraphFact, graph_fact
-from cyberos_ai.services.memory_ports import DeleteResult, RevisionResult
+from cyberos_ai.services.memory_ports import DeleteResult, RevisionResult, StaleRevisionError
 from cyberos_ai.services.provenance import SourceRevision
 
 # VALID(t) over an assertion row `a`: open now, or valid_from <= t < valid_to (the rule of every store)
@@ -97,6 +97,15 @@ class PgGraphStore:
 
         async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(hashtext('graph:' || $1))", source_id)
+            # the plan was made from the chunk keys before a minutes-long extraction: kept ∪ removed is what it read.
+            # Another run may have applied since. A key it removed, or one it added that this plan does not add too,
+            # would leave stale facts open or close current ones for good; a key both add is the same chunk, re-asserted
+            planned = kept | removed
+            stored = set(
+                await connection.fetchval(f"SELECT chunk_keys FROM {s}.graph_sources WHERE id = $1", source_id) or []
+            )
+            if not planned <= stored <= planned | added.keys():
+                raise StaleRevisionError(f"{source_id}: its chunk keys changed since this revision was planned")
             # the relations this revision touches, and which of them hold now: opened/closed are counted over them only
             touched = await self._relation_ids(connection, triples) | {
                 r["relation_id"]

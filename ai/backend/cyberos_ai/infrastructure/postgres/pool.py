@@ -38,6 +38,10 @@ async def create_pool(settings: Settings, *, schema: str | None = None) -> async
         raise _cannot_connect(dsn, exc) from None
     try:
         await connection.execute(_EXTENSIONS)
+    except asyncpg.PostgresError as exc:  # e.g. a role that may not create extensions
+        raise DependencyUnavailableError(
+            "postgres", f"cannot create the vector and pg_trgm extensions ({type(exc).__name__})"
+        ) from exc
     finally:
         await connection.close()
     try:
@@ -96,26 +100,47 @@ class LazyPool:
 PoolLike = asyncpg.Pool | LazyPool  # what the Postgres stores run their queries on
 
 
+_UNAVAILABLE = (
+    OSError,
+    TimeoutError,
+    asyncpg.PostgresConnectionError,
+    asyncpg.InterfaceError,
+    asyncpg.OperatorInterventionError,  # 57: shutting down, cannot connect now, query cancelled
+    asyncpg.InsufficientResourcesError,  # 53: too many connections, disk full
+    asyncpg.InvalidAuthorizationSpecificationError,  # 28: a password refused on reconnect
+)
+_NOT_INITIALISED = (asyncpg.UndefinedTableError, asyncpg.InvalidSchemaNameError)
+
+
 @asynccontextmanager
 async def postgres_unavailable() -> AsyncIterator[None]:
-    """Postgres down or the pool closed, as the 503 every backing service gives."""
+    """Postgres down, full or not set up yet, as the 503 every backing service gives (the search's fail-safe paths
+    and the tools' "store unavailable" answer depend on it)."""
     try:
         yield
-    except (
-        OSError,
-        TimeoutError,
-        asyncpg.PostgresConnectionError,
-        asyncpg.CannotConnectNowError,
-        asyncpg.InterfaceError,
-    ) as exc:
+    except _NOT_INITIALISED as exc:
+        raise DependencyUnavailableError(
+            "postgres",
+            f"the memory tables do not exist ({type(exc).__name__}): "
+            "run POST /api/v1/system/init-db, then the ingestion",
+        ) from exc
+    except _UNAVAILABLE as exc:
         raise DependencyUnavailableError("postgres", type(exc).__name__) from exc
 
 
 def _cannot_connect(dsn: str, exc: BaseException) -> DependencyUnavailableError:
     # `from None` at the raise: asyncpg's own message may repeat the DSN
+    return DependencyUnavailableError("postgres", f"cannot connect to {_server(dsn)} ({type(exc).__name__})")
+
+
+def _server(dsn: str) -> str:
+    """host:port of the DSN, unless the DSN is ambiguous: a password with an unencoded '@' or '/' would otherwise be
+    split into a "host" that is a piece of the password."""
     try:
         parts = urlsplit(dsn)
-        where = f"{parts.hostname or 'localhost'}:{parts.port or 5432}"
+        host, port, password = parts.hostname or "localhost", parts.port or 5432, parts.password
     except ValueError:
-        where = "the configured server"
-    return DependencyUnavailableError("postgres", f"cannot connect to {where} ({type(exc).__name__})")
+        return "the configured server"
+    if dsn.partition("://")[2].count("@") > 1 or (password and host in password):
+        return "the configured server"
+    return f"{host}:{port}"

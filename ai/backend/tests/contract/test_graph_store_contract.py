@@ -10,7 +10,7 @@ import pytest
 
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
-from cyberos_ai.services.memory_ports import DeleteResult
+from cyberos_ai.services.memory_ports import DeleteResult, StaleRevisionError
 from cyberos_ai.services.provenance import SourceRevision
 from tests.contract.conftest import T1, T2, T3
 
@@ -306,3 +306,21 @@ async def test_deleting_a_source_leaves_a_shared_fact_valid_only_while_the_other
 
 async def test_deleting_an_unknown_source_deletes_nothing(graph_store, tag):
     assert await graph_store.delete_source(f"{tag}-SPC-404", observed_at=T1) == DeleteResult(0, 0)
+
+
+async def test_a_revision_planned_from_chunk_keys_another_run_changed_is_refused(graph_store, tag, request):
+    xfail_on_neo4j(graph_store, request, "PoC-A known limit: Neo4j applies a revision planned from stale chunk keys")
+    await graph_store.apply_revision(
+        SourceRevision(f"{tag}-SPC-1", "1", "h1"),
+        added={"k1": graph(tag, "login", f"{tag}_spc_1"), "k2": graph(tag, "logout", f"{tag}_spc_1")},
+        removed=set(),
+        kept=set(),
+        observed_at=T1,
+    )
+    # two runs both planned from {k1, k2}; the extraction takes minutes, so the second applies after the first
+    await apply(graph_store, tag, graph(tag, "signup", f"{tag}_spc_1"), key="k3", removed={"k2"}, kept={"k1"}, at=T2)
+
+    with pytest.raises(StaleRevisionError):
+        await apply(graph_store, tag, graph(tag, "reset", f"{tag}_spc_1"), key="k4", removed={"k1"}, kept={"k2"}, at=T3)
+
+    assert await graph_store.known_chunk_keys(f"{tag}-SPC-1") == {"k1", "k3"}

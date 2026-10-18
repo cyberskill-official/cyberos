@@ -5,7 +5,7 @@ import openai
 import pytest
 
 from cyberos_ai.services.graph_models import GraphExtraction, Node
-from cyberos_ai.services.memory_ports import RevisionResult
+from cyberos_ai.services.memory_ports import RevisionResult, StaleRevisionError
 from scripts.ingest_sdd_to_graph import ingest_paths
 
 AT = datetime(2026, 10, 1, tzinfo=UTC)
@@ -63,3 +63,26 @@ async def test_a_model_without_structured_output_stops_the_run(tmp_path):
             [spec(tmp_path / "a.md", "SPC-A")], extractor=FailingFor("SPC-A", error), store=store, now=AT
         )
     assert store.applied == []
+
+
+class StaleFor(Store):
+    """Refuses the revision of `spec_id`, as a store does when another run changed its chunk keys meanwhile."""
+
+    def __init__(self, spec_id):
+        super().__init__()
+        self.spec_id = spec_id
+
+    async def apply_revision(self, source, **kwargs):
+        if source.source_id == self.spec_id:
+            raise StaleRevisionError(f"{source.source_id}: chunk keys changed since the plan")
+        return await super().apply_revision(source, **kwargs)
+
+
+async def test_a_spec_another_run_changed_meanwhile_is_deferred(tmp_path, caplog):
+    paths = [spec(tmp_path / "a.md", "SPC-A"), spec(tmp_path / "b.md", "SPC-B")]
+    store = StaleFor("SPC-A")
+
+    deferred = await ingest_paths(paths, extractor=FailingFor("none", RuntimeError()), store=store, now=AT)
+
+    assert deferred == ["SPC-A"]
+    assert store.applied == ["SPC-B"]

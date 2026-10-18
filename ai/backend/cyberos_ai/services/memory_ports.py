@@ -58,6 +58,10 @@ class SpecDocument:
     content: str  # the Markdown file as written, frontmatter included
 
 
+class StaleRevisionError(Exception):
+    """A graph revision was planned from chunk keys another run has changed since; plan it again (PoC-A2)."""
+
+
 class VectorStore(Protocol):
     async def ensure(self) -> bool: ...  # True when it was created
 

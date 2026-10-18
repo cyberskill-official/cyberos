@@ -14,6 +14,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from types import SimpleNamespace
 from typing import Any
+from urllib.parse import urlsplit
 
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.masking import make_mask
@@ -163,6 +164,7 @@ def secrets_of(settings: Settings) -> list[str | None]:
         value(settings.supabase_jwt_secret),
         value(settings.langfuse_secret_key),
         value(settings.postgres_url),  # the whole DSN: it holds the password
+        settings.postgres_url and urlsplit(settings.postgres_url.get_secret_value()).password,  # and alone
     ]
 
 

@@ -6,7 +6,8 @@ Usage (PATH is a Markdown file or a directory of them; default: mock_data):
   forget a spec and every fact only it stated:  ... -m scripts.ingest_sdd_to_graph --delete SPC-5
 Running it again is safe: only chunks that changed go to the model, and the facts of removed chunks are closed (kept
 for questions about the past). A spec whose model call still fails after the retries (a timeout, the model down) is
-not applied at all and the others go on; the run then exits 1 naming it, so run again. A graph written before PoC-A
+not applied at all and the others go on; the run then exits 1 naming it, so run again. So is a spec another run
+applied meanwhile (Postgres refuses a revision planned from chunk keys that changed). A graph written before PoC-A
 has no provenance: drop it once with --drop-legacy, then ingest again. The store is MEMORY_BACKEND's: Neo4j
 (qdrant-neo4j) or Postgres.
 """
@@ -26,6 +27,7 @@ from cyberos_ai.infrastructure.openai_client import build_openai_client
 from cyberos_ai.services.graph_extraction import GraphExtractor
 from cyberos_ai.services.graph_ingestion import ingest_graph_revision
 from cyberos_ai.services.ingestion import load_source
+from cyberos_ai.services.memory_ports import StaleRevisionError
 from cyberos_ai.services.openai_retry import is_transient
 
 log = logging.getLogger("ingest_graph")
@@ -40,7 +42,7 @@ async def ingest_paths(paths: list[Path], *, extractor, store, now: datetime) ->
         try:
             report = await ingest_graph_revision(source, chunks, extractor=extractor, store=store, observed_at=now)
         except Exception as exc:
-            if not is_transient(exc):
+            if not (is_transient(exc) or isinstance(exc, StaleRevisionError)):
                 raise
             log.warning("%s not applied (%s): run again", source.source_id, type(exc).__name__)
             deferred.append(source.source_id)

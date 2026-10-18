@@ -184,3 +184,4 @@ def test_the_postgres_password_is_masked_in_traces():
     settings = make_settings(**KEYS, memory_backend="postgres", postgres_url=dsn)
 
     assert dsn in secrets_of(settings)
+    assert "s3cret-pass" in secrets_of(settings)  # alone too: a log or error may show it without the rest of the DSN
