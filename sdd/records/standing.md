@@ -108,6 +108,8 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 
 - **SDD 1.0** is a complete SDD module, used to build CyberOS and distributable as a self-hosted package (install, upgrade, first admin without SQL, licence); distribution needs baseline revision v0.3 first - DEC-157 (open: baseline-v03-distribution).
 
+- **Preview environment** `cyberos-preview` on Vercel against the staging branch, test data only, authorized for the pilot; no release or live use - DEC-158 (open: preview-setup).
+
 ## 4. Spend and environment facts
 
 - Spend authorized for the pilot environment — DEC-017, **as amended**: PITR line withdrawn (DEC-027); Vercel Pro platform fee not incremental because the CyberSkill Pro team already exists (DEC-024); extra deploying seat not taken up until an engineer is named (DEC-029). Any other add-on, cloud AI spend or evaluation budget needs its own entry.
@@ -141,7 +143,6 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 | T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
-| preview-environment | Isolated environment for the first Gate 2 (T-READY01-01) and the recovery drill (T-PLAN02-09); since revision v0.7 (DEC-090) qualifying evaluation runs need none: Vercel projects are still pending and no decision authorizes a preview deployment | PRG-399 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |
 | kit-licence | Customer terms for the privately distributed kit, before the first outside project receives it (DEC-103) | PRG-582 |
 | review-channel | Where C-36 review content lives for CyberOS's own gates: GUI review fields or GitHub reviews (REC-AUDIT-001 F-10; closure ledger 2026-10-08) | PRG-586 |
