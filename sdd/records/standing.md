@@ -106,6 +106,8 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 - **SDD direction (2026-10-17):** the pilot release is GUI-first; real work moves into the web app - DEC-153 (evaluation: PRG-1031; spec-v09-pilot done: revision v0.9, Gate 1 DEC-156, PRG-1046). A coding agent's result returns as SDD's own result file that a person uploads, checks and submits; agent API submission waits until after readiness - DEC-154 (spec-debt-DEC-154 paid by revision v0.9, PRG-1045).
 - **Records diet:** monthly verbatim archive of closed progress rows with its hash, one row per session with a live-session lock, rows of about 400 characters, standing.md as current state only, lows batched monthly unless they touch a user journey; CyberOS's own records move into the app in Phase 2 - DEC-155 (records-diet done, PRG-1036: one-row sessions and row length from PRG-1035; open: archive-2026-10, the first monthly move).
 
+- **SDD 1.0** is a complete SDD module, used to build CyberOS and distributable as a self-hosted package (install, upgrade, first admin without SQL, licence); distribution needs baseline revision v0.3 first - DEC-157 (open: baseline-v03-distribution).
+
 ## 4. Spend and environment facts
 
 - Spend authorized for the pilot environment — DEC-017, **as amended**: PITR line withdrawn (DEC-027); Vercel Pro platform fee not incremental because the CyberSkill Pro team already exists (DEC-024); extra deploying seat not taken up until an engineer is named (DEC-029). Any other add-on, cloud AI spend or evaluation budget needs its own entry.
