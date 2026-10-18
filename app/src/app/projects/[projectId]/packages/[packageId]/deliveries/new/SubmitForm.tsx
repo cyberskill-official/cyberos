@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
 import { normCommit, sameCommit } from "@/ui/outcomes";
+import { parseResultFile, type ResultFill } from "@/handoff/result";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -29,6 +30,20 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   // runs that match only as a short or full hex id (DEC-135): they count when you or a declared human recorded them, but cannot be named
   const byPrefix = runs.filter((x) => normCommit(outputRef) !== "" && !forOutput.includes(x) && sameCommit(x.output_commit, outputRef));
   const extraIds = extra.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  // REQ-J05-06 / AC-51: an sdd-result.json from the agent fills the fields below; it submits nothing (the person submits).
+  const [imported, setImported] = useState(""); const [fileAtts, setFileAtts] = useState<Record<string, ResultFill["evidence"][number]["attachments"]>>({});
+  async function importResult(file: File | undefined) {
+    if (!file) return;
+    const r = parseResultFile(await file.text(), { packageId, revisionId, revisionSha256: revisionSha, criteria: criteria.map((c) => c.id) });
+    if (!r.ok) { setImported(`Not imported: ${r.reason}.`); return; }
+    const f = r.fill;
+    setOutputRef(f.outputRef); setOutputSha(f.outputSha256); setTool(f.tool);
+    const listed = f.runs.filter((id) => runs.some((x) => x.id.toLowerCase() === id && normCommit(x.output_commit) === normCommit(f.outputRef)));
+    setNamed(listed); setExtra(f.runs.filter((id) => !listed.includes(id)).join(", "));
+    setEv((cur) => cur.map((e) => { const x = f.evidence.find((y) => y.criterion_id === e.criterion_id); return x ? { ...e, result: x.result, summary: x.summary } : e; }));
+    setFileAtts(Object.fromEntries(f.evidence.filter((x) => x.attachments.length > 0).map((x) => [x.criterion_id, x.attachments])));
+    setImported(`Filled from ${file.name}. Check every field, declare who is accountable, attach the files it names (with performer and observation time), then submit.`);
+  }
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
@@ -66,6 +81,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   return (
     <>
       <Panel title="Delivered version">
+        <p><label>Import result file (sdd-result.json) <input type="file" accept=".json,application/json" onChange={(e) => void importResult(e.target.files?.[0])} /></label>{" "}
+          <small>The import fills the form only; nothing is submitted until you press Submit.</small></p>
+        {imported && <p role="status">{imported}</p>}
         {!delivery && <p><label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: "50%" }} /></label></p>}
         {delivery && <p>Version {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
         <p><label>Delivered version (commit id or other exact reference) <input value={outputRef} onChange={(e) => setOutputRef(e.target.value)} style={{ width: "40%" }} /></label></p>
@@ -108,6 +126,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td>
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" style={{ fontFamily: "monospace" }} />
+                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a) => `${a.path} (${a.sha256.slice(0, 12)})`).join(", ")}; attach it here.</small></>}
                 {att[i] && <><br /><small role="status">{att[i]}</small></>}
               </td>
               <td>

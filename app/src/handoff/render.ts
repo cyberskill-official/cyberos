@@ -5,6 +5,7 @@
 import { block, inline } from "@/adapters/markdown";
 import { criteriaOf, stableJson, tasksOf } from "@/adapters/common";
 import { file, type ProjectedFile } from "@/adapters/types";
+import { RESULT_FILE, RESULT_SCHEMA, RESULT_SCHEMA_LINES, resultTemplate } from "./result";
 
 export type HandoffSource = {
   revision: { id: string; rev: number; status: string; content: Record<string, unknown>; content_sha256: string; created_at: string };
@@ -39,7 +40,9 @@ export function renderHandoff(src: HandoffSource, i: HandoffInput): { checkpoint
     openFindings: src.open_findings,
     expectedReturn: { where: resultForm, fields: ["revision (this approvedSource: id and content_sha256)", "outputRef — the commit or artifact delivered", "outputSha256 (optional)",
       "toolLabel — the agent/tool used (not attribution)", "declarations — the accountable human contributor(s) and, separately, the human operator of each agent with the agent label",
-      "evidence — one entry per required check: criterion_id, result (pass|fail|not_run), summary, check_ref, attachments by sha256"], criteria: checks.map((x) => x.id) },
+      `evidence — one entry per required check: criterion_id, result (pass|fail|not-applicable), summary, attachments by sha256 — written by the agent to ${RESULT_FILE}, which the person imports into the result form`],
+      criteria: checks.map((x) => x.id),
+      resultFile: { name: RESULT_FILE, schema: RESULT_SCHEMA, template: resultTemplate({ packageId: src.package.id, revisionId: src.revision.id, revisionSha256: src.revision.content_sha256 }, checks.map((x) => x.id)) } },
     rules: ["This package grants nothing: approvals, scope, authorization and acceptance are CyberOS records (C-15, C-19).",
       "Work only within boundedScope; anything else is a proposal for a new revision (C-13).",
       "Verify the current authorization before continuing; a changed approved revision or a pause means stop and reconcile.",
@@ -63,13 +66,16 @@ export function renderHandoff(src: HandoffSource, i: HandoffInput): { checkpoint
     ...progress.map((p) => `- Progress (${inline(p.status)})${p.task_ref ? ` ${inline(p.task_ref)}` : ""} by ${inline(p.by)}${p.note ? `: ${inline(p.note)}` : ""}`), "",
     "## Open findings", "", ...(src.open_findings.length ? src.open_findings.map((f) => `- ${f.code} [${f.severity}${f.criterion_id ? `, ${inline(f.criterion_id)}` : ""}] on ${inline(f.delivery_title)} v${f.version}: ${inline(f.text)}`) : ["- None open."]), "",
     "## What to return", "", `Submit through the CyberOS result form: ${resultForm}`, "", ...checkpoint.expectedReturn.fields.map((x) => `- ${x}`), "",
+    `## Result file (${RESULT_FILE})`, "",
+    `When the work is done, write \`${RESULT_FILE}\` (schema ${RESULT_SCHEMA}) at the root of your working tree. The person imports it into the result form, checks every field, attaches any files it names and submits under their own account; the file submits nothing and gives you no credential.`, "",
+    ...RESULT_SCHEMA_LINES, "", "Template for this handoff:", "", "```json", JSON.stringify(checkpoint.expectedReturn.resultFile.template, null, 2), "```", "",
     "## Rules", "", ...checkpoint.rules.map((r) => `- ${r}`), "",
     "## Specification (verbatim, for context)", "", block((c.spec_set as Record<string, unknown> | undefined)?.text ?? "(none)"), "",
   ];
   const handoffMd = lines.join("\n");
   const prompt = [`You are continuing work handed off from CyberOS. Read HANDOFF.md in this folder first and follow it exactly.`,
     `Approved revision ${src.revision.content_sha256} of "${src.package.title}"; tasks in scope: ${i.taskIds.join(", ")}; base ${i.baseRef}${i.patchRef ? `; work so far ${i.patchRef}` : ""}.`,
-    `Before changing anything, confirm with the human that CyberOS still shows this revision as current and the package as active. Return results only through the CyberOS result form against these ids.`].join("\n") + "\n";
+    `Before changing anything, confirm with the human that CyberOS still shows this revision as current and the package as active. Return results only through the CyberOS result form against these ids: when done, write ${RESULT_FILE} as HANDOFF.md describes, for the human to import.`].join("\n") + "\n";
   const cursorRule = ["---", "description: CyberOS handoff — read HANDOFF.md before working", "globs:", "alwaysApply: true", "---", "",
     "Read `HANDOFF.md` at the root of this handoff package before doing anything, and follow it. It is the only source of scope, checks and rules for this work; this rule adds nothing else.", ""].join("\n");
   const claudeMd = ["# CyberOS handoff", "", "Read `HANDOFF.md` in this folder before doing anything, and follow it. It is the only source of scope, checks and rules for this work; this file adds nothing else.", ""].join("\n");
