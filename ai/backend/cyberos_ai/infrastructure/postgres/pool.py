@@ -1,0 +1,78 @@
+"""The asyncpg pool of the Postgres memory backend, and its connection errors as dependency errors (PoC-A2, #297).
+
+The DSN holds the password: no error, log line or traceback built here carries it, only the host and port.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+
+import asyncpg
+from pgvector.asyncpg import register_vector
+
+from cyberos_ai.core.config import Settings
+from cyberos_ai.core.exceptions import DependencyUnavailableError
+
+CONNECT_TIMEOUT_SECONDS = 2  # a search must fail fast when Postgres is down
+COMMAND_TIMEOUT_SECONDS = 10
+_EXTENSIONS = (
+    "CREATE EXTENSION IF NOT EXISTS vector SCHEMA public; CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public"
+)
+# what connecting can raise: refused or unresolvable host, timeout, bad credentials or database, malformed DSN
+_CONNECT_ERRORS = (OSError, TimeoutError, asyncpg.PostgresError, asyncpg.InterfaceError)
+
+
+async def create_pool(settings: Settings, *, schema: str | None = None) -> asyncpg.Pool:
+    """A pool whose search_path is `schema` (default POSTGRES_SCHEMA), then public, with the pgvector codec.
+
+    The extensions are created first, on their own connection: the codec of every pooled connection needs the vector
+    type, which a fresh database does not have yet.
+    """
+    if settings.postgres_url is None:
+        raise DependencyUnavailableError("postgres", "POSTGRES_URL is not set")
+    dsn = settings.postgres_url.get_secret_value()
+    try:
+        connection = await asyncpg.connect(dsn, timeout=CONNECT_TIMEOUT_SECONDS)
+    except _CONNECT_ERRORS as exc:
+        raise _cannot_connect(dsn, exc) from None
+    try:
+        await connection.execute(_EXTENSIONS)
+    finally:
+        await connection.close()
+    try:
+        return await asyncpg.create_pool(
+            dsn,
+            min_size=1,
+            max_size=settings.postgres_pool_size,
+            timeout=CONNECT_TIMEOUT_SECONDS,
+            command_timeout=COMMAND_TIMEOUT_SECONDS,
+            server_settings={"search_path": f"{schema or settings.postgres_schema}, public"},
+            init=register_vector,
+        )
+    except _CONNECT_ERRORS as exc:
+        raise _cannot_connect(dsn, exc) from None
+
+
+@asynccontextmanager
+async def postgres_unavailable() -> AsyncIterator[None]:
+    """Postgres down or the pool closed, as the 503 every backing service gives."""
+    try:
+        yield
+    except (
+        OSError,
+        TimeoutError,
+        asyncpg.PostgresConnectionError,
+        asyncpg.CannotConnectNowError,
+        asyncpg.InterfaceError,
+    ) as exc:
+        raise DependencyUnavailableError("postgres", type(exc).__name__) from exc
+
+
+def _cannot_connect(dsn: str, exc: BaseException) -> DependencyUnavailableError:
+    # `from None` at the raise: asyncpg's own message may repeat the DSN
+    try:
+        parts = urlsplit(dsn)
+        where = f"{parts.hostname or 'localhost'}:{parts.port or 5432}"
+    except ValueError:
+        where = "the configured server"
+    return DependencyUnavailableError("postgres", f"cannot connect to {where} ({type(exc).__name__})")

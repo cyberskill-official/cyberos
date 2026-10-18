@@ -1,41 +1,16 @@
+import os
+import traceback
+import uuid
+from urllib.parse import urlsplit, urlunsplit
+
 import pytest
 from qdrant_client import AsyncQdrantClient
 
-from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
 from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
-
-
-@pytest.fixture
-async def store():
-    client = AsyncQdrantClient(location=":memory:")
-    s = QdrantDocumentStore(client, collection="sdd_documents")
-    await s.ensure()
-    yield s
-    await client.close()
-
-
-async def test_a_spec_is_stored_whole_and_read_back_by_id(store):
-    await store.put("SPC-2", title="Luồng thanh toán", content="---\nid: SPC-2\n---\n# 1. Tổng quan\n| a | b |\n")
-
-    doc = await store.get("SPC-2")
-
-    assert doc.spec_id == "SPC-2" and doc.title == "Luồng thanh toán"
-    assert doc.content == "---\nid: SPC-2\n---\n# 1. Tổng quan\n| a | b |\n"
-
-
-async def test_storing_again_replaces_the_previous_text(store):
-    await store.put("SPC-2", title="v1", content="old")
-    await store.put("SPC-2", title="v2", content="new")
-
-    assert (await store.get("SPC-2")).content == "new"
-
-
-async def test_an_unknown_spec_is_none(store):
-    assert await store.get("SPC-404") is None
-
-
-async def test_ensure_is_idempotent(store):
-    await store.ensure()
+from cyberos_ai.infrastructure.postgres.pg_document_store import PgDocumentStore
+from cyberos_ai.infrastructure.postgres.pool import create_pool
+from tests.conftest import make_settings
 
 
 async def test_an_unreachable_qdrant_is_reported_as_unavailable():
@@ -45,17 +20,37 @@ async def test_an_unreachable_qdrant_is_reported_as_unavailable():
     await client.close()
 
 
-async def test_all_specs_are_listed_by_id(store):
-    await store.put("SPC-2", title="Thanh toán", content="b")
-    await store.put("SPC-1", title="Đăng nhập", content="a")
+async def test_an_unreachable_postgres_is_unavailable_and_never_shows_the_dsn(caplog):
+    settings = make_settings(postgres_url="postgresql://u:s3cret-pass@127.0.0.1:9/db")
 
-    assert [(d.spec_id, d.title) for d in await store.all()] == [("SPC-1", "Đăng nhập"), ("SPC-2", "Thanh toán")]
+    with pytest.raises(DependencyUnavailableError) as raised:
+        await create_pool(settings, schema="test_unreachable")
+
+    assert "127.0.0.1:9" in str(raised.value)
+    shown = "".join(traceback.format_exception(raised.value))  # the chained causes included
+    assert "s3cret-pass" not in shown and "s3cret-pass" not in caplog.text
 
 
-async def test_a_deleted_spec_is_gone(store):
-    await store.put("SPC-5", title="Từ điển dữ liệu", content="---\nid: SPC-5\n---\n")
+async def test_ensure_refuses_a_schema_built_for_another_embedding_size(pg_pool, pg_schema):
+    await PgDocumentStore(pg_pool, schema=pg_schema, dimensions=4).ensure()
 
-    await store.delete("SPC-5")
-    await store.delete("SPC-5")  # deleting again is not an error
+    with pytest.raises(CollectionMismatchError, match="4-dimensional"):
+        await PgDocumentStore(pg_pool, schema=pg_schema, dimensions=8).ensure()
 
-    assert await store.get("SPC-5") is None
+
+async def test_a_fresh_database_without_the_extension_gets_one(pg_pool):
+    # per-test schemas cannot show this: the extension is database-wide, so a new database is needed
+    name = f"test_db_{uuid.uuid4().hex[:8]}"
+    await pg_pool.execute(f'CREATE DATABASE "{name}"')
+    try:
+        fresh = urlunsplit(urlsplit(os.environ["POSTGRES_URL"])._replace(path=f"/{name}"))
+        pool = await create_pool(make_settings(postgres_url=fresh))
+        try:
+            store = PgDocumentStore(pool, schema="memory", dimensions=4)
+            await store.ensure()
+            await store.put("SPC-1", title="Đăng nhập", content="a")
+            assert (await store.get("SPC-1")).title == "Đăng nhập"
+        finally:
+            await pool.close()
+    finally:
+        await pg_pool.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')

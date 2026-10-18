@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from qdrant_client import AsyncQdrantClient
 
+from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
+from cyberos_ai.infrastructure.postgres.pg_document_store import PgDocumentStore
 from cyberos_ai.infrastructure.qdrant import QdrantVectorStore
 
 DIMENSIONS = 4
@@ -37,3 +39,25 @@ async def vector_store(request):
     await store.ensure()
     yield store
     await client.close()
+
+
+@pytest.fixture(params=["qdrant", "postgres"])
+def document_store(request):
+    """A fresh, ensured document store of each backend."""
+    return request.getfixturevalue(f"{request.param}_document_store")
+
+
+@pytest.fixture
+async def qdrant_document_store():
+    client = AsyncQdrantClient(location=":memory:")
+    store = QdrantDocumentStore(client, collection="contract_documents")
+    await store.ensure()
+    yield store
+    await client.close()
+
+
+@pytest.fixture
+async def postgres_document_store(pg_pool, pg_schema):
+    store = PgDocumentStore(pg_pool, schema=pg_schema, dimensions=DIMENSIONS)
+    await store.ensure()
+    return store

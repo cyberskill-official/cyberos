@@ -1,0 +1,77 @@
+-- The memory of the Postgres backend (PoC-A2, #297), spec section 5. The extensions live in public (one per database);
+-- the tables have no schema prefix: ensure_schema() creates the schema and runs this file with search_path = <schema>,
+-- public. {dimensions} is EMBEDDING_DIMENSIONS. Every statement is IF NOT EXISTS: running it again changes nothing.
+CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
+
+-- vector memory
+CREATE TABLE IF NOT EXISTS chunks (
+    id          bigserial PRIMARY KEY,
+    spec_id     text        NOT NULL,
+    chunk_key   text        NOT NULL,
+    revision    text        NOT NULL,       -- the spec's revision when the chunk was first written
+    headings    text[]      NOT NULL,
+    content     text        NOT NULL,
+    status      text        NOT NULL,
+    chunk_index integer     NOT NULL,
+    embedding   vector({dimensions}) NOT NULL,
+    valid_from  timestamptz NOT NULL,
+    valid_to    timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS chunks_open_key ON chunks (spec_id, chunk_key) WHERE valid_to IS NULL;
+CREATE INDEX IF NOT EXISTS chunks_spec ON chunks (spec_id);
+CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS documents (
+    spec_id text PRIMARY KEY,
+    title   text NOT NULL,
+    content text NOT NULL
+);
+
+-- graph: identities
+CREATE TABLE IF NOT EXISTS entities (
+    id    text PRIMARY KEY,                 -- e.g. "db_table:users"
+    label text NOT NULL,                    -- ontology label (Spec, Feature, Database_Table, API_Endpoint, Role)
+    name  text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS entities_name_trgm ON entities USING gin (name gin_trgm_ops);
+
+CREATE TABLE IF NOT EXISTS relations (
+    id   bigserial PRIMARY KEY,
+    src  text NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    type text NOT NULL,                     -- DEFINES, CALLS, MODIFIES, DEPENDS_ON
+    dst  text NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    UNIQUE (src, type, dst)
+);
+CREATE INDEX IF NOT EXISTS relations_dst ON relations (dst);
+
+-- graph: assertions, one row per (fact, source, chunk) for each interval of validity
+CREATE TABLE IF NOT EXISTS entity_assertions (
+    entity_id  text        NOT NULL REFERENCES entities (id) ON DELETE CASCADE,
+    source_id  text        NOT NULL,
+    chunk_key  text        NOT NULL,
+    valid_from timestamptz NOT NULL,
+    valid_to   timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS entity_assertions_open
+    ON entity_assertions (entity_id, source_id, chunk_key) WHERE valid_to IS NULL;
+CREATE INDEX IF NOT EXISTS entity_assertions_source ON entity_assertions (source_id, chunk_key);
+
+CREATE TABLE IF NOT EXISTS relation_assertions (
+    relation_id bigint      NOT NULL REFERENCES relations (id) ON DELETE CASCADE,
+    source_id   text        NOT NULL,
+    chunk_key   text        NOT NULL,
+    valid_from  timestamptz NOT NULL,
+    valid_to    timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS relation_assertions_open
+    ON relation_assertions (relation_id, source_id, chunk_key) WHERE valid_to IS NULL;
+CREATE INDEX IF NOT EXISTS relation_assertions_source ON relation_assertions (source_id, chunk_key);
+
+CREATE TABLE IF NOT EXISTS graph_sources (
+    id           text PRIMARY KEY,
+    revision     text        NOT NULL,
+    content_hash text        NOT NULL,
+    observed_at  timestamptz NOT NULL,
+    chunk_keys   text[]      NOT NULL       -- the chunks with an extraction (PoC-A's (:Source))
+);

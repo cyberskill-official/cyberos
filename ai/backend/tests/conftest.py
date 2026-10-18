@@ -1,11 +1,15 @@
-"""Shared test helpers: settings for an app under test, and Supabase user tokens it accepts."""
+"""Shared test helpers: settings for an app under test, Supabase user tokens it accepts, a Postgres schema per test."""
 
+import os
 import time
+import uuid
 
 import jwt
 import pytest
 
 from cyberos_ai.core.config import Settings
+from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.infrastructure.postgres.pool import create_pool
 
 SUPABASE_URL = "https://project.supabase.co"
 JWT_SECRET = "test-jwt-secret-at-least-32-bytes-long!!"
@@ -51,3 +55,26 @@ def user_token(**overrides) -> str:
 
 def auth_headers(**overrides) -> dict[str, str]:
     return {"Authorization": f"Bearer {user_token(**overrides)}"}
+
+
+@pytest.fixture
+def pg_schema() -> str:
+    return f"test_{uuid.uuid4().hex[:8]}"
+
+
+@pytest.fixture
+async def pg_pool(pg_schema):
+    """A pool on the Postgres of POSTGRES_URL whose search_path is a fresh schema, dropped afterwards (PoC-A2).
+
+    Skips without POSTGRES_URL or a reachable server; POSTGRES_REQUIRED=1 turns that into a failure."""
+    unavailable = pytest.fail if os.environ.get("POSTGRES_REQUIRED") == "1" else pytest.skip
+    url = os.environ.get("POSTGRES_URL")
+    if not url:
+        unavailable("POSTGRES_URL not set")
+    try:
+        pool = await create_pool(make_settings(postgres_url=url), schema=pg_schema)
+    except DependencyUnavailableError as exc:
+        unavailable(str(exc))
+    yield pool
+    await pool.execute(f'DROP SCHEMA IF EXISTS "{pg_schema}" CASCADE')
+    await pool.close()
