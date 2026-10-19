@@ -2,7 +2,9 @@
 // Supabase provides the `auth` schema; here it is shimmed so auth.uid() reads a session setting.
 // Real-branch runs (Vitest against a Supabase branch, architecture §1) replace this file's `open()` only.
 import { PGlite } from "@electric-sql/pglite";
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { connectPool } from "../scripts/pg-connect.mjs";
@@ -45,6 +47,18 @@ async function openRemote(url: string): Promise<Db> {
 
 export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
+  return migrated();
+}
+
+/** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
+ *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
+async function migrated(): Promise<PGlite> {
+  const dir = join(__dirname, "..", "supabase", "migrations");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json")));
+  for (const f of files) key.update(f).update(readFileSync(join(dir, f)));
+  const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
+  if (existsSync(cache)) return new PGlite({ loadDataDir: new Blob([readFileSync(cache)]) });
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -77,10 +91,10 @@ export async function open(): Promise<Db> {
     grant all on storage.buckets to service_role;
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
-  const dir = join(__dirname, "..", "supabase", "migrations");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(dir, f), "utf8"));
-  }
+  for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
+  const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
+  writeFileSync(part, Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()));
+  renameSync(part, cache);
   return db;
 }
 
