@@ -131,36 +131,76 @@ async def evaluate(
     answer: Callable[[str], Awaitable[tuple[str, list[str]]]],
     judge: Judge,
     delay: float = 0.0,
+    output_path: Path | None = None,
 ) -> list[Result]:
     """Answers and scores the questions one at a time; a question that fails is reported, not scored."""
     results = []
-    for n, question in enumerate(questions, start=1):
-        if n > 1 and delay:
-            await asyncio.sleep(delay)
-        result, started = Result(question), time.perf_counter()
-        try:
-            result.answer, result.contexts = await answer(question.question)
-            result.latency_s = time.perf_counter() - started
-            if not result.contexts:
-                raise ValueError("no context: the agent's tools returned nothing to judge against")
-            result.context_precision = _score(
-                await judge.context_precision(question.question, question.expected, result.contexts)
-            )
-            result.faithfulness = _score(await judge.faithfulness(question.question, result.answer, result.contexts))
-        except Exception as error:
-            result.context_precision = result.faithfulness = None
-            result.error = f"{type(error).__name__}: {error}"
-        log.info(
-            "[%d/%d] CP %s  F %s  %.0f s  %s%s",
-            n,
-            len(questions),
-            _fmt(result.context_precision) or "-",
-            _fmt(result.faithfulness) or "-",
-            result.latency_s,
-            question.question[:70],
-            f"  ERROR {result.error}" if result.error else "",
+    file_handle = None
+    csv_writer = None
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        file_handle = open(output_path, "w", encoding="utf-8-sig", newline="")  # noqa: ASYNC230
+        csv_writer = csv.writer(file_handle)
+        csv_writer.writerow(
+            [
+                "Question",
+                "Source_Spec_ID",
+                "Context_Precision",
+                "Faithfulness",
+                "Answer",
+                "Contexts",
+                "Latency_s",
+                "Error",
+            ]
         )
-        results.append(result)
+        file_handle.flush()
+
+    try:
+        for n, question in enumerate(questions, start=1):
+            if n > 1 and delay:
+                await asyncio.sleep(delay)
+            result, started = Result(question), time.perf_counter()
+            try:
+                result.answer, result.contexts = await answer(question.question)
+                result.latency_s = time.perf_counter() - started
+                if not result.contexts:
+                    raise ValueError("no context: the agent's tools returned nothing to judge against")
+                result.context_precision = _score(
+                    await judge.context_precision(question.question, question.expected, result.contexts)
+                )
+                faithfulness = await judge.faithfulness(question.question, result.answer, result.contexts)
+                result.faithfulness = _score(faithfulness)
+            except Exception as error:
+                result.context_precision = result.faithfulness = None
+                result.error = f"{type(error).__name__}: {error}"
+            log.info(
+                "[%d/%d] CP %s  F %s  %.0f s  %s%s",
+                n,
+                len(questions),
+                _fmt(result.context_precision) or "-",
+                _fmt(result.faithfulness) or "-",
+                result.latency_s,
+                question.question[:70],
+                f"  ERROR {result.error}" if result.error else "",
+            )
+            results.append(result)
+            if csv_writer and file_handle:
+                csv_writer.writerow(
+                    [
+                        result.question.question,
+                        ";".join(result.question.spec_ids),
+                        _fmt(result.context_precision),
+                        _fmt(result.faithfulness),
+                        result.answer,
+                        "\n---\n".join(result.contexts),
+                        f"{result.latency_s:.1f}",
+                        result.error,
+                    ]
+                )
+                file_handle.flush()
+    finally:
+        if file_handle is not None:
+            file_handle.close()
     return results
 
 
@@ -316,7 +356,7 @@ async def main(argv: Sequence[str] | None = None) -> int:
             messages = await agent.run_once("eval", f"{run}-{next(numbers)}", question, built.tool_context)
             return str(messages[-1].content), contexts_of(messages)
 
-        results = await evaluate(questions, answer, judge, delay=judge_settings.delay_seconds)
+        results = await evaluate(questions, answer, judge, delay=judge_settings.delay_seconds, output_path=args.output)
 
     write_report(results, args.output)
     text, passed = summarize(results, args.min_precision, args.min_faithfulness)

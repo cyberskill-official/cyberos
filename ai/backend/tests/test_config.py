@@ -152,3 +152,11 @@ def test_a_schema_name_that_is_not_an_identifier_is_refused():
 
     with pytest.raises(ValidationError, match="should match pattern"):
         make_settings(postgres_schema="memory; drop")
+
+
+def test_embedding_base_url_and_api_key_are_optional(clean_env, monkeypatch):
+    required_env(monkeypatch, EMBEDDING_BASE_URL="http://ollama:11434/v1", EMBEDDING_API_KEY="sk-embed")
+    s = Settings()
+    assert s.embedding_base_url == "http://ollama:11434/v1"
+    assert s.embedding_api_key.get_secret_value() == "sk-embed"
+

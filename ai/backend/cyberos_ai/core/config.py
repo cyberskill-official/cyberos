@@ -30,6 +30,9 @@ class Settings(BaseSettings):
 
     # unset or empty: the OpenAI API; otherwise an OpenAI-compatible server such as Ollama or LM Studio
     openai_base_url: str | None = None
+    # separate base URL and API key for embeddings when LLM uses a completion-only provider (e.g. DeepSeek)
+    embedding_base_url: str | None = None
+    embedding_api_key: SecretStr | None = None
     # only for projects still signing with the legacy JWT secret (HS256); asymmetric keys come from the JWKS endpoint
     supabase_jwt_secret: SecretStr | None = None
     neo4j_user: str = "neo4j"
@@ -51,6 +54,8 @@ class Settings(BaseSettings):
     # tool calls per question, the catalog and the specs read included (12 proposed on #268; the 5 agreed on #266,
     # point 7, was for an agent that only searched); at most 50, a backstop for loops
     agent_max_tool_calls: int = Field(default=12, ge=1, le=50)
+    # when False: pure chunk-based RAG (does not read whole specs into prompt, saving 90%+ tokens on large docs)
+    agent_read_specs: bool = True
     # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
     cors_origins: str = ""
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret

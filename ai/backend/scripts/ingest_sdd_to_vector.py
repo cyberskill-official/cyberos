@@ -17,7 +17,7 @@ from pathlib import Path
 
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.infrastructure.memory_backend import build_memory
-from cyberos_ai.infrastructure.openai_client import build_openai_client
+from cyberos_ai.infrastructure.openai_client import build_embedding_client
 from cyberos_ai.infrastructure.qdrant import validity_filter
 from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.ingestion import ingest_documents
@@ -27,8 +27,10 @@ log = logging.getLogger("ingest")
 
 async def main(paths: list[Path], delete: list[str]) -> None:
     settings = get_settings()
-    openai_client = build_openai_client(settings)
-    embedder = EmbeddingService(openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions)
+    embedding_client = build_embedding_client(settings)
+    embedder = EmbeddingService(
+        embedding_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions
+    )
     started = time.perf_counter()
     try:
         async with build_memory(settings) as stores:
@@ -59,7 +61,7 @@ async def main(paths: list[Path], delete: list[str]) -> None:
                     ).count
                     log.info("collection %s holds %d points, %d current", collection, total, current)
     finally:
-        await openai_client.close()
+        await embedding_client.close()
 
 
 if __name__ == "__main__":

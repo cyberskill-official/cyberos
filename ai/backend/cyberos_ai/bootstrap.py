@@ -15,7 +15,7 @@ from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
 from cyberos_ai.infrastructure.memory_backend import MemoryStores, build_memory
-from cyberos_ai.infrastructure.openai_client import build_openai_client
+from cyberos_ai.infrastructure.openai_client import build_embedding_client, build_openai_client
 from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing, build_tracing
 from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.services.embedding import EmbeddingService
@@ -50,11 +50,12 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
     async with build_memory(settings) as stores:
         tracing = build_tracing(settings)
         openai_client = build_openai_client(settings, tracing)
+        embedding_client = build_embedding_client(settings, tracing)
         reranker_http = httpx.AsyncClient(base_url=settings.reranker_url, timeout=10)
         redis = Redis.from_url(settings.redis_url)
         retriever = HybridRetriever(
             embedder=EmbeddingService(
-                openai_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions
+                embedding_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions
             ),
             vectors=stores.vectors,
             term_extractor=QueryEntityExtractor(
@@ -96,6 +97,8 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
             await memory.wait_idle()
             await redis.aclose()
             await reranker_http.aclose()
+            if embedding_client is not openai_client:
+                await embedding_client.close()
             await openai_client.close()
             try:  # the SDK exports in the background; what is left is flushed here, within a bound
                 await asyncio.wait_for(asyncio.to_thread(tracing.shutdown), TRACING_SHUTDOWN_SECONDS)
@@ -114,7 +117,7 @@ def build_chat_agent(built: Services, settings: Settings, tools: ToolRegistry, p
         memory=built.memory,
         persona=persona,
         max_tool_calls=settings.agent_max_tool_calls,
-        selector=built.spec_selector,
+        selector=built.spec_selector if settings.agent_read_specs else None,
         thorough_model=built.thorough_chat_model,
         tracing=built.tracing,
     )

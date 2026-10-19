@@ -35,3 +35,40 @@ async def test_the_question_catalog_and_limit_reach_the_model_as_a_strict_struct
 
 async def test_a_bad_answer_selects_nothing():
     assert await selector(FakeChatAPI("not json")).select("q", CATALOG, limit=4) == []
+
+
+async def test_selector_falls_back_to_json_object_when_json_schema_unavailable():
+    import httpx
+    import openai
+
+    class FallbackFakeChatAPI:
+        def __init__(self):
+            self.calls = []
+
+        async def create(self, **kwargs):
+            self.calls.append(kwargs)
+            if kwargs["response_format"].get("type") == "json_schema":
+                raise openai.BadRequestError(
+                    message="This response_format type is unavailable now",
+                    response=httpx.Response(400, request=httpx.Request("POST", "http://test")),
+                    body={"error": {"message": "unavailable"}},
+                )
+            from types import SimpleNamespace
+
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content=json.dumps({"spec_ids": ["SPC-2"]}), refusal=None
+                        )
+                    )
+                ]
+            )
+
+    api = FallbackFakeChatAPI()
+    result = await selector(api).select("Kịch bản thanh toán", CATALOG, limit=2)
+    assert result == ["SPC-2"]
+    assert len(api.calls) == 2
+    assert api.calls[0]["response_format"]["type"] == "json_schema"
+    assert api.calls[1]["response_format"]["type"] == "json_object"
+
