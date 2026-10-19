@@ -55,6 +55,25 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(edited).toEqual({ ...pred, tasks: [{ ...pred.tasks[0], title: "b" }] });
   });
 
+  it("a plan that is not {text: string} and list entries that are not strings survive the round trip (review L1)", () => {
+    const base = { spec_set: { title: "T", text: "x" }, policy_version: "CONST-SDD-001 v0.7", criteria: [], tasks: [] };
+    for (const plan of ["p", { t: "plan" }, { text: 3, steps: ["s"] }, ["a", "b"]]) expect(formToContent(contentToForm({ ...base, plan }))).toEqual({ ...base, plan });
+    const lists = { ...base, spec_set: { ...base.spec_set, requirements: [1, "r", { id: "R-2" }] }, plan: { text: "p" },
+      tasks: [{ id: "T-1", criteria: ["AC-1", { id: "AC-2", weight: 2 }, null] }] };
+    expect(formToContent(contentToForm(lists))).toEqual(lists);
+    const f = contentToForm({ ...base, plan: "p" });
+    expect(f.plan).toBe("p");   // shown as written, no quotes
+    expect(formToContent({ ...f, plan: "q" }).plan).toBe("q");   // an edited string plan stays a string
+    const g = contentToForm(lists);   // edited lists keep the entries the form cannot show, after the edited ones
+    const e = formToContent({ ...g, requirements: "r\ns", tasks: g.tasks.map((t) => ({ ...t, criteria: "AC-1, AC-3" })) });
+    expect((e.spec_set as Record<string, unknown>).requirements).toEqual(["r", "s", 1, { id: "R-2" }]);
+    expect((e.tasks as Array<Record<string, unknown>>)[0].criteria).toEqual(["AC-1", "AC-3", { id: "AC-2", weight: 2 }, null]);
+    const j = contentToForm({ ...base, plan: { t: "plan" } });
+    expect(formToContent({ ...j, plan: '{"t":"new"}' }).plan).toEqual({ t: "new" });   // a JSON plan is edited as JSON
+    expect(() => formToContent({ ...j, plan: "not json" })).toThrow(/plan/i);
+    expect(formToContent(draftToForm(DRAFT, j)).plan).toEqual({ text: DRAFT.plan_tasks.join("\n") });   // a draft's plan is plain text again
+  });
+
   it("the package page pre-fills the form from the current approved predecessor, as labelled fields with no JSON template", async () => {
     const pkg = (await q("create_package", [state.project, "Predecessor", U.stephen, rid()])).package_id;
     const c = { spec_set: { title: "Pred title", text: "Pred text" }, policy_version: "CONST-SDD-001 v0.7", adr_refs: [],
