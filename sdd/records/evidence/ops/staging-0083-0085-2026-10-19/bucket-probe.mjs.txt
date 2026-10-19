@@ -1,0 +1,195 @@
+// One live staging probe; original domain functions, pinned SQL transaction, real Storage.
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createHash, randomUUID } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+
+const dir = dirname(fileURLToPath(import.meta.url));
+const root = resolve(dir, '../../..');
+const app = resolve(root, 'app');
+const requireApp = createRequire(resolve(app, 'package.json'));
+const ts = requireApp('typescript');
+const { createClient } = requireApp('@supabase/supabase-js');
+const { connectClient } = await import(resolve(app, 'scripts/pg-connect.mjs'));
+const ref = 'aizqfuyuyghzzwgyiffm';
+const origin = `https://${ref}.supabase.co`;
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const event = (name, details = {}) => console.log(JSON.stringify({ at: new Date().toISOString(), event: name, ...details }));
+const safeFetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url ?? input);
+  assert.equal(url.origin, origin, 'Storage request must target staging');
+  return fetch(input, { ...init, redirect: 'error' });
+};
+const report = { sourceCommit: 'efee5bf4a830be61c681521bf3f28e54d74c86e4', stagingRef: ref,
+  scope: 'Original application domain functions + live staging SQL and Storage; identity supplied as fixture UUID; no browser/OAuth claim',
+  started: new Date().toISOString(), sources: {}, checks: [], cleanup: {} };
+const dbUrl = new URL(process.env.STAGING_DATABASE_URL);
+assert.ok(['postgres:', 'postgresql:'].includes(dbUrl.protocol));
+assert.equal(decodeURIComponent(dbUrl.username), `postgres.${ref}`);
+assert.equal(dbUrl.hostname, 'aws-0-ap-southeast-1.pooler.supabase.com');
+assert.equal(dbUrl.port, '5432'); assert.equal(dbUrl.pathname, '/postgres');
+assert.equal(dbUrl.search, ''); assert.equal(dbUrl.hash, '');
+const caPath = resolve(app, 'supabase/prod-ca-2021.crt');
+assert.equal(process.env.SUPABASE_CA_FILE, caPath);
+assert.equal(sha(readFileSync(caPath)), '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7');
+
+// Transpile exact repository source into scratch; no source behavior is substituted.
+const compiled = resolve(dir, 'compiled');
+mkdirSync(compiled, { recursive: true });
+for (const name of ['errors', 'membership', 'readpaths', 'attachments']) {
+  const source = readFileSync(resolve(app, `src/domain/${name}.ts`), 'utf8');
+  report.sources[`app/src/domain/${name}.ts`] = sha(source);
+  const output = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+    .replace(/require\("\.\/(errors|membership|readpaths|attachments)"\)/g, 'require("./$1.cjs")');
+  writeFileSync(resolve(compiled, `${name}.cjs`), output);
+}
+const { stageAttachment, bindAttachment } = requireApp(resolve(compiled, 'attachments.cjs'));
+const { objectAccess, EVIDENCE_BUCKET, ACCESS_URL_SECONDS } = requireApp(resolve(compiled, 'readpaths.cjs'));
+assert.equal(EVIDENCE_BUCKET, 'evidence');
+assert.equal(ACCESS_URL_SECONDS, 60);
+
+// Read only the CLI token assignment, never generic project URLs or API keys.
+const tokenLines = readFileSync(resolve(app, '.env.local'), 'utf8').split('\n')
+  .filter(line => /^SUPABASE_ACCESS_TOKEN\s*=/.test(line));
+assert.equal(tokenLines.length, 1, 'one local CLI token required');
+const cliToken = tokenLines[0].split('=').slice(1).join('=').trim().replace(/^(['"])(.*)\1$/, '$2');
+const keysResponse = await fetch(`https://api.supabase.com/v1/projects/${ref}/api-keys`, {
+  headers: { Authorization: `Bearer ${cliToken}` }, redirect: 'error', signal: AbortSignal.timeout(20000),
+});
+assert.equal(keysResponse.status, 200, 'staging-only API-key read must succeed');
+const keyBody = await keysResponse.json();
+const entries = Array.isArray(keyBody) ? keyBody : keyBody.keys;
+const serviceKey = entries.map(entry => entry.api_key).find(key => {
+  try { const c = JSON.parse(Buffer.from(key.split('.')[1], 'base64url')); return c.ref === ref && c.role === 'service_role'; }
+  catch { return false; }
+});
+assert.ok(serviceKey, 'staging-bound service key required');
+const storageClient = createClient(origin, serviceKey, {
+  auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: safeFetch },
+});
+const storage = storageClient.storage.from(EVIDENCE_BUCKET);
+const client = connectClient(process.env.STAGING_DATABASE_URL, { connectionTimeoutMillis: 15000 });
+const member = randomUUID(), outsider = randomUUID(), project = randomUUID();
+const bytes = Buffer.from(`CyberOS synthetic signed evidence probe ${randomUUID()}\n`);
+const digest = sha(bytes);
+report.fixture = { member, outsider, project, sha256: digest, size: bytes.length };
+let path, inTransaction = false;
+let failure;
+
+const db = {
+  storage: storageClient.storage,
+  rpc: async (fn, args) => {
+    assert.ok(['stage_attachment', 'staged_attachment', 'bind_attachment', 'authorize_object_access'].includes(fn));
+    const keys = Object.keys(args);
+    assert.ok(keys.every(k => /^p_[a-z0-9_]+$/.test(k)));
+    const sql = `select public.${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(',')}) as r`;
+    try { return { data: (await client.query(sql, Object.values(args))).rows[0].r, error: null }; }
+    catch (error) { return { data: null, error: { message: error.message } }; }
+  },
+};
+
+try {
+  await client.connect();
+  await client.query('begin'); inTransaction = true;
+  await client.query("set local statement_timeout = '15s'");
+  const { rows: [migration] } = await client.query('select count(*)::int n, max(version) latest from supabase_migrations.schema_migrations');
+  assert.equal(migration.n, 85); assert.equal(migration.latest, '0085');
+  const { rows: [bucket] } = await client.query("select id, public from storage.buckets where id = 'evidence'");
+  assert.ok(bucket); assert.equal(bucket.public, false);
+  report.checks.push({ check: 'schema and private bucket', ...migration, bucket: bucket.id, public: bucket.public });
+  await client.query('insert into users (id,email,admitted_at) values ($1,$2,now()),($3,$4,now())',
+    [member, `probe-member-${member}@example.test`, outsider, `probe-outsider-${outsider}@example.test`]);
+  await client.query('insert into projects (id,name,created_by) values ($1,$2,$3)', [project, 'SYNTHETIC signed-url staging probe', member]);
+  await client.query('insert into memberships (project_id,user_id,created_by) values ($1,$2,$2)', [project, member]);
+  await client.query('set local role service_role');
+  const staged = await stageAttachment(db, { projectId: project, sha256: digest, size: bytes.length, mime: 'text/plain', actorId: member, requestId: randomUUID() });
+  assert.equal(staged.status, 'staged'); path = staged.storage_path;
+  report.fixture.storagePath = path;
+  assert.ok(path.startsWith(`evidence/${project}/${digest}/`));
+  const upload = await storage.uploadToSignedUrl(path, staged.upload_token, bytes, { contentType: 'text/plain' });
+  assert.equal(upload.error, null, 'real signed upload must succeed');
+  const bound = await bindAttachment(db, { uploadId: staged.upload_id, actorId: member, requestId: randomUUID() });
+  assert.equal(bound.status, 'bound'); assert.equal(bound.sha256, digest);
+  report.checks.push({ check: 'original stage/upload/bind functions', result: 'pass', verifiedSha256: bound.sha256, size: Number(bound.size_bytes) });
+  const signed = await objectAccess(db, { sha: digest, projectId: project, actorId: member });
+  assert.equal(signed.expires_in_seconds, 60);
+  const signedUrl = new URL(signed.url); assert.equal(signedUrl.origin, origin);
+  const claims = JSON.parse(Buffer.from(signedUrl.searchParams.get('token').split('.')[1], 'base64url'));
+  assert.equal(typeof claims.exp, 'number');
+  const opened = await safeFetch(signed.url, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache, no-store' } });
+  assert.equal(opened.status, 200);
+  const openedBytes = Buffer.from(await opened.arrayBuffer());
+  assert.equal(sha(openedBytes), digest);
+  assert.match(opened.headers.get('content-disposition') ?? '', /^attachment/i);
+  report.checks.push({ check: 'member signed download opens', httpStatus: opened.status, sha256: sha(openedBytes),
+    contentDisposition: opened.headers.get('content-disposition'), expiresInSeconds: signed.expires_in_seconds,
+    tokenExpiresAt: new Date(claims.exp * 1000).toISOString() });
+  await assert.rejects(() => objectAccess(db, { sha: digest, projectId: project, actorId: outsider }),
+    e => e.code === 'FORBIDDEN' && e.status === 403);
+  await client.query('reset role');
+  const decisions = (await client.query('select actor_id,allowed,reason from object_access_log where project_id=$1 order by created_at,id', [project])).rows;
+  assert.ok(decisions.some(d => d.actor_id === member && d.allowed));
+  assert.ok(decisions.some(d => d.actor_id === outsider && !d.allowed && d.reason === 'not a current member'));
+  report.checks.push({ check: 'non-member refused by original objectAccess', code: 'FORBIDDEN', status: 403, accessDecisions: decisions });
+  event('opened-and-refused', { memberHttp: 200, nonMemberStatus: 403, expiresAt: new Date(claims.exp * 1000).toISOString() });
+  const waitMs = Math.max(0, claims.exp * 1000 + 3000 - Date.now());
+  assert.ok(waitMs <= 70000, 'unexpectedly long signed URL lifetime');
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, Math.min(15000, deadline - Date.now())));
+    event('waiting-for-real-token-expiry', { remainingSeconds: Math.max(0, Math.ceil((deadline - Date.now()) / 1000)) });
+  }
+  const expired = await safeFetch(signed.url, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache, no-store' } });
+  const expiredBody = await expired.text();
+  assert.ok(!expired.ok, 'same signed URL must stop opening after expiry');
+  assert.match(expiredBody, /expir|invalid.*jwt/i, 'failure must establish token expiry');
+  const stillPresent = await storage.download(path);
+  assert.equal(stillPresent.error, null, 'object must still exist after token expires');
+  assert.equal(sha(Buffer.from(await stillPresent.data.arrayBuffer())), digest);
+  report.checks.push({ check: 'same URL expires while bytes remain stored', httpStatus: expired.status,
+    response: JSON.parse(expiredBody), objectStillPresent: true, observedAt: new Date().toISOString() });
+  event('expired-as-expected', { httpStatus: expired.status, objectStillPresent: true });
+} catch (error) {
+  failure = error;
+  report.failure = { name: error.name, message: String(error.message).replace(/https?:\/\/\S+/g, '[URL REDACTED]') };
+} finally {
+  const cleanupErrors = [];
+  const clean = async (phase, action) => {
+    try { await action(); }
+    catch (error) { cleanupErrors.push({ phase, message: String(error.message).replace(/https?:\/\/\S+/g, '[URL REDACTED]') }); }
+  };
+  if (inTransaction) {
+    await clean('public rollback and read-back', async () => {
+      await client.query('rollback');
+      report.cleanup.publicTransactionRolledBack = true;
+      const { rows: [left] } = await client.query('select (select count(*) from users where id=any($1::uuid[]))::int users,(select count(*) from projects where id=$2)::int projects,(select count(*) from objects where sha256=$3)::int objects', [[member, outsider], project, digest]);
+      assert.deepEqual(left, { users: 0, projects: 0, objects: 0 });
+      report.cleanup.remainingFixtureRows = left;
+    });
+  }
+  await clean('SQL connection close', () => client.end());
+  if (path) {
+    await clean('unique Storage object removal', async () => {
+      const removed = await storage.remove([path]);
+      assert.equal(removed.error, null, 'remove only the unique probe object');
+      const split = path.lastIndexOf('/');
+      const remaining = await storage.list(path.slice(0, split), { search: path.slice(split + 1), limit: 100 });
+      assert.equal(remaining.error, null, 'successful Storage listing is required to establish absence');
+      assert.ok(Array.isArray(remaining.data));
+      assert.ok(remaining.data.every(object => object.name !== path.slice(split + 1)), 'probe object must be absent after cleanup');
+      report.cleanup.storageProbeRemoved = true;
+      report.cleanup.storagePathAbsent = true;
+    });
+  }
+  if (cleanupErrors.length) report.cleanup.errors = cleanupErrors;
+  report.finished = new Date().toISOString();
+  report.success = !failure && cleanupErrors.length === 0;
+  writeFileSync(resolve(dir, 'bucket-probe-report.json'), JSON.stringify(report, null, 2) + '\n');
+  event('probe-finished', { success: report.success, checks: report.checks.length, cleanup: report.cleanup });
+}
+if (!report.success) {
+  console.error('Probe failed: ' + (report.failure ? report.failure.name + ': ' + report.failure.message : 'cleanup incomplete; see report'));
+  process.exitCode = 1;
+}
