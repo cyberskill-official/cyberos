@@ -52,10 +52,10 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
         progress.md. A carry row has no length bound, is no caveat and belongs to no session
     (b) a session:end row whose subject begins `session:end - <kind> session, started YYYY-MM-DD HH:MM +ZZ` is a
         one-row session spanning [started, the row's time]; from enforcement.session_row_from_prg on every session is
-        one: a session:start row, an end without `started`, a start before the previous session row or after its own
-        row, or a kind (analyst, implementer, other) its actor cell does not name ("(analyst", "(implementer",
-        neither) fails. Every other row from there on is the session's that the next session row closes: one whose
-        actor cell names another kind fails (C-35), one earlier than that session's start warns, and rows after the
+        one: a session:start row, an end without `started`, a start after its own row, or a kind (analyst,
+        implementer, other) its actor cell does not name ("(analyst", "(implementer", neither) fails; a start before
+        the previous session row is reported as parallel sessions (DEC-104). Every other row from there on is the
+        session's that the next session row closes: one whose actor cell names another kind fails (C-35), one earlier than that session's start warns, and rows after the
         last session row warn as possibly live (here unless a live lock covers them, or on a recent remote branch).
         A live session is marked by .sdd/session.lock, one line `kind=<analyst|implementer|other>
         started=YYYY-MM-DD HH:MM +ZZ branch=<name> what=<text>`: reported possibly live within live_session_hours,
@@ -730,7 +730,9 @@ for i, c, line in prg:
             t = when(c[1])
             if t and one[1] > t: fail(f"{i} started {one[1]:%Y-%m-%d %H:%M}, after its own time {t:%Y-%m-%d %H:%M} (DEC-155)")
             if prev_row and prev_row[1] and one[1] < prev_row[1]:
-                fail(f"{i} started {one[1]:%Y-%m-%d %H:%M}, before the previous session row {prev_row[0]} ({prev_row[1]:%Y-%m-%d %H:%M}): sessions may not overlap (DEC-155)")
+                # parallel sessions on separate branches are allowed (DEC-104) and meet here once both merge (#316, #317):
+                # an overlap is reported, not failed; one clone still writes one session at a time (the lock)
+                warn(f"{i} started {one[1]:%Y-%m-%d %H:%M}, before the previous session row {prev_row[0]} ({prev_row[1]:%Y-%m-%d %H:%M}): parallel sessions, each on its own branch (DEC-104)")
             # session-kind-actor (PRG-1031, Stephen's "2 ok"): the actor cell's label agrees with the session's kind
             want = [] if one[0] == "other" else [one[0]]
             if kinds(c[4]) != want:

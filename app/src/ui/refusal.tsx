@@ -1,6 +1,6 @@
 // Plain language (T-PILOT01-09, REQ-UI-02, AC-55): a refusal says in one sentence what happened and what to do. When the server
-// gives a reason, the sentence is that reason in plain words (its rule ids moved out) plus what to do; the code, the status and the
-// server's message as written are shown only inside an expandable detail. One module for every screen.
+// gives a reason, the sentence is that reason in plain words (its rule ids moved out) plus what to do, unless it already says
+// (REMEDY); the code, the status and the server's message as written are shown only inside an expandable detail. One module for every screen.
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
 
@@ -18,6 +18,10 @@ const SENTENCE: Record<string, [string, string]> = {
 };
 /** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields. */
 const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again" };
+/** One remedy (review N2): a server message that already says what to do gets no second one. It does when one of its
+ *  ";"-separated clauses starts with an imperative of this list, or when it says who acts on each ("… resolves each"). Every
+ *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot). */
+const REMEDY = /(?:^|;\s*)(?:ask|bind|cancel|check|dry-run|hand off|name|record|reload|re-probe|sign in|try|wait)\b|\b(?:resolves|acknowledges) each\b/i;
 const FALLBACK: [string, string] = ["The request was refused", "try again, or ask your organization admin"];
 const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 412: "STALE", 422: "UNPROCESSABLE", 503: "UNAVAILABLE", 500: "INTERNAL" };
 const str = (d: unknown, k: string): string | undefined =>
@@ -28,7 +32,8 @@ export function refusalSentence(r: Resp): string {
   if (!r) return "The server could not be reached; check your connection and try again.";
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
-  return said ? `${said[0].toUpperCase()}${said.slice(1)}; ${AFTER_MESSAGE[key] ?? todo}.` : `${what}; ${todo}.`;
+  if (!said) return `${what}; ${todo}.`;
+  return `${said[0].toUpperCase()}${said.slice(1)}${REMEDY.test(said) ? "" : `; ${AFTER_MESSAGE[key] ?? todo}`}.`;
 }
 
 /** The code, the HTTP status and the server's message, for the detail. */

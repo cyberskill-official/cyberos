@@ -849,11 +849,13 @@ class StatusCheck(unittest.TestCase):
         e = self.prg("session:end - implementer session: fixture", "reported complete", "Claude (implementer)", "next: none", t="2099-01-01 10:00 +07")
         self.assertFails(rf"{e} is a session:end row without `<kind> session, started YYYY-MM-DD HH:MM \+ZZ`")
 
-    def test_one_row_sessions_may_not_overlap(self):   # DEC-155 (b)
+    def test_overlapping_one_row_sessions_are_reported_as_parallel(self):   # DEC-155 (b), DEC-104: parallel sessions on separate branches
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
         a = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
         b = self.one_row("implementer", "2099-01-01 09:30 +07", "2099-01-01 11:00 +07")
-        self.assertFails(rf"{b} started 2099-01-01 09:30, before the previous session row {a} \(2099-01-01 10:00\): sessions may not overlap")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-2000:])
+        self.assertRegex(out, rf"WARNING: {b} started 2099-01-01 09:30, before the previous session row {a} \(2099-01-01 10:00\): parallel sessions")
         c = self.one_row("implementer", "2099-01-01 12:30 +07", "2099-01-01 12:00 +07")
         self.assertFails(rf"{c} started 2099-01-01 12:30, after its own time 2099-01-01 12:00")
 

@@ -1,0 +1,25 @@
+PASS baseline accepts exact staging fixture
+PASS reject ambient DATABASE_URL
+PASS reject ambient PRODUCTION_DATABASE_URL
+PASS reject ambient STAGING_DATABASE_URL
+PASS reject ambient PGHOST
+PASS reject ambient PGPASSWORD
+PASS reject ambient SUPABASE_CA_FILE
+PASS reject ambient NODE_TLS_REJECT_UNAUTHORIZED
+PASS reject main username
+PASS reject transaction port
+PASS reject wrong host
+PASS reject query parameters
+PASS reject fragment
+PASS reject wrong database
+PASS reject duplicate assignment
+PASS reject missing password
+PASS reject changed app/supabase/migrations/0083_findings_converge.sql
+PASS reject changed app/supabase/prod-ca-2021.crt
+PASS reject changed app/supabase/config.toml
+PASS reject app/untracked.tmp
+PASS reject app/supabase/migrations/0086_extra.sql
+PASS reject wrong HEAD
+PASS reject wrong app tree
+PASS baseline still accepts after all refusals
+RESULT: 24 offline checks passed; no remote connection attempted
