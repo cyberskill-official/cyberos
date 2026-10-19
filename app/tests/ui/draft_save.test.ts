@@ -5,11 +5,13 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { saveOutcome, unsavedKey } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 
 describe("draft saves fail visibly and unsaved text survives a reload (audit4-F097)", () => {
   it("network failure, non-JSON error and refusal are messages that say the text is kept", () => {
-    expect(saveOutcome(null)).toEqual({ kind: "message", message: "Not saved: network error. Your text is still here and kept in this tab." });
-    expect(saveOutcome({ ok: false, status: 500, data: null })).toEqual({ kind: "message", message: "Not saved (500): no response. Your text is still here and kept in this tab." });
+    const kept = " Your text is still here and kept in this tab.";   // worded by the refusal module (AC-55)
+    expect(saveOutcome(null)).toEqual({ kind: "message", message: refusal(null, "Not saved: ", kept) });
+    expect(saveOutcome({ ok: false, status: 500, data: null })).toEqual({ kind: "message", message: refusal({ ok: false, status: 500, data: null }, "Not saved: ", kept) });
     expect(saveOutcome({ ok: false, status: 403, data: { error: "FORBIDDEN", message: "FORBIDDEN" } }).kind).toBe("message");
   });
   it("a conflict and a save are their own states", () => {

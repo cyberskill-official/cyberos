@@ -101,7 +101,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const pkg = (await q("create_package", [state.project, "Unattributed", U.stephen, rid()])).package_id;
     const draft = await q("create_revision", [pkg, null, content("no declaration yet"), U.demo, rid()]);
     const g1 = await revisionPage(pkg, draft.revision_id);
-    expect(g1).toContain("<li>no contribution declared (U-06)</li>");
+    expect(g1).toMatch(/<li>no contribution declared <details[^>]*><summary>Rules<\/summary>U-06<\/details><\/li>/);   // its rule in a detail (AC-55)
     expect(g1).toMatch(/<button disabled="">Mark ready for Gate 1<\/button>/);
     const r = await approved(pkg, null, "attributed");
     const s = await submit(pkg, r, "commit unattributed", []);
@@ -118,14 +118,15 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     await q("mark_ready", [r.revision_id, r.content_sha256, U.stephen, rid()]);
     const o = await q("record_override", [state.project, "C-11", "revision", r.revision_id, r.content_sha256, "no second member available this week", U.stephen, rid()]);
     expect((await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), o.override_id])).status).toBe("approved");
-    const badge = new RegExp(`approved — C-11 overridden by GOD ${STEPHEN} \\(`);
+    // plain language (T-PILOT01-09, AC-55): the rule in plain words on the badge, its identifier one click away
+    const badge = new RegExp(`approved — the review by another member overridden by ${STEPHEN} \\(`);
     const home = await projectPage();
     expect(home).toMatch(badge);
-    expect(home).toContain("GOD overrides recorded: <strong>1</strong>");
+    expect(home).toContain("Rule overrides recorded: <strong>1</strong>");
     const rev = await revisionPage(pkg, r.revision_id);
     expect(rev).toMatch(badge);
-    expect(rev).toMatch(/<details[^>]*><summary[^>]*>approved — C-11 overridden by GOD[\s\S]*?<\/summary><div[^>]*>Rationale: no second member available this week<\/div><\/details>/);
-    expect(await packagePage(pkg)).toContain("GOD overrides in this package (1)");
+    expect(rev).toMatch(/<details[^>]*><summary[^>]*>approved — the review by another member overridden by[\s\S]*?<\/summary><div[^>]*>Rationale: no second member available this week<\/div><div[^>]*><small>Rule C-11, recorded under the GOD role<\/small><\/div><\/details>/);
+    expect(await packagePage(pkg)).toContain("Rule overrides in this package (1)");
   });
 
   it("§13 superseded scope: 'Out of date' label, history intact, the reconciled resubmission path shown", async () => {
@@ -140,7 +141,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(after).toContain("superseded; reconcile and resubmit against the current approved revision");
     // the approver is not one of the delivery's owners, so the resubmission path is the owners' (DEC-137)
     expect(after).not.toMatch(/Submit a new version<\/a>/);
-    expect(after).toContain("add a version to it (DEC-137); start a new delivery instead.");
+    expect(after).toContain("add a version to it; start a new delivery instead.");
     as(U.demo);   // the submitter and declared contributor
     try { expect(await deliveryPage(pkg, s.delivery_id)).toMatch(/Submit a new version<\/a>/); } finally { as(U.stephen); }
   });

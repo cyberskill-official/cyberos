@@ -21,7 +21,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await expect(page.getByText("may continue")).toBeVisible();
   const handoff = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download" }).click();
-  expect((await handoff).suggestedFilename()).toMatch(/^handoff-.*\.json$/);
+  expect((await handoff).suggestedFilename()).toMatch(/^handoff-.*\.zip$/);
   await harness.shot(page, "handoff-exported-may-continue");
 
   await page.getByPlaceholder("Task id (T-…)").fill("T-1");
@@ -42,7 +42,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
 
   const archive = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export complete project archive" }).click();
-  expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.json$/);
+  expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.zip$/);
   await page.reload();
   await expect(page.getByText(/project-archive/).first()).toBeVisible();
   await harness.shot(page, "resumed-and-archive-exported");
@@ -50,6 +50,6 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await page.goto(`${pkgUrl}/revisions/${revisionId}`);
   const bundle = page.waitForEvent("download");
   await page.getByRole("button", { name: /Download task bundle/ }).click();
-  expect((await bundle).suggestedFilename()).toMatch(/^task-bundle-.*\.json$/);
+  expect((await bundle).suggestedFilename()).toMatch(/^task-bundle-.*\.zip$/);
   await harness.shot(page, "approved-revision-task-bundle");
 });

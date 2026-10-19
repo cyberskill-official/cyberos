@@ -1,9 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
+import { parseResultFile, type ResultFill } from "@/handoff/result";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -16,10 +18,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const [title, setTitle] = useState(""); const [outputRef, setOutputRef] = useState(""); const [outputSha, setOutputSha] = useState(""); const [tool, setTool] = useState(""); const [note, setNote] = useState("");
   const [decls, setDecls] = useState<Decl[]>([{ human_id: actorId, role: "contributor", agent_label: "" }]);
   const [ev, setEv] = useState<Ev[]>(criteria.map((c) => ({ criterion_id: c.id, result: "pass", summary: "", check_ref: c.check ?? "", object_sha256: "", performer: "", observed_at: "" })));
-  const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false); const [requestId] = useState(rid());
+  const [msg, setMsg] = useState<ReactNode>(""); const [busy, setBusy] = useState(false); const [requestId] = useState(rid());
   const setD = (i: number, p: Partial<Decl>) => setDecls(decls.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const setE = (i: number, p: Partial<Ev>) => setEv((cur) => cur.map((e, j) => (j === i ? { ...e, ...p } : e)));
-  const [att, setAtt] = useState<Record<number, string>>({});
+  const [att, setAtt] = useState<Record<number, ReactNode>>({});
   // DEC-133: the version names the runs that produced it; only runs whose output commit is the delivered version can be named
   const [named, setNamed] = useState<string[]>([]);
   // the page lists the project's newest runs; an older run is named by its id, and the server checks it (project, output commit)
@@ -29,23 +31,37 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   // runs that match only as a short or full hex id (DEC-135): they count when you or a declared human recorded them, but cannot be named
   const byPrefix = runs.filter((x) => normCommit(outputRef) !== "" && !forOutput.includes(x) && sameCommit(x.output_commit, outputRef));
   const extraIds = extra.split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  // REQ-J05-06 / AC-51: an sdd-result.json from the agent fills the fields below; it submits nothing (the person submits).
+  const [imported, setImported] = useState(""); const [fileAtts, setFileAtts] = useState<Record<string, ResultFill["evidence"][number]["attachments"]>>({});
+  async function importResult(file: File | undefined) {
+    if (!file) return;
+    const r = parseResultFile(await file.text(), { packageId, revisionId, revisionSha256: revisionSha, criteria: criteria.map((c) => c.id) });
+    if (!r.ok) { setImported(`Not imported: ${r.reason}.`); return; }
+    const f = r.fill;
+    setOutputRef(f.outputRef); setOutputSha(f.outputSha256); setTool(f.tool);
+    const listed = f.runs.filter((id) => runs.some((x) => x.id.toLowerCase() === id && normCommit(x.output_commit) === normCommit(f.outputRef)));
+    setNamed(listed); setExtra(f.runs.filter((id) => !listed.includes(id)).join(", "));
+    setEv((cur) => cur.map((e) => { const x = f.evidence.find((y) => y.criterion_id === e.criterion_id); return x ? { ...e, result: x.result, summary: x.summary } : e; }));
+    setFileAtts(Object.fromEntries(f.evidence.filter((x) => x.attachments.length > 0).map((x) => [x.criterion_id, x.attachments])));
+    setImported(`Filled from ${file.name}. Check every field, declare who is accountable, attach the files it names (with performer and observation time), then submit.`);
+  }
   const toggleRun = (id: string, on: boolean) => setNamed((cur) => (on ? [...cur, id] : cur.filter((x) => x !== id)));
   // Stage → upload → bind (spec section 7 steps 1-2; REC-AUDIT-004 F-052): the digest is computed here, the bytes go straight to
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
   async function attach(i: number, file: File | undefined) {
     if (!file) return;
-    const say = (t: string) => setAtt((a) => ({ ...a, [i]: t }));
+    const say = (t: ReactNode) => setAtt((a) => ({ ...a, [i]: t }));
     try {
       say("computing SHA-256…");
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
       const s = await api(`/api/v1/projects/${projectId}/attachments`, { sha256, size: file.size, mime: file.type || "application/octet-stream", requestId: rid() });
-      if (!s.ok) { say(`Not attached (${s.status}): ${s.data?.message ?? s.data?.error ?? "no response"}`); return; }
+      if (!s.ok) { say(refusal(s, "Not attached: ")); return; }
       if (s.data.status === "staged") {
         say("uploading…");
         const put = await fetch(s.data.upload_url, { method: "PUT", headers: { "content-type": s.data.mime, "x-upsert": "false" }, body: file });
         if (!put.ok) { say(`Not attached: upload failed (${put.status})`); return; }
         const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
-        if (!b.ok) { say(`Not attached (${b.status}): ${b.data?.message ?? b.data?.error ?? "no response"}`); return; }
+        if (!b.ok) { say(refusal(b, "Not attached: ")); return; }
       }
       setE(i, { object_sha256: sha256 });
       say(`bound ${sha256.slice(0, 12)} (${file.size} bytes)`);
@@ -60,25 +76,28 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         performer: e.performer.trim() || null, observed_at: e.observed_at ? new Date(e.observed_at).toISOString() : null })),
       runs: [...new Set([...named.filter((id) => forOutput.some((x) => x.id === id)), ...extraIds])], requestId });
     setBusy(false);
-    if (!r.ok) { setMsg(`Not submitted (${r.status}): ${r.data?.error} ${r.data?.message ?? ""}`); return; }
+    if (!r.ok) { setMsg(refusal(r, "Not submitted: ")); return; }
     router.push(`/projects/${projectId}/packages/${packageId}/deliveries/${r.data.delivery_id}`);
   }
   return (
     <>
       <Panel title="Delivered version">
+        <p><label>Import result file (sdd-result.json) <input type="file" accept=".json,application/json" onChange={(e) => void importResult(e.target.files?.[0])} /></label>{" "}
+          <small>The import fills the form only; nothing is submitted until you press Submit.</small></p>
+        {imported && <p role="status">{imported}</p>}
         {!delivery && <p><label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} style={{ width: "50%" }} /></label></p>}
         {delivery && <p>Version {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
         <p><label>Delivered version (commit id or other exact reference) <input value={outputRef} onChange={(e) => setOutputRef(e.target.value)} style={{ width: "40%" }} /></label></p>
         <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
-      <Panel title="Runs that produced this version (DEC-133)">
+      <Panel title="Runs that produced this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
           Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {new Date(x.created_at).toLocaleString()}
-              {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance, AC-29)</strong>}</label></p>))}
+              {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>))}
         {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
           version), but they count in Gate 2&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
           <ul>{byPrefix.map((x) => <li key={x.id}>run {x.id.slice(0, 8)} ({x.kind}) for {x.output_commit}, recorded by {x.recorded_by}
@@ -86,7 +105,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} style={{ width: "50%", fontFamily: "monospace" }} /></label></p>
         <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>
-      <Panel title="Who is accountable (U-06) — separate from you as submitter and from the tool">
+      <Panel title="Who is accountable — separate from you as submitter and from the tool">
         {decls.map((d, i) => (
           <p key={i}>
             <select value={d.human_id} onChange={(e) => setD(i, { human_id: e.target.value })}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
@@ -108,6 +127,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td>
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" style={{ fontFamily: "monospace" }} />
+                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a) => `${a.path} (${a.sha256.slice(0, 12)})`).join(", ")}; attach it here.</small></>}
                 {att[i] && <><br /><small role="status">{att[i]}</small></>}
               </td>
               <td>
@@ -120,7 +140,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       </Panel>
       <Panel title="Note"><textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} style={{ width: "100%" }} /></Panel>
       <p><button onClick={() => void submit()} disabled={busy || !outputRef.trim() || (!delivery && !title.trim())}>Submit (records only — does not accept)</button></p>
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </>
   );
 }

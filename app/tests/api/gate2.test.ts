@@ -81,7 +81,7 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
     await q("record_assessment", [s2.submission_id, s2.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: s.delivery_id }) }));
     const before = await page();                                                   // the condition and its blocker are on the delivery view
-    expect(before).toContain("Generated scope (AC-42)"); expect(before).toContain("app/src/gen");
+    expect(before).toContain("<strong>Generated scope</strong>"); expect(before).toContain("app/src/gen");
     expect(before).toContain("named by this version"); expect(before).toContain("not named by this version");
     expect(before).toContain("checks all passed; produced app/src/gen/a.ts;"); expect(before).toContain("no independent assessment");
     const unassessed = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: await version(), contractId: k.contract_id, runManifestId: run.run_manifest_id }, s2);

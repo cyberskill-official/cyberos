@@ -2,24 +2,25 @@
 // Agent handoffs (T-AIPORT01-01; spec §8 REQ-HND-01/02/03; AC-26): hand authorized work on the current approved revision to another
 // agent as ordinary files, continue a chain, and verify before continuing. A handoff grants nothing.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { Panel } from "@/ui/Shell";
+import { downloadZip } from "@/ui/zip";
+import { refusal } from "@/ui/refusal";
 export type HandoffRow = { id: string; revision_id: string; task_ids: string[]; base_ref: string; patch_ref: string | null; from_agent: string | null; to_agent: string | null;
   previous_id: string | null; by: string; at: string; verify: { may_continue: boolean; reasons: string[] } };
 type Task = { id: string; title?: string; text?: string };
 
 export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { revisionId: string | null; tasks: Task[]; handoffs: HandoffRow[]; authorization: string }) {
   const router = useRouter(); const [sel, setSel] = useState<string[]>([]); const [base, setBase] = useState(""); const [patch, setPatch] = useState("");
-  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [prev, setPrev] = useState(handoffs[0]?.id ?? ""); const [msg, setMsg] = useState("");
+  const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [prev, setPrev] = useState(handoffs[0]?.id ?? ""); const [msg, setMsg] = useState<ReactNode>("");
   async function create() {
     const r = await api(`/api/v1/revisions/${revisionId}/handoffs`, { taskIds: sel, baseRef: base, patchRef: patch || null, fromAgent: from || null, toAgent: to || null, previousId: prev || null, requestId: rid() });
-    setMsg(r.ok ? `Handoff exported (${r.data.files} files). Download it below.` : `Refused (${r.status}): ${r.data?.message ?? r.data?.error}`); if (r.ok) router.refresh();
+    setMsg(r.ok ? `Handoff exported (${r.data.files} files). Download it below.` : refusal(r, "Not exported: ")); if (r.ok) router.refresh();
   }
   async function download(id: string) {
-    const r = await api(`/api/v1/handoffs/${id}`); if (!r.ok) { setMsg(`Refused (${r.status})`); return; }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
-    a.download = `handoff-${id}.json`; a.click(); URL.revokeObjectURL(a.href);
+    const r = await api(`/api/v1/handoffs/${id}`); if (!r.ok) { setMsg(refusal(r, "Not downloaded: ")); return; }
+    downloadZip(`handoff-${id}`, r.data);   // the ordinary files and manifest.json (REQ-HND-04)
   }
   return (
     <Panel title="Agent handoffs — ordinary files any agent can continue from; grants nothing">
@@ -38,7 +39,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
             {handoffs.map((h) => <option key={h.id} value={h.id}>continues {new Date(h.at).toLocaleString()} ({h.task_ids.join(", ")})</option>)}</select>}{" "}
           <button disabled={sel.length === 0 || !base.trim()} onClick={() => void create()}>Export handoff</button></p>
       </div> : <p><small>{revisionId ? "Implementation is paused: no handoff of paused work." : "No approved revision to hand off yet."}</small></p>}
-      {msg && <p role="status">{msg}</p>}
+      {msg && <div role="status">{msg}</div>}
     </Panel>
   );
 }

@@ -2,6 +2,7 @@
 // applying a suggestion changes only a draft (and a stale suggestion conflicts like any stale save).
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string; let draft: string; let conv: string;
@@ -91,5 +92,45 @@ describe("members file discovery records as manual (DEC-094, migration 0035)", (
     expect(await n()).toBe(before);
     const ai = await db.query<{ n: number }>(`select count(*)::int as n from ${table} where conversation_id = $1 and source = 'ai'`, [conv]);
     expect(ai.rows[0].n).toBe(0);
+  });
+});
+
+describe("discovery history (T-PILOT01-02; AC-48)", () => {
+  it("after a question is answered and an assumption retracted, both stay in the conversation, with answer and retraction time, in order", async () => {
+    const c2 = (await rpc("start_conversation", [project, draft, "History", U.stephen, randomUUID()])).conversation_id;
+    const askIn = (text: string) => rpc("ask_question", [c2, text, "manual", U.stephen, randomUUID()]);
+    const assume = async (text: string) => (await rpc("record_assumption", [c2, text, "manual", U.stephen, randomUUID()])).assumption_id;
+    const q1 = (await askIn("Which browsers?")).question_id; await askIn("Which locales?");
+    const a1 = await assume("Desktop only"); const a2 = await assume("No offline mode");
+    // history is ordered by event time; PGlite's clock can give two consecutive calls the same millisecond, so let it move
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await rpc("set_assumption_status", [a1, "retracted", U.stephen, randomUUID()]); await tick();
+    await answer(q1, "Chrome and Firefox", U.demo); await tick();
+    await rpc("set_assumption_status", [a2, "retracted", U.stephen, randomUUID()]);
+    const c = await rpc("current_question", [c2, U.stephen]);
+    expect(c.question.text).toBe("Which locales?");
+    expect(c.history.map((h: { kind: string }) => h.kind)).toEqual(["retracted", "answered", "retracted"]);
+    expect(c.history[0]).toMatchObject({ kind: "retracted", id: a1, text: "Desktop only" });
+    expect(c.history[1]).toMatchObject({ kind: "answered", question_id: q1, seq: 1, question: "Which browsers?", answer: "Chrome and Firefox" });
+    expect(c.history[2]).toMatchObject({ kind: "retracted", id: a2, text: "No offline mode" });
+    const at = c.history.map((h: { at: string }) => Date.parse(h.at));
+    expect(at.every((t: number) => Number.isFinite(t))).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+  });
+});
+
+describe("0085 backfill of retracted_at (pr315 nit)", () => {
+  it("takes the first retraction since the last confirmation, as set_assumption_status keeps it", async () => {
+    const sql = readFileSync(new URL("../supabase/migrations/0085_discovery_history.sql", import.meta.url), "utf8");
+    const backfill = sql.match(/^update assumptions a set retracted_at[\s\S]*?;$/m)![0];
+    const a = (await rpc("record_assumption", [conv, "Backfilled", "manual", U.stephen, randomUUID()])).assumption_id;
+    await db.query(`update assumptions set status = 'retracted', retracted_at = null where id = $1`, [a]);
+    const log = (status: string, at: string) => db.query(`insert into request_log (request_id, operation, actor_id, response, created_at) values ($1, 'set_assumption_status', $2, $3, $4)`,
+      [randomUUID(), U.stephen, JSON.stringify({ status, assumption_id: a }), at]);
+    await log("retracted", "2026-01-01T00:00:00Z"); await log("confirmed", "2026-02-01T00:00:00Z");
+    await log("retracted", "2026-03-01T00:00:00Z"); await log("retracted", "2026-04-01T00:00:00Z");
+    await db.query(backfill);
+    const r = await db.query<{ t: string }>(`select retracted_at::text as t from assumptions where id = $1`, [a]);
+    expect(Date.parse(r.rows[0].t)).toBe(Date.parse("2026-03-01T00:00:00Z"));
   });
 });

@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 import { ItemList, when, type Item } from "@/ui/ItemList";
 
-type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; recent: Array<{ operation: string; at: string }> }>; admission: Item[] };
+type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 
 export default async function Home() {
   const actorId = await currentUserId();
@@ -25,7 +25,7 @@ export default async function Home() {
     <main>
       <h1>CyberOS — SDD</h1>
       {/* a div, not a p: SignOut is a form, which a p may not contain (home-signout-nesting) */}
-      <div style={{ margin: "1em 0" }}>{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask Stephen to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<SignOut /></div>
+      <div style={{ margin: "1em 0" }}>{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask your organization admin to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<SignOut /></div>
       <Panel title={`Where you left off${waitingCount ? ` — ${waitingCount} waiting on you` : ""}`}>
         {rvError ? <p>The resume view is unavailable right now; your projects are listed below.</p>
           : waitingCount === 0 && resume.projects.every((p) => p.recent.length === 0) ? <p>Nothing is waiting on you.</p>
@@ -35,7 +35,9 @@ export default async function Home() {
                 <section key={p.project_id}>
                   <h3><Link href={`/projects/${p.project_id}`}>{p.name}</Link>{p.is_approver ? " — you are the approver" : ""}</h3>
                   {p.waiting.length > 0 ? <ItemList items={p.waiting} /> : <p>Nothing waiting on you here.</p>}
-                  {p.recent.length > 0 && <p><small>Your last actions: {p.recent.map((r) => `${r.operation.replace(/_/g, " ")} (${when(r.at)})`).join(" · ")}</small></p>}
+                  {/* each last action links to its record (REQ-J01-05, AC-47) */}
+                  {p.recent.length > 0 && <p><small>Your last actions: {p.recent.map((r, i) => { const t = `${r.operation.replace(/_/g, " ")} (${when(r.at)})`;
+                    return <span key={i}>{i > 0 ? " · " : ""}{r.href ? <Link href={r.href}>{t}</Link> : t}</span>; })}</small></p>}
                 </section>
               ))}
             </>}

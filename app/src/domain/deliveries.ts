@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
-import { requireSha } from "./packages";
+import { optionalRationale, requireSha } from "./packages";
 
 export type Declaration = { human_id: string; role: "contributor" | "operator"; agent_label: string | null };
 export type Evidence = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
@@ -137,4 +137,5 @@ export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<
     // T-GOD-02b: a recorded GOD override on this exact delivered version that stands in for C-11 (review) or C-12 (evidence sufficiency)
     p_override: b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId"),
     // T-EVID01-01 (AC-42): the generated-scope statement; required — the database refuses a decision silent on it
-    p_generated_scope: parseGeneratedScope(b.generatedScope) });
+    p_generated_scope: parseGeneratedScope(b.generatedScope),
+    p_rationale: optionalRationale(b.rationale) });   // REQ-J03-07: one line, stored with the decision

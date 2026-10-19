@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { PackageActions } from "./PackageActions";
+import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
@@ -19,23 +20,28 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   const deliveries = "data" in dl ? dl.data : [];
   const ho = await loadView<HandoffRow[]>("package_handoffs", { p_package: packageId });
   const src = v.package.current_approved_revision ? await loadView<{ revision: { content: { tasks?: Array<{ id: string; title?: string }> } } }>("handoff_source", { p_revision: v.package.current_approved_revision }) : null;
+  // ponytail: one revision_view read per revision for the predecessor pre-fill; a content-only read when packages grow many revisions.
+  const contents = await Promise.all(v.revisions.map((r) => loadView<{ content: unknown }>("revision_view", { p_revision: r.id })));
+  const pv = await loadView<{ drafts: Array<{ draft_id: string; title: string }> }>("project_view", { p_project: projectId });
   const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p>Current approved revision: {sha(v.package.current_approved_revision)} · Authorization: <strong>{v.authorization}</strong>{v.authorization === "paused" ? " — external work on this package is paused; drafting continues" : ""}</p>
       <Panel title="Revisions (immutable; every edit is a new revision)">
-        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th><th>GOD overrides</th></tr></thead><tbody>
+        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
           {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
         </tbody></table>
       </Panel>
-      <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} revisions={v.revisions.map((r) => ({ id: r.id, rev: r.rev, status: r.status }))} />
+      <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []}
+        revisions={v.revisions.map((r, i) => { const c = contents[i]; return { id: r.id, rev: r.rev, status: r.status, content: "data" in c ? c.data.content : null }; })} />
+      <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} />
       <Panel title="Deliveries (submitted results — records, not acceptance)">
         {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
         {deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
       </Panel>
       <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
-      <OverrideList overrides={v.overrides} title="GOD overrides in this package" />
+      <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
         <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
       </Panel>

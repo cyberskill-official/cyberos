@@ -43,7 +43,7 @@ describe("the panel shows what the generated-scope proof would refuse (release-r
   it("each condition of generated_scope_proof is shown when it fails", () => {
     expect(check(good, null)).toEqual(["no generation manifest is attached"]);
     expect(check(null)).toEqual(["no regeneration run is attached for the delivered output commit G (only a run this version names can be cited; a new version can name one)"]);
-    expect(check({ ...good, named: false })).toEqual(["the run is not one this version names (DEC-133)"]);
+    expect(check({ ...good, named: false })).toEqual(["the run is not one this version names"]);
     expect(check({ ...good, contract_id: "k2" })).toEqual(["the run used another generation contract than the attached manifest"]);
     expect(check({ ...good, contract_sha256: "b".repeat(64) })).toEqual(["the run used another generation contract than the attached manifest"]);
     expect(check({ ...good, source_matches: false })).toEqual(["the run did not start from the approved revision"]);

@@ -1,0 +1,82 @@
+// T-PILOT01-01 (REQ-J03-05, AC-49): a revision is created from a draft's latest version or from its predecessor's content, with
+// specification, criteria (id, text, check) and tasks (id, criteria covered) as labelled form fields, never a raw JSON template.
+// Rendered as server markup of the real package page against the PGlite-backed harness, and posted through the real route.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import { boot, as, state, serverMock, req, res, ctx } from "../api/_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import { RevisionForm, draftToForm, contentToForm, formToContent, EMPTY_FORM } from "@/app/projects/[projectId]/packages/[packageId]/RevisionForm";
+import { POST as revisionsPost } from "@/app/api/v1/packages/[packageId]/revisions/route";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
+const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const rid = () => randomUUID();
+const DRAFT = { title: "Zip export", intent: "Members download handoffs as zip files.", answered_questions: [{ question: "Format?", answer: "zip" }],
+  open_questions: [], assumptions: ["browsers unzip"], requirements: ["Zip holds the manifest", "JSON stays for the API"],
+  acceptance_criteria: ["A handoff downloads as a zip", "The zip holds the manifest"], plan_tasks: ["Add the zip route", "Add the download button"],
+  non_goals: ["No PDF export"] };
+
+beforeAll(async () => { await boot(); as(U.stephen); });
+
+describe("package from a draft (T-PILOT01-01, AC-49)", () => {
+  it("a revision created from a draft carries its specification, criteria, plan, tasks and non-goals", async () => {
+    const pkg = (await q("create_package", [state.project, "From draft", U.stephen, rid()])).package_id;
+    const content = formToContent(draftToForm(DRAFT));
+    const r = await res(revisionsPost(req("POST", { predecessorId: null, content, requestId: rid() }), ctx({ packageId: pkg })));
+    expect(r.status).toBe(201);
+    const stored = (await state.db!.query<{ content: Record<string, unknown> }>("select content from package_revisions where id = $1", [r.body.revision_id])).rows[0].content;
+    expect(stored.spec_set).toEqual({ title: "Zip export", text: "Members download handoffs as zip files.", requirements: ["Zip holds the manifest", "JSON stays for the API"] });
+    expect(stored.criteria).toEqual([{ id: "AC-01", text: "A handoff downloads as a zip", check: "" }, { id: "AC-02", text: "The zip holds the manifest", check: "" }]);
+    expect(stored.plan).toEqual({ text: "Add the zip route\nAdd the download button" });
+    expect(stored.tasks).toEqual([{ id: "T-01", title: "Add the zip route", criteria: [] }, { id: "T-02", title: "Add the download button", criteria: [] }]);
+    expect(stored.non_goals).toEqual(["No PDF export"]);
+    expect(stored.policy_version).toBe(EMPTY_FORM.policy);
+  });
+
+  it("a form round-trips a predecessor's content, keeping fields the form does not show", () => {
+    const pred = { spec_set: { title: "S", text: "t" }, policy_version: "CONST-SDD-001 v0.7", adr_refs: ["ADR-001"], open_inputs: [{ id: "OI-1", owner: "x" }],
+      criteria: [{ id: "AC-01", text: "c", check: "k" }], plan: { text: "p" }, tasks: [{ id: "T-1", criteria: ["AC-01"] }] };
+    expect(formToContent(contentToForm(pred))).toEqual(pred);
+  });
+
+  it("nested fields the form does not show survive the round trip, and an edit changes only the edited field (review M1)", () => {
+    const pred = { spec_set: { title: "T", text: "x", version: 3 }, policy_version: "CONST-SDD-001 v0.7",
+      criteria: [{ id: "AC-1", text: "t", check: "vitest", priority: "must" }], plan: { text: "p", milestones: ["m1"] },
+      tasks: [{ id: "T-1", title: "a", criteria: ["AC-1"], text: "task text", description: "task description", estimate: "1d" }] };
+    expect(formToContent(contentToForm(pred))).toEqual(pred);
+    const f = contentToForm(pred);
+    const edited = formToContent({ ...f, tasks: f.tasks.map((t) => ({ ...t, title: "b" })) });
+    expect(edited).toEqual({ ...pred, tasks: [{ ...pred.tasks[0], title: "b" }] });
+  });
+
+  it("the package page pre-fills the form from the current approved predecessor, as labelled fields with no JSON template", async () => {
+    const pkg = (await q("create_package", [state.project, "Predecessor", U.stephen, rid()])).package_id;
+    const c = { spec_set: { title: "Pred title", text: "Pred text" }, policy_version: "CONST-SDD-001 v0.7", adr_refs: [],
+      criteria: [{ id: "AC-07", text: "Pred criterion", check: "Pred check" }], plan: { text: "Pred plan" }, tasks: [{ id: "T-07", criteria: ["AC-07"] }] };
+    const r = await q("create_revision", [pkg, null, JSON.stringify(c), U.demo, rid()]);
+    await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+    const draft = (await q("create_draft", [state.project, "A draft", U.demo, rid()])).draft_id;
+    const html = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }) }));
+    for (const v of ["Pred title", "Pred text", "AC-07", "Pred criterion", "Pred check", "Pred plan", "T-07"]) expect(html).toContain(v);
+    expect(html).toMatch(/<input[^>]*aria-label="Task 1 criteria covered"[^>]*value="AC-07"/);
+    expect(html).toContain("Fill the form from draft");
+    expect(html).toContain(`<option value="${draft}" selected="">A draft</option>`);
+    expect(html).not.toContain("&quot;spec_set&quot;");   // no raw JSON template to edit
+  });
+
+  it("every control of the revision form has a label (REQ-UI-01)", () => {
+    const form = draftToForm(DRAFT);
+    const html = renderToStaticMarkup(createElement(RevisionForm, { projectId: "p", packageId: "k", currentApproved: null, revisions: [], drafts: [{ draft_id: "d", title: "D" }], initial: form }));
+    expect(html).toMatch(/<input/);
+    const outside = html.replace(/<label\b[^>]*>[\s\S]*?<\/label>/g, "").match(/<(input|select|textarea)\b[^>]*>/g) ?? [];
+    expect(outside.filter((t) => !/aria-label="[^"]+"/.test(t))).toEqual([]);
+  });
+});

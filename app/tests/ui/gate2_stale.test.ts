@@ -7,6 +7,7 @@ import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 import { gate2Refusal } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 import { GET as deliveryGet } from "@/app/api/v1/deliveries/[deliveryId]/route";
 
 describe("Gate 2 refusals show the current subject or the existing decision (audit4-F057)", () => {
@@ -19,7 +20,8 @@ describe("Gate 2 refusals show the current subject or the existing decision (aud
     expect(r).toEqual({ kind: "decided", message: `Already decided: accept by ${U.stephen} at 2026-10-12T09:00:00Z. Retries manufacture nothing.` });
   });
   it("other refusals keep the domain message", () => {
-    expect(gate2Refusal({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "not acceptable: x" } }, "a".repeat(64), null)).toEqual({ kind: "message", message: "Refused (422): not acceptable: x" });
+    const other = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "not acceptable: x" } };   // the domain message stays, in the detail (AC-55)
+    expect(gate2Refusal(other, "a".repeat(64), null)).toEqual({ kind: "message", message: refusal(other, "Not accepted: ") });
   });
 
   describe("GET /deliveries/:id — the current subject for a stale client", () => {

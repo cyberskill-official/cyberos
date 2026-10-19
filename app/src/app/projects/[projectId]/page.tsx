@@ -22,7 +22,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   return (
     <Shell crumbs={[{ label: v.project.name }]}>
       <h1>{v.project.name}</h1>
-      <p>Approver: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")} · GOD overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you are a current GOD holder" : ""}</p>
+      <p>Approver: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")} · Rule overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you may record rule overrides" : ""}</p>
       <Panel title="Discovery drafts">
         <ul>{v.drafts.map((d) => <li key={d.draft_id}><Link href={`/projects/${projectId}/drafts/${d.draft_id}`}>{d.title || "Untitled"}</Link> — v{d.current_version}
           {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>discovery{c.intent ? `: ${c.intent}` : ""}</Link></span>)}</li>)}</ul>
@@ -31,9 +31,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
       {adm && "data" in adm && <Panel title="Members and AI assistance (approver)"><ProjectAdminPanel projectId={projectId} {...adm.data} /></Panel>}
       <p><Link href={`/projects/${projectId}/coverage`}>Coverage inventory</Link> · <Link href={`/projects/${projectId}/capabilities`}>Target, accepted and deployed</Link></p>
       <Panel title="Packages">
-        <ul>{v.packages.map((p) => <li key={p.id}><Link href={`/projects/${projectId}/packages/${p.id}`}>{p.title}</Link> — {p.revisions} revision(s), approved: {sha(p.current_approved_revision)} <OverrideBadge decision="approved" o={p.decision_override} />, authorization: <strong>{p.authorization}</strong>{p.override_count ? <>, GOD overrides: {p.override_count}</> : null}</li>)}</ul>
+        <ul>{v.packages.map((p) => <li key={p.id}><Link href={`/projects/${projectId}/packages/${p.id}`}>{p.title}</Link> — {p.revisions} revision(s), approved: {sha(p.current_approved_revision)} <OverrideBadge decision="approved" o={p.decision_override} />, authorization: <strong>{p.authorization}</strong>{p.override_count ? <>, rule overrides: {p.override_count}</> : null}</li>)}</ul>
       </Panel>
-      <OverrideList overrides={v.overrides} title="GOD overrides in this project" />
+      <OverrideList overrides={v.overrides} title="Rule overrides in this project" />
       {"data" in ad && <AdapterSettings projectId={projectId} view={{ ...ad.data, shipped: Object.values(ADAPTER_VERSIONS).flatMap((vs) => Object.values(vs ?? {}).map((x) => x.describe())) }} />}
     </Shell>
   );
