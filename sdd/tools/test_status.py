@@ -156,7 +156,7 @@ class StatusCheck(unittest.TestCase):
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
         # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
         for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
-            self.assertRegex(jobs[job], r'(?m)^ +PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
+            self.assertRegex(jobs[job], r'(?m)^ +(?:SDD_TEST_SHARD=\S+ )?PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
         # one gitleaks pin across the workflow (precheck.sh reads the first)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
@@ -1247,7 +1247,7 @@ class Precheck(unittest.TestCase):
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")
-        tests = lambda t: sorted(m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l))   # the gate's two halves
+        tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
         self.assertEqual(tests(pre), tests(wf))   # the same tool tests
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
                      "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
@@ -1277,6 +1277,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_records_archive import Archive  # noqa: E402,F401
 from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched git lookups)
 
+
+def shard(tests, spec):
+    """The tests SDD_TEST_SHARD="<i>[,<j>…]/<n>" keeps: those whose position in id order is i (or j …) modulo n. The gate
+    runs this module in slices on a two-core runner; together they are every test once (ShardSplit). No spec: all."""
+    if not spec: return tests
+    m = re.fullmatch(r"(\d+(?:,\d+)*)/(\d+)", spec)
+    keep, n = ({int(x) for x in m[1].split(",")}, int(m[2])) if m else (set(), 0)
+    if not m or not n or any(k >= n for k in keep): raise ValueError(f"SDD_TEST_SHARD={spec!r} is not <i>[,<j>…]/<n> with each i below n")
+    def flat(s):
+        for t in s: yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
+    return unittest.TestSuite(t for i, t in enumerate(sorted(flat(tests), key=lambda t: t.id())) if i % n in keep)
+
+
+def load_tests(loader, tests, pattern):
+    return shard(tests, os.environ.get("SDD_TEST_SHARD", ""))
+
+
+class ShardSplit(unittest.TestCase):
+    def test_the_gates_slices_are_every_test_once(self):
+        # every test case class of the module, loaded without load_tests (which would apply this run's own slice)
+        mod = sys.modules[__name__]; loader = unittest.TestLoader()   # not the default one, which -k filters
+        whole = unittest.TestSuite(loader.loadTestsFromTestCase(c) for c in vars(mod).values()
+                                   if isinstance(c, type) and issubclass(c, unittest.TestCase))
+        ids = lambda spec: [t.id() for t in shard(whole, spec)]
+        everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
+        for slices in (["0/3", "1,2/3"], ["0/2", "1/2"]):
+            self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
+        for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
+            with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
 
 if __name__ == "__main__":
     unittest.main()
