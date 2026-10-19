@@ -1275,6 +1275,7 @@ class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes
 # The gate and precheck name their test files; the archive tool's tests run with these (records-diet, DEC-155)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_records_archive import Archive  # noqa: E402,F401
+from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched git lookups)
 
 
 if __name__ == "__main__":
