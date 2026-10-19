@@ -106,6 +106,26 @@ def git(*args, raw=False):
     except Exception:
         return None
 
+# Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
+# objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
+# Never persisted, and never used for refs or the working tree (mutable state).
+_objects = {}
+FOUND = re.compile(r"[0-9a-f]{40,64} \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
+def prefetch(specs):
+    new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s]
+    if not new: return
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
+                           input="".join(s + "\n" for s in new).encode())
+        out = r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else []
+    except Exception:
+        out = []
+    if len(out) == len(new): _objects.update((s, bool(FOUND.fullmatch(o))) for s, o in zip(new, out))
+def exists(spec):
+    prefetch([spec])
+    if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
+    return _objects[spec]
+
 def sha256(b): return hashlib.sha256(b).hexdigest()
 def h(t): print(f"\n== {t} ==")
 def fail(t): FAILS.append(t); print("FAIL —", t)
@@ -800,12 +820,13 @@ for i, c, line in prg:
 
 # 9c. task rows: deviations/docs fields and commit binding; staging rows name their commit
 bound = {}
+prefetch(f"{x}^{{commit}}" for i, c, line in prg if num(i) >= ENFORCE_PRG for x in re.findall(r"commit:([0-9a-f]{7,40})\b", line))
 for i, c, line in prg:
     shas = re.findall(r"commit:([0-9a-f]{7,40})\b", line)
     for f_ in re.finditer(r"for:(" + TID + r"(?:," + TID + r")*)", line):
         for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
     for x in shas:
-        if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+        if num(i) >= ENFORCE_PRG and not exists(f"{x}^{{commit}}"): fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
 CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled in and checks: named (REC-AUDIT-004 F-075)
 FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
 EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
@@ -840,15 +861,19 @@ for i, c, line in prg:
 # (a deleted file); 9b alone accepts a path that existed in any commit on any ref
 FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
 def at_commit(commit, path):
-    return git("cat-file", "-e", f"{commit}:{path}") is not None or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+    return exists(f"{commit}:{path}") or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+files_todo = []   # (row id, task id, bound commits in the window, files:) — collected first so one batch checks them all
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
-    tid, e = m.group(1), ends_after(num(i))
-    shas = sorted({x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)
-                   and git("cat-file", "-e", f"{x}^{{commit}}") is not None})
+    e = ends_after(num(i))
+    files_todo.append((i, m.group(1), {x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)}, listed_files(c[5])))
+prefetch(f"{x}^{{commit}}" for _, _, xs, _ in files_todo for x in xs)
+prefetch(f"{x}:{q}" for _, _, xs, qs in files_todo for x in xs if exists(f"{x}^{{commit}}") for q in qs)
+for i, tid, xs, paths in files_todo:
+    shas = sorted(x for x in xs if exists(f"{x}^{{commit}}"))
     if not shas: continue   # unbound, or bound to an unknown commit: reported above
-    absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
+    absent = [q for q in paths if not any(at_commit(x, q) for x in shas)]
     if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
                        f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
 # a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
