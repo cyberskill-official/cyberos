@@ -108,7 +108,7 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 
 - **SDD 1.0** is a complete SDD module, used to build CyberOS and distributable as a self-hosted package (install, upgrade, first admin without SQL, licence); distribution needs baseline revision v0.3 first - DEC-157 (open: baseline-v03-distribution).
 
-- **Preview environment** `cyberos-preview` on Vercel against the staging branch, test data only, authorized for the pilot; no release or live use - DEC-158 (preview-setup done, PRG-1079). Its pilot work runs on its own database branch `pilot`, migrated after staging under per-push authorization; the suite never runs there - DEC-159 (open: pilot-db-setup).
+- **Preview environment** `cyberos-preview` on Vercel against the staging branch, test data only, authorized for the pilot; no release or live use - DEC-158 (preview-setup done, PRG-1079). Its pilot work runs on its own database branch `pilot`, migrated after staging under per-push authorization; the suite never runs there - DEC-159 (pilot-db-setup done: the preview points at `pilot` since PRG-1084).
 
 ## 4. Spend and environment facts
 
