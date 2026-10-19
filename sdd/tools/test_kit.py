@@ -879,7 +879,7 @@ class TomlFallback(unittest.TestCase):
     # sdd_config picks the subset parser both under the flag and where tomllib is missing (3.10), so either way this
     # run already is the forced-fallback suite and the nested rerun would repeat it
     @unittest.skipIf(sdd_config.TOML_PARSER == "subset", "already running with the subset parser (flag set or no tomllib)")
-    def test_kit_and_records_check_with_the_subset_parser(self):
+    def test_kit_with_the_subset_parser(self):
         env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
         r = subprocess.run([sys.executable, "-B", "-c", "import sdd_config; print(sdd_config.TOML_PARSER)"], cwd=HERE,
                            env=env, capture_output=True, text=True)
@@ -887,6 +887,10 @@ class TomlFallback(unittest.TestCase):
         r = subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", str(HERE / "test_kit.py")], cwd=HERE.parents[1],
                            env=env, capture_output=True, text=True, timeout=600)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+
+    # not skipped with the rerun above: on 3.10 this is the only status.py --check of the real records (#318 review L1)
+    def test_records_check_with_the_subset_parser(self):
+        env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
         r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         self.assertNotIn("configuration:", r.stdout)
