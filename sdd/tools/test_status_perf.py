@@ -37,6 +37,9 @@ class BatchExists(unittest.TestCase):
                 want = subprocess.run(["git", "cat-file", "-e", s], cwd=d, capture_output=True).returncode == 0
                 self.assertEqual(ns["exists"](s), want, s)
             self.assertFalse(ns["exists"](amb))   # ambiguous is not found, as with -e
+            for s in (f"{head}^{{commit}}\r", f"{head}:a.txt\r", f"{head}\n"):   # a line break the batch protocol cannot carry (#318 review N1)
+                want = subprocess.run(["git", "cat-file", "-e", s], cwd=d, capture_output=True).returncode == 0
+                self.assertEqual(ns["exists"](s), want, repr(s))
 
 if __name__ == "__main__":
     unittest.main()

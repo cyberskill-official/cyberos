@@ -112,7 +112,7 @@ def git(*args, raw=False):
 _objects = {}
 FOUND = re.compile(r"[0-9a-f]{40,64} \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
-    new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s]
+    new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
     if not new: return
     try:
         r = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
