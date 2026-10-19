@@ -14,7 +14,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
-import { HSTS, NOSNIFF, REFERRER_POLICY, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
+import { HSTS, NOSNIFF, REFERRER_POLICY, ROBOTS, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
 import { FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
 import { middleware } from "@/middleware";
 
@@ -88,6 +88,7 @@ function assertHeaders(r: Res, deployed: boolean) {
   expect(csp.split("; ").find((d) => d.startsWith("connect-src "))).toBe(`connect-src 'self' ${connect[0]}`);   // declared origins only
   expect(r.headers["x-content-type-options"]).toBe(NOSNIFF);
   expect(r.headers["referrer-policy"]).toBe(REFERRER_POLICY);
+  expect(r.headers["x-robots-tag"]).toBe("noindex, nofollow");   // T-PILOT01-10, DEC-158: nothing is indexed
   if (deployed) expect(r.headers["strict-transport-security"]).toBe(HSTS);
   else expect(r.headers["strict-transport-security"]).toBeUndefined();
   return nonce;
@@ -106,7 +107,7 @@ const routeClasses: Array<[string, () => Promise<Res>, (r: Res) => void]> = [
 
 describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin ${REMOTE}` : "built app on localhost"})`, () => {
   for (const [label, fetchIt, statusCheck] of routeClasses) {
-    it(`${label}: CSP, nosniff, Referrer-Policy; HSTS ${REMOTE ? "present (deployed)" : "absent on localhost"}`, async () => {
+    it(`${label}: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS ${REMOTE ? "present (deployed)" : "absent on localhost"}`, async () => {
       const r = await fetchIt(); statusCheck(r);
       assertHeaders(r, !!REMOTE && !REMOTE.includes("localhost"));
     });
@@ -125,7 +126,7 @@ describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin 
     expect(nonceOf(String((await get("/", { host: localHost() })).headers["content-security-policy"]))).not.toBe(nonce);
   });
 
-  it("a static asset carries nosniff, Referrer-Policy and the static CSP (next.config rules from the same module)", async () => {
+  it("a static asset carries nosniff, Referrer-Policy, X-Robots-Tag and the static CSP (next.config rules from the same module)", async () => {
     const html = (await get("/", { host: localHost() })).body;
     const asset = /<script\b[^>]*\bsrc="(\/_next\/static\/[^"]+)"/.exec(html)?.[1];
     expect(asset).toBeTruthy();
@@ -134,6 +135,7 @@ describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin 
     expect(r.headers["content-security-policy"]).toBe(STATIC_CSP);
     expect(r.headers["x-content-type-options"]).toBe(NOSNIFF);
     expect(r.headers["referrer-policy"]).toBe(REFERRER_POLICY);
+    expect(r.headers["x-robots-tag"]).toBe(ROBOTS);
     if (!REMOTE) expect(r.headers["strict-transport-security"]).toBeUndefined();
   });
 
@@ -163,6 +165,7 @@ describe("AC-38 responses the middleware itself produces (idle-session redirect 
           expect(csp).toBe(contentSecurityPolicy(nonceOf(csp), { connect: [new URL(ENV.NEXT_PUBLIC_SUPABASE_URL).origin] }));
           expect(r.headers.get("x-content-type-options")).toBe(NOSNIFF);
           expect(r.headers.get("referrer-policy")).toBe(REFERRER_POLICY);
+          expect(r.headers.get("x-robots-tag")).toBe(ROBOTS);
           expect(r.headers.get("strict-transport-security")).toBe(deployed ? HSTS : null);
         }
       }
