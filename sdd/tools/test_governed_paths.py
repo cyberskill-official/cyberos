@@ -44,6 +44,12 @@ GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tools-py310", "semgrep")
 MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "kit", "release_notes",
                                                      "kit_install", "kit_release", "governed_paths"))
+# Each Python job runs its modules as two halves on the runner's two cores and fails when either half fails: exactly these lines
+KIT_HALF = ["sdd/tools/test_kit.py", "sdd/tools/test_governed_paths.py"]
+def unittest_run(runner):
+    p = f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest '
+    return ["run: |", f"{p}{' '.join(KIT_HALF)} & kit=$!", f"{p}{' '.join(m for m in MODULES if m not in KIT_HALF)} || bad=1",
+            'wait "$kit" || bad=1', 'exit "${bad:-0}"']
 
 
 def layout_problems(wf):
@@ -78,9 +84,13 @@ def layout_problems(wf):
         if "secret-preflight" not in needs(job): out.append(f"job {job} runs without needing secret-preflight")
     for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
         body = text(job)
-        line = next((l for l in body.splitlines() if " -m unittest " in l), "")
-        if sorted(re.findall(r"sdd/tools/test_\w+\.py", line)) != MODULES: out.append(f"job {job} does not run every tool-test module")
-        if f'run: PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ' not in line: out.append(f"job {job} runs its tests without gitleaks on PATH")
+        step = next(([l.strip() for l in s] for s in jobs[job][1] if any(" -m unittest " in l for l in s)), [])
+        run = step[step.index("run: |"):] if "run: |" in step else []
+        lines = [l for l in run if " -m unittest " in l]
+        if sorted(m for l in lines for m in re.findall(r"sdd/tools/test_\w+\.py", l)) != MODULES: out.append(f"job {job} does not run every tool-test module")
+        if not lines or any(not l.startswith(f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ') for l in lines):
+            out.append(f"job {job} runs its tests without gitleaks on PATH")
+        if run != unittest_run(runner): out.append(f"job {job} does not run its tests as the two halves that both must pass")
         if 'echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -' not in body or 'tar xzf "${f}" gitleaks && ./gitleaks version' not in body:
             out.append(f"job {job} has no checksum-verified gitleaks")
     if 'python-version: "3.10"' not in text("tools-py310") or "update-environment: false" not in text("tools-py310"):
@@ -669,6 +679,9 @@ class GovernedPaths(unittest.TestCase):
                 ("a module dropped on 3.10", wf[:py] + wf[py:].replace(" sdd/tools/test_kit.py", "", 1), "tools-py310"),
                 ("a module dropped on the runner's python3", wf[:rec] + wf[rec:].replace(" sdd/tools/test_governed_paths.py", "", 1), "records"),
                 ("gitleaks off the tests' PATH", wf[:py] + wf[py:].replace('PATH="$RUNNER_TEMP/gitleaks:$PATH" ', "", 1), "gitleaks"),
+                ("a half no longer fails the job", wf[:rec] + wf[rec:].replace('wait "$kit" || bad=1', 'wait "$kit" || true', 1), "two halves"),
+                ("the halves' result ignored", wf[:py] + wf[py:].replace('exit "${bad:-0}"', "exit 0", 1), "two halves"),
+                ("a half not waited for", wf[:rec] + wf[rec:].replace('          wait "$kit" || bad=1\n', "", 1), "two halves"),
                 ("gitleaks unverified", wf[:rec] + wf[rec:].replace(' | sha256sum -c -', "", 1), "checksum"),
                 ("the governed-paths job given a needs", wf[:gp] + wf[gp:].replace("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    needs: [app]\n", 1), "governed-paths"),
                 ("the governed-paths job given a step", wf[:gp] + wf[gp:].replace("      - name: Governed paths", "      - run: true\n      - name: Governed paths", 1), "governed-paths"),

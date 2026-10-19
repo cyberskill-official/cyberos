@@ -155,8 +155,8 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
         # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
-        self.assertIn('run: PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_status.py', jobs["records"])
-        self.assertIn('run: PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_status.py', jobs["tools-py310"])
+        for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+            self.assertRegex(jobs[job], r'(?m)^ +PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
         # one gitleaks pin across the workflow (precheck.sh reads the first)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
         self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
@@ -1247,7 +1247,7 @@ class Precheck(unittest.TestCase):
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")
-        tests = lambda t: sorted(re.findall(r"sdd/tools/test_\w+\.py", re.search(r"python3 -m unittest[^\n]*", t).group(0)))
+        tests = lambda t: sorted(m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l))   # the gate's two halves
         self.assertEqual(tests(pre), tests(wf))   # the same tool tests
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
                      "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",

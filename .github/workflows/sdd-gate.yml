@@ -330,8 +330,13 @@ jobs:
         run: python3 sdd/tools/sdd_docs.py --check
       - name: Stored test reports verify (ADR-007 §8, T-EVID01-02)
         run: python3 sdd/tools/archive_evidence.py verify
+      # two halves on the runner's two cores; the job fails when either does (test_governed_paths.py pins these lines)
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
-        run: PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+        run: |
+          PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_kit.py sdd/tools/test_governed_paths.py & kit=$!
+          PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
+          wait "$kit" || bad=1
+          exit "${bad:-0}"
 
   # The kit's floor is Python 3.10 (kit.md section 2), where there is no tomllib; the runner's python3 is newer, so the
   # same tests run again under 3.10 (LSN-015: a 3.11-only tool change once reached Stephen's 3.10 machine unseen), on a
@@ -361,8 +366,13 @@ jobs:
         with:
           python-version: "3.10"
           update-environment: false
+      # the same two halves as in records
       - name: The same tests under Python 3.10, the kit's floor (LSN-015)
-        run: PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+        run: |
+          PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_kit.py sdd/tools/test_governed_paths.py & kit=$!
+          PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
+          wait "$kit" || bad=1
+          exit "${bad:-0}"
 
   semgrep:
     name: semgrep
