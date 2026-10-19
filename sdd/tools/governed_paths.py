@@ -23,10 +23,11 @@ token [gate-change] in the head commit's message (or, for a merge commit, its la
 (the gate passes the pull request title there). The enforcement is this file and sdd_config.py (the path rule and the
 TOML reader it imports), in sdd/tools and in .sdd/kit/sdd/tools (WATCHED, constants: never derived from a checkout's
 configuration), in .github/workflows/sdd-gate.yml the workflow's top-level settings, the whole governed-paths job (the
-check runs there alone, review 6138206684 M1) and how the gate job requires it (gate's keys and its steps up to the one
-that reads the job's result), any job of sdd-gate.yml added or removed or with its own keys changed (a job's name
-decides which required check it reports, and YAML can write a name in forms this reader would miss; security review
-of 355f9ede), any change to another workflow under .github/workflows/ (any of its jobs can report a required check;
+check runs there alone, review 6138206684 M1), the whole secret-preflight job (the secret scan every job that runs the
+repository's code needs first; the gate split of 2026-10-19), how the gate job requires them (gate's keys, its needs
+among them, and its steps up to the one that reads the governed-paths job's result, where it asserts every job), any
+job of sdd-gate.yml added or removed or with its own keys changed (a job's name decides which required check it
+reports, and YAML can write a name in forms this reader would miss; security review of 355f9ede), any change to another workflow under .github/workflows/ (any of its jobs can report a required check;
 review 6139737039 L-1), and the [repository], [implementation], [kit], [roles], [review] and [enforcement] tables of
 sdd/sdd.toml as parsed ([roles]: agent names are not word-listed and enter only through a declared change, pr309-lows
 low 1, PRG-1018; [review]: who may approve a pull request, review-table-governed, PRG-1024; [enforcement]: the
@@ -262,6 +263,7 @@ def indent(line):
 
 
 GATE_JOB, PATHS_JOB = "gate", "governed-paths"   # the required check, and the job that runs the check alone
+PREFLIGHT_JOB = "secret-preflight"   # the secret scan; every job that runs the repository's code needs it
 REQUIRED = ("gate", "review-evidence")   # the contexts ruleset protect-impl-first-wave requires from GitHub Actions (DEC-070)
 WORKFLOWS = ".github/workflows/"
 
@@ -287,12 +289,14 @@ def workflow_jobs(text):
 
 
 def gate_prelude(text):
-    """(top-level settings, the governed-paths job, how gate requires it) of a workflow text, each None when absent: the
-    units whose change is an enforcement change (review 6138206684 M1). Top-level: every key but jobs (env, defaults,
-    permissions, on). The governed-paths job: the whole job, its keys and every step, since the check runs there alone and
-    nothing else shares its runner. How gate requires it: gate's own keys (if, needs, env and the rest) and its steps up
-    to and including the first that reads needs.governed-paths (all of them when none does), so moving, weakening or
-    removing that requirement, or putting a step before it, is seen. Comment and blank lines are dropped. This reads the
+    """(top-level settings, the governed-paths job, how gate requires it, the secret-preflight job) of a workflow text,
+    each None when absent: the units whose change is an enforcement change (review 6138206684 M1). Top-level: every key
+    but jobs (env, defaults, permissions, on). The governed-paths job: the whole job, its keys and every step, since the
+    check runs there alone and nothing else shares its runner. The secret-preflight job: the whole job too, since every
+    job that runs the repository's code waits for it (its own keys alone would let the scan be emptied). How gate
+    requires it: gate's own keys (if, needs, env and the rest) and its steps up to and including the first that reads
+    needs.governed-paths (all of them when none does), so moving, weakening or removing that requirement, or putting a
+    step before it, is seen. Comment and blank lines are dropped. This reads the
     YAML by indentation; it cannot stop a pull request's own workflow, which is what runs (the module docstring)."""
     lines = [l.rstrip() for l in (text or "").splitlines() if l.strip() and not l.lstrip().startswith("#")]
     top, section = [], None
@@ -307,7 +311,8 @@ def gate_prelude(text):
         keys, steps = jobs[GATE_JOB]
         n = next((i for i, s in enumerate(steps) if any(f"needs.{PATHS_JOB}" in x for x in s)), len(steps) - 1)
         gate = unit(keys, steps[:n + 1])
-    return "\n".join(top), paths, gate
+    preflight = unit(*jobs[PREFLIGHT_JOB]) if PREFLIGHT_JOB in jobs else None
+    return "\n".join(top), paths, gate, preflight
 
 
 def enforcement_changes(root, base):
@@ -328,7 +333,7 @@ def enforcement_changes(root, base):
     # L-1, security review of 355f9ede)
     j0 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf0).items()}
     j1 = {j: tuple(k) for j, (k, _) in workflow_jobs(wf1).items()}
-    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB}):
+    for job in sorted((set(j0) | set(j1)) - {GATE_JOB, PATHS_JOB, PREFLIGHT_JOB}):
         if j0.get(job) != j1.get(job):
             what = "added" if job not in j0 else "removed" if job not in j1 else "keys changed"
             out.append(f"{WORKFLOW}: job {job} {what} (a job's name decides which required check it reports: {', '.join(REQUIRED)})")
@@ -341,7 +346,8 @@ def enforcement_changes(root, base):
     p0, p1 = gate_prelude(wf0), gate_prelude(wf1)
     for i, what in enumerate(("top-level settings (env, defaults, permissions, on)",
                               f"{PATHS_JOB} job (its keys and every step)",
-                              f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)")):
+                              f"{GATE_JOB} job (if, needs, env and its other keys, and its steps up to the one that requires the {PATHS_JOB} job)",
+                              f"{PREFLIGHT_JOB} job (its keys and every step)")):
         if p0[i] != p1[i]: out.append(f"{WORKFLOW}: {what} " + ("removed" if p1[i] is None else "added" if p0[i] is None else "changed"))
     if text_at(root, base, CONFIG) != text_at(root, "HEAD", CONFIG):
         (t0, _), (t1, _) = toml_at(root, base), toml_at(root, "HEAD")
