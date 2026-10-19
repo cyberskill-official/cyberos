@@ -4,7 +4,7 @@
 // and nested keys it does not show (spec_set, plan, each criterion and task) are kept as `rest` and merged back unchanged.
 // A plan stored as a string is edited and written back as a string; any other plan without a string `text` is edited as JSON.
 // List entries the form cannot show (not strings) are kept: an unedited list is written back as it was, an edited one gets them
-// after its edited strings.
+// after its edited strings; a list stored as anything but an array is written back as it was while its field stays empty.
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
@@ -26,8 +26,8 @@ const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => ty
 const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 const without = (o: Rest, keys: string[]): Rest => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 /** A list the form edits as strings, back with the entries it could not show (see the header). */
-const keep = (orig: unknown, edited: string[]): unknown[] => {
-  if (!Array.isArray(orig)) return edited;
+const keep = (orig: unknown, edited: string[]): unknown => {
+  if (!Array.isArray(orig)) return edited.length || orig === undefined ? edited : orig;   // a non-list left empty stays as stored
   const s = strs(orig);
   return s.length === edited.length && s.every((x, i) => x === edited[i]) ? orig : [...edited, ...orig.filter((x) => typeof x !== "string")];
 };
@@ -60,7 +60,7 @@ export function formToContent(f: RevisionFormState): Record<string, unknown> {
   let plan: unknown = f.planAs === "string" ? f.plan : { ...f.planRest, text: f.plan };
   if (f.planAs === "json") try { plan = JSON.parse(f.plan); } catch { throw new Error("The plan must stay JSON, as the predecessor stored it"); }
   const reqs = keep(f.specRest?.requirements, lines(f.requirements)); const nonGoals = lines(f.nonGoals);
-  return { ...other, spec_set: { ...without(f.specRest ?? {}, ["requirements"]), title: f.title, text: f.text, ...(reqs.length || Array.isArray(f.specRest?.requirements) ? { requirements: reqs } : {}) }, policy_version: f.policy,
+  return { ...other, spec_set: { ...without(f.specRest ?? {}, ["requirements"]), title: f.title, text: f.text, ...(lines(f.requirements).length || (f.specRest && "requirements" in f.specRest) ? { requirements: reqs } : {}) }, policy_version: f.policy,
     criteria: f.criteria.map(({ rest, ...c }) => ({ ...rest, ...c })), plan,
     tasks: f.tasks.map((t) => ({ ...t.rest, id: t.id, ...(t.title ? { title: t.title } : {}), criteria: keep(t.rest?.criteria, t.criteria.split(",").map((x) => x.trim()).filter(Boolean)) })),
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };

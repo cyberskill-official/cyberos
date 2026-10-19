@@ -74,6 +74,14 @@ describe("package from a draft (T-PILOT01-01, AC-49)", () => {
     expect(formToContent(draftToForm(DRAFT, j)).plan).toEqual({ text: DRAFT.plan_tasks.join("\n") });   // a draft's plan is plain text again
   });
 
+  it("a list stored as something other than an array survives the round trip when the form leaves it unedited (#317 review L3)", () => {
+    const base = { spec_set: { title: "T", text: "x" }, policy_version: "CONST-SDD-001 v0.7", criteria: [], plan: { text: "p" }, tasks: [] };
+    for (const v of ["R-1", { id: "R-2" }, 3, null]) {
+      const c = { ...base, spec_set: { ...base.spec_set, requirements: v }, tasks: [{ id: "T-1", criteria: v }] };
+      expect(formToContent(contentToForm(c))).toEqual(c);
+    }
+  });
+
   it("the package page pre-fills the form from the current approved predecessor, as labelled fields with no JSON template", async () => {
     const pkg = (await q("create_package", [state.project, "Predecessor", U.stephen, rid()])).package_id;
     const c = { spec_set: { title: "Pred title", text: "Pred text" }, policy_version: "CONST-SDD-001 v0.7", adr_refs: [],
