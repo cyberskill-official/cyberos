@@ -3,7 +3,7 @@
 // Real-branch runs (Vitest against a Supabase branch, architecture §1) replace this file's `open()` only.
 import { PGlite } from "@electric-sql/pglite";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
@@ -56,9 +56,10 @@ async function migrated(): Promise<PGlite> {
   const dir = join(__dirname, "..", "supabase", "migrations");
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
   const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json")));
-  for (const f of files) key.update(f).update(readFileSync(join(dir, f)));
+  for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
   const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
-  if (existsSync(cache)) return new PGlite({ loadDataDir: new Blob([readFileSync(cache)]) });
+  const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
+  try { return await load(readFileSync(cache)); } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -92,10 +93,12 @@ async function migrated(): Promise<PGlite> {
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
   for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
+  const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
+  // earlier builds (another key) and pieces a stopped run left go first: about 35 MB each
+  for (const f of readdirSync(tmpdir())) if (f.startsWith("cyberos-pglite-") && !f.startsWith(`${cache.split("/").pop()}`)) rmSync(join(tmpdir(), f), { force: true });
   const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
-  writeFileSync(part, Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()));
-  renameSync(part, cache);
-  return db;
+  writeFileSync(part, tar); renameSync(part, cache);
+  return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
 }
 
 /** The client-facing database roles a test may assume (plus the server's service role). */
