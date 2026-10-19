@@ -109,8 +109,8 @@ def git(*args, raw=False):
 # Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
 # objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
 # Never persisted, and never used for refs or the working tree (mutable state).
-_objects = {}
-FOUND = re.compile(r"[0-9a-f]{40,64} \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
+_objects, _oids = {}, {}
+FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
     new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
     if not new: return
@@ -120,7 +120,10 @@ def prefetch(specs):
         out = r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else []
     except Exception:
         out = []
-    if len(out) == len(new): _objects.update((s, bool(FOUND.fullmatch(o))) for s, o in zip(new, out))
+    if len(out) == len(new):
+        for s, o in zip(new, out):
+            m = FOUND.fullmatch(o); _objects[s] = bool(m)
+            if m: _oids[s] = m[1]
 def exists(spec):
     prefetch([spec])
     if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
@@ -988,12 +991,33 @@ if ev_manifest is not None and ev_manifest.is_file():
             if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
-_holds = {}
+# `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every
+# ancestor in it too. Anything else (a commit no ref reaches, a lookup the batch could not answer) still asks git.
+_holds, _graph, _ancestors = {}, None, {}
+def ancestors(oid):
+    global _graph
+    if _graph is None:
+        _graph = {}
+        for line in (git("rev-list", "--parents", "--all", "HEAD") or "").splitlines():
+            first, *parents = line.split(); _graph[first] = parents
+    if oid not in _graph: return None
+    if oid not in _ancestors:
+        seen, todo = set(), [oid]
+        while todo:
+            c = todo.pop()
+            if c not in seen: seen.add(c); todo.extend(_graph.get(c, ()))
+        _ancestors[oid] = seen
+    return _ancestors[oid]
 def holds(report_commit, bound_commit):
     k = (report_commit, bound_commit)
-    if k not in _holds: _holds[k] = git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
+    if k not in _holds:
+        r, b = (f"{report_commit}^{{commit}}", f"{bound_commit}^{{commit}}")
+        prefetch([r, b])
+        anc = ancestors(_oids[r]) if r in _oids and b in _oids else None
+        _holds[k] = _oids[b] in anc if anc is not None else git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
 def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
+prefetch(f"{x}^{{commit}}" for x in ["HEAD", *(rc for v in report_commits.values() for rc in v), *(x for _, _, l_ in prg for x in COMMIT_TOKEN.findall(l_))])
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue

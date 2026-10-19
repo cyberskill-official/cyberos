@@ -4,13 +4,13 @@ import ast, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent / "status.py"
-NAMES = {"git", "_objects", "FOUND", "prefetch", "exists"}
+NAMES = {"git", "_objects", "_oids", "FOUND", "prefetch", "exists", "_holds", "_graph", "_ancestors", "ancestors", "holds"}
 
 def helpers(root):
     """The batch helpers of status.py, without running the module (it is a script)."""
     tree = ast.parse(SRC.read_text())
     keep = [n for n in tree.body if (isinstance(n, ast.FunctionDef) and n.name in NAMES)
-            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in NAMES for t in n.targets))]
+            or (isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in NAMES for x in n.targets for t in ast.walk(x)))]
     ns = {"re": re, "subprocess": subprocess, "ROOT": root, "ENV": {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}}
     exec(compile(ast.Module(body=keep, type_ignores=[]), str(SRC), "exec"), ns)
     return ns
@@ -40,6 +40,26 @@ class BatchExists(unittest.TestCase):
             for s in (f"{head}^{{commit}}\r", f"{head}:a.txt\r", f"{head}\n"):   # a line break the batch protocol cannot carry (#318 review N1)
                 want = subprocess.run(["git", "cat-file", "-e", s], cwd=d, capture_output=True).returncode == 0
                 self.assertEqual(ns["exists"](s), want, repr(s))
+
+    def test_holds_matches_merge_base_is_ancestor(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda *a: subprocess.run(["git", *a], cwd=d, capture_output=True, check=True).stdout.decode().strip()
+            git = ["-c", "user.name=t", "-c", "user.email=t@t"]
+            run("init", "-q", "-b", "main")
+            for n in range(3): (Path(d) / "f").write_text(f"{n}\n"); run("add", "f"); run(*git, "commit", "-qm", f"m{n}")
+            m = run("rev-list", "main").split()   # m[0] newest
+            run("checkout", "-qb", "side", m[1]); (Path(d) / "g").write_text("g\n"); run("add", "g"); run(*git, "commit", "-qm", "s")
+            side = run("rev-parse", "HEAD")
+            run("checkout", "-q", "main"); run(*git, "merge", "-q", "--no-edit", "side"); merge = run("rev-parse", "HEAD")
+            run("checkout", "-qb", "gone"); (Path(d) / "h").write_text("h\n"); run("add", "h"); run(*git, "commit", "-qm", "u")
+            gone = run("rev-parse", "HEAD"); run("checkout", "-q", "main"); run("branch", "-qD", "gone")   # an object no ref reaches
+            blob = run("rev-parse", "HEAD:f")
+            commits = ["HEAD", merge, *m, side, side[:7], gone, blob, "0" * 40, "nope"]
+            ns = helpers(Path(d))
+            for r in commits:
+                for b in commits:
+                    want = subprocess.run(["git", "merge-base", "--is-ancestor", b, r], cwd=d, capture_output=True).returncode == 0
+                    self.assertEqual(ns["holds"](r, b), want, (r, b))
 
 if __name__ == "__main__":
     unittest.main()
