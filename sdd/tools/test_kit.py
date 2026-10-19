@@ -876,7 +876,9 @@ class TomlFallback(unittest.TestCase):
                                                        "boolean in an array", "nested array"):
                     with self.assertRaises(tomllib.TOMLDecodeError): tomllib.loads(text)   # invalid TOML, not only outside the subset
 
-    @unittest.skipIf(os.environ.get("SDD_FORCE_TOML_FALLBACK") == "1", "already running with the subset parser")
+    # sdd_config picks the subset parser both under the flag and where tomllib is missing (3.10), so either way this
+    # run already is the forced-fallback suite and the nested rerun would repeat it
+    @unittest.skipIf(sdd_config.TOML_PARSER == "subset", "already running with the subset parser (flag set or no tomllib)")
     def test_kit_and_records_check_with_the_subset_parser(self):
         env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
         r = subprocess.run([sys.executable, "-B", "-c", "import sdd_config; print(sdd_config.TOML_PARSER)"], cwd=HERE,
