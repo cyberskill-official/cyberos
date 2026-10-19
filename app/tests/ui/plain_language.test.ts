@@ -19,6 +19,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { refusalSentence, refusalDetail, refusal, Plain, plain } from "@/ui/refusal";
+import { requireKind } from "@/domain/exports";
 import ProjectPage from "@/app/projects/[projectId]/page";
 import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
@@ -144,6 +145,26 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalSentence(r(422, "UNPROCESSABLE", "UNPROCESSABLE"))).toBe(refusalSentence(r(422, "UNPROCESSABLE")));   // the code as message: no message
     const html = renderToStaticMarkup(refusal(gate, "Not approved: ") as ReactElement);
     expect(onScreen(html)).toContain("Not approved: Unresolved blocking findings recorded on this subject");
+  });
+
+  it("one remedy: a server message that already says what to do gets no second one (review N2)", () => {
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "unresolved blocking findings recorded on this subject (1); the raiser or the approver resolves each")))
+      .toBe("Unresolved blocking findings recorded on this subject (1); the raiser or the approver resolves each.");
+    expect(refusalSentence(r(412, "STALE", "the configuration changed since the dry-run; dry-run again"))).toBe("The configuration changed since the dry-run; dry-run again.");
+    expect(refusalSentence(r(409, "CONFLICT", "an AI request for this conversation is already waiting or running; cancel it or wait for it to finish")))
+      .toBe("An AI request for this conversation is already waiting or running; cancel it or wait for it to finish.");
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "name at least one task of the revision (bounded scope)"))).toBe("Name at least one task of the revision (bounded scope).");
+    // no remedy in the message: the code's what-to-do follows, once
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "finding 3 is already resolved; a resolution is never changed")))
+      .toBe("Finding 3 is already resolved; a resolution is never changed; deal with what it names, then try again.");
+  });
+
+  it("the export-kind refusal shows no process id (review N1)", () => {
+    let msg = "";
+    try { requireKind("handoff"); } catch (e) { msg = (e as Error).message; }
+    expect(msg).not.toBe("");
+    const s = refusalSentence(r(422, "UNPROCESSABLE", msg));
+    expect(s).not.toMatch(RULE_ID); expect(s).not.toMatch(/\bSDD-/);
   });
 
   it("renders the sentence on screen and the code and server message only inside the detail", () => {

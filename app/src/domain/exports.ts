@@ -19,6 +19,6 @@ export const recordLesson = (db: SupabaseClient, a: { projectId: string; package
   call<{ status: "proposed"; lesson_id: string }>(db, "record_lesson", { p_project: a.projectId, p_package: a.packageId, p_revision: a.revisionId, p_text: a.text, p_actor: a.actorId, p_request_id: a.requestId });
 
 export function requireKind(v: unknown): "task-bundle" | "project-archive" {
-  if (v !== "task-bundle" && v !== "project-archive") throw new DomainError("UNPROCESSABLE", "kind must be task-bundle or project-archive (handoff bundles arrive with SDD-AI-PORT-01)");
+  if (v !== "task-bundle" && v !== "project-archive") throw new DomainError("UNPROCESSABLE", "kind must be task-bundle or project-archive; a handoff bundle is not an export kind");
   return v;
 }
