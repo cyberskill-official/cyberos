@@ -1249,6 +1249,11 @@ class Precheck(unittest.TestCase):
         pre = self.PRE.read_text(encoding="utf-8")
         tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
         self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
+        groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
+        self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
+        self.assertIn('for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done\nif [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi\n', pre)
+        self.assertEqual(len(groups), 4); self.assertEqual(sum(f"& t{i}=$!" in g for g in groups[:3] for i in (1, 2, 3)), 3)   # three in the background, one in front
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
                      "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
                      "-name '*.bak' -o -name '*.bak[0-9]*'"):

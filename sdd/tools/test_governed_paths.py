@@ -87,7 +87,7 @@ def layout_problems(wf):
     for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
         body = text(job)
         step = next(([l.strip() for l in s] for s in jobs[job][1] if any(" -m unittest " in l for l in s)), [])
-        run = step[step.index("run: |"):] if "run: |" in step else []
+        run = step[1:] if step and step[0].startswith("- name: ") else []   # the name, then exactly the run block: no if or continue-on-error
         lines = [l for l in run if " -m unittest " in l]
         if sorted({m for l in lines for m in re.findall(r"sdd/tools/test_\w+\.py", l)}) != MODULES: out.append(f"job {job} does not run every tool-test module")
         if not lines or any(not re.sub(r"^SDD_TEST_SHARD=\S+ ", "", l).startswith(f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ') for l in lines):
@@ -683,6 +683,8 @@ class GovernedPaths(unittest.TestCase):
                 ("gitleaks off the tests' PATH", wf[:py] + wf[py:].replace('PATH="$RUNNER_TEMP/gitleaks:$PATH" ', "", 1), "gitleaks"),
                 ("test_status sliced so a third is lost", wf[:rec] + wf[rec:].replace("SDD_TEST_SHARD=1,2/3 ", "SDD_TEST_SHARD=1/3 ", 1), "two halves"),
                 ("test_status unsliced in one half only", wf[:py] + wf[py:].replace("SDD_TEST_SHARD=0/3 ", "", 1), "two halves"),
+                ("the tests' step may fail", wf[:rec] + wf[rec:].replace("tests (seeded faults must fail)\n        run: |", "tests (seeded faults must fail)\n        continue-on-error: true\n        run: |", 1), "two halves"),
+                ("the tests' step skipped", wf[:py] + wf[py:].replace("kit's floor (LSN-015)\n        run: |", "kit's floor (LSN-015)\n        if: false\n        run: |", 1), "two halves"),
                 ("a half no longer fails the job", wf[:rec] + wf[rec:].replace('wait "$kit" || bad=1', 'wait "$kit" || true', 1), "two halves"),
                 ("the halves' result ignored", wf[:py] + wf[py:].replace('exit "${bad:-0}"', "exit 0", 1), "two halves"),
                 ("a half not waited for", wf[:rec] + wf[rec:].replace('          wait "$kit" || bad=1\n', "", 1), "two halves"),
