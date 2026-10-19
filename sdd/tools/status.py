@@ -108,7 +108,7 @@ def git(*args, raw=False):
 
 # Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
 # objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
-# Never persisted, and never used for refs or the working tree (mutable state).
+# Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
 _objects, _oids = {}, {}
 FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
 def prefetch(specs):
@@ -1012,8 +1012,10 @@ def holds(report_commit, bound_commit):
     k = (report_commit, bound_commit)
     if k not in _holds:
         r, b = (f"{report_commit}^{{commit}}", f"{bound_commit}^{{commit}}")
-        prefetch([r, b])
-        anc = ancestors(_oids[r]) if r in _oids and b in _oids else None
+        prefetch([r, b, report_commit, bound_commit])
+        # merge-base refuses a short id that also names another object; ^{commit} alone would pick the commit
+        plain = _objects.get(report_commit) and _objects.get(bound_commit)
+        anc = ancestors(_oids[r]) if plain and r in _oids and b in _oids else None
         _holds[k] = _oids[b] in anc if anc is not None else git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
 def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
