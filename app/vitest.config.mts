@@ -10,5 +10,8 @@ export default defineConfig({
   test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000,
           fileParallelism: !process.env.STAGING_DATABASE_URL,
           // Vitest's default (cores - 1) is one worker on CI's two-core runner, so PGlite files ran one at a time there
-          maxWorkers: Math.max(2, availableParallelism() - 1) },
+          maxWorkers: Math.max(2, availableParallelism() - 1),
+          // every file is a new process that compiles PGlite's WebAssembly again; V8's background re-compilation of it
+          // to optimized code took about 40% of the suite's CPU, which a two-core runner has no spare core for
+          execArgv: ["--liftoff-only"] },
 });
