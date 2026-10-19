@@ -1,0 +1,84 @@
+{
+  "sourceCommit": "efee5bf4a830be61c681521bf3f28e54d74c86e4",
+  "stagingRef": "aizqfuyuyghzzwgyiffm",
+  "scope": "Original application domain functions + live staging SQL and Storage; identity supplied as fixture UUID; no browser/OAuth claim",
+  "started": "2026-10-19T02:49:30.008Z",
+  "sources": {
+    "app/src/domain/errors.ts": "46a10e72a4268e6cc60398aa6caf033c88333ea791d0035da9b09fd151bccc0c",
+    "app/src/domain/membership.ts": "9d459445b0fdfee48d1bc854a51cb69e672dfc8b4350ba58f2917075ee848341",
+    "app/src/domain/readpaths.ts": "c2931d1491dee57bd939dfd84d0faf40adac8073fb2116cc66f2f5bc3b3261d8",
+    "app/src/domain/attachments.ts": "0f32e705ef90f44248b2ed8c3555b7bed8f7af83bc48d032090ffbeab2bd46ae"
+  },
+  "checks": [
+    {
+      "check": "schema and private bucket",
+      "n": 85,
+      "latest": "0085",
+      "bucket": "evidence",
+      "public": false
+    },
+    {
+      "check": "original stage/upload/bind functions",
+      "result": "pass",
+      "verifiedSha256": "0f5a880006409a363bf7f8921d839a8fb60f5e70f7eb22b770c0bd7c1ab10f30",
+      "size": 77
+    },
+    {
+      "check": "member signed download opens",
+      "httpStatus": 200,
+      "sha256": "0f5a880006409a363bf7f8921d839a8fb60f5e70f7eb22b770c0bd7c1ab10f30",
+      "contentDisposition": "attachment;",
+      "expiresInSeconds": 60,
+      "tokenExpiresAt": "2026-10-19T02:50:32.000Z"
+    },
+    {
+      "check": "non-member refused by original objectAccess",
+      "code": "FORBIDDEN",
+      "status": 403,
+      "accessDecisions": [
+        {
+          "actor_id": "66138f69-bd0b-4153-8c61-fa07a9b55820",
+          "allowed": true,
+          "reason": "current member"
+        },
+        {
+          "actor_id": "4825e8ec-9225-46c8-901c-4bace51c57ce",
+          "allowed": false,
+          "reason": "not a current member"
+        }
+      ]
+    },
+    {
+      "check": "same URL expires while bytes remain stored",
+      "httpStatus": 400,
+      "response": {
+        "statusCode": "400",
+        "error": "InvalidJWT",
+        "message": "\"exp\" claim timestamp check failed",
+        "code": "InvalidJWT"
+      },
+      "objectStillPresent": true,
+      "observedAt": "2026-10-19T02:50:35.905Z"
+    }
+  ],
+  "cleanup": {
+    "publicTransactionRolledBack": true,
+    "remainingFixtureRows": {
+      "users": 0,
+      "projects": 0,
+      "objects": 0
+    },
+    "storageProbeRemoved": true,
+    "storagePathAbsent": true
+  },
+  "fixture": {
+    "member": "66138f69-bd0b-4153-8c61-fa07a9b55820",
+    "outsider": "4825e8ec-9225-46c8-901c-4bace51c57ce",
+    "project": "071972a5-78e3-48cb-96a4-859dc6232df7",
+    "sha256": "0f5a880006409a363bf7f8921d839a8fb60f5e70f7eb22b770c0bd7c1ab10f30",
+    "size": 77,
+    "storagePath": "evidence/071972a5-78e3-48cb-96a4-859dc6232df7/0f5a880006409a363bf7f8921d839a8fb60f5e70f7eb22b770c0bd7c1ab10f30/eaac5d7f-0382-4e7b-b4bd-cf38fb3a9ec6"
+  },
+  "finished": "2026-10-19T02:50:36.436Z",
+  "success": true
+}
