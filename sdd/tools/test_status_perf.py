@@ -54,7 +54,10 @@ class BatchExists(unittest.TestCase):
             run("checkout", "-qb", "gone"); (Path(d) / "h").write_text("h\n"); run("add", "h"); run(*git, "commit", "-qm", "u")
             gone = run("rev-parse", "HEAD"); run("checkout", "-q", "main"); run("branch", "-qD", "gone")   # an object no ref reaches
             blob = run("rev-parse", "HEAD:f")
-            # a blob sharing a commit's 4-hex prefix: merge-base refuses that short id as ambiguous (review 3 L1)
+            # a blob sharing a commit's 4-hex prefix: merge-base refuses that short id as ambiguous (review 3 L1).
+            # git names objects by SHA-1, so predicting a blob's id needs it; no security use (removed if the repository
+            # moves to SHA-256 object ids)
+            # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1
             n = next(n for n in range(1 << 22) if hashlib.sha1(b"blob %d\0%d\n" % (len(b"%d\n" % n), n)).hexdigest()[:4] == side[:4])
             subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=d, input=b"%d\n" % n, check=True, capture_output=True)
             commits = ["HEAD", merge, *m, side, side[:7], side[:4], gone, blob, "0" * 40, "nope"]
