@@ -892,6 +892,24 @@ class StatusCheck(unittest.TestCase):
         c = self.one_row("implementer", "2099-01-01 12:30 +07", "2099-01-01 12:00 +07")
         self.assertFails(rf"{c} started 2099-01-01 12:30, after its own time 2099-01-01 12:00")
 
+    def test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request(self):   # hand-over rule (DEC-167)
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        before = g("rev-parse", "--abbrev-ref", "HEAD")
+        g("checkout", "-q", "-B", "feat/handover-fixture")
+        try:
+            silent = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-2000:])
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
+            for nxt in ("next: Stephen pushes feat/handover-fixture", "next: review #324 first"):
+                with self.subTest(nxt):
+                    ok = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
+                    code, out = run(self.root)
+                    self.assertNotIn(f"WARNING: {ok} ends a session on branch", out)
+        finally:
+            g("checkout", "-q", before)
+
     def test_a_one_row_session_kind_must_match_its_actor(self):   # session-kind-actor (PRG-1031, Stephen's "2 ok")
         for kind, actor, needle in (("analyst", "Claude (implementer per DEC-041)", "analyst session, but its actor cell names implementer"),
                                     ("review", "Claude (analyst)", "other session, but its actor cell names analyst"),

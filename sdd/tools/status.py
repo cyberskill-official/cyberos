@@ -579,6 +579,14 @@ if tail and not (locked and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOU
 nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in prg if re.search(r"next:", line)] \
      or [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs if re.search(r"next:", line)]
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
+# hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
+# in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it
+if last_end >= 0 and branch and branch not in ("HEAD", CFG["implementation"]["branch"]):
+    end_id, _, end_line = prg[last_end]
+    nxt = re.search(r"next:(.*)$", end_line)
+    if not (nxt and (branch in nxt.group(1) or re.search(r"#\d+", nxt.group(1)))):
+        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (#n): "
+             "a session on another machine cannot find the work (hand-over rule, AGENTS.md)")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
 # default branch only on merge): look at remote branches committed within the live window for an open session:start
