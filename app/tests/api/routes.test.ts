@@ -37,7 +37,9 @@ describe("PUT /projects/:id/drafts/:draftId", () => {
     as(U.outsider); expect((await p({ expectedVersion: 1, content: { a: 3 }, requestId: rid() })).status).toBe(404);
     as(null); expect((await p({ expectedVersion: 1, content: { a: 3 }, requestId: rid() })).status).toBe(401);
     as(U.stephen); expect((await res(draftPut(req("PUT", { expectedVersion: 0, content: {}, requestId: rid() }), ctx({ projectId: state.project, draftId: randomUUID() })))).status).toBe(404);
-    expect((await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(404);  // RLS fake returns nothing → indistinguishable from absent
+    const got = await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })));   // read under RLS as the member
+    expect(got.status).toBe(200); expect(got.body.id).toBe(draft); expect(got.body.current.version).toBe(1);
+    as(U.outsider); expect((await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(404);   // RLS hides it: as absent
   });
 });
 

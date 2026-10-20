@@ -32,7 +32,7 @@ async function render(page: Promise<ReactElement> | ReactElement): Promise<{ htm
   catch (e) { const digest = (e as { digest?: string }).digest; if (!digest) throw e; return { digest }; }
 }
 const p = <T,>(x: T) => ({ params: Promise.resolve(x) });
-let pkg: string; let rev: string; let delivery: string;
+let pkg: string; let rev: string; let delivery: string; let draft: string; let conversation: string;
 
 type Ids = { projectId: string; packageId: string; revisionId: string; deliveryId: string };
 const pages = (i: Ids) => ({
@@ -58,6 +58,8 @@ beforeAll(async () => {
   await q("submit_delivery", [pkg, null, "Denied delivery", rev, r.content_sha256, "commit 1", null, "Claude Code",
     JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "passes" }]), null, U.demo, rid()]);
   delivery = (await state.db!.query<{ id: string }>("select id from deliveries where package_id = $1", [pkg])).rows[0].id;
+  draft = (await q("create_draft", [state.project, "Denied draft", U.demo, rid()])).draft_id;
+  conversation = (await q("start_conversation", [state.project, draft, "denied intent", U.demo, rid()])).conversation_id;
 });
 
 describe("a denied page answers 404 or 403, never 200 with a refusal (denial-page-status, 1A)", () => {
@@ -65,14 +67,17 @@ describe("a denied page answers 404 or 403, never 200 with a refusal (denial-pag
     as(U.demo);
     for (const [name, page] of Object.entries(pages({ projectId: state.project, packageId: pkg, revisionId: rev, deliveryId: delivery })))
       expect((await render(page())).html, name).toBeTruthy();
+    expect((await render(DraftPage(p({ projectId: state.project, draftId: draft })))).html).toBeTruthy();
+    expect((await render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })))).html).toBeTruthy();
   });
 
   it("a non-member gets 404 on every project page, the same answer as for a project that does not exist", async () => {
     as(U.outsider);
     for (const [name, page] of Object.entries(pages({ projectId: state.project, packageId: pkg, revisionId: rev, deliveryId: delivery })))
       expect((await render(page())).digest, name).toBe(NOT_FOUND);
-    expect((await render(DraftPage(p({ projectId: state.project, draftId: rid() })))).digest).toBe(NOT_FOUND);
-    expect((await render(DiscoveryPage(p({ projectId: state.project, conversationId: rid() })))).digest).toBe(NOT_FOUND);
+    // an existing draft and conversation of that project answer as a missing one does (#321 review L-2)
+    for (const id of [draft, rid()]) expect((await render(DraftPage(p({ projectId: state.project, draftId: id })))).digest).toBe(NOT_FOUND);
+    for (const id of [conversation, rid()]) expect((await render(DiscoveryPage(p({ projectId: state.project, conversationId: id })))).digest).toBe(NOT_FOUND);
   });
 
   it("a member asking for an id that does not exist gets 404", async () => {
