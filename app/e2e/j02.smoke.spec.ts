@@ -12,9 +12,6 @@ test("J-02 discover and write", async ({ page, harness }) => {
   await page.getByPlaceholder("New draft title").fill("Smoke draft");
   await page.getByRole("button", { name: "Create draft" }).click();
   await expect(page.getByRole("link", { name: "Smoke draft" })).toBeVisible();
-  // Finding (reported with T-QUAL01-04): after "Create draft" the draft selector shows the new draft but its state is
-  // still empty, so "Start discovery" stays disabled until the page is reloaded. The smoke reloads, as a user must.
-  await page.reload();
   await page.getByPlaceholder("Intent").fill("smoke intent");
   await page.getByRole("button", { name: "Start discovery" }).click();
   const discovery = page.getByRole("link", { name: "discovery: smoke intent" });

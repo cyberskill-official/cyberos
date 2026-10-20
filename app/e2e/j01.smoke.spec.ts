@@ -28,8 +28,9 @@ test("J-01 enter and administer", async ({ page, harness }) => {
 
   await page.goto(`/projects/${project}`);
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();
-  await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toBeVisible();
-  await expect(page.getByText(PEOPLE.reviewer.email)).toBeVisible();
+  // the summary line lists the members; the approver also sees them in the members panel (audit4-F053)
+  await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
+  await expect(page.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
   await harness.shot(page, "project-home");
 
   await page.getByRole("link", { name: "Coverage inventory" }).click();
