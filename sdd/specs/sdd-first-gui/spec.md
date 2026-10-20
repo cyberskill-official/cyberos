@@ -1,7 +1,7 @@
 ---
 id: SPEC-SDD-001
 title: SDD first usable GUI — specification set
-version: 0.6
+version: 0.7
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
 derives_from: BASELINE-SDD-001 v0.2, accepted subject sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 constitution: CONST-SDD-001 v0.7 (C-33…C-41 added in v0.4; C-34 to C-37 amended in v0.5 to v0.7)
@@ -247,7 +247,7 @@ These requirements refine the baseline's protection of an authenticated, interne
 | Save conflict | Both versions shown; reconciliation required; no silent overwrite |
 | Stale client on a decision | Decision refused with the current subject shown; no substitution of changed content |
 | Missing attribution | Gate action blocked with the unresolved declaration identified |
-| GOD override recorded | Badge `<decision> — <rule> overridden by GOD <holder> (<time>)` on revision, package, delivery and project home; rationale one click away; count on project home |
+| GOD override recorded | Badge `<decision> — <rule> overridden by <holder> (<time>)` on revision, package, delivery and project home, the rule named in plain words (REQ-UI-02); one click opens the badge's detail with the rationale, the rule identifier and that the override was recorded under the GOD role; count on project home (wording restated by SPEC v0.7) |
 | Superseded scope / mismatched evidence | "Out of date" label; history intact; reconciled resubmission path shown |
 | Adapter unavailable/incompatible | Reason and version range; only dependent actions disabled |
 | Export | Scope, completeness and missing objects listed; warning that external copies cannot be recalled |
