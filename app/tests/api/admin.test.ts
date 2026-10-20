@@ -8,7 +8,7 @@ import { randomUUID } from "node:crypto";
 import { boot, as, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { ItemList, type Item } from "@/ui/ItemList";
@@ -35,7 +35,7 @@ describe("organization administration screens (audit4-F053)", () => {
   });
   it("anyone else is refused the administration screen", async () => {
     as(U.demo);
-    expect(await admin()).not.toContain('id="admission"');
+    await expect(admin()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;403" });   // 403, a role (denial-page-status, 1A)
     await expect(q("org_admin_view", [U.demo])).rejects.toThrow(/ERR_FORBIDDEN/);
   });
   it("the approver's project page offers add/remove member and AI pause with a reason; another member's does not", async () => {
