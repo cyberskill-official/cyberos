@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.3
-status: pending-acceptance
-acceptance_scope: detailed-engineering-planning (proposed)
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-10-20
-reviewed: none
-accepted_by: none (not yet accepted)
-acceptance_recorded_at: none (not yet accepted)
+reviewed: 2026-10-20 (Stephen Cheng, the draft and its answers)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-10-20T10:47:00Z
 derives_from: v0.2 (docs/product/baseline-v0.2.md, sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba, tag baseline-v0.2-accepted)
 revision_scope: DEC-157 — self-hosted distribution of SDD 1.0, D-027 to D-035 (docs/product/baseline-v0.3-draft.md; open inputs answered by Stephen 2026-10-20, U-11 open)
 accepted_subject_sha256: aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da
@@ -16,9 +16,9 @@ accepted_subject_bytes: 137500
 
 # Product Baseline v0.3 — acceptance record
 
-**Not yet accepted. Stephen accepts by a statement naming the SHA-256 below.** This revision changes v0.2 only by the additive distribution deltas of `docs/product/baseline-v0.3-draft.md` (DEC-157: D-027 to D-035, self-hosted qualifying clauses, AC-DIST-01 to 09, U-07 to U-19, R-10 to R-17), with Stephen's answers of 2026-10-20 to the open inputs folded in (every recommendation accepted; U-11, licence terms, stays open with him). The subject below is preserved byte-for-byte between the markers and identified by its SHA-256 `aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da` (137,500 bytes). v0.2 stays frozen in `baseline-v0.2.md` and governs until v0.3 is accepted; from that acceptance, where v0.2 and v0.3 differ, v0.3 governs.
+**Accepted by Stephen Cheng for detailed engineering planning** — verdict as written: “I accept Product Baseline v0.3, subject SHA-256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da.” (DEC-165). Recorded at 2026-10-20T10:47:00Z. This revision changes v0.2 only by the additive distribution deltas of `docs/product/baseline-v0.3-draft.md` (DEC-157: D-027 to D-035, self-hosted qualifying clauses, AC-DIST-01 to 09, U-07 to U-19, R-10 to R-17), with Stephen's answers of 2026-10-20 to the open inputs folded in (every recommendation accepted; U-11, licence terms, stays open with him). The subject below is preserved byte-for-byte between the markers and identified by its SHA-256 `aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da` (137,500 bytes). v0.2 stays frozen in `baseline-v0.2.md` as history; where v0.2 and v0.3 differ, v0.3 governs.
 
-Acceptance of v0.3 would not be Gate 1, not adoption of a constitution revision, and not authorization to implement, provision, spend, release, push or deploy.
+Acceptance of v0.3 is not Gate 1, not adoption of a constitution revision, and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 
