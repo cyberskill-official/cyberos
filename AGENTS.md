@@ -6,6 +6,7 @@ CyberOS is a brand-new product. SDD is its first module and the means of buildin
 
 - `docs/product/baseline.md` — **Product Baseline v0.1, accepted for detailed engineering planning only** (Stephen Cheng, 2026-09-30T08:00:17Z). The accepted subject is frozen byte-for-byte between its markers (99,880 bytes, SHA-256 `7f0bba0f2b4123ca121cb978633d586a02cfef64f5c82c737a0fe49ee743681e`). Never edit this file or the two review files beside it; custody is commit `e741369d`, tag `baseline-v0.1-accepted`.
 - `docs/product/baseline-v0.2.md` — **Product Baseline v0.2, accepted** (Stephen Cheng, 2026-10-02T16:27:47Z, DEC-046): v0.1 plus the additive GOD-role deltas of OPS-PROP-001 §1 (role GOD, D-026, recorded-override clauses). Frozen subject 102,176 bytes, SHA-256 `2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba`; tag `baseline-v0.2-accepted`. Never edit. Where v0.1 and v0.2 differ, v0.2 governs.
+- `docs/product/baseline-v0.3.md` — **Product Baseline v0.3, accepted** (Stephen Cheng, 2026-10-20T10:47:00Z, DEC-165): v0.2 plus the additive self-hosted distribution deltas of DEC-157 (D-027 to D-035, AC-DIST-01 to 09, U-07 to U-19 answered per DEC-162 except U-11 licence terms; readable deltas in `baseline-v0.3-draft.md`). Frozen subject 137,500 bytes, SHA-256 `aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da`; tag `baseline-v0.3-accepted`. Never edit. Where v0.2 and v0.3 differ, v0.3 governs.
 - `sdd/constitution.md` — governing constraints (version and adoption: the generated block below).
 - `sdd/specs/sdd-first-gui/spec.md` — the versioned specification set for the first usable GUI.
 - `sdd/plan/plan.md`, `sdd/plan/architecture.md` and `sdd/plan/adr/` — engineering plan, architecture proposals and architecture decision records.
@@ -21,8 +22,8 @@ Derived status (regenerated from the logs by `python3 sdd/tools/sdd_docs.py --wr
 
 <!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
 - Constitution: CONST-SDD-001 v0.7, adopted DEC-148.
-- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`; DEC-088 approve `1d7e7b9a`; DEC-090 approve `3c9db733`; DEC-149 approve `a13fd967` (scope SDD-QUAL-01); DEC-156 approve `7d66c364` (scope SDD-PILOT-01).
-- Governing approved subject: `7d66c364` (DEC-156); approval state lives in these rows, never in file headers.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`; DEC-088 approve `1d7e7b9a`; DEC-090 approve `3c9db733`; DEC-149 approve `a13fd967` (scope SDD-QUAL-01); DEC-156 approve `7d66c364` (scope SDD-PILOT-01); DEC-164 approve `d71bb8f3` (scope SDD-PILOT-01).
+- Governing approved subject: `d71bb8f3` (DEC-164); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
 - Implementation: `app/` with 85 migrations (latest `0085_discovery_history.sql`).
 - Main Supabase project schema: `0082_acknowledge_runs_owner_versions` (PRG-987); pushes only with Stephen's per-push authorization — see the standing register.
