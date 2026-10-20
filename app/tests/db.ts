@@ -3,7 +3,7 @@
 // Real-branch runs (Vitest against a Supabase branch, architecture §1) replace this file's `open()` only.
 import { PGlite } from "@electric-sql/pglite";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
@@ -94,8 +94,10 @@ async function migrated(): Promise<PGlite> {
   `);
   for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
   const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
-  // earlier builds (another key) and pieces a stopped run left go first: about 35 MB each
-  for (const f of readdirSync(tmpdir())) if (f.startsWith("cyberos-pglite-") && !f.startsWith(`${cache.split("/").pop()}`)) rmSync(join(tmpdir(), f), { force: true });
+  // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
+  const dayAgo = Date.now() - 86_400_000;
+  for (const f of readdirSync(tmpdir()).filter((f) => f.startsWith("cyberos-pglite-")))
+    try { if (statSync(join(tmpdir(), f)).mtimeMs < dayAgo) rmSync(join(tmpdir(), f)); } catch { /* gone already, or not ours */ }
   const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
   writeFileSync(part, tar); renameSync(part, cache);
   return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
