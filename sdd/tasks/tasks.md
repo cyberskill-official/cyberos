@@ -165,7 +165,7 @@ owner: Stephen Cheng
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-READY01-01 | Integrated first-GUI candidate in an isolated environment with test records; all first-wave criteria exercised | all GUI/PORT/ADAPT/AI-PORT tasks except T-PORT01-03 (trusted recovery import, outside the first Gate 2, DEC-118) | AC-01–18, AC-22–31, AC-44–46; test records of AC-19/20 | A (Gate 2) |
+| T-READY01-01 | Integrated first-GUI candidate in an isolated environment with test records; all first-wave criteria exercised | all GUI/PORT/ADAPT/AI-PORT tasks except T-PORT01-03 (trusted recovery import, outside the first Gate 2, DEC-118), and T-PILOT01-01 to -10 (DEC-161) | AC-01–18, AC-22–31, AC-44–56; test records of AC-19/20 | A (Gate 2) |
 | T-READY01-02 | Loader and provenance rules demonstrated with isolated records; stable/preview arrangement demonstrated | T-READY01-01 | AC-19/AC-20 test parts | A |
 | T-READY01-03 | Recovery drill passed (T-PLAN02-09) and slice proof complete (T-SOURCE01-03/04) before live use | — | AC-21, AC-32, AC-33 | QA → A |
 | T-SETUP01-01 | Explicit deployment authorization of the accepted release (**manual**) | T-READY01-03 | DEC entry | S |
