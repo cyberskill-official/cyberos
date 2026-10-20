@@ -109,6 +109,8 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 - **SDD 1.0** is a complete SDD module, used to build CyberOS and distributable as a self-hosted package (install, upgrade, first admin without SQL, licence); distribution needs baseline revision v0.3 first - DEC-157 (open: baseline-v03-distribution).
 
 - **Preview environment** `cyberos-preview` on Vercel against the `pilot` database branch (staging until PRG-1084), test data only, authorized for the pilot; no release or live use - DEC-158 (preview-setup done, PRG-1079). Its pilot work runs on its own database branch `pilot`, migrated after staging under per-push authorization; the suite never runs there - DEC-159 (pilot-db-setup done: the preview points at `pilot` since PRG-1084).
+- **Refused pages** answer 404 to a non-member (and for what does not exist) and 403 to a member whose role does not allow the page; signed-out stays the sign-in prompt - DEC-160 (open: denial-page-status until the app does so).
+- **First Gate 2 scope** includes AC-47 to AC-56 (T-READY01-01 covers AC-44–56, depends on T-PILOT01-01 to -10) - DEC-161, carried by revision v0.10 (open: rv10).
 
 ## 4. Spend and environment facts
 
