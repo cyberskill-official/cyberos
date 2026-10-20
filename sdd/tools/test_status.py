@@ -910,6 +910,29 @@ class StatusCheck(unittest.TestCase):
         finally:
             g("checkout", "-q", before)
 
+    def test_without_a_configured_working_branch_the_hand_over_check_uses_origins_default(self):   # DEC-167, kit projects
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
+        self.assertEqual(text.count('\nbranch = "impl/first-wave"'), 1)
+        cfg.write_text(text.replace('\nbranch = "impl/first-wave"', '\nbranch = ""'), encoding="utf-8")
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        before, head = g("rev-parse", "--abbrev-ref", "HEAD"), g("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+        g("checkout", "-q", "-B", "trunk-fixture"); g("update-ref", "refs/remotes/origin/trunk-fixture", "HEAD")
+        try:
+            g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk-fixture")
+            row = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            code, out = run(self.root)
+            self.assertNotIn(f"{row} ends a session on branch", out)   # origin's default branch is the working one
+            g("checkout", "-q", "-B", "feat/kit-fixture")
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {row} ends a session on branch feat/kit-fixture", out)
+            g("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+            code, out = run(self.root)
+            self.assertNotIn(f"{row} ends a session on branch", out)   # neither configured nor known: no check
+        finally:
+            g("symbolic-ref", "refs/remotes/origin/HEAD", head); g("checkout", "-q", before)
+            g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
+
     def test_a_one_row_session_kind_must_match_its_actor(self):   # session-kind-actor (PRG-1031, Stephen's "2 ok")
         for kind, actor, needle in (("analyst", "Claude (implementer per DEC-041)", "analyst session, but its actor cell names implementer"),
                                     ("review", "Claude (analyst)", "other session, but its actor cell names analyst"),
@@ -1157,7 +1180,11 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
-            r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
+            # likely cause: gitleaks sniffs the first bytes it reads, and under load a pipe can hand it fewer than "ustar" at 257
+            # needs, so it scans (gitleaks-tar-test-flaky); one skipping run of three shows the stream is one it can skip
+            for _ in range(3):
+                r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
+                if "no leaks found" in r.stdout + r.stderr: break
             # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
             self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
 

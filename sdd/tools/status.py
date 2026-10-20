@@ -580,8 +580,10 @@ nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in p
      or [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs if re.search(r"next:", line)]
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
 # hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
-# in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it
-if last_end >= 0 and branch and branch not in ("HEAD", CFG["implementation"]["branch"]):
+# in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it.
+# The working branch is implementation.branch, else origin's default (a kit project may leave it unset); neither: no check
+working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
+if last_end >= 0 and branch and working and branch not in ("HEAD", working):
     end_id, _, end_line = prg[last_end]
     nxt = re.search(r"next:(.*)$", end_line)
     if not (nxt and (branch in nxt.group(1) or re.search(r"#\d+", nxt.group(1)))):
