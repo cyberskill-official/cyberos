@@ -97,7 +97,7 @@ describe("AC-15 result form", () => {
     await expect(submit({ sha: "f".repeat(64) })).rejects.toThrow(/ERR_STALE/);
     await expect(submit({ output: "  " })).rejects.toThrow(/outputRef/);
     await expect(submit({ outSha: "xyz" })).rejects.toThrow(/outputSha256/);
-    await expect(submit({ actor: U.outsider })).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(submit({ actor: U.outsider })).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 
   it("submission neither modifies approved content nor accepts; its records are immutable; retries return the same answer", async () => {
@@ -129,8 +129,8 @@ describe("AC-15 result form", () => {
 
   it("reads: members only (views and RLS); anon and authenticated cannot execute the transitions", async () => {
     const r = await submit({ title: "Reads" });
-    await expect(rpc("delivery_view", [r.delivery_id, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(rpc("package_deliveries", [pkg, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("delivery_view", [r.delivery_id, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("package_deliveries", [pkg, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     for (const role of ["anon", "authenticated"] as const) {
       await asRole(db, role, async () => {
         await expect(db.query(`select submit_delivery($1,null,'x',$2,$3,'c',null,null,'[]','[]',null,$4,$5)`, [pkg, rev.revision_id, rev.content_sha256, U.demo, randomUUID()])).rejects.toThrow(/permission denied/);

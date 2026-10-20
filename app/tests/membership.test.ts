@@ -77,7 +77,7 @@ describe("A: membership of own project only", () => {
     const d = (await rpc("create_draft", [project, "attrib", NEW, randomUUID()])).draft_id;
     await save(project, d, 0, NEW);
     expect((await remove(project, NEW, U.stephen)).status).toBe("removed");
-    await expect(save(project, d, 1, NEW)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(save(project, d, 1, NEW)).rejects.toThrow(/ERR_NOT_FOUND/);
     const v = await db.query<{ created_by: string }>(`select created_by from draft_versions where draft_id = $1`, [d]);
     expect(v.rows.map((x) => x.created_by)).toEqual([NEW]);
     await asUser(db, NEW, async () => {

@@ -30,8 +30,8 @@ describe("stage (spec section 7 step 1)", () => {
     expect((await db.query(`select 1 from objects where sha256 = $1`, [SHA])).rows).toHaveLength(0);
   });
   it("refuses non-members, unadmitted members, bad digests, oversize and disallowed types", async () => {
-    await expect(stage({ actor: U.outsider })).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(stage({ actor: U.pending })).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(stage({ actor: U.outsider })).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(stage({ actor: U.pending })).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(stage({ sha: "XYZ" })).rejects.toThrow(/sha256/);
     await expect(stage({ size: 0 })).rejects.toThrow(/size/);
     await expect(stage({ size: 100 * 1024 * 1024 + 1 })).rejects.toThrow(/100 MB/);
@@ -45,7 +45,7 @@ describe("bind (spec section 7 step 2)", () => {
     await expect(bind(s.upload_id, null, null)).rejects.toThrow(/not found in storage/);
     await expect(bind(s.upload_id, 11, SHA2)).rejects.toThrow(/do not match/);
     await expect(bind(s.upload_id, 10, SHA)).rejects.toThrow(/do not match/);
-    await expect(bind(s.upload_id, 10, SHA2, U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(bind(s.upload_id, 10, SHA2, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
     const b = await bind(s.upload_id, 10, SHA2);
     expect(b).toMatchObject({ status: "bound", sha256: SHA2, project_id: project, size_bytes: 10 });
     expect((await db.query(`select storage_path, size_bytes::int as size from objects where sha256 = $1`, [SHA2])).rows[0]).toEqual({ storage_path: `evidence/${project}/${SHA2}/${s.upload_id}`, size: 10 });
@@ -104,8 +104,8 @@ describe("stage and bind are scoped to the project and to the stager (audit4-F05
   const SQ = "e".repeat(64);
   it("1. a member of another project can neither stage into nor bind an upload of this project; the path is built server-side", async () => {
     const s = await stage({ sha: "f".repeat(64), size: 3, mime: "text/plain" });
-    await expect(stage({ project: project, actor: U.outsider })).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(bind(s.upload_id, 3, "f".repeat(64), U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(stage({ project: project, actor: U.outsider })).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(bind(s.upload_id, 3, "f".repeat(64), U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
     expect(String(s.storage_path).startsWith(`evidence/${project}/`)).toBe(true);
   });
   it("2a. two members staging the same digest get distinct, unguessable upload paths (no pre-claiming or overwriting)", async () => {
@@ -129,10 +129,10 @@ describe("stage and bind are scoped to the project and to the stager (audit4-F05
     const refusal = (p: Promise<unknown>) => p.then(() => "allowed", (e: Error) => e.message);
     const existingProject = await refusal(stage({ project, actor: U.outsider }));
     const missingProject = await refusal(stage({ project: randomUUID(), actor: U.outsider }));
-    expect(existingProject).toMatch(/ERR_FORBIDDEN/); expect(missingProject).toBe(existingProject);
+    expect(existingProject).toMatch(/ERR_NOT_FOUND/); expect(missingProject).toBe(existingProject);
     const existingUpload = await refusal(bind(real.upload_id, 2, "3".repeat(64), U.outsider));
     const missingUpload = await refusal(bind(randomUUID(), 2, "3".repeat(64), U.outsider));
-    expect(existingUpload).toMatch(/ERR_FORBIDDEN/); expect(missingUpload).toBe(existingUpload);
+    expect(existingUpload).toMatch(/ERR_NOT_FOUND/); expect(missingUpload).toBe(existingUpload);
     const readExisting = await refusal(rpc("staged_attachment", [real.upload_id, U.outsider]));
     expect(await refusal(rpc("staged_attachment", [randomUUID(), U.outsider]))).toBe(readExisting);
     // a non-member reusing a member's request id is refused as a non-member, never told the id exists
@@ -143,7 +143,7 @@ describe("stage and bind are scoped to the project and to the stager (audit4-F05
   it("3. a request id already used by another actor is refused, never answered with that actor's response", async () => {
     const req = randomUUID();
     await stage({ sha: "2".repeat(64), size: 2, mime: "text/plain", actor: U.stephen, req });
-    await expect(stage({ sha: "2".repeat(64), size: 2, mime: "text/plain", actor: U.outsider, req })).rejects.toThrow(/ERR_CONFLICT|ERR_FORBIDDEN/);
+    await expect(stage({ sha: "2".repeat(64), size: 2, mime: "text/plain", actor: U.outsider, req })).rejects.toThrow(/ERR_CONFLICT|ERR_NOT_FOUND/);
     await expect(stage({ sha: "2".repeat(64), size: 2, mime: "text/plain", actor: U.demo, req })).rejects.toThrow(/ERR_CONFLICT/);
   });
 });

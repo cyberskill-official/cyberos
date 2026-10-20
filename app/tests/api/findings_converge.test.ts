@@ -55,7 +55,7 @@ describe("AC-50 findings that converge, and rationale", () => {
     expect(html).toMatch(/<input[^>]*aria-label="Gate 1 rationale \(one line\)"/);
     const resolve = (b: Record<string, unknown> = {}, seq = "1") => res(resolvePost(req("POST", { resolution: "negative case added in revision notes", requestId: rid(), ...b }), ctx({ reviewId, seq })));
     as(U.demo); expect((await resolve()).status).toBe(403);         // a member, neither the raiser nor the approver
-    as(U.outsider); expect((await resolve()).status).toBe(403);
+    as(U.outsider); expect((await resolve()).status).toBe(404);
     as(null); expect((await resolve()).status).toBe(401);
     as(R);
     expect((await resolve({ resolution: " " })).status).toBe(422);

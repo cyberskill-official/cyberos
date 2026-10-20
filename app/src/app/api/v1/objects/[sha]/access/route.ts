@@ -1,5 +1,5 @@
 // POST /api/v1/objects/:sha/access  {projectId} → {url (valid 60 s), mime, size_bytes}
-// Membership is re-checked on every call and the decision logged; a removed member gets 403, never a new URL.
+// Membership is re-checked on every call and the decision logged; a removed member gets 404, never a new URL.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

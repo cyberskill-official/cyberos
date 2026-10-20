@@ -169,7 +169,7 @@ describe("disable after use and in flight; interrupted and retried publication",
   it("members read the adapter states and history; only the approver configures; anon and authenticated cannot call the functions", async () => {
     const a = await rpc("project_adapters", [project, U.demo]);
     expect(a.is_approver).toBe(false); expect(a.history.length).toBeGreaterThan(8);
-    await expect(rpc("project_adapters", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("project_adapters", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(setAdapterConfig(client(), project, { adapter: "speckit", enabled: false, requestId: randomUUID() }, U.demo)).rejects.toThrow();
     for (const role of ["anon", "authenticated"] as const) {
       await asRole(db, role, async () => {

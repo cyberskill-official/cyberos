@@ -3,7 +3,7 @@
 // Replaces: Supabase session cookie (actor is set per test), supabase-js rpc (named-notation call into PGlite),
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
 import { stringToBase64URL } from "@supabase/ssr";
-import { open, seed, U, type Db } from "../db";
+import { asRole, open, seed, U, type Db } from "../db";
 
 export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
   signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string> } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map() };
@@ -18,8 +18,30 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
   state.blobs.set(key, bytes); state.blobTypes.set(key, contentType); return { error: null };
 }
 
-function fakeClient() {
+/** Table reads the way pages make them (a select of plain columns, eq filters, maybeSingle; embedded relations read as
+ *  absent): under RLS as the signed-in user for the session client, as the database owner for the others, so a page that
+ *  read with another client than the session one would show a non-member what RLS hides (#321 review L-2). */
+function fromTable(rls: boolean) {
+  return (table: string) => {
+    let cols = "*"; const where: Array<[string, unknown]> = [];
+    const maybeSingle = async () => {
+      const plain = cols.replace(/\w+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
+      const sql = `select ${plain.map((c) => `"${c}"`).join(", ") || "*"} from public."${table}" where ${where.map(([c], i) => `"${c}" = $${i + 1}`).join(" and ") || "true"} limit 2`;
+      const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
+      try {
+        const r = rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q();
+        return r.rows.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r.rows[0] ?? null, error: null };
+      } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+    };
+    const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b), maybeSingle,
+      upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
+    return b;
+  };
+}
+
+function fakeClient(rls = false) {
   return {
+    from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const keys = Object.keys(args);
       const sql = `select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
@@ -36,14 +58,13 @@ function fakeClient() {
         return b ? { data: new Blob([b], { type: state.blobTypes.get(`${bucket}/${path}`) ?? "" }), error: null } : { data: null, error: { message: "Object not found" } };
       },
     }) },
-    from: (table: string) => ({ upsert: async () => ({ error: null }), select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }), maybeSingle: async () => ({ data: null }) }) }), _table: table }),
   };
 }
 /** Pass to vi.mock("@/db/server", serverMock) in each test file (vi.mock is hoisted per test file). */
 export const serverMock = () => ({
   currentUserId: async () => state.actor,
   transitionClient: () => fakeClient(),
-  sessionClient: async () => fakeClient(),
+  sessionClient: async () => fakeClient(true),
   authClient: async () => fakeClient(),
 });
 

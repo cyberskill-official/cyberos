@@ -15,7 +15,7 @@ const rid = () => randomUUID();
 beforeAll(boot);
 
 describe("POST /packages/:id/deliveries", () => {
-  it("201 submitted · 422 bad body / unapproved / contradictory · 412 stale digest · 403 non-member · 401 signed out · 404 unknown package", async () => {
+  it("201 submitted · 422 bad body / unapproved / contradictory · 412 stale digest · 404 non-member · 401 signed out · 404 unknown package", async () => {
     as(U.stephen);
     const p = await res(packagesPost(req("POST", { title: "D", requestId: rid() }), ctx({ projectId: state.project })));
     const packageId = p.body.package_id;
@@ -47,7 +47,7 @@ describe("POST /packages/:id/deliveries", () => {
     const unknownRun = await post(body({ runs: [randomUUID()] }));
     expect(unknownRun.status).toBe(422); expect(unknownRun.body.message).toMatch(/is not a run manifest of this project/);
     expect((await post(body(), randomUUID())).status).toBe(404);
-    as(U.outsider); expect((await post(body())).status).toBe(403);
+    as(U.outsider); expect((await post(body())).status).toBe(404);
     as(null); expect((await post(body())).status).toBe(401);
   });
 });

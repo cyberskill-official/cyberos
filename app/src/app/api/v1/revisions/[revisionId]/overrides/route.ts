@@ -1,5 +1,5 @@
 // POST /api/v1/revisions/:id/overrides {projectId, rule, subjectSha256, rationale, requestId} — a current GOD holder records an
-// override of a process rule on this exact revision (REQ-J05-04; AC-34 visible, AC-35 refusals). 403 unless G and member.
+// override of a process rule on this exact revision (REQ-J05-04; AC-34 visible, AC-35 refusals). 403 unless G; 404 not a member.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireText, requireUuid } from "@/domain/membership";
