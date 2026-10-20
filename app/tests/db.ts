@@ -2,7 +2,9 @@
 // Supabase provides the `auth` schema; here it is shimmed so auth.uid() reads a session setting.
 // Real-branch runs (Vitest against a Supabase branch, architecture §1) replace this file's `open()` only.
 import { PGlite } from "@electric-sql/pglite";
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { connectPool } from "../scripts/pg-connect.mjs";
@@ -45,6 +47,19 @@ async function openRemote(url: string): Promise<Db> {
 
 export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
+  return migrated();
+}
+
+/** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
+ *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
+async function migrated(): Promise<PGlite> {
+  const dir = join(__dirname, "..", "supabase", "migrations");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json")));
+  for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
+  const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
+  const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
+  try { return await load(readFileSync(cache)); } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -77,11 +92,15 @@ export async function open(): Promise<Db> {
     grant all on storage.buckets to service_role;
     grant execute on function storage.foldername(text) to authenticated, anon, service_role;
   `);
-  const dir = join(__dirname, "..", "supabase", "migrations");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(dir, f), "utf8"));
-  }
-  return db;
+  for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
+  const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
+  // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
+  const dayAgo = Date.now() - 86_400_000;
+  for (const f of readdirSync(tmpdir()).filter((f) => f.startsWith("cyberos-pglite-")))
+    try { if (statSync(join(tmpdir(), f)).mtimeMs < dayAgo) rmSync(join(tmpdir(), f)); } catch { /* gone already, or not ours */ }
+  const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
+  writeFileSync(part, tar); renameSync(part, cache);
+  return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
 }
 
 /** The client-facing database roles a test may assume (plus the server's service role). */

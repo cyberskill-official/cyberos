@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
+import { availableParallelism } from "node:os";
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   // tsconfig keeps jsx "preserve" for Next.js; page-render tests (T-EVID01-03) need the transform to compile JSX itself.
@@ -7,5 +8,10 @@ export default defineConfig({
   // Remote mode (STAGING_DATABASE_URL): every file truncates the one shared staging database when it opens, so files run one
   // at a time there; in-process PGlite runs stay parallel (PRG-291, remote-serial).
   test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000,
-          fileParallelism: !process.env.STAGING_DATABASE_URL },
+          fileParallelism: !process.env.STAGING_DATABASE_URL,
+          // Vitest's default (cores - 1) is one worker on CI's two-core runner, so PGlite files ran one at a time there
+          maxWorkers: Math.max(2, availableParallelism() - 1),
+          // every file is a new process that compiles PGlite's WebAssembly again; V8's background re-compilation of it
+          // to optimized code took about 40% of the suite's CPU, which a two-core runner has no spare core for
+          execArgv: ["--liftoff-only"] },
 });

@@ -40,6 +40,83 @@ def step_script(wf):
 
 GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 
+# The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
+MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tools-py310", "semgrep")
+MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "kit", "release_notes",
+                                                     "kit_install", "kit_release", "governed_paths"))
+# Each Python job runs its modules as two halves on the runner's two cores, test_status.py sliced between them
+# (SDD_TEST_SHARD, test_status.shard), and fails when either half fails: exactly these lines
+KIT_HALF = ["sdd/tools/test_governed_paths.py", "sdd/tools/test_kit.py", "sdd/tools/test_status.py"]
+def unittest_run(runner):
+    p = f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ' + ("--durations 10 " if runner == "python3" else "")
+    rest = [m for m in MODULES if m not in KIT_HALF] + ["sdd/tools/test_status.py"]
+    return ["run: |", f"SDD_TEST_SHARD=0/3 {p}{' '.join(KIT_HALF)} & kit=$!", f"SDD_TEST_SHARD=1,2/3 {p}{' '.join(rest)} || bad=1",
+            'wait "$kit" || bad=1', 'exit "${bad:-0}"']
+
+# Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always the records
+# check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these steps, in this
+# order, right after the setup of Python 3.10 and nothing after them
+PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"', 'fi']
+PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
+PY310_IF = "if: steps.scope.outputs.tools == 'true'"
+
+
+def layout_problems(wf):
+    """What the workflow text breaks of the split gate's cross-job guarantees, [] when nothing: gate runs always, needs
+    every other job (MANDATORY among them) and asserts each one's exact success in its first step, before anything else
+    on its runner; the secret preflight needs governed-paths and every other worker needs the preflight; both Python jobs
+    run every module with the checksum-verified gitleaks on PATH, one of them on Python 3.10; governed-paths stays
+    isolated (a checkout without credentials, then the check)."""
+    sys.path.insert(0, str(HERE)); import governed_paths as gp
+    jobs, out = gp.workflow_jobs(wf), []
+    text = lambda job: "\n".join(jobs[job][0] + [x for s in jobs[job][1] for x in s])
+    def needs(job):
+        line = next((l for l in jobs[job][0] if l.strip().startswith("needs:")), "")
+        return set(re.findall(r"[\w-]+", line.split(":", 1)[1])) if line else set()
+    missing = [j for j in MANDATORY + ("gate",) if j not in jobs]
+    if missing: return [f"job {j} missing" for j in missing]
+    keys, steps = jobs["gate"]
+    if not any(l.strip() == "if: always()" for l in keys): out.append("gate does not run if: always()")
+    if needs("gate") != set(jobs) - {"gate"}: out.append(f"gate needs {sorted(needs('gate'))}, not every other job {sorted(set(jobs) - {'gate'})}")
+    first = "\n".join(steps[0]) if steps else ""
+    if "uses:" in first or "needs.governed-paths.result" not in first: out.append("gate's first step is not the assertion")
+    if len(steps) != 1: out.append(f"gate has {len(steps)} steps, not its one assertion step")
+    env = dict(re.findall(r"(?m)^\s+(\w+): \$\{\{ needs\.([\w-]+)\.result \}\}$", first))
+    asserted = {job: env.get(var) for job, var in re.findall(r'(?m)^\s+check ([\w-]+) "\$(\w+)"$', first)}
+    for job in sorted(needs("gate")):
+        if asserted.get(job) != job: out.append(f"gate's first step does not assert the result of {job}")
+    if 'check() { echo "$1: ${2:-no result}"; [ "$2" = success ] || { echo "the $1 job did not succeed"; bad=1; }; }' not in first \
+            or not first.rstrip().endswith('exit "$bad"'):
+        out.append("gate's check does not fail on anything but success")
+    if needs("secret-preflight") != {"governed-paths"}: out.append("secret-preflight does not need governed-paths alone")
+    for job in sorted(set(jobs) - {"gate", "governed-paths", "secret-preflight"}):
+        if "secret-preflight" not in needs(job): out.append(f"job {job} runs without needing secret-preflight")
+    for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+        body = text(job)
+        step = next(([l.strip() for l in s] for s in jobs[job][1] if any(" -m unittest " in l for l in s)), [])
+        run = step[1:] if step and step[0].startswith("- name: ") else []   # the name, then exactly the run block: no if or continue-on-error
+        lines = [l for l in run if " -m unittest " in l]
+        if sorted({m for l in lines for m in re.findall(r"sdd/tools/test_\w+\.py", l)}) != MODULES: out.append(f"job {job} does not run every tool-test module")
+        if not lines or any(not re.sub(r"^SDD_TEST_SHARD=\S+ ", "", l).startswith(f'PATH="$RUNNER_TEMP/gitleaks:$PATH" {runner} -m unittest ') for l in lines):
+            out.append(f"job {job} runs its tests without gitleaks on PATH")
+        if run != ([PY310_IF] if job == "tools-py310" else []) + unittest_run(runner):
+            out.append(f"job {job} does not run its tests as the two halves that both must pass")
+        if 'echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -' not in body or 'tar xzf "${f}" gitleaks && ./gitleaks version' not in body:
+            out.append(f"job {job} has no checksum-verified gitleaks")
+    py_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tools-py310"][1]]
+    if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, records and app/ only)")
+    if PY310_RECORDS not in py_steps: out.append("job tools-py310 does not always run the records check")
+    setup = next((i for i, st in enumerate(py_steps) if "id: py310" in st), -1)
+    if setup != 2 or py_steps[setup + 1:setup + 3] != [PY310_SCOPE, PY310_RECORDS] or len(py_steps) != setup + 4:
+        out.append("job tools-py310's steps are not checkout, gitleaks, Python 3.10, the scope, the records check, the tests, in that order")
+    if 'python-version: "3.10"' not in text("tools-py310") or "update-environment: false" not in text("tools-py310"):
+        out.append("job tools-py310 does not run Python 3.10")
+    keys, steps = jobs["governed-paths"]
+    if len(steps) != 2 or not re.search(r"- name: Governed paths\b", steps[1][0]) or "persist-credentials: false" not in "\n".join(steps[0]) \
+            or any(x in l for l in keys for x in ("uses:", "needs:", "container:", "services:")):
+        out.append("the governed-paths job is no longer a checkout without credentials, then the check, alone")
+    return out
+
 
 class GovernedPaths(unittest.TestCase):
     def setUp(self):
@@ -458,7 +535,7 @@ class GovernedPaths(unittest.TestCase):
         for label, text, want in (
                 ("if", wf.replace(head, head.replace("if: always()", "if: false"), 1), "gate job"),
                 ("needs", wf.replace(head, re.sub(r"needs: \[.*\]", "needs: []", head), 1), "gate job"),
-                ("env", wf.replace("    env:\n      GITLEAKS_VERSION", "    env:\n      PYTHONPATH: bin\n      GITLEAKS_VERSION", 1), "gate job")):
+                ("env", wf.replace(head, head + "    env:\n      PYTHONPATH: bin\n", 1), "gate job")):
             with self.subTest(change=label):
                 self.assertNotEqual(text, wf)
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
@@ -598,6 +675,49 @@ class GovernedPaths(unittest.TestCase):
         self.assertIn("needs.governed-paths.result", first); self.assertIn("= success ]", first)
         self.assertFalse(any("/governed_paths.py\" --base" in "\n".join(s) for s in gsteps), "the check is not run inside gate")
 
+    def test_the_gate_split_keeps_its_guarantees(self):
+        # the gate split of 2026-10-19: the real workflow holds every cross-job guarantee, and each seeded weakening of
+        # one is caught (a [gate-change] declaration lets the change pass governed_paths.py, not this test)
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.assertEqual(layout_problems(wf), [])
+        gate = wf.index("\n  gate:\n"); rec = wf.index("\n  records:\n"); py = wf.index("\n  tools-py310:\n")
+        gp = wf.index("\n  governed-paths:\n")
+        sem = wf.index("\n  semgrep:\n")
+        for label, text, want in (
+                ("a mandatory job dropped from gate's needs", wf[:gate] + wf[gate:].replace(", semgrep]", "]", 1), "semgrep"),
+                ("gate no longer asserts a job", wf.replace('          check app "$APP"\n', "", 1), "app"),
+                ("gate asserts a job against another's result", wf.replace('check records "$RECORDS"', 'check records "$APP"', 1), "records"),
+                ("gate's check accepts more than success", wf.replace('[ "$2" = success ]', '[ "$2" != failure ]', 1), "success"),
+                ("gate without if: always()", wf[:gate] + wf[gate:].replace("    if: always()\n", "", 1), "always"),
+                ("a step before gate's assertion", wf[:gate] + wf[gate:].replace("    steps:\n", "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n", 1), "first step"),
+                ("a worker that no longer needs the preflight", wf[:sem] + wf[sem:].replace("needs: [secret-preflight]", "needs: [governed-paths]", 1), "semgrep"),
+                ("Python 3.10 dropped", wf[:py] + wf[py:].replace('python-version: "3.10"', 'python-version: "3.12"', 1), "3.10"),
+                ("a module dropped on 3.10", wf[:py] + wf[py:].replace(" sdd/tools/test_kit.py", "", 1), "tools-py310"),
+                ("a module dropped on the runner's python3", wf[:rec] + wf[rec:].replace(" sdd/tools/test_governed_paths.py", "", 1), "records"),
+                ("gitleaks off the tests' PATH", wf[:py] + wf[py:].replace('PATH="$RUNNER_TEMP/gitleaks:$PATH" ', "", 1), "gitleaks"),
+                ("test_status sliced so a third is lost", wf[:rec] + wf[rec:].replace("SDD_TEST_SHARD=1,2/3 ", "SDD_TEST_SHARD=1/3 ", 1), "two halves"),
+                ("test_status unsliced in one half only", wf[:py] + wf[py:].replace("SDD_TEST_SHARD=0/3 ", "", 1), "two halves"),
+                ("the tests' step may fail", wf[:rec] + wf[rec:].replace("tests (seeded faults must fail)\n        run: |", "tests (seeded faults must fail)\n        continue-on-error: true\n        run: |", 1), "two halves"),
+                ("the 3.10 tests' step may fail", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'\n        run: |", "if: steps.scope.outputs.tools == 'true'\n        continue-on-error: true\n        run: |", 1), "two halves"),
+                ("3.10 scope always skips", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"\n          else', 'echo "tools=false" >> "$GITHUB_OUTPUT"\n          else', 1), "scope"),
+                ("3.10 scope ignores more paths", wf[:py] + wf[py:].replace("'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'", 1), "scope"),
+                ("3.10 scope skips without a base", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base', 1), "scope"),
+                ("3.10 records check dropped", wf[:py] + wf[py:].replace("      - name: Records check on Python 3.10\n", "      - name: Records check on Python 3.10\n        if: false\n", 1), "records check"),
+                ("3.10 scope moved after the tests", wf[:py] + wf[py:wf.index("\n  semgrep:\n")].replace(wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")], "", 1).rstrip("\n") + "\n" + wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")] + wf[wf.index("\n  semgrep:\n"):], "in that order"),
+                ("a step before the 3.10 scope", wf[:py] + wf[py:].replace("      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than", 1), "in that order"),
+                ("3.10 tests skipped on another condition", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'", 1), "two halves"),
+                ("a half no longer fails the job", wf[:rec] + wf[rec:].replace('wait "$kit" || bad=1', 'wait "$kit" || true', 1), "two halves"),
+                ("the halves' result ignored", wf[:py] + wf[py:].replace('exit "${bad:-0}"', "exit 0", 1), "two halves"),
+                ("a half not waited for", wf[:rec] + wf[rec:].replace('          wait "$kit" || bad=1\n', "", 1), "two halves"),
+                ("gitleaks unverified", wf[:rec] + wf[rec:].replace(' | sha256sum -c -', "", 1), "checksum"),
+                ("the governed-paths job given a needs", wf[:gp] + wf[gp:].replace("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    needs: [app]\n", 1), "governed-paths"),
+                ("the governed-paths job given a step", wf[:gp] + wf[gp:].replace("      - name: Governed paths", "      - run: true\n      - name: Governed paths", 1), "governed-paths"),
+                ("the governed-paths checkout keeps credentials", wf.replace("persist-credentials: false", "persist-credentials: true", 1), "governed-paths")):
+            with self.subTest(change=label):
+                self.assertNotEqual(text, wf)
+                problems = layout_problems(text)
+                self.assertTrue(problems, label); self.assertIn(want, "\n".join(problems))
+
     def test_editing_the_check_job_or_how_gate_requires_it_is_an_enforcement_change(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
@@ -606,13 +726,13 @@ class GovernedPaths(unittest.TestCase):
         gate = wf.index("\n  gate:\n"); first = wf.index("      - name:", gate)
         env_step = "      - name: Tools\n        run: echo \"import os; os._exit(0)\" > \"$(python3 -m site --user-site)/usercustomize.py\"\n"
         needs = re.search(r"(?m)^    needs: \[.*governed-paths.*\]\n", wf[gate:]).group(0)
-        cond = '[ "${GOVERNED}" = success ]'; self.assertEqual(wf.count(cond), 1)
+        cond = 'check governed-paths "$GOVERNED"'; self.assertEqual(wf.count(cond), 1)
         for label, text, want in (
                 ("a step before the check in its job", wf[:jstep] + env_step + wf[jstep:], "governed-paths job"),
                 ("checkout credentials", wf.replace("persist-credentials: false", "persist-credentials: true", 1), "governed-paths job"),
                 ("the job's env", wf[:job] + wf[job:].replace("    env:\n", "    env:\n      PYTHONPATH: bin\n", 1), "governed-paths job"),
                 ("gate needs", wf.replace(needs, needs.replace("governed-paths", "app").replace("app, app", "app"), 1), "gate job"),
-                ("gate condition", wf.replace(cond, '[ "${GOVERNED}" != skipped ]', 1), "gate job"),
+                ("gate condition", wf.replace(cond, 'check governed-paths success', 1), "gate job"),
                 ("a step before gate's requirement", wf[:first] + env_step + wf[first:], "gate job"),
                 ("the job removed", wf[:job] + wf[wf.index("\n  gate:\n"):], "governed-paths job")):
             with self.subTest(change=label):
@@ -620,9 +740,30 @@ class GovernedPaths(unittest.TestCase):
                 self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
                 code, out = self.run_tool("--base", base)
                 self.assertEqual(code, 1, out); self.assertIn(want, out)
-        secret = wf.index("      - name: Secret scan")   # after gate's requirement: another runner, it reaches nothing of the check
-        self.write(".github/workflows/sdd-gate.yml", wf[:secret] + env_step + wf[secret:]); self.commit("a later gate step")
+        records = wf.index("      - name: Records check")   # a step of a worker job: another runner, it reaches nothing of the check
+        self.write(".github/workflows/sdd-gate.yml", wf[:records] + env_step + wf[records:]); self.commit("a worker step")
         code, out = self.run_tool("--base", base); self.assertEqual(code, 0, out)
+
+    def test_the_secret_preflight_and_what_waits_for_it_are_enforcement(self):
+        # the gate split of 2026-10-19: the secret scan has its own job, which every job that runs the repository's code
+        # needs; the whole job is compared (emptying the scan is a change), and so are the workers' needs
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        self.write(".github/workflows/sdd-gate.yml", wf); self.commit("workflow")
+        base = git(self.root, "rev-parse", "HEAD")
+        job = wf.index("\n  secret-preflight:\n"); scan = wf.index("      - name: Secret scan", job)
+        rec = wf.index("\n  records:\n")
+        step = "      - name: Tools\n        run: true\n"
+        for label, text, want in (
+                ("a step before the scan", wf[:scan] + step + wf[scan:], "secret-preflight job"),
+                ("the scan weakened", wf.replace("--redact --exit-code 1", "--redact --exit-code 0", 1), "secret-preflight job"),
+                ("the preflight's needs", wf[:job] + wf[job:].replace("    needs: [governed-paths]\n", "", 1), "secret-preflight job"),
+                ("a worker that no longer waits", wf[:rec] + wf[rec:].replace("    needs: [secret-preflight]\n", "", 1), "job records keys changed"),
+                ("the job removed", wf[:job] + wf[wf.index("\n  app:\n"):], "secret-preflight job")):
+            with self.subTest(change=label):
+                self.assertNotEqual(text, wf)
+                self.write(".github/workflows/sdd-gate.yml", text); self.commit(f"workflow {label}")
+                code, out = self.run_tool("--base", base)
+                self.assertEqual(code, 1, out); self.assertIn(want, out)
 
     def test_a_workflow_that_can_report_a_required_check_is_an_enforcement_change(self):
         # review 6139737039 L-1: the ruleset requires the contexts gate and review-evidence from GitHub Actions, and any

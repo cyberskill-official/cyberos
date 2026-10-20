@@ -69,7 +69,13 @@ python3 sdd/tools/governed_paths.py --base "$base"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
 step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   # ADR-007 §8, T-EVID01-02
-step "status, review-evidence, evidence, kit, release-note, kit-install, kit-release and governed-path tests"; python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_kit.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_governed_paths.py
+step "status, review-evidence, evidence, kit, release-note, kit-install, kit-release and governed-path tests (four groups at once)"
+SDD_TEST_SHARD=0/2 python3 -m unittest -q sdd/tools/test_status.py & t1=$!   # test_status.py in two slices (test_status.shard)
+python3 -m unittest -q sdd/tools/test_kit.py & t2=$!
+python3 -m unittest -q sdd/tools/test_governed_paths.py & t3=$!
+SDD_TEST_SHARD=1/2 python3 -m unittest -q sdd/tools/test_status.py sdd/tools/test_review_evidence.py sdd/tools/test_archive_evidence.py sdd/tools/test_release_notes.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py || bad=1
+for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done
+if [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi
 step "dependency audit";         (cd app && npm audit --package-lock-only --audit-level=high)
 step "ESLint (warnings fail)";   (cd app && npm run lint)
 step "schema snapshot current";  (cd app && npm run --silent schema:check)   # stale → npm run schema:snapshot

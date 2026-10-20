@@ -97,23 +97,33 @@ class StatusCheck(unittest.TestCase):
         self.assertRegex(out, needle)
 
     def test_secret_scan_runs_before_any_pull_request_code(self):   # R-L1, review 6056200062
-        """The gate's first step after checkout is the secret scan, and it runs no repository code: only git, the
-        gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data."""
+        """The secret scan runs in the secret-preflight job, right after its checkout, and runs no repository code:
+        only git, the gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data. Every other job that
+        runs code of the repository needs that job (the gate split of 2026-10-19), and gate needs and asserts it."""
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-        gate = wf[wf.index("\n  gate:\n"):]
+        jobs = job_texts(wf)
+        gate = jobs["gate"]
+        # review 6138206684 M1: gate's first step reads the governed-paths job's result, with no repository on the runner;
+        # it reads the secret preflight's there too
         steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", gate)
-        # review 6138206684 M1: before the checkout, gate's one earlier step reads the governed-paths job's result, with no
-        # repository on the runner
-        self.assertEqual(steps[0][0], "The governed-paths job succeeded", steps[:3])
-        first = gate[gate.index("- name: The governed-paths job succeeded"):gate.index("\n      - ", gate.index("- name: The governed-paths job succeeded") + 1)]
+        self.assertEqual(steps[0][0], "Every required job succeeded", steps[:3])
+        first = step_text(gate, "Every required job succeeded")
         self.assertNotIn("sdd/tools", first); self.assertNotIn("python3", first); self.assertIn("needs.governed-paths.result", first)
-        steps = steps[1:]
+        self.assertIn("PREFLIGHT: ${{ needs.secret-preflight.result }}", first); self.assertIn('check secret-preflight "$PREFLIGHT"', first)
+        self.assertRegex(gate, r"\n    needs: \[[^\]]*\bsecret-preflight\b")
+        pre = jobs["secret-preflight"]
+        self.assertIn("\n    needs: [governed-paths]\n", pre)
+        steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", pre)
+        self.assertEqual(len(steps), 2, steps)   # the checkout, then the scan, nothing else on this runner
         self.assertTrue(steps[0][1].startswith("actions/checkout@"), steps[:2])
         self.assertTrue(steps[1][0].startswith("Secret scan"), steps[:2])
-        scan = gate[gate.index("- name: Secret scan"):gate.index("\n      - ", gate.index("- name: Secret scan") + 1)]
+        for name, text in jobs.items():   # every job that checks the repository out, but the two before it, waits for it
+            if name not in ("governed-paths", "secret-preflight", "gate"):
+                self.assertRegex(text, r"\n    needs: \[[^\]]*\bsecret-preflight\b", name)
+        scan = step_text(pre, "Secret scan")
         self.assertNotIn("sdd/tools", scan)
         self.assertIn("python3 -I", scan)
-        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', gate[:gate.index("steps:")])
+        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', pre[:pre.index("steps:")])
         # S-M1, review 6057732754: gitleaks reads no configuration from the pull request's tree
         self.assertIn("git clone -q --bare --no-local . ", scan)
         for flag in ("--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"): self.assertIn(flag, scan)
@@ -144,8 +154,14 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=\'%H%n%an <%ae>%n%cn <%ce>%n%B\' ${tip:+"${tip}..HEAD"}; }', text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
-        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")   # T-1, review 6083604295
-        self.assertIn('run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py', wf)
+        # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
+        for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+            self.assertRegex(jobs[job], r'(?m)^ +(?:SDD_TEST_SHARD=\S+ )?PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
+        # one gitleaks pin across the workflow (precheck.sh reads the first)
+        self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
+        self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
+        for job in ("records", "tools-py310"):
+            self.assertIn('echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -', jobs[job])
 
     def test_00_real_ledger_passes(self):   # on the real sdd.toml, DEC-155's keys included
         shutil.copy2(REPO / "sdd/sdd.toml", self.root / "sdd/sdd.toml")
@@ -1001,11 +1017,26 @@ class StatusCheck(unittest.TestCase):
             self.assertNotRegex(out, needle)
 
 
+def job_texts(wf):
+    """{job id: its text} of a workflow, from each `  <id>:` line under jobs: to the next."""
+    body = wf[wf.index("\njobs:\n") + 6:]
+    heads = list(re.finditer(r"(?m)^  ([\w-]+):\n", body))
+    return {m.group(1): body[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(body)] for i, m in enumerate(heads)}
+
+
+def step_text(text, name):
+    """The step `- name: <name>…` of a job's text, to the next line indented no deeper than a step (the next step,
+    a comment between jobs, the next job)."""
+    i = text.index(f"- name: {name}")
+    m = re.compile(r"\n(?! {7,}| *\n)").search(text, i)   # blank lines inside a run block belong to the step
+    return text[i:m.start() if m else len(text)]
+
+
 def scan_command(start, end):
-    """The text of the gate's secret-scan step from `start` to the end of `end`, with the YAML indentation removed."""
+    """The text of the secret-scan step from `start` to the end of `end`, with the YAML indentation removed."""
     wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-    i = wf.index("- name: Secret scan")
-    script = "\n".join(l[10:] for l in wf[wf.index("run: |\n", i) + 7:wf.index("\n      - ", i + 1)].split("\n"))
+    step = step_text(wf, "Secret scan")
+    script = "\n".join(l[10:] for l in step[step.index("run: |\n") + 7:].split("\n"))
     a = script.index(start)
     return script[a:script.index(end, a) + len(end)]
 
@@ -1216,8 +1247,15 @@ class Precheck(unittest.TestCase):
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")
-        tests = lambda t: sorted(re.findall(r"sdd/tools/test_\w+\.py", re.search(r"python3 -m unittest[^\n]*", t).group(0)))
+        tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
         self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
+        groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
+        self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
+        slices = sorted(re.match(r"SDD_TEST_SHARD=(\S+) ", g)[1] for g in groups if "sdd/tools/test_status.py" in g)
+        self.assertEqual(slices, ["0/2", "1/2"])   # both halves of test_status.py, each once (review 3 L4)
+        self.assertIn('for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done\nif [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi\n', pre)
+        self.assertEqual(len(groups), 4); self.assertEqual(sum(f"& t{i}=$!" in g for g in groups[:3] for i in (1, 2, 3)), 3)   # three in the background, one in front
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
                      "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
                      "-name '*.bak' -o -name '*.bak[0-9]*'"):
@@ -1244,7 +1282,39 @@ class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes
 # The gate and precheck name their test files; the archive tool's tests run with these (records-diet, DEC-155)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_records_archive import Archive  # noqa: E402,F401
+from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched git lookups)
 
+
+def shard(tests, spec):
+    """The tests SDD_TEST_SHARD="<i>[,<j>…]/<n>" keeps: those whose position in id order is i (or j …) modulo n. The gate
+    runs this module in slices on a two-core runner; together they are every test once (ShardSplit). No spec: all."""
+    if not spec: return tests
+    m = re.fullmatch(r"(\d+(?:,\d+)*)/(\d+)", spec)
+    keep, n = ({int(x) for x in m[1].split(",")}, int(m[2])) if m else (set(), 0)
+    if not m or not n or any(k >= n for k in keep): raise ValueError(f"SDD_TEST_SHARD={spec!r} is not <i>[,<j>…]/<n> with each i below n")
+    def flat(s):
+        for t in s: yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
+    return unittest.TestSuite(t for i, t in enumerate(sorted(flat(tests), key=lambda t: t.id())) if i % n in keep)
+
+
+def load_tests(loader, tests, pattern):
+    spec = os.environ.get("SDD_TEST_SHARD", "")
+    if spec: print(f"test_status.py: only the slice SDD_TEST_SHARD={spec}", file=sys.stderr)   # never silent (review 3 N2)
+    return shard(tests, spec)
+
+
+class ShardSplit(unittest.TestCase):
+    def test_the_gates_slices_are_every_test_once(self):
+        # every test case class of the module, loaded without load_tests (which would apply this run's own slice)
+        mod = sys.modules[__name__]; loader = unittest.TestLoader()   # not the default one, which -k filters
+        whole = unittest.TestSuite(loader.loadTestsFromTestCase(c) for c in vars(mod).values()
+                                   if isinstance(c, type) and issubclass(c, unittest.TestCase))
+        ids = lambda spec: [t.id() for t in shard(whole, spec)]
+        everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
+        for slices in (["0/3", "1,2/3"], ["0/2", "1/2"]):
+            self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
+        for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
+            with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
 
 if __name__ == "__main__":
     unittest.main()

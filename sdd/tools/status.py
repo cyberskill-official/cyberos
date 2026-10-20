@@ -106,6 +106,29 @@ def git(*args, raw=False):
     except Exception:
         return None
 
+# Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
+# objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
+# Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
+_objects, _oids = {}, {}
+FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
+def prefetch(specs):
+    new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
+    if not new: return
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
+                           input="".join(s + "\n" for s in new).encode())
+        out = r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else []
+    except Exception:
+        out = []
+    if len(out) == len(new):
+        for s, o in zip(new, out):
+            m = FOUND.fullmatch(o); _objects[s] = bool(m)
+            if m: _oids[s] = m[1]
+def exists(spec):
+    prefetch([spec])
+    if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
+    return _objects[spec]
+
 def sha256(b): return hashlib.sha256(b).hexdigest()
 def h(t): print(f"\n== {t} ==")
 def fail(t): FAILS.append(t); print("FAIL —", t)
@@ -800,12 +823,13 @@ for i, c, line in prg:
 
 # 9c. task rows: deviations/docs fields and commit binding; staging rows name their commit
 bound = {}
+prefetch(f"{x}^{{commit}}" for i, c, line in prg if num(i) >= ENFORCE_PRG for x in re.findall(r"commit:([0-9a-f]{7,40})\b", line))
 for i, c, line in prg:
     shas = re.findall(r"commit:([0-9a-f]{7,40})\b", line)
     for f_ in re.finditer(r"for:(" + TID + r"(?:," + TID + r")*)", line):
         for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
     for x in shas:
-        if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+        if num(i) >= ENFORCE_PRG and not exists(f"{x}^{{commit}}"): fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
 CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled in and checks: named (REC-AUDIT-004 F-075)
 FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
 EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
@@ -840,15 +864,19 @@ for i, c, line in prg:
 # (a deleted file); 9b alone accepts a path that existed in any commit on any ref
 FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
 def at_commit(commit, path):
-    return git("cat-file", "-e", f"{commit}:{path}") is not None or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+    return exists(f"{commit}:{path}") or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+files_todo = []   # (row id, task id, bound commits in the window, files:) — collected first so one batch checks them all
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
-    tid, e = m.group(1), ends_after(num(i))
-    shas = sorted({x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)
-                   and git("cat-file", "-e", f"{x}^{{commit}}") is not None})
+    e = ends_after(num(i))
+    files_todo.append((i, m.group(1), {x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)}, listed_files(c[5])))
+prefetch(f"{x}^{{commit}}" for _, _, xs, _ in files_todo for x in xs)
+prefetch(f"{x}:{q}" for _, _, xs, qs in files_todo for x in xs if exists(f"{x}^{{commit}}") for q in qs)
+for i, tid, xs, paths in files_todo:
+    shas = sorted(x for x in xs if exists(f"{x}^{{commit}}"))
     if not shas: continue   # unbound, or bound to an unknown commit: reported above
-    absent = [q for q in listed_files(c[5]) if not any(at_commit(x, q) for x in shas)]
+    absent = [q for q in paths if not any(at_commit(x, q) for x in shas)]
     if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
                        f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
 # a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
@@ -963,12 +991,36 @@ if ev_manifest is not None and ev_manifest.is_file():
             if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
-_holds = {}
+# `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every
+# ancestor in it too. Anything else (a commit no ref reaches, a lookup the batch could not answer) still asks git.
+_holds, _graph, _ancestors = {}, None, {}
+def ancestors(oid):
+    global _graph
+    if _graph is None:
+        _graph = {}
+        for line in (git("rev-list", "--parents", "--all", "HEAD") or "").splitlines():
+            first, *parents = line.split(); _graph[first] = parents
+    if oid not in _graph: return None
+    if oid not in _ancestors:
+        seen, todo = set(), [oid]
+        while todo:
+            c = todo.pop()
+            if c not in seen: seen.add(c); todo.extend(_graph.get(c, ()))
+        _ancestors[oid] = seen
+    return _ancestors[oid]
 def holds(report_commit, bound_commit):
     k = (report_commit, bound_commit)
-    if k not in _holds: _holds[k] = git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
+    if k not in _holds:
+        r, b = (f"{report_commit}^{{commit}}", f"{bound_commit}^{{commit}}")
+        prefetch([r, b, report_commit, bound_commit])
+        # merge-base refuses a short id that also names another object; ^{commit} alone would pick the commit
+        plain = _objects.get(report_commit) and _objects.get(bound_commit)
+        anc = ancestors(_oids[r]) if plain and r in _oids and b in _oids else None
+        _holds[k] = _oids[b] in anc if anc is not None else git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
 def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
+_ids = ["HEAD", *(rc for v in report_commits.values() for rc in v), *(x for _, _, l_ in prg for x in COMMIT_TOKEN.findall(l_))]
+prefetch([*_ids, *(f"{x}^{{commit}}" for x in _ids)])   # both forms holds() asks for, in one batch (#318 review 3 L2)
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
