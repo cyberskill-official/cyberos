@@ -16,7 +16,7 @@ const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "A
 // route whose transition function checks the role again; this page only reads org_admin_view (S only).
 export default async function AdminPage() {
   const l = await loadView<View>("org_admin_view", {});
-  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
   const v = l.data;
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;

@@ -177,6 +177,23 @@ class StatusCheck(unittest.TestCase):
                  "files: app/src/nowhere/ghost.tsx. deviations: none. docs: none")
         self.assertFails(r"names files that never existed in git: app/src/nowhere/ghost.tsx")
 
+    def test_files_known_to_git_follow_the_logs_rename_detection(self):
+        """9b knows the paths `git log --all --name-only` prints: a path only a merge brought in, renamed by a later
+        commit, is not one of them (that log prints the new name only); one the later commit deleted is."""
+        g, body = self.plumb, "fixture body, the same in both names\n" * 4
+        side = g("commit-tree", f"{self.head}^{{tree}}", "-p", self.head, "-m", "fixture")
+        g("read-tree", self.head)
+        for path, data in (("sdd/fx-evil.md", body), ("sdd/fx-kept.md", "kept\n")):
+            g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=data)},{path}")
+        merge = g("commit-tree", g("write-tree"), "-p", self.head, "-p", side, "-m", "fixture")
+        g("update-index", "--force-remove", "sdd/fx-evil.md"); g("update-index", "--force-remove", "sdd/fx-kept.md")
+        g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=body)},sdd/fx-renamed.md")
+        g("update-ref", "refs/heads/fx-evil", g("commit-tree", g("write-tree"), "-p", merge, "-m", "fixture"))
+        self.addCleanup(g, "update-ref", "-d", "refs/heads/fx-evil")
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
+                 "files: sdd/fx-evil.md, sdd/fx-kept.md, sdd/fx-renamed.md. deviations: none. docs: none")
+        self.assertFails(r"names files that never existed in git: sdd/fx-evil.md(?!,)")
+
     def test_completion_must_be_bound_to_a_commit_before_session_end(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
