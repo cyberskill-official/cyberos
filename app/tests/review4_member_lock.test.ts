@@ -33,6 +33,6 @@ describe("review4 low: membership changes check the approver under the project l
     expect((await rpc("add_member", [project, U.outsider, U.stephen, randomUUID()])).status).toBe("added");
     await expect(rpc("add_member", [project, U.outsider, U.demo, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
     expect((await rpc("remove_member", [project, U.outsider, U.stephen, randomUUID()])).status).toBe("removed");
-    await expect(rpc("remove_member", [project, U.demo, U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("remove_member", [project, U.demo, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });

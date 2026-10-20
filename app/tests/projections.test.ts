@@ -83,8 +83,8 @@ describe("AC-25 publication: atomic, exact, idempotent, and never authority", ()
     await expect(publish(fresh.p, fresh.d, { files: tampered })).rejects.toThrow(/does not match its digest/);
     await expect(publish(fresh.p, fresh.d, { files: [...fresh.p.files, file("../escape.md", "x")] })).rejects.toThrow(/unsafe projected path/);
     await expect(publish(fresh.p, [{ severity: "error", code: "task-structure", message: "forged" }])).rejects.toThrow(/failed validation; nothing was published/);
-    await expect(publish(fresh.p, fresh.d, { actor: U.outsider })).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(rpc("projection_source", [rev.revision_id, "speckit", U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(publish(fresh.p, fresh.d, { actor: U.outsider })).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("projection_source", [rev.revision_id, "speckit", U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     expect((await db.query<{ n: number }>(`select count(*)::int n from projections where config_generation = 2`)).rows[0].n).toBe(0);   // nothing half-published
   });
 

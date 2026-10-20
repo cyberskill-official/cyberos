@@ -110,7 +110,7 @@ describe("only authorized work is handed off; nothing is granted", () => {
     await expect(handoff({ taskIds: ["T-Z"] })).rejects.toThrow(/not in the approved revision/);
     await expect(handoff({ taskIds: [] })).rejects.toThrow(/taskIds/);
     await expect(handoff({ baseRef: " " })).rejects.toThrow(/baseRef/);
-    await expect(handoff({}, U.outsider)).rejects.toThrow(/FORBIDDEN/);
+    await expect(handoff({}, U.outsider)).rejects.toThrow(/NOT_FOUND/);
     const other = (await rpc("create_package", [project, "Other", U.stephen, randomUUID()])).package_id;
     const o = await rpc("create_revision", [other, null, content("other"), U.demo, randomUUID()]);
     await rpc("declare_contribution", [o.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);

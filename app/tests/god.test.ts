@@ -46,7 +46,7 @@ describe("AC-35 refusals", () => {
   it("non-holder, non-member, mismatched digest, integrity rule, empty rationale, delivery subject", async () => {
     await expect(override("C-11", rev.content_sha256, U.demo)).rejects.toThrow(/not a current GOD holder/);
     await grant(U.outsider);                                  // GOD but not a member of this project
-    await expect(override("C-11", rev.content_sha256, U.outsider)).rejects.toThrow(/membership required even for GOD/);
+    await expect(override("C-11", rev.content_sha256, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
     await revoke(U.outsider);
     await expect(override("C-11", "0".repeat(64))).rejects.toThrow(/ERR_STALE/);
     for (const integrity of ["C-07", "C-08", "C-14", "C-17", "C-30"])

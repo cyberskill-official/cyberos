@@ -40,7 +40,7 @@ describe("AC-05 selected context is limited to authorized current-project refere
     await expect(select("object", "e".repeat(64))).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("a non-member cannot select context", async () => {
-    await expect(select("draft", draft, U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(select("draft", draft, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("the captured request carries current work + exactly the live selections, and a removed selection disappears", async () => {
     const unselected = (await rpc("create_draft", [project, "unselected", U.stephen, randomUUID()])).draft_id;

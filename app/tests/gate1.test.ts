@@ -111,7 +111,7 @@ describe("T-GUI03-03 authorization and progress", () => {
     expect(await rpc("current_authorization", [pkg])).toBe("paused");
     const before = (await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c;
     await rpc("report_progress", [pkg, before, "T-GUI01-03", "reported complete", "13 checks pass", U.demo, randomUUID()]);
-    await expect(rpc("report_progress", [pkg, before, "T-GUI01-03", "in progress", "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("report_progress", [pkg, before, "T-GUI01-03", "in progress", "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     expect((await db.query<{ c: string }>(`select current_approved_revision as c from packages where id = $1`, [pkg])).rows[0].c).toBe(before);
     expect(await rpc("current_authorization", [pkg])).toBe("paused");
     await rpc("set_authorization", [pkg, "active", "resumed", U.stephen, randomUUID()]);

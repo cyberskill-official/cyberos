@@ -109,8 +109,8 @@ describe("AC-37 a removed member holding a live cookie is denied on the next pro
 
     await state.db!.query(`select remove_member($1, $2, $3, $4)`, [state.project, U.demo, U.stephen, randomUUID()]);
     expect(await currentUserId()).toBe(U.demo);          // the cookie is still live …
-    expect(await page()).toEqual({ actorId: U.demo, error: "FORBIDDEN" });   // … but grants nothing
-    expect(await api()).toBe(403);
-    expect(await download()).toBe(403);
+    expect(await page()).toEqual({ actorId: U.demo, error: "NOT_FOUND" });   // … but grants nothing
+    expect(await api()).toBe(404);
+    expect(await download()).toBe(404);
   });
 });

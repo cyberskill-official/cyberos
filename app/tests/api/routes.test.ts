@@ -23,7 +23,7 @@ beforeAll(boot);
 
 describe("PUT /projects/:id/drafts/:draftId", () => {
   let draft: string;
-  it("201 create · 200 saved · 409 conflict with both versions · 422 bad body · 403 non-member · 401 signed out · 404 unknown draft", async () => {
+  it("201 create · 200 saved · 409 conflict with both versions · 422 bad body · 404 non-member · 401 signed out · 404 unknown draft", async () => {
     as(U.stephen);
     const c = await res(draftsPost(req("POST", { title: "D", requestId: rid() }), ctx({ projectId: state.project })));
     expect(c.status).toBe(201); draft = c.body.draft_id;
@@ -34,7 +34,7 @@ describe("PUT /projects/:id/drafts/:draftId", () => {
     expect((await p({ expectedVersion: -1, content: {}, requestId: rid() })).status).toBe(422);
     expect((await p({ expectedVersion: 1, content: [], requestId: rid() })).status).toBe(422);
     expect((await p({ expectedVersion: 1, content: {}, requestId: "nope" })).status).toBe(422);
-    as(U.outsider); expect((await p({ expectedVersion: 1, content: { a: 3 }, requestId: rid() })).status).toBe(403);
+    as(U.outsider); expect((await p({ expectedVersion: 1, content: { a: 3 }, requestId: rid() })).status).toBe(404);
     as(null); expect((await p({ expectedVersion: 1, content: { a: 3 }, requestId: rid() })).status).toBe(401);
     as(U.stephen); expect((await res(draftPut(req("PUT", { expectedVersion: 0, content: {}, requestId: rid() }), ctx({ projectId: state.project, draftId: randomUUID() })))).status).toBe(404);
     expect((await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(404);  // RLS fake returns nothing → indistinguishable from absent
@@ -52,13 +52,13 @@ describe("admission and membership", () => {
 });
 
 describe("POST /objects/:sha/access", () => {
-  it("200 with a 60 s URL for a member · 403 non-member · 404 unbound · 422 bad sha", async () => {
+  it("200 with a 60 s URL for a member · 404 non-member · 404 unbound · 422 bad sha", async () => {
     const SHA = "9".repeat(64);
     await state.db!.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 5, 'text/plain', $2, $3)`, [SHA, `evidence/${state.project}/${SHA}`, U.stephen]);
     await state.db!.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [SHA, state.project, U.stephen]);
     as(U.demo); const ok = await res(objectAccess(req("POST", { projectId: state.project }), ctx({ sha: SHA })));
     expect(ok.status).toBe(200); expect(ok.body.url).toContain("ttl=60"); expect(ok.body.expires_in_seconds).toBe(60);
-    as(U.outsider); expect((await res(objectAccess(req("POST", { projectId: state.project }), ctx({ sha: SHA })))).status).toBe(403);
+    as(U.outsider); expect((await res(objectAccess(req("POST", { projectId: state.project }), ctx({ sha: SHA })))).status).toBe(404);
     as(U.stephen); expect((await res(objectAccess(req("POST", { projectId: state.project }), ctx({ sha: "8".repeat(64) })))).status).toBe(404);
     expect((await res(objectAccess(req("POST", { projectId: state.project }), ctx({ sha: "zz" })))).status).toBe(422);
   });
