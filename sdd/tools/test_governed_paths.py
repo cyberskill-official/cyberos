@@ -54,8 +54,9 @@ def unittest_run(runner):
             'wait "$kit" || bad=1', 'exit "${bad:-0}"']
 
 # Python 3.10 runs the tool tests unless the change touches nothing but sdd/records/ or app/, and always the records
-# check; a missing base or a failing diff runs them (fails closed): exactly these steps
-PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --name-only "$base" HEAD)"', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"', 'fi']
+# check; a missing or unknown base runs them, a failing diff fails the job (fails closed): exactly these steps, in this
+# order, right after the setup of Python 3.10 and nothing after them
+PY310_SCOPE = ['- name: Did the change touch more than sdd/records/ or app/?', 'id: scope', 'env:', 'EVENT: ${{ github.event_name }}', 'PR_BASE: ${{ github.event.pull_request.base.sha }}', 'PUSH_BEFORE: ${{ github.event.before }}', 'run: |', 'if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi', 'if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0', 'fi', 'files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths', 'if printf \'%s\\n\' "$files" | grep -qvE \'^(sdd/records/|app/|$)\'; then', 'echo "tools=true" >> "$GITHUB_OUTPUT"', 'else', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"', 'fi']
 PY310_RECORDS = ['- name: Records check on Python 3.10', 'run: \'"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check\'']
 PY310_IF = "if: steps.scope.outputs.tools == 'true'"
 
@@ -105,6 +106,9 @@ def layout_problems(wf):
     py_steps = [[l.strip() for l in st if l.strip()] for st in jobs["tools-py310"][1]]
     if PY310_SCOPE not in py_steps: out.append("job tools-py310 does not decide its scope exactly as pinned (fails closed, records and app/ only)")
     if PY310_RECORDS not in py_steps: out.append("job tools-py310 does not always run the records check")
+    setup = next((i for i, st in enumerate(py_steps) if "id: py310" in st), -1)
+    if setup != 2 or py_steps[setup + 1:setup + 3] != [PY310_SCOPE, PY310_RECORDS] or len(py_steps) != setup + 4:
+        out.append("job tools-py310's steps are not checkout, gitleaks, Python 3.10, the scope, the records check, the tests, in that order")
     if 'python-version: "3.10"' not in text("tools-py310") or "update-environment: false" not in text("tools-py310"):
         out.append("job tools-py310 does not run Python 3.10")
     keys, steps = jobs["governed-paths"]
@@ -699,6 +703,8 @@ class GovernedPaths(unittest.TestCase):
                 ("3.10 scope ignores more paths", wf[:py] + wf[py:].replace("'^(sdd/records/|app/|$)'", "'^(sdd/|app/|$)'", 1), "scope"),
                 ("3.10 scope skips without a base", wf[:py] + wf[py:].replace('echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base', 'echo "tools=false" >> "$GITHUB_OUTPUT"; echo "no comparable base', 1), "scope"),
                 ("3.10 records check dropped", wf[:py] + wf[py:].replace("      - name: Records check on Python 3.10\n", "      - name: Records check on Python 3.10\n        if: false\n", 1), "records check"),
+                ("3.10 scope moved after the tests", wf[:py] + wf[py:wf.index("\n  semgrep:\n")].replace(wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")], "", 1).rstrip("\n") + "\n" + wf[wf.index("      - name: Did the change touch more than"):wf.index("      - name: Records check on Python 3.10")] + wf[wf.index("\n  semgrep:\n"):], "in that order"),
+                ("a step before the 3.10 scope", wf[:py] + wf[py:].replace("      - name: Did the change touch more than", "      - run: git checkout -q HEAD^\n      - name: Did the change touch more than", 1), "in that order"),
                 ("3.10 tests skipped on another condition", wf[:py] + wf[py:].replace("if: steps.scope.outputs.tools == 'true'", "if: steps.scope.outputs.tools == 'yes'", 1), "two halves"),
                 ("a half no longer fails the job", wf[:rec] + wf[rec:].replace('wait "$kit" || bad=1', 'wait "$kit" || true', 1), "two halves"),
                 ("the halves' result ignored", wf[:py] + wf[py:].replace('exit "${bad:-0}"', "exit 0", 1), "two halves"),

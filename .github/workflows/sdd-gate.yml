@@ -381,7 +381,7 @@ jobs:
           if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
           fi
-          files="$(git diff --name-only "$base" HEAD)"
+          files="$(git diff --no-renames --name-only "$base" HEAD)"   # a rename lists both paths
           if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
             echo "tools=true" >> "$GITHUB_OUTPUT"
           else
