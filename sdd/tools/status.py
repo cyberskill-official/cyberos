@@ -98,9 +98,10 @@ ARCHIVE = PROGRESS.parent / "archive"; MANIFEST = ARCHIVE / "MANIFEST.md"   # DE
 LOCK = ROOT / ".sdd/session.lock"   # DEC-155 (b): marks a live session
 TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
-def git(*args, raw=False):
+def git(*args, raw=False, stdin=None):
     try:
-        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV)
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
+                           input=None if stdin is None else stdin.encode())
         if r.returncode != 0: return None
         return r.stdout if raw else r.stdout.decode("utf-8", "replace").strip()
     except Exception:
@@ -802,7 +803,24 @@ for i, c, line in decs:
     else: hist.append(f"{i} {why}")
 
 # 9b. files named by rows exist in git (any commit) or the working tree
-known = set((git("log", "--all", "--format=", "--name-only") or "").splitlines()) | set((git("ls-files") or "").splitlines())
+def logged_paths():
+    """The paths `git log --all --format= --name-only` prints, without its rename detection over every commit (most of
+    its time). An added or modified path prints in both modes; a deleted one may be a rename source there, so only the
+    commits deleting a path never added or modified are asked again with rename detection, as that log would."""
+    sure, unsure, commit = set(), {}, None
+    for line in (git("log", "--all", "--format=%x00%H", "--name-status", "--no-renames") or "").splitlines():
+        if line.startswith("\0"): commit = line[1:]
+        elif "\t" in line:
+            s, p = line.split("\t", 1)
+            if s in ("A", "M"): sure.add(p)
+            else: unsure.setdefault(p, set()).add(commit)
+    unsure = {p: cs for p, cs in unsure.items() if p not in sure}
+    commits = sorted(set().union(*unsure.values()))
+    if not commits: return sure
+    again = git("log", "--no-walk=unsorted", "--stdin", "--format=", "--name-only", stdin="".join(c + "\n" for c in commits))
+    if again is None: return set((git("log", "--all", "--format=", "--name-only") or "").splitlines())
+    return sure | (set(unsure) & set(again.splitlines()))
+known = logged_paths() | set((git("ls-files") or "").splitlines())
 dirs = {"/".join(k.split("/")[:n]) for k in known for n in range(1, k.count("/") + 1)}
 def listed_files(note):
     m = re.search(r"files:(.*?)(?=\b(?:deviations|docs|checks|commit|for|resolves|pending|next|caveat):|$)", note, re.S)

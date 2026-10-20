@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   poweredByHeader: false,
+  // forbidden() answers 403 for a page the signed-in person's role does not allow (denial-page-status, 1A; src/ui/Shell.tsx Gate)
+  experimental: { authInterrupts: true },
   headers: async () => staticAssetHeaderRules(),
 };
 export default nextConfig;

@@ -12,7 +12,7 @@ import type { ReactElement } from "react";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { GET, POST } from "@/app/api/v1/projects/[projectId]/coverage/route";
 import CoveragePage from "@/app/projects/[projectId]/coverage/page";
 
@@ -81,9 +81,8 @@ describe("T-EVID01-03 coverage page (AC-31): kept — the linked route serves me
 
   it("a non-member is denied and sees no unit; a signed-out visitor is sent to sign in", async () => {
     as(U.outsider);
-    const denied = await renderPage(state.project);
-    expect(denied).toContain("You are not a current member of this project.");
-    expect(denied).not.toContain("app/src/domain/drafts.ts"); expect(denied).not.toContain("Coverage inventory (Spec-as-Source");
+    // 404, the same answer as for a project that does not exist (denial-page-status, 1A): nothing of the page is rendered
+    await expect(renderPage(state.project)).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
     as(null);
     expect(await renderPage(state.project)).toContain("Sign in to continue.");
     as(U.stephen);

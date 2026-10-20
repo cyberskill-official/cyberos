@@ -107,8 +107,11 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 - **Records diet:** monthly verbatim archive of closed progress rows with its hash, one row per session with a live-session lock, rows of about 400 characters, standing.md as current state only, lows batched monthly unless they touch a user journey; CyberOS's own records move into the app in Phase 2 - DEC-155 (records-diet done, PRG-1036: one-row sessions and row length from PRG-1035; open: archive-2026-10, the first monthly move).
 
 - **SDD 1.0** is a complete SDD module, used to build CyberOS and distributable as a self-hosted package (install, upgrade, first admin without SQL, licence); distribution needs baseline revision v0.3 first - DEC-157 (open: baseline-v03-distribution).
+- **Baseline v0.3 answers:** U-07 to U-19 as the draft recommends except U-11 (licence terms, open with Stephen); merged text docs/product/baseline-v0.3.md frozen at SHA-256 aef1219a…53da awaiting Stephen's acceptance statement - DEC-162 (open: baseline-v03-distribution, U-11).
 
 - **Preview environment** `cyberos-preview` on Vercel against the `pilot` database branch (staging until PRG-1084), test data only, authorized for the pilot; no release or live use - DEC-158 (preview-setup done, PRG-1079). Its pilot work runs on its own database branch `pilot`, migrated after staging under per-push authorization; the suite never runs there - DEC-159 (pilot-db-setup done: the preview points at `pilot` since PRG-1084).
+- **Refused pages and API answers** give 404 to a non-member (and for what does not exist) and 403 to a member whose role does not allow it; signed-out stays the sign-in prompt - DEC-160, DEC-163 (open: denial-page-status until the app does so).
+- **First Gate 2 scope** includes AC-47 to AC-56 (T-READY01-01 covers AC-44–56, depends on T-PILOT01-01 to -10) - DEC-161, carried by revision v0.10 (open: rv10).
 
 ## 4. Spend and environment facts
 
