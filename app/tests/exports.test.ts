@@ -60,7 +60,7 @@ describe("AC-12 identified task bundle", () => {
   it("only an approved revision is bundled; a non-member cannot export", async () => {
     const d = await rpc("create_revision", [pkg, rev.revision_id, JSON.stringify({ spec_set: {}, policy_version: "x", criteria: [], plan: {}, tasks: [] }), U.demo, randomUUID()]);
     await expect(rpc("export_task_bundle", [d.revision_id, null, U.demo, randomUUID()])).rejects.toThrow(/only an approved revision/);
-    await expect(rpc("export_task_bundle", [rev.revision_id, null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("export_task_bundle", [rev.revision_id, null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });
 
@@ -115,7 +115,7 @@ describe("AC-29 trace and lessons as proposals", () => {
     expect(t.criteria.every((c: any) => c.covered)).toBe(true);
     expect(t.decisions[0]).toMatchObject({ gate: 1, verdict: "approve", actor_id: U.stephen, subject_sha256: rev.content_sha256 });
     expect(t.authorization).toBe("active");
-    await expect(rpc("trace_revision", [rev.revision_id, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("trace_revision", [rev.revision_id, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("missing coverage is visible in the trace (not hidden)", async () => {
     const d = await rpc("create_revision", [pkg, rev.revision_id, JSON.stringify({ spec_set: {}, policy_version: "x", criteria: [{ id: "AC-99", text: "no check" }], plan: {}, tasks: [] }), U.demo, randomUUID()]);
@@ -456,7 +456,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     await rpc("add_member", [project, Q, U.stephen, randomUUID()]);
     expect((await again(first.delivery_id, U.demo, Q)).version).toBe(5);             // Q declared on version 5: an owner
     await rpc("remove_member", [project, Q, U.stephen, randomUUID()]);
-    await expect(again(first.delivery_id, Q)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(again(first.delivery_id, Q)).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 
   it("no override stands in for an acknowledgement, and a run is acknowledged once (DEC-136; C-37 review of 7b6ecd62, low 2 and nit 1)", async () => {
@@ -513,7 +513,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const all = (await db.query<{ id: string }>(`select id from run_manifests where project_id = $1 order by created_at desc, id`, [project])).rows.map((r) => r.id);
     expect(c.map((x: any) => x.id)).toEqual(all);
     expect(c.find((x: any) => x.id === runOut.run_manifest_id)).toMatchObject({ output_commit: "commit Y", out_of_scope_tasks: ["T-ELSEWHERE-01"], recorded_by: "demo@cyberskill.world" });
-    await expect(rpc("run_candidates", [pkg, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("run_candidates", [pkg, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(rpc("run_candidates", [randomUUID(), U.demo])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 

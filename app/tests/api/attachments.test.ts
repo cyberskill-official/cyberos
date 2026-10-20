@@ -36,7 +36,7 @@ beforeAll(async () => {
 });
 
 describe("stage → upload → bind → submit → retrieve", () => {
-  it("stage: 201 with a signed upload URL · 422 oversize, bad type, bad digest · 403 non-member or unknown project · 401 signed out", async () => {
+  it("stage: 201 with a signed upload URL · 422 oversize, bad type, bad digest · 404 non-member or unknown project · 401 signed out", async () => {
     as(U.demo);
     const s = await stage();
     expect(s.status).toBe(201);
@@ -45,8 +45,8 @@ describe("stage → upload → bind → submit → retrieve", () => {
     expect((await stage({ size: 100 * 1024 * 1024 + 1 })).status).toBe(422);
     expect((await stage({ mime: "application/x-msdownload" })).status).toBe(422);
     expect((await stage({ sha256: "nope" })).status).toBe(422);
-    expect((await stage({}, randomUUID())).status).toBe(403);   // an unknown project is refused like a foreign one (no existence probe)
-    as(U.outsider); expect((await stage()).status).toBe(403);
+    expect((await stage({}, randomUUID())).status).toBe(404);   // an unknown project is refused like a foreign one (no existence probe)
+    as(U.outsider); expect((await stage()).status).toBe(404);
     as(null); expect((await stage()).status).toBe(401);
   });
 
@@ -58,12 +58,12 @@ describe("stage → upload → bind → submit → retrieve", () => {
     const bad = await bind(s.upload_id);
     expect(bad.status).toBe(422); expect(bad.body.message).toMatch(/do not match/);
     state.blobs.set(`evidence/${s.storage_path}`, BYTES); state.blobTypes.set(`evidence/${s.storage_path}`, "text/plain");
-    as(U.outsider); expect((await bind(s.upload_id)).status).toBe(403);
+    as(U.outsider); expect((await bind(s.upload_id)).status).toBe(404);
     as(U.stephen); expect((await bind(s.upload_id)).status).toBe(403);                      // a member, but not the stager (F-052 review)
     as(U.demo);
     const ok = await bind(s.upload_id);
     expect(ok.status).toBe(200); expect(ok.body).toMatchObject({ status: "bound", sha256: SHA, size_bytes: BYTES.byteLength });
-    expect((await bind(randomUUID())).status).toBe(403);   // an unknown upload is refused like a foreign one
+    expect((await bind(randomUUID())).status).toBe(404);   // an unknown upload is refused like a foreign one
     expect((await stage()).body.status).toBe("already_bound");
 
     const sub = await res(deliveriesPost(req("POST", { title: "With attachment", revisionId: rev.revision_id, revisionSha256: rev.content_sha256, outputRef: "commit a1",
@@ -83,12 +83,12 @@ describe("stage → upload → bind → submit → retrieve", () => {
 
   // T-PILOT01-06 (AC-52, REQ-J05-07): the attachment opens through a signed link that expires; a non-member is refused; the
   // evidence reviewer sees it beside each criterion in the assessment form.
-  it("evidence that opens: a member gets an expiring signed link, a non-member 403; the delivery page and the assessment form offer it", async () => {
+  it("evidence that opens: a member gets an expiring signed link, a non-member 404; the delivery page and the assessment form offer it", async () => {
     const access = () => res(accessPost(req("POST", { projectId: state.project }), ctx({ sha: SHA })));
     as(U.stephen);
     const ok = await access();
     expect(ok.status).toBe(200); expect(ok.body.expires_in_seconds).toBe(60); expect(ok.body.url).toContain("ttl=60");
-    as(U.outsider); expect((await access()).status).toBe(403);
+    as(U.outsider); expect((await access()).status).toBe(404);
     as(null); expect((await access()).status).toBe(401);
     const R = "00000000-0000-4000-8000-000000000007";
     const db = state.db!;

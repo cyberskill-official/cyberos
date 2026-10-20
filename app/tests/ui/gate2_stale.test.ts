@@ -37,11 +37,11 @@ describe("Gate 2 refusals show the current subject or the existing decision (aud
       const sub = (d: string | null) => q("submit_delivery", [pkg, d, d ? null : "D", r.revision_id, r.content_sha256, "commit", null, null, "[]", "[]", null, U.demo, randomUUID()]);
       const v1 = await sub(null); deliveryId = v1.delivery_id; latest = (await sub(deliveryId)).content_sha256;
     });
-    it("200 latest version and digest for a member · 403 non-member · 401 signed out", async () => {
+    it("200 latest version and digest for a member · 404 non-member · 401 signed out", async () => {
       as(U.stephen);
       const r = await res(deliveryGet(req("GET"), ctx({ deliveryId })));
       expect(r.status).toBe(200); expect(r.body).toMatchObject({ delivery_id: deliveryId, latest_version: 2, latest_content_sha256: latest });
-      as(U.outsider); expect((await res(deliveryGet(req("GET"), ctx({ deliveryId })))).status).toBe(403);
+      as(U.outsider); expect((await res(deliveryGet(req("GET"), ctx({ deliveryId })))).status).toBe(404);
       as(null); expect((await res(deliveryGet(req("GET"), ctx({ deliveryId })))).status).toBe(401);
     });
   });

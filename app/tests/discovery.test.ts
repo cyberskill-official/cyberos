@@ -38,8 +38,8 @@ describe("one question at a time", () => {
     expect(a.rows).toEqual([{ text: "Stephen and Demo", created_by: U.demo }]);
   });
   it("a non-member cannot ask, read or answer", async () => {
-    await expect(ask("x", U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(current(U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(ask("x", U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(current(U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });
 

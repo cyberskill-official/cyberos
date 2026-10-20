@@ -1,4 +1,4 @@
-// GET  /api/v1/projects/:id/evidence-reviewer — the current evidence reviewer and the designation history (members only; 403 otherwise).
+// GET  /api/v1/projects/:id/evidence-reviewer — the current evidence reviewer and the designation history (members only; 404 otherwise).
 // POST /api/v1/projects/:id/evidence-reviewer {userId, requestId} — S designates or replaces the project's evidence reviewer
 // (REQ-ACC-07, DEC-073; T-EVID01-05). 200 designated/unchanged · 401 · 403 not S (the approver and members are refused) · 404 ·
 // 422 not admitted, not a current member, or the approver.

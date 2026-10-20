@@ -18,7 +18,7 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
   );
 }
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
- *  project the person is not a member of (the view functions answer FORBIDDEN for both, so existence is never confirmed), 403
+ *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
  *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. */
 export const Gate = ({ state, role = false }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();

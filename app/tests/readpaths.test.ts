@@ -53,7 +53,7 @@ describe("project-scoped record reads", () => {
   });
   it("project_drafts refuses non-members and lists drafts for members", async () => {
     await rpc("create_draft", [project, "D1", U.stephen, randomUUID()]);
-    await expect(db.query(`select * from project_drafts($1, $2)`, [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(db.query(`select * from project_drafts($1, $2)`, [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     const r = await db.query<{ title: string }>(`select * from project_drafts($1, $2)`, [project, U.demo]);
     expect(r.rows.map((x) => x.title)).toContain("D1");
   });

@@ -32,11 +32,11 @@ describe("review4 low: membership is checked before the first lock", () => {
   it("a non-member is refused by all three", async () => {
     const pkg = (await rpc("create_package", [project, "P", U.stephen, randomUUID()])).package_id;
     const rev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: {}, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: {}, tasks: [], criteria: [] }), U.demo, randomUUID()]);
-    await expect(rpc("declare_contribution", [rev.revision_id, U.outsider, "authored", null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
-    await expect(rpc("record_review", [rev.revision_id, rev.content_sha256, "x", "[]", 0, U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("declare_contribution", [rev.revision_id, U.outsider, "authored", null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("record_review", [rev.revision_id, rev.content_sha256, "x", "[]", 0, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     const draft = (await rpc("create_draft", [project, "D", U.demo, randomUUID()])).draft_id;
     const conv = (await rpc("start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
     const prop = (await db.query<{ id: string }>(`insert into proposals (conversation_id, project_id, base_version, content, created_by) values ($1, $2, 0, '{}', $3) returning id`, [conv, project, U.demo])).rows[0].id;
-    await expect(rpc("apply_proposal", [prop, null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("apply_proposal", [prop, null, U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });

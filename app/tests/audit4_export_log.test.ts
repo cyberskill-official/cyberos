@@ -59,6 +59,6 @@ describe("F-033 export responses are not stored whole in request_log", () => {
     await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [project, U.outsider, U.stephen]);
     await rpc("export_task_bundle", [rev.revision_id, null, U.outsider, mine]);
     await rpc("remove_member", [project, U.outsider, U.stephen, randomUUID()]);
-    await expect(rpc("export_task_bundle", [rev.revision_id, null, U.outsider, mine])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("export_task_bundle", [rev.revision_id, null, U.outsider, mine])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });

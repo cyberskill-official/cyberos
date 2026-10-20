@@ -1,6 +1,7 @@
 // J-01 Enter and administer (spec §3 REQ-J01-01, REQ-J01-02, REQ-J01-04; §13): signed-out gate, a signed-in user who is
 // not admitted yet, S's resume view listing that user for admission, the projects a user is assigned to, the project
 // home and the coverage inventory it links to, and a member's home.
+import { randomUUID } from "node:crypto";
 import { test, expect, PEOPLE } from "./fixtures";
 
 test("J-01 enter and administer", async ({ page, harness }) => {
@@ -30,7 +31,8 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();
   // the summary line lists the members; the approver also sees them in the members panel (audit4-F053)
   await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
-  await expect(page.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
+  const membersPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Members and AI assistance (approver)" }) });
+  await expect(membersPanel.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
   await harness.shot(page, "project-home");
 
   await page.getByRole("link", { name: "Coverage inventory" }).click();
@@ -42,4 +44,13 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: /J-01 smoke project/ }).last()).toBeVisible();
   await harness.shot(page, "member-home");
+
+  // refused pages answer with their HTTP status (DEC-160): a member without the organization-admin role gets 403 on
+  // /admin; a project the person is not a member of answers 404, exactly as one that does not exist (#321 review L-3)
+  expect((await page.goto("/admin"))?.status()).toBe(403);
+  expect((await page.goto(`/projects/${randomUUID()}`))?.status()).toBe(404);
+  await harness.signInAs("developer");
+  expect((await page.goto(`/projects/${project}`))?.status()).toBe(404);
+  await expect(page.getByText("Not found.")).toBeVisible();
+  await harness.shot(page, "refused-pages");
 });

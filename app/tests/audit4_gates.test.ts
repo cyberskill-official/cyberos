@@ -38,18 +38,18 @@ beforeAll(async () => {
 });
 
 describe("F-046 the gates check membership before disclosing a decision", () => {
-  it("Gate 1: a non-member gets ERR_FORBIDDEN and nothing is logged; the approver's retry still gets already_decided", async () => {
+  it("Gate 1: a non-member gets ERR_NOT_FOUND and nothing is logged; the approver's retry still gets already_decided", async () => {
     const before = await logged(U.outsider);
-    await expect(rpc("gate1_approve", [rev.revision_id, rev.content_sha256, U.outsider, randomUUID(), null])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("gate1_approve", [rev.revision_id, rev.content_sha256, U.outsider, randomUUID(), null])).rejects.toThrow(/ERR_NOT_FOUND/);
     expect(await logged(U.outsider)).toBe(before);
     const again = await rpc("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, randomUUID(), null]);
     expect(again.status).toBe("already_decided");
   });
 
-  it("Gate 2: a non-member gets ERR_FORBIDDEN and nothing is logged; the approver's retry still gets already_decided", async () => {
+  it("Gate 2: a non-member gets ERR_NOT_FOUND and nothing is logged; the approver's retry still gets already_decided", async () => {
     const before = await logged(U.outsider);
     await expect(rpc("gate2_accept", [accepted.submission_id, accepted.content_sha256, U.outsider, randomUUID(), null, await notApplicable()]))
-      .rejects.toThrow(/ERR_FORBIDDEN/);
+      .rejects.toThrow(/ERR_NOT_FOUND/);
     expect(await logged(U.outsider)).toBe(before);
     const again = await rpc("gate2_accept", [accepted.submission_id, accepted.content_sha256, U.stephen, randomUUID(), null, await notApplicable()]);
     expect(again.status).toBe("already_decided");

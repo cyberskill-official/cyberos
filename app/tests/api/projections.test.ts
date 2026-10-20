@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 describe("Projection routes", () => {
-  it("422 not enabled · 403 non-approver config · 201 config · 201 published · 200 unchanged · 422 draft / unknown adapter · GET list and files · 403 · 401", async () => {
+  it("422 not enabled · 403 non-approver config · 201 config · 201 published · 200 unchanged · 422 draft / unknown adapter · GET list and files · 404 non-member · 401", async () => {
     const project = (rev = approved, b: Record<string, unknown> = {}) => res(projectPost(req("POST", { adapter: "speckit", requestId: rid(), ...b }), ctx({ revisionId: rev })));
     const config = (b: Record<string, unknown> = {}) => res(adaptersPost(req("POST", { adapter: "speckit", enabled: true, declared: { version: "1.0.14.dev0" }, requestId: rid(), ...b }), ctx({ projectId: state.project })));
     as(U.demo); expect((await project()).status).toBe(422);
@@ -39,8 +39,8 @@ describe("Projection routes", () => {
     expect((await project(approved, { adapter: "kiro" })).status).toBe(422);
     const list = await res(projectionsGet(req("GET"), ctx({ revisionId: approved }))); expect(list.status).toBe(200); expect(list.body.projections).toHaveLength(1);
     const files = await res(filesGet(req("GET"), ctx({ projectionId: p.body.projection_id }))); expect(files.status).toBe(200); expect(files.body.files).toHaveLength(5);
-    as(U.outsider); expect((await res(filesGet(req("GET"), ctx({ projectionId: p.body.projection_id })))).status).toBe(403);
-    expect((await project()).status).toBe(403);
+    as(U.outsider); expect((await res(filesGet(req("GET"), ctx({ projectionId: p.body.projection_id })))).status).toBe(404);
+    expect((await project()).status).toBe(404);
     as(null); expect((await project()).status).toBe(401);
   });
   it("T-ADAPT01-03: GET adapters (states, history, shipped pins) · POST records the probe · an incompatible declaration gives 201 but projections 422 with the reason", async () => {
@@ -54,7 +54,7 @@ describe("Projection routes", () => {
     as(U.demo);
     const p = await res(projectPost(req("POST", { adapter: "speckit", requestId: rid() }), ctx({ revisionId: approved })));
     expect(p.status).toBe(422); expect(p.body.message).toMatch(/incompatible with the declared configuration .*supported =1\.0\.14\.dev0/);
-    as(U.outsider); expect((await get()).status).toBe(403);
+    as(U.outsider); expect((await get()).status).toBe(404);
     as(null); expect((await get()).status).toBe(401);
   });
   it("T-ADAPT01-04: migrations route — 422 unknown action / unshipped or same target / nothing to roll back / no dry-run · 403 non-approver · 401", async () => {

@@ -81,7 +81,7 @@ describe("Releases: recorded by S as a member; only accepted submissions; never 
   it("refuses a non-S actor, S without membership, bad digest, unknown or other-project ids, duplicates", async () => {
     await expect(release([a1.submission_id], { actor: U.demo })).rejects.toThrow(/not the release authority/);
     await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [U.outsider]);
-    await expect(release([a1.submission_id], { actor: U.outsider })).rejects.toThrow(/membership required/);
+    await expect(release([a1.submission_id], { actor: U.outsider })).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(release([a1.submission_id], { cfg: "xyz" })).rejects.toThrow(/configSha256/);
     await expect(release([randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(release([a1.submission_id, a1.submission_id])).rejects.toThrow(/listed twice/);
@@ -161,7 +161,7 @@ describe("Overlaps: two packages on one capability are reconciled on an exact st
 
 describe("Access", () => {
   it("members only; anon and authenticated cannot execute the functions", async () => {
-    await expect(rpc("capability_view", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("capability_view", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     for (const role of ["anon", "authenticated"] as const) {
       await asRole(db, role, async () => {
         await expect(db.query(`select record_release($1,'v','d','s',$2,'[]',null,$3,$4)`, [project, CFG, U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
