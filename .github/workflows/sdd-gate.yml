@@ -10,7 +10,8 @@
 #                      Vitest (PGlite) and the SHA-bound report only when the change touches app/ or this workflow.
 #   records          — backup files, ignore rules, records check, generated docs, stored reports, then the eight tool
 #                      test modules on the runner's python3 with the checksum-verified gitleaks on PATH.
-#   tools-py310      — the same eight modules on Python 3.10, the kit's floor (LSN-015), gitleaks on PATH too.
+#   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same eight modules there
+#                      unless the change touches nothing but sdd/records/ or app/; gitleaks on PATH too.
 #   semgrep          — Semgrep (DEC-071; T-QUAL01-01).
 #   gate             — if: always(), needs every job above; its first and only step fails unless each of them reported
 #                      exactly success (a failure, a cancellation, a skip or a missing result all fail it). gate is the
@@ -334,8 +335,8 @@ jobs:
       # when either half does (test_governed_paths.py pins these lines)
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
         run: |
-          SDD_TEST_SHARD=0/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
+          SDD_TEST_SHARD=0/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
+          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
           wait "$kit" || bad=1
           exit "${bad:-0}"
 
@@ -367,8 +368,30 @@ jobs:
         with:
           python-version: "3.10"
           update-environment: false
+      # Python 3.10 matters for tool code (LSN-015), so a change to nothing but records or app/ runs only the records check
+      # here; the records job runs every tool test on every change (test_governed_paths.py pins these steps)
+      - name: Did the change touch more than sdd/records/ or app/?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"; echo "no comparable base — running the tool tests"; exit 0
+          fi
+          files="$(git diff --name-only "$base" HEAD)"
+          if printf '%s\n' "$files" | grep -qvE '^(sdd/records/|app/|$)'; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tools=false" >> "$GITHUB_OUTPUT"; echo "tool tests skipped here: only sdd/records/ and app/ changed since $base (the records job runs them all)"
+          fi
+      - name: Records check on Python 3.10
+        run: '"${{ steps.py310.outputs.python-path }}" sdd/tools/status.py --check'
       # the same two halves as in records
       - name: The same tests under Python 3.10, the kit's floor (LSN-015)
+        if: steps.scope.outputs.tools == 'true'
         run: |
           SDD_TEST_SHARD=0/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
           SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
