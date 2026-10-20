@@ -1,0 +1,71 @@
+{
+  "task": "T-QUAL01-04",
+  "commit": "86945356ff392cd21a480191df8da46f75c5edf5",
+  "dirty": [],
+  "mode": "local",
+  "target": "app production build (next build + next start) against the local Supabase stand-in on PGlite with the real migrations",
+  "browser": "chromium",
+  "started": "2026-10-20T07:37:43.971Z",
+  "finished": "2026-10-20T07:38:09.928Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard reports a seeded violation",
+      "status": "passed",
+      "durationMs": 160,
+      "csp": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard per page: assertNone() fails on a seeded violation",
+      "status": "passed",
+      "durationMs": 70,
+      "csp": null,
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 3305,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 3381,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 3076,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 3167,
+      "csp": "enforced on every document",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 3248,
+      "csp": "enforced on every document",
+      "error": null
+    }
+  ],
+  "screenshots": 28,
+  "sha256sums_sha256": "3acde17a1f48d58cb9cb3704326658b2532a803001b5f30b70ab1cd082c0100a"
+}
