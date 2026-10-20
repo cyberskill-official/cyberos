@@ -8,6 +8,8 @@ export default defineConfig({
   // Remote mode (STAGING_DATABASE_URL): every file truncates the one shared staging database when it opens, so files run one
   // at a time there; in-process PGlite runs stay parallel (PRG-291, remote-serial).
   test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000,
+          // what next.config's experimental.authInterrupts sets in the app, so forbidden() works in page-render tests
+          env: { __NEXT_EXPERIMENTAL_AUTH_INTERRUPTS: "true" },
           fileParallelism: !process.env.STAGING_DATABASE_URL,
           // Vitest's default (cores - 1) is one worker on CI's two-core runner, so PGlite files ran one at a time there
           maxWorkers: Math.max(2, availableParallelism() - 1),
