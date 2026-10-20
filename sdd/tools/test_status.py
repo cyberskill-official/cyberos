@@ -1252,6 +1252,8 @@ class Precheck(unittest.TestCase):
         # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
         groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
         self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
+        slices = sorted(re.match(r"SDD_TEST_SHARD=(\S+) ", g)[1] for g in groups if "sdd/tools/test_status.py" in g)
+        self.assertEqual(slices, ["0/2", "1/2"])   # both halves of test_status.py, each once (review 3 L4)
         self.assertIn('for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done\nif [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi\n', pre)
         self.assertEqual(len(groups), 4); self.assertEqual(sum(f"& t{i}=$!" in g for g in groups[:3] for i in (1, 2, 3)), 3)   # three in the background, one in front
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
@@ -1296,7 +1298,9 @@ def shard(tests, spec):
 
 
 def load_tests(loader, tests, pattern):
-    return shard(tests, os.environ.get("SDD_TEST_SHARD", ""))
+    spec = os.environ.get("SDD_TEST_SHARD", "")
+    if spec: print(f"test_status.py: only the slice SDD_TEST_SHARD={spec}", file=sys.stderr)   # never silent (review 3 N2)
+    return shard(tests, spec)
 
 
 class ShardSplit(unittest.TestCase):
