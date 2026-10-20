@@ -1,6 +1,6 @@
 // POST /api/v1/submissions/:id/overrides {projectId, rule, subjectSha256, rationale, requestId} — a current GOD holder records an
 // override of a process rule on this exact delivered version (T-GOD-02b; REQ-J05-04; AC-34 visible, AC-35 refusals). 201 recorded ·
-// 403 unless G and member · 404 not in this project · 412 digest mismatch · 422 integrity rule or empty rationale.
+// 403 unless G · 404 not a member or not in this project · 412 digest mismatch · 422 integrity rule or empty rationale.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireText, requireUuid } from "@/domain/membership";

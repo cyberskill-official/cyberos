@@ -1,6 +1,6 @@
 // POST /api/v1/projects/:id/releases {versionLabel, deployedRef, schemaVersion, configSha256, submissionIds[], note?, requestId} — the
 // release authority (S, a current member; PRG-138) records a deployed release (T-GUI04-04; AC-30; C-15). Items must be Gate 2-accepted
-// submissions of this project. 201 recorded · 401 · 403 not S / not a member · 404 unknown submission · 422 unaccepted, duplicate, bad body.
+// submissions of this project. 201 recorded · 401 · 403 not S · 404 not a member or unknown submission · 422 unaccepted, duplicate, bad body.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { recordRelease } from "@/domain/capabilities";

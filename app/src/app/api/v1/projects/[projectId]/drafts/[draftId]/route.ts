@@ -1,5 +1,5 @@
 // PUT /api/v1/projects/:projectId/drafts/:draftId  (architecture §3 "Save draft")
-// 200 saved · 409 conflict (returns both versions) · 401 · 403 not a member · 404 · 422 bad body
+// 200 saved · 409 conflict (returns both versions) · 401 · 404 not a member or unknown draft · 422 bad body
 import { NextResponse } from "next/server";
 import { currentUserId, sessionClient, transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

@@ -1,5 +1,5 @@
 // GET /api/v1/deliveries/:id — the delivery's current subject: its latest version and that version's digest (members only; the
-// stale-client state of Gate 2 shows it, spec section 13 row 3; REC-AUDIT-004 F-057). 200 · 401 · 403 not a current member · 404.
+// stale-client state of Gate 2 shows it, spec section 13 row 3; REC-AUDIT-004 F-057). 200 · 401 · 404 unknown or not a current member.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError, fromPostgres } from "@/domain/errors";
