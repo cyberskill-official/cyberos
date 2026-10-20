@@ -1019,7 +1019,8 @@ def holds(report_commit, bound_commit):
         _holds[k] = _oids[b] in anc if anc is not None else git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
 def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
-prefetch(f"{x}^{{commit}}" for x in ["HEAD", *(rc for v in report_commits.values() for rc in v), *(x for _, _, l_ in prg for x in COMMIT_TOKEN.findall(l_))])
+_ids = ["HEAD", *(rc for v in report_commits.values() for rc in v), *(x for _, _, l_ in prg for x in COMMIT_TOKEN.findall(l_))]
+prefetch([*_ids, *(f"{x}^{{commit}}" for x in _ids)])   # both forms holds() asks for, in one batch (#318 review 3 L2)
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
