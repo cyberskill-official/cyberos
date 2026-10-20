@@ -58,3 +58,15 @@ Commit `71f5c375f9176fd79fbe98a02b03f178ca521626` on `rev/v0.10-2026-10-20`, fro
 | `sdd/plan/plan.md` | `cc2a17d43457df89663eda841cdced70ce942c0323ebfb7a6389c736743fe9c8` |
 | `sdd/plan/architecture.md` (unchanged) | `2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029` |
 | `sdd/tasks/tasks.md` | `ce5fc9facf0f01c5bb563a936a5467bf82d99f532c71c6814136f1ceec09e3f1` |
+
+## 6. Package candidate 2 (2026-10-20)
+
+Commit `d71bb8f3eb997d4080a276b5e6fc34fd98ac13d1` on `rev/v0.10-2026-10-20`, candidate 1 plus DEC-161 (T-READY01-01 covers AC-44–56). Candidate 1 is superseded; RV10 and Gate 1 name this commit. Subject SHA-256 at that commit (RV10 recomputes them):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (unchanged, v0.7) | `6f5709f55d8cd31b4441babdd2c2371e9b7cb11c34cd8651ebd5c6dd6aa6075c` |
+| `sdd/specs/sdd-first-gui/spec.md` (as candidate 1) | `80c610f96a5a80514aa8f517c69c1ca1f692fd5decf2efe455c7919b20b1f3b8` |
+| `sdd/plan/plan.md` (as candidate 1) | `cc2a17d43457df89663eda841cdced70ce942c0323ebfb7a6389c736743fe9c8` |
+| `sdd/plan/architecture.md` (unchanged) | `2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029` |
+| `sdd/tasks/tasks.md` | `53104ed2662e3b373deab49a4bd9055bdd433ebced047bd6773025434f5ae00f` |
