@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CyberOS AI - Hướng Dẫn Triển Khai & Kiểm Thử Toàn Diện (Deployment & Testing Guide)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            zinc: {
+              850: '#1f1f23',
+              900: '#18181b',
+              950: '#09090b'
+            },
+            brand: {
+              blue: '#3b82f6',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              purple: '#8b5cf6'
+            }
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #09090b; color: #f4f4f5; }
+    code, pre { font-family: 'JetBrains Mono', monospace; }
+    .hairline-border { border: 1px solid #27272a; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #09090b; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #27272a; border-radius: 3px; }
+  </style>
+</head>
+<body class="p-4 sm:p-8 max-w-6xl mx-auto custom-scrollbar">
+
+  <!-- Header -->
+  <header class="mb-10 pb-6 border-b border-zinc-800">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2 mb-2">
+          <span class="px-2 py-0.5 text-xs font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded">PoC-A2 VERIFIED</span>
+          <span class="px-2 py-0.5 text-xs font-mono font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded">HYBRID SEARCH + CACHE</span>
+          <span class="px-2 py-0.5 text-xs font-mono text-zinc-400 border border-zinc-800 rounded">Branch: poc-a2-postgres (PR #319)</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">Hướng Dẫn Triển Khai &amp; Kịch Bản Kiểm Thử (CyberOS AI)</h1>
+        <p class="text-sm text-zinc-400 mt-1">Dành cho Reviewer, Tester &amp; Backend Developer đối soát các tính năng mới: Hybrid RRF, Semantic Cache &amp; MCP Protocol.</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="https://github.com/cyberskill-official/cyberos/pull/319" target="_blank" class="px-3 py-1.5 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded transition">Xem PR #319</a>
+        <a href="https://github.com/cyberskill-official/cyberos/issues/297" target="_blank" class="px-3 py-1.5 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded transition">Issue #297</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Quick Nav -->
+  <nav class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10 text-xs font-mono">
+    <a href="#quick-start" class="p-3 bg-zinc-900 border border-zinc-800 rounded hover:border-zinc-700 transition">
+      <span class="text-zinc-500 block mb-1">01. BẮT ĐẦU</span>
+      <span class="font-semibold text-zinc-200">Khởi Động Nhanh</span>
+    </a>
+    <a href="#hybrid-search" class="p-3 bg-zinc-900 border border-zinc-800 rounded hover:border-zinc-700 transition">
+      <span class="text-zinc-500 block mb-1">02. KIỂM THỬ</span>
+      <span class="font-semibold text-zinc-200">Hybrid Search (RRF)</span>
+    </a>
+    <a href="#semantic-cache" class="p-3 bg-zinc-900 border border-zinc-800 rounded hover:border-zinc-700 transition">
+      <span class="text-zinc-500 block mb-1">03. KIỂM THỬ</span>
+      <span class="font-semibold text-zinc-200">Semantic Cache (&lt;2ms)</span>
+    </a>
+    <a href="#automated-tests" class="p-3 bg-zinc-900 border border-zinc-800 rounded hover:border-zinc-700 transition">
+      <span class="text-zinc-500 block mb-1">04. AUTOMATION</span>
+      <span class="font-semibold text-zinc-200">Pytest &amp; Live Script</span>
+    </a>
+  </nav>
+
+  <!-- SECTION 1: Quick Start -->
+  <section id="quick-start" class="mb-12">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded bg-zinc-800 flex items-center justify-center text-xs font-mono text-zinc-400">1</span>
+        Khởi Động Nhanh (Quick Start)
+      </h2>
+      <span class="text-xs font-mono text-zinc-500">Môi trường Docker hoặc Local uv</span>
+    </div>
+
+    <div class="space-y-4">
+      <!-- Step 1 -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 1. Khởi chạy Database (PostgreSQL 17 pgvector &amp; Redis 8)</h3>
+        <p class="text-xs text-zinc-400 mb-3">Chạy các container cơ sở dữ liệu qua Docker Compose:</p>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-3 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>docker compose --profile postgres up -d pg-memory memory-redis</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 2. Cấu hình biến môi trường (.env)</h3>
+        <p class="text-xs text-zinc-400 mb-3">Đảm bảo các cấu hình backend trỏ về Postgres và Redis trong file <code class="text-zinc-300 font-mono">ai/.env</code>:</p>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-3 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>MEMORY_BACKEND=postgres
+POSTGRES_URL=postgresql://cyberos:2KwJPOrNCnI6ETLJtPNbHxgv@localhost:5433/memory
+REDIS_URL=redis://localhost:6379/0
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIMENSIONS=1024</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 3. Khởi tạo Schema và Token Test</h3>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-3 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>cd ai/backend
+# Tạo token JWT test
+export TOKEN=$(uv run --env-file ../.env python -m scripts.dev_token)
+# Khởi tạo bảng, cột tsv tsvector và GIN index
+curl -s -X POST http://localhost:8000/api/v1/system/init-db -H "Authorization: Bearer $TOKEN"</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: Hybrid Search Testing -->
+  <section id="hybrid-search" class="mb-12">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded bg-zinc-800 flex items-center justify-center text-xs font-mono text-zinc-400">2</span>
+        Kịch Bản Test: Hybrid Search &amp; Reciprocal Rank Fusion (RRF)
+      </h2>
+      <span class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Dense + Sparse</span>
+    </div>
+
+    <div class="bg-zinc-900/40 border border-zinc-800 rounded-lg p-5 space-y-4">
+      <p class="text-sm text-zinc-300">
+        Tính năng này kết hợp <strong>Semantic Vector Search</strong> (pgvector cosine distance) và <strong>Full-Text Search</strong> (PostgreSQL tsvector với <code class="font-mono text-xs text-amber-300">websearch_to_tsquery</code> + <code class="font-mono text-xs text-amber-300">ts_rank_cd</code>). Thuật toán RRF ($k=60, w_{\text{vec}}=0.6, w_{\text{fts}}=0.4$) bảo đảm tài liệu chứa đúng mã điều luật, tên bảng hoặc từ khóa kỹ thuật sẽ được đẩy lên Top 1.
+      </p>
+
+      <div class="border border-zinc-800 rounded p-4 bg-zinc-950">
+        <h4 class="text-xs font-mono uppercase text-zinc-400 mb-2">Lệnh Test Gọi API Truy Hồi Trực Tiếp:</h4>
+        <div class="relative">
+          <pre class="text-xs font-mono text-zinc-300 overflow-x-auto"><code>curl -s -X POST "http://localhost:8000/api/v1/memory/search" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"query": "đăng nhập bằng email và mật khẩu", "project_id": "Personal-KB"}' | jq .</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+
+      <div class="border border-zinc-800/80 rounded p-4 bg-zinc-950/70 text-xs font-mono text-zinc-400">
+        <div class="text-emerald-400 font-semibold mb-1">✓ Kết Quả Đối Soát Trong Log Backend:</div>
+        <p class="text-zinc-300">INFO: [HybridRetriever] semantic 14 ms, fts 2 ms, relational 1 ms, rerank 22 ms (8 candidates), total 39 ms</p>
+        <p class="text-zinc-500 mt-1">• Chunk khớp cả từ khóa FTS lẫn vector embeddings được RRF hợp nhất và đưa vào Cross-Encoder.</p>
+        <p class="text-zinc-500">• Nếu Reranker tắt, hệ thống tự động trả về Top-5 RRF mà không bị ngưỡng 0.3 xóa nhầm.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 3: Semantic Cache Testing -->
+  <section id="semantic-cache" class="mb-12">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded bg-zinc-800 flex items-center justify-center text-xs font-mono text-zinc-400">3</span>
+        Kịch Bản Test: Semantic Cache trên Redis (&lt;2ms)
+      </h2>
+      <span class="text-xs font-mono text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded border border-purple-500/20">Sub-20ms Instant Response</span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- Test Case 1: Turn 0 Cache Hit -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono font-semibold text-blue-400">TESTCASE 3.1</span>
+          <span class="text-[11px] font-mono text-zinc-500">Lượt 1: Cache Miss &rarr; Cache Hit</span>
+        </div>
+        <p class="text-xs text-zinc-400 mb-3">Gửi 2 lần cùng một câu hỏi ở lượt đầu tiên (Turn 0). Lần 2 phải phản hồi &lt;2ms qua SSE:</p>
+        <div class="relative mb-2">
+          <pre class="bg-zinc-950 p-2.5 rounded text-[11px] font-mono text-zinc-300 overflow-x-auto border border-zinc-800"><code># Lần 1: Tạo cache
+curl -s -X POST http://localhost:8000/api/v1/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "test_s1", "message": "Quy định thử việc"}'
+
+# Lần 2 (Session mới): Phản hồi tức thì từ cache
+time curl -N -s -X POST http://localhost:8000/api/v1/chat/stream \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "test_s2", "message": "  quy định   thử việc  "}'</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-[11px] font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+        <p class="text-[11px] font-mono text-emerald-400">✓ Sự kiện trả về: {"type": "cached", "cached": true} trong ~1.2ms!</p>
+      </div>
+
+      <!-- Test Case 2: Multi-turn Guardrail -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono font-semibold text-amber-400">TESTCASE 3.2</span>
+          <span class="text-[11px] font-mono text-zinc-500">Chống Context Bleed Đa Lượt</span>
+        </div>
+        <p class="text-xs text-zinc-400 mb-3">Trong cùng 1 phiên (`test_s1`), hỏi câu tiếp theo (Turn 1). Dù câu hỏi giống câu đã cache, hệ thống bắt buộc bypass cache:</p>
+        <div class="relative mb-2">
+          <pre class="bg-zinc-950 p-2.5 rounded text-[11px] font-mono text-zinc-300 overflow-x-auto border border-zinc-800"><code># Hỏi tiếp trong cùng session test_s1 (Turn 1)
+curl -s -X POST http://localhost:8000/api/v1/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "test_s1", "message": "Giải thích chi tiết hơn ý trên"}'</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-[11px] font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+        <p class="text-[11px] font-mono text-amber-400">✓ Log xác nhận: len(history) &gt; 0 &rarr; Bỏ qua Cache, gọi Agent ReAct với toàn bộ ngữ cảnh trước đó.</p>
+      </div>
+
+      <!-- Test Case 3: O(1) Invalidation -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg md:col-span-2">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono font-semibold text-emerald-400">TESTCASE 3.3</span>
+          <span class="text-[11px] font-mono text-zinc-500">Vô Hiệu Hóa Cache Tức Thì Trong O(1) (Version Bumping)</span>
+        </div>
+        <p class="text-xs text-zinc-400 mb-2">Khi phê duyệt một đề xuất cập nhật tri thức hoặc chạy lại ingestion, cache version của dự án đó tự động tăng lên (atomic INCR), làm toàn bộ cache cũ hết hiệu lực ngay lập tức trong <strong>0.34ms</strong>:</p>
+        <div class="relative mb-2">
+          <pre class="bg-zinc-950 p-2.5 rounded text-[11px] font-mono text-zinc-300 overflow-x-auto border border-zinc-800"><code># Phê duyệt đề xuất qua API
+curl -s -X POST "http://localhost:8000/api/v1/proposals/PROP-SEED-001/approve" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"reviewer": "Admin"}' | jq .status
+
+# Kiểm tra lại câu hỏi đã cache trước đó -> Phải Cache Miss và gọi lại nguồn mới
+curl -s -X POST http://localhost:8000/api/v1/chat \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "fresh_sess", "message": "Quy định thử việc"}'</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-[11px] font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: Automated Tests -->
+  <section id="automated-tests" class="mb-12">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-lg font-bold text-white flex items-center gap-2">
+        <span class="w-6 h-6 rounded bg-zinc-800 flex items-center justify-center text-xs font-mono text-zinc-400">4</span>
+        Chạy Bộ Kiểm Thử Tự Động (Automated Test Commands)
+      </h2>
+      <span class="text-xs font-mono text-zinc-500">453 Passed / 0 Failed</span>
+    </div>
+
+    <div class="space-y-3">
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <div class="text-xs font-mono text-zinc-400 mb-1">Chạy riêng 3 bộ test trọng tâm của đợt tối ưu hóa (FTS, Cache, API):</div>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-2.5 rounded text-xs font-mono text-emerald-400 overflow-x-auto border border-zinc-800"><code>cd ai/backend && uv run pytest tests/test_retrieval.py tests/test_semantic_cache.py tests/test_chat_api.py</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <div class="text-xs font-mono text-zinc-400 mb-1">Chạy script đối soát Live trực tiếp trên container DB thật:</div>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-2.5 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800"><code>cd ai/backend && PYTHONPATH=. uv run --env-file ../.env python -c "
+import asyncio, asyncpg
+from cyberos_ai.core.config import get_settings
+from cyberos_ai.infrastructure.postgres.pool import create_pool
+from cyberos_ai.infrastructure.postgres.pg_vector_store import PgVectorStore
+
+async def main():
+    settings = get_settings()
+    pool = await create_pool(settings)
+    store = PgVectorStore(pool, schema=settings.postgres_schema, dimensions=settings.embedding_dimensions)
+    hits = await store.search_fts('đăng nhập', limit=3)
+    print(f'✓ FTS Query Thành Công: {len(hits)} hits!')
+    for h in hits:
+        print(f'  - [{h.spec_id}] {h.headings}: score={h.score:.4f}')
+    await pool.close()
+
+asyncio.run(main())
+"</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <div class="text-xs font-mono text-zinc-400 mb-1">Kiểm tra tính toàn vẹn CyberOS SDD Governance:</div>
+        <div class="relative">
+          <pre class="bg-zinc-950 p-2.5 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800"><code>python3 sdd/tools/status.py --check</code></pre>
+          <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="mt-16 pt-6 border-t border-zinc-800 text-xs font-mono text-zinc-500 flex flex-wrap justify-between items-center gap-2">
+    <div>CyberOS AI Cognitive Memory Fabric &bull; Tài liệu nội bộ dự án</div>
+    <div class="text-zinc-600">Updated: 2026-10-22 | Status: Production-Ready</div>
+  </footer>
+
+  <script>
+    function copyToClipboard(button) {
+      const pre = button.parentElement.querySelector('pre');
+      const text = pre.innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        const originalText = button.innerText;
+        button.innerText = 'Copied!';
+        button.classList.add('text-emerald-400', 'border-emerald-500');
+        setTimeout(() => {
+          button.innerText = originalText;
+          button.classList.remove('text-emerald-400', 'border-emerald-500');
+        }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>

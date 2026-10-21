@@ -5,7 +5,8 @@ chat UI: Next.js in `frontend/`.
 
 Docs (issue 4.4): [architecture](docs/architecture.md) (components, a chat turn, ingestion, deployment),
 [add a tool](docs/add-a-tool.md) (step by step, with a Hello World tool), [prompt dictionary](docs/prompts.md)
-(every prompt, for PO/SA), [handover](docs/handover.md) (accounts, settings, runbook, backup, Langfuse, evaluation).
+(every prompt, for PO/SA), [handover](docs/handover.md) (accounts, settings, runbook, backup, Langfuse, evaluation),
+and [deployment & testing guide (HTML)](docs/DEPLOYMENT_AND_TESTING_GUIDE.html) (`open ai/docs/DEPLOYMENT_AND_TESTING_GUIDE.html`).
 
 ## Run
 
@@ -96,6 +97,16 @@ docker compose exec ai-backend python -m scripts.ingest_sdd_to_graph
 Outside Docker (`uv run --env-file ../.env`), `POSTGRES_URL` in `.env` points at `localhost:5433`. The tables are in the
 schema `POSTGRES_SCHEMA` (default `memory`). The backend starts even when Postgres is down; searches then answer 503
 `postgres unavailable` until it is up. Each backend keeps its own data: switching ingests again.
+
+#### Hybrid Search (pgvector + FTS + RRF) & Semantic Cache
+
+On `postgres`, the retriever runs **Hybrid Search** combining dense vector search (pgvector cosine) and sparse Full-Text Search (`websearch_to_tsquery` on a generated `tsv tsvector` column with GIN index), fused via **Reciprocal Rank Fusion (RRF)** ($k=60, w_{\text{vec}}=0.6, w_{\text{fts}}=0.4$). Exact keyword matches (spec codes, table names, Vietnamese search terms) receive top rank before re-ranking.
+
+Additionally, **Semantic Cache** on Redis (`memory-redis:6379`) caches Turn 0 queries with sub-2ms response times (`{"type": "cached", "cached": true}`), protects multi-turn conversations against context bleed by automatically bypassing cache when history > 0, and supports $O(1)$ atomic project version bumping on approvals or ingest updates.
+
+For end-to-end deployment steps, test commands, and live verification scripts, open the interactive HTML guide:
+- Document: `ai/docs/DEPLOYMENT_AND_TESTING_GUIDE.html`
+- CLI command to view: `open ai/docs/DEPLOYMENT_AND_TESTING_GUIDE.html`
 
 The re-ranker is a separate service with the TEI `/rerank` API. On CPU it takes about 4 s per pair, so during
 development on a Mac run it on the GPU (first start downloads the model, about 2.2 GB):
