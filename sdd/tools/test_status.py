@@ -907,7 +907,7 @@ class StatusCheck(unittest.TestCase):
                     ok = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
                     code, out = run(self.root)
                     self.assertNotIn(f"WARNING: {ok} ends a session on branch", out)
-        finally:
+        finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
             g("checkout", "-q", before)
 
     def test_without_a_configured_working_branch_the_hand_over_check_uses_origins_default(self):   # DEC-167, kit projects
@@ -916,7 +916,8 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(text.count('\nbranch = "impl/first-wave"'), 1)
         cfg.write_text(text.replace('\nbranch = "impl/first-wave"', '\nbranch = ""'), encoding="utf-8")
         g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
-        before, head = g("rev-parse", "--abbrev-ref", "HEAD"), g("symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+        before = g("rev-parse", "--abbrev-ref", "HEAD")
+        head = subprocess.run(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()   # CI's checkout has none
         g("checkout", "-q", "-B", "trunk-fixture"); g("update-ref", "refs/remotes/origin/trunk-fixture", "HEAD")
         try:
             g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk-fixture")
@@ -930,8 +931,9 @@ class StatusCheck(unittest.TestCase):
             code, out = run(self.root)
             self.assertNotIn(f"{row} ends a session on branch", out)   # neither configured nor known: no check
         finally:
-            g("symbolic-ref", "refs/remotes/origin/HEAD", head); g("checkout", "-q", before)
-            g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
+            if head: g("symbolic-ref", "refs/remotes/origin/HEAD", head)
+            else: subprocess.run(["git", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True)
+            g("checkout", "-q", before); g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
 
     def test_a_one_row_session_kind_must_match_its_actor(self):   # session-kind-actor (PRG-1031, Stephen's "2 ok")
         for kind, actor, needle in (("analyst", "Claude (implementer per DEC-041)", "analyst session, but its actor cell names implementer"),
