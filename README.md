@@ -13,7 +13,7 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 - Governing approved subject: `d71bb8f3` (DEC-164); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
 - Implementation: `app/` with 87 migrations (latest `0087_export_archive_nonmember.sql`).
-- Main Supabase project schema: `0082_acknowledge_runs_owner_versions` (PRG-987); pushes only with Stephen's per-push authorization — see the standing register.
+- Main Supabase project schema: `0087_export_archive_nonmember` (PRG-1189); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
