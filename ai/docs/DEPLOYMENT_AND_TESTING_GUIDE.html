@@ -121,7 +121,29 @@ EMBEDDING_DIMENSIONS=1024</code></pre>
 
       <!-- Step 3 -->
       <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
-        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 3. Khởi tạo Schema và Token Test</h3>
+        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 3. Khởi chạy AI Backend Server</h3>
+        <p class="text-xs text-zinc-400 mb-3">Chọn 1 trong 2 phương thức khởi chạy service FastAPI:</p>
+        <div class="space-y-2">
+          <div>
+            <span class="text-[11px] font-mono text-zinc-400 block mb-1">Cách A: Khởi chạy trực tiếp qua uv (Khuyên dùng khi dev &amp; test):</span>
+            <div class="relative">
+              <pre class="bg-zinc-950 p-2.5 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>cd ai/backend && uv run --env-file ../.env uvicorn cyberos_ai.main:create_app --factory --port 8000 --reload</code></pre>
+              <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+            </div>
+          </div>
+          <div>
+            <span class="text-[11px] font-mono text-zinc-400 block mb-1">Cách B: Khởi chạy container qua Docker:</span>
+            <div class="relative">
+              <pre class="bg-zinc-950 p-2.5 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>docker compose --profile postgres up -d ai-backend</code></pre>
+              <button onclick="copyToClipboard(this)" class="absolute top-2 right-2 px-2 py-1 text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded border border-zinc-700">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="p-4 bg-zinc-900/60 border border-zinc-800 rounded-lg">
+        <h3 class="text-sm font-semibold text-zinc-200 mb-2">Bước 4. Khởi tạo Schema và Token Test</h3>
         <div class="relative">
           <pre class="bg-zinc-950 p-3 rounded text-xs font-mono text-zinc-300 overflow-x-auto border border-zinc-800/80"><code>cd ai/backend
 # Tạo token JWT test
