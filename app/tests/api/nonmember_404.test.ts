@@ -18,6 +18,7 @@ import { GET as deliveryGet } from "@/app/api/v1/deliveries/[deliveryId]/route";
 import { POST as acceptPost } from "@/app/api/v1/submissions/[submissionId]/accept/route";
 import { POST as bindPost } from "@/app/api/v1/attachments/[uploadId]/bind/route";
 import { POST as accessPost } from "@/app/api/v1/objects/[sha]/access/route";
+import { POST as exportsPost } from "@/app/api/v1/exports/route";
 
 const rid = () => randomUUID();
 const BYTES = new TextEncoder().encode("evidence\n");
@@ -78,6 +79,9 @@ describe("a non-member cannot tell an existing id from a missing one (404, same 
     await sameNotFound((id) => res(traceGet(req("GET"), ctx({ revisionId: id }))), revisionId);
     await sameNotFound((id) => res(approvePost(req("POST", { subjectSha256: revisionSha, requestId: rid() }), ctx({ revisionId: id }))), revisionId);
     as(U.demo); expect((await res(traceGet(req("GET"), ctx({ revisionId })))).status).toBe(200);
+    const db = state.db!; const q = async (fn: string, args: unknown[]) => (await db.query<{ r: Record<string, string> }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+    const undecided = await q("create_revision", [(await q("create_package", [state.project, "Q", U.stephen, rid()])).package_id, null, JSON.stringify(content), U.demo, rid()]);
+    expect((await res(approvePost(req("POST", { subjectSha256: undecided.content_sha256, requestId: rid() }), ctx({ revisionId: undecided.revision_id })))).status).toBe(403);
   });
 
   it("deliveries/:id (GET) and submissions/:id/accept (POST): 404 · member 200 · member not the approver 403", async () => {
@@ -93,6 +97,13 @@ describe("a non-member cannot tell an existing id from a missing one (404, same 
     await sameNotFound(bind, uploadId);
     as(U.stephen); expect((await bind(uploadId)).status).toBe(403);
     as(U.demo); expect((await bind(randomUUID())).status).toBe(404);
+  });
+
+  it("exports kind project-archive: 404 for a foreign and an unknown project (#324 review M-1) · 403 a member not the approver · 201 the approver", async () => {
+    const post = (projectId: string) => res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId }, requestId: rid() })));
+    await sameNotFound(post, state.project);
+    as(U.demo); expect((await post(state.project)).status).toBe(403);
+    as(U.stephen); expect((await post(state.project)).status).toBe(201);
   });
 
   it("objects/:sha/access: 404 for a non-member, bound or not · member 200", async () => {

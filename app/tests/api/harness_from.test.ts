@@ -1,0 +1,36 @@
+// The harness's table reads (#324 review L-2): a row RLS hides reads as absent ({ data: null, error: null }), as supabase-js
+// does; a query error (wrong column, a bad select, concurrent asRole) is a test bug and throws instead of reading as absent.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { boot, as, serverMock } from "./_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+
+const session = () => serverMock().sessionClient();
+beforeAll(boot);
+
+describe("harness from(): errors are loud, hidden rows are absent", () => {
+  it('select("*") reads every column', async () => {
+    as(U.demo);
+    const { data, error } = await (await session()).from("users").select("*").eq("id", U.demo).maybeSingle();
+    expect(error).toBeNull(); expect(data?.id).toBe(U.demo); expect(data).toHaveProperty("admitted_at");
+  });
+
+  it("a row RLS hides reads as absent, without an error", async () => {
+    as(U.outsider);
+    expect(await (await session()).from("users").select("id").eq("id", U.demo).maybeSingle()).toEqual({ data: null, error: null });
+  });
+
+  it("an aliased embed is ignored like a plain one (embedded relations read as absent)", async () => {
+    as(U.demo);
+    const { data } = await (await session()).from("users").select("id, m:memberships(project_id)").eq("id", U.demo).maybeSingle();
+    expect(data).toEqual({ id: U.demo });
+  });
+
+  it("a query error throws instead of reading as absent", async () => {
+    as(U.demo);
+    await expect((await session()).from("users").select("no_such_column").eq("id", U.demo).maybeSingle()).rejects.toThrow(/no_such_column/);
+    const c = await session();
+    await expect(Promise.all([c.from("users").select("id").eq("id", U.demo).maybeSingle(), c.from("users").select("id").eq("id", U.demo).maybeSingle()]))
+      .rejects.toThrow(/asRole/);
+  });
+});

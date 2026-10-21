@@ -582,18 +582,22 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 # hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
 # in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it.
 # The working branch is implementation.branch, else origin's default (a kit project may leave it unset); neither: no check
-# Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped; a branch
-# with no commit of its own (just made with git switch -c) carries no work yet (#325 review L-1). The branch must be named
-# as a whole word, and a pull request as PR #n, pull request #n or #nn (a bare one-digit #2 reads as "finding #2", L-2)
+# Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped. Only a
+# session row this branch added counts (the progress log against where the branch left the working branch, working tree
+# included): a row inherited from the base was written for other work (#325 review L-1, #327 review M-1); no clock is read.
+# The branch must be named as a whole word (punctuation may follow it), a pull request as PR #n or pull request #n in any
+# case, or #nn (a bare one-digit #2 reads as "finding #2")
 working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
-ahead = (git("rev-list", "--count", f"origin/{working}..HEAD") or git("rev-list", "--count", f"{working}..HEAD")) if working else None
-if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote") and (ahead is None or ahead != "0"):   # unknown: checked
+if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
     end_id, _, end_line = prg[last_end]
+    base = git("merge-base", f"origin/{working}", "HEAD") or git("merge-base", working, "HEAD")
+    added = git("diff", "--no-ext-diff", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
+    mine = added is None or f"\n+| {end_id} |" in "\n" + added   # base unknown: checked
     nxt = re.search(r"next:(.*)$", end_line)
-    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w./-])", nxt.group(1))
-                     or re.search(r"\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
-    if not named:
-        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (#n): "
+    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", nxt.group(1))
+                     or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
+    if mine and not named:
+        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
              "a session on another machine cannot find the work (hand-over rule, AGENTS.md)")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the

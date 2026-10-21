@@ -18,20 +18,24 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
   state.blobs.set(key, bytes); state.blobTypes.set(key, contentType); return { error: null };
 }
 
-/** Table reads the way pages make them (a select of plain columns, eq filters, maybeSingle; embedded relations read as
- *  absent): under RLS as the signed-in user for the session client, as the database owner for the others, so a page that
- *  read with another client than the session one would show a non-member what RLS hides (#321 review L-2). */
+/** Table reads the way pages make them (a select of plain columns or "*", eq filters, maybeSingle): under RLS as the
+ *  signed-in user for the session client, as the database owner for the others, so a page that read with another client
+ *  than the session one would show a non-member what RLS hides (#321 review L-2). A row RLS hides reads as absent
+ *  ({ data: null, error: null }), as in supabase-js; more than one row returns an error, as maybeSingle does. Any query
+ *  error (a wrong column, a permission error, concurrent reads tripping asRole) throws: it is a test bug, and returning it
+ *  would read as "RLS hid it" to pages that ignore `error` (#324 review L-2). Embedded relations (`rel(...)`, `a:rel(...)`,
+ *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
 function fromTable(rls: boolean) {
   return (table: string) => {
     let cols = "*"; const where: Array<[string, unknown]> = [];
     const maybeSingle = async () => {
-      const plain = cols.replace(/\w+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
-      const sql = `select ${plain.map((c) => `"${c}"`).join(", ") || "*"} from public."${table}" where ${where.map(([c], i) => `"${c}" = $${i + 1}`).join(" and ") || "true"} limit 2`;
+      const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
+      const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${where.map(([c], i) => `"${c}" = $${i + 1}`).join(" and ") || "true"} limit 2`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
-      try {
-        const r = rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q();
-        return r.rows.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r.rows[0] ?? null, error: null };
-      } catch (e) { return { data: null, error: { message: (e as Error).message } }; }
+      let r: { rows: Record<string, unknown>[] };
+      try { r = rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q(); }
+      catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
+      return r.rows.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r.rows[0] ?? null, error: null };
     };
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b), maybeSingle,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it

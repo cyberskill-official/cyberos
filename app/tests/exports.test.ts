@@ -104,7 +104,7 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
   });
   it("S who is not a member of a project cannot archive it even as approver elsewhere", async () => {
     const other = (await rpc("create_project", ["Demo only", U.demo, U.stephen, randomUUID()])).project_id;
-    await expect(rpc("export_project_archive", [other, U.stephen, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("export_project_archive", [other, U.stephen, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);   // a non-member, as for a missing project (DEC-160, migration 0087)
   });
 });
 
