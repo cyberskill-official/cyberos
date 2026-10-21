@@ -588,12 +588,17 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
 ahead = (git("rev-list", "--count", f"origin/{working}..HEAD") or git("rev-list", "--count", f"{working}..HEAD")) if working else None
 if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote") and (ahead is None or ahead != "0"):   # unknown: checked
-    end_id, _, end_line = prg[last_end]
+    end_id, end_cells, end_line = prg[last_end]
+    # a session row older than this branch's first commit of its own was written for other work (#326 re-review L-2)
+    own = (git("log", "--reverse", "--format=%cI", f"origin/{working}..HEAD") or git("log", "--reverse", "--format=%cI", f"{working}..HEAD") or "").split("\n")[0]
+    first = datetime.datetime.fromisoformat(own) if own else None
+    row_t = when(end_cells[1])
     nxt = re.search(r"next:(.*)$", end_line)
-    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w./-])", nxt.group(1))
-                     or re.search(r"\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
-    if not named:
-        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (#n): "
+    # the branch as a whole word (punctuation may follow it, L-3); a pull request as PR #n or pull request #n in any case, or #nn
+    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", nxt.group(1))
+                     or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
+    if not named and not (first and row_t and row_t < first):
+        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
              "a session on another machine cannot find the work (hand-over rule, AGENTS.md)")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the

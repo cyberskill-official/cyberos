@@ -917,11 +917,16 @@ class StatusCheck(unittest.TestCase):
             self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
             for nxt, named in (("next: Stephen pushes feat/handover-fixture", True), ("next: review #324 first", True),
                                ("next: open PR #5", True), ("next: fix finding #2", False), ("next: push feat/handover-fixture-old", False),
-                               ("next: push feat/handover", False)):
+                               ("next: push feat/handover", False), ("next: Stephen pushes feat/handover-fixture.", True),
+                               ("next: open pr #5", True), ("next: open pull request #7", True)):
                 with self.subTest(nxt):
                     row = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
                     code, out = run(self.root)
                     (self.assertNotIn if named else self.assertIn)(f"WARNING: {row} ends a session on branch", out)
+            # a session row older than the branch's first commit of its own was written for other work (#326 re-review L-2)
+            old = self.prg("session:end - implementer session, started 2000-01-01 09:00 +07: other work", "reported complete", "Claude (implementer)", "next: none", t="2000-01-01 10:00 +07")
+            code, out = run(self.root)
+            self.assertNotIn(f"WARNING: {old} ends a session on branch", out)
         finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
             g("checkout", "-q", *before)
             g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
@@ -1322,6 +1327,13 @@ class Precheck(unittest.TestCase):
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
+
+    def test_setup_scanners_pins_gitleaks_for_every_platform_at_the_gates_version(self):   # #326 re-review L-1
+        _, gitleaks_pin = self.pins()
+        script = (REPO / "sdd/tools/setup_scanners.sh").read_text(encoding="utf-8")
+        for plat in ("darwin_arm64", "darwin_x64", "linux_arm64"):
+            self.assertRegex(script, rf'"{re.escape(gitleaks_pin)} {plat}"\) +echo [0-9a-f]{{64}} ;;', f"no pin for gitleaks {gitleaks_pin} on {plat}: raise it with the gate's version")
+        self.assertIn('"$GITLEAKS_VERSION linux_x64") echo "$GATE_PIN" ;;', script)   # linux x64 is the gate's own pin
 
     def test_the_pinned_scanners_are_found_in_the_setup_cache(self):   # sdd/tools/setup_scanners.sh, DEC-168
         semgrep_pin, gitleaks_pin = self.pins()
