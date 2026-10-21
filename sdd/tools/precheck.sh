@@ -20,7 +20,9 @@ done
 gate=.github/workflows/sdd-gate.yml   # the versions the gate pins, read from the workflow so the two cannot drift
 SEMGREP_VERSION="$(sed -n 's/^ *SEMGREP_VERSION: *\([0-9.]*\).*/\1/p' "$gate" | head -1)"
 GITLEAKS_VERSION="$(sed -n 's/^ *GITLEAKS_VERSION: *\([0-9.]*\).*/\1/p' "$gate" | head -1)"
-SEMGREP="${SEMGREP:-semgrep}"; GITLEAKS="${GITLEAKS:-gitleaks}"
+cache="${SDD_TOOLS_CACHE:-$HOME/.cache/sdd}"   # where sdd/tools/setup_scanners.sh installs the pinned versions
+cached() { [ -x "$2" ] && echo "$2" || echo "$1"; }   # the cache holds exactly the pinned version, so it comes before PATH
+SEMGREP="${SEMGREP:-$(cached semgrep "$cache/semgrep-$SEMGREP_VERSION/bin/semgrep")}"; GITLEAKS="${GITLEAKS:-$(cached gitleaks "$cache/gitleaks-$GITLEAKS_VERSION/gitleaks")}"
 skipped=()
 scanner() {   # <name> <command> <pinned version> <version arguments…>: 0 = run it, 1 = missing
   local name="$1" cmd="$2" pin="$3" v; shift 3
@@ -28,7 +30,7 @@ scanner() {   # <name> <command> <pinned version> <version arguments…>: 0 = ru
   if ! v="$("$cmd" "$@" 2>&1)"; then printf '%s exists but cannot run (%s): %s\n' "$name" "$cmd" "$v"; exit 1; fi
   v="$(printf '%s\n' "$v" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
   if [ "$v" != "$pin" ]; then
-    printf "%s %s is not the gate's %s (%s) — install that version\n" "$name" "${v:-(no version)}" "$pin" "$gate"
+    printf "%s %s is not the gate's %s (%s) — run sdd/tools/setup_scanners.sh\n" "$name" "${v:-(no version)}" "$pin" "$gate"
     [ "$ALLOW_PARTIAL" = yes ] || exit 1
     skipped+=("$name $v")
   fi
@@ -38,7 +40,7 @@ step "scanners (the gate's versions)"
 if scanner semgrep "$SEMGREP" "$SEMGREP_VERSION" --version; then HAVE_SEMGREP=yes; else HAVE_SEMGREP=no; fi
 if scanner gitleaks "$GITLEAKS" "$GITLEAKS_VERSION" version; then HAVE_GITLEAKS=yes; else HAVE_GITLEAKS=no; fi
 if [ "${#skipped[@]}" -gt 0 ] && [ "$ALLOW_PARTIAL" != yes ]; then
-  printf 'not run: %s (pipx install semgrep==%s; gitleaks %s) — install them, or rerun with --allow-partial for a partial rehearsal\n' \
+  printf 'not run: %s (semgrep %s, gitleaks %s) — run sdd/tools/setup_scanners.sh once on this machine, or rerun with --allow-partial for a partial rehearsal\n' \
     "$(IFS=,; echo "${skipped[*]}")" "$SEMGREP_VERSION" "$GITLEAKS_VERSION"
   exit 2
 fi

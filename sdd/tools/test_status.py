@@ -1308,6 +1308,21 @@ class Precheck(unittest.TestCase):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
 
+    def test_the_pinned_scanners_are_found_in_the_setup_cache(self):   # sdd/tools/setup_scanners.sh, DEC-168
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            sem = Path(d) / f"semgrep-{semgrep_pin}/bin"; sem.mkdir(parents=True)
+            leaks = Path(d) / f"gitleaks-{gitleaks_pin}"; leaks.mkdir()
+            (sem / "semgrep").write_text(f"#!/bin/sh\necho {semgrep_pin}\n"); (sem / "semgrep").chmod(0o755)
+            (leaks / "gitleaks").write_text(f"#!/bin/sh\necho {gitleaks_pin}\n"); (leaks / "gitleaks").chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k not in ("SEMGREP", "GITLEAKS")}
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": d, "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": str(Path(d) / "none"), "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 2, r.stdout[-2000:]); self.assertIn("run sdd/tools/setup_scanners.sh once on this machine", r.stdout)
+
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         pre = self.PRE.read_text(encoding="utf-8")

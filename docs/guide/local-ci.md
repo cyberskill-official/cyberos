@@ -10,6 +10,8 @@ sdd/tools/precheck.sh --skip-app       # records-only change
 sdd/tools/precheck.sh --allow-partial  # run without Semgrep or gitleaks; the result says "partial"
 ```
 
+On a new machine run `sdd/tools/setup_scanners.sh` once: it installs the gate's exact semgrep and gitleaks into `~/.cache/sdd` (gitleaks checked against the release checksums, and on linux x64 against the gate's pin), and precheck finds them there without any PATH change.
+
 Tests run on in-process PGlite: the script clears `STAGING_DATABASE_URL`, so it never touches the staging branch. Semgrep and gitleaks are checked first, against the versions the gate pins in `.github/workflows/sdd-gate.yml` (`pipx install semgrep==<SEMGREP_VERSION>`; gitleaks `<GITLEAKS_VERSION>`): one that is installed but cannot run, or is another version, fails; one that is missing stops the script with exit 2 before anything runs. `--allow-partial` runs the rest and ends with "precheck passed (partial: ...)"; the gate still runs both scanners on GitHub. The script runs the tool tests once, on your `python3`; the gate also runs them on Python 3.10 (`python3.10 -m unittest <the same modules>` rehearses that).
 
 ## 2. `act` — run the workflow file itself in Docker (when the workflow changes)
