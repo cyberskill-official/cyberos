@@ -892,31 +892,46 @@ class StatusCheck(unittest.TestCase):
         c = self.one_row("implementer", "2099-01-01 12:30 +07", "2099-01-01 12:00 +07")
         self.assertFails(rf"{c} started 2099-01-01 12:30, after its own time 2099-01-01 12:00")
 
+    def git_checkout_saved(self):
+        """The fixture's checkout as git can restore it: the branch, or the commit when detached (CI; #325 review L-3)."""
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        ref = g("rev-parse", "--abbrev-ref", "HEAD")
+        return g, (["--detach", g("rev-parse", "HEAD")] if ref == "HEAD" else [ref])
+
+    def own_commit(self, g):   # a branch carries work only once it has a commit of its own
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "fixture work")
+
     def test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request(self):   # hand-over rule (DEC-167)
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
-        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
-        before = g("rev-parse", "--abbrev-ref", "HEAD")
+        g, before = self.git_checkout_saved()
         g("checkout", "-q", "-B", "feat/handover-fixture")
+        was = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/impl/first-wave"], cwd=self.root, capture_output=True, text=True).stdout.strip()
         try:
             silent = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")   # just switched: no commit of its own yet
+            code, out = run(self.root)
+            self.assertNotIn(f"{silent} ends a session on branch", out)
+            self.own_commit(g)
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-2000:])
             self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
-            for nxt in ("next: Stephen pushes feat/handover-fixture", "next: review #324 first"):
+            for nxt, named in (("next: Stephen pushes feat/handover-fixture", True), ("next: review #324 first", True),
+                               ("next: open PR #5", True), ("next: fix finding #2", False), ("next: push feat/handover-fixture-old", False),
+                               ("next: push feat/handover", False)):
                 with self.subTest(nxt):
-                    ok = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
+                    row = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
                     code, out = run(self.root)
-                    self.assertNotIn(f"WARNING: {ok} ends a session on branch", out)
+                    (self.assertNotIn if named else self.assertIn)(f"WARNING: {row} ends a session on branch", out)
         finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
-            g("checkout", "-q", before)
+            g("checkout", "-q", *before)
+            g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
 
     def test_without_a_configured_working_branch_the_hand_over_check_uses_origins_default(self):   # DEC-167, kit projects
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
         cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
         self.assertEqual(text.count('\nbranch = "impl/first-wave"'), 1)
         cfg.write_text(text.replace('\nbranch = "impl/first-wave"', '\nbranch = ""'), encoding="utf-8")
-        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
-        before = g("rev-parse", "--abbrev-ref", "HEAD")
+        g, before = self.git_checkout_saved()
         head = subprocess.run(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()   # CI's checkout has none
         g("checkout", "-q", "-B", "trunk-fixture"); g("update-ref", "refs/remotes/origin/trunk-fixture", "HEAD")
         try:
@@ -924,7 +939,7 @@ class StatusCheck(unittest.TestCase):
             row = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
             code, out = run(self.root)
             self.assertNotIn(f"{row} ends a session on branch", out)   # origin's default branch is the working one
-            g("checkout", "-q", "-B", "feat/kit-fixture")
+            g("checkout", "-q", "-B", "feat/kit-fixture"); self.own_commit(g)
             code, out = run(self.root)
             self.assertIn(f"WARNING: {row} ends a session on branch feat/kit-fixture", out)
             g("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
@@ -933,7 +948,7 @@ class StatusCheck(unittest.TestCase):
         finally:
             if head: g("symbolic-ref", "refs/remotes/origin/HEAD", head)
             else: subprocess.run(["git", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True)
-            g("checkout", "-q", before); g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
+            g("checkout", "-q", *before); g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
 
     def test_a_one_row_session_kind_must_match_its_actor(self):   # session-kind-actor (PRG-1031, Stephen's "2 ok")
         for kind, actor, needle in (("analyst", "Claude (implementer per DEC-041)", "analyst session, but its actor cell names implementer"),
@@ -1307,6 +1322,21 @@ class Precheck(unittest.TestCase):
     def pins(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
         return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
+
+    def test_the_pinned_scanners_are_found_in_the_setup_cache(self):   # sdd/tools/setup_scanners.sh, DEC-168
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            sem = Path(d) / f"semgrep-{semgrep_pin}/bin"; sem.mkdir(parents=True)
+            leaks = Path(d) / f"gitleaks-{gitleaks_pin}"; leaks.mkdir()
+            (sem / "semgrep").write_text(f"#!/bin/sh\necho {semgrep_pin}\n"); (sem / "semgrep").chmod(0o755)
+            (leaks / "gitleaks").write_text(f"#!/bin/sh\necho {gitleaks_pin}\n"); (leaks / "gitleaks").chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k not in ("SEMGREP", "GITLEAKS")}
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": d, "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": str(Path(d) / "none"), "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 2, r.stdout[-2000:]); self.assertIn("run sdd/tools/setup_scanners.sh once on this machine", r.stdout)
 
     def test_precheck_runs_the_gates_steps(self):
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
