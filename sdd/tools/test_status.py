@@ -904,30 +904,36 @@ class StatusCheck(unittest.TestCase):
     def test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request(self):   # hand-over rule (DEC-167)
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
         g, before = self.git_checkout_saved()
-        g("checkout", "-q", "-B", "feat/handover-fixture")
+        start = g("rev-parse", "HEAD")
         was = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/impl/first-wave"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        g("checkout", "-q", "-B", "feat/handover-fixture")
+        commit_log = lambda: g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "rows", "--only", "sdd/records/progress.md")
         try:
-            silent = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
-            g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")   # just switched: no commit of its own yet
+            # a row inherited from the working branch was written for other work: not this branch's hand-over (#325 L-1)
+            inherited = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            commit_log(); g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")
             code, out = run(self.root)
-            self.assertNotIn(f"{silent} ends a session on branch", out)
-            self.own_commit(g)
+            self.assertNotIn(f"{inherited} ends a session on branch", out)
+            # a row this branch adds is checked, committed or not, with one commit or several, after a rebase too (#327 M-1)
+            silent = self.one_row("implementer", "2099-01-01 11:00 +07", "2099-01-01 12:00 +07")
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-2000:])
             self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
+            commit_log(); code, out = run(self.root)   # the branch's single commit carries the row
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
+            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--date=2000-01-01T00:00:00Z")   # dates do not matter
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
             for nxt, named in (("next: Stephen pushes feat/handover-fixture", True), ("next: review #324 first", True),
                                ("next: open PR #5", True), ("next: fix finding #2", False), ("next: push feat/handover-fixture-old", False),
                                ("next: push feat/handover", False), ("next: Stephen pushes feat/handover-fixture.", True),
                                ("next: open pr #5", True), ("next: open pull request #7", True)):
                 with self.subTest(nxt):
-                    row = self.prg("session:end - implementer session, started 2099-01-01 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-01 12:00 +07")
+                    row = self.prg("session:end - implementer session, started 2099-01-02 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-02 12:00 +07")
                     code, out = run(self.root)
                     (self.assertNotIn if named else self.assertIn)(f"WARNING: {row} ends a session on branch", out)
-            # a session row older than the branch's first commit of its own was written for other work (#326 re-review L-2)
-            old = self.prg("session:end - implementer session, started 2000-01-01 09:00 +07: other work", "reported complete", "Claude (implementer)", "next: none", t="2000-01-01 10:00 +07")
-            code, out = run(self.root)
-            self.assertNotIn(f"WARNING: {old} ends a session on branch", out)
         finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
+            g("reset", "-q", start)   # the fixture's own commits go; the working tree stays for tearDown to restore
             g("checkout", "-q", *before)
             g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
 
