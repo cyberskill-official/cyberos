@@ -582,12 +582,17 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 # hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
 # in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it.
 # The working branch is implementation.branch, else origin's default (a kit project may leave it unset); neither: no check
-# Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped
+# Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped; a branch
+# with no commit of its own (just made with git switch -c) carries no work yet (#325 review L-1). The branch must be named
+# as a whole word, and a pull request as PR #n, pull request #n or #nn (a bare one-digit #2 reads as "finding #2", L-2)
 working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
-if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
+ahead = (git("rev-list", "--count", f"origin/{working}..HEAD") or git("rev-list", "--count", f"{working}..HEAD")) if working else None
+if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote") and (ahead is None or ahead != "0"):   # unknown: checked
     end_id, _, end_line = prg[last_end]
     nxt = re.search(r"next:(.*)$", end_line)
-    if not (nxt and (branch in nxt.group(1) or re.search(r"#\d+", nxt.group(1)))):
+    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w./-])", nxt.group(1))
+                     or re.search(r"\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
+    if not named:
         warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (#n): "
              "a session on another machine cannot find the work (hand-over rule, AGENTS.md)")
 
