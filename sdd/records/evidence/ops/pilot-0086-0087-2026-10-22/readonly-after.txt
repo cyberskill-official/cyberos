@@ -1,0 +1,29 @@
+GUARD PASSED: HEAD 7d2c126a6b4a961c4d1cef9d4bee375056a939ff; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+50f6801b42a4883a0d7f04e2719e7ca4973146bc517ed2b0b34f7b1375e89ea9  0086_nonmember_not_found.sql
+ef25aa23f1914fb7ec4f306770d8c245026ecfe290a390e00b59c7fe1de9a47f  0087_export_archive_nonmember.sql
+database: project ref fyqovubdjxlukxogjwoj (from PILOT_DATABASE_URL)
+migrations applied: 87, latest 0087
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 62 tables, non-empty only):
+  approver_assignments: 1
+  memberships: 1
+  org_admins: 1
+  org_policy: 1
+  projects: 1
+  request_log: 1
+  users: 1
+  total rows: 7
+project names: "CyberOS — SDD (first project)"
+
+RESULT: privileges and RLS as expected
