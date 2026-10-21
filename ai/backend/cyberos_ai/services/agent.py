@@ -43,7 +43,7 @@ TOOL_NODE = "Tool_Executor"
 CATALOG_TOOL, READ_TOOL = "list_sdd_specs", "get_full_spec_content"
 # a call to one of these is a question about the specs: its first tool round also reads them whole; a tool added for
 # something else (a Jira lookup, an HR API) runs alone (docs/add-a-tool.md)
-SDD_TOOLS = {"search_sdd_knowledge", READ_TOOL, CATALOG_TOOL}
+SDD_TOOLS = {"search_sdd_knowledge", READ_TOOL, CATALOG_TOOL, "verify_citation"}
 CHOOSING = "🧭 Đang chọn các spec liên quan để đọc nguyên văn..."
 # per question, the catalog and the specs read included: answers graded right used 3-7 (proposed on #268; the 5
 # agreed on #266, point 7, was for an agent that only searched)

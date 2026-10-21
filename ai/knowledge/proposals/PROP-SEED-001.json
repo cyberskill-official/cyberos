@@ -1,0 +1,15 @@
+{
+  "id": "PROP-SEED-001",
+  "spec_id": "HR-M04",
+  "title": "Bổ sung quy định phụ cấp độc hại mức 4",
+  "action": "UPDATE_SECTION",
+  "section": "Chế độ phụ cấp và bảo hộ lao động",
+  "proposed_content": "### Phụ cấp độc hại mức 4 (Mới đề xuất 2026)\n- Áp dụng cho nhân sự làm việc trực tiếp tại khu vực nguy cơ cao (phòng sạch, hóa chất đặc thù).\n- Mức phụ cấp: 1,500,000 VND / tháng, chi trả cùng kỳ lương chính thức.\n- Yêu cầu kiểm tra sức khỏe định kỳ 6 tháng/lần và trang bị bảo hộ đạt chuẩn an toàn lao động.",
+  "rationale": "Cập nhật theo thông tư an toàn lao động mới và biên bản thống nhất với Ban Nhân sự quý 4/2026.",
+  "base_hash": null,
+  "status": "APPROVED",
+  "created_at": "2026-10-19T18:34:26.017526+00:00",
+  "reviewed_at": "2026-10-20T21:18:09.264665+00:00",
+  "reviewed_by": "Ryan Truong",
+  "review_note": null
+}

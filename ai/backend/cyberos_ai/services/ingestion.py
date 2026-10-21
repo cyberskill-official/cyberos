@@ -39,7 +39,27 @@ def load_source(path: Path) -> tuple[SourceRevision, list[SpecChunk]]:
     spec_id = str(meta.get("id") or path.stem)
     # the status the spec declares (APPROVED, DRAFT…); a spec without one keeps the schema's default
     status = str(meta.get("status") or SpecChunk.model_fields["status"].default)
-    return source_revision(spec_id, text, meta), chunk_markdown(body, spec_id=spec_id, status=status)
+    # project_id: from frontmatter ('project' or 'project_id') or parent directory if it's a project folder inside knowledge/
+    project_id = str(meta.get("project") or meta.get("project_id") or "")
+    if not project_id and "knowledge" in path.parts:
+        idx = path.parts.index("knowledge")
+        if len(path.parts) > idx + 2:
+            candidate = path.parts[idx + 1]
+            if candidate not in ("proposals", "docs", "archive", "."):
+                project_id = candidate
+    if not project_id:
+        stem = path.stem.upper()
+        if stem.startswith("HR-") or stem.startswith("HRM-") or stem.startswith("HR_"):
+            project_id = "HRM-Core"
+        elif stem.startswith("MYNOTCH-") or stem.startswith("MYNOTCH_"):
+            project_id = "MyNotch"
+        elif stem.startswith("PKB-") or stem.startswith("PKB_"):
+            project_id = "Personal-KB"
+        else:
+            project_id = "Personal-KB"
+    return source_revision(spec_id, text, meta), chunk_markdown(
+        body, spec_id=spec_id, status=status, project_id=project_id
+    )
 
 
 def load_chunks(path: Path) -> list[SpecChunk]:
@@ -104,10 +124,11 @@ async def ingest_documents(
         )
         added, closed = added + result.added, closed + result.closed
     if documents is not None:
-        for source, _, path in sources.values():
+        for source, chunks, path in sources.values():
             text = path.read_text(encoding="utf-8")
             title = str(parse_frontmatter(text)[0].get("title") or source.source_id)
-            await documents.put(source.source_id, title=title, content=text)
+            project_id = chunks[0].project_id if chunks else "Personal-KB"
+            await documents.put(source.source_id, title=title, content=text, project_id=project_id)
     return IngestReport(
         documents=len(sources),
         chunks=sum(len(chunks) for _, chunks, _ in sources.values()),

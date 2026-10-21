@@ -136,9 +136,32 @@ class QdrantVectorStore:
         await self._client.delete(self._collection, points_selector=models.FilterSelector(filter=of_spec))
         return removed
 
-    async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]:
+    async def tombstone_source(self, source_id: str, *, superseded_by: str, observed_at: datetime) -> int:
+        """Tombstone all open chunks of source_id: sets valid_to and superseded_by without deleting."""
+        still_open = models.Filter(
+            must=[_of_spec(source_id), models.IsEmptyCondition(is_empty=models.PayloadField(key="valid_to"))]
+        )
+        count = (await self._client.count(self._collection, count_filter=still_open, exact=True)).count
+        if count > 0:
+            await self._client.set_payload(
+                self._collection,
+                payload={"valid_to": observed_at.isoformat(), "superseded_by": superseded_by},
+                points=models.FilterSelector(filter=still_open),
+            )
+        return count
+
+    async def search(
+        self,
+        vector: list[float],
+        limit: int,
+        as_of: datetime | None = None,
+        project_id: str | None = None,
+    ) -> list[ChunkHit]:
         points = await search_chunks(self._client, self._collection, vector, limit, as_of)
-        return [_hit(p) for p in points]
+        hits = [_hit(p) for p in points]
+        if project_id and project_id.strip():
+            hits = [h for h in hits if h.project_id == project_id.strip()]
+        return hits
 
     async def _drop_legacy(self, spec_id: str) -> None:
         legacy = models.Filter(
@@ -195,6 +218,7 @@ def _hit(point: models.ScoredPoint) -> ChunkHit:
         content=payload["content"],
         revision=payload.get("revision"),
         score=point.score,
+        project_id=payload.get("project_id", "Personal-KB"),
     )
 
 

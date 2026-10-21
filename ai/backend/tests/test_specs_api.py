@@ -60,3 +60,19 @@ async def test_an_unknown_spec_is_404(documents):
 async def test_a_card_needs_a_signed_in_user_and_a_valid_id(documents):
     assert (await get(documents, "/api/v1/specs/SPC-2", headers={})).status_code == 401
     assert (await get(documents, "/api/v1/specs/a%20b")).status_code == 422
+
+
+async def test_get_spec_content_returns_full_markdown_and_hash(documents):
+    response = await get(documents, "/api/v1/specs/SPC-2/content")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["spec_id"] == "SPC-2"
+    assert data["title"] == "Luồng thanh toán đơn hàng"
+    assert data["status"] == "APPROVED"
+    assert "# 1. Tổng quan" in data["content"]
+    assert len(data["content_hash"]) == 64  # valid sha256
+
+
+async def test_get_spec_content_404_for_unknown(documents):
+    response = await get(documents, "/api/v1/specs/SPC-NOT-FOUND/content")
+    assert response.status_code == 404

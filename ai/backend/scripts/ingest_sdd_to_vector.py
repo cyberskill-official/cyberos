@@ -71,7 +71,17 @@ if __name__ == "__main__":
     parser.add_argument("--delete", action="append", default=[], metavar="SPEC_ID")
     args = parser.parse_args()
     source = args.source or (None if args.delete else Path("mock_data"))
-    markdown_files = sorted(source.glob("*.md")) if source else []
+    markdown_files = (
+        sorted(
+            [
+                p
+                for p in source.rglob("*.md")
+                if p.is_file() and not p.name.startswith(".") and "proposals" not in p.parts
+            ]
+        )
+        if source
+        else []
+    )
     if source and not markdown_files:
         raise SystemExit(f"no Markdown files in {source}")
     asyncio.run(main(markdown_files, args.delete))

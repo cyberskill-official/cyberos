@@ -24,26 +24,32 @@ function Login() {
   };
 
   return (
-    <div className="flex h-dvh items-center justify-center p-4">
-      <div className="w-full max-w-sm space-y-4 rounded-xl border p-6 shadow-sm">
+    <div className="flex h-dvh items-center justify-center p-4 bg-background text-foreground">
+      <div className="w-full max-w-sm space-y-4 rounded-md border border-border bg-card p-6 shadow-2xs">
         <div>
-          <h1 className="text-lg font-semibold">CyberOS AI</h1>
-          <p className="text-sm text-muted-foreground">Đăng nhập để hỏi đáp tài liệu đặc tả.</p>
+          <div className="flex size-7 items-center justify-center rounded-sm bg-muted border border-border text-foreground font-mono text-xs font-semibold mb-3">
+            KB
+          </div>
+          <h1 className="text-sm font-semibold tracking-tight font-mono text-foreground uppercase">Personal KB · Đăng nhập</h1>
+          <p className="text-xs text-muted-foreground font-mono mt-1">Đăng nhập để hỏi đáp và quản trị kho tri thức đặc tả.</p>
         </div>
-        {SUPABASE_URL && (
-          <Button className="w-full" onClick={() => run(signInWithGoogle, false)}>
-            Đăng nhập với Google
-          </Button>
-        )}
-        {DEV_LOGIN && (
-          <Button className="w-full" variant="outline" onClick={() => run(signInDev, true)}>
-            Đăng nhập dev (local)
-          </Button>
-        )}
-        {!SUPABASE_URL && !DEV_LOGIN && (
-          <p className="text-sm text-destructive">Chưa cấu hình đăng nhập: xem ai/frontend/.env.example.</p>
-        )}
-        {error && <p className="text-sm text-destructive">{error}</p>}
+
+        <div className="space-y-2 pt-2">
+          {SUPABASE_URL && (
+            <Button className="w-full h-8 rounded-sm bg-foreground text-background font-mono text-xs hover:bg-foreground/90 shadow-2xs" onClick={() => run(signInWithGoogle, false)}>
+              Đăng nhập với Google
+            </Button>
+          )}
+          {DEV_LOGIN && (
+            <Button className="w-full h-8 rounded-sm border border-border bg-background hover:bg-muted font-mono text-xs" variant="outline" onClick={() => run(signInDev, true)}>
+              Đăng nhập dev (local)
+            </Button>
+          )}
+          {!SUPABASE_URL && !DEV_LOGIN && (
+            <p className="text-xs font-mono text-destructive">Chưa cấu hình đăng nhập: xem ai/frontend/.env.example.</p>
+          )}
+          {error && <p className="text-xs font-mono text-destructive rounded-sm border border-destructive/30 bg-destructive/10 p-2">{error}</p>}
+        </div>
       </div>
     </div>
   );

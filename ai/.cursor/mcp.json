@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "personal-kb": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/ryantruong/Project/CyberOS/ai/backend",
+        "--env-file",
+        "/Users/ryantruong/Project/CyberOS/ai/.env",
+        "python",
+        "-m",
+        "cyberos_ai.mcp.cli"
+      ]
+    }
+  }
+}

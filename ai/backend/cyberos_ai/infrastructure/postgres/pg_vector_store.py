@@ -23,15 +23,38 @@ _VALID_AT = "valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3)"
 SEARCH_SETTINGS = f"SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = {EF_SEARCH}"
 
 
-def search_sql(table: str, *, at_time: bool) -> str:
+def search_sql(table: str, *, at_time: bool, project_filter: bool = False) -> str:
     """The k-nearest chunks valid now ($1 vector, $2 limit) or at $3, under SEARCH_SETTINGS (spec 6.4)."""
     # relaxed_order may return the nearest rows slightly out of order: they are sorted again outside the scan
+    where_valid = _VALID_AT if at_time else _VALID_NOW
+    if project_filter:
+        proj_param = "$4" if at_time else "$3"
+        where_clause = f"{where_valid} AND project_id = {proj_param}"
+    else:
+        where_clause = where_valid
     return (
         "WITH nearest AS MATERIALIZED ("
-        " SELECT spec_id, chunk_key, valid_from, headings, content, revision,"
+        " SELECT spec_id, chunk_key, valid_from, headings, content, revision, project_id,"
         "  embedding <=> $1::vector AS distance"
-        f" FROM {table} WHERE {_VALID_AT if at_time else _VALID_NOW} ORDER BY embedding <=> $1::vector LIMIT $2"
+        f" FROM {table} WHERE {where_clause} ORDER BY embedding <=> $1::vector LIMIT $2"
         ") SELECT *, 1 - distance AS score FROM nearest ORDER BY distance"
+    )
+
+
+def fts_search_sql(table: str, *, at_time: bool, project_filter: bool = False) -> str:
+    """Full-text keyword search over tsv column valid now ($1 query, $2 limit) or at $3."""
+    where_valid = _VALID_AT if at_time else _VALID_NOW
+    if project_filter:
+        proj_param = "$4" if at_time else "$3"
+        where_clause = f"{where_valid} AND project_id = {proj_param}"
+    else:
+        where_clause = where_valid
+    return (
+        "SELECT spec_id, chunk_key, valid_from, headings, content, revision, project_id, "
+        " ts_rank_cd(tsv, websearch_to_tsquery('simple', $1)) AS score "
+        f"FROM {table} "
+        f"WHERE {where_clause} AND tsv @@ websearch_to_tsquery('simple', $1) "
+        "ORDER BY score DESC LIMIT $2"
     )
 
 
@@ -79,14 +102,16 @@ class PgVectorStore:
                     e.chunk.chunk_index,
                     e.vector,
                     observed_at,
+                    getattr(e.chunk, "project_id", "Personal-KB") or "Personal-KB",
                 )
                 for e in added
                 if e.key not in already_open
             ]
             await connection.executemany(
                 f"INSERT INTO {self._chunks} "
-                "(spec_id, chunk_key, revision, headings, content, status, chunk_index, embedding, valid_from) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "
+                "(spec_id, chunk_key, revision, headings, content, status, chunk_index, embedding, valid_from, "
+                "project_id) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) "
                 "ON CONFLICT (spec_id, chunk_key) WHERE valid_to IS NULL DO NOTHING",
                 rows,
             )
@@ -108,9 +133,20 @@ class PgVectorStore:
                 source_id,
             )
 
-    async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]:
-        query = search_sql(self._chunks, at_time=as_of is not None)
-        args = (vector, limit) if as_of is None else (vector, limit, as_of)
+    async def search(
+        self,
+        vector: list[float],
+        limit: int,
+        as_of: datetime | None = None,
+        project_id: str | None = None,
+    ) -> list[ChunkHit]:
+        has_proj = bool(project_id and project_id.strip())
+        query = search_sql(self._chunks, at_time=as_of is not None, project_filter=has_proj)
+        args: list = [vector, limit]
+        if as_of is not None:
+            args.append(as_of)
+        if has_proj:
+            args.append(project_id.strip())
         async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
             await connection.execute(SEARCH_SETTINGS)  # SET LOCAL needs the transaction: asyncpg runs in autocommit
             rows = await connection.fetch(query, *args)
@@ -123,6 +159,49 @@ class PgVectorStore:
                 content=r["content"],
                 revision=r["revision"],
                 score=float(r["score"]),
+                project_id=r["project_id"] if "project_id" in r else "Personal-KB",
             )
             for r in rows
         ]
+
+    async def search_fts(
+        self,
+        query: str,
+        limit: int,
+        as_of: datetime | None = None,
+        project_id: str | None = None,
+    ) -> list[ChunkHit]:
+        """Full-text keyword search over tsv column with rank score (websearch_to_tsquery)."""
+        if not query or not query.strip():
+            return []
+        import re
+
+        if not re.search(r"\w+", query):
+            return []
+
+        has_proj = bool(project_id and project_id.strip())
+        sql = fts_search_sql(self._chunks, at_time=as_of is not None, project_filter=has_proj)
+        args: list = [query.strip(), limit]
+        if as_of is not None:
+            args.append(as_of)
+        if has_proj:
+            args.append(project_id.strip())
+        try:
+            async with postgres_unavailable(), self._pool.acquire() as connection:
+                rows = await connection.fetch(sql, *args)
+            return [
+                ChunkHit(
+                    spec_id=r["spec_id"],
+                    chunk_key=r["chunk_key"],
+                    valid_from=r["valid_from"],
+                    headings=list(r["headings"]),
+                    content=r["content"],
+                    revision=r["revision"],
+                    score=float(r["score"]),
+                    project_id=r["project_id"] if "project_id" in r else "Personal-KB",
+                )
+                for r in rows
+            ]
+        except Exception:
+            return []
+

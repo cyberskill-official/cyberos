@@ -105,3 +105,61 @@ async def test_an_effort_sent_by_an_older_chat_ui_is_ignored(app, agent):
     response = await post(app, {"session_id": "s1", "message": "hi", "effort": "high"})
 
     assert response.status_code == 200 and agent.asked == [(ME, "s1", "hi")]
+
+
+async def test_chat_hits_semantic_cache_on_first_turn(app, agent):
+    import fakeredis
+
+    from cyberos_ai.services.semantic_cache import SemanticCache
+    from cyberos_ai.services.session_memory import SessionMemoryManager
+
+    redis = fakeredis.FakeAsyncRedis()
+    app.state.memory = SessionMemoryManager(redis, summarizer=None, threshold_tokens=100_000)
+    app.state.cache = SemanticCache(redis)
+
+    # Pre-populate cache
+    await app.state.cache.set("quy định nghỉ phép", "Nghỉ phép năm 12 ngày theo HR-M04", project_id="Personal-KB")
+
+    # Turn 0: should hit cache without invoking agent
+    resp = await post(app, {"session_id": "s_cache_1", "message": "  Quy định nghỉ phép  "})
+    assert resp.status_code == 200
+    assert resp.json()["answer"] == "Nghỉ phép năm 12 ngày theo HR-M04"
+    assert len(agent.asked) == 0  # Agent was NOT called!
+
+    # Verify memory was updated with both messages
+    history = await app.state.memory.get_history(ME, "s_cache_1")
+    assert len(history) == 2
+    assert history[0].content == "Quy định nghỉ phép"
+    assert history[1].content == "Nghỉ phép năm 12 ngày theo HR-M04"
+
+    # Turn 1: follow up question with same text in multi-turn conversation -> MUST bypass cache
+    resp2 = await post(app, {"session_id": "s_cache_1", "message": "Quy định nghỉ phép"})
+    assert resp2.status_code == 200
+    assert len(agent.asked) == 1  # Agent WAS called because history > 0!
+
+
+async def test_chat_stream_hits_semantic_cache(app, agent):
+    import fakeredis
+
+    from cyberos_ai.services.semantic_cache import SemanticCache
+    from cyberos_ai.services.session_memory import SessionMemoryManager
+
+    redis = fakeredis.FakeAsyncRedis()
+    app.state.memory = SessionMemoryManager(redis, summarizer=None, threshold_tokens=100_000)
+    app.state.cache = SemanticCache(redis)
+
+    await app.state.cache.set("chính sách bhxh", "BHXH đóng 8% người lao động", project_id="Personal-KB")
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/chat/stream",
+            json={"session_id": "s_stream_c", "message": "chính sách bhxh"},
+            headers=auth_headers(),
+        )
+
+    assert response.status_code == 200
+    assert agent.asked == []  # Agent was bypassed!
+    body = response.text
+    assert "⚡ Trả lời tức thì từ Semantic Cache..." in body
+    assert "BHXH đóng 8% người lao động" in body
+

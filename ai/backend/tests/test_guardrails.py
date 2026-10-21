@@ -125,3 +125,12 @@ def test_a_spec_that_only_mentions_another_does_not_back_a_citation_of_it():
     tools = [ToolMessage("SPC-2 — Luồng thanh toán đơn hàng\nHoàn tiền xem SPC-7.", tool_call_id="c1")]
     answer = AIMessage("Hoàn tiền trong 7 ngày [Hoàn tiền](SPC-7).")
     assert unknown_citations(answer, tools) == ["SPC-7"]
+
+
+def test_valid_sub_blocks_present_in_read_spec_are_not_flagged():
+    tools = [ToolMessage("HR-M05 — Module Payroll\nChi tiết xem UC-PRG-02 và bảng DOCX_TABLE_025.", tool_call_id="c1")]
+    valid_answer = AIMessage("Theo quy trình [UC-PRG-02] và [DOCX_TABLE_025] của [Module Payroll](HR-M05).")
+    assert unknown_citations(valid_answer, tools) == []
+
+    faked_answer = AIMessage("Theo quy trình [UC-FAKED-99] của [Module Payroll](HR-M05).")
+    assert unknown_citations(faked_answer, tools) == ["UC-FAKED-99"]

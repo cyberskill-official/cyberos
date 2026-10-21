@@ -76,6 +76,7 @@ async def test_search_returns_results_with_citation_metadata_and_timing():
             "spec_ids": ["SPC-3"],
             "headings": [],
             "revision": None,  # only a vector result names the spec revision it was read from (PoC-A)
+            "project_id": None,
         }
     ]
     assert isinstance(body["took_ms"], int)

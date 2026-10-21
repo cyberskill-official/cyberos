@@ -56,6 +56,17 @@ export function withoutBrokenLink(text: string): string {
   return text.replace(/\[[^\]\n]*(\]\([^)\n]*)?$/, "");
 }
 
+/** Strips YAML frontmatter and raw HTML comments (like <!-- DOCX_P0310 -->) outside code blocks
+ * so standard Markdown renders cleanly on the web. */
+export function cleanMarkdown(text: string): string {
+  if (!text) return "";
+  const withoutFrontmatter = text.replace(/^---[\r\n]+[\s\S]*?[\r\n]+---[\r\n]*/, "");
+  return withoutFrontmatter
+    .split(CODE)
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/<!--[\s\S]*?-->/g, "")))
+    .join("");
+}
+
 function plainText(children: ReactNode): string {
   return Children.toArray(children)
     .map((child) => (typeof child === "string" || typeof child === "number" ? String(child) : isValidElement<{ children?: ReactNode }>(child) ? plainText(child.props.children) : ""))
@@ -136,7 +147,7 @@ export const Markdown = memo(function Markdown({
   components?: Components;
 }) {
   const blocks = useMemo(
-    () => splitBlocks(withBareCitations(streaming ? withoutUnfinishedLink(text) : text)),
+    () => splitBlocks(cleanMarkdown(withBareCitations(streaming ? withoutUnfinishedLink(text) : text))),
     [text, streaming],
   );
   return (

@@ -1,0 +1,1 @@
+{"name":"list_specs","description":"Liệt kê danh mục tất cả các tài liệu đặc tả (Spec) hiện có trong kho tri thức kèm mã ID, tiêu đề, tác giả/owner và trạng thái.","parameters":{"properties":{},"title":"list_specsArguments","type":"object"}}

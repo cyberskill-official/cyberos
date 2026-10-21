@@ -1,0 +1,15 @@
+{
+  "id": "PROP-20261019183946-7589dc",
+  "spec_id": "HR-M04",
+  "title": "Bổ sung chính sách phụ cấp ca đêm",
+  "action": "UPDATE_SECTION",
+  "section": "Chế độ ca đêm",
+  "proposed_content": "Phụ cấp ca đêm tăng lên 35% lương giờ.",
+  "rationale": "Căn cứ thỏa ước lao động tập thể.",
+  "base_hash": null,
+  "status": "APPROVED",
+  "created_at": "2026-10-19T18:39:46.663590+00:00",
+  "reviewed_at": "2026-10-19T18:41:09.131196+00:00",
+  "reviewed_by": "Ryan Truong",
+  "review_note": null
+}

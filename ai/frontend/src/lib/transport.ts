@@ -69,9 +69,9 @@ function toStream<T>(items: AsyncGenerator<T>): ReadableStream<T> {
   });
 }
 
-/** useChat's transport for the CyberOS API: the chat id is the session id, only the new question is sent (the API
+/** useChat's transport for the Personal KB API: the chat id is the session id, only the new question is sent (the API
  * keeps the history), and aborting (Stop) closes the connection, which cancels the run on the server. */
-export class CyberosChatTransport implements ChatTransport<ChatMessage> {
+export class PersonalKBChatTransport implements ChatTransport<ChatMessage> {
   async sendMessages({ chatId, messages, abortSignal }: Parameters<ChatTransport<ChatMessage>["sendMessages"]>[0]) {
     const question = messages.at(-1);
     const response = await apiFetch("/api/v1/chat/stream", {
@@ -88,3 +88,6 @@ export class CyberosChatTransport implements ChatTransport<ChatMessage> {
     return null;
   }
 }
+
+/** Backward compatibility alias */
+export const CyberosChatTransport = PersonalKBChatTransport;

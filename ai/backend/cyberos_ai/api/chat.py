@@ -13,7 +13,8 @@ from pydantic import BaseModel, StringConstraints
 
 from cyberos_ai.core.auth import CurrentUser, current_user
 from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent
-from cyberos_ai.services.session_memory import SessionMemoryManager
+from cyberos_ai.services.semantic_cache import SemanticCache
+from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -37,6 +38,13 @@ def get_agent(request: Request) -> ChatAgent:
 
 
 Agent = Annotated[ChatAgent, Depends(get_agent)]
+
+
+def get_cache(request: Request) -> SemanticCache | None:
+    return getattr(request.app.state, "cache", None)
+
+
+Cache = Annotated[SemanticCache | None, Depends(get_cache)]
 
 
 class ChatRequest(BaseModel):
@@ -127,17 +135,108 @@ async def delete_session(session_id: SessionId, user: User, memory: Memory) -> R
     return Response(status_code=204)
 
 
+async def _wrap_stream_with_cache(
+    events: AsyncIterator[dict],
+    cache: SemanticCache,
+    query: str,
+    project_id: str,
+) -> AsyncIterator[dict]:
+    accumulated_text: list[str] = []
+    async for event in events:
+        if event.get("type") == "text_delta" and "delta" in event:
+            accumulated_text.append(event["delta"])
+        elif event.get("type") == "reset":
+            accumulated_text.clear()
+        elif event.get("type") == "done":
+            full_answer = "".join(accumulated_text)
+            if full_answer:
+                asyncio.create_task(cache.set(query, full_answer, project_id=project_id))
+        yield event
+
+
 @router.post("")
-async def chat(body: ChatRequest, request: Request, user: User, agent: Agent) -> ChatResponse:
+async def chat(
+    body: ChatRequest,
+    request: Request,
+    user: User,
+    agent: Agent,
+    cache: Cache = None,
+) -> ChatResponse:
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
-    answer = await agent.ask(user.id, body.session_id, body.message, request.app.state.tool_context)
-    return ChatResponse(session_id=body.session_id, answer=str(answer.content))
+    tool_ctx = getattr(request.app.state, "tool_context", None)
+    project_id = getattr(tool_ctx, "project_id", "Personal-KB") if tool_ctx else "Personal-KB"
+    memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
+    history = await memory.get_history(user.id, body.session_id) if memory else []
+
+    # Multi-turn context bleed safety: only consult semantic cache when history is empty
+    if cache is not None and len(history) == 0:
+        cached_hit = await cache.get(body.message, project_id=project_id)
+        if cached_hit:
+            answer_text = str(cached_hit.get("answer", ""))
+            if memory:
+                await memory.add_messages(
+                    user.id, body.session_id, [HumanMessage(content=body.message), AIMessage(content=answer_text)]
+                )
+                await memory.add_to_transcript(
+                    user.id,
+                    body.session_id,
+                    [
+                        TranscriptEntry(role="user", content=body.message),
+                        TranscriptEntry(role="assistant", content=answer_text),
+                    ],
+                )
+            return ChatResponse(session_id=body.session_id, answer=answer_text)
+
+    answer = await agent.ask(user.id, body.session_id, body.message, tool_ctx)
+    answer_text = str(answer.content)
+    if cache is not None and len(history) == 0 and answer_text:
+        asyncio.create_task(cache.set(body.message, answer_text, project_id=project_id))
+    return ChatResponse(session_id=body.session_id, answer=answer_text)
 
 
 @router.post("/stream")
-async def chat_stream(body: ChatRequest, request: Request, user: User, agent: Agent) -> StreamingResponse:
+async def chat_stream(
+    body: ChatRequest,
+    request: Request,
+    user: User,
+    agent: Agent,
+    cache: Cache = None,
+) -> StreamingResponse:
     """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
-    events = agent.stream(user.id, body.session_id, body.message, request.app.state.tool_context)
+    tool_ctx = getattr(request.app.state, "tool_context", None)
+    project_id = getattr(tool_ctx, "project_id", "Personal-KB") if tool_ctx else "Personal-KB"
+    memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
+    history = await memory.get_history(user.id, body.session_id) if memory else []
+
+    # Multi-turn context bleed safety: only consult semantic cache when history is empty
+    if cache is not None and len(history) == 0:
+        cached_hit = await cache.get(body.message, project_id=project_id)
+        if cached_hit:
+            answer_text = str(cached_hit.get("answer", ""))
+
+            async def cached_stream() -> AsyncIterator[dict]:
+                yield {"type": "status", "message": "⚡ Trả lời tức thì từ Semantic Cache..."}
+                yield {"type": "cached", "cached": True}
+                yield {"type": "text_delta", "delta": answer_text}
+                yield {"type": "done"}
+                if memory:
+                    await memory.add_messages(
+                        user.id, body.session_id, [HumanMessage(content=body.message), AIMessage(content=answer_text)]
+                    )
+                    await memory.add_to_transcript(
+                        user.id,
+                        body.session_id,
+                        [
+                            TranscriptEntry(role="user", content=body.message),
+                            TranscriptEntry(role="assistant", content=answer_text),
+                        ],
+                    )
+
+            return StreamingResponse(relay(cached_stream()), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    events = agent.stream(user.id, body.session_id, body.message, tool_ctx)
+    if cache is not None and len(history) == 0:
+        events = _wrap_stream_with_cache(events, cache, body.message, project_id)
     return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
 
 

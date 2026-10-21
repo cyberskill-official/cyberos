@@ -1,5 +1,4 @@
-"""Spec cards for the chat's citation badges (issue 3.4): title, owner and status, read from the spec's frontmatter."""
-
+import hashlib
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Request
@@ -23,6 +22,15 @@ class SpecCard(BaseModel):
     status: str
 
 
+class SpecContentResponse(BaseModel):
+    spec_id: str
+    title: str
+    owner: str | None
+    status: str
+    content: str
+    content_hash: str  # SHA-256 digest
+
+
 def get_documents(request: Request) -> DocumentStore:
     return request.app.state.tool_context.documents
 
@@ -39,4 +47,24 @@ async def spec_card(spec_id: SpecId, documents: Annotated[DocumentStore, Depends
         title=doc.title or spec_id,
         owner=str(owner) if owner else None,
         status=str(meta.get("status") or DEFAULT_STATUS),
+    )
+
+
+@router.get("/{spec_id}/content", responses={404: {"description": "no spec with this id"}})
+async def spec_content(
+    spec_id: SpecId, documents: Annotated[DocumentStore, Depends(get_documents)]
+) -> SpecContentResponse:
+    doc = await documents.get(spec_id)
+    if doc is None:
+        return JSONResponse(status_code=404, content={"error": "SPEC_NOT_FOUND", "message": f"no spec {spec_id}"})
+    meta, _ = parse_frontmatter(doc.content)
+    owner = meta.get("owner") or meta.get("author")
+    content_hash = hashlib.sha256(doc.content.encode("utf-8")).hexdigest()
+    return SpecContentResponse(
+        spec_id=doc.spec_id,
+        title=doc.title or spec_id,
+        owner=str(owner) if owner else None,
+        status=str(meta.get("status") or DEFAULT_STATUS),
+        content=doc.content,
+        content_hash=content_hash,
     )

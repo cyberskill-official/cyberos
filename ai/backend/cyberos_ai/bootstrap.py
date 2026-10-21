@@ -22,6 +22,7 @@ from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
 from cyberos_ai.services.retrieval import HybridRetriever
+from cyberos_ai.services.semantic_cache import SemanticCache
 from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.services.spec_selector import SpecSelector
 from cyberos_ai.services.summarizer import LlmSummarizer
@@ -43,6 +44,7 @@ class Services:
     spec_selector: SpecSelector  # the specs a question needs, read whole on its first tool round
     thorough_chat_model: ChatOpenAI | None  # answers once the specs are read, when LLM_MODEL_THOROUGH is set
     tracing: Tracing  # Langfuse when LANGFUSE_* keys are set (issue 4.1)
+    cache: SemanticCache | None = None
 
 
 @asynccontextmanager
@@ -76,6 +78,7 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 reasoning_effort=settings.llm_reasoning_effort,
             ),
         )
+        cache = SemanticCache(redis)
         try:
             yield Services(
                 openai_client,
@@ -92,6 +95,7 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 ),
                 build_thorough_chat_model(settings),
                 tracing,
+                cache,
             )
         finally:
             await memory.wait_idle()

@@ -8,8 +8,8 @@ const sans = Inter({ variable: "--font-sans", subsets: ["latin", "vietnamese"] }
 const mono = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"] });
 
 export const metadata: Metadata = {
-  title: "CyberOS AI",
-  description: "Hỏi đáp tài liệu đặc tả (SDD) của CyberSkill",
+  title: "Personal KB | Knowledge Base",
+  description: "Kho tri thức cá nhân và quản trị tài liệu đặc tả (Personal Knowledge Base)",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

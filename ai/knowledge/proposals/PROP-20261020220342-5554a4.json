@@ -1,0 +1,15 @@
+{
+  "id": "PROP-20261020220342-5554a4",
+  "spec_id": "HR-M04",
+  "title": "Bổ sung quy định mới e9e204e1",
+  "action": "UPDATE_SECTION",
+  "section": "Chế độ đặc thù e9e204e1",
+  "proposed_content": "Chính sách độc quyền e9e204e1.",
+  "rationale": "Căn cứ thỏa ước lao động tập thể.",
+  "base_hash": null,
+  "status": "PENDING",
+  "created_at": "2026-10-20T22:03:42.298138+00:00",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_note": null
+}

@@ -1,0 +1,15 @@
+{
+  "id": "PROP-20261021044241-6d0154",
+  "spec_id": "HR-M04",
+  "title": "Bổ sung quy định mới a0ac32c6",
+  "action": "UPDATE_SECTION",
+  "section": "Chế độ đặc thù a0ac32c6",
+  "proposed_content": "Chính sách độc quyền a0ac32c6.",
+  "rationale": "Căn cứ thỏa ước lao động tập thể.",
+  "base_hash": null,
+  "status": "PENDING",
+  "created_at": "2026-10-21T04:42:41.770918+00:00",
+  "reviewed_at": null,
+  "reviewed_by": null,
+  "review_note": null
+}

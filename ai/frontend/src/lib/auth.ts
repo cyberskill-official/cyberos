@@ -6,7 +6,8 @@ import { API_URL, DEV_LOGIN, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/confi
 /** The user is not signed in, or the API refused the token: sign in again. */
 export class AuthError extends Error {}
 
-const DEV_TOKEN_KEY = "cyberos.devToken";
+const DEV_TOKEN_KEY = "personalkb.devToken";
+const LEGACY_DEV_TOKEN_KEY = "cyberos.devToken";
 let supabase: SupabaseClient | null = null;
 
 export function supabaseClient(): SupabaseClient | null {
@@ -18,7 +19,7 @@ export function supabaseClient(): SupabaseClient | null {
 /** The bearer token for the API: the dev token, or the access token of the Supabase session (Google sign-in). */
 export async function getAccessToken(): Promise<string | null> {
   if (DEV_LOGIN) {
-    const stored = localStorage.getItem(DEV_TOKEN_KEY);
+    const stored = localStorage.getItem(DEV_TOKEN_KEY) ?? localStorage.getItem(LEGACY_DEV_TOKEN_KEY);
     if (!stored) return null;
     const { token, expiresAt } = JSON.parse(stored) as { token: string; expiresAt: number };
     return Date.now() < expiresAt - 30_000 ? token : null;
@@ -48,5 +49,6 @@ export async function signInWithGoogle(): Promise<void> {
 
 export async function signOut(): Promise<void> {
   localStorage.removeItem(DEV_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_DEV_TOKEN_KEY);
   await supabaseClient()?.auth.signOut();
 }

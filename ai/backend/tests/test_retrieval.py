@@ -249,3 +249,88 @@ async def test_the_time_asked_about_reaches_the_vector_store_and_revisions_reach
 
     assert vectors.as_ofs == [at]
     assert [(r.text, r.revision, r.spec_ids) for r in results] == [("bảng payment_transactions", "2", ["SPC-1"])]
+
+
+class FakeHybridVectorStore(FakeVectorStore):
+    """Vector store that also supports FTS keyword search."""
+
+    def __init__(self):
+        super().__init__()
+        self.fts_hits: list[ChunkHit] = []
+        self.fts_queries: list[str] = []
+
+    async def search_fts(self, query, limit, as_of=None, project_id=None):
+        self.fts_queries.append(query)
+        return self.fts_hits[:limit]
+
+
+async def test_rrf_promotes_chunks_found_in_both_vector_and_fts():
+    vectors = FakeHybridVectorStore()
+    vectors.hits = [
+        ChunkHit(
+            spec_id="SPC-1",
+            chunk_key="k1",
+            valid_from=datetime(2026, 10, 1, tzinfo=UTC),
+            headings=["# Vector Doc 1"],
+            content="vector only chunk",
+            revision="1",
+            score=0.9,
+        ),
+        ChunkHit(
+            spec_id="SPC-1",
+            chunk_key="k2",
+            valid_from=datetime(2026, 10, 1, tzinfo=UTC),
+            headings=["# Common Doc"],
+            content="both vector and fts chunk",
+            revision="1",
+            score=0.8,
+        ),
+    ]
+    vectors.fts_hits = [
+        ChunkHit(
+            spec_id="SPC-1",
+            chunk_key="k2",
+            valid_from=datetime(2026, 10, 1, tzinfo=UTC),
+            headings=["# Common Doc"],
+            content="both vector and fts chunk",
+            revision="1",
+            score=0.95,
+        ),
+        ChunkHit(
+            spec_id="SPC-2",
+            chunk_key="k3",
+            valid_from=datetime(2026, 10, 1, tzinfo=UTC),
+            headings=["# FTS Doc"],
+            content="fts only keyword match chunk",
+            revision="1",
+            score=0.7,
+        ),
+    ]
+    # Without reranker: RRF fusion should rank the overlapping chunk top
+    results = await retriever(vectors, reranker=DownReranker()).search("keyword")
+    assert len(results) >= 2
+    assert results[0].text == "both vector and fts chunk"
+    assert "reranker unavailable" in "" or any(r.text == "fts only keyword match chunk" for r in results)
+
+
+async def test_fts_only_chunks_are_included_and_not_dropped():
+    vectors = FakeHybridVectorStore()
+    vectors.hits = []
+    vectors.fts_hits = [
+        ChunkHit(
+            spec_id="SPC-FTS",
+            chunk_key="k_fts",
+            valid_from=datetime(2026, 10, 1, tzinfo=UTC),
+            headings=["# Exact Code"],
+            content="DEF-404: exact error token",
+            revision="1",
+            score=0.99,
+        )
+    ]
+    reranker = FakeReranker({"DEF-404": 0.92})
+    results = await retriever(vectors, reranker=reranker).search("DEF-404")
+    assert len(results) == 1
+    assert results[0].text == "DEF-404: exact error token"
+    assert results[0].source == "fts"
+    assert results[0].score == 0.92
+

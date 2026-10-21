@@ -7,6 +7,14 @@
 CREATE EXTENSION IF NOT EXISTS vector SCHEMA public;
 CREATE EXTENSION IF NOT EXISTS pg_trgm SCHEMA public;
 
+-- immutable helper function for generated tsv column (array_to_string is stable, not immutable)
+CREATE OR REPLACE FUNCTION chunks_generate_tsv(headings text[], content text)
+RETURNS tsvector AS $$
+BEGIN
+    RETURN to_tsvector('simple', coalesce(array_to_string(headings, ' '), '') || ' ' || coalesce(content, ''));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- vector memory
 CREATE TABLE IF NOT EXISTS chunks (
     id          bigserial PRIMARY KEY,
@@ -19,17 +27,52 @@ CREATE TABLE IF NOT EXISTS chunks (
     chunk_index integer     NOT NULL,
     embedding   vector({dimensions}) NOT NULL,
     valid_from  timestamptz NOT NULL,
-    valid_to    timestamptz
+    valid_to    timestamptz,
+    project_id  text        NOT NULL DEFAULT 'Personal-KB',
+    tsv         tsvector    GENERATED ALWAYS AS (chunks_generate_tsv(headings, content)) STORED
 );
+
+-- idempotent column migrations for pre-existing tables before indexes are defined
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'chunks' AND column_name = 'project_id'
+    ) THEN
+        ALTER TABLE chunks ADD COLUMN project_id text NOT NULL DEFAULT 'Personal-KB';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'chunks' AND column_name = 'tsv'
+    ) THEN
+        ALTER TABLE chunks ADD COLUMN tsv tsvector
+        GENERATED ALWAYS AS (chunks_generate_tsv(headings, content)) STORED;
+    END IF;
+END $$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS chunks_open_key ON chunks (spec_id, chunk_key) WHERE valid_to IS NULL;
 CREATE INDEX IF NOT EXISTS chunks_spec ON chunks (spec_id);
+CREATE INDEX IF NOT EXISTS chunks_project_id ON chunks (project_id);
 CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 
 CREATE TABLE IF NOT EXISTS documents (
-    spec_id text PRIMARY KEY,
-    title   text NOT NULL,
-    content text NOT NULL
+    spec_id    text PRIMARY KEY,
+    title      text NOT NULL,
+    content    text NOT NULL,
+    project_id text NOT NULL DEFAULT 'Personal-KB'
 );
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'documents' AND column_name = 'project_id'
+    ) THEN
+        ALTER TABLE documents ADD COLUMN project_id text NOT NULL DEFAULT 'Personal-KB';
+    END IF;
+END $$;
 
 -- graph: identities
 CREATE TABLE IF NOT EXISTS entities (

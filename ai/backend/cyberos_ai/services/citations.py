@@ -27,6 +27,11 @@ def cited_spec_ids(text: str) -> list[str]:
     return list(dict.fromkeys(ids))
 
 
+_SUB_BLOCK_PREFIXES = (
+    "UC-", "UC_", "DOCX_", "DOCX-", "TABLE_", "TABLE-", "PRG-", "PRG_", "REQ-", "REQ_", "SEC-", "SEC_", "FIG-", "EPIC-"
+)
+
+
 def unknown_citations(answer: AIMessage, context: Sequence[BaseMessage]) -> list[str]:
     """Spec ids the answer cites that nothing in the context backs: likely invented.
 
@@ -38,4 +43,14 @@ def unknown_citations(answer: AIMessage, context: Sequence[BaseMessage]) -> list
     backing = [m for m in context if isinstance(m, ToolMessage) and m is not answer and m.name not in NOT_EVIDENCE]
     # a tool result backs the specs it returned, not one its text merely mentions; matched whole: SPC-12 is not SPC-1
     returned = {spec_id for m in backing for spec_id in sources_in(str(m.content))}
-    return [spec_id for spec_id in cited_spec_ids(str(answer.content)) if spec_id not in returned]
+    backing_text = "\n".join(str(m.content) for m in backing)
+
+    unknown: list[str] = []
+    for spec_id in cited_spec_ids(str(answer.content)):
+        if spec_id in returned:
+            continue
+        # Sub-blocks (UC-*, DOCX_*, etc.) that actually exist in the read specs are valid internal references, not hallucinations
+        if spec_id.upper().startswith(_SUB_BLOCK_PREFIXES) and spec_id in backing_text:
+            continue
+        unknown.append(spec_id)
+    return unknown

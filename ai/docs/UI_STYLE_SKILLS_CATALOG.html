@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CyberOS Anti-AI-Slop UI Style Skills Catalog</title>
+  <style>
+    :root {
+      --bg: #09090b;
+      --card-bg: #121215;
+      --border: #27272a;
+      --border-subtle: #1f1f23;
+      --text: #f4f4f5;
+      --text-muted: #a1a1aa;
+      --text-dim: #71717a;
+      --accent-blue: #3b82f6;
+      --accent-green: #10b981;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      padding: 32px 24px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: #18181b;
+      border: 1px solid var(--border);
+      color: #e4e4e7;
+      margin-bottom: 12px;
+    }
+
+    .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 6px rgba(34, 197, 94, 0.4);
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    p.subtitle {
+      color: var(--text-muted);
+      font-size: 14px;
+      max-width: 800px;
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+      margin: 24px 0 32px 0;
+    }
+
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 16px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+
+    .stat-val {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fafafa;
+      margin-top: 4px;
+    }
+
+    /* Style Cards Grid */
+    .skills-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+
+    .skill-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .skill-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      background: rgba(255, 255, 255, 0.01);
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .skill-title-group h2 {
+      font-size: 18px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .skill-title-group .slug {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+      background: #18181b;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .skill-title-group p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .btn-copy {
+      background: #18181b;
+      border: 1px solid var(--border);
+      color: #e4e4e7;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-copy:hover {
+      background: #27272a;
+      border-color: #3f3f46;
+      color: #ffffff;
+    }
+
+    .skill-body {
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 900px) {
+      .skill-body { grid-template-columns: 1fr; }
+    }
+
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .spec-table th, .spec-table td {
+      padding: 8px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .spec-table th {
+      color: var(--text-dim);
+      font-weight: 500;
+      width: 32%;
+      font-family: var(--font-mono);
+    }
+
+    .spec-table td {
+      color: var(--text);
+    }
+
+    .color-swatch-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    /* Live Preview Box */
+    .preview-box {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 220px;
+      position: relative;
+    }
+
+    .preview-tag {
+      position: absolute;
+      top: 8px;
+      right: 12px;
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* 1. Linear Preview Style */
+    .preview-linear {
+      background: #09090b;
+      border: 1px solid #27272a;
+      color: #f4f4f5;
+    }
+    .linear-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #121215;
+      border: 1px solid #27272a;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .linear-id {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #a1a1aa;
+      margin-right: 12px;
+    }
+    .linear-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(59, 130, 246, 0.1);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #60a5fa;
+    }
+
+    /* 2. Stripe Preview Style */
+    .preview-stripe {
+      background: #0b0f19;
+      border: 1px solid #1e293b;
+      color: #f8fafc;
+    }
+    .stripe-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #111827;
+      border: 1px solid #1e293b;
+      border-radius: 4px;
+    }
+    .stripe-amount {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: #10b981;
+    }
+    .stripe-status {
+      font-size: 11px;
+      font-weight: 600;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      padding: 3px 8px;
+      border-radius: 9999px;
+    }
+
+    /* 3. Terminal Matrix Style */
+    .preview-terminal {
+      background: #000000;
+      border: 1px solid #16a34a;
+      color: #22c55e;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      box-shadow: inset 0 0 20px rgba(34, 197, 94, 0.05);
+    }
+    .term-line {
+      margin-bottom: 6px;
+      display: flex;
+      gap: 8px;
+    }
+    .term-cursor {
+      display: inline-block;
+      width: 8px;
+      height: 14px;
+      background: #22c55e;
+      animation: blink 1s step-start infinite;
+      vertical-align: middle;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* 4. Swiss Editorial Style */
+    .preview-swiss {
+      background: #fafafa;
+      color: #0a0a0a;
+      border: 1px solid #e5e5e5;
+    }
+    .swiss-title {
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      text-transform: uppercase;
+      line-height: 1.1;
+      border-bottom: 2px solid #0a0a0a;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .swiss-num {
+      color: #0038ff;
+      font-family: var(--font-mono);
+      font-size: 13px;
+    }
+    .swiss-text {
+      font-size: 12px;
+      line-height: 1.6;
+      color: #404040;
+    }
+
+    /* 5. Observability Style */
+    .preview-obs {
+      background: #0c0d12;
+      border: 1px solid #232733;
+      color: #e2e8f0;
+    }
+    .obs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .obs-card {
+      background: #141721;
+      border: 1px solid #282d3f;
+      border-radius: 4px;
+      padding: 8px 12px;
+    }
+    .obs-label {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .obs-value {
+      font-size: 16px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      color: #ffffff;
+      margin-top: 2px;
+    }
+    .obs-sparkline {
+      height: 16px;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: #18181b;
+      border: 1px solid #27272a;
+      color: #fafafa;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: var(--font-mono);
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      transform: translateY(100px);
+      opacity: 0;
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 9999;
+    }
+    #toast.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge">
+      <span class="badge-dot"></span>
+      Anti-AI-Slop Suite &bull; Global Shared Skills
+    </div>
+    <h1>UI Style Skills Suite &bull; Engineering Catalog</h1>
+    <p class="subtitle">
+      Bộ 5 kỹ năng phong cách giao diện kỹ thuật chuyên nghiệp, loại bỏ hoàn toàn các lỗi thị giác "AI Slop" (sparkles màu mè, gradient tím hồng generic, padding quá khổ, animation thừa thãi). Dùng chung toàn cục cho Claude Code, Gemini Antigravity, Kiro CLI, và Cursor.
+    </p>
+  </header>
+
+  <div class="stats-bar">
+    <div class="stat-card">
+      <div class="stat-label">Tổng số Skills</div>
+      <div class="stat-val">5 Styles</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Thư mục nguồn</div>
+      <div class="stat-val" style="font-size: 14px; font-family: var(--font-mono); margin-top:8px;">~/.agents/skills/</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Symlink Runtime</div>
+      <div class="stat-val" style="font-size: 14px; font-family: var(--font-mono); margin-top:8px;">~/.gemini/config/skills/</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Tiêu chuẩn thiết kế</div>
+      <div class="stat-val" style="color: #22c55e;">100% Anti-AI-Slop</div>
+    </div>
+  </div>
+
+  <div class="skills-grid">
+
+    <!-- 1. LINEAR DEVELOPER UI -->
+    <div class="skill-card">
+      <div class="skill-header">
+        <div class="skill-title-group">
+          <h2>
+            1. Linear Developer UI
+            <span class="slug">linear-developer-ui</span>
+          </h2>
+          <p>Phong cách Linear / Midday / Dub.co. Tối ưu cho Developer Tools, Admin Portals, và Bảng dữ liệu mật độ cao.</p>
+        </div>
+        <button class="btn-copy" onclick="copyPrompt('Áp dụng skill linear-developer-ui để thiết kế giao diện: mật độ cao, nền dark zinc 950, viền hairline 1px, font mono cho mã/metadata, toast hairline, cấm tuyệt đối sparkles/gradient tím.')">
+          📋 Copy Command Prompt
+        </button>
+      </div>
+      <div class="skill-body">
+        <table class="spec-table">
+          <tr>
+            <th>Bảng màu chuẩn</th>
+            <td>
+              <div class="color-swatch-group">
+                <span class="swatch" style="background: #09090b" title="Dark Zinc 950"></span>
+                <span class="swatch" style="background: #18181b" title="Zinc 900"></span>
+                <span class="swatch" style="background: #27272a" title="Hairline Border"></span>
+                <span class="swatch" style="background: #3b82f6" title="Action Blue"></span>
+                <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">Dark Zinc 950</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th>Typography</th>
+            <td>Sans-serif hệ thống + Monospace cho ticket ID, token, metrics (11-13px).</td>
+          </tr>
+          <tr>
+            <th>Quy tắc cốt lõi</th>
+            <td>Viền mảnh 1px hairline, phím tắt keyboard-first, drawer trượt ngang, non-blocking toast.</td>
+          </tr>
+          <tr>
+            <th>Cấm kỵ (Anti-Slop)</th>
+            <td>Cấm sparkles icon ✨, cấm gradient tím hồng, cấm modal alert popup làm gián đoạn.</td>
+          </tr>
+          <tr>
+            <th>Tập tin Skill</th>
+            <td><code style="font-family: var(--font-mono); color: #38bdf8;">~/.agents/skills/linear-developer-ui/SKILL.md</code></td>
+          </tr>
+        </table>
+
+        <div class="preview-box preview-linear">
+          <div class="preview-tag">Live Preview: Linear Component</div>
+          <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+            <div class="linear-item">
+              <div>
+                <span class="linear-id">PKB-104</span>
+                <span style="font-weight: 500;">Multi-Project Knowledge Sync</span>
+              </div>
+              <span class="linear-badge">ACTIVE</span>
+            </div>
+            <div class="linear-item" style="border-color: #3f3f46;">
+              <div>
+                <span class="linear-id">PKB-105</span>
+                <span style="font-weight: 500;">Dual Protocol Hybrid Retrieval</span>
+              </div>
+              <span class="linear-badge" style="color: #10b981; background: rgba(16,185,129,0.1); border-color: rgba(16,185,129,0.3);">READY</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. STRIPE FINTECH UI -->
+    <div class="skill-card">
+      <div class="skill-header">
+        <div class="skill-title-group">
+          <h2>
+            2. Stripe Fintech UI
+            <span class="slug">stripe-fintech-ui</span>
+          </h2>
+          <p>Phong cách Stripe / Mercury / Ramp. Bảng tính đối soát, thanh toán, ví điện tử, ledger kế toán chuẩn kiểm toán.</p>
+        </div>
+        <button class="btn-copy" onclick="copyPrompt('Áp dụng skill stripe-fintech-ui để xây dựng bảng ledger tài chính: bắt buộc tabular-nums, căn lề số tiền bên phải, bảng màu Slate/Navy, status chip chuẩn ngân hàng, đối soát rõ ràng.')">
+          📋 Copy Command Prompt
+        </button>
+      </div>
+      <div class="skill-body">
+        <table class="spec-table">
+          <tr>
+            <th>Bảng màu chuẩn</th>
+            <td>
+              <div class="color-swatch-group">
+                <span class="swatch" style="background: #0b0f19" title="Deep Navy"></span>
+                <span class="swatch" style="background: #1e293b" title="Slate Border"></span>
+                <span class="swatch" style="background: #6366f1" title="Stripe Indigo"></span>
+                <span class="swatch" style="background: #10b981" title="Settled Green"></span>
+                <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">Deep Slate & Navy</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th>Typography</th>
+            <td>Inter / SF Pro, bắt buộc CSS <code>font-variant-numeric: tabular-nums</code> để số không nhảy.</td>
+          </tr>
+          <tr>
+            <th>Quy tắc cốt lõi</th>
+            <td>Căn phải toàn bộ số tiền (<code>text-right</code>), tiền tố tiền tệ rõ ràng (<code>+$1,250.00 USD</code>).</td>
+          </tr>
+          <tr>
+            <th>Cấm kỵ (Anti-Slop)</th>
+            <td>Cấm icon hoạt hình vui nhộn, cấm ẩn phí hoặc làm mờ số liệu kiểm toán.</td>
+          </tr>
+          <tr>
+            <th>Tập tin Skill</th>
+            <td><code style="font-family: var(--font-mono); color: #38bdf8;">~/.agents/skills/stripe-fintech-ui/SKILL.md</code></td>
+          </tr>
+        </table>
+
+        <div class="preview-box preview-stripe">
+          <div class="preview-tag">Live Preview: Fintech Row</div>
+          <div style="display: flex; flex-direction: column; gap: 8px; width: 100%;">
+            <div class="stripe-row">
+              <div>
+                <div style="font-size: 13px; font-weight: 600;">Payout to TechCorp LLC</div>
+                <div style="font-size: 11px; color: #64748b; font-family: var(--font-mono);">tx_9921_oct21 &bull; Chase &bull;&bull;&bull;&bull; 4421</div>
+              </div>
+              <div style="text-align: right;">
+                <div class="stripe-amount">+$14,250.00 USD</div>
+                <span class="stripe-status">SETTLED</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. TERMINAL MATRIX UI -->
+    <div class="skill-card">
+      <div class="skill-header">
+        <div class="skill-title-group">
+          <h2>
+            3. Terminal Matrix UI
+            <span class="slug">terminal-matrix-ui</span>
+          </h2>
+          <p>Phong cách Bare-Metal Hacker Console / Unix Shell / DevOps Log Streamer. Nền đen tuyền, xanh phosphor CRT.</p>
+        </div>
+        <button class="btn-copy" onclick="copyPrompt('Áp dụng skill terminal-matrix-ui: xây dựng console terminal 100% font-mono, nền đen #000000, chữ xanh phosphor #22c55e, viền khung ASCII ┌─┐│└─┘, log streaming trực tiếp.')">
+          📋 Copy Command Prompt
+        </button>
+      </div>
+      <div class="skill-body">
+        <table class="spec-table">
+          <tr>
+            <th>Bảng màu chuẩn</th>
+            <td>
+              <div class="color-swatch-group">
+                <span class="swatch" style="background: #000000" title="True Black"></span>
+                <span class="swatch" style="background: #22c55e" title="Phosphor Green"></span>
+                <span class="swatch" style="background: #f59e0b" title="Amber CRT"></span>
+                <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">True Black & Phosphor</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th>Typography</th>
+            <td>100% Monospace (Berkeley Mono, JetBrains Mono, Fira Code).</td>
+          </tr>
+          <tr>
+            <th>Quy tắc cốt lõi</th>
+            <td>Khung viền ASCII box-drawing (<code>┌───┐</code>, <code>└───┘</code>), con trỏ nhấp nháy <code>▋</code>, badge log ANSI.</td>
+          </tr>
+          <tr>
+            <th>Cấm kỵ (Anti-Slop)</th>
+            <td>Cấm font bo tròn tròn trịa, cấm đổ bóng mờ nhạt (blur box-shadow), cấm nút bấm dạng viên thuốc.</td>
+          </tr>
+          <tr>
+            <th>Tập tin Skill</th>
+            <td><code style="font-family: var(--font-mono); color: #38bdf8;">~/.agents/skills/terminal-matrix-ui/SKILL.md</code></td>
+          </tr>
+        </table>
+
+        <div class="preview-box preview-terminal">
+          <div class="preview-tag" style="color: #16a34a;">Live Preview: Shell Console</div>
+          <div style="width: 100%;">
+            <div class="term-line"><span>┌── [cyberos@core-node-01] ── ~/telemetry</span></div>
+            <div class="term-line"><span>│ $ curl -s http://localhost:8000/api/v1/health</span></div>
+            <div class="term-line" style="color: #4ade80;"><span>│ {"status":"HEALTHY","pgvector":"CONNECTED","p99":"4ms"}</span></div>
+            <div class="term-line"><span>└── $ tail -f daemon.log <span class="term-cursor"></span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. SWISS EDITORIAL UI -->
+    <div class="skill-card">
+      <div class="skill-header">
+        <div class="skill-title-group">
+          <h2>
+            4. Swiss Editorial UI
+            <span class="slug">swiss-editorial-ui</span>
+          </h2>
+          <p>Phong cách International Typographic Style (Thụy Sĩ) / Vercel Docs / Notion. Tương phản đen trắng đỉnh cao cho tài liệu kỹ thuật.</p>
+        </div>
+        <button class="btn-copy" onclick="copyPrompt('Áp dụng skill swiss-editorial-ui: bố cục dạng tài liệu kỹ thuật Thụy Sĩ, tương phản đen trắng mạnh, phân mục đánh số thập phân 01. OVERVIEW, điểm nhấn màu Klein Blue #0038ff, typography chặt chẽ.')">
+          📋 Copy Command Prompt
+        </button>
+      </div>
+      <div class="skill-body">
+        <table class="spec-table">
+          <tr>
+            <th>Bảng màu chuẩn</th>
+            <td>
+              <div class="color-swatch-group">
+                <span class="swatch" style="background: #fafafa" title="Off-White"></span>
+                <span class="swatch" style="background: #0a0a0a" title="Deep Ink"></span>
+                <span class="swatch" style="background: #0038ff" title="Klein Blue"></span>
+                <span class="swatch" style="background: #ff4d00" title="Safety Orange"></span>
+                <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">Black/White + Klein Blue</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th>Typography</th>
+            <td>Neue Haas Grotesk / Inter / Helvetica, font heading cực dày, phân cấp phân số & số thứ tự.</td>
+          </tr>
+          <tr>
+            <th>Quy tắc cốt lõi</th>
+            <td>Đánh số thập phân (<code>01. ARCHITECTURE</code>), lưới bất đối xứng (asymmetric grid), độ rộng dòng chuẩn đọc sách.</td>
+          </tr>
+          <tr>
+            <th>Cấm kỵ (Anti-Slop)</th>
+            <td>Cấm dải màu gradient nhiều màu, cấm card nổi 3D, cấm hiệu ứng glassmorphism mờ đục.</td>
+          </tr>
+          <tr>
+            <th>Tập tin Skill</th>
+            <td><code style="font-family: var(--font-mono); color: #38bdf8;">~/.agents/skills/swiss-editorial-ui/SKILL.md</code></td>
+          </tr>
+        </table>
+
+        <div class="preview-box preview-swiss">
+          <div class="preview-tag" style="color: #737373;">Live Preview: Swiss Document</div>
+          <div style="width: 100%;">
+            <div class="swiss-title">
+              <span>01. KNOWLEDGE SPEC</span>
+              <span class="swiss-num">REV 2.4</span>
+            </div>
+            <p class="swiss-text">
+              The primary constraint of the architectural baseline mandates byte-for-byte custody invariance. All secondary ingestion pipelines must preserve bidirectional citations.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. OBSERVABILITY DENSITY UI -->
+    <div class="skill-card">
+      <div class="skill-header">
+        <div class="skill-title-group">
+          <h2>
+            5. Observability Density UI
+            <span class="slug">observability-density-ui</span>
+          </h2>
+          <p>Phong cách Datadog / Grafana / Honeycomb. Mật độ thông tin cực cao, phân loại sự cố P0-P3, sparkline thời gian thực cho SRE.</p>
+        </div>
+        <button class="btn-copy" onclick="copyPrompt('Áp dụng skill observability-density-ui: thiết kế dashboard giám sát SRE mật độ cao, tối thiểu 8-12 metrics trên một màn hình, bảng màu sự cố P0-P3 chuẩn quốc tế, sparkline biểu đồ nén.')">
+          📋 Copy Command Prompt
+        </button>
+      </div>
+      <div class="skill-body">
+        <table class="spec-table">
+          <tr>
+            <th>Bảng màu chuẩn</th>
+            <td>
+              <div class="color-swatch-group">
+                <span class="swatch" style="background: #0c0d12" title="Obsidian Canvas"></span>
+                <span class="swatch" style="background: #ef4444" title="P0 Critical"></span>
+                <span class="swatch" style="background: #f59e0b" title="P1 Warning"></span>
+                <span class="swatch" style="background: #10b981" title="Healthy"></span>
+                <span style="font-family: var(--font-mono); font-size: 11px; color: var(--text-dim);">Dark Obsidian & Severity Tokens</span>
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <th>Typography</th>
+            <td>Sans-serif hệ thống cực gọn + Monospace tabular cho toàn bộ telemetry/chỉ số.</td>
+          </tr>
+          <tr>
+            <th>Quy tắc cốt lõi</th>
+            <td>Mật độ cao (8-12 card/screen), sparkline 4 cột, node heatmap, bảng triage sự cố.</td>
+          </tr>
+          <tr>
+            <th>Cấm kỵ (Anti-Slop)</th>
+            <td>Cấm khoảng trắng vô ích (whitespace lãng phí), cấm biểu đồ donut vô nghĩa, cấm animation chậm.</td>
+          </tr>
+          <tr>
+            <th>Tập tin Skill</th>
+            <td><code style="font-family: var(--font-mono); color: #38bdf8;">~/.agents/skills/observability-density-ui/SKILL.md</code></td>
+          </tr>
+        </table>
+
+        <div class="preview-box preview-obs">
+          <div class="preview-tag">Live Preview: SRE Dashboard</div>
+          <div class="obs-grid" style="width: 100%;">
+            <div class="obs-card">
+              <div class="obs-label">
+                <span>P99 LATENCY</span>
+                <span style="color: #10b981;">NORMAL</span>
+              </div>
+              <div class="obs-value">14.2 ms</div>
+              <svg class="obs-sparkline" viewBox="0 0 100 20">
+                <path d="M0,15 L20,14 L40,16 L60,8 L80,12 L100,10" fill="none" stroke="#10b981" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="obs-card">
+              <div class="obs-label">
+                <span>ERROR RATE</span>
+                <span style="color: #ef4444;">P0 ALERT</span>
+              </div>
+              <div class="obs-value" style="color: #ef4444;">1.42 %</div>
+              <svg class="obs-sparkline" viewBox="0 0 100 20">
+                <path d="M0,18 L20,18 L40,17 L60,15 L80,5 L100,2" fill="none" stroke="#ef4444" stroke-width="2"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast">Prompt đã được sao chép vào bộ nhớ tạm!</div>
+
+<script>
+  function copyPrompt(text) {
+    navigator.clipboard.writeText(text).then(() => {
+      const toast = document.getElementById('toast');
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2500);
+    });
+  }
+</script>
+</body>
+</html>

@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     agent_read_specs: bool = True
     # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
     cors_origins: str = ""
+    # Base URL for frontend web app, used for clickable citation deep links in MCP and agent answers
+    frontend_base_url: str = "http://localhost:3000"
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret
     dev_login: bool = False
     # Langfuse tracing (issue 4.1), on when both keys are set; base URL unset: Langfuse Cloud (EU)

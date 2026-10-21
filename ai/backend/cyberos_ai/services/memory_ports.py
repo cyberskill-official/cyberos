@@ -31,6 +31,7 @@ class ChunkHit:
     content: str
     revision: str | None  # the spec revision the chunk was first written in
     score: float  # cosine similarity: higher is nearer
+    project_id: str = "Personal-KB"
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class SpecDocument:
     spec_id: str
     title: str
     content: str  # the Markdown file as written, frontmatter included
+    project_id: str = "Personal-KB"
 
 
 class StaleRevisionError(Exception):
@@ -73,7 +75,13 @@ class VectorStore(Protocol):
 
     async def delete_source(self, source_id: str) -> int: ...  # chunks deleted, past ones included
 
-    async def search(self, vector: list[float], limit: int, as_of: datetime | None = None) -> list[ChunkHit]: ...
+    async def tombstone_source(
+        self, source_id: str, *, superseded_by: str, observed_at: datetime
+    ) -> int: ...  # chunks tombstoned: valid_to and superseded_by set
+
+    async def search(
+        self, vector: list[float], limit: int, as_of: datetime | None = None, project_id: str | None = None
+    ) -> list[ChunkHit]: ...
 
 
 class GraphStore(Protocol):
@@ -101,7 +109,7 @@ class GraphStore(Protocol):
 class DocumentStore(Protocol):
     async def ensure(self) -> None: ...
 
-    async def put(self, spec_id: str, *, title: str, content: str) -> None: ...
+    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "Personal-KB") -> None: ...
 
     async def get(self, spec_id: str) -> SpecDocument | None: ...
 

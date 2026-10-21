@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Markdown, splitBlocks } from "@/components/markdown/markdown";
+import { Markdown, cleanMarkdown, splitBlocks } from "@/components/markdown/markdown";
 
 afterEach(cleanup);
 
@@ -80,5 +80,27 @@ describe("Images in an answer", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.innerHTML).not.toContain("attacker.example");
     expect(container.textContent).toContain("sơ đồ luồng");
+  });
+});
+
+describe("cleanMarkdown and standard Markdown rendering", () => {
+  it("strips YAML frontmatter and HTML comments outside code blocks", () => {
+    const raw = `---\nid: "HR-M05"\ntitle: "Test"\n---\n\n# Heading\n<!-- DOCX_P0310 -->\nParagraph.`;
+    expect(cleanMarkdown(raw).trim()).toBe("# Heading\n\nParagraph.");
+  });
+
+  it("preserves HTML comments inside code blocks and inline code", () => {
+    const raw = "```html\n<!-- sample comment -->\n```\n`<!-- inline -->`\n<!-- DOCX_P001 -->";
+    const cleaned = cleanMarkdown(raw);
+    expect(cleaned).toContain("<!-- sample comment -->");
+    expect(cleaned).toContain("`<!-- inline -->`");
+    expect(cleaned).not.toContain("<!-- DOCX_P001 -->");
+  });
+
+  it("does not render DOCX comment tags on screen in Markdown component", () => {
+    const raw = "# Tiêu đề\n<!-- DOCX_P0310 -->\nWorkflow: Chuỗi To Line Manager.";
+    const { container } = render(<Markdown text={raw} />);
+    expect(container.textContent).not.toContain("DOCX_P0310");
+    expect(container.textContent).toContain("Workflow: Chuỗi To Line Manager.");
   });
 });

@@ -23,9 +23,11 @@ class QdrantDocumentStore:
             if not await self._client.collection_exists(self._collection):
                 await self._client.create_collection(self._collection, vectors_config={})
 
-    async def put(self, spec_id: str, *, title: str, content: str) -> None:
+    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "Personal-KB") -> None:
         point = models.PointStruct(
-            id=_point_id(spec_id), vector={}, payload={"spec_id": spec_id, "title": title, "content": content}
+            id=_point_id(spec_id),
+            vector={},
+            payload={"spec_id": spec_id, "title": title, "content": content, "project_id": project_id},
         )
         async with _unavailable_as_error():
             await self._client.upsert(self._collection, points=[point])
@@ -36,7 +38,7 @@ class QdrantDocumentStore:
         if not points:
             return None
         payload = points[0].payload
-        return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"])
+        return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"], payload.get("project_id", "Personal-KB"))
 
     async def delete(self, spec_id: str) -> None:
         async with _unavailable_as_error():
@@ -53,7 +55,13 @@ class QdrantDocumentStore:
                     self._collection, limit=256, offset=offset, with_payload=True, with_vectors=False
                 )
                 docs += [
-                    SpecDocument(p.payload["spec_id"], p.payload.get("title", ""), p.payload["content"]) for p in points
+                    SpecDocument(
+                        p.payload["spec_id"],
+                        p.payload.get("title", ""),
+                        p.payload["content"],
+                        p.payload.get("project_id", "Personal-KB"),
+                    )
+                    for p in points
                 ]
                 if offset is None:
                     break

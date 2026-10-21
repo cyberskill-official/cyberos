@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from cyberos_ai.api import chat, dev, health, memory, specs, system
+from cyberos_ai.api import chat, data_hub, dev, health, memory, proposals, specs, system
 from cyberos_ai.bootstrap import build_chat_agent, services
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
@@ -34,10 +34,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.retriever = built.retriever
             app.state.tool_context = built.tool_context
             app.state.memory = built.memory
+            app.state.cache = built.cache
             app.state.agent = build_chat_agent(built, settings, tools, load_prompt("agent_persona").system)
             yield
 
-    app = FastAPI(title="CyberOS AI Core", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Personal KB Core", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.tools = tools
     secret = settings.supabase_jwt_secret
@@ -57,6 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(memory.router)
     app.include_router(chat.router)
     app.include_router(specs.router)
+    app.include_router(proposals.router)
+    app.include_router(data_hub.router)
     if settings.dev_login:
         log.warning("[Auth] DEV_LOGIN is on: POST /api/v1/dev/token signs in a dev user (local only)")
         app.include_router(dev.router)
