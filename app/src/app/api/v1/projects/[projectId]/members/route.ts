@@ -1,4 +1,4 @@
-// POST /api/v1/projects/:id/members — A adds an already-admitted member to own project. 403 unless current A; 422 not admitted.
+// POST /api/v1/projects/:id/members — A adds an already-admitted member to own project. 404 unless a current member (DEC-160), 403 a member who is not the current A; 422 not admitted.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { addMember, requireUuid } from "@/domain/membership";

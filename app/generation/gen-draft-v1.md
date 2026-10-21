@@ -28,7 +28,7 @@ declared inference endpoint.
 2. A `security definer` transition `save_draft(project, draft, expected_version, content, actor, request_id)` that is
    idempotent by request id, refuses non-members and non-admitted users, and on a stale `expected_version` keeps the losing
    contribution as a conflict row and returns both versions.
-3. `PUT /api/v1/projects/:id/drafts/:draftId` returning 200 saved / 409 conflict (both versions) / 401 / 403 / 404 / 422.
+3. `PUT /api/v1/projects/:id/drafts/:draftId` returning 200 saved / 409 conflict (both versions) / 401 / 404 (unknown draft, or a caller who is not an admitted current member: DEC-160) / 422.
 4. A conflict UI state showing both versions with reconciliation actions and no silent overwrite.
 
 ## Deciding checks (approved from the criteria before generation; read-only to the generator)

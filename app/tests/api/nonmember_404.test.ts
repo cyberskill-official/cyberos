@@ -78,6 +78,9 @@ describe("a non-member cannot tell an existing id from a missing one (404, same 
     await sameNotFound((id) => res(traceGet(req("GET"), ctx({ revisionId: id }))), revisionId);
     await sameNotFound((id) => res(approvePost(req("POST", { subjectSha256: revisionSha, requestId: rid() }), ctx({ revisionId: id }))), revisionId);
     as(U.demo); expect((await res(traceGet(req("GET"), ctx({ revisionId })))).status).toBe(200);
+    const db = state.db!; const q = async (fn: string, args: unknown[]) => (await db.query<{ r: Record<string, string> }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+    const undecided = await q("create_revision", [(await q("create_package", [state.project, "Q", U.stephen, rid()])).package_id, null, JSON.stringify(content), U.demo, rid()]);
+    expect((await res(approvePost(req("POST", { subjectSha256: undecided.content_sha256, requestId: rid() }), ctx({ revisionId: undecided.revision_id })))).status).toBe(403);
   });
 
   it("deliveries/:id (GET) and submissions/:id/accept (POST): 404 · member 200 · member not the approver 403", async () => {
