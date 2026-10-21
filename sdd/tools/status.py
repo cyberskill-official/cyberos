@@ -586,19 +586,23 @@ print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none r
 # session row this branch added counts (the progress log against where the branch left the working branch, working tree
 # included): a row inherited from the base was written for other work (#325 review L-1, #327 review M-1); no clock is read.
 # The branch must be named as a whole word (punctuation may follow it), a pull request as PR #n or pull request #n in any
-# case, or #nn (a bare one-digit #2 reads as "finding #2")
+# case, or #nn (a bare one-digit #2 reads as "finding #2"). Known limit (#327 re-review L-A): only the working branch is a
+# base, so a row from another feature branch this one started from or merged, or from a working branch newer than a stale
+# origin/<working>, counts as added; the warning says so. Colour and textconv are off so a user's git config cannot hide the
+# row (N-1), and the id cell may carry padding (N-3).
 working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
 if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
     end_id, _, end_line = prg[last_end]
     base = git("merge-base", f"origin/{working}", "HEAD") or git("merge-base", working, "HEAD")
-    added = git("diff", "--no-ext-diff", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
-    mine = added is None or f"\n+| {end_id} |" in "\n" + added   # base unknown: checked
+    added = git("diff", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
+    mine = added is None or re.search(rf"(?m)^\+\|\s*{re.escape(end_id)}\s*\|", added) is not None   # base unknown: checked
     nxt = re.search(r"next:(.*)$", end_line)
     named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", nxt.group(1))
                      or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
     if mine and not named:
         warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
-             "a session on another machine cannot find the work (hand-over rule, AGENTS.md)")
+             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from another branch, "
+             "run with --fetch first")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
 # default branch only on merge): look at remote branches committed within the live window for an open session:start

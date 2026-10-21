@@ -914,12 +914,14 @@ class StatusCheck(unittest.TestCase):
             commit_log(); g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")
             code, out = run(self.root)
             self.assertNotIn(f"{inherited} ends a session on branch", out)
-            # a row this branch adds is checked, committed or not, with one commit or several, after a rebase too (#327 M-1)
+            # a row this branch adds is checked, committed or not, whatever its commit date (#327 M-1; a rebase is not exercised, N-2)
             silent = self.one_row("implementer", "2099-01-01 11:00 +07", "2099-01-01 12:00 +07")
             code, out = run(self.root)
             self.assertEqual(code, 0, out[-2000:])
             self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
             commit_log(); code, out = run(self.root)   # the branch's single commit carries the row
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
+            g("config", "color.ui", "always"); code, out = run(self.root); g("config", "--unset", "color.ui")   # #327 re-review N-1
             self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
             g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--date=2000-01-01T00:00:00Z")   # dates do not matter
             code, out = run(self.root)
