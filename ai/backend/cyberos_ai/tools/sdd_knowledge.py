@@ -54,7 +54,7 @@ class SearchSddKnowledge(BaseAgentTool):
 
 
 class VerifyCitationArgs(BaseModel):
-    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ HR-M05")
+    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ SPC-1")
     quote: str = Field(min_length=3, description="Đoạn văn bản trích dẫn cần đối soát với tài liệu gốc")
 
 
@@ -173,7 +173,7 @@ class ListSddSpecs(BaseAgentTool):
 
 
 class ProposeKbUpdateArgs(BaseModel):
-    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ HR-M04")
+    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ SPC-1")
     title: str = Field(min_length=1, description="Tiêu đề tóm lược nội dung đề xuất cập nhật")
     section: str = Field(default="", description="Tên mục hoặc heading cần cập nhật trong tài liệu")
     proposed_content: str = Field(min_length=1, description="Nội dung Markdown mới đề xuất")

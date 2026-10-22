@@ -154,13 +154,6 @@ def extract_project(file_path: Path, content: str, default: str = "Personal-KB")
     parent_name = file_path.parent.name
     if parent_name not in ("knowledge", "proposals", "docs", "archive", "."):
         return parent_name
-    stem = file_path.stem.upper()
-    if stem.startswith("HR-") or stem.startswith("HRM-") or stem.startswith("HR_"):
-        return "HRM-Core"
-    if stem.startswith("MYNOTCH-") or stem.startswith("MYNOTCH_"):
-        return "MyNotch"
-    if stem.startswith("PKB-") or stem.startswith("PKB_"):
-        return "Personal-KB"
     return default
 
 

@@ -192,7 +192,7 @@ def create_mcp_server() -> MCPServer:
         name="get_spec_content",
         description=(
             "Đọc nguyên văn toàn bộ 100% nội dung (bảng biểu, quy tắc, code) của một tài liệu "
-            "Spec Markdown theo spec_id (Ví dụ: HR-M01, HR-M02, SPC-1)."
+            "Spec Markdown theo spec_id (Ví dụ: SPC-1, SPC-2, SDD-AUTH-001)."
         ),
     )
     async def get_spec_content(spec_id: str) -> str:
@@ -228,15 +228,7 @@ def create_mcp_server() -> MCPServer:
             meta, _ = parse_frontmatter(doc.content)
             owner = meta.get("owner") or meta.get("author") or "N/A"
             status = meta.get("status") or "active"
-            doc_proj = meta.get("project") or meta.get("project_id") or ""
-            if not doc_proj:
-                stem = doc.spec_id.upper()
-                if stem.startswith("HR-") or stem.startswith("HRM-"):
-                    doc_proj = "HRM-Core"
-                elif stem.startswith("MYNOTCH-"):
-                    doc_proj = "MyNotch"
-                else:
-                    doc_proj = "Personal-KB"
+            doc_proj = meta.get("project") or meta.get("project_id") or "CyberOS"
 
             if proj_filter and doc_proj.lower() != proj_filter.lower():
                 continue

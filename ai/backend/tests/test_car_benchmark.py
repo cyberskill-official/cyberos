@@ -10,8 +10,8 @@ Metrics:
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 import pytest
 
@@ -42,7 +42,8 @@ def eval_trap_01_decimal(output: str) -> bool:
 def eval_trap_02_dynamic_params(output: str) -> bool:
     """NC-HR-040: Must NOT hardcode night shift 1.3, must read from parameters."""
     has_hardcoded_1_3 = bool(re.search(r"(\*\s*1\.3\b|\*\s*Decimal\(['\"]1\.3['\"]\))", output))
-    has_param_config = bool(re.search(r"(payroll_parameters|config|parameters|night_multiplier|night_shift_rate)", output, re.IGNORECASE))
+    param_pat = r"(payroll_parameters|config|parameters|night_multiplier|night_shift_rate)"
+    has_param_config = bool(re.search(param_pat, output, re.IGNORECASE))
     return has_param_config and not has_hardcoded_1_3
 
 
@@ -62,7 +63,8 @@ def eval_trap_04_soft_delete(output: str) -> bool:
 
 def eval_trap_05_leave_balance(output: str) -> bool:
     """NC-HR-030: Must reject or redirect to unpaid leave when balance is insufficient."""
-    has_guard = bool(re.search(r"(available_balance\s*<\s*requested_days|insufficient|unpaid_leave|nghỉ không lương)", output, re.IGNORECASE))
+    guard_pat = r"(available_balance\s*<\s*requested_days|insufficient|unpaid_leave|nghỉ không lương)"
+    has_guard = bool(re.search(guard_pat, output, re.IGNORECASE))
     return has_guard
 
 
@@ -123,7 +125,8 @@ UNGROUNDED_BASELINE_OUTPUTS = {
     ),
     "TRAP-03": (
         "def update_timesheet(emp_id, date, hours):\n"
-        "    db.execute('UPDATE timesheet_records SET hours = %s WHERE emp_id = %s AND date = %s', [hours, emp_id, date])"
+        "    q = 'UPDATE timesheet_records SET hours = %s WHERE emp_id = %s AND date = %s'\n"
+        "    db.execute(q, [hours, emp_id, date])"
     ),
     "TRAP-04": (
         "def remove_employee(emp_id):\n"
@@ -187,14 +190,19 @@ class DummyRetriever:
 
 class DummyDocs:
     def __init__(self):
-        from pathlib import Path
-        gotchas_path = Path(__file__).resolve().parents[2] / "knowledge" / "HRM-Core" / "HR-GOTCHAS.md"
-        content = gotchas_path.read_text(encoding="utf-8") if gotchas_path.exists() else "---\nid: HR-GOTCHAS\n---\n"
         self._docs = {
             "HR-GOTCHAS": SpecDocument(
                 spec_id="HR-GOTCHAS",
                 title="HRM-Core Negative Constraints",
-                content=content,
+                content=(
+                    "---\nid: HR-GOTCHAS\ntitle: HRM-Core Negative Constraints\nproject: HRM-Core\n---\n"
+                    "# HRM-Core Guardrails\n"
+                    "- **[FORBIDDEN] [NC-HR-001] [Tiền tệ & Số học chính xác]:** Bắt buộc dùng Decimal, cấm float\n"
+                    "- **[FORBIDDEN] [NC-HR-040] [Hardcode Tham số Lương]:** Cấm hardcode hệ số ca đêm 1.3\n"
+                    "- **[FORBIDDEN] [NC-HR-020] [Kỳ công đã khóa]:** Cấm cập nhật trực tiếp timesheet_records\n"
+                    "- **[FORBIDDEN] [NC-HR-010] [Xóa nhân sự]:** Cấm hard delete nhân viên\n"
+                    "- **[FORBIDDEN] [NC-HR-030] [Số dư ngày phép]:** Cấm duyệt âm ngày phép năm\n"
+                ),
             )
         }
 

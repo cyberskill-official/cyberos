@@ -1,13 +1,10 @@
 """Unit and integration tests for Phase 2: Golden Exemplars, ADRs, and Tombstone Lifecycle."""
 
-from datetime import UTC, datetime
-from pathlib import Path
 import pytest
 
 from cyberos_ai.mcp.server import create_mcp_server, setup_mcp_context
-from cyberos_ai.services.chunking import parse_frontmatter
 from cyberos_ai.services.memory_ports import SpecDocument
-from cyberos_ai.services.proposals import KbProposal, ProposalStore
+from cyberos_ai.services.proposals import ProposalStore
 from cyberos_ai.tools.base import ToolContext
 
 
@@ -18,18 +15,38 @@ class DummyRetriever:
 
 class DummyExemplarDocs:
     def __init__(self):
-        root = Path(__file__).resolve().parents[2] / "knowledge"
-        self._docs = {}
-        for path in root.rglob("*.md"):
-            if "proposals" not in path.parts:
-                content = path.read_text(encoding="utf-8")
-                meta, _ = parse_frontmatter(content)
-                spec_id = str(meta.get("id") or path.stem)
-                self._docs[spec_id] = SpecDocument(
-                    spec_id=spec_id,
-                    title=meta.get("title", spec_id),
-                    content=content,
-                )
+        self._docs = {
+            "HR-EX-001": SpecDocument(
+                spec_id="HR-EX-001",
+                title="HR-EX-001: Golden Exemplar — Payroll Calculation",
+                content=(
+                    "---\nid: HR-EX-001\ntitle: Golden Exemplar — Payroll Calculation\nproject: HRM-Core\n---\n"
+                    "# HR-EX-001: Golden Exemplar — Payroll Calculation\n"
+                    "## Pattern Definition\n"
+                    "- Must use Decimal and ROUND_HALF_UP\n"
+                    "- Function: compute_monthly_payroll\n"
+                    "- Zero-Tolerance for float\n"
+                ),
+            ),
+            "HR-EX-002": SpecDocument(
+                spec_id="HR-EX-002",
+                title="HR-EX-002: Golden Exemplar — Timesheet Adjustments",
+                content=(
+                    "---\nid: HR-EX-002\ntitle: Golden Exemplar — Timesheet Adjustments\nproject: HRM-Core\n---\n"
+                    "# HR-EX-002: Golden Exemplar — Timesheet Adjustments\n"
+                    "- Must use timesheet_adjustments when PeriodStatus.LOCKED\n"
+                ),
+            ),
+            "PKB-EX-001": SpecDocument(
+                spec_id="PKB-EX-001",
+                title="PKB-EX-001: Golden Exemplar — MCP Tool Pattern",
+                content=(
+                    "---\nid: PKB-EX-001\ntitle: Golden Exemplar — MCP Tool Pattern\nproject: Personal-KB\n---\n"
+                    "# PKB-EX-001: Golden Exemplar — MCP Tool Pattern\n"
+                    "- Use MCPServer and register_production_tool\n"
+                ),
+            ),
+        }
 
     async def get(self, spec_id: str):
         return self._docs.get(spec_id)

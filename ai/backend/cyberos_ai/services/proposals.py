@@ -46,7 +46,9 @@ class KbProposal(BaseModel):
     rationale: str = Field(description="Explanation of why this proposal was created")
     base_hash: str | None = Field(default=None, description="SHA-256 of the original file when proposed (OCC)")
     status: Literal["PENDING", "APPROVED", "REJECTED"] = "PENDING"
-    supersedes_spec_id: str | None = Field(default=None, description="Mã spec cũ cần tombstone khi đề xuất này được duyệt")
+    supersedes_spec_id: str | None = Field(
+        default=None, description="Mã spec cũ cần tombstone khi đề xuất này được duyệt"
+    )
     created_at: str
     reviewed_at: str | None = None
     reviewed_by: str | None = None
@@ -99,43 +101,44 @@ class ProposalStore:
         # Seed 1 Pending Proposal
         p1 = KbProposal(
             id="PROP-SEED-001",
-            spec_id="HR-M04",
-            title="Bổ sung quy định phụ cấp độc hại mức 4",
+            spec_id="SPC-1",
+            title="Bổ sung quy định timeout phiên đăng nhập 30 phút",
             action="UPDATE_SECTION",
-            section="Chế độ phụ cấp và bảo hộ lao động",
+            section="Quản lý phiên đăng nhập",
             proposed_content=(
-                "### Phụ cấp độc hại mức 4 (Mới đề xuất 2026)\n"
-                "- Áp dụng cho nhân sự làm việc trực tiếp tại khu vực nguy cơ cao (phòng sạch, hóa chất đặc thù).\n"
-                "- Mức phụ cấp: 1,500,000 VND / tháng, chi trả cùng kỳ lương chính thức.\n"
-                "- Yêu cầu kiểm tra sức khỏe định kỳ 6 tháng/lần và trang bị bảo hộ đạt chuẩn an toàn lao động."
+                "### Timeout phiên đăng nhập (Đề xuất mới)\n"
+                "- Tự động thu hồi token phiên làm việc sau 30 phút không có hoạt động.\n"
+                "- Người dùng bắt buộc phải xác thực lại để tiếp tục thao tác."
             ),
-            rationale="Cập nhật theo thông tư an toàn lao động mới và biên bản thống nhất với Ban Nhân sự quý 4/2026.",
+            rationale="Tăng cường bảo mật phiên người dùng theo tiêu chuẩn an toàn SDD-SEC-01.",
             base_hash=None,
             status="PENDING",
             created_at=datetime.now(UTC).isoformat(),
         )
-        self._proposal_path(p1.id).write_text(json.dumps(p1.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8")
+        data1 = json.dumps(p1.model_dump(), indent=2, ensure_ascii=False)
+        self._proposal_path(p1.id).write_text(data1, encoding="utf-8")
 
         # Seed 1 Approved Proposal
         p2 = KbProposal(
             id="PROP-SEED-002",
-            spec_id="HR-M01",
-            title="Chuẩn hóa định dạng mã nhân viên 6 chữ số",
+            spec_id="SPC-2",
+            title="Chuẩn hóa định dạng mã giao dịch thanh toán",
             action="UPDATE_SECTION",
-            section="Quy chuẩn mã định danh nhân sự",
+            section="Quy chuẩn mã giao dịch",
             proposed_content=(
-                "Mã nhân sự được chuẩn hóa theo định dạng `NV-XXXXXX` (tiền tố NV kết hợp 6 chữ số định danh). "
-                "Tất cả hệ thống nội bộ phải đồng bộ theo quy chuẩn này."
+                "Mã giao dịch thanh toán được chuẩn hóa theo định dạng `TXN-XXXXXX` (tiền tố TXN kết hợp 6 ký tự số). "
+                "Tất cả các module thanh toán phải sử dụng chung định dạng này."
             ),
-            rationale="Tránh trùng lặp mã khi quy mô nhân sự vượt ngưỡng 10,000 nhân viên.",
+            rationale="Tránh xung đột mã định danh giao dịch khi số lượng tăng cao.",
             base_hash=None,
             status="APPROVED",
             created_at=datetime.now(UTC).isoformat(),
             reviewed_at=datetime.now(UTC).isoformat(),
-            reviewed_by="Ryan Truong",
+            reviewed_by="System Architect",
             review_note="Đã đối soát với kiến trúc sư trưởng và phê duyệt áp dụng toàn hệ thống.",
         )
-        self._proposal_path(p2.id).write_text(json.dumps(p2.model_dump(), indent=2, ensure_ascii=False), encoding="utf-8")
+        data2 = json.dumps(p2.model_dump(), indent=2, ensure_ascii=False)
+        self._proposal_path(p2.id).write_text(data2, encoding="utf-8")
 
     def _proposal_path(self, proposal_id: str) -> Path:
         if not re.match(r"^PROP-[A-Za-z0-9_-]+$", proposal_id):
@@ -169,7 +172,8 @@ class ProposalStore:
                 and re.sub(r"\s+", " ", existing.proposed_content.strip().lower()) == clean_content
             ):
                 raise DuplicateProposalError(
-                    f"Đã có đề xuất '{existing.id}' đang chờ duyệt với cùng nội dung tại mục '{section}' của tài liệu {spec_id}."
+                    f"Đã có đề xuất '{existing.id}' đang chờ duyệt với cùng nội dung tại "
+                    f"mục '{section}' của tài liệu {spec_id}."
                 )
 
         # 2. Check if the proposed content is already present in the target document (No-op change)
@@ -179,7 +183,8 @@ class ProposalStore:
                 clean_doc = re.sub(r"\s+", " ", doc_text.strip().lower())
                 if clean_content and clean_content in clean_doc:
                     raise DuplicateProposalError(
-                        f"Nội dung đề xuất này đã tồn tại trong tài liệu {spec_id}. Không cần tạo yêu cầu thay đổi trùng lặp."
+                        f"Nội dung đề xuất này đã tồn tại trong tài liệu {spec_id}. "
+                        "Không cần tạo yêu cầu thay đổi trùng lặp."
                     )
             except Exception as e:
                 log.warning("[ProposalStore] Could not check doc text for duplicates: %s", e)
@@ -322,8 +327,14 @@ class ProposalStore:
                         old_file.write_text(f"---{fm}---{parts[2]}", encoding="utf-8")
 
                     if hasattr(vectors, "tombstone_source"):
-                        await vectors.tombstone_source(prop.supersedes_spec_id, superseded_by=prop.spec_id, observed_at=now_utc)
-                    log.info("[ProposalStore] Tombstoned old spec %s (superseded by %s)", prop.supersedes_spec_id, prop.spec_id)
+                        await vectors.tombstone_source(
+                            prop.supersedes_spec_id, superseded_by=prop.spec_id, observed_at=now_utc
+                        )
+                    log.info(
+                        "[ProposalStore] Tombstoned old spec %s (superseded by %s)",
+                        prop.supersedes_spec_id,
+                        prop.spec_id,
+                    )
             except Exception as e:
                 log.warning("[ProposalStore] Failed to tombstone spec %s: %s", prop.supersedes_spec_id, e)
 

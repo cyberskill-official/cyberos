@@ -1,0 +1,38 @@
+---
+id: SPC-PAYROLL-01
+title: Quy trình Tính lương và Chế độ đãi ngộ (Dữ liệu Mock)
+project: CyberOS-Mock
+status: APPROVED
+owner: CyberOS Core Team
+---
+
+# SPC-PAYROLL-01 — Quy trình Tính lương và Chế độ đãi ngộ
+
+## 1. Nguyên tắc cốt lõi
+- Mọi phép toán liên quan đến tiền tệ, lương, thuế, bảo hiểm bắt buộc phải sử dụng số học chính xác (kiểu `Decimal`), tuyệt đối không dùng số thực (`float`).
+- Quy tắc làm tròn số: làm tròn bán phần lên (`ROUND_HALF_UP`) đến hàng đơn vị đồng.
+
+## 2. Tiền lương và Thời gian làm việc
+- Lương tháng tiêu chuẩn căn cứ theo hợp đồng lao động và số ngày công chuẩn trong tháng (22 ngày công, 8 giờ/ngày).
+- Công thức đơn giá tiền lương giờ:
+  $$\text{Đơn giá giờ} = \frac{\text{Lương cơ bản}}{22 \times 8}$$
+
+## 3. Chế độ Làm thêm giờ (Overtime)
+- Làm thêm ngày thường: 150% đơn giá tiền lương giờ.
+- Làm thêm ngày nghỉ hàng tuần: 200% đơn giá tiền lương giờ.
+- Làm thêm ngày nghỉ lễ, tết: 300% đơn giá tiền lương giờ.
+- Làm việc vào ban đêm (22h - 06h): cộng thêm hệ số phụ cấp ban đêm theo tham số quy định tại `payroll_parameters` (mặc định 30%), không được hardcode trong mã nguồn.
+
+## 4. Kỷ luật và Xử phạt
+- **Nghiêm cấm** hành vi phạt tiền, cắt trừ tiền lương thay cho việc xử lý kỷ luật lao động (tuân thủ quy định pháp luật lao động hiện hành).
+- Mọi khoản truy thu hoặc khấu trừ phải có căn cứ pháp lý và thỏa thuận bằng văn bản.
+
+## 5. Các khoản trích nộp theo lương
+- Bảo hiểm xã hội (BHXH): 8% mức lương đóng bảo hiểm (tối đa không quá 20 lần mức lương cơ sở theo quy định).
+- Bảo hiểm y tế (BHYT): 1.5% mức lương đóng bảo hiểm (tối đa không quá 20 lần mức lương cơ sở).
+- Bảo hiểm thất nghiệp (BHTN): 1% mức lương đóng bảo hiểm (tối đa không quá 20 lần mức lương tối thiểu vùng).
+
+## 6. Giảm trừ gia cảnh và Thuế TNCN
+- Giảm trừ bản thân: 11,000,000 VND / tháng.
+- Giảm trừ người phụ thuộc: 4,400,000 VND / người / tháng (áp dụng cho người phụ thuộc đã đăng ký hợp lệ).
+- Thuế thu nhập cá nhân tính theo biểu lũy tiến từng phần theo quy định.

@@ -48,15 +48,7 @@ def load_source(path: Path) -> tuple[SourceRevision, list[SpecChunk]]:
             if candidate not in ("proposals", "docs", "archive", "."):
                 project_id = candidate
     if not project_id:
-        stem = path.stem.upper()
-        if stem.startswith("HR-") or stem.startswith("HRM-") or stem.startswith("HR_"):
-            project_id = "HRM-Core"
-        elif stem.startswith("MYNOTCH-") or stem.startswith("MYNOTCH_"):
-            project_id = "MyNotch"
-        elif stem.startswith("PKB-") or stem.startswith("PKB_"):
-            project_id = "Personal-KB"
-        else:
-            project_id = "Personal-KB"
+        project_id = meta.get("project") or meta.get("project_id") or "Personal-KB"
     return source_revision(spec_id, text, meta), chunk_markdown(
         body, spec_id=spec_id, status=status, project_id=project_id
     )
