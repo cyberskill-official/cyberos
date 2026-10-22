@@ -81,7 +81,7 @@ export async function res(r: Response | Promise<Response>) { const x = await r; 
 
 // ---------- fake Supabase Auth (T-SEC01-01): the real @supabase/ssr server client runs against it ----------
 // Stub `fetch` with `auth.fetch`; it answers the Auth endpoints the routes and the middleware call (PKCE code exchange,
-// refresh-token grant, /user, /logout) and the PostgREST users upsert of the callback. Tokens are opaque test JWTs.
+// refresh-token grant, /user, /logout) and the PostgREST users upsert and first-owner rpc of the callback. Tokens are opaque test JWTs.
 export const SUPA = { url: "https://abcdefghijklmnopqrst.supabase.co", ref: "abcdefghijklmnopqrst" };
 export const AUTH_COOKIE = `sb-${SUPA.ref}-auth-token`;
 export function authEnv() {
@@ -142,6 +142,8 @@ export class FakeAuth {
       return new Response(null, { status: 204 });
     }
     if (url.pathname.startsWith("/rest/v1/users")) return json([], 201);
+    // the callback's first-owner step (0094): these installations already have an S (tests/api/first_owner.test.ts runs it for real)
+    if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);
   };
 }

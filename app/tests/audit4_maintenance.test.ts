@@ -19,17 +19,18 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
 };
 const rid = () => randomUUID();
 const EXEMPT = ["authorize_object_access", "set_maintenance"];
-/** The 73 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
- *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092). */
+/** The 75 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
+ *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; first_owner and
+ *  set_first_owner_email since 0094). */
 const GUARDED = `add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
   cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
   create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
-  designate_evidence_reviewer expire_jobs export_project_archive export_snapshot export_task_bundle gate1_approve gate2_accept grant_god log_and_return
+  designate_evidence_reviewer expire_jobs export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god log_and_return
   mark_ready pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
   record_coverage_unit record_export_run record_handoff record_lesson record_migration_dry_run record_mirror_parity record_object_mirror record_override record_projection record_proof record_release
   record_review record_run_manifest record_submission_review remove_member report_progress reserve_allowance resolve_finding resolve_review_finding
   revoke_attestation revoke_device revoke_god rollback_adapter_migration save_draft select_context set_adapter_config set_ai_pause
-  set_assumption_status set_authorization settle_job_reservation settle_reservation stage_attachment start_conversation
+  set_assumption_status set_authorization set_first_owner_email settle_job_reservation settle_reservation stage_attachment start_conversation
   submit_delivery`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */

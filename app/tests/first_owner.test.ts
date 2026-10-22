@@ -1,0 +1,270 @@
+// T-DIST01-02 deciding evidence, database part (AC-DIST-08; plan section 6 DIST-08; REQ-DIST-07; ADR-009 Decision 4; U-09 A).
+// A fresh installation has no organization admin (S). Its first owner's email is installation configuration, held in the one-row
+// installation_settings table (migration 0094; written by the installer through set_first_owner_email, readable by no client
+// role). first_owner(actor, request id), called by the sign-in callback as the service role, admits that person as S on their
+// first verified sign-in and records the decision (actor, time, method `first-owner`) in the same transaction; any later attempt,
+// an unverified email, another email, and an AI or service identity are refused and record nothing; two concurrent first sign-ins
+// yield one S. Supabase provides auth.users; PGlite gets a stand-in with the columns the function reads (shim below).
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
+import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
+
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+/** A function answer or a row read back: plain JSON values (timestamps from PGlite may come back as Date). */
+type Json = Record<string, string | number | boolean | null | Date>;
+let db: Db;
+const call = (fn: string, args: unknown[]) => `select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`;
+const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Json }>(call(fn, args), args)).rows[0].r;
+const firstOwner = (actor: string, req: string = randomUUID()) => rpc("first_owner", [actor, req]);
+const setEmail = (email: string | null) => rpc("set_first_owner_email", [email]);
+const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
+
+/** What a first-owner step may write: the S rows, the decisions, the admissions and the request log entries. */
+async function recorded() {
+  return {
+    admins: await count(`org_admins`),
+    decisions: await count(`installation_decisions`),
+    admitted: await count(`users where admitted_at is not null`),
+    logged: await count(`request_log where operation = 'first_owner'`),
+  };
+}
+
+const ids: string[] = [];
+/** A signed-in identity: the auth.users row Supabase Auth keeps and the users row the callback upserts. */
+async function person(email: string, o: { verified?: boolean; anonymous?: boolean; role?: string; authRow?: boolean; usersRow?: boolean } = {}) {
+  const id = randomUUID(); ids.push(id);
+  if (o.authRow !== false)
+    await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, $3, $4, $5)`,
+      [id, email, o.verified === false ? null : new Date().toISOString(), o.anonymous ?? false, o.role ?? "authenticated"]);
+  if (o.usersRow !== false) await db.query(`insert into users (id, email) values ($1, $2)`, [id, email]);
+  return id;
+}
+
+/** The auth.users stand-in on PGlite (Supabase has the real table; there the statement does nothing). */
+async function freshInstallation() {
+  await db.exec(`
+    create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+      is_anonymous boolean not null default false, role text default 'authenticated');`);
+}
+
+beforeAll(async () => { db = await open(); await freshInstallation(); });
+afterAll(async () => {
+  if (REMOTE && ids.length) await db.query(`delete from auth.users where id = any($1::uuid[])`, [ids]);
+  await db.close?.();
+});
+
+describe("installation settings (ADR-009 Decision 4: readable by no client role)", () => {
+  it("is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions", async () => {
+    const t = (await db.query<{ relname: string; rls: boolean; policies: number }>(`
+      select c.relname::text, c.relrowsecurity as rls, (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relname in ('installation_settings', 'installation_decisions') order by 1`)).rows;
+    expect(t).toEqual([{ relname: "installation_decisions", rls: true, policies: 0 }, { relname: "installation_settings", rls: true, policies: 0 }]);
+    await expect(db.query(`insert into installation_settings (id, first_owner_email) values (2, 'x@example.test')`)).rejects.toThrow(/check/i);
+    // what PUBLIC, anon and authenticated could use on them, directly or through PUBLIC (the catalog sweep checks the same globally)
+    const held = (await db.query<{ who: string; what: string }>(`
+      select r.rolname as who, o.object as what from unnest($1::text[], $2::text[]) as o(object, kind)
+      cross join (select rolname from pg_roles where rolname in ('anon', 'authenticated')) r
+      where (o.kind = 'table' and has_table_privilege(r.rolname, o.object, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'))
+         or (o.kind = 'function' and has_function_privilege(r.rolname, o.object, 'EXECUTE'))`,
+      [NO_CLIENT_ACCESS.map((o) => o.object), NO_CLIENT_ACCESS.map((o) => o.kind)])).rows;
+    expect(held).toEqual([]);
+    // declared in the catalog file as client-inaccessible, and never as a client grant
+    for (const o of ["public.installation_settings", "public.installation_decisions", "public.first_owner(uuid, uuid)", "public.set_first_owner_email(text)"]) {
+      expect(NO_CLIENT_ACCESS.map((e) => e.object)).toContain(o);
+      expect(PRIVILEGE_CATALOG.some((e) => e.object === o || e.object.startsWith(`${o}.`))).toBe(false);
+    }
+  });
+
+  it("anon and authenticated can neither read the settings nor call the two functions; the service role can", async () => {
+    for (const role of ["anon", "authenticated"] as const)
+      await asRole(db, role, async () => {
+        await expect(db.query(`select * from installation_settings`)).rejects.toThrow(/permission denied/);
+        await expect(db.query(`select * from installation_decisions`)).rejects.toThrow(/permission denied/);
+        await expect(db.query(call("first_owner", [U.stephen, randomUUID()]), [U.stephen, randomUUID()])).rejects.toThrow(/permission denied/);
+        await expect(db.query(call("set_first_owner_email", ["x@example.test"]), ["x@example.test"])).rejects.toThrow(/permission denied/);
+      }, { sub: U.stephen });
+    await asRole(db, "service_role", async () => {
+      expect((await db.query<{ r: Json }>(call("first_owner", [randomUUID(), randomUUID()]), [randomUUID(), randomUUID()])).rows[0].r)
+        .toEqual({ status: "refused", reason: "not-configured" });
+    });
+  });
+
+  it("the setter stores the email trimmed and lower-cased, refuses a malformed one by name, and reports an unchanged value", async () => {
+    for (const bad of [null, "", "   ", "no-at-sign", "two@@example.test", "a@b", "a b@example.test", `${"x".repeat(320)}@example.test`])
+      await expect(setEmail(bad)).rejects.toThrow(/ERR_UNPROCESSABLE: first owner email/);
+    expect(await setEmail("  Owner.One@Example.TEST ")).toEqual({ status: "set", first_owner_email: "owner.one@example.test" });
+    expect(await setEmail("owner.one@example.test")).toEqual({ status: "unchanged", first_owner_email: "owner.one@example.test" });
+    expect(await setEmail("owner@example.test")).toEqual({ status: "set", first_owner_email: "owner@example.test" });
+    expect(await count(`installation_settings`)).toBe(1);
+  });
+});
+
+describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
+  it("another email, an unverified email, an AI or service identity, a person without a users row", async () => {
+    const before = await recorded();
+    expect(await firstOwner(await person("someone.else@example.test"))).toEqual({ status: "refused", reason: "other-email" });
+    expect(await firstOwner(await person("owner@example.test", { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
+    // an AI or service identity: a principal with no human sign-in (no auth user), an anonymous auth user, a non-user auth role
+    expect(await firstOwner(await person("owner@example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+    const svc = randomUUID(); ids.push(svc);
+    await db.query(`insert into users (id, email) values ($1, 'agent@example.test')`, [svc]);   // a users row with no auth identity
+    expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "not-a-person" });
+    expect(await firstOwner(await person("OWNER@example.test", { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+    expect(await firstOwner(await person("Owner@Example.test", { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+    expect(await firstOwner(await person("owner@EXAMPLE.test", { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
+    expect(await recorded()).toEqual(before);
+  });
+
+  it("while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing", async () => {
+    const before = await recorded();
+    const w = (await db.query<{ id: string }>(`insert into maintenance_windows (reason, started_by) values ('drill', $1) returning id`, [await person("op@example.test")])).rows[0].id;
+    try {
+      await expect(firstOwner(await person("Owner@example.TEST"))).rejects.toThrow(/ERR_MAINTENANCE/);
+      await expect(setEmail("owner@example.test")).rejects.toThrow(/ERR_MAINTENANCE/);
+    } finally { await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where id = $1`, [w]); }
+    expect(await recorded()).toEqual(before);
+  });
+});
+
+describe("existing installations (CyberSkill's main and pilot already have an S)", () => {
+  it("an installation with a current S is closed, configured or not, and records nothing", async () => {
+    await withRollback(db, async () => {
+      await seed(db);   // Stephen is S, as on main and pilot since the SQL-editor bootstrap
+      const p = await person("thai-anh.trinh@example.test");
+      const before = await recorded();
+      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
+      await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
+      await expect(setEmail("thai-anh.trinh@example.test")).rejects.toThrow(/ERR_CONFLICT: the first-owner step is closed/);
+      await db.exec("rollback to savepoint refused");
+      expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
+      expect(await recorded()).toEqual(before);
+    });
+  });
+});
+
+describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
+  it("the function serializes the step: the settings table lock is taken before any state is read", () => {
+    const src = readFileSync(join(__dirname, "..", "supabase", "migrations", "0094_first_owner.sql"), "utf8");
+    const body = src.slice(src.indexOf("create or replace function first_owner("));
+    const lock = body.indexOf("lock table installation_settings in exclusive mode;");
+    expect(lock).toBeGreaterThan(0);
+    for (const read of ["replay(p_request_id", "from org_admins", "from installation_decisions", "from installation_settings where", "from auth.users"])
+      expect(body.indexOf(read), read).toBeGreaterThan(lock);
+    expect(src).toMatch(/create unique index if not exists installation_decisions_one_first_owner on installation_decisions \(method\) where method = 'first-owner'/);
+  });
+
+  it("the same person signing in twice at once (two callbacks) and two identities of the configured email: one S, one decision", async () => {
+    // PGlite runs one connection, so the calls queue rather than interleave; the staging race at the end proves the wait itself
+    await withRollback(db, async () => {
+      const a = await person("oWner@example.test"); const b = await person("owNer@example.test");
+      const rs = await Promise.all([firstOwner(a), firstOwner(a), firstOwner(b)]);
+      expect(rs.filter((r) => r.status === "admitted")).toHaveLength(1);
+      expect(rs.filter((r) => r.status === "refused").map((r) => r.reason)).toEqual(["closed", "closed"]);
+      expect(await count(`org_admins where effective_to is null`)).toBe(1);
+      expect(await count(`installation_decisions`)).toBe(1);
+    });
+  });
+});
+
+describe("AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision", () => {
+  let owner: string; let first: Json; let req: string;
+
+  it("admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log", async () => {
+    const before = await recorded();
+    owner = await person("Owner@Example.Test"); req = randomUUID();
+    first = await firstOwner(owner, req);
+    expect(first).toMatchObject({ status: "admitted", user_id: owner, method: "first-owner" });
+    expect(first.decision_id).toMatch(/^[0-9a-f-]{36}$/); expect(first.decided_at).toBeTruthy();
+    expect(await rpc("is_org_admin", [owner])).toBe(true);
+    expect(await rpc("is_admitted", [owner])).toBe(true);
+    const u = (await db.query<{ admitted_by: string }>(`select admitted_by from users where id = $1`, [owner])).rows[0];
+    expect(u.admitted_by).toBe(owner);   // self-admission, as bootstrap-s.sql recorded it
+    const d = (await db.query<Json>(`select id, method, actor_id, email, decided_at, request_id from installation_decisions`)).rows;
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ id: first.decision_id, method: "first-owner", actor_id: owner, email: "owner@example.test", request_id: req });
+    expect(new Date(String(d[0].decided_at instanceof Date ? d[0].decided_at.toISOString() : d[0].decided_at)).toISOString()).toBe(new Date(String(first.decided_at)).toISOString());
+    const a = (await db.query<Json>(`select created_by, effective_to from org_admins where user_id = $1`, [owner])).rows;
+    expect(a).toEqual([{ created_by: owner, effective_to: null }]);
+    expect(await recorded()).toEqual({ admins: before.admins + 1, decisions: 1, admitted: before.admitted + 1, logged: 1 });
+  });
+
+  it("a retry of the same request returns the recorded answer and records nothing more", async () => {
+    const before = await recorded();
+    expect(await firstOwner(owner, req)).toEqual(first);
+    expect(await recorded()).toEqual(before);
+  });
+
+  it("any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email", async () => {
+    const before = await recorded();
+    expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "closed" });
+    expect(await firstOwner(await person("OWNER@example.test"))).toEqual({ status: "refused", reason: "closed" });
+    expect(await recorded()).toEqual(before);
+  });
+
+  it("the configured email cannot be changed once the step has closed", async () => {
+    await expect(setEmail("someone.new@example.test")).rejects.toThrow(/ERR_CONFLICT: the first-owner step is closed/);
+    expect(await setEmail("owner@example.test")).toEqual({ status: "unchanged", first_owner_email: "owner@example.test" });
+  });
+
+  it("the step never runs again, even with no current S left", async () => {
+    await db.query(`update org_admins set effective_to = now() where user_id = $1`, [owner]);
+    try {
+      expect(await rpc("is_org_admin", [owner])).toBe(false);
+      const before = await recorded();
+      expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "closed" });
+      expect(await recorded()).toEqual(before);
+    } finally { await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [owner]); }
+  });
+
+  it("the decision is history: update, delete and truncate are refused, whatever the role", async () => {
+    await expect(db.query(`update installation_decisions set method = 'first-owner'`)).rejects.toThrow(/ERR_FORBIDDEN|immutable|append-only/);
+    await expect(db.query(`delete from installation_decisions`)).rejects.toThrow(/ERR_FORBIDDEN|immutable|append-only/);
+    await expect(db.query(`truncate installation_decisions`)).rejects.toThrow(/ERR_FORBIDDEN|truncate/i);
+    await expect(db.query(`insert into installation_decisions (method, actor_id, email, request_id) values ('first-owner', $1, 'x@example.test', $2)`, [owner, randomUUID()]))
+      .rejects.toThrow(/unique|duplicate/i);   // one first-owner decision per installation, whatever the caller
+    await expect(db.query(`insert into installation_decisions (method, actor_id, email, request_id) values ('setup-secret', $1, 'x@example.test', $2)`, [owner, randomUUID()]))
+      .rejects.toThrow(/check/i);
+  });
+
+  it("the first owner creates the first project through the admin page's transition (create_project, S only)", async () => {
+    const r = await rpc("create_project", ["First project", owner, owner, randomUUID()]);
+    expect(r).toMatchObject({ status: "created", approver_id: owner });
+  });
+});
+
+describe("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
+  it("no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value", () => {
+    const dir = join(__dirname, "..", "supabase", "migrations");
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql"))) expect(readFileSync(join(dir, f), "utf8"), f).not.toMatch(/bootstrap-s/);
+    expect(readFileSync(join(dir, "0094_first_owner.sql"), "utf8")).not.toMatch(/cyberskill/i);
+  });
+});
+
+describe("AC-DIST-08 two concurrent first sign-ins on staging (remote mode only; last, as it resets the branch)", () => {
+  it.skipIf(!REMOTE)("B's first sign-in waits for A's open transaction, then sees A's S and is refused", async () => {
+    await db.close?.(); db = await open(); await freshInstallation();   // the staging reset: no S, no decision, no settings row
+    await setEmail("owner@example.test");
+    const a = await person("owner@example.test"); const b = await person("Owner@Example.test");
+    await withSessions(db, 2, async ([sa, sb]) => {
+      await sa.query("begin");
+      const ra = (await sa.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r;
+      expect(ra.status).toBe("admitted");
+      let done = false;
+      const pb = sb.query<{ r: Json }>(call("first_owner", [b, randomUUID()]), [b, randomUUID()]).finally(() => { done = true; });
+      for (let t = 0; ; t += 50) {
+        if (done) throw new Error("first_owner did not wait for the other first sign-in: no lock orders them");
+        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
+        if (t > 10_000) throw new Error("B never blocked on A");
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await sa.query("commit");
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "closed" });
+    });
+    expect(await count(`org_admins where effective_to is null`)).toBe(1);
+    expect(await count(`installation_decisions`)).toBe(1);
+  });
+});
