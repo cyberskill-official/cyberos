@@ -32,54 +32,54 @@ def test_normalize_query_and_hash():
 
 async def test_cache_hit_and_miss(cache):
     query = "Quy định thử việc"
-    assert await cache.get(query, project_id="HRM-Core") is None
+    assert await cache.get(query, project_id="Project-A") is None
 
     stored = await cache.set(
         query=query,
-        answer="Thời gian thử việc tối đa 60 ngày theo HR-M01.",
-        citations=["HR-M01"],
-        project_id="HRM-Core",
+        answer="Thời gian thử việc tối đa 60 ngày theo SPC-1.",
+        citations=["SPC-1"],
+        project_id="Project-A",
     )
     assert stored is True
 
-    hit = await cache.get("  quy định   thử việc  ", project_id="HRM-Core")
+    hit = await cache.get("  quy định   thử việc  ", project_id="Project-A")
     assert hit is not None
-    assert hit["answer"] == "Thời gian thử việc tối đa 60 ngày theo HR-M01."
-    assert hit["citations"] == ["HR-M01"]
-    assert hit["project_id"] == "HRM-Core"
+    assert hit["answer"] == "Thời gian thử việc tối đa 60 ngày theo SPC-1."
+    assert hit["citations"] == ["SPC-1"]
+    assert hit["project_id"] == "Project-A"
 
 
 async def test_cache_invalidation_via_version_bump(cache):
     query = "Mã dự án CyberOS"
-    await cache.set(query, "Mã dự án là CYBER-01", project_id="Personal-KB")
+    await cache.set(query, "Mã dự án là CYBER-01", project_id="Project-B")
 
-    hit = await cache.get(query, project_id="Personal-KB")
+    hit = await cache.get(query, project_id="Project-B")
     assert hit is not None
     assert hit["answer"] == "Mã dự án là CYBER-01"
 
     # Bump version
-    new_ver = await cache.bump_version("Personal-KB")
+    new_ver = await cache.bump_version("Project-B")
     assert new_ver >= 1
 
     # Old cache key should be completely invisible now (O(1) invalidation)
-    assert await cache.get(query, project_id="Personal-KB") is None
+    assert await cache.get(query, project_id="Project-B") is None
 
 
 async def test_cache_isolated_between_projects(cache):
     query = "Cấu trúc tổ chức"
-    await cache.set(query, "HRM org structure", project_id="HRM-Core")
-    await cache.set(query, "CyberOS org structure", project_id="Personal-KB")
+    await cache.set(query, "Project-A org structure", project_id="Project-A")
+    await cache.set(query, "Project-B org structure", project_id="Project-B")
 
-    hit_hrm = await cache.get(query, project_id="HRM-Core")
-    hit_pkb = await cache.get(query, project_id="Personal-KB")
+    hit_a = await cache.get(query, project_id="Project-A")
+    hit_b = await cache.get(query, project_id="Project-B")
 
-    assert hit_hrm["answer"] == "HRM org structure"
-    assert hit_pkb["answer"] == "CyberOS org structure"
+    assert hit_a["answer"] == "Project-A org structure"
+    assert hit_b["answer"] == "Project-B org structure"
 
-    # Bump HRM version only
-    await cache.bump_version("HRM-Core")
-    assert await cache.get(query, project_id="HRM-Core") is None
-    assert (await cache.get(query, project_id="Personal-KB")) is not None
+    # Bump Project-A version only
+    await cache.bump_version("Project-A")
+    assert await cache.get(query, project_id="Project-A") is None
+    assert (await cache.get(query, project_id="Project-B")) is not None
 
 
 class FailingRedis:
@@ -109,14 +109,14 @@ async def test_multi_turn_history_guardrail_and_memory_persistence(fake_redis):
 
     query = "Lương cơ bản là gì?"
     cached_answer = "Lương cơ bản là mức lương cố định ghi trong HĐLĐ."
-    await cache.set(query, cached_answer, project_id="HRM-Core")
+    await cache.set(query, cached_answer, project_id="CyberOS")
 
     # Turn 0: history is empty
     history = await memory.get_history(user_id, session_id)
     assert len(history) == 0
 
     # Simulate Turn 0 hitting cache
-    hit = await cache.get(query, project_id="HRM-Core")
+    hit = await cache.get(query, project_id="CyberOS")
     assert hit is not None
 
     # Persist turn

@@ -22,35 +22,35 @@ describe("SpecPage (/specs/[id])", () => {
   });
 
   it("renders spec content and metadata correctly", async () => {
-    mockParams.mockReturnValue({ id: "HR-M04" });
+    mockParams.mockReturnValue({ id: "SPC-1" });
     mockGetSpecContent.mockResolvedValueOnce({
-      spec_id: "HR-M04",
+      spec_id: "SPC-1",
       title: "Chính sách Chấm công và Quản lý Nghỉ phép",
-      owner: "Phòng Nhân sự",
+      owner: "Phòng Kỹ thuật",
       status: "APPROVED",
-      content: "# HR-M04 Chính sách\n\nNội dung chính sách chấm công chi tiết.",
-      content_hash: "hash_hr_m04_9999",
+      content: "# SPC-1 Chính sách\n\nNội dung chính sách chấm công chi tiết.",
+      content_hash: "hash_spc_1_9999",
     });
 
     render(<SpecPage />);
 
-    expect(await screen.findByText("HR-M04 Chính sách")).toBeTruthy();
+    expect(await screen.findByText("SPC-1 Chính sách")).toBeTruthy();
     expect(screen.getByText("Chính sách Chấm công và Quản lý Nghỉ phép")).toBeTruthy();
-    expect(screen.getByText("Phòng Nhân sự")).toBeTruthy();
+    expect(screen.getByText("Phòng Kỹ thuật")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();
-    expect(screen.getByText(/hash_hr_m04_9999/)).toBeTruthy();
+    expect(screen.getByText(/hash_spc_1_9999/)).toBeTruthy();
     expect(screen.getByText("Nội dung chính sách chấm công chi tiết.")).toBeTruthy();
   });
 
   it("copies markdown content to clipboard", async () => {
-    mockParams.mockReturnValue({ id: "PKB-01" });
+    mockParams.mockReturnValue({ id: "SPC-2" });
     mockGetSpecContent.mockResolvedValueOnce({
-      spec_id: "PKB-01",
+      spec_id: "SPC-2",
       title: "Kiến trúc Hệ thống",
-      owner: "Ryan Truong",
+      owner: "Engineering",
       status: "APPROVED",
       content: "# Content To Copy",
-      content_hash: "hash_pkb_01",
+      content_hash: "hash_spc_02",
     });
 
     const writeTextMock = vi.fn().mockResolvedValue(undefined);

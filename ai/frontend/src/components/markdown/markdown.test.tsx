@@ -85,7 +85,7 @@ describe("Images in an answer", () => {
 
 describe("cleanMarkdown and standard Markdown rendering", () => {
   it("strips YAML frontmatter and HTML comments outside code blocks", () => {
-    const raw = `---\nid: "HR-M05"\ntitle: "Test"\n---\n\n# Heading\n<!-- DOCX_P0310 -->\nParagraph.`;
+    const raw = `---\nid: "SPC-01"\ntitle: "Test"\n---\n\n# Heading\n<!-- DOCX_P0310 -->\nParagraph.`;
     expect(cleanMarkdown(raw).trim()).toBe("# Heading\n\nParagraph.");
   });
 

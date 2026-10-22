@@ -166,18 +166,21 @@ def test_each_tool_says_what_it_is_doing_with_its_arguments():
     assert SearchSddKnowledge().status_text({"query": "IPN VNPay"}) == "🔍 Đang tìm kiếm trong kho Spec: “IPN VNPay”..."
     assert GetFullSpecContent().status_text({"spec_id": "SPC-2"}) == "📄 Đang đọc tài liệu SPC-2..."
     assert GetFullSpecContent().status_text({}) == "📄 Đang đọc tài liệu ..."  # a missing argument stays empty
-    assert VerifyCitation().status_text({"spec_id": "HR-M05"}) == "🔎 Đang đối soát đoạn trích với tài liệu HR-M05..."
+    assert (
+        VerifyCitation().status_text({"spec_id": "SPC-PAYROLL-01"})
+        == "🔎 Đang đối soát đoạn trích với tài liệu SPC-PAYROLL-01..."
+    )
 
 
 async def test_verify_citation_validates_exact_and_multiline_quotes():
     docs = FakeDocuments(
         {
-            "HR-M05": SpecDocument(
-                "HR-M05",
+            "SPC-PAYROLL-01": SpecDocument(
+                "SPC-PAYROLL-01",
                 "Quy định chấm công và tính lương",
                 (
-                    "---\nid: HR-M05\ntitle: Quy định chấm công và tính lương\n"
-                    "owner: Ryan Truong\nstatus: active\n---\n"
+                    "---\nid: SPC-PAYROLL-01\ntitle: Quy định chấm công và tính lương\n"
+                    "owner: CyberOS Core Team\nstatus: active\n---\n"
                     "# 1. Tổng quan\n"
                     "Thời gian làm việc tiêu chuẩn là 8 giờ mỗi ngày.\n\n"
                     "## 1.2 Làm thêm giờ\n"
@@ -191,16 +194,16 @@ async def test_verify_citation_validates_exact_and_multiline_quotes():
 
     # Match across whitespace and newlines
     out = await tool.execute(
-        {"spec_id": "HR-M05", "quote": "Mức lương làm thêm giờ vào ngày nghỉ là 200%"},
+        {"spec_id": "SPC-PAYROLL-01", "quote": "Mức lương làm thêm giờ vào ngày nghỉ là 200%"},
         ctx,
     )
     assert "✅ XÁC THỰC THÀNH CÔNG" in out
     assert "Mục chứa trích dẫn: ## 1.2 Làm thêm giờ" in out
-    assert sources_in(out) == {"HR-M05": "Quy định chấm công và tính lương"}
+    assert sources_in(out) == {"SPC-PAYROLL-01": "Quy định chấm công và tính lương"}
 
     # Mismatch
     mismatch = await tool.execute(
-        {"spec_id": "HR-M05", "quote": "Mức lương làm thêm giờ là 500% tiền lương"},
+        {"spec_id": "SPC-PAYROLL-01", "quote": "Mức lương làm thêm giờ là 500% tiền lương"},
         ctx,
     )
     assert "⚠️ CẢNH BÁO: Không tìm thấy đoạn trích" in mismatch

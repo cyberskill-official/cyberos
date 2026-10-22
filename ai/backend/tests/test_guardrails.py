@@ -128,9 +128,11 @@ def test_a_spec_that_only_mentions_another_does_not_back_a_citation_of_it():
 
 
 def test_valid_sub_blocks_present_in_read_spec_are_not_flagged():
-    tools = [ToolMessage("HR-M05 — Module Payroll\nChi tiết xem UC-PRG-02 và bảng DOCX_TABLE_025.", tool_call_id="c1")]
-    valid_answer = AIMessage("Theo quy trình [UC-PRG-02] và [DOCX_TABLE_025] của [Module Payroll](HR-M05).")
+    tools = [
+        ToolMessage("SPC-PAYROLL-01 — Module Payroll\nChi tiết xem UC-PRG-02 và bảng TABLE_025.", tool_call_id="c1")
+    ]
+    valid_answer = AIMessage("Theo quy trình [UC-PRG-02] và [TABLE_025] của [Module Payroll](SPC-PAYROLL-01).")
     assert unknown_citations(valid_answer, tools) == []
 
-    faked_answer = AIMessage("Theo quy trình [UC-FAKED-99] của [Module Payroll](HR-M05).")
+    faked_answer = AIMessage("Theo quy trình [UC-FAKED-99] của [Module Payroll](SPC-PAYROLL-01).")
     assert unknown_citations(faked_answer, tools) == ["UC-FAKED-99"]

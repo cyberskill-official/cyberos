@@ -68,7 +68,7 @@ def resolve_spec_path(knowledge_dir: Path, spec_id: str) -> Path:
     if direct.is_file() and str(direct).startswith(str(base_dir)):
         return direct
 
-    # 2. Search in project subdirectories (HRM-Core/, adrs/, exemplars/, etc.)
+    # 2. Search in project subdirectories (specs/, adrs/, exemplars/, etc.)
     for f in knowledge_dir.rglob(f"{spec_id}.md"):
         if f.is_file() and "proposals" not in f.parts and str(f.resolve()).startswith(str(base_dir)):
             return f.resolve()

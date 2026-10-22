@@ -164,7 +164,7 @@ async def chat(
 ) -> ChatResponse:
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
     tool_ctx = getattr(request.app.state, "tool_context", None)
-    project_id = getattr(tool_ctx, "project_id", "Personal-KB") if tool_ctx else "Personal-KB"
+    project_id = getattr(tool_ctx, "project_id", "CyberOS") if tool_ctx else "CyberOS"
     memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
     history = await memory.get_history(user.id, body.session_id) if memory else []
 
@@ -204,7 +204,7 @@ async def chat_stream(
 ) -> StreamingResponse:
     """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
     tool_ctx = getattr(request.app.state, "tool_context", None)
-    project_id = getattr(tool_ctx, "project_id", "Personal-KB") if tool_ctx else "Personal-KB"
+    project_id = getattr(tool_ctx, "project_id", "CyberOS") if tool_ctx else "CyberOS"
     memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
     history = await memory.get_history(user.id, body.session_id) if memory else []
 

@@ -5,8 +5,7 @@ chat UI: Next.js in `frontend/`.
 
 Docs (issue 4.4): [architecture](docs/architecture.md) (components, a chat turn, ingestion, deployment),
 [add a tool](docs/add-a-tool.md) (step by step, with a Hello World tool), [prompt dictionary](docs/prompts.md)
-(every prompt, for PO/SA), [handover](docs/handover.md) (accounts, settings, runbook, backup, Langfuse, evaluation),
-and [deployment & testing guide (HTML)](docs/DEPLOYMENT_AND_TESTING_GUIDE.html) (`open ai/docs/DEPLOYMENT_AND_TESTING_GUIDE.html`).
+(every prompt, for PO/SA), and [handover](docs/handover.md) (accounts, settings, runbook, backup, Langfuse, evaluation).
 
 ## Run
 

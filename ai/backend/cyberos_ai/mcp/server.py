@@ -1,4 +1,4 @@
-"""Model Context Protocol (MCP) server implementation for Personal-KB.
+"""Model Context Protocol (MCP) server implementation for CyberOS AI.
 
 Exposes tools and resources for AI agents (Cursor, Claude Desktop, Antigravity, etc.)
 over standard Model Context Protocol.
@@ -64,17 +64,17 @@ def setup_mcp_context(ctx: ToolContext) -> None:
 def create_mcp_server() -> MCPServer:
     """Build and configure the MCPServer instance with tools and resources."""
     server = MCPServer(
-        name="personal-kb",
+        name="cyberos-ai",
         version="0.1.0",
-        instructions="Personal Knowledge Base (Personal-KB) MCP Server for searching and reading system specs.",
+        instructions="CyberOS AI Knowledge Base MCP Server for searching and reading system specs.",
     )
 
     @server.tool(
         name="search_knowledge",
         description=(
-            "Tìm kiếm ngữ nghĩa và quan hệ trong kho tri thức tài liệu đặc tả nghiệp vụ (Personal-KB). "
+            "Tìm kiếm ngữ nghĩa và quan hệ trong kho tri thức tài liệu đặc tả nghiệp vụ CyberOS. "
             "Trả về các đoạn trích có điểm tương đồng cao nhất kèm tiêu đề mục và mã Spec ID. "
-            "Có thể chỉ định 'project' để thu hẹp phạm vi tìm kiếm (ví dụ: 'HRM-Core', 'MyNotch', 'Personal-KB')."
+            "Có thể chỉ định 'project' để thu hẹp phạm vi tìm kiếm (ví dụ: 'CyberOS', 'SDD')."
         ),
     )
     async def search_knowledge(query: str, limit: int = 5, project: str = "") -> str:
@@ -212,7 +212,7 @@ def create_mcp_server() -> MCPServer:
         name="list_specs",
         description=(
             "Liệt kê danh mục tất cả các tài liệu đặc tả (Spec) hiện có trong kho tri thức kèm mã ID, tiêu đề, "
-            "dự án, tác giả/owner và trạng thái. Có thể lọc theo tham số 'project' (ví dụ: 'HRM-Core', 'MyNotch', 'Personal-KB')."
+            "dự án, tác giả/owner và trạng thái. Có thể lọc theo tham số 'project' (ví dụ: 'CyberOS', 'SDD')."
         ),
     )
     async def list_specs(project: str = "") -> str:
@@ -233,7 +233,8 @@ def create_mcp_server() -> MCPServer:
             if proj_filter and doc_proj.lower() != proj_filter.lower():
                 continue
 
-            lines.append(f"- **{doc.spec_id}** [Dự án: {doc_proj}]: {doc.title or doc.spec_id} (Tác giả: {owner} | Trạng thái: {status})")
+            label = f"- **{doc.spec_id}** [Dự án: {doc_proj}]: {doc.title or doc.spec_id}"
+            lines.append(f"{label} (Tác giả: {owner} | Trạng thái: {status})")
 
         return "\n".join(lines)
 
@@ -241,7 +242,7 @@ def create_mcp_server() -> MCPServer:
         name="recall_guardrails",
         description=(
             "Truy xuất các Ràng buộc phủ định (Negative Constraints) và Cạm bẫy kiến trúc (Gotchas) "
-            "bắt buộc phải tuân thủ cho một dự án cụ thể ('HRM-Core', 'Personal-KB', 'MyNotch'). "
+            "bắt buộc phải tuân thủ cho một dự án cụ thể ('CyberOS', 'SDD'). "
             "Dùng TRƯỚC KHI sinh mã nguồn, viết hàm tính toán, hoặc thiết kế schema/API. "
             "Có thể chỉ định 'topic' (ví dụ: 'payroll', 'timesheet', 'leave', 'employee', 'general') "
             "để thu hẹp phạm vi. Luôn áp dụng luật Top-3 Hard Limit để bảo vệ Context Window."
@@ -252,24 +253,20 @@ def create_mcp_server() -> MCPServer:
         ctx = _context_holder.get()
         p = project.strip().upper()
         if not p:
-            return "Lỗi: Tham số 'project' không được để trống (ví dụ: 'HRM-Core', 'Personal-KB')."
+            return "Lỗi: Tham số 'project' không được để trống (ví dụ: 'CyberOS', 'SDD')."
 
         # Determine target spec_id for guardrails
-        target_spec_id = (
-            "HR-GOTCHAS"
-            if ("HR" in p or "HRM" in p)
-            else "PKB-GOTCHAS"
-            if ("PKB" in p or "PERSONAL" in p)
-            else None
-        )
-
-        if not target_spec_id and ctx.documents:
+        target_spec_id = None
+        if ctx.documents:
             all_docs = await ctx.documents.all()
             for doc in all_docs:
+                if doc.spec_id.upper() == f"{p}-GOTCHAS":
+                    target_spec_id = doc.spec_id
+                    break
                 if "GOTCHA" in doc.spec_id.upper() or "GUARDRAIL" in doc.spec_id.upper():
                     meta, _ = parse_frontmatter(doc.content)
                     doc_proj = (meta.get("project") or meta.get("project_id") or "").upper()
-                    if p in doc_proj or doc_proj in p:
+                    if p in doc_proj or doc_proj in p or not doc_proj:
                         target_spec_id = doc.spec_id
                         break
 
@@ -310,11 +307,11 @@ def create_mcp_server() -> MCPServer:
         # Filter by topic if provided
         t = topic.strip().lower()
         topic_map = {
-            "payroll": ["lương", "m04", "payroll", "thuế", "bảo hiểm", "decimal", "float", "nc-hr-04", "nc-hr-001"],
-            "timesheet": ["chấm công", "m02", "timesheet", "ca đêm", "khóa sổ", "locked", "nc-hr-02"],
-            "leave": ["phép", "m03", "leave", "nghỉ", "đơn", "nc-hr-03"],
-            "employee": ["nhân sự", "hồ sơ", "m01", "hợp đồng", "delete", "soft delete", "nc-hr-01"],
-            "general": ["chung", "cross-cutting", "sql", "float", "timezone", "nc-hr-00"],
+            "payroll": ["lương", "payroll", "thuế", "bảo hiểm", "decimal", "float", "salary"],
+            "timesheet": ["chấm công", "timesheet", "ca đêm", "khóa sổ", "locked"],
+            "leave": ["phép", "leave", "nghỉ", "đơn"],
+            "employee": ["nhân sự", "hồ sơ", "hợp đồng", "delete", "soft delete", "auth"],
+            "general": ["chung", "cross-cutting", "sql", "float", "timezone"],
         }
 
         scored_constraints: list[tuple[int, dict[str, any]]] = []
@@ -350,7 +347,7 @@ def create_mcp_server() -> MCPServer:
         selected = filtered[:max_items]
 
         out = [
-            f"🛡️ [REFLECTIVE MEMORY] ACTIVE GUARDRAILS & NEGATIVE CONSTRAINTS",
+            "🛡️ [REFLECTIVE MEMORY] ACTIVE GUARDRAILS & NEGATIVE CONSTRAINTS",
             f"Dự án: {project} | Nguồn: {target_spec_id} | Chủ đề: {topic or 'Toàn dự án'}",
             f"Số lượng áp dụng: {len(selected)} (Áp dụng luật Top-3 Hard Limit để bảo vệ Context Window)\n",
         ]
@@ -370,7 +367,7 @@ def create_mcp_server() -> MCPServer:
             "Truy xuất Mã nguồn Mẫu Chuẩn mực (Golden Few-Shot Exemplar) phục vụ sinh code và triển khai. "
             "Dùng khi Agent cần viết code (tính lương, chấm công, viết MCP tool, v.v.) để tham chiếu "
             "mã nguồn mẫu chuẩn sản xuất (Production-Grade Code) thay vì tự suy đoán. "
-            "Tham số: 'project' (ví dụ: 'HRM-Core', 'Personal-KB') và 'pattern' (ví dụ: 'payroll', 'timesheet', 'mcp')."
+            "Tham số: 'project' (ví dụ: 'CyberOS', 'SDD') và 'pattern' (ví dụ: 'payroll', 'timesheet', 'mcp')."
         ),
     )
     async def recall_exemplar(project: str, pattern: str = "") -> str:
@@ -378,36 +375,27 @@ def create_mcp_server() -> MCPServer:
         ctx = _context_holder.get()
         p = project.strip().upper()
         if not p:
-            return "Lỗi: Tham số 'project' không được để trống (ví dụ: 'HRM-Core', 'Personal-KB')."
+            return "Lỗi: Tham số 'project' không được để trống (ví dụ: 'CyberOS', 'SDD')."
 
         target_spec_id = None
         pat = pattern.strip().lower()
 
-        # Pattern mapping for HRM-Core
-        if "HR" in p or "HRM" in p:
-            if any(k in pat for k in ["payroll", "lương", "salary", "pit", "tax", "ex-001"]):
-                target_spec_id = "HR-EX-001"
-            elif any(k in pat for k in ["timesheet", "chấm công", "locked", "adjustment", "ca kíp", "ex-002"]):
-                target_spec_id = "HR-EX-002"
-            else:
-                target_spec_id = "HR-EX-001"  # Default exemplar for HRM
-
-        # Pattern mapping for Personal-KB
-        elif "PERSONAL" in p or "PKB" in p:
-            if any(k in pat for k in ["mcp", "tool", "server", "ex-001"]):
-                target_spec_id = "PKB-EX-001"
-            else:
-                target_spec_id = "PKB-EX-001"
-
-        if not target_spec_id and ctx.documents:
+        if ctx.documents:
             all_docs = await ctx.documents.all()
             for doc in all_docs:
                 if "EX-" in doc.spec_id.upper() or "EXEMPLAR" in doc.spec_id.upper():
                     meta, _ = parse_frontmatter(doc.content)
                     doc_proj = (meta.get("project") or meta.get("project_id") or "").upper()
-                    if p in doc_proj or doc_proj in p:
-                        target_spec_id = doc.spec_id
-                        break
+                    if p in doc_proj or doc_proj in p or not doc_proj:
+                        matches_pattern = (
+                            not pat
+                            or pat in doc.spec_id.lower()
+                            or pat in doc.title.lower()
+                            or pat in doc.content.lower()
+                        )
+                        if matches_pattern:
+                            target_spec_id = doc.spec_id
+                            break
 
         if not target_spec_id:
             return f"Không tìm thấy Golden Exemplar nào cho dự án '{project}' với pattern '{pattern}'."
@@ -427,25 +415,28 @@ def create_mcp_server() -> MCPServer:
         lines = [
             f"📦 [GOLDEN EXEMPLAR] MÃ NGUỒN MẪU CHUẨN MỰC: {doc.title or target_spec_id}",
             f"- Mã tài liệu: {target_spec_id} | Dự án: {meta.get('project', project)} | Ngôn ngữ: {language}",
-            f"- Tầng trí nhớ: Procedural Memory (Production Pattern)",
-            f"",
+            "- Tầng trí nhớ: Procedural Memory (Production Pattern)",
+            "",
             f"```{language}",
             code_content,
-            f"```",
-            f"",
-            f"💡 HƯỚNG DẪN DÀNH CHO AGENT:",
-            f"- Hãy đối chiếu logic, cấu trúc type hints và các ràng buộc phủ định trong đoạn code mẫu trên.",
-            f"- Áp dụng trực tiếp vào giải pháp của bạn; không tự ý hạ cấp sang kiểu dữ liệu kém an toàn (như float).",
+            "```",
+            "",
+            "💡 HƯỚNG DẪN DÀNH CHO AGENT:",
+            "- Hãy đối chiếu logic, cấu trúc type hints và các ràng buộc phủ định trong đoạn code mẫu trên.",
+            "- Áp dụng trực tiếp vào giải pháp của bạn; không tự ý hạ cấp sang kiểu dữ liệu kém an toàn (như float).",
         ]
         return "\n".join(lines)
 
     @server.tool(
         name="propose_knowledge_update",
         description=(
-            "Đề xuất cập nhật hoặc bổ sung tri thức mới vào tài liệu Spec (tạo proposal ở trạng thái PENDING cho con người duyệt). "
-            "LƯU Ý QUAN TRỌNG: Hệ thống có cơ chế Chống trùng lặp (Deduplication). Nếu nội dung đã có trong tài liệu gốc "
-            "hoặc đã có đề xuất tương tự đang chờ duyệt / đã duyệt, yêu cầu sẽ bị từ chối. "
-            "Agent BẮT BUỘC nên gọi 'search_knowledge' hoặc 'get_spec_content' để kiểm tra trước xem nội dung đã có chưa."
+            "Đề xuất cập nhật hoặc bổ sung tri thức mới vào tài liệu Spec "
+            "(tạo proposal ở trạng thái PENDING cho con người duyệt). "
+            "LƯU Ý QUAN TRỌNG: Hệ thống có cơ chế Chống trùng lặp (Deduplication). "
+            "Nếu nội dung đã có trong tài liệu gốc hoặc đã có đề xuất tương tự "
+            "đang chờ duyệt / đã duyệt, yêu cầu sẽ bị từ chối. "
+            "Agent BẮT BUỘC nên gọi 'search_knowledge' hoặc 'get_spec_content' "
+            "để kiểm tra trước xem nội dung đã có chưa."
         ),
     )
     async def propose_knowledge_update(

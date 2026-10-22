@@ -53,7 +53,7 @@ export default function ApprovalsPage() {
 
   // Modal create proposal
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [newSpecId, setNewSpecId] = useState("HR-M04");
+  const [newSpecId, setNewSpecId] = useState("SPC-1");
   const [newTitle, setNewTitle] = useState("");
   const [newSection, setNewSection] = useState("");
   const [newAction, setNewAction] = useState<"UPDATE_SECTION" | "CREATE_DOCUMENT" | "REPLACE_DOCUMENT">(
@@ -672,7 +672,7 @@ export default function ApprovalsPage() {
                     <input
                       type="text"
                       required
-                      placeholder="VD: HR-M04, HR-M01..."
+                      placeholder="VD: SPC-1, SPC-2..."
                       value={newSpecId}
                       onChange={(e) => setNewSpecId(e.target.value)}
                       className="w-full rounded-sm border border-border bg-background px-3 py-1.5 text-xs font-mono outline-none focus:border-foreground/40 focus:ring-1 focus:ring-ring"

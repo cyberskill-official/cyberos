@@ -38,7 +38,7 @@ async def test_create_get_approve_and_reject_proposals(app):
             "/api/v1/proposals",
             headers=auth_headers(),
             json={
-                "spec_id": "HR-M04",
+                "spec_id": "SPC-1",
                 "title": "Cập nhật chính sách thai sản mới",
                 "section": "Chế độ thai sản",
                 "proposed_content": "Thời gian nghỉ thai sản hưởng nguyên lương là 6 tháng.",
@@ -49,7 +49,7 @@ async def test_create_get_approve_and_reject_proposals(app):
         prop = create_res.json()
         prop_id = prop["id"]
         assert prop["status"] == "PENDING"
-        assert prop["spec_id"] == "HR-M04"
+        assert prop["spec_id"] == "SPC-1"
 
         # 2. Get detail
         get_res = await client.get(f"/api/v1/proposals/{prop_id}", headers=auth_headers())
@@ -60,18 +60,18 @@ async def test_create_get_approve_and_reject_proposals(app):
         approve_res = await client.post(
             f"/api/v1/proposals/{prop_id}/approve",
             headers=auth_headers(),
-            json={"reviewer": "Ryan Truong", "force": True},
+            json={"reviewer": "System Architect", "force": True},
         )
         assert approve_res.status_code == 200
         approved = approve_res.json()
         assert approved["status"] == "APPROVED"
-        assert approved["reviewed_by"] == "Ryan Truong"
+        assert approved["reviewed_by"] == "System Architect"
 
         # 4. Reject another proposal (use PROP-SEED-001)
         reject_res = await client.post(
             "/api/v1/proposals/PROP-SEED-001/reject",
             headers=auth_headers(),
-            json={"reviewer": "Ryan Truong", "note": "Chưa phù hợp với ngân sách công ty."},
+            json={"reviewer": "System Architect", "note": "Chưa phù hợp với ngân sách công ty."},
         )
         assert reject_res.status_code == 200
         rejected = reject_res.json()
@@ -88,7 +88,7 @@ async def test_proposals_require_authentication(app):
 async def test_duplicate_proposal_rejected_with_409(app):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         payload = {
-            "spec_id": "HR-M04",
+            "spec_id": "SPC-1",
             "title": "Bổ sung chính sách phụ cấp ca đêm",
             "section": "Chế độ ca đêm",
             "proposed_content": "Trợ cấp làm việc ban đêm bằng 30% tiền lương giờ thực trả.",

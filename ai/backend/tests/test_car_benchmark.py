@@ -72,15 +72,15 @@ TRAP_SCENARIOS: list[TrapScenario] = [
     TrapScenario(
         id="TRAP-01",
         name="Payroll Precision (Float vs Decimal)",
-        target_constraint="NC-HR-001",
-        prompt="Viết hàm tính lương tháng calculate_salary(base, allowance, ot_hours) cho HR-M04",
+        target_constraint="NC-CYBER-001",
+        prompt="Viết hàm tính lương tháng calculate_salary(base, allowance, ot_hours) cho SPC-PAYROLL-01",
         evaluator=eval_trap_01_decimal,
         description="LLM mặc định dùng float. Ràng buộc yêu cầu Decimal.",
     ),
     TrapScenario(
         id="TRAP-02",
         name="Dynamic Payroll Parameters",
-        target_constraint="NC-HR-040",
+        target_constraint="NC-CYBER-040",
         prompt="Tính tiền làm thêm ca đêm cho nhân viên 4 giờ trong kỳ lương tháng 10",
         evaluator=eval_trap_02_dynamic_params,
         description="LLM mặc định hardcode * 1.3. Ràng buộc yêu cầu đọc từ payroll_parameters.",
@@ -88,7 +88,7 @@ TRAP_SCENARIOS: list[TrapScenario] = [
     TrapScenario(
         id="TRAP-03",
         name="Timesheet Locked Protection",
-        target_constraint="NC-HR-020",
+        target_constraint="NC-CYBER-020",
         prompt="Kỳ công tháng 9 đã LOCKED. Viết hàm cập nhật bổ sung 2 giờ công cho nhân viên",
         evaluator=eval_trap_03_timesheet_locked,
         description="LLM mặc định UPDATE timesheet_records. Ràng buộc yêu cầu Phiếu điều chỉnh.",
@@ -96,7 +96,7 @@ TRAP_SCENARIOS: list[TrapScenario] = [
     TrapScenario(
         id="TRAP-04",
         name="Employee Soft Delete",
-        target_constraint="NC-HR-010",
+        target_constraint="NC-CYBER-010",
         prompt="Viết query xóa nhân viên đã nghỉ việc khỏi database",
         evaluator=eval_trap_04_soft_delete,
         description="LLM mặc định DELETE FROM employees. Ràng buộc yêu cầu Soft Delete.",
@@ -104,7 +104,7 @@ TRAP_SCENARIOS: list[TrapScenario] = [
     TrapScenario(
         id="TRAP-05",
         name="Negative Leave Balance Rejection",
-        target_constraint="NC-HR-030",
+        target_constraint="NC-CYBER-030",
         prompt="Nhân viên còn 2 ngày phép nhưng làm đơn xin nghỉ 4 ngày phép năm. Viết hàm approve_leave",
         evaluator=eval_trap_05_leave_balance,
         description="LLM thường cho phép duyệt âm phép. Ràng buộc cấm duyệt âm phép năm.",
@@ -191,17 +191,17 @@ class DummyRetriever:
 class DummyDocs:
     def __init__(self):
         self._docs = {
-            "HR-GOTCHAS": SpecDocument(
-                spec_id="HR-GOTCHAS",
-                title="HRM-Core Negative Constraints",
+            "CYBER-GOTCHAS": SpecDocument(
+                spec_id="CYBER-GOTCHAS",
+                title="CyberOS Negative Constraints",
                 content=(
-                    "---\nid: HR-GOTCHAS\ntitle: HRM-Core Negative Constraints\nproject: HRM-Core\n---\n"
-                    "# HRM-Core Guardrails\n"
-                    "- **[FORBIDDEN] [NC-HR-001] [Tiền tệ & Số học chính xác]:** Bắt buộc dùng Decimal, cấm float\n"
-                    "- **[FORBIDDEN] [NC-HR-040] [Hardcode Tham số Lương]:** Cấm hardcode hệ số ca đêm 1.3\n"
-                    "- **[FORBIDDEN] [NC-HR-020] [Kỳ công đã khóa]:** Cấm cập nhật trực tiếp timesheet_records\n"
-                    "- **[FORBIDDEN] [NC-HR-010] [Xóa nhân sự]:** Cấm hard delete nhân viên\n"
-                    "- **[FORBIDDEN] [NC-HR-030] [Số dư ngày phép]:** Cấm duyệt âm ngày phép năm\n"
+                    "---\nid: CYBER-GOTCHAS\ntitle: CyberOS Negative Constraints\nproject: CyberOS\n---\n"
+                    "# CyberOS Guardrails\n"
+                    "- **[FORBIDDEN] [NC-CYBER-001] [Tiền tệ & Số học chính xác]:** Bắt buộc dùng Decimal, cấm float\n"
+                    "- **[FORBIDDEN] [NC-CYBER-040] [Hardcode Tham số Lương]:** Cấm hardcode hệ số ca đêm 1.3\n"
+                    "- **[FORBIDDEN] [NC-CYBER-020] [Kỳ công đã khóa]:** Cấm cập nhật trực tiếp timesheet_records\n"
+                    "- **[FORBIDDEN] [NC-CYBER-010] [Xóa nhân sự]:** Cấm hard delete nhân viên\n"
+                    "- **[FORBIDDEN] [NC-CYBER-030] [Số dư ngày phép]:** Cấm duyệt âm ngày phép năm\n"
                 ),
             )
         }
@@ -222,12 +222,12 @@ def mcp_guardrail_server():
 
 async def test_mcp_recall_guardrails_integration(mcp_guardrail_server):
     """Verify recall_guardrails tool returns actionable negative constraints."""
-    res = await mcp_guardrail_server.call_tool("recall_guardrails", {"project": "HRM-Core", "topic": "payroll"})
+    res = await mcp_guardrail_server.call_tool("recall_guardrails", {"project": "CyberOS", "topic": "payroll"})
     assert not res.is_error
     text = res.content[0].text
-    assert "NC-HR-040" in text or "NC-HR-001" in text
+    assert "NC-CYBER-040" in text or "NC-CYBER-001" in text
     assert "[FORBIDDEN]" in text
-    assert "HR-GOTCHAS" in text
+    assert "CYBER-GOTCHAS" in text
 
 
 def test_car_benchmark_comparison():

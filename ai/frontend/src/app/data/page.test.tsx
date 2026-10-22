@@ -212,8 +212,8 @@ describe("DataManagementHubPage (/data)", () => {
       total_specs: 2,
       total_chunks: 10,
       storage_backend: "PostgreSQL 17 + pgvector",
-      projects: ["Personal-KB", "HRM-Core"],
-      project_counts: { "Personal-KB": 1, "HRM-Core": 1 },
+      projects: ["Personal-KB", "CyberOS-Mock"],
+      project_counts: { "Personal-KB": 1, "CyberOS-Mock": 1 },
       items: [
         {
           spec_id: "PKB-01",
@@ -227,10 +227,10 @@ describe("DataManagementHubPage (/data)", () => {
           last_modified: "2026-10-20T00:00:00Z",
         },
         {
-          spec_id: "HR-M04",
-          title: "Đặc tả Tính lương HRM",
-          project_id: "HRM-Core",
-          file_name: "HR-M04.md",
+          spec_id: "SPC-PAYROLL-01",
+          title: "Đặc tả Tính lương Mock",
+          project_id: "CyberOS-Mock",
+          file_name: "SPC-PAYROLL-01.md",
           file_size_bytes: 2048,
           chunk_count: 5,
           in_vector_db: true,
@@ -243,16 +243,16 @@ describe("DataManagementHubPage (/data)", () => {
     render(<DataManagementHubPage />);
 
     expect(await screen.findByText("Kiến trúc Tổng thể Personal-KB")).toBeTruthy();
-    expect(screen.getAllByText("HRM-Core").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("Đặc tả Tính lương HRM")).toBeTruthy();
+    expect(screen.getAllByText("CyberOS-Mock").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Đặc tả Tính lương Mock")).toBeTruthy();
 
     // Verify project badges exist
     const pkbBadges = screen.getAllByText("Personal-KB");
     expect(pkbBadges.length).toBeGreaterThanOrEqual(1);
 
-    // Click project tab "HRM-Core"
-    const hrmTab = screen.getByRole("button", { name: /HRM-Core/i });
-    fireEvent.click(hrmTab);
-    expect(mockListCatalog).toHaveBeenCalledWith("HRM-Core");
+    // Click project tab "CyberOS-Mock"
+    const mockTab = screen.getByRole("button", { name: /CyberOS-Mock/i });
+    fireEvent.click(mockTab);
+    expect(mockListCatalog).toHaveBeenCalledWith("CyberOS-Mock");
   });
 });

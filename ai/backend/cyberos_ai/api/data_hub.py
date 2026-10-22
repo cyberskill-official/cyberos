@@ -1,4 +1,4 @@
-"""Data Management & Storage Hub APIs for Personal-KB (/api/v1/data).
+"""Data Management & Storage Hub APIs for CyberOS (/api/v1/data).
 
 Supports Dynamic Storage Adapter:
 - Qdrant Vector Engine (when memory_backend == 'qdrant-neo4j')
@@ -8,11 +8,11 @@ Supports Dynamic Storage Adapter:
 - Proposals Staging (JSON Governance)
 """
 
-from datetime import UTC, datetime
 import logging
-from pathlib import Path
 import re
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/v1/data", tags=["data-hub"])
 class CatalogItem(BaseModel):
     spec_id: str
     title: str
-    project_id: str = "Personal-KB"
+    project_id: str = "CyberOS"
     file_name: str
     file_size_bytes: int
     chunk_count: int
@@ -103,7 +103,7 @@ class HitItem(BaseModel):
     source: str
     score: float
     text_preview: str
-    project_id: str = "Personal-KB"
+    project_id: str = "CyberOS"
 
 
 class RetrievalTestResponse(BaseModel):
@@ -117,16 +117,15 @@ class RetrievalTestResponse(BaseModel):
 
 def get_knowledge_dir() -> Path:
     candidates = [
+        Path("mock_data"),
+        Path("../mock_data"),
         Path("knowledge"),
         Path("../knowledge"),
-        Path("Personal-KB/knowledge"),
-        Path("/Users/ryantruong/Project/personal-kb/knowledge"),
-        Path("/Users/ryantruong/Project/CyberOS/ai/knowledge"),
     ]
     for cand in candidates:
         if cand.exists() and cand.is_dir():
             return cand.resolve()
-    d = Path("knowledge")
+    d = Path("mock_data")
     d.mkdir(parents=True, exist_ok=True)
     return d.resolve()
 
@@ -143,7 +142,7 @@ def extract_title(content: str, default: str) -> str:
     return default
 
 
-def extract_project(file_path: Path, content: str, default: str = "Personal-KB") -> str:
+def extract_project(file_path: Path, content: str, default: str = "CyberOS") -> str:
     fm_match = re.search(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
     if fm_match:
         proj_line = re.search(r"^(?:project|project_id):\s*(.*)$", fm_match.group(1), re.MULTILINE)
@@ -170,12 +169,12 @@ def find_spec_path(knowledge_dir: Path, spec_id: str) -> Path | None:
     return None
 
 
-def safe_create_spec_path(knowledge_dir: Path, spec_id: str, project_id: str = "Personal-KB") -> Path:
+def safe_create_spec_path(knowledge_dir: Path, spec_id: str, project_id: str = "CyberOS") -> Path:
     cleaned_spec = re.sub(r"[^A-Za-z0-9_.-]", "_", spec_id)
-    cleaned_proj = re.sub(r"[^A-Za-z0-9_.-]", "_", project_id.strip()) if project_id else "Personal-KB"
+    cleaned_proj = re.sub(r"[^A-Za-z0-9_.-]", "_", project_id.strip()) if project_id else "CyberOS"
     if not cleaned_spec:
         raise HTTPException(status_code=400, detail="Mã tài liệu không hợp lệ")
-    if cleaned_proj and cleaned_proj != "Personal-KB":
+    if cleaned_proj and cleaned_proj != "CyberOS":
         proj_dir = (knowledge_dir / cleaned_proj).resolve()
         if not proj_dir.is_relative_to(knowledge_dir):
             raise HTTPException(status_code=400, detail="Đường dẫn dự án không hợp lệ (path traversal)")
@@ -283,10 +282,10 @@ async def list_catalog(request: Request, project: str | None = Query(None)) -> C
                 try:
                     content = p.read_text(encoding="utf-8")
                     title = extract_title(content, default=spec_id)
-                    spec_project = extract_project(p, content, default="Personal-KB")
+                    spec_project = extract_project(p, content, default="CyberOS")
                 except Exception:
                     title = spec_id
-                    spec_project = "Personal-KB"
+                    spec_project = "CyberOS"
 
                 all_projects.add(spec_project)
                 project_counts[spec_project] = project_counts.get(spec_project, 0) + 1
@@ -314,7 +313,7 @@ async def list_catalog(request: Request, project: str | None = Query(None)) -> C
 
     projects_list = sorted(list(all_projects))
     if not projects_list:
-        projects_list = ["Personal-KB"]
+        projects_list = ["CyberOS"]
 
     return CatalogResponse(
         total_specs=len(items),
@@ -331,7 +330,7 @@ async def upload_document(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    project_id: str = Form("Personal-KB"),
+    project_id: str = Form("CyberOS"),
 ) -> dict[str, Any]:
     """Tải lên tài liệu mới (.md, .txt), lưu vào kho knowledge và trigger nhúng vector tự động."""
     if not file.filename:
@@ -346,7 +345,7 @@ async def upload_document(
     if not cleaned_spec_id:
         cleaned_spec_id = f"doc_{int(time.time())}"
 
-    safe_project = re.sub(r"[^A-Za-z0-9_.-]", "_", project_id.strip()) if project_id else "Personal-KB"
+    safe_project = re.sub(r"[^A-Za-z0-9_.-]", "_", project_id.strip()) if project_id else "CyberOS"
     knowledge_dir = get_knowledge_dir()
     target_path = safe_create_spec_path(knowledge_dir, cleaned_spec_id, safe_project)
 
@@ -774,7 +773,7 @@ async def test_retrieval(body: RetrievalTestRequest, request: Request) -> Retrie
                 source=h.source,
                 score=round(h.score, 4),
                 text_preview=h.text[:250] + ("..." if len(h.text) > 250 else ""),
-                project_id=getattr(h, "project_id", "Personal-KB") or "Personal-KB",
+                project_id=getattr(h, "project_id", "CyberOS") or "CyberOS",
             )
         )
 

@@ -61,7 +61,7 @@ The following patterns are **STRICTLY PROHIBITED** anywhere in this codebase:
 
 ### 3.2 Typography & Density
 - **Font Family:** Neutral sans-serif for UI, monospace (`font-mono`) for all technical entities:
-  - Spec IDs (`SPC-01`, `HR-M04`)
+  - Spec IDs (`SPC-01`, `SPC-02`)
   - Chunks, tokens, hashes, latency (`14ms`, `768d`, `12 chunks`)
   - Code blocks and keyboard shortcuts (`<kbd>↵</kbd>`)
 - **Type Scale:** Compact and readable. Main text is `text-sm` (14px), metadata is `text-xs` (12px) or `text-[11px]`.

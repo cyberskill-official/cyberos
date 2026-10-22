@@ -21,7 +21,7 @@ describe("ApprovalsPage (/approvals)", () => {
   const dummyProposals = [
     {
       id: "prop-1",
-      spec_id: "HR-M04",
+      spec_id: "SPC-1",
       title: "Bổ sung chính sách làm việc từ xa WFH",
       action: "UPDATE_SECTION",
       section: "Mục 4.2",
@@ -32,7 +32,7 @@ describe("ApprovalsPage (/approvals)", () => {
     },
     {
       id: "prop-2",
-      spec_id: "PKB-02",
+      spec_id: "SPC-2",
       title: "Cập nhật thuật toán mã hoá Token",
       action: "REPLACE_DOCUMENT",
       section: "All",
@@ -147,7 +147,7 @@ describe("ApprovalsPage (/approvals)", () => {
   it("creates a new knowledge proposal", async () => {
     const createdProposal = {
       id: "prop-new",
-      spec_id: "HR-M04",
+      spec_id: "SPC-1",
       title: "Đề xuất mới từ Admin",
       action: "UPDATE_SECTION" as const,
       section: "",
@@ -184,7 +184,7 @@ describe("ApprovalsPage (/approvals)", () => {
     fireEvent.submit(submitCreateBtn.closest("form")!);
 
     expect(mockCreateProposal).toHaveBeenCalledWith({
-      spec_id: "HR-M04",
+      spec_id: "SPC-1",
       title: "Đề xuất mới từ Admin",
       section: "",
       action: "UPDATE_SECTION",

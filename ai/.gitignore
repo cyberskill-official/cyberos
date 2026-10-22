@@ -5,3 +5,4 @@ __pycache__/
 .ruff_cache/
 backend/tests/reports/
 backend/evaluation_report*.csv
+knowledge/
