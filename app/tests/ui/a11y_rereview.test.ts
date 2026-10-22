@@ -5,7 +5,7 @@
 // smoke against the real hook.
 import { describe, it, expect } from "vitest";
 import { triggerOf } from "@/ui/announce";
-import { cancelRequest } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { cancelRequest, nextJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import type { Resp } from "@/ui/outcomes";
 
 describe("M-4: Cancel request re-reads the job before announcing", () => {
@@ -16,15 +16,40 @@ describe("M-4: Cancel request re-reads the job before announcing", () => {
       return url.endsWith("/cancel") ? { ok: true, status: 200, data: { status: "cancelled", job_id: "j1" } }
         : { ok: true, status: 200, data: { job_id: "j1", state: "cancelled", status: "cancelled", reason: null, failure: null, attempts: 1, availability: [] } };
     };
-    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), say: (m) => log.push(`say ${String(m)}`), fail: () => log.push("fail") });
+    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: (m) => log.push(`say ${String(m)}`), fail: () => log.push("fail") });
     expect(log).toEqual(["call cancel", "call job", "setJob cancelled", "say Request cancelled."]);
   });
   it("a refused cancel (already finished) still applies the job's current state before the refusal", async () => {
     const log: string[] = [];
     const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: false, status: 412, data: { error: "STALE", message: "the job already finished" } }
       : { ok: true, status: 200, data: { job_id: "j1", state: "completed", status: "completed", reason: null, failure: null, attempts: 1, availability: [] } };
-    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), say: () => log.push("say"), fail: () => log.push("fail") });
+    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: () => log.push("say"), fail: () => log.push("fail") });
     expect(log).toEqual(["setJob completed", "fail"]);
+  });
+});
+
+describe("L-9: the cancel succeeded but the re-read failed", () => {
+  for (const reread of [null, { ok: false, status: 503, data: { error: "UNAVAILABLE" } }] as Resp[]) {
+    it(`applies the cancel response itself before announcing (re-read ${reread ? `HTTP ${reread.status}` : "network failure"})`, async () => {
+      const log: string[] = [];
+      const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: true, status: 200, data: { status: "cancelled", job_id: "j1" } } : reread;
+      await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: () => log.push("say"), fail: () => log.push("fail") });
+      expect(log).toEqual(["markCancelled", "say"]);
+    });
+  }
+});
+
+describe("L-10: a poll answered late never overwrites a final state of the same job", () => {
+  const job = (state: string, id = "j1") => ({ job_id: id, state, status: state, reason: null, failure: null, attempts: 1, availability: [] }) as never as Parameters<typeof nextJob>[1];
+  it("a non-final state read before the cancel, delivered after it, is ignored", () => {
+    expect(nextJob(job("cancelled"), job("waiting")).state).toBe("cancelled");
+    expect(nextJob(job("completed"), job("running")).state).toBe("completed");
+  });
+  it("otherwise the read is applied: the first read, a progression, another job", () => {
+    expect(nextJob(null, job("waiting")).state).toBe("waiting");
+    expect(nextJob(job("waiting"), job("running")).state).toBe("running");
+    expect(nextJob(job("running"), job("cancelled")).state).toBe("cancelled");
+    expect(nextJob(job("cancelled"), job("waiting", "j2")).job_id).toBe("j2");
   });
 });
 

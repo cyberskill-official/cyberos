@@ -3,6 +3,7 @@
 // work cannot be handed off), and export the complete project archive (external copies cannot be recalled). After each
 // refreshing action focus is back on the control that triggered it, or on the announced result when it is gone (AC-45, DEC-146).
 import { test, expect, content } from "./fixtures";
+import { hasSettled } from "./a11y";
 
 test("J-04 hand off and track", async ({ page, harness }) => {
   const project = await harness.project("J-04 smoke project", ["reviewer"]);
@@ -41,6 +42,8 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
   const lesson = page.getByLabel("Lesson", { exact: true });
   await lesson.focus();
+  // the move happened while the report was still in flight; otherwise the check below would pass without testing anything (N-10)
+  expect(await hasSettled(page, a), "the report settled before the person moved: the step tests nothing").toBe(false);
   await expect(page.getByText("second note, reported while moving on")).toBeVisible();
   await harness.focusKept(page, a, "report progress while the person moved to the lesson field", lesson, "Progress reported.");
   await page.unroute(slow);

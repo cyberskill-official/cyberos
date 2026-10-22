@@ -74,6 +74,8 @@ export const problems = (r: ScanReport): string[] => [
 
 /** The page's count of action results whose focus the app has placed (announce.tsx sets it on <html>). */
 const settled = (page: Page) => page.evaluate(() => Number(document.documentElement.dataset.actionSettled ?? 0));
+/** Whether the action has settled yet (its result announced, focus placed). */
+export const hasSettled = async (page: Page, a: { before: number }) => (await settled(page)) > a.before;
 
 /** Click a refreshing action's control and remember it: the handle is the element the person used, as the app remembers it. */
 export async function act(page: Page, control: Locator): Promise<{ trigger: ElementHandle<HTMLElement | SVGElement>; before: number }> {
