@@ -19,8 +19,7 @@ vi.mock("@/ops/journalStore", async () => {
   const { asRole: as } = await import("../db");
   const svc = <T>(fn: () => Promise<T>) => as(state.db!, "service_role", fn);
   return { supabaseJournalStore: () => ({
-    decisions: () => svc(async () => (await state.db!.query(`select id, project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id,
-        decided_at::text as decided_at, request_id from decisions order by decided_at, id`)).rows),
+    decisions: () => svc(async () => (await state.db!.query<{ r: unknown }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
     entries: () => svc(async () => (await state.db!.query(`select seq::int as seq, decision_id, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
     maintenanceOpen: async () => false,
     append: (es: JournalEntry[]) => svc(async () => { for (const e of es) await state.db!.query(`insert into journal (seq, decision_id, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5)`, [e.seq, e.decision_id, e.row_sha256, e.prev_sha256, e.chain_sha256]); }),

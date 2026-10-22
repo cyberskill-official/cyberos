@@ -8,8 +8,14 @@
 import { createHash } from "node:crypto";
 import type { Alert, Notifier } from "./alerts";
 
+/** Every column of `decisions` (0039 and later), all hashed. tests/journal.test.ts compares this list with the table's columns
+ *  (information_schema), so a migration adding a column fails the suite until the hash covers it. */
+export const DECISION_COLUMNS = ["actor_id", "decided_at", "gate", "generated_scope", "id", "override_id", "package_id", "project_id",
+  "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "verdict"] as const;
+/** The whole decision row, as `select *` returns it (generated_scope is jsonb, parsed). */
 export type DecisionRow = { id: string; project_id: string; package_id: string; revision_id: string; gate: number; verdict: string;
-  subject_sha256: string; actor_id: string; decided_at: string; request_id: string };
+  subject_sha256: string; actor_id: string; decided_at: string; request_id: string; override_id: string | null; submission_id: string | null;
+  generated_scope: unknown; rationale: string | null };
 export type JournalEntry = { seq: number; decision_id: string; row_sha256: string; prev_sha256: string; chain_sha256: string };
 export type JournalBreak = { kind: "seq_gap" | "prev_mismatch" | "chain_mismatch" | "row_missing" | "row_changed"; seq: number; decision_id: string };
 /** What the job reads and writes, as the service role (journalStore.ts over supabase-js; PGlite in the tests). */
@@ -35,10 +41,21 @@ export function canonicalTime(t: string): string {
   return `${new Date(ms).toISOString().slice(0, 19)}.${(m[3] ?? "").padEnd(6, "0")}Z`;
 }
 
-/** SHA-256 of the decision row's canonical form: every column, in a fixed order, under a format tag. */
+/** A JSON value with every object's keys in code-point order, at any depth (jsonb included), so key order never matters. */
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v !== null && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]));
+  return v;
+}
+
+/** SHA-256 of the decision row's canonical form: the whole row as canonical JSON (keys sorted, decided_at in canonicalTime's
+ *  form, gate as a number) under the format tag cyberos/decision/v2, the only format (v1 hashed 10 of the 14 columns and
+ *  journaled nothing deployed). A row carrying any other set of columns than DECISION_COLUMNS is refused, never hashed in part:
+ *  the run then fails and alerts. */
 export function decisionHash(d: DecisionRow): string {
-  return sha256(JSON.stringify(["cyberos/decision/v1", d.id, d.project_id, d.package_id, d.revision_id, Number(d.gate), d.verdict,
-    d.subject_sha256, d.actor_id, canonicalTime(d.decided_at), d.request_id]));
+  const keys = Object.keys(d).filter((k) => (d as Record<string, unknown>)[k] !== undefined).sort();
+  if (keys.join() !== DECISION_COLUMNS.join()) throw new Error(`journal: the decision row's columns [${keys.join(", ")}] are not the hashed columns [${DECISION_COLUMNS.join(", ")}]`);
+  return sha256(JSON.stringify(canonical(["cyberos/decision/v2", { ...d, gate: Number(d.gate), decided_at: canonicalTime(d.decided_at) }])));
 }
 export const chainHash = (prev: string, row: string) => sha256(prev + row);
 

@@ -20,7 +20,7 @@ async function all<T>(page: (from: number, to: number) => Page<T>): Promise<T[]>
 export function supabaseJournalStore(db: SupabaseClient): JournalStore {
   return {
     decisions: () => all<DecisionRow>((a, z) => db.from("decisions")
-      .select("id, project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, decided_at, request_id")
+      .select("*")   // the whole row: decisionHash covers every column and refuses a row missing one
       .order("decided_at").order("id").range(a, z)),
     entries: () => all<JournalEntry>((a, z) => db.from("journal").select("seq, decision_id, row_sha256, prev_sha256, chain_sha256").order("seq").range(a, z)),
     maintenanceOpen: async () => {

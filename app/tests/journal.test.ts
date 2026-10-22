@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, withRollback, U, type Db } from "./db";
-import { GENESIS, canonicalTime, chainHash, checkJournal, decisionHash, runJournalCheck, type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
+import { DECISION_COLUMNS, GENESIS, canonicalTime, chainHash, checkJournal, decisionHash, runJournalCheck, type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
 import type { Alert, Notifier } from "@/ops/alerts";
 
 let db: Db; let project: string;
@@ -28,8 +28,8 @@ async function decide(title: string) {
 const svc = <T>(fn: () => Promise<T>) => asRole(db, "service_role", fn);
 /** The job's store over PGlite, as the service role (the deployed store is supabase-js with the service-role key). */
 const store: JournalStore = {
-  decisions: () => svc(async () => (await db.query<DecisionRow>(`select id, project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id,
-      decided_at::text as decided_at, request_id from decisions order by decided_at, id`)).rows),
+  // the whole row, as PostgREST's `select=*` returns it (timestamps as ISO text, jsonb parsed)
+  decisions: () => svc(async () => (await db.query<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
   entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
   maintenanceOpen: () => svc(async () => (await db.query(`select 1 from maintenance_windows where ended_at is null`)).rows.length > 0),
   append: (es) => svc(async () => {
@@ -40,6 +40,8 @@ const store: JournalStore = {
 const recorder = () => { const sent: Alert[] = []; const n: Notifier = { notify: async (a) => { sent.push(a); } }; return { sent, n }; };
 /** Change a decision row behind the immutability trigger, as only the database owner could (the corruption the check exists for). */
 const tamper = (sql: string) => db.exec(`alter table decisions disable trigger decisions_immutable; ${sql}; alter table decisions enable trigger decisions_immutable;`);
+/** As tamper, with every trigger off (the foreign keys' too), as the database owner can: any column can then take any value. */
+const tamperAll = (sql: string) => db.exec(`alter table decisions disable trigger all; ${sql}; alter table decisions enable trigger all;`);
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -53,17 +55,37 @@ describe("the canonical decision hash", () => {
     expect(canonicalTime("2026-10-22T01:02:03Z")).toBe("2026-10-22T01:02:03.000000Z");
     expect(() => canonicalTime("yesterday")).toThrow(/timestamp/);
   });
-  it("covers every column of the decision row: changing any one changes the hash", () => {
-    const row: DecisionRow = { id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 1, verdict: "approve",
-      subject_sha256: "a".repeat(64), actor_id: U.stephen, decided_at: "2026-10-22 01:02:03.123456+00", request_id: randomUUID() };
+  const row: DecisionRow = { id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 2, verdict: "accept",
+    subject_sha256: "a".repeat(64), actor_id: U.stephen, decided_at: "2026-10-22 01:02:03.123456+00", request_id: randomUUID(), override_id: null,
+    submission_id: randomUUID(), generated_scope: { applies: true, condition: "proof", coverage_version: "c".repeat(64) }, rationale: null };
+  it("covers every column of the decision row (DECISION_COLUMNS): changing any one changes the hash", () => {
     const h = decisionHash(row);
     expect(h).toMatch(/^[0-9a-f]{64}$/);
     expect(decisionHash({ ...row, decided_at: "2026-10-22T08:02:03.123456+07:00" })).toBe(h);   // the same instant
-    for (const [k, v] of Object.entries({ id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 2,
-      verdict: "reject", subject_sha256: "b".repeat(64), actor_id: U.demo, decided_at: "2026-10-22 01:02:03.123457+00", request_id: randomUUID() }))
-      expect(decisionHash({ ...row, [k]: v } as DecisionRow), k).not.toBe(h);
+    const other: DecisionRow = { id: randomUUID(), project_id: randomUUID(), package_id: randomUUID(), revision_id: randomUUID(), gate: 1,
+      verdict: "reject", subject_sha256: "b".repeat(64), actor_id: U.demo, decided_at: "2026-10-22 01:02:03.123457+00", request_id: randomUUID(),
+      override_id: randomUUID(), submission_id: null, generated_scope: { applies: true, condition: "overridden", coverage_version: "c".repeat(64) }, rationale: "changed" };
+    expect(Object.keys(other).sort()).toEqual([...DECISION_COLUMNS].sort());   // the loop below changes every hashed column
+    for (const k of DECISION_COLUMNS) expect(decisionHash({ ...row, [k]: other[k] }), k).not.toBe(h);
     expect(chainHash(GENESIS, h)).toMatch(/^[0-9a-f]{64}$/);
     expect(chainHash(GENESIS, h)).not.toBe(chainHash(h, GENESIS));
+  });
+  it("hashes the canonical JSON of the row: key order (jsonb included) does not matter; a missing or unknown column is refused", () => {
+    const h = decisionHash(row);
+    const reversed = Object.fromEntries(Object.entries(row).reverse()) as DecisionRow;
+    expect(decisionHash({ ...reversed, generated_scope: { coverage_version: "c".repeat(64), condition: "proof", applies: true } })).toBe(h);
+    expect(decisionHash({ ...row, gate: "2" as unknown as number })).toBe(h);   // an integer read as text by some client
+    const { rationale: _drop, ...short } = row;
+    expect(() => decisionHash(short as DecisionRow)).toThrow(/columns/);
+    expect(() => decisionHash({ ...row, added_later: 1 } as DecisionRow)).toThrow(/columns/);
+  });
+});
+
+describe("the hashed columns are the table's columns", () => {
+  it("DECISION_COLUMNS equals the columns of public.decisions (information_schema): a new column cannot be left out of the hash", async () => {
+    const cols = (await db.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'decisions'`)).rows.map((r) => r.c);
+    expect([...DECISION_COLUMNS].sort()).toEqual(cols.sort());
+    expect(Object.keys((await store.decisions())[0]).sort()).toEqual(cols.sort());   // and the store reads the whole row
   });
 });
 
@@ -135,6 +157,17 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       expect((await store.entries()).length).toBe(3);
     });
   });
+  for (const [col, value] of [["override_id", "gen_random_uuid()"], ["submission_id", "gen_random_uuid()"],
+    ["generated_scope", `'{"applies": true, "condition": "overridden", "coverage_version": "${"c".repeat(64)}"}'::jsonb`], ["rationale", "'rewritten'"]] as const) {
+    it(`a change to ${col} behind the trigger is reported as a break`, async () => {
+      await withRollback(db, async () => {
+        const [first] = await store.decisions();
+        await tamperAll(`update decisions set ${col} = ${value} where id = '${first.id}'`);
+        const r = await runJournalCheck(store, recorder().n);
+        expect(r.breaks).toEqual([{ kind: "row_changed", seq: 1, decision_id: first.id }]);
+      });
+    });
+  }
   it("a deleted decision row is reported as missing", async () => {
     await withRollback(db, async () => {
       const [, second] = await store.decisions();
