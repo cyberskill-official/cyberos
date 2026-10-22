@@ -1,6 +1,6 @@
 // Alert path (T-PLAN02-08; plan section 3.2 "Detection and operators"; runbook sections 0 and 1; DEC-018: primary operator
 // Stephen, backup Demo, Saigon business hours). The scheduled jobs (health probe, nightly journal hash check, hourly mirror
-// parity sweeper of T-PLAN02-05) hand an Alert to
+// parity sweeper of T-PLAN02-05, 30-minute logical export of T-PLAN02-06; all on Vercel Cron, DEC-179) hand an Alert to
 // a Notifier; it is always logged server-side (the platform's function log) and, when ALERT_WEBHOOK_URL is set, posted as
 // {text} to that webhook (a chat incoming webhook or an email relay the operators choose; the channel is an operator step).
 // Severity info is a heartbeat, not an alert: the nightly journal check posts its chain head on every clean run, so the record
@@ -9,7 +9,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export type Alert = {
-  source: "health-probe" | "journal-check" | "mirror-sweeper";
+  source: "health-probe" | "journal-check" | "mirror-sweeper" | "logical-export";
   severity: "critical" | "warning" | "info";
   summary: string;
   details: Record<string, unknown>;

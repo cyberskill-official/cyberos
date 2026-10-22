@@ -2,9 +2,10 @@
 // with the service role, and the private Vercel Blob store `cyberos-blob` (region sin1, DEC-014/DEC-024) through @vercel/blob
 // with the server-only read-write token (architecture section 1 "Blob token server-only"). Server code only; never imported
 // by a page. The job logic and its tests use the interfaces in src/domain/mirror.ts, not this file.
-import { get, list, put } from "@vercel/blob";
+import { del, get, list, put } from "@vercel/blob";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
+import { EXPORTS_PREFIX, type ExportStore } from "@/domain/export";
 import { MIRROR_CALL_TIMEOUT_MS, type Listed, type MirrorStore, type MirrorStores, type SourceStore } from "@/domain/mirror";
 
 /** Every request to either store is aborted after MIRROR_CALL_TIMEOUT_MS, so a stalled connection is released (the sweep's own
@@ -64,6 +65,21 @@ export function vercelBlobMirror(token = process.env.BLOB_READ_WRITE_TOKEN): Mir
         access: "private", addRandomSuffix: false, allowOverwrite: overwrite, contentType, token, abortSignal: abort(),
         multipart: bytes.byteLength > 16 * 1024 * 1024,
       });
+    },
+  };
+}
+
+/** The same store for the 30-minute logical export (T-PLAN02-06, src/domain/export.ts), with delete for its retention. Delete
+ *  refuses any path outside exports/ before calling the store: the mirror's objects and the journal heads are never deleted. */
+export function vercelBlobExportStore(token = process.env.BLOB_READ_WRITE_TOKEN): ExportStore {
+  const blob = vercelBlobMirror(token);
+  return {
+    list: (prefix) => blob.list(prefix), read: (path) => blob.read(path),
+    write: (path, bytes, contentType, overwrite) => blob.write(path, bytes, contentType, overwrite),
+    delete: async (paths) => {
+      const outside = paths.find((p) => !p.startsWith(EXPORTS_PREFIX) || p.split("/").includes(".."));
+      if (outside !== undefined) throw new Error(`refusing to delete ${outside}: the export deletes only under ${EXPORTS_PREFIX}`);
+      for (let i = 0; i < paths.length; i += 100) await del(paths.slice(i, i + 100), { token, abortSignal: abort() });
     },
   };
 }

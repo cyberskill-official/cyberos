@@ -4,6 +4,7 @@
 // beforeWrite: run once) and a store that stops answering (stalled paths, stallList). No network: the real adapters (src/db/mirrorStores.ts) are verified
 // against the real stores by the operator (runbook section 0).
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ExportStore } from "@/domain/export";
 import type { Listed, MirrorStore } from "@/domain/mirror";
 import type { Db } from "./db";
 
@@ -29,6 +30,18 @@ export class MemoryStore implements MirrorStore {
     if (this.failWrites) throw new Error("store unavailable");
     if (this.files.has(path) && !overwrite) throw new Error("This blob already exists");   // as @vercel/blob without allowOverwrite
     this.writes.push({ path, overwrite }); this.files.set(path, { bytes: new Uint8Array(bytes), contentType });
+  }
+}
+
+/** The same store for the logical export (T-PLAN02-06, src/domain/export.ts): delete as the real adapter, which refuses any path
+ *  outside exports/ (src/db/mirrorStores.ts); every deleted path is recorded. */
+export class MemoryExportStore extends MemoryStore implements ExportStore {
+  readonly deleted: string[] = [];
+  failDeletes = false;
+  async delete(paths: string[]) {
+    if (this.failDeletes) throw new Error("store unavailable");
+    const outside = paths.find((p) => !p.startsWith("exports/")); if (outside) throw new Error(`refusing to delete ${outside}`);
+    for (const p of paths) { this.deleted.push(p); this.files.delete(p); }
   }
 }
 

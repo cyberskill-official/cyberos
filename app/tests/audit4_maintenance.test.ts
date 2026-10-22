@@ -19,11 +19,12 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
 };
 const rid = () => randomUUID();
 const EXEMPT = ["authorize_object_access", "set_maintenance"];
-/** The 71 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089). */
+/** The 72 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
+ *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts). */
 const GUARDED = `add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
   cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
   create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
-  designate_evidence_reviewer expire_jobs export_project_archive export_task_bundle gate1_approve gate2_accept grant_god log_and_return
+  designate_evidence_reviewer expire_jobs export_project_archive export_snapshot export_task_bundle gate1_approve gate2_accept grant_god log_and_return
   mark_ready pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
   record_coverage_unit record_handoff record_lesson record_migration_dry_run record_mirror_parity record_object_mirror record_override record_projection record_proof record_release
   record_review record_run_manifest record_submission_review remove_member report_progress reserve_allowance resolve_finding resolve_review_finding
