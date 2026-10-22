@@ -12,7 +12,7 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await harness.signOut();
   await page.goto("/");
   await expect(page.getByText("Sign in to continue.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in with your CyberSkill Google account" })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Sign in with your ${E2E.organizationName} Google account` })).toBeVisible();
   await harness.shot(page, "signed-out");
 
   await harness.signInAs("pending");

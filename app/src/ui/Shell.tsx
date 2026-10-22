@@ -3,6 +3,7 @@ import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ruleName } from "@/ui/refusal";
 import { PageStatus } from "@/ui/announce";
+import { organizationName } from "@/config/installation";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
@@ -25,7 +26,7 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
 export const Gate = ({ state, role = false }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
-  return <main>{state === "signed-out" ? <p>Sign in to continue. <a href="/auth/signin">Sign in with your CyberSkill Google account</a></p> : <p>Something went wrong.</p>}</main>;
+  return <main>{state === "signed-out" ? <p>Sign in to continue. <a href="/auth/signin">Sign in with your {organizationName()} Google account</a></p> : <p>Something went wrong.</p>}</main>;
 };
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginBottom: "1rem" }}><h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>{title}</h2>{children}</section>
