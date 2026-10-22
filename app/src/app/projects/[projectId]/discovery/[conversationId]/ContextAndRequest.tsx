@@ -15,22 +15,36 @@ const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
 
-/** Cancel a followed job, then re-read it and apply its state before announcing (T-QUAL01-06, re-review M-4): the result settles
- *  with the Cancel button already gone, so focus lands on the message, not on the body when the next poll would remove the button.
- *  When the cancel succeeded but the re-read failed, the cancel response itself is applied (`markCancelled`, L-9). */
-export async function cancelRequest(jobId: string, d: { call: (url: string, body?: unknown) => Promise<Resp>; setJob: (j: JobView) => void;
-  markCancelled: () => void; say: (m: ReactNode) => void; fail: (m: ReactNode) => void }) {
-  const r = await d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() });
-  const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
-  if (j?.ok) d.setJob(j.data as JobView); else if (r?.ok) d.markCancelled();
-  if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
-}
-
 const FINAL: readonly string[] = ["completed", "failed", "expired", "cancelled", "refused"];
 /** The job state to show after a read (L-10): a non-final state of the same job never replaces a final one — a poll sent before the
  *  cancel and answered after the re-read would put the Cancel button back and re-announce "waiting". */
 export const nextJob = (current: JobView | null, read: JobView): JobView =>
   current && current.job_id === read.job_id && FINAL.includes(current.state) && !FINAL.includes(read.state) ? current : read;
+/** The shown job as the server shows a cancelled one (L-9, L-11): no reason, no failure, so no earlier "waiting" reason is left. */
+export const asCancelled = (cur: JobView | null): JobView | null => (cur ? { ...cur, state: "cancelled", status: "cancelled", reason: null, failure: null } : cur);
+
+/** How the screen's job state is set: a React state updater. The component passes its setJob unchanged, so the rules above are
+ *  applied here and tested through the updaters themselves (review L-12). */
+type SetJob = (u: (cur: JobView | null) => JobView | null) => void;
+
+/** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final). */
+export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob }): Promise<boolean> {
+  const r = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  if (!r?.ok) return true;
+  const v = r.data as JobView; d.setJob((cur) => nextJob(cur, v));
+  return !FINAL.includes(v.state);
+}
+
+/** Cancel a followed job, then re-read it and apply its state before announcing (T-QUAL01-06, re-review M-4): the result settles
+ *  with the Cancel button already gone, so focus lands on the message, not on the body when the next poll would remove the button.
+ *  When the cancel succeeded but the re-read failed, the cancel response itself is applied (asCancelled, L-9). */
+export async function cancelRequest(jobId: string, d: { call: (url: string, body?: unknown) => Promise<Resp>; setJob: SetJob;
+  say: (m: ReactNode) => void; fail: (m: ReactNode) => void }) {
+  const r = await d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() });
+  const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  if (j?.ok) { const v = j.data as JobView; d.setJob((cur) => nextJob(cur, v)); } else if (r?.ok) d.setJob(asCancelled);
+  if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
+}
 
 export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
@@ -44,9 +58,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     if (!queuedId) return;
     let stop = false;
     const tick = async () => {
-      const r = await call(`/api/v1/inference/jobs/${queuedId}`);
-      if (!stop && r?.ok) { const v = r.data as JobView; setJob((cur) => nextJob(cur, v)); if (FINAL.includes(v.state)) return; }
-      if (!stop) setTimeout(() => void tick(), 3000);
+      const again = await pollJob(queuedId, { call, setJob: (u) => { if (!stop) setJob(u); } });
+      if (!stop && again) setTimeout(() => void tick(), 3000);
     };
     void tick();
     return () => { stop = true; };
@@ -54,8 +67,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   async function cancel() {
     if (!queuedId) return;
     s.begin();
-    await cancelRequest(queuedId, { call, setJob: (v) => setJob((cur) => nextJob(cur, v)),
-      markCancelled: () => setJob((cur) => (cur ? { ...cur, state: "cancelled", status: "cancelled" } : cur)), say: s.say, fail: s.fail });
+    await cancelRequest(queuedId, { call, setJob, say: s.say, fail: s.fail });
   }
 
   async function add() {

@@ -5,51 +5,79 @@
 // smoke against the real hook.
 import { describe, it, expect } from "vitest";
 import { triggerOf } from "@/ui/announce";
-import { cancelRequest, nextJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { asCancelled, cancelRequest, nextJob, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import type { Resp } from "@/ui/outcomes";
 
-describe("M-4: Cancel request re-reads the job before announcing", () => {
-  it("applies the cancelled state first, then announces the result (one commit: the button is gone when focus is placed)", async () => {
-    const log: string[] = [];
-    const call = async (url: string): Promise<Resp> => {
-      log.push(`call ${url.endsWith("/cancel") ? "cancel" : "job"}`);
-      return url.endsWith("/cancel") ? { ok: true, status: 200, data: { status: "cancelled", job_id: "j1" } }
-        : { ok: true, status: 200, data: { job_id: "j1", state: "cancelled", status: "cancelled", reason: null, failure: null, attempts: 1, availability: [] } };
-    };
-    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: (m) => log.push(`say ${String(m)}`), fail: () => log.push("fail") });
-    expect(log).toEqual(["call cancel", "call job", "setJob cancelled", "say Request cancelled."]);
+// The job as the screen holds it, updated the way React applies a state updater: the tests run the same updaters the component
+// passes to setJob (review L-12), so a handler that bypassed nextJob or skipped the cancelled patch fails here.
+type Job = Parameters<typeof nextJob>[1];
+const job = (state: string, o: Partial<Job> = {}, id = "j1") => ({ job_id: id, state, status: state, reason: null, failure: null, attempts: 1, availability: [], ...o }) as never as Job;
+const screen = (initial: Job | null) => {
+  let cur = initial; const log: string[] = [];
+  return { log, get: () => cur, setJob: (u: (c: Job | null) => Job | null) => { cur = u(cur); log.push(`job ${cur?.state ?? "none"}`); },
+    say: (m: unknown) => log.push(`say ${String(m)}`), fail: () => log.push("fail") };
+};
+const asleep = job("unavailable", { reason: "no paired workstation is connected; the request waits until it expires" });
+const ok = (data: unknown): Resp => ({ ok: true, status: 200, data });
+
+describe("M-4: Cancel request re-reads the job and applies it before announcing", () => {
+  it("cancel, re-read, apply the cancelled state, then announce (the button is gone when focus is placed)", async () => {
+    const s = screen(asleep); const calls: string[] = [];
+    const call = async (url: string): Promise<Resp> => { calls.push(url.endsWith("/cancel") ? "cancel" : "job"); return url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : ok(job("cancelled")); };
+    await cancelRequest("j1", { call, ...s });
+    expect(calls).toEqual(["cancel", "job"]);
+    expect(s.log).toEqual(["job cancelled", "say Request cancelled."]);
   });
   it("a refused cancel (already finished) still applies the job's current state before the refusal", async () => {
-    const log: string[] = [];
-    const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: false, status: 412, data: { error: "STALE", message: "the job already finished" } }
-      : { ok: true, status: 200, data: { job_id: "j1", state: "completed", status: "completed", reason: null, failure: null, attempts: 1, availability: [] } };
-    await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: () => log.push("say"), fail: () => log.push("fail") });
-    expect(log).toEqual(["setJob completed", "fail"]);
+    const s = screen(asleep);
+    const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: false, status: 412, data: { error: "STALE", message: "the job already finished" } } : ok(job("completed"));
+    await cancelRequest("j1", { call, ...s });
+    expect(s.log).toEqual(["job completed", "fail"]);
   });
 });
 
-describe("L-9: the cancel succeeded but the re-read failed", () => {
+describe("L-9 and L-11: the cancel succeeded but the re-read failed — the cancel response itself is applied", () => {
   for (const reread of [null, { ok: false, status: 503, data: { error: "UNAVAILABLE" } }] as Resp[]) {
-    it(`applies the cancel response itself before announcing (re-read ${reread ? `HTTP ${reread.status}` : "network failure"})`, async () => {
-      const log: string[] = [];
-      const call = async (url: string): Promise<Resp> => url.endsWith("/cancel") ? { ok: true, status: 200, data: { status: "cancelled", job_id: "j1" } } : reread;
-      await cancelRequest("j1", { call, setJob: (j) => log.push(`setJob ${j.state}`), markCancelled: () => log.push("markCancelled"), say: () => log.push("say"), fail: () => log.push("fail") });
-      expect(log).toEqual(["markCancelled", "say"]);
+    it(`cancelled before the announcement, without the earlier reason (re-read ${reread ? `HTTP ${reread.status}` : "network failure"})`, async () => {
+      const s = screen(asleep);
+      const call = async (url: string): Promise<Resp> => (url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : reread);
+      await cancelRequest("j1", { call, ...s });
+      expect(s.log).toEqual(["job cancelled", "say Request cancelled."]);
+      expect(s.get()).toMatchObject({ state: "cancelled", status: "cancelled", reason: null, failure: null });
     });
   }
+  it("asCancelled: the server's view of a cancelled job (no reason, no failure); nothing when no job is shown", () => {
+    expect(asCancelled(job("failed", { reason: "x", failure: { reason: "r", detail: "d" } }))).toMatchObject({ state: "cancelled", status: "cancelled", reason: null, failure: null });
+    expect(asCancelled(null)).toBeNull();
+  });
 });
 
-describe("L-10: a poll answered late never overwrites a final state of the same job", () => {
-  const job = (state: string, id = "j1") => ({ job_id: id, state, status: state, reason: null, failure: null, attempts: 1, availability: [] }) as never as Parameters<typeof nextJob>[1];
-  it("a non-final state read before the cancel, delivered after it, is ignored", () => {
+describe("L-10: a read answered late never overwrites a final state of the same job", () => {
+  it("nextJob: a non-final read is ignored after a final one; otherwise the read is applied", () => {
     expect(nextJob(job("cancelled"), job("waiting")).state).toBe("cancelled");
     expect(nextJob(job("completed"), job("running")).state).toBe("completed");
-  });
-  it("otherwise the read is applied: the first read, a progression, another job", () => {
     expect(nextJob(null, job("waiting")).state).toBe("waiting");
     expect(nextJob(job("waiting"), job("running")).state).toBe("running");
     expect(nextJob(job("running"), job("cancelled")).state).toBe("cancelled");
-    expect(nextJob(job("cancelled"), job("waiting", "j2")).job_id).toBe("j2");
+    expect(nextJob(job("cancelled"), job("waiting", {}, "j2")).job_id).toBe("j2");
+  });
+  it("the poll: a waiting read delivered after the cancel was applied leaves the job cancelled", async () => {
+    const s = screen(job("cancelled"));
+    const again = await pollJob("j1", { call: async () => ok(job("waiting")), setJob: s.setJob });
+    expect(s.get()?.state).toBe("cancelled");
+    expect(again).toBe(true);   // the read was not final: one more poll, which reads the final state and stops (N-12)
+  });
+  it("the poll: a final read stops polling; a failed read keeps polling and changes nothing", async () => {
+    const s = screen(asleep);
+    expect(await pollJob("j1", { call: async () => null, setJob: s.setJob })).toBe(true);
+    expect(s.get()).toBe(asleep);
+    expect(await pollJob("j1", { call: async () => ok(job("completed")), setJob: s.setJob })).toBe(false);
+    expect(s.get()?.state).toBe("completed");
+  });
+  it("the cancel's re-read goes through the same rule: a stale waiting re-read after a cancelled poll does not undo it", async () => {
+    const s = screen(job("cancelled"));
+    await cancelRequest("j1", { call: async (url: string) => (url.endsWith("/cancel") ? ok({ status: "cancelled", job_id: "j1" }) : ok(job("waiting"))), ...s });
+    expect(s.get()?.state).toBe("cancelled");
   });
 });
 
