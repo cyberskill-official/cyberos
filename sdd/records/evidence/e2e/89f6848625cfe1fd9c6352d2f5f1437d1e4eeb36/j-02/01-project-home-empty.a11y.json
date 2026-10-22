@@ -1,0 +1,27 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "project-home-empty",
+  "screenshot": "01-project-home-empty.png",
+  "url": "http://127.0.0.1:3100/projects/7d8ecae0-6d53-430f-9728-0adc083d44f2",
+  "at": "2026-10-22T16:22:27.798Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

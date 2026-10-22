@@ -1,0 +1,65 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "answer-and-assumption",
+  "screenshot": "05-answer-and-assumption.png",
+  "url": "http://127.0.0.1:3100/projects/7d8ecae0-6d53-430f-9728-0adc083d44f2/discovery/aa9a7443-2448-4b8b-9f88-7096ddd836ae",
+  "at": "2026-10-22T16:22:32.029Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "record answer",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Answer recorded.",
+      "ok": true
+    },
+    {
+      "action": "add assumption",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Assumption added.",
+      "ok": true
+    },
+    {
+      "action": "confirm assumption",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Assumption confirmed.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Answer recorded.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Assumption added.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Assumption confirmed.",
+      "inLiveRegion": true
+    }
+  ]
+}

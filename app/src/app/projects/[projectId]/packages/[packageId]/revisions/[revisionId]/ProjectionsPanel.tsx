@@ -1,8 +1,9 @@
 "use client";
 // Toolkit projections of this revision (T-ADAPT01-01; spec §9; AC-25): exports only — never approval, scope or acceptance.
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, rid } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { downloadZip } from "@/ui/zip";
 import { refusal } from "@/ui/refusal";
@@ -14,19 +15,20 @@ export type ProjectionsView = { adapters: Cfg[]; projections: Proj[] };
 const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec" };
 
 export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: string; status: string; view: ProjectionsView }) {
-  const router = useRouter(); const [msg, setMsg] = useState<ReactNode>(""); const [diag, setDiag] = useState<Proj["diagnostics"]>([]);
+  const router = useRouter(); const s = useActionStatus(router); const [diag, setDiag] = useState<Proj["diagnostics"]>([]);
   const projectable = status === "approved" || status === "superseded";
   async function run(adapter: string) {
-    setDiag([]);
+    s.begin(); setDiag([]);
     const r = await api(`/api/v1/revisions/${revisionId}/projections`, { adapter, requestId: rid() });
-    if (!r.ok) { setMsg(refusal(r, "Not projected: ")); setDiag(r.data?.diagnostics ?? []); return; }
-    setMsg(r.data.status === "unchanged" ? "Already projected for this revision and configuration — the existing projection stands." : `Published ${r.data.files} files (${r.data.losses} losses, ${r.data.gaps} gaps disclosed).`);
-    router.refresh();
+    if (!r.ok) { s.fail(refusal(r, "Not projected: ")); setDiag(r.data?.diagnostics ?? []); return; }
+    s.say(r.data.status === "unchanged" ? "Already projected for this revision and configuration — the existing projection stands." : `Published ${r.data.files} files (${r.data.losses} losses, ${r.data.gaps} gaps disclosed).`, { refresh: true });
   }
   async function download(id: string) {
+    s.begin();
     const r = await api(`/api/v1/projections/${id}`);
-    if (!r.ok) { setMsg(refusal(r, "Not downloaded: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
     downloadZip(`projection-${id}`, r.data);   // the published files and manifest.json (REQ-HND-04)
+    s.say(`Downloaded projection-${id}.zip.`);
   }
   return (
     <Panel title="Toolkit projections — optional exports; they never decide anything">
@@ -42,7 +44,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
         <details><summary>{p.loss.losses.length} losses, {p.loss.gaps.length} gaps (kept in the sidecar)</summary><ul>
           {p.loss.losses.map((l, i) => <li key={i}><code>{l.field}</code> — {l.reason}</li>)}
           {p.loss.gaps.map((g, i) => <li key={`g${i}`}>gap: {g.file} › {g.section}</li>)}</ul></details></li>)}</ul>}
-      {msg && <div role="status">{msg}</div>}
+      {s.region}
       {diag.length > 0 && <ul>{diag.map((d, i) => <li key={i}><strong>{d.severity}</strong> {d.code}: {d.message}</li>)}</ul>}
     </Panel>
   );

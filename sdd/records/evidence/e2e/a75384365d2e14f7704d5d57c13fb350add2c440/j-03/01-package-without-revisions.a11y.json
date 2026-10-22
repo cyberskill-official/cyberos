@@ -1,0 +1,41 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "package-without-revisions",
+  "screenshot": "01-package-without-revisions.png",
+  "url": "http://127.0.0.1:3100/projects/5e4c6a82-88cf-4d52-97f2-8ffcc177fd90/packages/de579768-7df9-4959-9e85-f97e0584652c",
+  "at": "2026-10-22T15:47:01.062Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "create package",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Package \"Smoke package\" created.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Package \"Smoke package\" created.",
+      "inLiveRegion": true
+    }
+  ]
+}

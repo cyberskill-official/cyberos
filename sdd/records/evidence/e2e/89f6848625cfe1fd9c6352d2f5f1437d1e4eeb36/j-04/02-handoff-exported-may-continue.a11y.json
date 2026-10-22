@@ -1,0 +1,53 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "handoff-exported-may-continue",
+  "screenshot": "02-handoff-exported-may-continue.png",
+  "url": "http://127.0.0.1:3100/projects/67d2f183-b4c8-4381-8624-0a85ed0b4c8e/packages/317c0d36-8e36-40a9-a6fb-d03af97d6cb2",
+  "at": "2026-10-22T16:22:47.557Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "export handoff",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Export handoff",
+      "ok": true
+    },
+    {
+      "action": "download handoff",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Download",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Handoff exported \\(\\d+ files\\)/",
+      "inLiveRegion": true
+    },
+    {
+      "text": "/Downloaded handoff-.*\\.zip/",
+      "inLiveRegion": true
+    }
+  ]
+}
