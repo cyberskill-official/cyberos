@@ -6,7 +6,9 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, withRollback, U, type Db } from "./db";
-import { DECISION_COLUMNS, GENESIS, canonicalTime, chainHash, checkJournal, decisionHash, runJournalCheck, type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
+import { CURRENT_FORMAT, DECISION_COLUMNS, FORMATS, GENESIS, HEADS_PREFIX, blobHeadStore, canonicalTime, chainHash, checkJournal, decisionHash, runJournalCheck,
+  type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
+import { MemoryStore } from "./mirror-fakes";
 import { alertText, type Alert, type Notifier } from "@/ops/alerts";
 
 let db: Db; let project: string;
@@ -30,11 +32,11 @@ const svc = <T>(fn: () => Promise<T>) => asRole(db, "service_role", fn);
 const store: JournalStore = {
   // the whole row, as PostgREST's `select=*` returns it (timestamps as ISO text, jsonb parsed)
   decisions: () => svc(async () => (await db.query<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
-  entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
+  entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
   maintenanceOpen: () => svc(async () => (await db.query(`select 1 from maintenance_windows where ended_at is null`)).rows.length > 0),
   append: (es) => svc(async () => {
-    for (const e of es) await db.query(`insert into journal (seq, decision_id, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5)`,
-      [e.seq, e.decision_id, e.row_sha256, e.prev_sha256, e.chain_sha256]);
+    for (const e of es) await db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5, $6)`,
+      [e.seq, e.decision_id, e.format, e.row_sha256, e.prev_sha256, e.chain_sha256]);
   }),
 };
 const recorder = () => { const sent: Alert[] = []; const n: Notifier = { notify: async (a) => { sent.push(a); } }; return { sent, n }; };
@@ -42,6 +44,8 @@ const recorder = () => { const sent: Alert[] = []; const n: Notifier = { notify:
 const tamper = (sql: string) => db.exec(`alter table decisions disable trigger decisions_immutable; ${sql}; alter table decisions enable trigger decisions_immutable;`);
 /** As tamper, with every trigger off (the foreign keys' too), as the database owner can: any column can then take any value. */
 const tamperAll = (sql: string) => db.exec(`alter table decisions disable trigger all; ${sql}; alter table decisions enable trigger all;`);
+/** Empty the journal behind its triggers, as only the database owner could. */
+const emptyJournal = () => db.exec(`alter table journal disable trigger all; delete from journal; alter table journal enable trigger all;`);
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -66,25 +70,28 @@ describe("the canonical decision hash", () => {
       verdict: "reject", subject_sha256: "b".repeat(64), actor_id: U.demo, decided_at: "2026-10-22 01:02:03.123457+00", request_id: randomUUID(),
       override_id: randomUUID(), submission_id: null, generated_scope: { applies: true, condition: "overridden", coverage_version: "c".repeat(64) }, rationale: "changed" };
     expect(Object.keys(other).sort()).toEqual([...DECISION_COLUMNS].sort());   // the loop below changes every hashed column
-    for (const k of DECISION_COLUMNS) expect(decisionHash({ ...row, [k]: other[k] }), k).not.toBe(h);
+    for (const k of DECISION_COLUMNS) expect(decisionHash({ ...row, [k]: (other as Record<string, unknown>)[k] }), k).not.toBe(h);
     expect(chainHash(GENESIS, h)).toMatch(/^[0-9a-f]{64}$/);
     expect(chainHash(GENESIS, h)).not.toBe(chainHash(h, GENESIS));
   });
-  it("hashes the canonical JSON of the row: key order (jsonb included) does not matter; a missing or unknown column is refused", () => {
+  it("hashes the canonical JSON of the row's projection on its format's columns: key order (jsonb included) and later columns do not matter; a missing column or an unknown format is refused", () => {
     const h = decisionHash(row);
     const reversed = Object.fromEntries(Object.entries(row).reverse()) as DecisionRow;
     expect(decisionHash({ ...reversed, generated_scope: { coverage_version: "c".repeat(64), condition: "proof", applies: true } })).toBe(h);
     expect(decisionHash({ ...row, gate: "2" as unknown as number })).toBe(h);   // an integer read as text by some client
     const { rationale: _drop, ...short } = row;
     expect(() => decisionHash(short as DecisionRow)).toThrow(/columns/);
-    expect(() => decisionHash({ ...row, added_later: 1 } as DecisionRow)).toThrow(/columns/);
+    expect(decisionHash({ ...row, added_later: 1 } as DecisionRow)).toBe(h);   // a column the format does not name is not part of its hash
+    expect(decisionHash(row, CURRENT_FORMAT)).toBe(h);
+    expect(() => decisionHash(row, "cyberos/decision/v1")).toThrow(/format/);
   });
 });
 
 describe("the hashed columns are the table's columns", () => {
-  it("DECISION_COLUMNS equals the columns of public.decisions (information_schema): a new column cannot be left out of the hash", async () => {
+  it("the current format's columns equal the columns of public.decisions (information_schema): a new column needs a new format", async () => {
     const cols = (await db.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'decisions'`)).rows.map((r) => r.c);
-    expect([...DECISION_COLUMNS].sort()).toEqual(cols.sort());
+    expect([...FORMATS[CURRENT_FORMAT]].sort()).toEqual(cols.sort());
+    expect(DECISION_COLUMNS).toBe(FORMATS[CURRENT_FORMAT]);
     expect(Object.keys((await store.decisions())[0]).sort()).toEqual(cols.sort());   // and the store reads the whole row
   });
 });
@@ -100,7 +107,7 @@ describe("migration 0090: the journal table", () => {
   });
   it("rows are immutable whatever the role (UPDATE, DELETE and TRUNCATE refused, owner included)", async () => {
     await withRollback(db, async () => {
-      await db.query(`insert into journal (seq, decision_id, row_sha256, prev_sha256, chain_sha256) values (999, $1, $2, $2, $2)`, [randomUUID(), "c".repeat(64)]);
+      await db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values (999, $1, 'cyberos/decision/v2', $2, $2, $2)`, [randomUUID(), "c".repeat(64)]);
       for (const sql of ["update journal set row_sha256 = repeat('d', 64) where seq = 999", "delete from journal where seq = 999", "truncate journal"]) {
         await db.exec("savepoint s");
         await expect(db.exec(sql)).rejects.toThrow(/immutable/);
@@ -108,10 +115,11 @@ describe("migration 0090: the journal table", () => {
       }
     });
   });
-  it("hashes are 64 lower-case hex characters and sequence numbers start at 1", async () => {
-    for (const [seq, h] of [[1, "X".repeat(64)], [0, "e".repeat(64)], [1, "e".repeat(63)]] as const) {
+  it("hashes are 64 lower-case hex characters, sequence numbers start at 1 and the format is a cyberos/decision/v<n> tag", async () => {
+    for (const [seq, h, f] of [[1, "X".repeat(64), "cyberos/decision/v2"], [0, "e".repeat(64), "cyberos/decision/v2"], [1, "e".repeat(63), "cyberos/decision/v2"],
+      [1, "e".repeat(64), "v2"], [1, "e".repeat(64), "cyberos/decision/v0"]] as const) {
       await withRollback(db, async () => {
-        await expect(db.query(`insert into journal (seq, decision_id, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $3, $3)`, [seq, randomUUID(), h])).rejects.toThrow(/check/);
+        await expect(db.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $4, $3, $3, $3)`, [seq, randomUUID(), h, f])).rejects.toThrow(/check/);
       });
     }
   });
@@ -129,6 +137,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       details: { head_seq: 2, head_chain_sha256: es[1].chain_sha256, checked: 0, appended: 2, pending: 0 } });
     expect(sent[0].summary).toMatch(/heartbeat.*head seq 2/);
     expect(es.map((e) => e.seq)).toEqual([1, 2]);
+    expect(es.map((e) => e.format)).toEqual([CURRENT_FORMAT, CURRENT_FORMAT]);   // each entry names the format its row hash was made under
     expect(es[0].prev_sha256).toBe(GENESIS);
     expect(es[1].prev_sha256).toBe(es[0].chain_sha256);
     const ds = await store.decisions();
@@ -149,10 +158,11 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
     const { sent, n } = recorder();
     const empty: JournalStore = { decisions: async () => [], entries: async () => [], maintenanceOpen: async () => false, append: async () => undefined };
     expect(await runJournalCheck(empty, n, () => new Date("2026-10-22T19:00:00Z"))).toMatchObject({ ok: true, head: null });
-    expect(sent).toEqual([{ source: "journal-check", severity: "info", summary: "heartbeat: journal verified, head seq 0",
-      details: { head_seq: 0, head_chain_sha256: GENESIS, checked: 0, appended: 0, pending: 0 }, at: "2026-10-22T19:00:00.000Z" }]);
+    expect(sent).toEqual([{ source: "journal-check", severity: "info",
+      summary: "heartbeat: journal verified, head seq 0; no external head store (BLOB_READ_WRITE_TOKEN unset): compare with the previous heartbeat by hand (runbook section 1)",
+      details: { head_seq: 0, head_chain_sha256: GENESIS, checked: 0, appended: 0, pending: 0, anchor: "none" }, at: "2026-10-22T19:00:00.000Z" }]);
     const text = alertText(sent[0]);
-    expect(text).toMatch(/^CyberOS HEARTBEAT \[info\] journal-check: heartbeat: journal verified, head seq 0/);
+    expect(text).toMatch(/^CyberOS HEARTBEAT \[info\] journal-check: heartbeat: journal verified, head seq 0; no external head store/);
     expect(text).toContain(`"head_chain_sha256":"${GENESIS}"`);
   });
 
@@ -210,6 +220,84 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       await runJournalCheck(store, n);
       expect(sent).toHaveLength(1);   // still a heartbeat: the check ran; the head did not move
       expect(sent[0]).toMatchObject({ severity: "info", details: { head_seq: 3, pending: 1, skipped: "maintenance" } });
+    });
+  });
+  it("format: an entry under a format the code does not know is a break; it is never re-hashed under another", async () => {
+    const es = await store.entries(); const ds = await store.decisions();
+    const r = checkJournal(es.map((e, i) => (i === 0 ? { ...e, format: "cyberos/decision/v9" } : e)), ds);
+    expect(r.breaks).toEqual([{ kind: "format_unknown", seq: 1, decision_id: es[0].decision_id }]);
+  });
+  it("format: a decisions column unknown to the code blocks appending with one critical alert naming it; existing entries still verify", async () => {
+    await withRollback(db, async () => {
+      await db.exec(`alter table decisions add column audit_note text`);
+      await decide("Journal column");
+      const { sent, n } = recorder();
+      const r = await runJournalCheck(store, n);
+      expect(r).toMatchObject({ ok: false, breaks: [], appended: 0, pending: 1, unknown_columns: ["audit_note"] });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ source: "journal-check", severity: "critical", details: { unknown_columns: ["audit_note"], format: CURRENT_FORMAT } });
+      expect(sent[0].summary).toMatch(/audit_note/);
+      expect((await store.entries()).length).toBe(3);
+      // verification still runs: a row changed behind the trigger is still reported, under the entry's own format
+      const [first] = await store.decisions();
+      await tamper(`update decisions set verdict = 'reject' where id = '${first.id}'`);
+      const again = await runJournalCheck(store, recorder().n);
+      expect(again.breaks).toEqual([{ kind: "row_changed", seq: 1, decision_id: first.id }]);
+      expect(again.unknown_columns).toEqual(["audit_note"]);
+    });
+  });
+
+  describe("the external head anchor (Blob store, journal/heads/)", () => {
+    const at = (h: number) => () => new Date(Date.UTC(2026, 9, 22, h));
+    it("each clean run stores its head without overwrite; the next run verifies the chain still passes through the newest one", async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob);
+      const { sent, n } = recorder();
+      const first = await runJournalCheck(store, n, at(19), heads);
+      expect(first).toMatchObject({ ok: true, appended: 0, previous_head: null });
+      expect(blob.writes).toEqual([{ path: `${HEADS_PREFIX}2026-10-22T19-00-00-000Z.json`, overwrite: false }]);
+      const stored = JSON.parse(new TextDecoder().decode(blob.files.get(blob.writes[0].path)!.bytes));
+      expect(stored).toEqual({ seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T19:00:00.000Z" });
+      const second = await runJournalCheck(store, n, at(20), heads);
+      expect(second).toMatchObject({ ok: true, previous_head: stored });
+      expect(sent.map((a) => a.severity)).toEqual(["info", "info"]);
+      expect(sent[0].details).toMatchObject({ anchor: "blob", previous_head: null });
+      expect(sent[1].details).toMatchObject({ anchor: "blob", previous_head: stored });
+      expect(sent[1].summary).toMatch(/passes through the stored head seq 3 of 2026-10-22T19:00:00.000Z/);
+      expect(await heads.latest()).toEqual({ seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T20:00:00.000Z" });
+    });
+    it("the reviewer's scenario: decision 1 rewritten, the journal emptied, a decision added: a break and a critical alert, nothing appended or stored", async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob);
+      await runJournalCheck(store, recorder().n, at(19), heads);
+      await withRollback(db, async () => {
+        const [first] = await store.decisions();
+        await tamper(`update decisions set verdict = 'reject' where id = '${first.id}'`);
+        await emptyJournal();
+        await decide("Journal after the rewrite");
+        const { sent, n } = recorder();
+        const r = await runJournalCheck(store, n, at(20), heads);
+        expect(r.ok).toBe(false);
+        expect(r.breaks).toEqual([{ kind: "head_truncated", seq: 3, decision_id: null }]);
+        expect(r.appended).toBe(0);
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).toMatchObject({ source: "journal-check", severity: "critical" });
+        expect(sent[0].details).toMatchObject({ breaks: [{ kind: "head_truncated", seq: 3 }] });
+        expect(blob.writes).toHaveLength(1);   // the anchor is not moved past a break
+      });
+    });
+    it("a whole chain recomputed after a rewrite no longer passes through the stored head: a break", async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob);
+      await runJournalCheck(store, recorder().n, at(19), heads);
+      await withRollback(db, async () => {
+        const [first] = await store.decisions();
+        await tamper(`update decisions set verdict = 'reject' where id = '${first.id}'`);
+        await emptyJournal();
+        await decide("Journal recomputed");
+        await runJournalCheck(store, recorder().n, at(20));   // the chain recomputed without the anchor, as the owner could
+        const { sent, n } = recorder();
+        const r = await runJournalCheck(store, n, at(21), heads);
+        expect(r.breaks.map((b) => [b.kind, b.seq])).toEqual([["head_changed", 3]]);
+        expect(sent[0]).toMatchObject({ severity: "critical" });
+      });
     });
   });
   it("a run that cannot read the database alerts as a failed run and rethrows", async () => {

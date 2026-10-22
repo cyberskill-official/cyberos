@@ -738,11 +738,13 @@ GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.inference_jobs TO service_r
 CREATE TABLE public.journal (
   seq bigint NOT NULL,
   decision_id uuid NOT NULL,
+  format text NOT NULL,
   row_sha256 text NOT NULL,
   prev_sha256 text NOT NULL,
   chain_sha256 text NOT NULL,
   recorded_at timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT journal_chain_sha256_check CHECK ((chain_sha256 ~ '^[0-9a-f]{64}$'::text)),
+  CONSTRAINT journal_format_check CHECK ((format ~ '^cyberos/decision/v[1-9][0-9]*$'::text)),
   CONSTRAINT journal_prev_sha256_check CHECK ((prev_sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT journal_row_sha256_check CHECK ((row_sha256 ~ '^[0-9a-f]{64}$'::text)),
   CONSTRAINT journal_seq_check CHECK ((seq >= 1)),

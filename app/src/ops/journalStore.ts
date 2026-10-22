@@ -22,13 +22,13 @@ export function supabaseJournalStore(db: SupabaseClient): JournalStore {
     decisions: () => all<DecisionRow>((a, z) => db.from("decisions")
       .select("*")   // the whole row: decisionHash covers every column and refuses a row missing one
       .order("decided_at").order("id").range(a, z)),
-    entries: () => all<JournalEntry>((a, z) => db.from("journal").select("seq, decision_id, row_sha256, prev_sha256, chain_sha256").order("seq").range(a, z)),
+    entries: () => all<JournalEntry>((a, z) => db.from("journal").select("seq, decision_id, format, row_sha256, prev_sha256, chain_sha256").order("seq").range(a, z)),
     maintenanceOpen: async () => {
       const { data, error } = await db.from("maintenance_windows").select("id").is("ended_at", null).limit(1);
       if (error) throw new Error(`journal store: ${error.message}`);
       return (data ?? []).length > 0;
     },
-    append: async (entries: JournalEntry[]) => {
+    append: async (entries: JournalEntry[]) => {   // each entry carries its format
       const { error } = await db.from("journal").insert(entries);
       if (error) throw new Error(`journal store: ${error.message}`);
     },

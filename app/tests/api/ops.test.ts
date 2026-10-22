@@ -20,10 +20,17 @@ vi.mock("@/ops/journalStore", async () => {
   const svc = <T>(fn: () => Promise<T>) => as(state.db!, "service_role", fn);
   return { supabaseJournalStore: () => ({
     decisions: () => svc(async () => (await state.db!.query<{ r: unknown }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
-    entries: () => svc(async () => (await state.db!.query(`select seq::int as seq, decision_id, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
+    entries: () => svc(async () => (await state.db!.query(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
     maintenanceOpen: async () => false,
-    append: (es: JournalEntry[]) => svc(async () => { for (const e of es) await state.db!.query(`insert into journal (seq, decision_id, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5)`, [e.seq, e.decision_id, e.row_sha256, e.prev_sha256, e.chain_sha256]); }),
+    append: (es: JournalEntry[]) => svc(async () => { for (const e of es) await state.db!.query(`insert into journal (seq, decision_id, format, row_sha256, prev_sha256, chain_sha256) values ($1, $2, $3, $4, $5, $6)`, [e.seq, e.decision_id, e.format, e.row_sha256, e.prev_sha256, e.chain_sha256]); }),
   }) };
+});
+/** The Blob store the journal check keeps its heads in: an in-memory store, configured or not per test (BLOB_READ_WRITE_TOKEN). */
+const blob = vi.hoisted(() => ({ configured: false, store: null as unknown as import("../mirror-fakes").MemoryStore }));
+vi.mock("@/db/mirrorStores", async () => {
+  const { MemoryStore } = await import("../mirror-fakes");
+  blob.store = new MemoryStore();
+  return { mirrorConfigured: () => blob.configured, vercelBlobMirror: () => blob.store };
 });
 import { GET as health } from "@/app/api/v1/health/route";
 import { GET as healthCheck } from "@/app/api/v1/ops/health-check/route";
@@ -161,6 +168,30 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
   });
 });
 
+describe("journal-check with the Blob token: the chain is checked against the head stored outside the database", () => {
+  afterEach(() => { blob.configured = false; });
+  it("stores each clean run's head; a journal emptied behind its triggers is a break against the stored head (500, critical alert)", async () => {
+    blob.configured = true;
+    let r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
+    expect(r).toMatchObject({ status: 200, body: { ok: true, previous_head: null } });
+    expect(posted[0].body.text).toMatch(/head seq 1; first stored head/);
+    r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
+    expect(r).toMatchObject({ status: 200, body: { ok: true, previous_head: { seq: 1 } } });
+    expect(posted[1].body.text).toMatch(/head seq 1; passes through the stored head seq 1 of /);
+    expect([...blob.store.files.keys()].filter((k) => k.startsWith("journal/heads/"))).toHaveLength(2);
+    posted = [];
+    const db = state.db!;
+    await db.exec("begin");
+    try {
+      await db.exec(`alter table journal disable trigger all; delete from journal; alter table journal enable trigger all;`);
+      r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
+    } finally { await db.exec("rollback"); }
+    expect(r).toMatchObject({ status: 500, body: { ok: false, breaks: [{ kind: "head_truncated", seq: 1 }] } });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] journal-check: 1 break/);
+  });
+});
+
 describe("the notifier", () => {
   const alert: Alert = { source: "health-probe", severity: "critical", summary: "database failed", details: { failed: ["database"] }, at: "2026-10-22T00:00:00.000Z" };
   it("without ALERT_WEBHOOK_URL it logs the alert server-side only", async () => {
@@ -210,8 +241,8 @@ describe("the supabase-js journal store", () => {
     expect(f.calls).toContain("decisions.order(decided_at)");
     expect(f.calls).toContain("decisions.order(id)");
     expect(await s.maintenanceOpen()).toBe(false);
-    await s.append([{ seq: 1, decision_id: "d0", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]);
-    expect(f.inserted).toEqual([[{ seq: 1, decision_id: "d0", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]]);
+    await s.append([{ seq: 1, decision_id: "d0", format: "cyberos/decision/v2", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]);
+    expect(f.inserted).toEqual([[{ seq: 1, decision_id: "d0", format: "cyberos/decision/v2", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]]);
   });
   it("an API error is thrown, never read as an empty table", async () => {
     const s = (await real()).supabaseJournalStore({ from: () => { const b: Builder = { select: () => b, order: () => b, range: () => b,
