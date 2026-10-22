@@ -33,6 +33,17 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await expect(page.getByText("Progress reported.")).toBeVisible();
   await expect(page.getByText("synthetic progress note")).toBeVisible();
   await harness.focusReturned(page, a, "report progress", "Progress reported.");
+  // a slow report (the response held back): the person moves to the lesson field meanwhile, and the result must not pull focus
+  // back to the Report button (DEC-146 restores lost focus only; re-review L-8)
+  const slow = "**/api/v1/packages/*/progress";
+  await page.route(slow, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+  await page.getByPlaceholder("Evidence / note").fill("second note, reported while moving on");
+  a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
+  const lesson = page.getByLabel("Lesson", { exact: true });
+  await lesson.focus();
+  await expect(page.getByText("second note, reported while moving on")).toBeVisible();
+  await harness.focusKept(page, a, "report progress while the person moved to the lesson field", lesson, "Progress reported.");
+  await page.unroute(slow);
   await harness.shot(page, "progress-reported");
 
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: pause");

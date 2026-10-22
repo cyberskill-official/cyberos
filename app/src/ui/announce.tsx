@@ -32,13 +32,15 @@ export function focusLost(active: (Partial<Focusable> & object) | null | undefin
 }
 
 const CONTROL = 'button,input,select,textarea,summary,a[href],[role="button"],[tabindex]';
-type EventLike = { type?: string; target?: unknown; currentTarget?: unknown; submitter?: unknown; nativeEvent?: unknown } | null | undefined;
+type EventLike = { type?: string; target?: unknown; currentTarget?: unknown; submitter?: unknown; nativeEvent?: { submitter?: unknown } } | null | undefined;
+const isForm = (x: unknown) => (x as { tagName?: unknown } | null)?.tagName === "FORM";
 const closest = (x: unknown, s: string): unknown => (x && typeof (x as { closest?: unknown }).closest === "function" ? (x as { closest: (s: string) => unknown }).closest(s) : null);
-/** The control an action came from: a form's submitter, a React event's element, the control around a click's target, else the
- *  focused element (never the body). */
+/** The control an action came from: a form's submitter (a native SubmitEvent's, or a React submit event's nativeEvent's), a React
+ *  event's element (never a form), the control around a click's target, else the focused element (never the body). */
 export function triggerOf(ev: EventLike, active: unknown, body: unknown): unknown {
-  if (ev?.submitter) return ev.submitter;
-  if (ev?.nativeEvent && ev.currentTarget) return ev.currentTarget;
+  const submitter = ev?.submitter ?? ev?.nativeEvent?.submitter;
+  if (submitter) return submitter;
+  if (ev?.nativeEvent && ev.currentTarget && !isForm(ev.currentTarget)) return ev.currentTarget;
   const c = closest(ev?.target, CONTROL); if (c) return c;
   return active && active !== body ? active : null;
 }

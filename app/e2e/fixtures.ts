@@ -9,7 +9,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E } from "./support/env";
-import { act, announced, focusAfter, problems, scan, type FocusCheck } from "./a11y";
+import { act, announced, focusAfter, focusKept, problems, scan, type FocusCheck } from "./a11y";
 import { consoleViolation, installCspGuardOnContext, isCspConsoleReport, pageViolations, type CspViolation } from "./csp-guard";
 
 // ---- synthetic users ----------------------------------------------------------------------------------------------
@@ -153,6 +153,13 @@ export class Harness {
     this.focus.push(c); this.a11y.focusChecks++; if (!c.ok) this.a11y.focusFailures++;
     expect.soft(c, c.settled ? `focus after "${action}": expected the ${c.expected === "trigger" ? "triggering control" : "message announcing the result"}`
       : `"${action}" never settled: no result was announced`).toMatchObject({ ok: true });
+    if (message !== undefined) await this.announced(page, message);
+  }
+  /** The person moved focus to `where` during a slow action: once it settled, focus is still there (DEC-146 restores lost focus only). */
+  async focusKept(page: Page, a: Awaited<ReturnType<typeof act>>, action: string, where: Locator, message?: string | RegExp) {
+    const c = await focusKept(page, a, action, where);
+    this.focus.push(c); this.a11y.focusChecks++; if (!c.ok) this.a11y.focusFailures++;
+    expect.soft(c, c.settled ? `focus after "${action}": expected it to stay where the person moved it` : `"${action}" never settled: no result was announced`).toMatchObject({ ok: true });
     if (message !== undefined) await this.announced(page, message);
   }
   /** The message an action produced is on the screen inside a live region (REQ-UI-01). */

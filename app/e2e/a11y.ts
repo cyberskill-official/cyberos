@@ -19,7 +19,7 @@ export const LIVE = '[role="status"],[role="alert"],[role="log"],[aria-live]:not
 export type Violation = { rule: string; help: string; nodes: Array<{ target: string; html: string }> };
 export type Unannounced = { kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string };
 export type ScanReport = { url: string; at: string; axe: { version: string; rules: string[]; violations: Violation[]; passes: number }; liveRegions: { unannounced: Unannounced[] } };
-export type FocusCheck = { action: string; settled: boolean; expected: "trigger" | "message"; got: "trigger" | "message" | "body" | "other"; active: string; ok: boolean };
+export type FocusCheck = { action: string; settled: boolean; expected: "trigger" | "message" | "kept"; got: "trigger" | "message" | "kept" | "body" | "other"; active: string; ok: boolean };
 
 /** Scan the current screen state. A clean state has no violation and no unannounced message. */
 export async function scan(page: Page): Promise<ScanReport> {
@@ -98,6 +98,21 @@ export async function focusAfter(page: Page, a: { trigger: ElementHandle<HTMLEle
     return { expected: (usable ? "trigger" : "message") as "trigger" | "message", got: got as "trigger" | "message" | "body" | "other", active: describe(active) };
   }, LIVE);
   return { action, settled: done, ...r, ok: done && r.got === r.expected };
+}
+
+/** After an action during which the person moved focus to `where`: once the action settled, focus is still there (DEC-146
+ *  restores lost focus only; re-review L-8). Fails if the result pulled focus back, or if the action never settled. */
+export async function focusKept(page: Page, a: { trigger: ElementHandle<HTMLElement | SVGElement>; before: number }, action: string, where: Locator, timeout = 15_000): Promise<FocusCheck> {
+  const until = Date.now() + timeout;
+  let done: boolean;
+  while (!(done = (await settled(page)) > a.before) && Date.now() < until) await page.waitForTimeout(50);
+  const target = await where.elementHandle();
+  const r = await page.evaluate(([t, trigger]) => {
+    const active = document.activeElement;
+    const got = active === t ? "kept" : !active || active === document.body ? "body" : active === trigger ? "trigger" : "other";
+    return { got: got as "kept" | "body" | "trigger" | "other", active: active ? `<${active.tagName.toLowerCase()}> ${(active.getAttribute("aria-label") ?? active.textContent ?? "").trim().slice(0, 80)}` : "none" };
+  }, [target, a.trigger] as const);
+  return { action, settled: done, expected: "kept", ...r, ok: done && r.got === "kept" };
 }
 
 /** Whether `text` is on the screen inside a live region (the message an action produced). */

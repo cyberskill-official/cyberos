@@ -4,7 +4,7 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason; it can be
 // cancelled; manual editing stays available throughout.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView } from "@/domain/inference";
 import { api } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
@@ -14,6 +14,17 @@ import { refusal } from "@/ui/refusal";
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
+
+/** Cancel a followed job, then re-read it and apply its state before announcing (T-QUAL01-06, re-review M-4): the result settles
+ *  with the Cancel button already gone, so focus lands on the message, not on the body when the next poll would remove the button. */
+export async function cancelRequest(jobId: string, d: { call: (url: string, body?: unknown) => Promise<Resp>; setJob: (j: JobView) => void;
+  say: (m: ReactNode) => void; fail: (m: ReactNode) => void }) {
+  const r = await d.call(`/api/v1/inference/jobs/${jobId}/cancel`, { requestId: rid() });
+  const j = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  if (j?.ok) d.setJob(j.data as JobView);
+  if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
+}
+
 export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
@@ -36,8 +47,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   async function cancel() {
     if (!queuedId) return;
     s.begin();
-    const r = await call(`/api/v1/inference/jobs/${queuedId}/cancel`, { requestId: rid() });
-    if (r?.ok) s.say("Request cancelled."); else s.fail(refusal(r, "Not cancelled: "));
+    await cancelRequest(queuedId, { call, setJob, say: s.say, fail: s.fail });
   }
 
   async function add() {
