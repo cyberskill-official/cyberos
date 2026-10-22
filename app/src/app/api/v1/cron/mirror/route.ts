@@ -1,21 +1,33 @@
 // GET /api/v1/cron/mirror — the hourly attachment parity sweeper (T-PLAN02-05; architecture section 4 step 2; runbook section 4),
-// scheduled by app/vercel.json. Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; anything else is 401. 503 while
-// CRON_SECRET or the Blob token is unset, or while S has recovery in progress (maintenance_guard, 0060). 200 carries the parity
-// report also recorded in mirror_parity_runs (0089); mismatches are reported in it, not raised.
+// scheduled by app/vercel.json. Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; any other caller is 401 whatever the
+// configuration (without CRON_SECRET nothing is authorized, as the ops routes). For the scheduler: 503 while the Blob token is
+// unset or while S has recovery in progress (maintenance_guard, 0060; no alert, S chose it). 200 carries the parity report also
+// recorded in mirror_parity_runs (0089) and `alerted`: a sweep leaving unresolved findings alerts the operators through the
+// notifier (src/ops/alerts.ts; runbook sections 1 and 4). A sweep that throws is alerted too and answers 500, even when the
+// alert itself fails (both errors reach the function log).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, mirrorStores } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
-import { sweepMirror } from "@/domain/mirror";
-import { cronAuthorized } from "@/ops/alerts";
+import { parityAlert, sweepFailedAlert, sweepMirror, type ParityReport } from "@/domain/mirror";
+import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
 import { handle } from "../../../_lib";
 
 export const maxDuration = 800;   // the Vercel function limit architecture section 4 budgets against
 
 export const GET = (req: Request) => handle(async () => {
-  if (!process.env.CRON_SECRET) throw new DomainError("UNAVAILABLE", "CRON_SECRET is not set; the sweeper is not scheduled");
-  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");   // the shared check: 16 characters at least, constant time
+  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");   // the shared check: 16 characters at least, constant time; none without CRON_SECRET
   if (!mirrorConfigured()) throw new DomainError("UNAVAILABLE", "BLOB_READ_WRITE_TOKEN is not set; the mirror is not configured");
-  const db = transitionClient();
-  return NextResponse.json(await sweepMirror(db, mirrorStores(db)), { headers: { "cache-control": "no-store" } });
+  const db = transitionClient(); const notifier = notifierFromEnv();
+  let report: ParityReport;
+  try { report = await sweepMirror(db, mirrorStores(db)); }
+  catch (e) {
+    if (e instanceof DomainError && e.code === "UNAVAILABLE") throw e;   // recovery in progress: refused by design (503), not a failure
+    try { await notifier.notify(sweepFailedAlert(e, new Date().toISOString())); }
+    catch (n) { console.error(n); }   // the sweep's own error still answers 500 below
+    throw e instanceof DomainError ? new Error(`mirror sweep: ${e.code} ${e.message}`) : e;
+  }
+  const alert = parityAlert(report);
+  if (alert) await notifier.notify(alert);
+  return NextResponse.json({ ...report, alerted: alert !== null }, { headers: { "cache-control": "no-store" } });
 });

@@ -7,6 +7,7 @@
 // rehydration, never written back automatically (the bucket is write-once, upsert false).
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Alert } from "@/ops/alerts";
 import { DomainError, fromPostgres } from "./errors";
 
 export const MIRROR_STORE = "cyberos-blob";
@@ -90,6 +91,23 @@ async function listAll(store: SourceStore, prefix: string): Promise<Map<string, 
   const m = new Map<string, number>();
   for await (const e of store.list(prefix)) m.set(e.path, e.size);
   return m;
+}
+
+const LISTED = 20;   // findings named in an alert; the full list is in the report and mirror_parity_runs
+/** The operators' alert for a sweep that left findings unresolved (a lost or altered source object, a mirror copy not repaired,
+ *  an orphan), or null when everything is resolved. runbook sections 1 and 4. */
+export function parityAlert(r: ParityReport): Alert | null {
+  if (r.unresolved === 0 && r.counts.repair_failed === 0) return null;
+  const open = r.mismatches.filter((m) => !m.repaired);
+  return { source: "mirror-sweeper", severity: "critical", at: r.finished_at,
+    summary: `${r.unresolved} unresolved finding${r.unresolved === 1 ? "" : "s"} in the mirror parity sweep (runbook section 4)`,
+    details: { started_at: r.started_at, unresolved: r.unresolved, counts: r.counts, mismatches: open.slice(0, LISTED), orphans: r.orphans.slice(0, LISTED),
+      ...(open.length > LISTED || r.orphans.length > LISTED ? { more: "see mirror_parity_runs" } : {}) } };
+}
+/** The operators' alert for a sweep that could not run (a store or the database failing). */
+export function sweepFailedAlert(e: unknown, at: string): Alert {
+  return { source: "mirror-sweeper", severity: "critical", at, summary: "the mirror parity sweep could not run",
+    details: { error: (e instanceof Error ? e.message : String(e)).slice(0, 1000) } };
 }
 
 /** The hourly parity sweep. Lists both sides; compares each object's presence and size on both; re-hashes the bytes of every
