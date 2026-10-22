@@ -60,3 +60,13 @@ Google sign-in for two admitted members · cross-project denial via GUI and dire
 
 ## 8. Drill protocol
 See PLAN-SDD-001 §3.5: isolated preview with synthetic data; canary records and attachments every 5 minutes; at least classes (b) and (c) plus (a) via rollback; timings and checks recorded; repeated quarterly and after schema, plan or region changes (DEC-018).
+
+## 9. Pilot preview environment (T-PILOT01-10, REQ-OPS-04, DEC-158, DEC-159)
+The pilot runs on a deployed preview, never a laptop development server (AC-56). Test data and pilot records only; no release, no live use.
+- **What it is:** Vercel project `cyberos-preview` (CyberSkill Pro team, root `app/`, function region `sin1`), URL `cyberos-preview.vercel.app`, serving `X-Robots-Tag: noindex` with the app's security headers (`app/src/security/headers.ts`). Its Supabase variables and auth redirects point at the persistent branch `pilot` of the main project (DEC-159; PRG-1084, PRG-1087); no production values.
+- **Who:** Stephen sets Vercel and Supabase settings by hand (DEC-158); the agent never changes them. Pilot members are the admitted accounts in `environment.md` (Google sign-in).
+- **Schema:** `pilot` is migrated only after staging passes, under Stephen's per-push authorization naming the files (as DEC-066); the remote test suite never runs against it. Each push gets a dated annex (first: `pilot-0083-0085-2026-10-19.md`).
+- **Deploys:** every merge to `impl/first-wave` redeploys the preview. After a deploy, check: sign-in works, `curl -sI https://cyberos-preview.vercel.app` shows HTTPS, CSP, HSTS and `x-robots-tag: noindex`, and `x-vercel-id` ends in `::sin1`.
+- **Bad deploy:** Vercel → Instant Rollback on `cyberos-preview` (§2). **Bad pilot data:** freeze writes (§1 step 3) and ask Stephen how to restore; the 30-minute export does not cover `pilot` yet (T-PLAN02-06).
+- **AC-56 run:** the pilot members (Stephen, Demo) each sign in on the preview and complete one change end to end in the GUI; the run is recorded in a progress row with the preview URL, the commit deployed and the records created.
+
