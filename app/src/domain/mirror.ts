@@ -16,6 +16,10 @@ export const SOURCE_PREFIX = "evidence/";
 /** Bytes the sweeper reads to re-hash objects already mirrored, per run; the rest rotate into later runs (hash_cursor). */
 export const DEFAULT_HASH_BUDGET_BYTES = 2 * 1024 * 1024 * 1024;
 export const mirrorPath = (sha256: string) => `${MIRROR_PREFIX}${sha256}`;
+/** The sweep's own deadline, below the route's 800 s function limit, so a slow run still records its report and alerts. */
+export const MIRROR_SWEEP_DEADLINE_MS = 700_000;
+/** The longest one store call (a list page, a read, a write) may take; the real adapters also abort it (src/db/mirrorStores.ts). */
+export const MIRROR_CALL_TIMEOUT_MS = 120_000;
 
 export type Listed = { path: string; size: number };
 /** The Supabase bucket side: read-only to the mirror job. */
@@ -31,6 +35,8 @@ export type ParityReport = {
   schema: "mirror-parity/1"; started_at: string; finished_at: string; store: string;
   source: { prefix: string; listed: number }; mirror: { prefix: string; listed: number };
   objects: number; parity: boolean; unresolved: number; hash_cursor: string | null;
+  /** Set when the sweep stopped at its deadline: `unchecked` objects were not reached (counted in `unverified`). */
+  stopped?: "deadline"; unchecked?: number;
   counts: { ok: number; hash_verified: number; unverified: number; repaired: number; repair_failed: number;
             missing_in_mirror: number; mirror_mismatch: number; missing_in_source: number; source_mismatch: number; orphans_in_mirror: number };
   mismatches: Mismatch[]; orphans: string[];
@@ -61,13 +67,23 @@ async function setStatus(db: SupabaseClient, row: ObjectRow, status: "mirrored" 
   row.mirror_status = status;
 }
 
-/** Copy one object's verified source bytes to the mirror. `source` may carry bytes already read (and the mirror's state, when known). */
+/** The sweep reached its deadline (thrown by a bounded store call or the loop's own check). */
+class DeadlineReached extends Error { constructor() { super("mirror sweep: deadline reached"); } }
+
+/** Copy one object's verified source bytes to the mirror. `source` may carry bytes already read (and the mirror's state, when known).
+ *  A failed write is not taken as a failure before the mirror is read again: another writer (copy-on-bind racing the sweeper, the
+ *  "already exists" of a put without overwrite) may have stored the object meanwhile, and a copy whose SHA-256 verifies is good. */
 async function copy(stores: MirrorStores, row: ObjectRow, o: { source?: Uint8Array | null; mirrorPresent: boolean }): Promise<{ ok: boolean; detail: string }> {
   const src = o.source !== undefined ? o.source : await stores.source.read(row.storage_path);
   if (!src) return { ok: false, detail: `source object missing at ${row.storage_path}` };
   if (src.byteLength !== row.size_bytes || sha256Of(src) !== row.sha256) return { ok: false, detail: `source bytes at ${row.storage_path} do not match the recorded length and SHA-256` };
   try { await stores.mirror.write(mirrorPath(row.sha256), src, row.mime, o.mirrorPresent); }
-  catch (e) { return { ok: false, detail: `mirror write failed: ${(e as Error).message}`.slice(0, 1000) }; }
+  catch (e) {
+    if (e instanceof DeadlineReached) throw e;
+    const now = await stores.mirror.read(mirrorPath(row.sha256)).catch((x: unknown) => { if (x instanceof DeadlineReached) throw x; return null; });
+    if (now && now.byteLength === row.size_bytes && sha256Of(now) === row.sha256) return { ok: true, detail: "mirror copy written meanwhile by another writer; its SHA-256 verified" };
+    return { ok: false, detail: `mirror write failed: ${(e as Error).message}`.slice(0, 1000) };
+  }
   return { ok: true, detail: o.mirrorPresent ? "mirror copy replaced from the verified source" : "copied from the verified source" };
 }
 
@@ -93,15 +109,40 @@ async function listAll(store: SourceStore, prefix: string): Promise<Map<string, 
   return m;
 }
 
+/** The stores with every call bounded: by the per-call timeout, and by the time left before the deadline (DeadlineReached). The
+ *  underlying call is not cancelled here (the real adapters abort their own requests); the sweep just stops waiting for it. */
+function bounded(stores: MirrorStores, callTimeoutMs: number, deadlineAt: number, clockMs: () => number): MirrorStores {
+  const timed = <T>(p: Promise<T>, what: string): Promise<T> => {
+    const left = deadlineAt - clockMs();
+    if (left <= 0) { p.catch(() => undefined); return Promise.reject(new DeadlineReached()); }
+    const atDeadline = left < callTimeoutMs; const ms = Math.min(left, callTimeoutMs);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(atDeadline ? new DeadlineReached() : new Error(`mirror sweep: ${what} timed out after ${ms} ms`)), ms); });
+    p.catch(() => undefined);
+    return Promise.race([p, limit]).finally(() => clearTimeout(timer));
+  };
+  const list = (store: SourceStore) => (prefix: string): AsyncIterable<Listed> => ({
+    [Symbol.asyncIterator]: () => { const it = store.list(prefix)[Symbol.asyncIterator](); return { next: () => timed(it.next(), `listing ${prefix}`) }; },
+  });
+  return {
+    source: { list: list(stores.source), read: (path) => timed(stores.source.read(path), `reading ${path}`) },
+    mirror: { list: list(stores.mirror), read: (path) => timed(stores.mirror.read(path), `reading ${path}`),
+              write: (path, bytes, type, overwrite) => timed(stores.mirror.write(path, bytes, type, overwrite), `writing ${path}`) },
+  };
+}
+
 const LISTED = 20;   // findings named in an alert; the full list is in the report and mirror_parity_runs
 /** The operators' alert for a sweep that left findings unresolved (a lost or altered source object, a mirror copy not repaired,
  *  an orphan), or null when everything is resolved. runbook sections 1 and 4. */
 export function parityAlert(r: ParityReport): Alert | null {
-  if (r.unresolved === 0 && r.counts.repair_failed === 0) return null;
+  if (r.unresolved === 0 && r.counts.repair_failed === 0 && !r.stopped) return null;
   const open = r.mismatches.filter((m) => !m.repaired);
+  const findings = `${r.unresolved} unresolved finding${r.unresolved === 1 ? "" : "s"}`;
   return { source: "mirror-sweeper", severity: "critical", at: r.finished_at,
-    summary: `${r.unresolved} unresolved finding${r.unresolved === 1 ? "" : "s"} in the mirror parity sweep (runbook section 4)`,
+    summary: r.stopped ? `the mirror parity sweep stopped at its deadline with ${r.unchecked} object${r.unchecked === 1 ? "" : "s"} unchecked; ${findings} (runbook section 4)`
+      : `${findings} in the mirror parity sweep (runbook section 4)`,
     details: { started_at: r.started_at, unresolved: r.unresolved, counts: r.counts, mismatches: open.slice(0, LISTED), orphans: r.orphans.slice(0, LISTED),
+      ...(r.stopped ? { stopped: r.stopped, unchecked: r.unchecked } : {}),
       ...(open.length > LISTED || r.orphans.length > LISTED ? { more: "see mirror_parity_runs" } : {}) } };
 }
 /** The operators' alert for a sweep that could not run (a store or the database failing). */
@@ -113,13 +154,19 @@ export function sweepFailedAlert(e: unknown, at: string): Alert {
 /** The hourly parity sweep. Lists both sides; compares each object's presence and size on both; re-hashes the bytes of every
  *  object not yet mirrored and, within `hashBudgetBytes`, of mirrored ones in a rotation that resumes after the previous run's
  *  cursor; repairs a missing or wrong mirror copy from a verified source; records status moves and the report (0089). */
-export async function sweepMirror(db: SupabaseClient, stores: MirrorStores, opts: { hashBudgetBytes?: number; now?: () => Date } = {}): Promise<ParityReport> {
+export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: { hashBudgetBytes?: number; now?: () => Date; deadlineMs?: number;
+  callTimeoutMs?: number; clockMs?: () => number } = {}): Promise<ParityReport> {
   const now = opts.now ?? (() => new Date()); const budget = opts.hashBudgetBytes ?? DEFAULT_HASH_BUDGET_BYTES;
+  const clockMs = opts.clockMs ?? (() => performance.now());
+  const deadlineAt = clockMs() + (opts.deadlineMs ?? MIRROR_SWEEP_DEADLINE_MS);
+  const stores = bounded(raw, opts.callTimeoutMs ?? MIRROR_CALL_TIMEOUT_MS, deadlineAt, clockMs);
   await call(db, "maintenance_guard", {});   // recovery in progress: the sweeper is refused too (runbook section 1 step 3)
   const started = now().toISOString();
   const rows = await objectsToMirror(db);
   const last = await call<{ hash_cursor: string | null } | null>(db, "mirror_parity_last", {});
-  const [sourceList, mirrorList] = await Promise.all([listAll(stores.source, SOURCE_PREFIX), listAll(stores.mirror, MIRROR_PREFIX)]);
+  let sourceList: Map<string, number>; let mirrorList: Map<string, number>;
+  try { [sourceList, mirrorList] = await Promise.all([listAll(stores.source, SOURCE_PREFIX), listAll(stores.mirror, MIRROR_PREFIX)]); }
+  catch (e) { throw e instanceof DeadlineReached ? new Error("mirror sweep: the listing did not finish within the deadline") : e; }
 
   const mismatches: Mismatch[] = [];
   const add = (row: ObjectRow, side: Mismatch["side"], kind: Mismatch["kind"], detail: string) => {
@@ -136,7 +183,13 @@ export async function sweepMirror(db: SupabaseClient, stores: MirrorStores, opts
     listed.set(row.sha256, { source: s === row.size_bytes, mirror: m === row.size_bytes });
   }
   const known = new Set(rows.map((r) => mirrorPath(r.sha256)));
-  const orphans = [...mirrorList.keys()].filter((p) => !known.has(p)).sort();
+  const orphans: string[] = [];
+  for (const p of [...mirrorList.keys()].filter((x) => !known.has(x)).sort()) {
+    // an object bound (and copied) after the rows were read is not an orphan: ask the database again for that one hash
+    const sha = p.slice(MIRROR_PREFIX.length);
+    if (/^[0-9a-f]{64}$/.test(sha) && (await call<ObjectRow[]>(db, "mirror_objects", { p_after: null, p_limit: 1, p_only: sha })).length > 0) continue;
+    orphans.push(p);
+  }
 
   // 2. hashes: objects not yet mirrored always; mirrored ones in rotation from the cursor while the budget lasts
   const cursor = last?.hash_cursor ?? null;
@@ -152,8 +205,16 @@ export async function sweepMirror(db: SupabaseClient, stores: MirrorStores, opts
   if (rotated === 0) nextCursor = cursor;   // nothing fitted: the next run resumes at the same place
   else if (rotated === rotation.length) nextCursor = null;   // the whole rotation fitted: the next run starts over
 
-  let hashVerified = 0; let unverified = 0; let ok = 0; let repaired = 0; let repairFailed = 0;
-  for (const row of rows) {
+  let hashVerified = 0; let unverified = 0; let ok = 0; let repaired = 0; let repairFailed = 0; let unchecked = 0;
+  for (const [i, row] of rows.entries()) {
+    try { if (clockMs() >= deadlineAt) throw new DeadlineReached(); await checkOne(row); }
+    catch (e) {
+      if (!(e instanceof DeadlineReached)) throw e;
+      unchecked = rows.length - i; unverified += unchecked; nextCursor = cursor;   // the next run resumes the rotation where this one began
+      break;
+    }
+  }
+  async function checkOne(row: ObjectRow) {
     const l = listed.get(row.sha256)!;
     let source: Uint8Array | null | undefined; let mirrorGood = false; let mirrorBad = !l.mirror;
     if (toHash.has(row.sha256)) {
@@ -183,7 +244,8 @@ export async function sweepMirror(db: SupabaseClient, stores: MirrorStores, opts
   const report: ParityReport = {
     schema: "mirror-parity/1", started_at: started, finished_at: now().toISOString(), store: MIRROR_STORE,
     source: { prefix: SOURCE_PREFIX, listed: sourceList.size }, mirror: { prefix: MIRROR_PREFIX, listed: mirrorList.size },
-    objects: rows.length, parity: mismatches.length === 0 && orphans.length === 0, unresolved: unresolvedCount, hash_cursor: nextCursor,
+    objects: rows.length, parity: mismatches.length === 0 && orphans.length === 0 && unchecked === 0, unresolved: unresolvedCount, hash_cursor: nextCursor,
+    ...(unchecked > 0 ? { stopped: "deadline" as const, unchecked } : {}),
     counts: { ok, hash_verified: hashVerified, unverified, repaired, repair_failed: repairFailed,
               missing_in_mirror: count("mirror", true), mirror_mismatch: count("mirror", false),
               missing_in_source: count("source", true), source_mismatch: count("source", false), orphans_in_mirror: orphans.length },

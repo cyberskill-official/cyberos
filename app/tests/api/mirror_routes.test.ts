@@ -159,6 +159,22 @@ describe("GET /api/v1/cron/mirror (hourly sweeper)", () => {
     } finally { mirror.list = list; err.mockRestore(); }
   });
 
+  it("a sweep reaching its deadline (MIRROR_SWEEP_DEADLINE_MS) answers 200 with the partial report and alerts", async () => {
+    const [first] = [...mirror.files.keys()].filter((k) => k.startsWith("objects/")).sort();
+    mirror.stalled.add(first);
+    process.env.MIRROR_SWEEP_DEADLINE_MS = "300";
+    try {
+      const r = await cron(BEARER);
+      expect(r).toMatchObject({ status: 200, body: { stopped: "deadline", alerted: true } });
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toMatch(/^CyberOS ALERT \[critical\] mirror-sweeper: the mirror parity sweep stopped at its deadline/);
+    } finally { mirror.stalled.clear(); delete process.env.MIRROR_SWEEP_DEADLINE_MS; }
+  });
+
+  it("is always dynamic, as its sibling routes", async () => {
+    expect((await import("@/app/api/v1/cron/mirror/route")).dynamic).toBe("force-dynamic");
+  });
+
   it("app/vercel.json schedules the sweeper hourly at this path", () => {
     const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: Array<{ path: string; schedule: string }> };
     expect(v.crons).toEqual([{ path: "/api/v1/cron/mirror", schedule: expect.stringMatching(/^\d{1,2} \* \* \* \*$/) }]);

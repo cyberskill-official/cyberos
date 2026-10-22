@@ -5,7 +5,11 @@
 import { get, list, put } from "@vercel/blob";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
-import type { Listed, MirrorStore, MirrorStores, SourceStore } from "@/domain/mirror";
+import { MIRROR_CALL_TIMEOUT_MS, type Listed, type MirrorStore, type MirrorStores, type SourceStore } from "@/domain/mirror";
+
+/** Every request to either store is aborted after MIRROR_CALL_TIMEOUT_MS, so a stalled connection is released (the sweep's own
+ *  bound, in src/domain/mirror.ts, stops waiting at the same time). */
+const abort = () => AbortSignal.timeout(MIRROR_CALL_TIMEOUT_MS);
 
 /** The Blob token is set (Vercel injects BLOB_READ_WRITE_TOKEN when the store is connected to the project). */
 export const mirrorConfigured = (env: Record<string, string | undefined> = process.env) => Boolean(env.BLOB_READ_WRITE_TOKEN);
@@ -19,7 +23,7 @@ export function supabaseSource(db: SupabaseClient, bucket = EVIDENCE_BUCKET): So
   const store = db.storage.from(bucket);
   async function* walk(dir: string): AsyncIterable<Listed> {
     for (let offset = 0; ;) {
-      const { data, error } = await store.list(dir, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } });
+      const { data, error } = await store.list(dir, { limit: 1000, offset, sortBy: { column: "name", order: "asc" } }, { signal: abort() });
       if (error) throw new Error(`storage list ${dir}: ${error.message}`);
       for (const e of data ?? []) {
         const path = `${dir}/${e.name}`;
@@ -33,7 +37,7 @@ export function supabaseSource(db: SupabaseClient, bucket = EVIDENCE_BUCKET): So
   return {
     list: (prefix) => walk(prefix.replace(/\/+$/, "")),
     read: async (path) => {
-      const { data, error } = await store.download(path);
+      const { data, error } = await store.download(path, {}, { signal: abort() });
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
   };
@@ -45,19 +49,19 @@ export function vercelBlobMirror(token = process.env.BLOB_READ_WRITE_TOKEN): Mir
   return {
     list: async function* (prefix) {
       for (let cursor: string | undefined; ;) {
-        const page = await list({ prefix, cursor, limit: 1000, token });
+        const page = await list({ prefix, cursor, limit: 1000, token, abortSignal: abort() });
         for (const b of page.blobs) yield { path: b.pathname, size: b.size };
         if (!page.hasMore || !page.cursor) return;
         cursor = page.cursor;
       }
     },
     read: async (path) => {
-      const r = await get(path, { access: "private", useCache: false, token });
+      const r = await get(path, { access: "private", useCache: false, token, abortSignal: abort() });
       return r && r.statusCode === 200 && r.stream ? bytesOf(r.stream) : null;
     },
     write: async (path, bytes, contentType, overwrite) => {
       await put(path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
-        access: "private", addRandomSuffix: false, allowOverwrite: overwrite, contentType, token,
+        access: "private", addRandomSuffix: false, allowOverwrite: overwrite, contentType, token, abortSignal: abort(),
         multipart: bytes.byteLength > 16 * 1024 * 1024,
       });
     },

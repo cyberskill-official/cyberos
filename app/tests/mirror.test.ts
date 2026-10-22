@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { MemoryStore, rpcClient } from "./mirror-fakes";
-import { mirrorObject, mirrorPath, sweepMirror, type MirrorStores, type ParityReport } from "@/domain/mirror";
+import { mirrorObject, mirrorPath, parityAlert, sweepMirror, type MirrorStores, type ParityReport } from "@/domain/mirror";
 
 const FNS = ["mirror_objects(text,integer,text)", "record_object_mirror(text,text,text)", "record_mirror_parity(jsonb)", "mirror_parity_last()"];
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
@@ -199,5 +199,69 @@ describe("hash rotation and the maintenance guard", () => {
     expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows.length).toBe(runs);
     await q(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]);
     expect((await sweepMirror(w.client, w.stores, { now: clock })).counts).toMatchObject({ repaired: 1, missing_in_mirror: 1 });
+  });
+});
+
+describe("copy-on-bind racing the sweeper (no false failure, no false alert)", () => {
+  it("the bind's copy lands between the sweeper's listing and its repair: the existing copy is verified, the status stays mirrored, no alert", async () => {
+    const w = await world(2);
+    await mirrorObject(w.client, w.stores, w.objs[0].sha);
+    const late = w.objs[1];   // pending, not listed in the mirror when the sweeper looked
+    w.mirror.beforeWrite = async () => {   // copy-on-bind finishes first: the sweeper's put then finds the blob already there
+      w.mirror.files.set(mirrorPath(late.sha), { bytes: late.bytes, contentType: "text/plain" });
+      await w.db.query(`select record_object_mirror($1, 'mirrored', 'copied from the verified source')`, [late.sha]);
+    };
+    const r = await sweepMirror(w.client, w.stores, { now: clock });
+    expect(r.counts).toMatchObject({ repaired: 1, repair_failed: 0, missing_in_mirror: 1 });
+    expect(r.unresolved).toBe(0);
+    expect(parityAlert(r)).toBeNull();
+    expect((await statusOf(w.db))[late.sha]).toBe("mirrored");
+    expect((await w.db.query(`select to_status from object_mirror_log where sha256 = $1`, [late.sha])).rows.map((x) => (x as { to_status: string }).to_status)).not.toContain("failed");
+  });
+  it("an object bound and copied after the sweeper read the rows is not reported as an orphan", async () => {
+    const w = await world(1);
+    await mirrorObject(w.client, w.stores, w.objs[0].sha);
+    const bytes = bytesOf(99); const s = sha(bytes);
+    w.mirror.beforeList = async () => {   // between the sweeper's read of the rows and its listing of the mirror
+      await w.db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, $2, 'text/plain', $3, $4)`, [s, bytes.byteLength, `evidence/x/${s}/u`, U.stephen]);
+      w.mirror.files.set(mirrorPath(s), { bytes, contentType: "text/plain" });
+    };
+    const r = await sweepMirror(w.client, w.stores, { now: clock });
+    expect(r.orphans).toEqual([]);
+    expect(r).toMatchObject({ unresolved: 0, objects: 1 });
+    expect(parityAlert(r)).toBeNull();
+  });
+});
+
+describe("the sweep's own deadline and per-call timeouts (below the 800 s function limit)", () => {
+  it("defaults: 700 s deadline, every store call bounded", async () => {
+    const { MIRROR_SWEEP_DEADLINE_MS, MIRROR_CALL_TIMEOUT_MS } = await import("@/domain/mirror");
+    expect(MIRROR_SWEEP_DEADLINE_MS).toBe(700_000);
+    expect(MIRROR_CALL_TIMEOUT_MS).toBeLessThan(MIRROR_SWEEP_DEADLINE_MS);
+  });
+  it("a store that stalls: at the deadline the sweep stops, records a partial report and it alerts", async () => {
+    const w = await world(3);
+    for (const x of w.objs) await mirrorObject(w.client, w.stores, x.sha);
+    w.mirror.stalled.add(mirrorPath(w.objs[1].sha));
+    const before = (await w.db.query(`select 1 from mirror_parity_runs`)).rows.length;
+    const r = await sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 300, callTimeoutMs: 60_000 });
+    expect(r).toMatchObject({ stopped: "deadline", parity: false, objects: 3, counts: { hash_verified: 1, unverified: 2 } });
+    expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows.length).toBe(before + 1);
+    const a = parityAlert(r);
+    expect(a).toMatchObject({ source: "mirror-sweeper", severity: "critical" });
+    expect(a!.summary).toMatch(/deadline/);
+    expect(a!.details).toMatchObject({ stopped: "deadline", unchecked: 2 });
+  });
+  it("one call that does not answer within its timeout fails the sweep (the route alerts it and answers 500)", async () => {
+    const w = await world(1);
+    await mirrorObject(w.client, w.stores, w.objs[0].sha);
+    w.mirror.stalled.add(mirrorPath(w.objs[0].sha));
+    await expect(sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 60_000, callTimeoutMs: 50 })).rejects.toThrow(/timed out after 50 ms/);
+  });
+  it("a listing that does not finish before the deadline fails the sweep, with no report", async () => {
+    const w = await world(1);
+    w.mirror.stallList = true;
+    await expect(sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 100, callTimeoutMs: 60_000 })).rejects.toThrow(/listing did not finish within the deadline/);
+    expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows).toEqual([]);
   });
 });
