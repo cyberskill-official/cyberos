@@ -12,7 +12,10 @@
 // that the chain still passes through the newest stored head. A rewrite then needs the Blob token as well. Without the Blob
 // token configured there is no stored head and the heartbeat says so (the operator compares heartbeats by hand).
 // Each entry records its hash format (FORMATS): it is verified under that format's columns, so a column added to decisions
-// later never turns existing entries into breaks; a column no format knows blocks appending only, with one critical alert.
+// later never turns existing entries into breaks; a column no format knows blocks appending only, with one critical alert. A
+// column a format names that the table no longer has (dropped or renamed) makes that format's entries unverifiable: they are
+// reported once per run (one critical alert per format), every other check still runs, and appending continues only while
+// the current format matches the table. Heads are stored per database (headIdentity) and the reference is the highest seq.
 import { createHash } from "node:crypto";
 import type { MirrorStore } from "@/domain/mirror";
 import type { Alert, Notifier } from "./alerts";
@@ -49,10 +52,12 @@ export type JournalHead = { seq: number; chain_sha256: string };
 export type StoredHead = JournalHead & { at: string };
 /** Where the heads are kept outside the database: the Blob store (blobHeadStore); an in-memory store in the tests. */
 export interface HeadStore { latest(): Promise<StoredHead | null>; record(head: StoredHead): Promise<void> }
+/** Entries that cannot be verified because their format names columns the table no longer has (dropped or renamed). */
+export type Unverifiable = { format: string; missing_columns: string[]; entries: number; first_seq: number };
 /** previous_head: the newest stored head the chain was checked against (null: none stored, or no head store). unknown_columns:
  *  columns of decisions that CURRENT_FORMAT does not name (appending is blocked until a format covers them). */
 export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null;
-  previous_head: StoredHead | null; unknown_columns?: string[]; skipped?: "maintenance" };
+  previous_head: StoredHead | null; unknown_columns?: string[]; unverifiable?: Unverifiable[]; skipped?: "maintenance" };
 
 export const GENESIS = "0".repeat(64);
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -78,8 +83,8 @@ function canonical(v: unknown): unknown {
 /** SHA-256 of the decision row's canonical form under `format`: the row's projection on the format's columns as canonical JSON
  *  (keys sorted, decided_at in canonicalTime's form, gate as a number), tagged with the format. Columns the format does not name
  *  are not part of it (unknownColumns reports them); a column it names that the row lacks, or an unknown format, is refused. */
-export function decisionHash(d: DecisionRow, format: string = CURRENT_FORMAT): string {
-  const cols = Object.hasOwn(FORMATS, format) ? FORMATS[format] : undefined;
+export function decisionHash(d: DecisionRow, format: string = CURRENT_FORMAT, formats: Readonly<Record<string, readonly string[]>> = FORMATS): string {
+  const cols = Object.hasOwn(formats, format) ? formats[format] : undefined;
   if (!cols) throw new Error(`journal: unknown hash format ${JSON.stringify(format)}`);
   const row = d as Record<string, unknown>;
   const missing = cols.filter((c) => row[c] === undefined);
@@ -97,10 +102,20 @@ export function unknownColumns(decisions: DecisionRow[]): string[] {
 }
 export const chainHash = (prev: string, row: string) => sha256(prev + row);
 
-/** Recompute the journal against the decision rows. `pending`: the decisions not journaled yet, in decision order. */
-export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[]): { breaks: JournalBreak[]; pending: DecisionRow[] } {
+/** The columns a format names that the table no longer has, judged from the rows read with select * (none when no row is read). */
+function goneColumns(format: string, decisions: DecisionRow[], formats: Readonly<Record<string, readonly string[]>>): string[] {
+  if (!decisions.length || !Object.hasOwn(formats, format)) return [];
+  const present = new Set(Object.keys(decisions[0]));
+  return formats[format].filter((c) => !present.has(c));
+}
+
+/** Recompute the journal against the decision rows. `pending`: the decisions not journaled yet, in decision order. `unverifiable`:
+ *  per format whose columns are not all in the table, the entries whose row hash cannot be recomputed (their chain still is). */
+export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[], formats: Readonly<Record<string, readonly string[]>> = FORMATS):
+  { breaks: JournalBreak[]; pending: DecisionRow[]; unverifiable: Unverifiable[] } {
   const byId = new Map(decisions.map((d) => [d.id, d]));
   const breaks: JournalBreak[] = [];
+  const unverifiable = new Map<string, Unverifiable>();
   let prev = GENESIS;
   [...entries].sort((a, b) => a.seq - b.seq).forEach((e, i) => {
     const at = { seq: Number(e.seq), decision_id: e.decision_id };
@@ -108,15 +123,19 @@ export function checkJournal(entries: JournalEntry[], decisions: DecisionRow[]):
     if (e.prev_sha256 !== prev) breaks.push({ kind: "prev_mismatch", ...at });
     if (e.chain_sha256 !== chainHash(e.prev_sha256, e.row_sha256)) breaks.push({ kind: "chain_mismatch", ...at });
     const d = byId.get(e.decision_id);
-    if (!Object.hasOwn(FORMATS, e.format)) breaks.push({ kind: "format_unknown", ...at });
+    const gone = goneColumns(e.format, decisions, formats);
+    if (!Object.hasOwn(formats, e.format)) breaks.push({ kind: "format_unknown", ...at });
     else if (!d) breaks.push({ kind: "row_missing", ...at });
-    else if (decisionHash(d, e.format) !== e.row_sha256) breaks.push({ kind: "row_changed", ...at });
+    else if (gone.length) {
+      const u = unverifiable.get(e.format) ?? { format: e.format, missing_columns: gone, entries: 0, first_seq: Number(e.seq) };
+      u.entries++; unverifiable.set(e.format, u);
+    } else if (decisionHash(d, e.format, formats) !== e.row_sha256) breaks.push({ kind: "row_changed", ...at });
     prev = e.chain_sha256;
   });
   const journaled = new Set(entries.map((e) => e.decision_id));
   const pending = decisions.filter((d) => !journaled.has(d.id))
     .sort((a, b) => canonicalTime(a.decided_at).localeCompare(canonicalTime(b.decided_at)) || a.id.localeCompare(b.id));
-  return { breaks, pending };
+  return { breaks, pending, unverifiable: [...unverifiable.values()] };
 }
 
 /** The new entries continuing the chain after `last` (null: from the genesis hash). */
@@ -138,21 +157,60 @@ export function anchorBreaks(entries: JournalEntry[], stored: StoredHead | null)
 }
 
 export const HEADS_PREFIX = "journal/heads/";
-/** The heads in the Blob store (the mirror's private store and token): journal/heads/<run time>.json, written without overwrite;
- *  the newest is the greatest pathname (the ISO time sorts as text). */
-export function blobHeadStore(blob: MirrorStore): HeadStore {
+/** The database the heads belong to: SHA-256 of the Supabase project's host (its project ref; a branch or another project is
+ *  another host), first 16 hex characters. Heads of another database, written with the same Blob token (a preview, a local run),
+ *  live under another prefix and are never the reference. */
+export function headIdentity(supabaseUrl: string | undefined): string {
+  if (!supabaseUrl) throw new Error("journal: NEXT_PUBLIC_SUPABASE_URL is not set; the stored heads cannot be tied to a database");
+  return sha256(`supabase:${new URL(supabaseUrl).host.toLowerCase()}`).slice(0, 16);
+}
+type HeadFile = StoredHead & { identity: string };
+const isHead = (h: unknown, identity: string): h is HeadFile => {
+  const x = h as HeadFile | null;
+  return !!x && x.identity === identity && Number.isInteger(x.seq) && x.seq >= 0 && /^[0-9a-f]{64}$/.test(x.chain_sha256) && typeof x.at === "string";
+};
+/** The better reference: the higher seq; at the same seq, the later run. */
+const better = (a: StoredHead, b: StoredHead | null) => !b || a.seq > b.seq || (a.seq === b.seq && a.at > b.at);
+
+/** The heads in the Blob store (the mirror's private store and token) under journal/heads/<identity>/: one file per clean run,
+ *  <run time>.json, never overwritten, carrying the identity; and latest.json, a pointer to the best head (rewritten only when a
+ *  head at least as good is recorded). The reference is the head with the highest seq (ties: the latest), never the newest name:
+ *  latest() reads the pointer and the head file it names, and lists every head only when the pointer is missing or disagrees. */
+export function blobHeadStore(blob: MirrorStore, identity: string): HeadStore {
+  const dir = `${HEADS_PREFIX}${identity}/`; const pointer = `${dir}latest.json`;
+  const fileOf = (at: string) => `${dir}${at.replace(/[:.]/g, "-")}.json`;
+  const readJson = async (path: string): Promise<unknown> => {
+    const bytes = await blob.read(path);
+    if (!bytes) return null;
+    try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+  };
+  const bare = (h: HeadFile): StoredHead => ({ seq: h.seq, chain_sha256: h.chain_sha256, at: h.at });
+  const listed = async (): Promise<StoredHead | null> => {
+    let best: StoredHead | null = null;
+    for await (const e of blob.list(dir)) {
+      if (e.path === pointer) continue;
+      const h = await readJson(e.path);
+      if (isHead(h, identity) && e.path === fileOf(h.at) && better(h, best)) best = bare(h);
+    }
+    return best;
+  };
+  const latest = async (): Promise<StoredHead | null> => {
+    const p = await readJson(pointer);
+    if (isHead(p, identity)) {
+      const f = await readJson(fileOf(p.at));
+      if (isHead(f, identity) && f.seq === p.seq && f.chain_sha256 === p.chain_sha256) return bare(f);
+    }
+    return listed();
+  };
+  const encode = (h: HeadFile) => new TextEncoder().encode(JSON.stringify(h) + "\n");
   return {
-    latest: async () => {
-      let newest: string | null = null;
-      for await (const e of blob.list(HEADS_PREFIX)) if (newest === null || e.path > newest) newest = e.path;
-      if (newest === null) return null;
-      const bytes = await blob.read(newest);
-      const h = bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as StoredHead) : null;
-      if (!h || !Number.isInteger(h.seq) || h.seq < 0 || !/^[0-9a-f]{64}$/.test(h.chain_sha256) || typeof h.at !== "string")
-        throw new Error(`journal: the stored head ${newest} is unreadable`);
-      return { seq: h.seq, chain_sha256: h.chain_sha256, at: h.at };
+    latest,
+    record: async (h) => {
+      const file: HeadFile = { identity, seq: h.seq, chain_sha256: h.chain_sha256, at: h.at };
+      await blob.write(fileOf(h.at), encode(file), "application/json", false);
+      const current = await latest();
+      if (better(h, current) || (current && current.seq === h.seq && current.at === h.at)) await blob.write(pointer, encode(file), "application/json", true);
     },
-    record: (h) => blob.write(`${HEADS_PREFIX}${h.at.replace(/[:.]/g, "-")}.json`, new TextEncoder().encode(JSON.stringify(h) + "\n"), "application/json", false),
   };
 }
 
@@ -165,14 +223,16 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const previous = heads ? await heads.latest() : null;
     const entries = await store.entries(); const decisions = await store.decisions();   // journal first: a later decision is pending, never missing
     const checked = checkJournal(entries, decisions);
+    const currentGone = goneColumns(CURRENT_FORMAT, decisions, FORMATS);
     const breaks = [...checked.breaks, ...anchorBreaks(entries, previous)];
     const pending = checked.pending;
     const unknown = unknownColumns(decisions);
     const last = entries.reduce<JournalEntry | null>((m, e) => (!m || Number(e.seq) > Number(m.seq) ? e : m), null);
     const headOf = (e: JournalEntry | null): JournalHead | null => (e ? { seq: Number(e.seq), chain_sha256: e.chain_sha256 } : null);
-    result = { ok: breaks.length === 0 && unknown.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks, head: headOf(last),
-      previous_head: previous, ...(unknown.length ? { unknown_columns: unknown } : {}) };
-    if (result.ok && pending.length > 0) {
+    const canAppend = breaks.length === 0 && unknown.length === 0 && currentGone.length === 0;   // the current format matches the table
+    result = { ok: canAppend && checked.unverifiable.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks, head: headOf(last),
+      previous_head: previous, ...(unknown.length ? { unknown_columns: unknown } : {}), ...(checked.unverifiable.length ? { unverifiable: checked.unverifiable } : {}) };
+    if (canAppend && pending.length > 0) {
       if (await store.maintenanceOpen()) result.skipped = "maintenance";
       else {
         const added = extendJournal(last, pending);
@@ -189,6 +249,10 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
   if (result.unknown_columns) {
     await notifier.notify(alert(`decisions has column${result.unknown_columns.length === 1 ? "" : "s"} ${result.unknown_columns.join(", ")} that no journal format covers: nothing is appended until src/ops/journal.ts adds a format (runbook section 3)`,
       { unknown_columns: result.unknown_columns, format: CURRENT_FORMAT, pending: result.pending, checked: result.checked }));
+  }
+  for (const u of result.unverifiable ?? []) {
+    await notifier.notify(alert(`format ${u.format} needs column${u.missing_columns.length === 1 ? "" : "s"} ${u.missing_columns.join(", ")}, which ${u.missing_columns.length === 1 ? "is" : "are"} gone: ${u.entries} journal entr${u.entries === 1 ? "y" : "ies"} from seq ${u.first_seq} cannot be verified (runbook section 3)`,
+      { ...u, appended: result.appended }));
   }
   if (result.ok) {
     // the heartbeat: the head, and what it was checked against. A notifier failure fails the run (500), as for an alert.

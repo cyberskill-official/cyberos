@@ -178,7 +178,8 @@ describe("journal-check with the Blob token: the chain is checked against the he
     r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
     expect(r).toMatchObject({ status: 200, body: { ok: true, previous_head: { seq: 1 } } });
     expect(posted[1].body.text).toMatch(/head seq 1; passes through the stored head seq 1 of /);
-    expect([...blob.store.files.keys()].filter((k) => k.startsWith("journal/heads/"))).toHaveLength(2);
+    const id = (await import("@/ops/journal")).headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL);
+    expect([...blob.store.files.keys()].filter((k) => k.startsWith(`journal/heads/${id}/`) && !k.endsWith("/latest.json"))).toHaveLength(2);
     posted = [];
     const db = state.db!;
     await db.exec("begin");

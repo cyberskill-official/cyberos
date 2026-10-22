@@ -7,7 +7,7 @@ import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { mirrorConfigured, vercelBlobMirror } from "@/db/mirrorStores";
 import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
-import { blobHeadStore, runJournalCheck } from "@/ops/journal";
+import { blobHeadStore, headIdentity, runJournalCheck } from "@/ops/journal";
 import { supabaseJournalStore } from "@/ops/journalStore";
 import { handle } from "../../../_lib";
 
@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 export const GET = (req: Request) => handle(async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
-  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror()) : null;   // without the token: heartbeat only (runbook section 1)
+  // without the token: heartbeat only (runbook section 1); the heads are kept per database (the Supabase project)
+  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL)) : null;
   const r = await runJournalCheck(supabaseJournalStore(transitionClient()), notifierFromEnv(), undefined, heads);
   return NextResponse.json(r, { status: r.ok ? 200 : 500, headers: { "cache-control": "no-store" } });
 });
