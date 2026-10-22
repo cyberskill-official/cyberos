@@ -10,7 +10,7 @@ this directory is the only writable code location.
 - Governing approved subject: `b2001c5c` (DEC-172); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
 - Implementation: `app/` with 88 migrations (latest `0088_connector_renew_held_first.sql`).
-- Main Supabase project schema: `0087_export_archive_nonmember` (PRG-1189); pushes only with Stephen's per-push authorization — see the standing register.
+- Main Supabase project schema: `0088_connector_renew_held_first` (PRG-1221); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->

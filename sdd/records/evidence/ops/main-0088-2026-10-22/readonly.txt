@@ -1,0 +1,44 @@
+GUARD PASSED: HEAD 6c2b129e305539379a600107e3921a0b02fb2adf; app clean; MAIN prkbpllelbuiuqntyelk via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+75378a0dade5a0ea87832e4a41b5ad1963a26071836598dd5e807178faa1cf71  0088_connector_renew_held_first.sql
+database: project ref prkbpllelbuiuqntyelk (from PRODUCTION_DATABASE_URL)
+migrations applied: 87, latest 0087
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 62 tables, non-empty only):
+  answers: 1
+  approver_assignments: 1
+  assumptions: 1
+  authorizations: 1
+  context_selections: 1
+  conversations: 1
+  device_attestations: 2
+  devices: 3
+  draft_versions: 2
+  drafts: 1
+  evidence_reviewer_designations: 1
+  inference_jobs: 1
+  memberships: 2
+  org_admins: 1
+  org_policy: 1
+  package_revisions: 1
+  packages: 1
+  pairing_codes: 3
+  projects: 1
+  proposals: 1
+  questions: 2
+  request_log: 25
+  users: 2
+  total rows: 56
+project names: "CyberOS — SDD (first project)"
+
+RESULT: privileges and RLS as expected
