@@ -15,14 +15,17 @@
 --           format's columns are exactly the table's; tests/journal.test.ts compares them). A column change on decisions:
 --           - add: existing entries keep verifying (their format ignores the new column); appending stops, with one critical
 --             alert naming the column each night, until a new format covering it is made current.
---           - drop or rename: the entries of every format naming the old column can no longer be verified; each run reports
+--           - drop or rename of id or decided_at: never allowed. They are the journal's key columns (rows are matched by id
+--             and ordered by decided_at, id); without either, the run checks nothing, stores no head and sends one critical
+--             alert asking to restore the column.
+--           - drop or rename of any other column: the entries of every format naming it can no longer be verified; each run reports
 --             them once per format as a critical alert ("format F needs column X, which is gone"), still checks the chain,
 --             the rows' presence and every entry of the other formats, and appends nothing until a new format matching the
 --             table is made current. A drop or a rename of a decisions column therefore needs a new format and a recorded
 --             decision accepting that the earlier entries' row hashes are no longer checked (runbook section 3).
 --           The chain head is also stored outside the database, in the Blob store under journal/heads/<database identity>/
---           (one file per clean run, never overwritten, and a latest.json pointer); each run checks that the chain still
---           passes through the stored head with the highest seq (runbook section 1).
+--           (one file per clean run, <seq>-<time>.json, never overwritten); each run checks that the chain still passes
+--           through the stored head with the highest seq, taken from the file names (runbook section 1).
 -- Immutable whatever the role: forbid_change (0016) refuses UPDATE and DELETE; TRUNCATE is revoked and refused by
 -- forbid_truncate (0064), as for every table a BEFORE DELETE trigger guards (tests/review4_truncate.test.ts).
 -- No function is added. Privileges: no client grant (RLS on, no policy; outside the privilege catalog, as maintenance_windows);

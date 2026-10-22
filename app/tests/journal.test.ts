@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, withRollback, U, type Db } from "./db";
-import { CURRENT_FORMAT, DECISION_COLUMNS, FORMATS, GENESIS, HEADS_PREFIX, blobHeadStore, canonicalTime, chainHash, checkJournal, decisionHash, headIdentity, runJournalCheck,
+import { CURRENT_FORMAT, DECISION_COLUMNS, FORMATS, GENESIS, HEADS_PREFIX, KEY_COLUMNS, blobHeadStore, canonicalTime, chainHash, checkJournal, decisionHash, headIdentity, runJournalCheck,
   type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
 import { MemoryStore } from "./mirror-fakes";
 import { alertText, type Alert, type Notifier } from "@/ops/alerts";
@@ -30,8 +30,14 @@ async function decide(title: string) {
 const svc = <T>(fn: () => Promise<T>) => asRole(db, "service_role", fn);
 /** The job's store over PGlite, as the service role (the deployed store is supabase-js with the service-role key). */
 const store: JournalStore = {
-  // the whole row, as PostgREST's `select=*` returns it (timestamps as ISO text, jsonb parsed)
-  decisions: () => svc(async () => (await db.query<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
+  // the columns of one row, as the supabase-js store reads them (select * limit 1); none when the table is empty
+  decisionColumns: () => svc(async () => Object.keys((await db.query<{ r: object }>(`select to_jsonb(d) as r from decisions d limit 1`)).rows[0]?.r ?? {})),
+  // the whole row, as PostgREST's `select=*` returns it (timestamps as ISO text, jsonb parsed), ordered by the key columns present
+  decisions: () => svc(async () => {
+    const cols = Object.keys((await db.query<{ r: object }>(`select to_jsonb(d) as r from decisions d limit 1`)).rows[0]?.r ?? {});
+    const order = KEY_COLUMNS.filter((k) => cols.includes(k)).map((k) => `d.${k}`).join(", ");
+    return (await db.query<{ r: DecisionRow }>(`select to_jsonb(d) as r from decisions d${order ? ` order by ${order}` : ""}`)).rows.map((x) => x.r);
+  }),
   entries: () => svc(async () => (await db.query<JournalEntry>(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
   maintenanceOpen: () => svc(async () => (await db.query(`select 1 from maintenance_windows where ended_at is null`)).rows.length > 0),
   append: (es) => svc(async () => {
@@ -156,7 +162,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
   });
   it("heartbeat: the text names the head seq and chain hash; with nothing journaled the head is seq 0 at the genesis hash", async () => {
     const { sent, n } = recorder();
-    const empty: JournalStore = { decisions: async () => [], entries: async () => [], maintenanceOpen: async () => false, append: async () => undefined };
+    const empty: JournalStore = { decisionColumns: async () => [], decisions: async () => [], entries: async () => [], maintenanceOpen: async () => false, append: async () => undefined };
     expect(await runJournalCheck(empty, n, () => new Date("2026-10-22T19:00:00Z"))).toMatchObject({ ok: true, head: null });
     expect(sent).toEqual([{ source: "journal-check", severity: "info",
       summary: "heartbeat: journal verified, head seq 0; no external head store (BLOB_READ_WRITE_TOKEN unset): compare with the previous heartbeat by hand (runbook section 1)",
@@ -258,6 +264,8 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       const gone = sent.filter((a) => /needs column/.test(a.summary));
       expect(gone).toHaveLength(1);   // one alert for the format, not one per entry
       expect(gone[0]).toMatchObject({ severity: "critical", summary: expect.stringMatching(/format cyberos\/decision\/v2 needs column rationale, which is gone/) });
+      const es = await store.entries();
+      for (const a of sent) expect(a.details, a.summary).toMatchObject({ head_seq: 3, head_chain_sha256: es[2].chain_sha256 });   // the head, for the hand comparison
       expect((await store.entries()).length).toBe(3);   // the current format no longer matches the table: nothing appended
     });
   });
@@ -290,25 +298,56 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
     expect(r.unverifiable).toEqual([{ format: CURRENT_FORMAT, missing_columns: ["rationale"], entries: 1, first_seq: 2 }]);
   });
 
+  it("every v2 column renamed or dropped: no throw, no false break; a key column (id, decided_at) stops the run with one alert, any other is reported unverifiable", async () => {
+    const id = headIdentity("https://abcdefghijklmnopqrst.supabase.co");
+    for (const col of FORMATS[CURRENT_FORMAT]) for (const how of ["rename", "drop"] as const) {
+      await withRollback(db, async () => {
+        const label = `${how} ${col}`;
+        await db.exec(how === "rename" ? `alter table decisions rename column ${col} to ${col}_renamed` : `alter table decisions drop column ${col} cascade`);
+        const blob = new MemoryStore(); const { sent, n } = recorder();
+        const r = await runJournalCheck(store, n, undefined, blobHeadStore(blob, id));
+        expect(r.breaks, label).toEqual([]);
+        expect(r.ok, label).toBe(false);
+        if ((KEY_COLUMNS as readonly string[]).includes(col)) {
+          expect(r, label).toMatchObject({ key_columns_gone: [col], checked: 3, appended: 0 });
+          expect(sent, label).toHaveLength(1);
+          expect(sent[0], label).toMatchObject({ severity: "critical", details: { key_columns_gone: [col], head_seq: 3 } });
+          expect(sent[0].summary, label).toBe(`key column ${col} of decisions is gone; the journal check cannot run; restore it (runbook section 3)`);
+          expect(blob.writes, label).toEqual([]);   // no head is stored by a run that did not check
+        } else {
+          expect(r.unverifiable, label).toEqual([{ format: CURRENT_FORMAT, missing_columns: [col], entries: 3, first_seq: 1 }]);
+          const gone = sent.filter((a) => /needs column/.test(a.summary));
+          expect(gone, label).toHaveLength(1);
+          expect(gone[0].details, label).toMatchObject({ head_seq: 3 });
+          expect(sent.filter((a) => /no journal format covers/.test(a.summary)), label).toHaveLength(how === "rename" ? 1 : 0);
+        }
+      });
+    }
+  });
+
   describe("the external head anchor (Blob store, journal/heads/)", () => {
     const at = (h: number) => () => new Date(Date.UTC(2026, 9, 22, h));
     const ID = headIdentity("https://abcdefghijklmnopqrst.supabase.co");
     const DIR = `${HEADS_PREFIX}${ID}/`;
     const json = (blob: MemoryStore, path: string) => JSON.parse(new TextDecoder().decode(blob.files.get(path)!.bytes));
-    it("each clean run stores its head without overwrite; the next run verifies the chain still passes through the newest one", async () => {
+    const name = (seq: number, t: string) => `${DIR}${String(seq).padStart(12, "0")}-${t}.json`;
+    it("each clean run stores its head without overwrite; the next run verifies the chain still passes through the stored head with the highest seq", async () => {
       const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
       const { sent, n } = recorder();
       const first = await runJournalCheck(store, n, at(19), heads);
       expect(first).toMatchObject({ ok: true, appended: 0, previous_head: null });
-      expect(blob.writes).toEqual([{ path: `${DIR}2026-10-22T19-00-00-000Z.json`, overwrite: false }, { path: `${DIR}latest.json`, overwrite: true }]);
-      expect(json(blob, `${DIR}2026-10-22T19-00-00-000Z.json`)).toEqual({ identity: ID, seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T19:00:00.000Z" });
+      expect(blob.writes).toEqual([{ path: name(3, "2026-10-22T19-00-00-000Z"), overwrite: false }]);
+      expect(json(blob, name(3, "2026-10-22T19-00-00-000Z"))).toEqual({ identity: ID, seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T19:00:00.000Z" });
       const stored = { seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T19:00:00.000Z" };
       const second = await runJournalCheck(store, n, at(20), heads);
       expect(second).toMatchObject({ ok: true, previous_head: stored });
-      expect(sent.map((a) => a.severity)).toEqual(["info", "info"]);
-      expect(sent[0].details).toMatchObject({ anchor: "blob", previous_head: null });
-      expect(sent[1].details).toMatchObject({ anchor: "blob", previous_head: stored });
-      expect(sent[1].summary).toMatch(/passes through the stored head seq 3 of 2026-10-22T19:00:00.000Z/);
+      // no stored head while the journal is already at seq 3: the anchor restarts, which is critical (L-10); then info only
+      expect(sent.map((a) => a.severity)).toEqual(["critical", "info", "info"]);
+      expect(sent[0].summary).toMatch(/anchor restarted: no stored head for this database while the journal is at seq 3/);
+      expect(sent[0].details).toMatchObject({ head_seq: 3, head_chain_sha256: first.head!.chain_sha256, identity_dir: DIR });
+      expect(sent[1].details).toMatchObject({ anchor: "blob", previous_head: null });
+      expect(sent[2].details).toMatchObject({ anchor: "blob", previous_head: stored });
+      expect(sent[2].summary).toMatch(/passes through the stored head seq 3 of 2026-10-22T19:00:00.000Z/);
       expect(await heads.latest()).toEqual({ seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T20:00:00.000Z" });
     });
     it("the identity is a hash of the Supabase project, not its URL; another project is another identity", () => {
@@ -321,8 +360,6 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
       await runJournalCheck(store, recorder().n, at(19), heads);
       await heads.record({ seq: 0, chain_sha256: GENESIS, at: "2027-01-01T00:00:00.000Z" });   // sorts last by name and time
-      expect(await heads.latest()).toMatchObject({ seq: 3, at: "2026-10-22T19:00:00.000Z" });
-      blob.files.delete(`${DIR}latest.json`);   // the listing path chooses the same
       expect(await heads.latest()).toMatchObject({ seq: 3, at: "2026-10-22T19:00:00.000Z" });
       await withRollback(db, async () => {
         const [first] = await store.decisions();
@@ -338,25 +375,27 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       const other = blobHeadStore(blob, headIdentity("https://zyxwvutsrqponmlkjihg.supabase.co"));
       await other.record({ seq: 99, chain_sha256: "e".repeat(64), at: "2027-01-01T00:00:00.000Z" });
       await other.record({ seq: 0, chain_sha256: GENESIS, at: "2027-01-02T00:00:00.000Z" });
-      blob.files.set(`${DIR}2027-01-03T00-00-00-000Z.json`, { contentType: "application/json",   // planted under this prefix, foreign body
+      blob.files.set(name(50, "2027-01-03T00-00-00-000Z"), { contentType: "application/json",   // planted under this prefix, foreign body
         bytes: new TextEncoder().encode(JSON.stringify({ identity: "f".repeat(16), seq: 50, chain_sha256: "e".repeat(64), at: "2027-01-03T00:00:00.000Z" })) });
-      blob.files.delete(`${DIR}latest.json`);
       expect(await heads.latest()).toMatchObject({ seq: 3 });
       expect(await runJournalCheck(store, recorder().n, at(20), heads)).toMatchObject({ ok: true, breaks: [], previous_head: { seq: 3 } });
     });
-    it("latest() reads the pointer without listing; a missing pointer, or one that disagrees with its head file, falls back to the listing", async () => {
+    it("a head file written without its pointer (a lost write) is still the reference: the maximum comes from the names; a stale pointer is ignored", async () => {
       const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
       await runJournalCheck(store, recorder().n, at(19), heads);
-      const list = vi.spyOn(blob, "list");
-      expect(await heads.latest()).toMatchObject({ seq: 3 });
-      expect(list).not.toHaveBeenCalled();
-      const p = json(blob, `${DIR}latest.json`);
-      blob.files.set(`${DIR}latest.json`, { contentType: "application/json", bytes: new TextEncoder().encode(JSON.stringify({ ...p, seq: 1 })) });
-      expect(await heads.latest()).toMatchObject({ seq: 3 });   // inconsistent with the head file it names: listed
-      expect(list).toHaveBeenCalledTimes(1);
-      blob.files.delete(`${DIR}latest.json`);
-      expect(await heads.latest()).toMatchObject({ seq: 3 });
-      expect(list).toHaveBeenCalledTimes(2);
+      const p = json(blob, name(3, "2026-10-22T19-00-00-000Z"));
+      // a seq-5 head whose pointer update was lost, and a pointer file left naming seq 3
+      blob.files.set(name(5, "2026-10-23T19-00-00-000Z"), { contentType: "application/json",
+        bytes: new TextEncoder().encode(JSON.stringify({ ...p, seq: 5, at: "2026-10-23T19:00:00.000Z" })) });
+      blob.files.set(`${DIR}latest.json`, { contentType: "application/json", bytes: new TextEncoder().encode(JSON.stringify(p)) });
+      const read = vi.spyOn(blob, "read");
+      expect(await heads.latest()).toMatchObject({ seq: 5, at: "2026-10-23T19:00:00.000Z" });
+      expect(read).toHaveBeenCalledTimes(1);   // a name-only listing; only the chosen head's body is read
+      // the journal is at seq 3: it no longer reaches the stored seq 5, and recording seq 3 again does not re-pin the reference
+      const r = await runJournalCheck(store, recorder().n, at(21), heads);
+      expect(r.breaks).toEqual([{ kind: "head_truncated", seq: 5, decision_id: null }]);
+      await heads.record({ seq: 3, chain_sha256: p.chain_sha256, at: "2026-10-24T19:00:00.000Z" });
+      expect(await heads.latest()).toMatchObject({ seq: 5 });
     });
     it("the reviewer's scenario: decision 1 rewritten, the journal emptied, a decision added: a break and a critical alert, nothing appended or stored", async () => {
       const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
@@ -374,7 +413,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
         expect(sent).toHaveLength(1);
         expect(sent[0]).toMatchObject({ source: "journal-check", severity: "critical" });
         expect(sent[0].details).toMatchObject({ breaks: [{ kind: "head_truncated", seq: 3 }] });
-        expect(blob.writes).toHaveLength(2);   // the anchor (head and pointer) is not moved past a break
+        expect(blob.writes).toHaveLength(1);   // the anchor is not moved past a break
       });
     });
     it("a whole chain recomputed after a rewrite no longer passes through the stored head: a break", async () => {

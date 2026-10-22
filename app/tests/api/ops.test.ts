@@ -19,6 +19,7 @@ vi.mock("@/ops/journalStore", async () => {
   const { asRole: as } = await import("../db");
   const svc = <T>(fn: () => Promise<T>) => as(state.db!, "service_role", fn);
   return { supabaseJournalStore: () => ({
+    decisionColumns: () => svc(async () => Object.keys((await state.db!.query<{ r: object }>(`select to_jsonb(d) as r from decisions d limit 1`)).rows[0]?.r ?? {})),
     decisions: () => svc(async () => (await state.db!.query<{ r: unknown }>(`select to_jsonb(d) as r from decisions d order by d.decided_at, d.id`)).rows.map((x) => x.r)),
     entries: () => svc(async () => (await state.db!.query(`select seq::int as seq, decision_id, format, row_sha256, prev_sha256, chain_sha256 from journal order by seq`)).rows),
     maintenanceOpen: async () => false,
@@ -174,12 +175,14 @@ describe("journal-check with the Blob token: the chain is checked against the he
     blob.configured = true;
     let r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
     expect(r).toMatchObject({ status: 200, body: { ok: true, previous_head: null } });
-    expect(posted[0].body.text).toMatch(/head seq 1; first stored head/);
+    expect(posted[0].body.text).toMatch(/CyberOS ALERT \[critical\] journal-check: anchor restarted: no stored head for this database while the journal is at seq 1/);
+    expect(posted[1].body.text).toMatch(/head seq 1; first stored head/);
+    posted.splice(0, 1);
     r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
     expect(r).toMatchObject({ status: 200, body: { ok: true, previous_head: { seq: 1 } } });
     expect(posted[1].body.text).toMatch(/head seq 1; passes through the stored head seq 1 of /);
     const id = (await import("@/ops/journal")).headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL);
-    expect([...blob.store.files.keys()].filter((k) => k.startsWith(`journal/heads/${id}/`) && !k.endsWith("/latest.json"))).toHaveLength(2);
+    expect([...blob.store.files.keys()].filter((k) => k.startsWith(`journal/heads/${id}/`))).toHaveLength(2);
     posted = [];
     const db = state.db!;
     await db.exec("begin");
@@ -234,7 +237,7 @@ describe("the supabase-js journal store", () => {
     } } };
   }
   it("pages past the API's row limit, orders the decisions by time and id, and appends in one insert", async () => {
-    const decisions = Array.from({ length: 2500 }, (_, i) => ({ id: `d${i}` }));
+    const decisions = Array.from({ length: 2500 }, (_, i) => ({ id: `d${i}`, decided_at: "2026-10-22T00:00:00Z" }));
     const f = fakeClient({ decisions, journal: [], maintenance_windows: [{ id: "w", ended_at: "2026-10-01T00:00:00Z" }] });
     const s = (await real()).supabaseJournalStore(f.client as never);
     expect((await s.decisions()).length).toBe(2500);
@@ -244,6 +247,19 @@ describe("the supabase-js journal store", () => {
     expect(await s.maintenanceOpen()).toBe(false);
     await s.append([{ seq: 1, decision_id: "d0", format: "cyberos/decision/v2", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]);
     expect(f.inserted).toEqual([[{ seq: 1, decision_id: "d0", format: "cyberos/decision/v2", row_sha256: "a", prev_sha256: "b", chain_sha256: "c" }]]);
+  });
+  it("reads the columns from one row first; orders only by the key columns present; an empty table is read as no rows", async () => {
+    const f = fakeClient({ decisions: [{ id: "a", verdict: "approve" }] });   // decided_at gone
+    const s = (await real()).supabaseJournalStore(f.client as never);
+    expect(await s.decisionColumns()).toEqual(["id", "verdict"]);
+    expect(await s.decisions()).toEqual([{ id: "a", verdict: "approve" }]);
+    expect(f.calls).toContain("decisions.order(id)");
+    expect(f.calls).not.toContain("decisions.order(decided_at)");
+    const e = fakeClient({ decisions: [] });
+    const se = (await real()).supabaseJournalStore(e.client as never);
+    expect(await se.decisionColumns()).toEqual([]);
+    expect(await se.decisions()).toEqual([]);
+    expect(e.calls.filter((c) => c.includes(".range("))).toEqual([]);
   });
   it("an API error is thrown, never read as an empty table", async () => {
     const s = (await real()).supabaseJournalStore({ from: () => { const b: Builder = { select: () => b, order: () => b, range: () => b,
