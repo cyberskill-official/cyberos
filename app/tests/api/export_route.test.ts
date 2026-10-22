@@ -94,16 +94,16 @@ describe("GET /api/v1/cron/export (30-minute logical export)", () => {
   });
 
   it("alert: a verified export whose retention failed answers 200 and sends one critical alert", async () => {
-    store.files.set("exports/0000000000000000/20200101T000000Z/manifest.json", { bytes: new Uint8Array([1]), contentType: "application/json" });   // another identity: untouched
+    store.files.set("exports/0000000000000000/20200101T000000000Z/manifest.json", { bytes: new Uint8Array([1]), contentType: "application/json" });   // another identity: untouched
     const id = (await import("@/ops/journal")).headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL);
     // 60 older exports, hourly over 1 to 3 January 2020
-    for (let i = 0; i < 60; i++) store.files.set(`exports/${id}/2020010${1 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}0000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    for (let i = 0; i < 60; i++) store.files.set(`exports/${id}/2020010${1 + Math.floor(i / 24)}T${String(i % 24).padStart(2, "0")}0000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
     store.failDeletes = true;
     try {
       const r = await cron(BEARER);
       expect(r).toMatchObject({ status: 200, body: { verified: true, alerted: true, retention: { error: expect.stringMatching(/store unavailable/) } } });
       expect(posted).toHaveLength(1);
-      expect(posted[0]).toMatch(/^CyberOS ALERT \[critical\] logical-export: export \d{8}T\d{6}Z written and verified, but the retention failed/);
+      expect(posted[0]).toMatch(/^CyberOS ALERT \[critical\] logical-export: export \d{8}T\d{9}Z written and verified, but the retention failed/);
     } finally { store.failDeletes = false; }
     posted = [];
     const ok = await cron(BEARER);
@@ -111,7 +111,7 @@ describe("GET /api/v1/cron/export (30-minute logical export)", () => {
     expect(ok.body).toMatchObject({ alerted: false, retention: { kept: 48 } });
     expect(ok.body.retention.deleted).toHaveLength(16);
     expect(ok.body.retention.deleted.every((x: string) => x.startsWith("20200101T"))).toBe(true);
-    expect(store.files.has("exports/0000000000000000/20200101T000000Z/manifest.json")).toBe(true);
+    expect(store.files.has("exports/0000000000000000/20200101T000000000Z/manifest.json")).toBe(true);
   });
 
   it("is always dynamic, with the 800 s function limit", async () => {

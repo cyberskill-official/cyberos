@@ -11,4 +11,5 @@ export declare function verifyExport(source: ExportSource, o?: { manifestSha256?
 export declare function dependencyOrder(tables: string[], fks: Array<{ child: string; parent: string }>): string[];
 export declare function restoreExport(o: { source: ExportSource; db: QueryDb; log?: (line: string) => void; manifestSha256?: string; clock?: () => number }):
   Promise<{ exportId: string; manifestSha256: string; order: string[]; timings: RestoreTimings }>;
+export declare function pickExport(ids: string[], before: string | undefined): string;
 export declare function dirSource(dir: string): ExportSource;

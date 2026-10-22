@@ -5,7 +5,7 @@
 import { del, get, list, put } from "@vercel/blob";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { EVIDENCE_BUCKET } from "@/domain/readpaths";
-import { EXPORTS_PREFIX, type ExportStore } from "@/domain/export";
+import { EXPORTS_PREFIX, exportWriteTimeoutMs, type ExportStore } from "@/domain/export";
 import { MIRROR_CALL_TIMEOUT_MS, type Listed, type MirrorStore, type MirrorStores, type SourceStore } from "@/domain/mirror";
 
 /** Every request to either store is aborted after MIRROR_CALL_TIMEOUT_MS, so a stalled connection is released (the sweep's own
@@ -75,7 +75,13 @@ export function vercelBlobExportStore(token = process.env.BLOB_READ_WRITE_TOKEN)
   const blob = vercelBlobMirror(token);
   return {
     list: (prefix) => blob.list(prefix), read: (path) => blob.read(path),
-    write: (path, bytes, contentType, overwrite) => blob.write(path, bytes, contentType, overwrite),
+    // a table file may be large: its request is aborted after exportWriteTimeoutMs(size), not the mirror's fixed per-call bound
+    write: async (path, bytes, contentType, overwrite) => {
+      await put(path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {
+        access: "private", addRandomSuffix: false, allowOverwrite: overwrite, contentType, token,
+        abortSignal: AbortSignal.timeout(exportWriteTimeoutMs(bytes.byteLength)), multipart: bytes.byteLength > 16 * 1024 * 1024,
+      });
+    },
     delete: async (paths) => {
       const outside = paths.find((p) => !p.startsWith(EXPORTS_PREFIX) || p.split("/").includes(".."));
       if (outside !== undefined) throw new Error(`refusing to delete ${outside}: the export deletes only under ${EXPORTS_PREFIX}`);

@@ -23,11 +23,16 @@ import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0091";
+export const SCHEMA_MIGRATION = "0092";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
-/** Above this many bytes per export a warning alert asks the operators to plan a larger runner (the snapshot is one response). */
+/** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value
+ *  (PostgreSQL's limit: 1 GiB) sent as one response, and the function holds it parsed and rendered as files at once (about three
+ *  times its size in the 2 GB function memory): a quarter of either limit leaves room to plan. A snapshot taking more than half
+ *  the deadline warns too (exportReportAlert), whatever its size. */
 export const EXPORT_SIZE_WARN_BYTES = 256 * 1024 * 1024;
+/** A Blob write may take MIRROR_CALL_TIMEOUT_MS plus one second per MiB (a floor of 1 MiB/s), within the run's deadline. */
+export const exportWriteTimeoutMs = (bytes: number) => MIRROR_CALL_TIMEOUT_MS + Math.ceil(bytes / (1024 * 1024)) * 1000;
 export const RETAIN_HALF_HOURLY = 48;
 export const RETAIN_DAILY = 30;
 /** An incomplete export (no manifest) older than this, and older than the newest complete one, is removed by the retention. */
@@ -53,20 +58,23 @@ export type ExportReport = {
   tables: number; rows: number; omitted: number; bytes: number;
   timings_ms: { snapshot: number; write_verify: number; retention: number; total: number };
   retention: { kept: number; deleted: string[]; deleted_partial: string[]; objects_deleted: number; error?: string };
+  /** The run is recorded in export_runs (0092), the freshness signal of GET /api/v1/health; false with record_error otherwise. */
+  recorded: boolean; record_error?: string;
   warnings: string[];
 };
 
 const sha256 = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
-const ID_RE = /^\d{8}T\d{6}Z$/;
+const ID_RE = /^\d{8}T\d{9}Z$/;
 const TABLE_RE = /^[a-z_][a-z0-9_]*$/;
 const FILE_RE = /^(manifest\.json|tables\/[a-z_][a-z0-9_]*\.ndjson)$/;
 
-/** The export id of a start time: UTC to the second, e.g. 20261022T103000Z. */
-export const exportId = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
+/** The export id of a start time: UTC to the millisecond, e.g. 20261022T103000123Z, so a second delivery of the same cron event
+ *  (Vercel may deliver one twice) writes its own export instead of failing on the first one's files (PR #357 review N-2). */
+export const exportId = (d: Date) => d.toISOString().replace(/[-:.]/g, "");
 /** The time an export id names, in ms; NaN for anything else. */
 export function idTime(id: string): number {
   if (!ID_RE.test(id)) return NaN;
-  return Date.UTC(+id.slice(0, 4), +id.slice(4, 6) - 1, +id.slice(6, 8), +id.slice(9, 11), +id.slice(11, 13), +id.slice(13, 15));
+  return Date.UTC(+id.slice(0, 4), +id.slice(4, 6) - 1, +id.slice(6, 8), +id.slice(9, 11), +id.slice(11, 13), +id.slice(13, 15), +id.slice(15, 18));
 }
 export const exportPrefix = (identity: string) => `${EXPORTS_PREFIX}${identity}/`;
 
@@ -117,19 +125,19 @@ export function planRetention(dirs: Array<{ id: string; complete: boolean }>, no
 /** The job's waits: each store or database call stops being waited for at the per-call timeout or the deadline, whichever comes
  *  first (the real Blob adapter also aborts its own request, src/db/mirrorStores.ts). */
 function bounded(deadlineAt: number, callTimeoutMs: number, clockMs: () => number) {
-  return <T>(p: Promise<T>, what: string): Promise<T> => {
+  return <T>(p: Promise<T>, what: string, callMs: number = callTimeoutMs): Promise<T> => {
     p.catch(() => undefined);
     const left = deadlineAt - clockMs();
     if (left <= 0) return Promise.reject(new Error(`logical export: deadline reached before ${what}`));
-    const ms = Math.min(left, callTimeoutMs);
+    const ms = Math.min(left, callMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(left < callTimeoutMs ? `logical export: deadline reached during ${what}` : `logical export: ${what} timed out after ${ms} ms`)), ms); });
+    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(left <= callMs ? `logical export: deadline reached during ${what}` : `logical export: ${what} timed out after ${ms} ms`)), ms); });
     return Promise.race([p, limit]).finally(() => clearTimeout(timer));
   };
 }
 
-async function rpc<T>(db: SupabaseClient, fn: string): Promise<T> {
-  const { data, error } = await db.rpc(fn, {});
+async function rpc<T>(db: SupabaseClient, fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);
   return data as T;
 }
@@ -144,11 +152,13 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   if (!/^[0-9a-f]{16}$/.test(o.identity)) throw new Error("logical export: the identity must be the project's 16-hex identity");
   await wait(rpc(db, "maintenance_guard"), "the maintenance check");   // recovery in progress: refused (runbook section 1 step 3)
   const started = now(); const id = exportId(started);
-  const snap = await wait(rpc<Snapshot>(db, "export_snapshot"), "the snapshot");
+  // the snapshot is one database call and may take the run's whole remaining deadline (PR #357 review L-2); never split it into
+  // calls per table: one call is what makes every table come from the same snapshot (0091)
+  const snap = await wait(rpc<Snapshot>(db, "export_snapshot"), "the snapshot", Infinity);
   const t1 = clockMs();
   const { files, manifest, manifestBytes } = buildExport(snap, { identity: o.identity, exportId: id, startedAt: started.toISOString() });
   const put = async (path: string, bytes: Uint8Array, contentType: string) => {
-    await wait(store.write(path, bytes, contentType, false), `writing ${path}`);
+    await wait(store.write(path, bytes, contentType, false), `writing ${path}`, Math.max(o.callTimeoutMs ?? 0, exportWriteTimeoutMs(bytes.byteLength)));
     const back = await wait(store.read(path), `reading back ${path}`);
     if (!back || back.byteLength !== bytes.byteLength || sha256(back) !== sha256(bytes)) throw new Error(`logical export: ${path} read back with other bytes than written`);
   };
@@ -156,6 +166,15 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   const prefix = `${exportPrefix(o.identity)}${id}/`;
   await put(`${prefix}manifest.json`, manifestBytes, "application/json");
   const t2 = clockMs();
+
+  // the freshness signal (0092): GET /api/v1/health fails its export check when the newest recorded run is too old
+  let recorded = false; let recordError: string | undefined;
+  try {
+    await wait(rpc(db, "record_export_run", { p_run: { export_id: id, manifest_sha256: sha256(manifestBytes), snapshot_at: snap.snapshot_at,
+      finished_at: now().toISOString(), tables: manifest.totals.tables, rows: manifest.totals.rows, bytes: manifest.totals.bytes } }),
+      "recording the run");
+    recorded = true;
+  } catch (e) { recordError = (e instanceof Error ? e.message : String(e)).slice(0, 1000); }
 
   const retention: ExportReport["retention"] = { kept: 0, deleted: [], deleted_partial: [], objects_deleted: 0 };
   try {
@@ -185,13 +204,16 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   const t3 = clockMs();
 
   const warnings: string[] = [];
+  const budget = o.deadlineMs ?? EXPORT_DEADLINE_MS;
+  if (t1 - t0 > budget / 2)
+    warnings.push(`the snapshot took ${Math.round(t1 - t0)} ms, more than half of the run's ${budget} ms deadline: plan a larger runner before it stops fitting`);
   if (manifest.totals.bytes > EXPORT_SIZE_WARN_BYTES)
     warnings.push(`the export holds ${manifest.totals.bytes} bytes, above ${EXPORT_SIZE_WARN_BYTES}: the one-response snapshot nears its limits; plan a larger runner`);
   return { schema: "logical-export/1", export_id: id, prefix, store: MIRROR_STORE, manifest_sha256: sha256(manifestBytes),
     snapshot_at: snap.snapshot_at, started_at: started.toISOString(), finished_at: now().toISOString(), verified: true,
     tables: manifest.totals.tables, rows: manifest.totals.rows, omitted: manifest.totals.omitted, bytes: manifest.totals.bytes,
     timings_ms: { snapshot: Math.round(t1 - t0), write_verify: Math.round(t2 - t1), retention: Math.round(t3 - t2), total: Math.round(t3 - t0) },
-    retention, warnings };
+    retention, recorded, ...(recordError ? { record_error: recordError } : {}), warnings };
 }
 
 /** The operators' alert for a run that wrote no verified export (runbook sections 1 and 3: the recovery point grows). */
@@ -202,6 +224,9 @@ export function exportFailedAlert(e: unknown, at: string): Alert {
 }
 /** The alert for a run that wrote its export but whose retention failed (critical) or that is near the size limit (warning). */
 export function exportReportAlert(r: ExportReport): Alert | null {
+  if (!r.recorded) return { source: "logical-export", severity: "critical", at: r.finished_at,
+    summary: `export ${r.export_id} written and verified, but not recorded in export_runs: the health check will report the export as stale`,
+    details: { export_id: r.export_id, error: r.record_error, warnings: r.warnings } };
   if (r.retention.error) return { source: "logical-export", severity: "critical", at: r.finished_at,
     summary: `export ${r.export_id} written and verified, but the retention failed: old exports were not removed`,
     details: { export_id: r.export_id, error: r.retention.error, deleted: r.retention.deleted, warnings: r.warnings } };

@@ -5,7 +5,8 @@
 //
 //   node scripts/restore-export.mjs --target <postgres URL> --dir <local export directory> [--manifest-sha256 <hex>]
 //   node scripts/restore-export.mjs --target <postgres URL> --blob exports/<identity>/<export id>/    (BLOB_READ_WRITE_TOKEN)
-//   node scripts/restore-export.mjs --target <postgres URL> --blob exports/<identity>/                 (the newest complete export)
+//   node scripts/restore-export.mjs --target <postgres URL> --blob exports/<identity>/ --before <ISO time>
+//        (the newest complete export taken before that time: the pre-incident point; --before is required with this form)
 //   (RESTORE_DATABASE_URL may stand for --target; the connection goes through scripts/pg-connect.mjs, TLS verified, T-SEC01-03)
 //
 // The target is a database with every migration applied and no data: the new project of runbook section 3, its schema pushed
@@ -176,22 +177,39 @@ export async function restoreExport({ source, db, log = (s) => console.log(s), m
 /** A local copy of one export directory. */
 export const dirSource = (dir) => ({ read: async (rel) => { try { return new Uint8Array(await readFile(join(dir, rel))); } catch { return null; } } });
 
-/** The Blob store: `prefix` is one export (exports/<identity>/<id>/) or an identity (exports/<identity>/: its newest complete export). */
-async function blobSource(prefix, token) {
+function beforeTime(before) {
+  const limit = typeof before === "string" && /^\d{4}-\d{2}-\d{2}T/.test(before) ? Date.parse(before) : NaN;
+  if (Number.isNaN(limit)) throw new Error("--blob exports/<identity>/ needs --before <ISO time> (the pre-incident point), or name the export: exports/<identity>/<export id>/");
+  return limit;
+}
+const ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z$/;
+/** The newest complete export taken strictly before `before` (an ISO time: the pre-incident point of runbook section 3). Required:
+ *  the newest export of all may already hold the damage (PR #357 review N-1). */
+export function pickExport(ids, before) {
+  const limit = beforeTime(before);
+  const at = (id) => { const m = id.match(ID); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]) : NaN; };
+  const ok = ids.filter((id) => at(id) < limit).sort();
+  if (!ok.length) throw new Error(`no complete export before ${before}`);
+  return ok.pop();
+}
+
+/** The Blob store: `prefix` is one export (exports/<identity>/<id>/) or an identity (exports/<identity>/: the newest complete
+ *  export before `before`). */
+async function blobSource(prefix, token, before) {
   const { get, list } = await import("@vercel/blob");
   if (!token) throw new Error("BLOB_READ_WRITE_TOKEN is not set");
-  if (!/^exports\/[0-9a-f]{16}\/(\d{8}T\d{6}Z\/)?$/.test(prefix)) throw new Error("--blob takes exports/<identity>/ or exports/<identity>/<export id>/");
+  if (!/^exports\/[0-9a-f]{16}\/(\d{8}T\d{9}Z\/)?$/.test(prefix)) throw new Error("--blob takes exports/<identity>/ or exports/<identity>/<export id>/");
   let dir = prefix;
-  if (!/\d{8}T\d{6}Z\/$/.test(prefix)) {
+  if (!/\d{8}T\d{9}Z\/$/.test(prefix)) {
+    beforeTime(before);   // a missing or malformed --before is refused before anything is listed
     const ids = [];
     for (let cursor; ;) {
       const page = await list({ prefix, cursor, limit: 1000, token });
-      for (const b of page.blobs) { const m = b.pathname.slice(prefix.length).match(/^(\d{8}T\d{6}Z)\/manifest\.json$/); if (m) ids.push(m[1]); }
+      for (const b of page.blobs) { const m = b.pathname.slice(prefix.length).match(/^(\d{8}T\d{9}Z)\/manifest\.json$/); if (m) ids.push(m[1]); }
       if (!page.hasMore || !page.cursor) break;
       cursor = page.cursor;
     }
-    if (!ids.length) throw new Error(`no complete export under ${prefix}`);
-    dir = `${prefix}${ids.sort().pop()}/`;
+    dir = `${prefix}${pickExport(ids, before)}/`;
   }
   console.log(`source: ${dir}`);
   return { read: async (rel) => {
@@ -208,11 +226,11 @@ async function main(argv) {
   const target = arg("--target") ?? process.env.RESTORE_DATABASE_URL;
   const dir = arg("--dir"); const blob = arg("--blob");
   if (!target || (!dir) === (!blob)) {
-    console.error("usage: restore-export.mjs --target <postgres URL> (--dir <export directory> | --blob exports/<identity>/[<export id>/]) [--manifest-sha256 <hex>]");
+    console.error("usage: restore-export.mjs --target <postgres URL> (--dir <export directory> | --blob exports/<identity>/<export id>/ | --blob exports/<identity>/ --before <ISO time>) [--manifest-sha256 <hex>]");
     process.exit(2);
   }
   const { connectClient } = await import("./pg-connect.mjs");
-  const source = dir ? dirSource(dir) : await blobSource(blob, process.env.BLOB_READ_WRITE_TOKEN);
+  const source = dir ? dirSource(dir) : await blobSource(blob, process.env.BLOB_READ_WRITE_TOKEN, arg("--before"));
   const client = connectClient(target);
   await client.connect();
   try { await restoreExport({ source, db: client, manifestSha256: arg("--manifest-sha256") }); }

@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { asRole, open, openLocal, seed, U, type Db } from "./db";
 import { MemoryExportStore, rpcClient } from "./mirror-fakes";
-import { buildExport, exportId, exportReportAlert, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
+import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
-import { dependencyOrder, dirSource, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
+import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
 
 const IDENTITY = "0123456789abcdef";
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
@@ -141,7 +141,7 @@ describe("retention: 48 half-hourly and 30 daily exports", () => {
     expect(plan.keep.length).toBeLessThanOrEqual(78);
     expect(plan.remove.length + plan.keep.length).toBe(ids.length);
     expect(plan.remove.every((id) => !newest48.includes(id) && !dailies.includes(id))).toBe(true);
-    expect(dailies.every((id) => id.endsWith("233000Z") || id === ids[0])).toBe(true);   // a day's keeper is its last export
+    expect(dailies.every((id) => id.endsWith("233000000Z") || id === ids[0])).toBe(true);   // a day's keeper is its last export
   });
 
   it("fewer exports than the limits: nothing is removed", () => {
@@ -231,7 +231,7 @@ describe("the export job (in-memory Blob store)", () => {
 
   it("a retention failure keeps the verified export and is reported for a critical alert", async () => {
     const store = new MemoryExportStore();
-    store.files.set(`exports/${IDENTITY}/20200101T000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
     store.failDeletes = true;
     const r = await runExport(client, store, { identity: IDENTITY, now: clock, retain: { halfHourly: 1, daily: 0 } });
     expect(r.retention.error).toMatch(/store unavailable/);
@@ -257,8 +257,11 @@ describe("restore proof: export, restore into an empty database, compare every t
     console.info(lines.join("\n"));
     const before = await tableRows(source); const after = await tableRows(target);
     const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
-    // the live pairing code and the response carrying it were never exported; every other row is restored exactly
-    const live = (r: unknown) => JSON.stringify(r).includes(liveCode);
+    // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
+    // its snapshot); every other row is restored exactly
+    const exportedId = prefix.split("/")[2];
+    const live = (r: unknown) => JSON.stringify(r).includes(liveCode) || JSON.stringify(r).includes(exportedId);
+    expect(before.export_runs.filter(live)).toHaveLength(1);
     for (const t of Object.keys(before)) expect(after[t], t).toEqual(before[t].filter((r) => !live(r)));
     expect(before.pairing_codes.filter(live)).toHaveLength(1);
     expect(before.request_log.filter(live)).toHaveLength(1);
@@ -354,8 +357,72 @@ describe("restore proof: export, restore into an empty database, compare every t
 
   it("the export's rendering and the restore's agree (buildExport vs the target check)", () => {
     const snap: Snapshot = { snapshot_at: "x", server_version: "170005", sequences: [], tables: [{ name: "t", columns: [{ name: "a", type: "text" }], key: null, rows: [["é\n\"q\""], [null]], omitted: 0 }] };
-    const { files, manifest } = buildExport(snap, { identity: IDENTITY, exportId: "20261022T000000Z", startedAt: "x" });
+    const { files, manifest } = buildExport(snap, { identity: IDENTITY, exportId: "20261022T000000000Z", startedAt: "x" });
     expect(new TextDecoder().decode(files[0].bytes)).toBe(`["é\\n\\"q\\""]\n[null]\n`);
     expect(manifest.tables[0]).toMatchObject({ rows: 2, bytes: files[0].bytes.byteLength, sha256: sha(files[0].bytes) });
+  });
+});
+
+describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1)", () => {
+  let db: Db; let client: ReturnType<typeof rpcClient>;
+  beforeAll(async () => { db = await open(); await populate(db); client = rpcClient(db); });
+  type Client = typeof client;
+  /** The client with one function delayed by `ms` or failing. */
+  const wrapped = (fn: string, o: { delayMs?: number; fail?: string }) => ({ rpc: async (f: string, args: Record<string, unknown>) => {
+    if (f === fn && o.fail) return { data: null, error: { message: o.fail } };
+    if (f === fn && o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
+    return client.rpc(f, args);
+  } }) as unknown as Client;
+
+  it("each verified export is recorded in export_runs (the health check's freshness signal)", async () => {
+    const r = await runExport(client, new MemoryExportStore(), { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12)) });
+    expect(r.recorded).toBe(true);
+    const rows = (await db.query<{ export_id: string; manifest_sha256: string; tables: number }>(`select export_id, manifest_sha256, tables from export_runs where export_id = $1`, [r.export_id])).rows;
+    expect(rows).toEqual([{ export_id: r.export_id, manifest_sha256: r.manifest_sha256, tables: r.tables }]);
+  });
+
+  it("a run that cannot record itself keeps its export and is reported for a critical alert", async () => {
+    const store = new MemoryExportStore();
+    const r = await runExport(wrapped("record_export_run", { fail: "database answered 500" }), store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12, 1)) });
+    expect(r.recorded).toBe(false);
+    expect(store.files.has(`${r.prefix}manifest.json`)).toBe(true);
+    expect(exportReportAlert(r)).toMatchObject({ severity: "critical", summary: expect.stringMatching(/not recorded/) });
+  });
+
+  it("two deliveries in the same second write two exports, neither fails (ids carry milliseconds)", async () => {
+    const store = new MemoryExportStore(); let ms = 0;
+    const at = () => new Date(Date.UTC(2026, 9, 22, 13, 0, 0, ms++));
+    const a = await runExport(client, store, { identity: IDENTITY, now: at });
+    const b = await runExport(client, store, { identity: IDENTITY, now: at });
+    expect(a.export_id).toMatch(/^\d{8}T\d{9}Z$/);
+    expect(a.export_id).not.toBe(b.export_id);
+    expect(idTime(a.export_id)).toBe(Date.UTC(2026, 9, 22, 13, 0, 0, 0));
+  });
+
+  it("the snapshot may use the run's remaining deadline, not the per-call store timeout", async () => {
+    const r = await runExport(wrapped("export_snapshot", { delayMs: 150 }), new MemoryExportStore(),
+      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 14)), callTimeoutMs: 50, deadlineMs: 10_000 });
+    expect(r.verified).toBe(true);
+  });
+
+  it("a snapshot taking more than half the deadline warns (what fits is time as much as size)", async () => {
+    const r = await runExport(wrapped("export_snapshot", { delayMs: 300 }), new MemoryExportStore(),
+      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 15)), deadlineMs: 500 });
+    expect(r.warnings.join("\n")).toMatch(/snapshot took \d+ ms, more than half/);
+    expect(exportReportAlert(r)).toMatchObject({ severity: "warning" });
+  });
+
+  it("a Blob write's timeout grows with its size", () => {
+    expect(exportWriteTimeoutMs(0)).toBe(120_000);
+    expect(exportWriteTimeoutMs(512 * 1024 * 1024)).toBeGreaterThan(120_000 + 400_000);
+  });
+
+  it("restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one", () => {
+    const ids = ["20261022T090000000Z", "20261022T093000000Z", "20261022T100000000Z"];
+    expect(pickExport(ids, "2026-10-22T09:45:00Z")).toBe("20261022T093000000Z");
+    expect(pickExport(ids, "2026-10-22T10:00:00Z")).toBe("20261022T093000000Z");   // strictly before
+    expect(() => pickExport(ids, "2026-10-22T08:00:00Z")).toThrow(/no complete export before/);
+    expect(() => pickExport(ids, undefined)).toThrow(/--before/);
+    expect(() => pickExport(ids, "yesterday")).toThrow(/--before/);
   });
 });
