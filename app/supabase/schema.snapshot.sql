@@ -2129,8 +2129,8 @@ CREATE OR REPLACE FUNCTION public.connector_held_job(p_device uuid, p_user uuid,
 AS $function$
 declare v_job inference_jobs;
 begin
-  select * into v_job from inference_jobs where id = p_job for update;
-  if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
+  select * into v_job from inference_jobs where id = p_job and device_id = p_device for update;
+  if not found then raise exception 'ERR_STALE: job not held by this device' using errcode = 'P0001'; end if;   -- no existence probe (DEC-173)
   if v_job.device_id is distinct from p_device or v_job.status <> 'claimed' then raise exception 'ERR_STALE: job not held by this device' using errcode = 'P0001'; end if;
   if p_claim is null or v_job.claim_id is distinct from p_claim then raise exception 'ERR_STALE: result from an earlier claim of this job' using errcode = 'P0001'; end if;
   if v_job.lease_until < now() or v_job.expires_at < now() then raise exception 'ERR_STALE: lease or job expired' using errcode = 'P0001'; end if;
