@@ -12,14 +12,13 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { open, withRollback, type Db } from "./db";
 
-// Exceptions, checked by name. connector_held_job tests the device owner only after the job is shown to be held by this
-// device, so nothing is learned. connector_renew tests the device owner of any job id, so a paired device can tell an existing
-// job from a missing one: tracked as pending:connector-renew-probe, excluded until that is decided (#327 review L-2).
+// Exceptions, checked by name. connector_held_job and connector_renew (since 0088, DEC-173) test the device owner only after the
+// job is shown to be held by this device, so nothing is learned.
 // The target-user checks of designate_evidence_reviewer and submit_delivery raise ERR_UNPROCESSABLE, so they need no entry.
 // Add a function here only for such a check, never for one on p_actor.
 const ALLOWED = new Set<string>([
   "connector_held_job",   // device owner (p_user), checked only after the job is shown to be held by this device and claim
-  "connector_renew",      // device owner (v_dev.user_id) of any job id: pending:connector-renew-probe
+  "connector_renew",      // device owner (v_dev.user_id), checked only after the lease is shown to be held by this device (0088)
 ]);
 
 const IF_FORBIDDEN = /\b(?:els)?if\b((?:(?!\bthen\b)[\s\S])*?)\bthen\s+(?:[^;]*;\s*)?raise\s+(?:exception\s+)?(?:using\s+(?:[^;]*?,\s*)?message\s*:?=\s*)?'ERR_FORBIDDEN/gi;
