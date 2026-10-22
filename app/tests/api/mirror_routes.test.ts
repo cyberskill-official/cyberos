@@ -77,6 +77,9 @@ describe("GET /api/v1/cron/mirror (hourly sweeper)", () => {
     expect((await cron()).status).toBe(401);
     expect((await cron("Bearer wrong")).status).toBe(401);
     expect((await cron("cron-secret-for-tests")).status).toBe(401);
+    process.env.CRON_SECRET = "short";   // under 16 characters: never authorizes, as the T-PLAN02-08 jobs
+    expect((await cron("Bearer short")).status).toBe(401);
+    process.env.CRON_SECRET = "cron-secret-for-tests";
     env.configured = false;
     expect((await cron("Bearer cron-secret-for-tests")).status).toBe(503);
     delete process.env.CRON_SECRET;
