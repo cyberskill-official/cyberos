@@ -1,8 +1,10 @@
 // J-01 Enter and administer (spec §3 REQ-J01-01, REQ-J01-02, REQ-J01-04; §13): signed-out gate, a signed-in user who is
 // not admitted yet, S's resume view listing that user for admission, the projects a user is assigned to, the project
-// home and the coverage inventory it links to, and a member's home.
+// home and the coverage inventory it links to, and a member's home. S admits the person waiting, the last one in a fresh local
+// run: the admission list leaves the refreshed page with its button, and the result is still announced and focused (AC-45, M-1).
 import { randomUUID } from "node:crypto";
 import { test, expect, PEOPLE } from "./fixtures";
+import { E2E } from "./support/env";
 
 test("J-01 enter and administer", async ({ page, harness }) => {
   const project = await harness.project("J-01 smoke project", ["reviewer"]);
@@ -26,6 +28,15 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   const link = page.getByRole("link", { name: /J-01 smoke project/ }).last();
   await expect(link).toBeVisible();
   await harness.shot(page, "home-resume-view-and-projects");
+
+  await page.goto("/admin");
+  const admit = page.getByRole("button", { name: `Admit ${PEOPLE.pending.email}` });
+  const a = await harness.act(page, admit);
+  await expect(page.getByText(`${PEOPLE.pending.email} admitted.`)).toBeVisible();
+  await expect(admit).toHaveCount(0);
+  if (E2E.mode === "local") await expect(page.getByText("Nobody is waiting for admission.")).toBeVisible();   // the list is gone
+  await harness.focusReturned(page, a, "admit the last waiting person", `${PEOPLE.pending.email} admitted.`);
+  await harness.shot(page, "admin-last-waiting-admitted");
 
   await page.goto(`/projects/${project}`);
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();

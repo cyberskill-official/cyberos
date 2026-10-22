@@ -24,35 +24,42 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
   const [proposal, setProposal] = useState(""); const [version, setVersion] = useState(draftVersion);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
-  const s = useActionStatus(); const [applying, setApplying] = useState(false); const { fail } = s;
+  const s = useActionStatus(); const [applying, setApplying] = useState(false); const { note } = s;
 
+  // re-reads the conversation and returns the response; the caller says what it means (a failed load is not an action's result)
   const refresh = useCallback(async () => {
     const r = await call(`/api/v1/conversations/${conversationId}`);
-    if (r?.ok) setState(r.data as CurrentQuestion); else fail(refused("Could not load the conversation", r));
-  }, [conversationId, fail]);
-  useEffect(() => { void refresh(); }, [refresh]);
+    if (r?.ok) setState(r.data as CurrentQuestion);
+    return r;
+  }, [conversationId]);
+  useEffect(() => { void refresh().then((r) => { if (!r?.ok) note(refused("Could not load the conversation", r)); }); }, [refresh, note]);
 
-  // each result is announced after the screen is re-read, so focus returns to a control that is still there (T-QUAL01-06)
+  // each result is announced after the screen is re-read, so focus returns to a control that is still there (T-QUAL01-06); when
+  // the re-read fails the result says so, and focus still returns (L-4)
+  async function done(ok: string) {
+    const l = await refresh();
+    if (l?.ok) s.say(ok); else s.fail(<>{ok} {refused("The conversation could not be reloaded", l)}</>);
+  }
   async function submitAnswer() {
     if (!state?.question) return;
     s.begin();
     const r = await call(`/api/v1/questions/${state.question.question_id}/answer`, { text: answer, requestId: rid() });
-    if (r?.ok) { setAnswer(""); await refresh(); s.say("Answer recorded."); } else s.fail(refused("Not recorded", r));
+    if (r?.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
   }
   async function queueQuestion() {
     s.begin();
     const r = await call(`/api/v1/conversations/${conversationId}/questions`, { text: newQ, source: "manual", requestId: rid() });
-    if (r?.ok) { setNewQ(""); await refresh(); s.say("Question queued."); } else s.fail(refused("Question not queued", r));
+    if (r?.ok) { setNewQ(""); await done("Question queued."); } else s.fail(refused("Question not queued", r));
   }
   async function addAssumption() {
     s.begin();
     const r = await call(`/api/v1/conversations/${conversationId}/assumptions`, { text: newA, source: "manual", requestId: rid() });
-    if (r?.ok) { setNewA(""); await refresh(); s.say("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
+    if (r?.ok) { setNewA(""); await done("Assumption added."); } else s.fail(refused("Assumption not recorded", r));
   }
   async function setAssumption(id: string, status: "confirmed" | "retracted") {
     s.begin();
     const r = await call(`/api/v1/assumptions/${id}`, { status, requestId: rid() }, "PATCH");
-    if (r?.ok) { await refresh(); s.say(`Assumption ${status}.`); } else s.fail(refused(`Assumption not ${status}`, r));
+    if (r?.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   }
   async function applyProposal() {
     s.begin();
@@ -73,11 +80,11 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
 
   return (
     <div style={{ display: "grid", gap: "1.5rem" }}>
-      {!aiState.available && (
-        <aside role="status" style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
+      <div role="status">{!aiState.available && (
+        <aside style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
           <strong>AI assistance unavailable</strong> — {aiState.reason}. Everything below works manually; drafts are preserved.
         </aside>
-      )}
+      )}</div>
       <section aria-labelledby="q-title">
         <h2 id="q-title">Current question{state ? ` (${state.remaining_open} open)` : ""}</h2>
         {state?.question ? (

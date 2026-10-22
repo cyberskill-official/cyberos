@@ -2,7 +2,9 @@
 // revision with accountable declarations and per-criterion evidence; the evidence reviewer — designated by S, neither
 // contributor nor submitter nor approver (AC-41, DEC-073) — assesses every criterion and raises and resolves a finding;
 // the approver states generated scope (AC-42) and accepts the exact version. After each refreshing action focus is back on the
-// control that triggered it, or on the announced result when that control is gone or disabled (AC-45, DEC-146).
+// control that triggered it, or on the announced result when that control is gone or disabled (AC-45, DEC-146). Two more
+// approved packages naming one capability open an overlap; the approver's reconciliation closes it, so the reconcile form leaves
+// the refreshed page and the result is still announced and focused (M-1).
 import { randomUUID } from "node:crypto";
 import { test, expect, content } from "./fixtures";
 
@@ -63,4 +65,15 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
   await harness.shot(page, "accepted-gate2");
+
+  for (const t of ["A", "B"]) await harness.approvedRevision(project, "developer", { ...content(`J-05 capability ${t}`), capabilities: ["smoke-capability"] });
+  await page.goto(`/projects/${project}/capabilities`);
+  await expect(page.getByRole("heading", { name: "smoke-capability — overlap: reconciliation needed" })).toBeVisible();
+  await page.getByLabel("How these changes relate").fill("both packages extend the smoke capability; neither replaces the other");
+  const reconcile = page.getByRole("button", { name: "Record reconciliation" });
+  a = await harness.act(page, reconcile);
+  await expect(page.getByText(/Reconciled \(v1\)\./)).toBeVisible();
+  await expect(reconcile).toHaveCount(0);   // the overlap is closed: the form left the page
+  await harness.focusReturned(page, a, "reconcile capability overlap", /Reconciled \(v1\)\./);
+  await harness.shot(page, "capability-overlap-reconciled");
 });

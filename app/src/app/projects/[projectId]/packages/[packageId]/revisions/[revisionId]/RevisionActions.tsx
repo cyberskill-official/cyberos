@@ -123,7 +123,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the review by another member or an override of it; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}
-        {decided && <div role="alert"><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {decided.decided_at}. Retries manufacture nothing.</div>}
+        {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {decided.decided_at}. Retries manufacture nothing.</div>}
       </Panel>
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
         <p><small>Scope: this approved revision and its tasks, with the attachments it names. {EXPORT_WARNING}</small></p>

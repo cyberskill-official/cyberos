@@ -17,15 +17,15 @@ export const NAME_RULES = ["label", "select-name", "button-name", "input-button-
 export const LIVE = '[role="status"],[role="alert"],[role="log"],[aria-live]:not([aria-live="off"])';
 
 export type Violation = { rule: string; help: string; nodes: Array<{ target: string; html: string }> };
-export type Unannounced = { kind: "action-message" | "refusal-detail"; text: string; html: string };
+export type Unannounced = { kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string };
 export type ScanReport = { url: string; at: string; axe: { version: string; rules: string[]; violations: Violation[]; passes: number }; liveRegions: { unannounced: Unannounced[] } };
-export type FocusCheck = { action: string; expected: "trigger" | "message"; got: "trigger" | "message" | "body" | "other"; active: string; ok: boolean };
+export type FocusCheck = { action: string; settled: boolean; expected: "trigger" | "message"; got: "trigger" | "message" | "body" | "other"; active: string; ok: boolean };
 
 /** Scan the current screen state. A clean state has no violation and no unannounced message. */
 export async function scan(page: Page): Promise<ScanReport> {
   const axe = await new AxeBuilder({ page }).withRules(NAME_RULES).analyze();
   const unannounced = await page.evaluate((live) => {
-    const out: Array<{ kind: "action-message" | "refusal-detail"; text: string; html: string }> = [];
+    const out: Array<{ kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string }> = [];
     const outside = (e: Element) => !e.closest(live);
     for (const e of document.querySelectorAll("[data-action-message]")) if (outside(e)) out.push({ kind: "action-message", text: (e.textContent ?? "").trim().slice(0, 200), html: e.outerHTML.slice(0, 300) });
     // a refusal's folded detail: <details><summary>Details</summary><code>CODE (status)…</code></details>
@@ -34,6 +34,14 @@ export async function scan(page: Page): Promise<ScanReport> {
         const host = d.parentElement ?? d;
         out.push({ kind: "refusal-detail", text: (host.textContent ?? "").trim().slice(0, 200), html: host.outerHTML.slice(0, 300) });
       }
+    }
+    // a refusal sentence without a detail (app/src/ui/refusal.tsx with no response, or a screen's own refusal text), recognized by
+    // its wording: any element whose own text starts "Not <verb>: " or with refusal()'s no-response and signed-out sentences
+    const SENTENCE = /^(Not [a-z]+( [a-z]+)?: |The server could not be reached|Your session has ended)/;
+    for (const e of document.querySelectorAll("body *")) {
+      const own = [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent ?? "").join("").trim();
+      // a sentence with its detail is reported above
+      if (own && SENTENCE.test(own) && outside(e) && !e.querySelector(":scope > details")) out.push({ kind: "refusal-text", text: (e.textContent ?? "").trim().slice(0, 200), html: e.outerHTML.slice(0, 300) });
     }
     return out;
   }, LIVE);
@@ -75,10 +83,12 @@ export async function act(page: Page, control: Locator): Promise<{ trigger: Elem
   return { trigger, before };
 }
 
-/** Where focus is after the action, against DEC-146's target. Waits until the app has placed focus for this action. */
+/** Where focus is after the action, against DEC-146's target. Waits until the app reports the action settled (its result shown,
+ *  focus placed); an action that never settles fails, whatever has focus (review L-1). */
 export async function focusAfter(page: Page, a: { trigger: ElementHandle<HTMLElement | SVGElement>; before: number }, action: string, timeout = 15_000): Promise<FocusCheck> {
   const until = Date.now() + timeout;
-  while ((await settled(page)) <= a.before && Date.now() < until) await page.waitForTimeout(50);
+  let done: boolean;
+  while (!(done = (await settled(page)) > a.before) && Date.now() < until) await page.waitForTimeout(50);
   const r = await a.trigger.evaluate((t, live) => {
     const el = t as HTMLElement; const active = document.activeElement;
     const usable = el.isConnected && !(el as HTMLButtonElement).disabled && !el.closest("[hidden],[inert]") && el.checkVisibility();
@@ -87,7 +97,7 @@ export async function focusAfter(page: Page, a: { trigger: ElementHandle<HTMLEle
     const describe = (e: Element | null) => (e ? `<${e.tagName.toLowerCase()}${e.getAttribute("role") ? ` role=${e.getAttribute("role")}` : ""}> ${(e.textContent ?? "").trim().slice(0, 80)}` : "none");
     return { expected: (usable ? "trigger" : "message") as "trigger" | "message", got: got as "trigger" | "message" | "body" | "other", active: describe(active) };
   }, LIVE);
-  return { action, ...r, ok: r.got === r.expected };
+  return { action, settled: done, ...r, ok: done && r.got === r.expected };
 }
 
 /** Whether `text` is on the screen inside a live region (the message an action produced). */

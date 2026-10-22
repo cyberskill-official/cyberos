@@ -22,8 +22,9 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await expect(page.getByText("may continue")).toBeVisible();
   await harness.focusReturned(page, a, "export handoff", /Handoff exported \(\d+ files\)/);
   const handoff = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Download" }));
   expect((await handoff).suggestedFilename()).toMatch(/^handoff-.*\.zip$/);
+  await harness.focusReturned(page, a, "download handoff", /Downloaded handoff-.*\.zip/);
   await harness.shot(page, "handoff-exported-may-continue");
 
   await page.getByPlaceholder("Task id (T-…)").fill("T-1");
@@ -55,7 +56,8 @@ test("J-04 hand off and track", async ({ page, harness }) => {
 
   await page.goto(`${pkgUrl}/revisions/${revisionId}`);
   const bundle = page.waitForEvent("download");
-  await page.getByRole("button", { name: /Download task bundle/ }).click();
+  a = await harness.act(page, page.getByRole("button", { name: /Download task bundle/ }));
   expect((await bundle).suggestedFilename()).toMatch(/^task-bundle-.*\.zip$/);
+  await harness.focusReturned(page, a, "export task bundle", "Task bundle exported");
   await harness.shot(page, "approved-revision-task-bundle");
 });

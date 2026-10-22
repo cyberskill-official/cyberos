@@ -59,6 +59,19 @@ base("focus: back on the triggering control passes; on the message when the cont
   expect(await focusAfter(p, b, "mark ready")).toMatchObject({ expected: "message", got: "message", ok: true });
 });
 
+base("focus fails when the app never reports the action settled (no result announced)", async ({ page: p }) => {
+  // focus stays on the clicked control (Chromium's default), but the screen never announces a result: not a pass
+  await seed(p, page(`<button id="keep">Record</button>${REGIONS}`, `keep.onclick = () => {};`));
+  const a = await act(p, p.getByRole("button", { name: "Record" }));
+  const c = await focusAfter(p, a, "record", 1_000);
+  expect(c).toMatchObject({ settled: false, ok: false });
+});
+
+base("scan fails on a seeded refusal sentence outside a live region (no detail to recognize it by)", async ({ page: p }) => {
+  await seed(p, page(`<button>Open</button> <span>Not opened: The server could not be reached; check your connection and try again.</span>${REGIONS}`));
+  expect(problems(await scan(p))).toEqual([expect.stringMatching(/^status message outside a live region \(refusal-text\): Not opened: The server/)]);
+});
+
 base("focus fails on a seeded action that leaves focus on the page body", async ({ page: p }) => {
   // the control stays: focus dropped to the body instead of returning to it
   await seed(p, page(`<button id="keep">Record</button> <button id="gone">Mark ready</button>${REGIONS}`, `

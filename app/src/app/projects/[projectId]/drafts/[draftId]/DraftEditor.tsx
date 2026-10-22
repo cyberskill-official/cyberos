@@ -40,9 +40,9 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   return (
     <div>
       <p>Draft version {version}</p>
-      {recovered !== null && <p role="status">Unsaved text from an earlier visit is kept in this tab.{" "}
+      <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.{" "}
         <button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
-        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
+        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}</div>
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
       <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
       {s.region}

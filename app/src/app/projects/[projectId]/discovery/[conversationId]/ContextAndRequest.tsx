@@ -78,8 +78,13 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       {result && (
         <div style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
           <p><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
-          {job && (
-            <p role="status">
+          <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
+        </div>
+      )}
+      {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
+      <div role="status">
+          {result && job && (
+            <p>
               {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
                 : job.state === "waiting" ? <>Waiting for your workstation.</>
                 : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
@@ -90,9 +95,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
               {" "}Manual editing stays fully available.
             </p>
           )}
-          <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

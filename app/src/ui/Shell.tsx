@@ -2,6 +2,7 @@ import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ruleName } from "@/ui/refusal";
+import { PageStatus } from "@/ui/announce";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
@@ -13,7 +14,8 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
         <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
         <div style={{ float: "right" }}><SignOut /></div>
       </nav>
-      {children}
+      {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
+      <PageStatus>{children}</PageStatus>
     </main>
   );
 }

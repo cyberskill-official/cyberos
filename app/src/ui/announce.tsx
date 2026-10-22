@@ -5,7 +5,11 @@
 // server refresh it starts, focus returns to the control that triggered it, or, when that control is no longer usable on the
 // screen (removed, hidden or disabled), to the message announcing the result; never to the page body. A navigation to another
 // page (router.push) is not a refreshing action: the new page starts at its top.
-import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+// Review fixes (PR #350): a result whose own component leaves the refreshed page is announced and focused in the page's region
+// (PageStatus, rendered by the Shell); focus moves only when it was lost, never away from where the person went meanwhile; a
+// message of the screen's own (`note`: a failed load, a poll) neither takes nor cancels an action's focus return; the trigger is
+// the control the event came from, since Safari and Firefox on macOS do not focus a clicked button.
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 
 /** What focusTarget reads of an element: an HTMLElement in the browser, a plain object in the unit tests. */
 export type Focusable = { isConnected: boolean; disabled?: boolean; hidden?: boolean; closest?: (s: string) => unknown; checkVisibility?: () => boolean };
@@ -21,49 +25,101 @@ export function focusTarget<E extends Focusable>(trigger: E | null | undefined, 
   return message && message.isConnected ? message : null;
 }
 
+/** Whether focus was lost during the action, so the result may place it: nothing or the page body has focus, the focused element
+ *  left the page or was disabled, or focus is still on the trigger. Anything else is where the person went meanwhile: stay. */
+export function focusLost(active: (Partial<Focusable> & object) | null | undefined, trigger: unknown, body: unknown): boolean {
+  return !active || active === body || active === trigger || active.isConnected === false || active.disabled === true;
+}
+
+const CONTROL = 'button,input,select,textarea,summary,a[href],[role="button"],[tabindex]';
+type EventLike = { type?: string; target?: unknown; currentTarget?: unknown; submitter?: unknown; nativeEvent?: unknown } | null | undefined;
+const closest = (x: unknown, s: string): unknown => (x && typeof (x as { closest?: unknown }).closest === "function" ? (x as { closest: (s: string) => unknown }).closest(s) : null);
+/** The control an action came from: a form's submitter, a React event's element, the control around a click's target, else the
+ *  focused element (never the body). */
+export function triggerOf(ev: EventLike, active: unknown, body: unknown): unknown {
+  if (ev?.submitter) return ev.submitter;
+  if (ev?.nativeEvent && ev.currentTarget) return ev.currentTarget;
+  const c = closest(ev?.target, CONTROL); if (c) return c;
+  return active && active !== body ? active : null;
+}
+
+/** The pending focus return of one action area: `begin` arms it with the trigger, and only the action's own result takes it. */
+export function createArming<T>() {
+  let trigger: T | null = null, armed = false;
+  return {
+    begin(t: T | null) { trigger = t; armed = true; },
+    take(kind: "result" | "note"): { due: boolean; trigger: T | null } {
+      if (kind === "note" || !armed) return { due: false, trigger: null };
+      const t = trigger; armed = false; trigger = null; return { due: true, trigger: t };
+    },
+  };
+}
+
 export type Tone = "status" | "alert";
 type Shown = { message: ReactNode; tone: Tone; seq: number };
+type PageRegion = { adopt: (message: ReactNode, tone: Tone) => void; clear: () => void };
+const PageStatusContext = createContext<PageRegion | null>(null);
 
-/** One action area's live regions and focus return. `begin()` first in each action handler (before any await) remembers the
- *  control the person used; `say(message)` shows the result (`tone: "alert"` for a refusal or error) and, with `refresh`, re-reads
- *  the server page in a transition (pass the router); focus moves when the result and the refreshed page are both on the screen.
- *  Render `region` where the message belongs (a <div> container, never inside a <p>: a refusal carries a <details>). */
-export function useActionStatus(router?: { refresh: () => void }) {
+/** One action area's live regions and focus return. `begin()` first in each action handler (before any await; pass the event when
+ *  there is one) remembers the control the person used; `say(message)` shows the result (`tone: "alert"` for a refusal or error)
+ *  and, with `refresh`, re-reads the server page in a transition (pass the router); focus moves when the result and the refreshed
+ *  page are both on the screen. `note(message)` shows a message that is not an action's result. Render `region` where the message
+ *  belongs (a <div> container, never inside a <p>: a refusal carries a <details>). */
+export function useActionStatus(router?: { refresh: () => void }, o: { page?: boolean } = {}) {
+  const page = useContext(PageStatusContext);
   const [shown, setShown] = useState<Shown>({ message: "", tone: "status", seq: 0 });
   const [refreshing, startTransition] = useTransition();
-  const trigger = useRef<HTMLElement | null>(null); const armed = useRef(false); const due = useRef(false);
-  const status = useRef<HTMLDivElement>(null); const alert = useRef<HTMLDivElement>(null);
+  // mutable per-area state, read by the effects and the event handlers, never by rendering
+  const [st] = useState(() => ({ arming: createArming<HTMLElement>(), due: false, trigger: null as HTMLElement | null, shown, status: null as HTMLDivElement | null, alert: null as HTMLDivElement | null }));
 
-  const begin = useCallback(() => {
-    const a = document.activeElement;
-    trigger.current = a instanceof HTMLElement && a !== document.body ? a : null; armed.current = true;
-  }, []);
-  const say = useCallback((message: ReactNode, o: { tone?: Tone; refresh?: boolean } = {}) => {
-    // only the result of an action the person started moves focus; a message of its own (a failed load, a poll) is only announced
-    due.current = armed.current; armed.current = false;
-    setShown((s) => ({ message, tone: o.tone ?? "status", seq: s.seq + 1 }));
-    if (o.refresh && router) startTransition(() => router.refresh());
-  }, [router]);
+  const begin = useCallback((e?: EventLike) => {
+    const t = triggerOf(e ?? (globalThis as { event?: Event }).event, document.activeElement, document.body);
+    st.arming.begin(t instanceof HTMLElement ? t : null); page?.clear();
+  }, [st, page]);
+  const show = useCallback((message: ReactNode, tone: Tone) => setShown((s) => ({ message, tone, seq: s.seq + 1 })), []);
+  const say = useCallback((message: ReactNode, opt: { tone?: Tone; refresh?: boolean } = {}) => {
+    const { due, trigger } = st.arming.take("result");
+    if (due) { st.due = true; st.trigger = trigger; }
+    show(message, opt.tone ?? "status");
+    if (opt.refresh && router) startTransition(() => router.refresh());
+  }, [st, show, router]);
   /** A refusal or error: announced assertively, never followed by a refresh. */
   const fail = useCallback((message: ReactNode) => say(message, { tone: "alert" }), [say]);
+  /** A message of the screen's own, not an action's result (a failed load): announced, focus untouched, an action's return kept. */
+  const note = useCallback((message: ReactNode, tone: Tone = "alert") => { st.arming.take("note"); show(message, tone); }, [st, show]);
+  /** A result handed over by an area that left the page (PageStatus only): announced here, focus placed here if it was lost. */
+  const adopt = useCallback((message: ReactNode, tone: Tone) => { st.due = true; st.trigger = null; show(message, tone); }, [st, show]);
+  const clear = useCallback(() => { if (st.shown.message) show("", "status"); }, [st, show]);
 
   useEffect(() => {
-    if (!due.current || refreshing) return;   // wait for the refreshed page: it may remove the control
-    due.current = false;
-    const region = shown.tone === "alert" ? alert.current : status.current;
-    focusTarget<HTMLElement>(trigger.current, region?.textContent?.trim() ? region : null)?.focus();
-    // how many action results have had their focus placed: the Playwright smoke waits for it before asserting focus (AC-45)
+    st.shown = shown;
+    if (!st.due || refreshing) return;   // wait for the refreshed page: it may remove the control
+    st.due = false;
+    const region = shown.tone === "alert" ? st.alert : st.status;
+    if (focusLost(document.activeElement as HTMLElement | null, st.trigger, document.body))
+      focusTarget<HTMLElement>(st.trigger, region?.textContent?.trim() ? region : null)?.focus();
+    // how many action results have settled: the Playwright smoke waits for it before asserting focus (AC-45)
     const d = document.documentElement; d.dataset.actionSettled = String(Number(d.dataset.actionSettled ?? 0) + 1);
-  }, [shown, refreshing]);
+  }, [st, shown, refreshing]);
+  // the area left the page before its result settled (the refresh removed it): the page's region announces and focuses it
+  useEffect(() => () => { if (st.due) { st.due = false; page?.adopt(st.shown.message, st.shown.tone); } }, [st, page]);
 
   // keyed by the result's sequence number: a repeated message is a new node, so it is announced again
   const body = (tone: Tone) => (shown.tone === tone && shown.message ? <span key={shown.seq} data-action-message="">{shown.message}</span> : null);
   const region = (
-    <div className="action-status">
+    <div className="action-status" data-page-status={o.page ? "" : undefined}>
       {/* busy while the page refreshes: the result is read once the refreshed page is on the screen */}
-      <div role="status" aria-atomic="true" aria-busy={refreshing || undefined} tabIndex={-1} ref={status}>{body("status")}</div>
-      <div role="alert" aria-atomic="true" tabIndex={-1} ref={alert}>{body("alert")}</div>
+      <div role="status" aria-atomic="true" aria-busy={refreshing || undefined} tabIndex={-1} ref={(e) => { st.status = e; }}>{body("status")}</div>
+      <div role="alert" aria-atomic="true" tabIndex={-1} ref={(e) => { st.alert = e; }}>{body("alert")}</div>
     </div>
   );
-  return { begin, say, fail, region, message: shown.message, refreshing };
+  return { begin, say, fail, note, adopt, clear, region, message: shown.message, refreshing };
+}
+
+/** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */
+export function PageStatus({ children }: { children: ReactNode }) {
+  const s = useActionStatus(undefined, { page: true });
+  const { adopt, clear } = s;
+  const value = useMemo(() => ({ adopt, clear }), [adopt, clear]);
+  return <PageStatusContext.Provider value={value}>{s.region}{children}</PageStatusContext.Provider>;
 }

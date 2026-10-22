@@ -13,11 +13,13 @@ import { act, announced, focusAfter, problems, scan, type FocusCheck } from "./a
 import { consoleViolation, installCspGuardOnContext, isCspConsoleReport, pageViolations, type CspViolation } from "./csp-guard";
 
 // ---- synthetic users ----------------------------------------------------------------------------------------------
+// the person waiting for admission is new on every run: J-01 admits them, so a fixed one would already be admitted next run
+const RUN = Date.now().toString(36);
 export const PEOPLE = {
   approver: { email: "e2e-approver@cyberos.test", admitted: true, orgAdmin: true },    // S and designated approver
   reviewer: { email: "e2e-reviewer@cyberos.test", admitted: true, orgAdmin: false },   // evidence reviewer / second reviewer
   developer: { email: "e2e-developer@cyberos.test", admitted: true, orgAdmin: false }, // member who submits deliveries
-  pending: { email: "e2e-pending@cyberos.test", admitted: false, orgAdmin: false },    // signed in, not yet admitted
+  pending: { email: `e2e-pending-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // signed in, not yet admitted
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };
@@ -149,7 +151,8 @@ export class Harness {
   async focusReturned(page: Page, a: Awaited<ReturnType<typeof act>>, action: string, message?: string | RegExp) {
     const c = await focusAfter(page, a, action);
     this.focus.push(c); this.a11y.focusChecks++; if (!c.ok) this.a11y.focusFailures++;
-    expect.soft(c, `focus after "${action}": expected the ${c.expected === "trigger" ? "triggering control" : "message announcing the result"}`).toMatchObject({ ok: true });
+    expect.soft(c, c.settled ? `focus after "${action}": expected the ${c.expected === "trigger" ? "triggering control" : "message announcing the result"}`
+      : `"${action}" never settled: no result was announced`).toMatchObject({ ok: true });
     if (message !== undefined) await this.announced(page, message);
   }
   /** The message an action produced is on the screen inside a live region (REQ-UI-01). */

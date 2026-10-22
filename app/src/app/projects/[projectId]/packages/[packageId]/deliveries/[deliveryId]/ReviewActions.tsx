@@ -131,7 +131,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
             : "Your explicit decision; nothing accepts automatically."}</small></div>
       )}
       {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={() => router.refresh()} />}
-      {refused?.kind === "decided" && <div role="alert"><strong>{refused.message}</strong></div>}
+      {refused?.kind === "decided" && <div><strong>{refused.message}</strong></div>}
       {s.region}
     </div>
   );

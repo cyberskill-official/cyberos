@@ -36,7 +36,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
     <li style={{ marginBottom: ".5rem" }}>
       <strong>{NAMES[c.adapter] ?? c.adapter}</strong>: {c.enabled ? "enabled" : "off"}{c.generation ? <small> (settings version {c.generation}{c.by ? `, by ${c.by}` : ""})</small> : <small> (never configured)</small>}
       {" "}<small>{c.adapter_version ? `pinned to adapter ${c.adapter_version}` : "no pin yet"}{c.adapter_version && (pinned ? ` (${pinned.pins.toolkit})` : " — not shipped in this build: projections unavailable, migrate")}</small>
-      {c.enabled && c.probe && !c.probe.compatible && <div role="alert" style={{ color: "#b45309" }}>Incompatible — {c.probe.reasons.join("; ")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
+      {c.enabled && c.probe && !c.probe.compatible && <div style={{ color: "#b45309" }}>Incompatible — {c.probe.reasons.join("; ")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" style={{ width: "12rem" }} />{" "}

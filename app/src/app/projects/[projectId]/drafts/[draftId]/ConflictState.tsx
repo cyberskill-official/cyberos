@@ -1,5 +1,6 @@
 "use client";
-// Spec §13 conflict state: both versions shown, nothing discarded; the author chooses how to continue.
+// Spec §13 conflict state: both versions shown, nothing discarded; the author chooses how to continue. No live role of its own: the
+// screen's shared alert region announces the conflict (T-QUAL01-06, one region per message).
 import type { SaveResult } from "@/domain/drafts";
 
 type Conflict = Extract<SaveResult, { status: "conflict" }>;
@@ -10,7 +11,7 @@ export function ConflictState({ conflict, onRetryOnCurrent, onKeepMine }: {
   onKeepMine: (yours: Conflict["yours"]) => void;              // re-submit my content on the current version
 }) {
   return (
-    <section role="alert" aria-labelledby="conflict-title" style={{ border: "1px solid #b45309", padding: "1rem", borderRadius: 8 }}>
+    <section aria-labelledby="conflict-title" style={{ border: "1px solid #b45309", padding: "1rem", borderRadius: 8 }}>
       <h2 id="conflict-title">Someone saved a newer version while you were editing</h2>
       <p>Your contribution was kept as a conflict record (base version {conflict.yours.base_version}); the draft is now at version {conflict.current.version}. Nothing was lost.</p>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
