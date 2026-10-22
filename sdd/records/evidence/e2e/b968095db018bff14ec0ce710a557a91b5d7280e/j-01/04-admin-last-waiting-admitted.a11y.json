@@ -1,0 +1,41 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "admin-last-waiting-admitted",
+  "screenshot": "04-admin-last-waiting-admitted.png",
+  "url": "http://127.0.0.1:3100/admin",
+  "at": "2026-10-22T15:16:47.611Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "admit the last waiting person",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> e2e-pending-mvjop40k@cyberos.test admitted.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "e2e-pending-mvjop40k@cyberos.test admitted.",
+      "inLiveRegion": true
+    }
+  ]
+}
