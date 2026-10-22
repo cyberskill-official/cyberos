@@ -62,7 +62,7 @@ Run these in the first session and record the results in a progress row:
 
 1. `cd app && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`. Cloud sessions send outbound traffic through Anthropic's HTTP/HTTPS security proxy; whether a Postgres connection to `*.pooler.supabase.com:5432` gets through is not documented. "RESULT: privileges and RLS as expected" means the database steps (remote runs, staging pushes, read-only checks) can run in the cloud. A hang or connection error means they stay on Stephen's machine.
 2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
-3. Commit a records-only change, then Stephen uses **Create PR**: confirm it pushes the session's commits and opens the pull request without the agent pushing. If it does not, stop: C-37 needs a different route (a constitution revision, or Stephen pushing from his machine).
+3. `gh auth status` and `gh api repos/cyberskill-official/cyberos --jq .full_name`: `GH_TOKEN` reaches the repository, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen.
 
 ### Results of the first cloud session (2026-10-05, PRG-310)
 
@@ -86,7 +86,7 @@ Start it (once per working stretch):
 
 Already in a Claude Code session on the Mac? `/remote-control` (or `/rc`) connects that session instead. Ctrl+C stops the server; `claude remote-control` in the same folder brings its sessions back for about four hours.
 
-Rules: it is a local session, so AGENTS.md applies as on the Mac. The agent commits on the working branch and never pushes (C-37, DEC-069); main pushes keep DEC-066 per-push authorization. If the Mac sleeps or drops off the network, the session reconnects when it is back; nothing runs while it is away. Keep one writing session per clone: do not run a cloud session and a Remote Control session on the same branch at the same time.
+Rules: it is a local session, so AGENTS.md applies as on the Mac. The agent carries its own work through delivery as AGENTS.md "Delivery" says (C-37 v0.8); main pushes keep DEC-066 per-push authorization. If the Mac sleeps or drops off the network, the session reconnects when it is back; nothing runs while it is away. Keep one writing session per clone: do not run a cloud session and a Remote Control session on the same branch at the same time.
 
 What goes where:
 

@@ -1212,7 +1212,7 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",
           "pending:<id> opens exactly one id (a task id, F-nn, P0x-n or a slug defined in that row); resolves:<id> closes the same id.",
           "One writing session per clone at a time. Read-only sessions run git with GIT_OPTIONAL_LOCKS=0.",
-          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session.",
+          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session, except what the constitution grants standing (here C-37's delivery steps).",
           "Before stopping: append a session:end row with next:<step>, commit, and push."):
     print("-", r)
 
