@@ -1,7 +1,8 @@
 // GET /api/v1/ops/journal-check — the nightly decision-journal hash check (T-PLAN02-08; DEC-011; migration 0090): recomputes the
 // chain, alerts the operators (DEC-018) on any break and appends the decisions not yet journaled. With the Blob token set, the
 // chain head is stored in the Blob store (journal/heads/) and each run checks the chain against the stored head with the highest
-// seq. Scheduler only (Authorization: Bearer CRON_SECRET), else 401. A break answers 500 so the scheduler's log marks the run failed as well.
+// seq. Scheduled nightly at 19:00 UTC (02:00 Saigon) on Vercel Cron by app/vercel.json (DEC-179). Scheduler only
+// (Authorization: Bearer CRON_SECRET), else 401. A break answers 500 so the scheduler's log marks the run failed as well.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";

@@ -1,5 +1,6 @@
 // GET /api/v1/ops/health-check — the scheduled probe (T-PLAN02-08; runbook sections 0 and 1): runs the health probe and alerts
-// the operators (DEC-018) through the notifier when a check fails. Scheduler only (Authorization: Bearer CRON_SECRET), else 401.
+// the operators (DEC-018) through the notifier when a check fails. Scheduled every 15 minutes on Vercel Cron by app/vercel.json
+// (DEC-179). Scheduler only (Authorization: Bearer CRON_SECRET), else 401.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
