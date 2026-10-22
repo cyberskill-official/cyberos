@@ -142,4 +142,15 @@ describe("renew rechecks pairing and membership (REQ-AI-08)", () => {
     await expect(rpc("connector_result", [TOK, job, JSON.stringify({ observed: T1, proposal: {} }), randomUUID()])).rejects.toThrow(/unknown or revoked device/);
     await expect(rpc("connector_fail", [TOK, job, "runtime_error", "", randomUUID()])).rejects.toThrow(/unknown or revoked device/);
   });
+
+  it("a non-member's device gets the same ERR_STALE for an existing job as for a missing one (DEC-173, 0088)", async () => {
+    await db.query(`update inference_jobs set status = 'cancelled' where status in ('queued', 'claimed')`);   // the test above leaves one in flight
+    const job = await request();
+    const c = await rpc("create_pairing_code", [U.outsider, randomUUID()]); const OUT = h("outsider-device"); await rpc("pair_device", [c.code, "outsider", OUT]);
+    const existing = rpc("connector_renew", [OUT, job, randomUUID()]).catch((e: Error) => e.message);
+    const missing = rpc("connector_renew", [OUT, randomUUID(), randomUUID()]).catch((e: Error) => e.message);
+    expect(await existing).toMatch(/ERR_STALE: lease not held/);
+    expect(await existing).toBe(await missing);
+    await db.query(`update inference_jobs set status = 'cancelled' where id = $1`, [job]);
+  });
 });
