@@ -74,7 +74,12 @@ export function vercelBlobMirror(token = process.env.BLOB_READ_WRITE_TOKEN): Mir
 export function vercelBlobExportStore(token = process.env.BLOB_READ_WRITE_TOKEN): ExportStore {
   const blob = vercelBlobMirror(token);
   return {
-    list: (prefix) => blob.list(prefix), read: (path) => blob.read(path),
+    list: (prefix) => blob.list(prefix),
+    // a read-back of a large table file is aborted no sooner than its write would be (exportWriteTimeoutMs of the expected size)
+    read: async (path, expectedBytes) => {
+      const r = await get(path, { access: "private", useCache: false, token, abortSignal: AbortSignal.timeout(exportWriteTimeoutMs(expectedBytes ?? 0)) });
+      return r && r.statusCode === 200 && r.stream ? bytesOf(r.stream) : null;
+    },
     // a table file may be large: its request is aborted after exportWriteTimeoutMs(size), not the mirror's fixed per-call bound
     write: async (path, bytes, contentType, overwrite) => {
       await put(path, Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength), {

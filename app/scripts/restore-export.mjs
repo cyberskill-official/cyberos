@@ -180,6 +180,8 @@ export const dirSource = (dir) => ({ read: async (rel) => { try { return new Uin
 function beforeTime(before) {
   const limit = typeof before === "string" && /^\d{4}-\d{2}-\d{2}T/.test(before) ? Date.parse(before) : NaN;
   if (Number.isNaN(limit)) throw new Error("--blob exports/<identity>/ needs --before <ISO time> (the pre-incident point), or name the export: exports/<identity>/<export id>/");
+  // export ids are UTC; without a zone Date.parse would read the time as the operator machine's local time (PR #357 review N-5)
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(before)) throw new Error(`--before ${before} needs Z or an explicit offset (e.g. 2026-10-22T10:00:00Z or 2026-10-22T17:00:00+07:00)`);
   return limit;
 }
 const ID = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z$/;

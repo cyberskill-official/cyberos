@@ -412,6 +412,15 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(exportReportAlert(r)).toMatchObject({ severity: "warning" });
   });
 
+  it("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
+    const store = new MemoryExportStore(); const read = store.read.bind(store); const hints: Array<number | undefined> = [];
+    store.read = async (p: string, size?: number) => { hints.push(size); await new Promise((r) => setTimeout(r, 150)); return read(p); };
+    const r = await runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 16)), callTimeoutMs: 50, deadlineMs: 60_000 });
+    expect(r.verified).toBe(true);
+    expect(hints.length).toBe(r.tables + 1);
+    expect(hints.every((h) => typeof h === "number")).toBe(true);
+  }, 60_000);
+
   it("a Blob write's timeout grows with its size", () => {
     expect(exportWriteTimeoutMs(0)).toBe(120_000);
     expect(exportWriteTimeoutMs(512 * 1024 * 1024)).toBeGreaterThan(120_000 + 400_000);
@@ -424,5 +433,9 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(() => pickExport(ids, "2026-10-22T08:00:00Z")).toThrow(/no complete export before/);
     expect(() => pickExport(ids, undefined)).toThrow(/--before/);
     expect(() => pickExport(ids, "yesterday")).toThrow(/--before/);
+    // N-5: export ids are UTC; a time without Z or an offset would be read as the operator machine's local time
+    expect(() => pickExport(ids, "2026-10-22T09:45:00")).toThrow(/Z or an explicit offset/);
+    expect(() => pickExport(ids, "2026-10-22T09:45")).toThrow(/Z or an explicit offset/);
+    expect(pickExport(ids, "2026-10-22T16:45:00+07:00")).toBe("20261022T093000000Z");
   });
 });

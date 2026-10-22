@@ -31,7 +31,7 @@ export const EXPORT_DEADLINE_MS = 600_000;
  *  times its size in the 2 GB function memory): a quarter of either limit leaves room to plan. A snapshot taking more than half
  *  the deadline warns too (exportReportAlert), whatever its size. */
 export const EXPORT_SIZE_WARN_BYTES = 256 * 1024 * 1024;
-/** A Blob write may take MIRROR_CALL_TIMEOUT_MS plus one second per MiB (a floor of 1 MiB/s), within the run's deadline. */
+/** A Blob write or read-back may take MIRROR_CALL_TIMEOUT_MS plus one second per MiB (a floor of 1 MiB/s), within the run's deadline. */
 export const exportWriteTimeoutMs = (bytes: number) => MIRROR_CALL_TIMEOUT_MS + Math.ceil(bytes / (1024 * 1024)) * 1000;
 export const RETAIN_HALF_HOURLY = 48;
 export const RETAIN_DAILY = 30;
@@ -39,8 +39,9 @@ export const RETAIN_DAILY = 30;
 export const PARTIAL_GRACE_MS = 2 * 60 * 60 * 1000;
 const TEXT_FORMS = "TimeZone UTC; DateStyle ISO, YMD; IntervalStyle postgres; extra_float_digits 1; bytea_output hex";
 
-/** The Blob store as the export uses it: the mirror's adapter plus delete (only ever called with paths under exports/). */
-export interface ExportStore extends MirrorStore { delete(paths: string[]): Promise<void> }
+/** The Blob store as the export uses it: the mirror's adapter plus delete (only ever called with paths under exports/); read takes the
+ *  expected size, so the real adapter aborts a large read-back no sooner than exportWriteTimeoutMs(size) (PR #357 review L-5). */
+export interface ExportStore extends MirrorStore { read(path: string, expectedBytes?: number): Promise<Uint8Array | null>; delete(paths: string[]): Promise<void> }
 
 export type Column = { name: string; type: string };
 type SnapshotTable = { name: string; columns: Column[]; key: string[] | null; rows: Array<Array<string | null>>; omitted: number };
@@ -158,8 +159,9 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   const t1 = clockMs();
   const { files, manifest, manifestBytes } = buildExport(snap, { identity: o.identity, exportId: id, startedAt: started.toISOString() });
   const put = async (path: string, bytes: Uint8Array, contentType: string) => {
-    await wait(store.write(path, bytes, contentType, false), `writing ${path}`, Math.max(o.callTimeoutMs ?? 0, exportWriteTimeoutMs(bytes.byteLength)));
-    const back = await wait(store.read(path), `reading back ${path}`);
+    const callMs = Math.max(o.callTimeoutMs ?? 0, exportWriteTimeoutMs(bytes.byteLength));   // write and read-back alike (L-5)
+    await wait(store.write(path, bytes, contentType, false), `writing ${path}`, callMs);
+    const back = await wait(store.read(path, bytes.byteLength), `reading back ${path}`, callMs);
     if (!back || back.byteLength !== bytes.byteLength || sha256(back) !== sha256(bytes)) throw new Error(`logical export: ${path} read back with other bytes than written`);
   };
   for (const f of files) await put(f.path, f.bytes, f.contentType);

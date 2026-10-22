@@ -1,8 +1,9 @@
 // PR #357 review M-1 (T-PLAN02-06; DEC-027, DEC-179; runbook sections 0 and 1): a stopped, refused or killed export schedule must
 // not go unnoticed. Each verified export is recorded in export_runs (migration 0092); the public GET /api/v1/health, polled by the
-// external uptime monitor (outside Vercel Cron), fails its `export` check (503) when export is configured for the deployment
-// (BLOB_READ_WRITE_TOKEN) and the newest recorded export is older than EXPORT_MAX_AGE_MINUTES (default 65), or none exists. The
-// body carries only ok/fail. The scheduled health check also alerts when a maintenance window has been open longer than
+// external uptime monitor (outside Vercel Cron), fails its `export` check (503) when an export is expected of the deployment
+// (VERCEL_ENV production, EXPORT_EXPECTED, the Blob token, or any export ever recorded; review M-2: a missing token must not switch
+// the check off) and the store is not configured, or the newest recorded export is older than EXPORT_MAX_AGE_MINUTES (default 45,
+// under D-025's 1 h; review L-6), or none exists. The body carries only ok/fail. The scheduled health check also alerts when a maintenance window has been open longer than
 // MAINTENANCE_ALERT_HOURS (default 4): exports and jobs are refused for as long as it stays open.
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
@@ -32,6 +33,10 @@ const recordRun = async (minutesAgo: number) => {
   await state.db!.query(`select record_export_run($1)`, [JSON.stringify({ export_id: id, manifest_sha256: "c".repeat(64), snapshot_at: at, finished_at: at, tables: 65, rows: 1, bytes: 1 })]);
 };
 
+/** No export recorded (the test database's history rows, removed past their triggers). */
+const clearRuns = () => state.db!.exec(`set session_replication_role = replica; delete from export_runs; set session_replication_role = origin;`);
+const TOKEN = () => ["blob", "placeholder"].join("-");
+
 beforeAll(async () => { await boot(); });
 beforeEach(() => {
   authEnv(); process.env.CRON_SECRET = SECRET; process.env.ALERT_WEBHOOK_URL = WEBHOOK; posted = [];
@@ -39,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals(); vi.restoreAllMocks();
-  for (const k of ["CRON_SECRET", "ALERT_WEBHOOK_URL", "BLOB_READ_WRITE_TOKEN", "EXPORT_MAX_AGE_MINUTES", "MAINTENANCE_ALERT_HOURS"]) delete process.env[k];
+  for (const k of ["CRON_SECRET", "ALERT_WEBHOOK_URL", "BLOB_READ_WRITE_TOKEN", "EXPORT_MAX_AGE_MINUTES", "MAINTENANCE_ALERT_HOURS", "VERCEL_ENV", "EXPORT_EXPECTED"]) delete process.env[k];
 });
 
 describe("migration 0092: export_runs and ops_freshness", () => {
@@ -59,10 +64,37 @@ describe("migration 0092: export_runs and ops_freshness", () => {
 });
 
 describe("GET /api/v1/health: the export check (M-1)", () => {
-  it("not configured for this deployment (no Blob token): no export check", async () => {
+  it("no export expected (not production, no EXPORT_EXPECTED, no Blob token, no export ever recorded): no export check", async () => {
+    await clearRuns();
     const r = await res(health());
     expect(r).toMatchObject({ status: 200, body: { status: "ok" } });
     expect(r.body.checks).not.toHaveProperty("export");
+  });
+
+  it("M-2: a missing Blob token does not switch the check off: production, EXPORT_EXPECTED or any recorded export make it fail", async () => {
+    await clearRuns();
+    process.env.VERCEL_ENV = "production";
+    let r = await res(health());
+    expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    delete process.env.VERCEL_ENV;
+    process.env.EXPORT_EXPECTED = "1";
+    await recordRun(1);   // even a fresh export: without the token the next one cannot be written
+    r = await res(health());
+    expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    delete process.env.EXPORT_EXPECTED;
+    r = await res(health());   // a database that has ever exported must keep exporting
+    expect(r).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    process.env.BLOB_READ_WRITE_TOKEN = TOKEN();
+    expect(await res(health())).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
+  });
+
+  it("L-6: the default threshold is 45 minutes, under D-025's 1 h: a 50-minute-old newest export fails", async () => {
+    await clearRuns();
+    process.env.BLOB_READ_WRITE_TOKEN = TOKEN();
+    await recordRun(50);
+    expect(await res(health())).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    await recordRun(40);
+    expect(await res(health())).toMatchObject({ status: 200, body: { checks: { export: "ok" } } });
   });
 
   it("configured: 503 with export fail when the newest verified export is too old; 200 when fresh; only ok/fail in the body", async () => {
@@ -96,6 +128,7 @@ describe("GET /api/v1/health: the export check (M-1)", () => {
 
 describe("the scheduled health check: a maintenance window left open (M-1)", () => {
   it("alerts when a window has been open longer than MAINTENANCE_ALERT_HOURS; not before", async () => {
+    await clearRuns();
     await state.db!.query(`insert into maintenance_windows (reason, started_at, started_by) values ('drill', now() - interval '5 hours', $1)`, [U.stephen]);
     try {
       let r = await scheduled();

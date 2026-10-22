@@ -3,17 +3,23 @@
 // logged server-side). Checks: the app (it answered), the database (one indexed read through the server client that returns no
 // row) and Supabase Auth (its JWKS answers). Plan section 3.2 also lists a Storage HEAD and one authorization check; they need a
 // probe object and a probe identity provisioned in the deployment and are left to that operator step.
-// Export freshness (T-PLAN02-06; PR #357 review M-1): when the deployment exports (BLOB_READ_WRITE_TOKEN set), the `export` check
-// fails when the newest verified export recorded in export_runs (0092) is older than EXPORT_MAX_AGE_MINUTES (default 65) or none
-// exists: the external uptime monitor then sees 503 whatever stopped the 30-minute schedule (a missing secret or token, a window
-// left open, a killed function, a removed cron). One indexed read; the body still names only ok/fail.
+// Export freshness (T-PLAN02-06; PR #357 review M-1, M-2, L-6): an export is expected of the deployment when VERCEL_ENV is
+// production, EXPORT_EXPECTED is set, the Blob token is set, or the database has ever recorded an export (export_runs, 0092: a
+// database that has exported must keep exporting). Then the `export` check fails when the store is not configured (no
+// BLOB_READ_WRITE_TOKEN: the token's absence never switches the check off), or the newest verified export is older than
+// EXPORT_MAX_AGE_MINUTES (default 45: one late run passes, a missed one does not, and the alarm fires before D-025's 1 h of lost
+// changes is reached), or none exists. The external uptime monitor then sees 503 whatever stopped the 30-minute schedule (a missing
+// secret or token, a window left open, a killed function, a removed cron). One indexed read (ops_freshness); when nothing in the
+// environment expects an export and that read fails, the check is left out (the database check reports the failure); the body
+// still names only ok/fail.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Alert } from "./alerts";
 
 export type CheckState = "ok" | "fail";
-export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void> };
+/** A check that resolves "skip" does not apply to this deployment and is left out of the result. */
+export type ProbeChecks = { database: () => Promise<void>; auth: () => Promise<void>; export?: () => Promise<void | "skip"> };
 export type ProbeResult = { status: CheckState; checks: { app: CheckState } & Partial<Record<keyof ProbeChecks, CheckState>>; at: string };
-export const EXPORT_MAX_AGE_MINUTES = 65;
+export const EXPORT_MAX_AGE_MINUTES = 45;
 export const MAINTENANCE_ALERT_HOURS = 4;
 /** A positive number from the environment, else the default. */
 const setting = (v: string | undefined, d: number) => { const n = Number(v); return v !== undefined && Number.isFinite(n) && n > 0 ? n : d; };
@@ -39,14 +45,19 @@ const NIL = "00000000-0000-0000-0000-000000000000";
 
 /** The deployed checks; `client` is called inside the database check, so a missing configuration fails that check alone. */
 export function probeChecks(client: () => SupabaseClient, env: Record<string, string | undefined> = process.env, timeoutMs = 5000): ProbeChecks {
-  const exportCheck = async () => {
-    const { export_finished_at: at } = await freshness(client());
+  const exportCheck = async (): Promise<void | "skip"> => {
+    const byEnv = env.VERCEL_ENV === "production" || Boolean(env.EXPORT_EXPECTED) || Boolean(env.BLOB_READ_WRITE_TOKEN);
+    let at: string | null;
+    try { ({ export_finished_at: at } = await freshness(client())); }
+    catch (e) { if (byEnv) throw e; return "skip"; }
+    if (!byEnv && !at) return "skip";
+    if (!env.BLOB_READ_WRITE_TOKEN) throw new Error("export store not configured: BLOB_READ_WRITE_TOKEN is not set");
     const maxMs = setting(env.EXPORT_MAX_AGE_MINUTES, EXPORT_MAX_AGE_MINUTES) * 60_000;
     if (!at) throw new Error("no verified export recorded");
     if (Date.now() - new Date(at).getTime() > maxMs) throw new Error(`the newest verified export finished at ${at}, more than ${maxMs / 60_000} minutes ago`);
   };
   return {
-    ...(env.BLOB_READ_WRITE_TOKEN ? { export: exportCheck } : {}),
+    export: exportCheck,
     database: async () => {
       const { error } = await client().from("projects").select("id").eq("id", NIL).maybeSingle();
       if (error) throw new Error(error.message);
@@ -60,21 +71,23 @@ export function probeChecks(client: () => SupabaseClient, env: Record<string, st
   };
 }
 
-async function within(fn: () => Promise<void>, ms: number): Promise<CheckState> {
+async function within(fn: () => Promise<void | "skip">, ms: number): Promise<CheckState | "skip"> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]);
-    return "ok";
+    const r = await Promise.race([fn(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms); })]);
+    return r === "skip" ? "skip" : "ok";
   } finally { clearTimeout(timer); }
 }
 
 export async function runProbe(checks: ProbeChecks, opts: { timeoutMs?: number; now?: () => Date } = {}): Promise<ProbeResult> {
   const names = Object.keys(checks) as Array<keyof ProbeChecks>;
-  const states = await Promise.all(names.map((n) => within(checks[n]!, opts.timeoutMs ?? 5000).catch((e: unknown) => {
+  const all = await Promise.all(names.map((n) => within(checks[n]!, opts.timeoutMs ?? 5000).catch((e: unknown) => {
     console.error(`health probe: ${n} failed: ${(e as Error)?.message ?? e}`);
     return "fail" as const;
   })));
-  const result = Object.fromEntries(names.map((n, i) => [n, states[i]])) as Record<keyof ProbeChecks, CheckState>;
+  const kept = names.map((n, i) => [n, all[i]] as const).filter((x): x is readonly [keyof ProbeChecks, CheckState] => x[1] !== "skip");
+  const states = kept.map(([, s]) => s);
+  const result = Object.fromEntries(kept) as Partial<Record<keyof ProbeChecks, CheckState>>;
   return { status: states.every((s) => s === "ok") ? "ok" : "fail", checks: { app: "ok", ...result }, at: (opts.now?.() ?? new Date()).toISOString() };
 }
 
