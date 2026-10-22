@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { asRole, open, seed, withRollback, U, type Db } from "./db";
 import { DECISION_COLUMNS, GENESIS, canonicalTime, chainHash, checkJournal, decisionHash, runJournalCheck, type DecisionRow, type JournalEntry, type JournalStore } from "@/ops/journal";
-import type { Alert, Notifier } from "@/ops/alerts";
+import { alertText, type Alert, type Notifier } from "@/ops/alerts";
 
 let db: Db; let project: string;
 const rpc = async (fn: string, args: unknown[]) => {
@@ -118,12 +118,16 @@ describe("migration 0090: the journal table", () => {
 });
 
 describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
-  it("the first run journals every decision as one chain from the genesis hash and alerts nobody", async () => {
+  it("the first run journals every decision as one chain from the genesis hash; no alert, one heartbeat carrying the new head", async () => {
     const { sent, n } = recorder();
     const r = await runJournalCheck(store, n);
     expect(r).toMatchObject({ ok: true, checked: 0, appended: 2, breaks: [] });
-    expect(sent).toEqual([]);
     const es = await store.entries();
+    expect(r.head).toEqual({ seq: 2, chain_sha256: es[1].chain_sha256 });
+    expect(sent).toHaveLength(1);   // the heartbeat only: info, never critical
+    expect(sent[0]).toMatchObject({ source: "journal-check", severity: "info",
+      details: { head_seq: 2, head_chain_sha256: es[1].chain_sha256, checked: 0, appended: 2, pending: 0 } });
+    expect(sent[0].summary).toMatch(/heartbeat.*head seq 2/);
     expect(es.map((e) => e.seq)).toEqual([1, 2]);
     expect(es[0].prev_sha256).toBe(GENESIS);
     expect(es[1].prev_sha256).toBe(es[0].chain_sha256);
@@ -137,7 +141,19 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
     const { sent, n } = recorder();
     expect(await runJournalCheck(store, n)).toMatchObject({ ok: true, checked: 2, appended: 1, breaks: [] });
     expect(await runJournalCheck(store, n)).toMatchObject({ ok: true, checked: 3, appended: 0, breaks: [] });
-    expect(sent).toEqual([]);
+    const head = (await store.entries())[2].chain_sha256;
+    // one heartbeat per run; a run with nothing new repeats the head the operator already holds (runbook section 1)
+    expect(sent.map((a) => [a.severity, a.details.head_seq, a.details.head_chain_sha256])).toEqual([["info", 3, head], ["info", 3, head]]);
+  });
+  it("heartbeat: the text names the head seq and chain hash; with nothing journaled the head is seq 0 at the genesis hash", async () => {
+    const { sent, n } = recorder();
+    const empty: JournalStore = { decisions: async () => [], entries: async () => [], maintenanceOpen: async () => false, append: async () => undefined };
+    expect(await runJournalCheck(empty, n, () => new Date("2026-10-22T19:00:00Z"))).toMatchObject({ ok: true, head: null });
+    expect(sent).toEqual([{ source: "journal-check", severity: "info", summary: "heartbeat: journal verified, head seq 0",
+      details: { head_seq: 0, head_chain_sha256: GENESIS, checked: 0, appended: 0, pending: 0 }, at: "2026-10-22T19:00:00.000Z" }]);
+    const text = alertText(sent[0]);
+    expect(text).toMatch(/^CyberOS HEARTBEAT \[info\] journal-check: heartbeat: journal verified, head seq 0/);
+    expect(text).toContain(`"head_chain_sha256":"${GENESIS}"`);
   });
 
   it("alert test: a decision row changed behind the trigger is reported as a break and alerts the operators; nothing is appended", async () => {
@@ -190,6 +206,10 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       await rpc("set_maintenance", [true, "drill", U.stephen, randomUUID()]);
       const r = await runJournalCheck(store, recorder().n);
       expect(r).toMatchObject({ ok: true, checked: 3, appended: 0, pending: 1, skipped: "maintenance" });
+      const { sent, n } = recorder();
+      await runJournalCheck(store, n);
+      expect(sent).toHaveLength(1);   // still a heartbeat: the check ran; the head did not move
+      expect(sent[0]).toMatchObject({ severity: "info", details: { head_seq: 3, pending: 1, skipped: "maintenance" } });
     });
   });
   it("a run that cannot read the database alerts as a failed run and rethrows", async () => {

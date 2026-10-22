@@ -2,12 +2,14 @@
 // Stephen, backup Demo, Saigon business hours). The scheduled jobs (health probe, nightly journal hash check) hand an Alert to
 // a Notifier; it is always logged server-side (the platform's function log) and, when ALERT_WEBHOOK_URL is set, posted as
 // {text} to that webhook (a chat incoming webhook or an email relay the operators choose; the channel is an operator step).
+// Severity info is a heartbeat, not an alert: the nightly journal check posts its chain head on every clean run, so the record
+// lives outside the database and a run that stopped shows as a missing heartbeat (runbook section 1).
 // The jobs are called only by the scheduler: Authorization: Bearer CRON_SECRET (the Vercel cron convention).
 import { createHash, timingSafeEqual } from "node:crypto";
 
 export type Alert = {
   source: "health-probe" | "journal-check";
-  severity: "critical" | "warning";
+  severity: "critical" | "warning" | "info";
   summary: string;
   details: Record<string, unknown>;
   at: string;
@@ -16,11 +18,11 @@ export interface Notifier { notify(alert: Alert): Promise<void> }
 
 /** One message for every channel: what failed, the details and where the operator starts (runbook section 1). */
 export function alertText(a: Alert): string {
-  return [`CyberOS ALERT [${a.severity}] ${a.source}: ${a.summary}`, `At: ${a.at}`, `Details: ${JSON.stringify(a.details)}`,
+  return [`CyberOS ${a.severity === "info" ? "HEARTBEAT" : "ALERT"} [${a.severity}] ${a.source}: ${a.summary}`, `At: ${a.at}`, `Details: ${JSON.stringify(a.details)}`,
     "Runbook: sdd/plan/ops/runbook.md section 1 (operators: Stephen primary, Demo backup; DEC-018)"].join("\n");
 }
 
-export const logNotifier: Notifier = { notify: async (a) => { console.error(alertText(a)); } };
+export const logNotifier: Notifier = { notify: async (a) => { if (a.severity === "info") console.info(alertText(a)); else console.error(alertText(a)); } };
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 /** Posts {text} to the webhook; https only (localhost excepted, for a local relay). A non-2xx answer fails the notify. */

@@ -32,7 +32,7 @@ import { middleware } from "@/middleware";
 import { NOSNIFF, REFERRER_POLICY, ROBOTS } from "@/security/headers";
 import { cronAuthorized, notifierFromEnv, webhookNotifier, type Alert } from "@/ops/alerts";
 
-const SECRET = ["ops", "test", "bearer", "value"].join("-");
+const SECRET = ["ops", "test", "bearer", "value"].join("-");   // built at runtime: no key-like literal in the source
 const WEBHOOK = "https://alerts.test/hook";
 const JWKS = `${SUPA.url}/auth/v1/.well-known/jwks.json`;
 /** Stubbed network: the JWKS answers `authStatus`; the webhook records each alert body. */
@@ -142,8 +142,11 @@ describe("alert test (T-PLAN02-08 deciding evidence): a seeded failure alerts th
   });
   it("journal-check: a decision row changed behind its trigger sends one critical alert listing the break", async () => {
     let r = await res(journalCheck(get("/api/v1/ops/journal-check", SECRET)));
-    expect(r).toMatchObject({ status: 200, body: { ok: true, appended: 1, breaks: [] } });
-    expect(posted).toEqual([]);
+    expect(r).toMatchObject({ status: 200, body: { ok: true, appended: 1, breaks: [], head: { seq: 1 } } });
+    expect(posted).toHaveLength(1);   // a clean run posts its heartbeat: the head the operator compares night to night
+    expect(posted[0].body.text).toMatch(/^CyberOS HEARTBEAT \[info\] journal-check: heartbeat: journal verified, head seq 1/);
+    expect(posted[0].body.text).toContain(`"head_chain_sha256":"${r.body.head.chain_sha256}"`);
+    posted = [];
     const db = state.db!;
     await db.exec("begin");
     try {

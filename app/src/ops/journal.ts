@@ -4,7 +4,11 @@
 // link to the previous entry, its own chain hash, and the decision row's current hash. Any difference is a break: the operators
 // are alerted and the chain is not extended past it, so the break stays visible until an incident record settles it (runbook
 // section 3). Without a break, the decisions not yet journaled are appended; while recovery is in progress (maintenance
-// window, DEC-126) nothing is appended.
+// window, DEC-126) nothing is appended. Every clean run then sends an info heartbeat through the same notifier carrying the
+// chain head (seq, chain hash): the head is recorded outside the database (function log, alert channel), where the operator
+// compares it night to night (runbook section 1). That comparison is what detects a truncated or recomputed chain: the hashes
+// live in the same database as the decisions, so whoever can bypass both immutability triggers can rewrite the tail
+// consistently, and a decision not journaled yet is indistinguishable here from one whose entry was removed.
 import { createHash } from "node:crypto";
 import type { Alert, Notifier } from "./alerts";
 
@@ -25,7 +29,9 @@ export interface JournalStore {
   maintenanceOpen(): Promise<boolean>;
   append(entries: JournalEntry[]): Promise<void>;
 }
-export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; skipped?: "maintenance" };
+/** The chain head after the run: the last entry's position and chain hash (null: nothing journaled). */
+export type JournalHead = { seq: number; chain_sha256: string };
+export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null; skipped?: "maintenance" };
 
 export const GENESIS = "0".repeat(64);
 const sha256 = (s: string) => createHash("sha256").update(s, "utf8").digest("hex");
@@ -90,20 +96,22 @@ export function extendJournal(last: JournalEntry | null, pending: DecisionRow[])
   });
 }
 
-/** The nightly job: check, alert on any break (or on a run that cannot complete), then append. */
+/** The nightly job: check, alert on any break (or on a run that cannot complete), then append; a clean run sends its heartbeat. */
 export async function runJournalCheck(store: JournalStore, notifier: Notifier, now: () => Date = () => new Date()): Promise<JournalResult> {
-  const alert = (summary: string, details: Record<string, unknown>): Alert => ({ source: "journal-check", severity: "critical", summary, details, at: now().toISOString() });
+  const alert = (summary: string, details: Record<string, unknown>, severity: Alert["severity"] = "critical"): Alert => ({ source: "journal-check", severity, summary, details, at: now().toISOString() });
   let result: JournalResult;
   try {
     const entries = await store.entries(); const decisions = await store.decisions();   // journal first: a later decision is pending, never missing
     const { breaks, pending } = checkJournal(entries, decisions);
-    result = { ok: breaks.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks };
+    const last = entries.reduce<JournalEntry | null>((m, e) => (!m || Number(e.seq) > Number(m.seq) ? e : m), null);
+    const headOf = (e: JournalEntry | null): JournalHead | null => (e ? { seq: Number(e.seq), chain_sha256: e.chain_sha256 } : null);
+    result = { ok: breaks.length === 0, checked: entries.length, appended: 0, pending: pending.length, breaks, head: headOf(last) };
     if (breaks.length === 0 && pending.length > 0) {
       if (await store.maintenanceOpen()) result.skipped = "maintenance";
       else {
-        const last = entries.reduce<JournalEntry | null>((m, e) => (!m || Number(e.seq) > Number(m.seq) ? e : m), null);
-        await store.append(extendJournal(last, pending));
-        result.appended = pending.length; result.pending = 0;
+        const added = extendJournal(last, pending);
+        await store.append(added);
+        result.appended = pending.length; result.pending = 0; result.head = headOf(added[added.length - 1]);
       }
     }
   } catch (e) {
@@ -111,5 +119,12 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     throw e;
   }
   if (!result.ok) await notifier.notify(alert(`${result.breaks.length} break${result.breaks.length === 1 ? "" : "s"} in the decision journal`, { breaks: result.breaks, checked: result.checked }));
+  else {
+    // the heartbeat: the head as the operator compares it with the previous night's (a lower seq, or another hash at a seq
+    // already announced, is a break; no heartbeat by morning is an alert). A notifier failure fails the run (500), as for an alert.
+    const { seq, chain_sha256 } = result.head ?? { seq: 0, chain_sha256: GENESIS };
+    await notifier.notify(alert(`heartbeat: journal verified, head seq ${seq}`, { head_seq: seq, head_chain_sha256: chain_sha256, checked: result.checked,
+      appended: result.appended, pending: result.pending, ...(result.skipped ? { skipped: result.skipped } : {}) }, "info"));
+  }
   return result;
 }
