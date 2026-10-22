@@ -2,10 +2,13 @@
 // mirror job and the hourly parity sweeper, run against in-memory stores (tests/mirror-fakes.ts) holding synthetic objects and
 // the real migrations under PGlite. The deciding evidence is the parity report this file writes to
 // tests/reports/mirror-parity.json: the sweeps of one synthetic history (first copy, clean, faults injected, repeat, after the
-// runbook's by-hash rehydration), each also recorded in mirror_parity_runs (migration 0089).
+// runbook's by-hash rehydration), each also recorded in mirror_parity_runs (migration 0089). tests/reports/ is not committed; with
+// MIRROR_PARITY_EVIDENCE=<path> the run also writes the same report there, for a copy kept in custody under
+// sdd/records/evidence/ops/ (e.g. MIRROR_PARITY_EVIDENCE=../sdd/records/evidence/ops/mirror-parity-<date>.json npx vitest run tests/mirror.test.ts).
 import { describe, it, expect, beforeAll } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { asRole, open, seed, U, type Db } from "./db";
 import { MemoryStore, rpcClient } from "./mirror-fakes";
 import { mirrorObject, mirrorPath, sweepMirror, type MirrorStores, type ParityReport } from "@/domain/mirror";
@@ -155,10 +158,13 @@ describe("copy-on-bind and the hourly parity sweeper on synthetic objects (T-PLA
     expect((await statusOf(w.db))[o(6).sha]).toBe("mirrored");
     expect((await w.db.query<{ n: number }>(`select count(*)::int n from mirror_parity_runs`)).rows[0].n).toBe(runs.length);
 
-    mkdirSync("tests/reports", { recursive: true });
-    writeFileSync("tests/reports/mirror-parity.json", JSON.stringify({
+    const evidence = JSON.stringify({
       task: "T-PLAN02-05", evidence: "parity report on test data (synthetic objects, in-memory stores, PGlite)", generated_by: "tests/mirror.test.ts",
-      objects: w.objs.map((x) => ({ sha256: x.sha, size_bytes: x.bytes.byteLength, storage_path: x.path })), runs }, null, 2) + "\n");
+      objects: w.objs.map((x) => ({ sha256: x.sha, size_bytes: x.bytes.byteLength, storage_path: x.path })), runs }, null, 2) + "\n";
+    for (const path of ["tests/reports/mirror-parity.json", process.env.MIRROR_PARITY_EVIDENCE].filter((p): p is string => !!p)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, evidence);
+    }
   });
 });
 
