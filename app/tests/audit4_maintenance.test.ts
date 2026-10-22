@@ -10,7 +10,7 @@
 // calling a write function is refused by its callee's guard.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { open, seed, U, REMOTE_SLOW, type Db } from "./db";
 
 let db: Db; let project: string;
 const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Promise<T> => {
@@ -96,7 +96,7 @@ describe("DEC-126 maintenance flag (spec section 13 'Recovery in progress')", ()
   it("every write function refuses while it is set, whatever its arguments (the guard runs first)", async () => {
     const fns = (await writeFunctions()).filter((f) => !EXEMPT.includes(f.proname));
     for (const f of fns) await expect(db.query(f.call), f.sig).rejects.toThrow(/ERR_MAINTENANCE/);
-  });
+  }, REMOTE_SLOW);
 
   it("reads keep working while it is set", async () => {
     expect((await rpc<{ project: { id: string } } & Record<string, unknown>>("project_view", [project, U.demo]))).toBeTruthy();

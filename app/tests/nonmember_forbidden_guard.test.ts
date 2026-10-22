@@ -7,8 +7,8 @@
 // within its first two statements, in any raise form (raise [exception] '…', using [other options,] message = / := '…').
 // Not covered (#327 re-review L-B): not exists (… is_current_member …), two levels of parentheses around the call, more than
 // one statement before the raise. Not covered, by design: a function with no
-// membership check before a role check (the shape 0087 fixed); those answer 403 for every id and are tracked as
-// pending:approver-404-option (#327 review L-1).
+// membership check before a role check (the shape 0087 fixed); those answer 403 for every id and
+// stay 403 by DEC-175 (alike for every id, nothing confirmed) until a migration touches them.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { open, withRollback, type Db } from "./db";
 
