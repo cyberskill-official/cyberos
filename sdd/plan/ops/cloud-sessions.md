@@ -8,7 +8,7 @@ derives_from: DEC-078; DEC-079; C-37; DEC-066; DEC-069 as amended by DEC-078
 
 # Cloud Claude Code sessions
 
-A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one. Since constitution v0.8 (C-37, DEC-169 to DEC-172) the agent carries its own work through delivery in a cloud session as in a local one: push its branch, open the pull request, follow and fix the checks, merge when the conditions hold, delete the branch (AGENTS.md, "Delivery"). Its GitHub access is `GH_TOKEN` in the environment variables below (DEC-170). Earlier rules (C-37 v0.5 to v0.7: the agent pushed only its session branch and Stephen opened and merged) are superseded.
+A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one. Since constitution v0.8 (C-37, DEC-169 to DEC-172) the agent carries its own work through delivery in a cloud session as in a local one: push its branch, open the pull request, follow and fix the checks, merge when the conditions hold, delete the branch (AGENTS.md, "Delivery"). Its GitHub access is the session's own GitHub connection, which the cloud proxy supplies on every request (DEC-170 as restated by DEC-176); the proxy refuses GraphQL and deleting a branch, so Stephen deletes the merged branch. Earlier rules (C-37 v0.5 to v0.7: the agent pushed only its session branch and Stephen opened and merged) are superseded.
 
 ## Working rules
 
@@ -40,10 +40,9 @@ SUPABASE_SERVICE_ROLE_KEY=
 STAGING_DATABASE_URL=
 PRODUCTION_DATABASE_URL=
 SUPABASE_ACCESS_TOKEN=
-GH_TOKEN=
 ```
 
-`GH_TOKEN` (DEC-170): a fine-grained token, owner cyberskill-official, repository cyberos only, Contents read and write, Pull requests read and write, Actions read; created by Stephen and never written anywhere else.
+No `GH_TOKEN`: the proxy replaces any token a request carries, so it was never used and is removed (DEC-176, superseding DEC-170's token).
 
 **Setup script** (runs as root on Ubuntu 24.04 before Claude Code starts; cached for about seven days when it finishes within five minutes):
 
@@ -62,7 +61,7 @@ Run these in the first session and record the results in a progress row:
 
 1. `cd app && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`. Cloud sessions send outbound traffic through Anthropic's HTTP/HTTPS security proxy; whether a Postgres connection to `*.pooler.supabase.com:5432` gets through is not documented. "RESULT: privileges and RLS as expected" means the database steps (remote runs, staging pushes, read-only checks) can run in the cloud. A hang or connection error means they stay on Stephen's machine.
 2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
-3. `gh api repos/cyberskill-official/cyberos --jq '.full_name, .permissions.push'`: the session reaches the repository with push access, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen. Do not use `gh auth status` here: it checks the token over GraphQL, which the cloud proxy refuses with 403 ("GitHub GraphQL is not available from Claude Code sessions"), and `gh` reports that as an invalid token. The proxy also replaces whatever token a request carries with the session's own GitHub credential (a made-up `GH_TOKEN` answers as zintaen), so a cloud session cannot test `GH_TOKEN` itself (PRG-1235; open item `cloud-gh-token-invalid`).
+3. `gh api repos/cyberskill-official/cyberos --jq '.full_name, .permissions.push'`: the session reaches the repository with push access, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen. Do not use `gh auth status` here: it checks the token over GraphQL, which the cloud proxy refuses with 403 ("GitHub GraphQL is not available from Claude Code sessions"), and `gh` reports that as an invalid token. The proxy also replaces whatever token a request carries with the session's own GitHub credential (a made-up `GH_TOKEN` answers as zintaen), so a cloud session cannot test `GH_TOKEN` itself (PRG-1235, DEC-176).
 
 ### Results of the first cloud session (2026-10-05, PRG-310)
 
