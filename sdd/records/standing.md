@@ -110,6 +110,7 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 - **Hand-over:** a session records what the next one needs and the records do not show (branch or pull request and step order in next:, blocked actions and undecided options as pending items, kept preferences as decisions); status.py warns on an off-branch session end that names neither - DEC-167.
 - **Guided mode:** every session ends each reply with Stephen's single next step or one decision (options, trade-offs, recommendation), in CyberOS and the kit template; a new machine runs sdd/tools/setup_scanners.sh once so precheck runs the whole gate - DEC-168.
 - **Session kickoff word:** a first message of just "start" means the kickoff prompt in AGENTS.md in full - DEC-177.
+- **Pre-merge row corrections:** progress rows on a branch not yet merged may be corrected before its first merge, the correction stated in a row of that branch; merged rows stay append-only - DEC-178.
 - **Agent delivery autonomy:** the agent pushes, opens, fixes, merges on green checks and rule A, and deletes its branch - DEC-169, in C-37 of constitution v0.8 (adopted DEC-171, Gate 1 DEC-172); in use once the agent's GitHub access of REV-SDD-011 section 3 is set and read back. It covers local, Remote Control and cloud sessions under Stephen's GitHub account; cloud sessions reach GitHub through the session's own connection supplied by the cloud proxy, not a GH_TOKEN, and Stephen deletes a branch the proxy will not - DEC-170 as restated by DEC-176.
 - **Connector job existence:** renew, result and fail answer a job the device does not hold with the same ERR_STALE before any membership check, so job existence is not confirmed (migration 0088) - DEC-173, as restated by DEC-174.
 - **Approver-only actions for a non-member:** stay 403 where no membership check precedes the role check (alike for every id, nothing confirmed); brought to 404 when a later migration touches them - DEC-175.
@@ -126,7 +127,7 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 - Spend authorized for the pilot environment — DEC-017, **as amended**: PITR line withdrawn (DEC-027); Vercel Pro platform fee not incremental because the CyberSkill Pro team already exists (DEC-024); extra deploying seat not taken up until an engineer is named (DEC-029). Any other add-on, cloud AI spend or evaluation budget needs its own entry.
 - Supabase: new project **CyberOS** `prkbpllelbuiuqntyelk`, Pro organization CyberSkill, Singapore — DEC-016 (new project, old one deleted by Stephen), DEC-022 (created), DEC-026 (compute Small, automatic RLS on, Spend Cap on, Vercel spend alert set). Regions Singapore / `sin1` — DEC-014. DEC-015 was the observation of the old project and is historical.
 - Vercel Blob store `cyberos-blob` (private, SIN1) exists, not yet connected; its token is created only when the mirror job is built — DEC-024.
-- Recovery design: 30-minute logical exports to Blob plus copy-on-bind attachment mirror; **PITR permanently off**; D-025 unchanged — DEC-027 (P02-8), which supersedes the PITR variant of DEC-002 (the mirror part of DEC-002 stands) and the deferral reading of DEC-023. Export runner still to be settled in T-PLAN02-06 (open: `T-PLAN02-06-runner`).
+- Recovery design: 30-minute logical exports to Blob plus copy-on-bind attachment mirror; **PITR permanently off**; D-025 unchanged — DEC-027 (P02-8), which supersedes the PITR variant of DEC-002 (the mirror part of DEC-002 stands) and the deferral reading of DEC-023. Export runner: Vercel Cron in the app's deployment, the app's own table-by-table export, the drill proves the restore - DEC-179 (the health, journal and mirror jobs run there too).
 - Environment snapshot (no secrets): `sdd/plan/ops/environment.md`. Known expiries there: CLI token `cyberos-cli-2026-10b` expires **2027-01-02** (renewed PRG-174; open: `cli-token-renewal-2027-01-02`); SSL enforcement on for staging and main (PRG-287, PRG-298); the new `sb_secret_` key was rejected on the REST path — revisit (open: `sb-secret-key-revisit`).
 
 ## 5. Policy constraints in force
@@ -151,7 +152,6 @@ authorized-packages: SDD-PILOT-01 — DEC-156
 | Id | Decision needed | Since |
 |---|---|---|
 | P03-2, P03-6, P03-7 | Evaluation threshold values; default profile; re-evaluation cadence | PRG-001 |
-| T-PLAN02-06-runner | Export runner: Vercel cron function vs GitHub Actions schedule (DEC-027) | PRG-001 |
 | README-licence | **Undefined** — the token was seeded in PRG-001 without a definition anywhere; Stephen to state what it meant or close it | PRG-001 |
 | P02-4-extra-seat | Vercel deploying seat, only when an engineer is named (DEC-029) | PRG-001 |
 | cloud-secrets | Remove the production connection string, service-role key and Supabase CLI token from the cloud environment (unused since DEC-079; supersedes DEC-078 (2)); retire the account-level CLI token at SETUP-01 | PRG-399 |

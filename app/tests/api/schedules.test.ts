@@ -1,0 +1,40 @@
+// T-PLAN02-08 and DEC-179: every scheduled job runs on Vercel Cron in the app's production deployment, declared in app/vercel.json —
+// the 30-minute logical export (T-PLAN02-06), the hourly mirror sweeper (T-PLAN02-05), the health check every 15 minutes and the
+// nightly journal check at 19:00 UTC (02:00 Saigon). Vercel Cron calls each path with GET and `Authorization: Bearer <CRON_SECRET>`;
+// every route answers GET and refuses a caller without the bearer (the jobs themselves: export_route, mirror_routes, ops tests).
+import { describe, it, expect, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { serverMock } from "./_harness";
+
+vi.mock("@/db/server", () => serverMock());
+const crons = () => (JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: Array<{ path: string; schedule: string }> }).crons;
+
+describe("app/vercel.json: every scheduled job on Vercel Cron (DEC-179)", () => {
+  it("the export every 30 minutes, the mirror sweeper hourly, the health check every 15 minutes, the journal check nightly at 19:00 UTC", () => {
+    expect(crons()).toEqual([
+      { path: "/api/v1/cron/export", schedule: "*/30 * * * *" },
+      { path: "/api/v1/cron/mirror", schedule: expect.stringMatching(/^\d{1,2} \* \* \* \*$/) },
+      { path: "/api/v1/ops/health-check", schedule: "*/15 * * * *" },
+      { path: "/api/v1/ops/journal-check", schedule: "0 19 * * *" },   // 02:00 Saigon (UTC+7)
+    ]);
+  });
+
+  it("every scheduled path answers GET and refuses a caller without the scheduler's bearer", async () => {
+    const SECRET = ["schedule", "route", "bearer", "value"].join("-");   // built at runtime: no key-like literal in the source
+    process.env.CRON_SECRET = SECRET;
+    const routes: Record<string, () => Promise<{ GET?: (r: Request) => Promise<Response> }>> = {
+      "/api/v1/cron/export": () => import("@/app/api/v1/cron/export/route"),
+      "/api/v1/cron/mirror": () => import("@/app/api/v1/cron/mirror/route"),
+      "/api/v1/ops/health-check": () => import("@/app/api/v1/ops/health-check/route"),
+      "/api/v1/ops/journal-check": () => import("@/app/api/v1/ops/journal-check/route"),
+    };
+    expect(crons().map((c) => c.path).sort()).toEqual(Object.keys(routes).sort());
+    for (const { path } of crons()) {
+      const { GET } = await routes[path]();
+      expect(typeof GET, path).toBe("function");
+      expect((await GET!(new Request(`http://test.local${path}`))).status, path).toBe(401);
+      expect((await GET!(new Request(`http://test.local${path}`, { headers: { authorization: "Bearer wrong" } }))).status, path).toBe(401);
+    }
+    delete process.env.CRON_SECRET;
+  });
+});

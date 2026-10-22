@@ -1,0 +1,150 @@
+{
+  "task": "T-QUAL01-04; accessibility reports T-QUAL01-06",
+  "commit": "a94fe7fda405aba8c322c66fac44746a01436b39",
+  "dirty": [],
+  "mode": "local",
+  "target": "app production build (next build + next start) against the local Supabase stand-in on PGlite with the real migrations",
+  "browser": "chromium",
+  "started": "2026-10-22T14:47:08.766Z",
+  "finished": "2026-10-22T14:49:04.127Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan: a clean seeded page reports nothing",
+      "status": "passed",
+      "durationMs": 818,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled input",
+      "status": "passed",
+      "durationMs": 779,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded input named only by its placeholder",
+      "status": "passed",
+      "durationMs": 725,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled select and textarea",
+      "status": "passed",
+      "durationMs": 669,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded status message outside a live region",
+      "status": "passed",
+      "durationMs": 691,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus: back on the triggering control passes; on the message when the control is gone passes",
+      "status": "passed",
+      "durationMs": 459,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus fails on a seeded action that leaves focus on the page body",
+      "status": "passed",
+      "durationMs": 403,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard reports a seeded violation",
+      "status": "passed",
+      "durationMs": 141,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard per page: assertNone() fails on a seeded violation",
+      "status": "passed",
+      "durationMs": 125,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 9029,
+      "csp": "enforced on every document",
+      "a11y": "7 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 8314,
+      "csp": "enforced on every document",
+      "a11y": "7 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 8527,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 5/5; announced 5/5",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 9457,
+      "csp": "enforced on every document",
+      "a11y": "6 states scanned, 0 problem(s); focus 5/5; announced 5/5",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 7992,
+      "csp": "enforced on every document",
+      "a11y": "4 states scanned, 0 problem(s); focus 5/5; announced 5/5",
+      "error": null
+    }
+  ],
+  "screenshots": 29,
+  "a11y": {
+    "reports": 29,
+    "violations": 0,
+    "unannounced": 0,
+    "focusChecks": 23,
+    "focusFailures": 0,
+    "announcements": 23,
+    "notAnnounced": 0
+  },
+  "sha256sums_sha256": "850834608675c1a3bcae31fa8a43354ab861c92b567d800c8f3321293c63121e"
+}
