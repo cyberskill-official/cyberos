@@ -39,7 +39,7 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 |---|---|
 | Pro team | **CyberSkill (Pro) — exists** (DEC-024); platform fee already paid |
 | Deploying seats | 1 (Stephen); extra seat authorized but not taken up (DEC-029) |
-| Projects | production + previews — pending |
+| Projects | production — pending; **`cyberos-preview`** (pilot preview, root `app/`, `sin1`, `noindex`, Supabase branch `pilot`; DEC-158, DEC-159; runbook §9) |
 | Function region | `sin1` (DEC-014) |
 | Blob store (mirror + daily exports) | **`cyberos-blob`, private, `SIN1`, created 2026-10-01 ~02:14 +07, empty, not yet connected to a project** (DEC-024) |
 | Spend-management alert | **set** (confirmed, DEC-026) |
@@ -65,3 +65,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-12 | Schema row brought to 0035 on main and staging and pointed at the generated status line; derives_from adds DEC-026, DEC-027 and DEC-066 beside DEC-023, whose PITR deferral reading is superseded (REC-AUDIT-004 F-085) | Claude (implementer, batch A of DEC-119) |
 | 2026-10-14 | Schema row: staging was still shown at 0035 after PRG-794 brought it to 0074; it now points at the `staging-schema:` token (REC-AUDIT-004 F-085) | Claude (implementer), from PRG-794 |
 | 2026-10-16 | Schema row: main at 0082 after the push of 0036 to 0082 (PRG-987) | Claude (implementer), from PRG-987 |
+| 2026-10-22 | Pilot preview `cyberos-preview` recorded (DEC-158, DEC-159, PRG-1079, PRG-1087); runbook §9 added (T-PILOT01-10) | Claude, from the records |
