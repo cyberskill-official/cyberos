@@ -62,7 +62,7 @@ Run these in the first session and record the results in a progress row:
 
 1. `cd app && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`. Cloud sessions send outbound traffic through Anthropic's HTTP/HTTPS security proxy; whether a Postgres connection to `*.pooler.supabase.com:5432` gets through is not documented. "RESULT: privileges and RLS as expected" means the database steps (remote runs, staging pushes, read-only checks) can run in the cloud. A hang or connection error means they stay on Stephen's machine.
 2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
-3. `gh auth status` and `gh api repos/cyberskill-official/cyberos --jq .full_name`: `GH_TOKEN` reaches the repository, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen.
+3. `gh api repos/cyberskill-official/cyberos --jq '.full_name, .permissions.push'`: the session reaches the repository with push access, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen. Do not use `gh auth status` here: it checks the token over GraphQL, which the cloud proxy refuses with 403 ("GitHub GraphQL is not available from Claude Code sessions"), and `gh` reports that as an invalid token. The proxy also replaces whatever token a request carries with the session's own GitHub credential (a made-up `GH_TOKEN` answers as zintaen), so a cloud session cannot test `GH_TOKEN` itself (PRG-1235; open item `cloud-gh-token-invalid`).
 
 ### Results of the first cloud session (2026-10-05, PRG-310)
 
