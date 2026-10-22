@@ -1,7 +1,8 @@
 // J-05 Submit and accept (spec §3 REQ-J05-01…03; §6 Gate 2; §13): a member submits a delivery against the approved
 // revision with accountable declarations and per-criterion evidence; the evidence reviewer — designated by S, neither
 // contributor nor submitter nor approver (AC-41, DEC-073) — assesses every criterion and raises and resolves a finding;
-// the approver states generated scope (AC-42) and accepts the exact version.
+// the approver states generated scope (AC-42) and accepts the exact version. After each refreshing action focus is back on the
+// control that triggered it, or on the announced result when that control is gone or disabled (AC-45, DEC-146).
 import { randomUUID } from "node:crypto";
 import { test, expect, content } from "./fixtures";
 
@@ -32,18 +33,21 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   for (const c of ["AC-1", "AC-2"]) {
     await page.locator("select").first().selectOption(c);
     await page.getByPlaceholder("rationale against the evidence").fill(`${c}: the evidence shows it`);
-    await page.getByRole("button", { name: "Record", exact: true }).click();
+    const a = await harness.act(page, page.getByRole("button", { name: "Record", exact: true }));
     await expect(page.getByText("Assessment recorded.")).toBeVisible();
+    await harness.focusReturned(page, a, `assess ${c}`, "Assessment recorded.");
     await page.reload();
   }
   await page.locator("select", { has: page.locator('option[value="non_blocking"]') }).selectOption("non_blocking");
   await page.getByPlaceholder("what is wrong and what would resolve it").fill("Synthetic note: name the smoke run in the evidence.");
-  await page.getByRole("button", { name: "Raise" }).click();
+  let a = await harness.act(page, page.getByRole("button", { name: "Raise" }));
   await expect(page.getByText("Finding raised.")).toBeVisible();
+  await harness.focusReturned(page, a, "raise finding", "Finding raised.");
   await page.reload();
   await page.getByPlaceholder("rationale", { exact: true }).fill("Run named in the evidence summary.");
-  await page.getByRole("button", { name: "Resolve" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Resolve" }));
   await expect(page.getByText("Recorded.")).toBeVisible();
+  await harness.focusReturned(page, a, "resolve finding", "Recorded.");
   await page.reload();
   await expect(page.getByText("No acceptance blockers.")).toBeVisible();
   await harness.shot(page, "assessed-finding-resolved");
@@ -53,8 +57,9 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.getByLabel(/Units this version changes/).fill("app/src/smoke-delivery.ts");
   await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");   // REQ-J03-07
-  await page.getByRole("button", { name: "Accept this exact version" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Accept this exact version" }));
   await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
+  await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at Gate 2.");
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
   await harness.shot(page, "accepted-gate2");

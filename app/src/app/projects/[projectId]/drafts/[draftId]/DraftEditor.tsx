@@ -1,7 +1,8 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { SaveResult } from "@/domain/drafts";
 import { api } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import { saveOutcome, unsavedKey } from "@/ui/outcomes";
 import { ConflictState } from "./ConflictState";
 
@@ -22,7 +23,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   const [text, setText] = useState(saved);
   const [recovered, setRecovered] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
-  const [message, setMessage] = useState<ReactNode>("");
+  const s = useActionStatus();
   const key = unsavedKey(draftId);
 
   useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
@@ -31,9 +32,9 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   async function save(expectedVersion: number, content: Record<string, unknown>) {
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: crypto.randomUUID() }, "PUT").catch(() => null);
     const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
-    if (o.kind === "conflict") { setConflict(o.conflict); return; }
-    if (o.kind === "message") { setMessage(o.message); return; }
-    store.del(key); setVersion(o.version); setConflict(null); setMessage(`Saved as version ${o.version}`);
+    if (o.kind === "conflict") { setConflict(o.conflict); s.fail("Not saved: someone saved a newer version (both are shown below)."); return; }
+    if (o.kind === "message") { s.fail(o.message); return; }
+    store.del(key); setVersion(o.version); setConflict(null); s.say(`Saved as version ${o.version}`);
   }
 
   return (
@@ -42,12 +43,13 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {recovered !== null && <p role="status">Unsaved text from an earlier visit is kept in this tab.{" "}
         <button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
         <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
-      <textarea value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
-      <div><button onClick={() => { try { void save(version, JSON.parse(text)); } catch { setMessage("Content must be valid JSON"); } }}>Save</button> {message}</div>
+      <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
+      <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
+      {s.region}
       {conflict && (
         <ConflictState conflict={conflict}
           onRetryOnCurrent={(cur) => { setVersion(cur.version); setText(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
-          onKeepMine={(yours) => { setVersion(conflict.current.version); void save(conflict.current.version, yours.content); }} />
+          onKeepMine={(yours) => { s.begin(); setVersion(conflict.current.version); void save(conflict.current.version, yours.content); }} />
       )}
     </div>
   );

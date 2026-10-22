@@ -1,6 +1,7 @@
 // J-04 Hand off and track (spec §3 REQ-J04-01/02; §8; §13 "Export"): on a package with an approved revision — export an
 // agent handoff and see it verified, download the task bundle, report progress, pause and resume authorization (paused
-// work cannot be handed off), and export the complete project archive (external copies cannot be recalled).
+// work cannot be handed off), and export the complete project archive (external copies cannot be recalled). After each
+// refreshing action focus is back on the control that triggered it, or on the announced result when it is gone (AC-45, DEC-146).
 import { test, expect, content } from "./fixtures";
 
 test("J-04 hand off and track", async ({ page, harness }) => {
@@ -16,9 +17,10 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await page.getByLabel(/T-1/).check();
   await page.getByPlaceholder("base (e.g. main@abc1234) — required").fill("impl/first-wave@e2e0001");
   await page.getByPlaceholder("to agent (label)").fill("synthetic agent");
-  await page.getByRole("button", { name: "Export handoff" }).click();
+  let a = await harness.act(page, page.getByRole("button", { name: "Export handoff" }));
   await expect(page.getByText(/Handoff exported \(\d+ files\)/)).toBeVisible();
   await expect(page.getByText("may continue")).toBeVisible();
+  await harness.focusReturned(page, a, "export handoff", /Handoff exported \(\d+ files\)/);
   const handoff = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download" }).click();
   expect((await handoff).suggestedFilename()).toMatch(/^handoff-.*\.zip$/);
@@ -26,23 +28,27 @@ test("J-04 hand off and track", async ({ page, harness }) => {
 
   await page.getByPlaceholder("Task id (T-…)").fill("T-1");
   await page.getByPlaceholder("Evidence / note").fill("synthetic progress note");
-  await page.getByRole("button", { name: "Report", exact: true }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
   await expect(page.getByText("Progress reported.")).toBeVisible();
   await expect(page.getByText("synthetic progress note")).toBeVisible();
+  await harness.focusReturned(page, a, "report progress", "Progress reported.");
   await harness.shot(page, "progress-reported");
 
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: pause");
-  await page.getByRole("button", { name: "Pause" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Pause" }));
   await expect(page.getByText("external work on this package is paused")).toBeVisible();
   await expect(page.getByText("Implementation is paused: no handoff of paused work.")).toBeVisible();
+  await harness.focusReturned(page, a, "pause authorization", "Paused.");
   await harness.shot(page, "authorization-paused");
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: resume");
-  await page.getByRole("button", { name: "Resume" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Resume" }));
   await expect(page.getByText("Authorization: active")).toBeVisible();
+  await harness.focusReturned(page, a, "resume authorization", "Resumed.");
 
   const archive = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export complete project archive" }).click();
+  a = await harness.act(page, page.getByRole("button", { name: "Export complete project archive" }));
   expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.zip$/);
+  await harness.focusReturned(page, a, "export project archive", "Project archive exported");
   await page.reload();
   await expect(page.getByText(/project-archive/).first()).toBeVisible();
   await harness.shot(page, "resumed-and-archive-exported");

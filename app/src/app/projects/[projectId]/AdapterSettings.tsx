@@ -3,8 +3,9 @@
 // both or neither and declares the external-tool configuration; the server records its probe of the pinned contract against that
 // declaration. Incompatible or unavailable adapters disable projections only — native work is unaffected.
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, rid } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
@@ -15,17 +16,18 @@ export type AdaptersView = { is_approver: boolean; adapters: Cfg[]; migrations: 
 const NAMES: Record<string, string> = { speckit: "Spec Kit", openspec: "OpenSpec" };
 
 function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: string; c: Cfg; isApprover: boolean; shipped: AdaptersView["shipped"]; migrations: Migration[] }) {
-  const router = useRouter(); const [version, setVersion] = useState(c.declared?.version ?? ""); const [msg, setMsg] = useState<ReactNode>("");
+  const router = useRouter(); const [version, setVersion] = useState(c.declared?.version ?? ""); const s = useActionStatus(router);
   async function save(enabled: boolean) {
+    s.begin();
     const r = await api(`/api/v1/projects/${projectId}/adapters`, { adapter: c.adapter, enabled, declared: version ? { version } : {}, requestId: rid() });
-    setMsg(r.ok ? `Saved as settings version ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.` : refusal(r, "Not saved: "));
-    if (r.ok) router.refresh();
+    if (r.ok) s.say(`Saved as settings version ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { refresh: true });
+    else s.fail(refusal(r, "Not saved: "));
   }
   async function migrate(action: "dry_run" | "apply" | "rollback", toVersion?: string, reportSha256?: string) {
+    s.begin();
     const r = await api(`/api/v1/projects/${projectId}/adapters/migrations`, { action, adapter: c.adapter, toVersion, reportSha256, requestId: rid() });
-    setMsg(r.ok ? (action === "dry_run" ? `Dry-run ${r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report ${String(r.data.report_sha256).slice(0, 12)}…).` : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: settings version ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`)
-      : refusal(r, "Not done: "));
-    if (r.ok) router.refresh();
+    if (r.ok) s.say(action === "dry_run" ? `Dry-run ${r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report ${String(r.data.report_sha256).slice(0, 12)}…).` : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: settings version ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`, { refresh: true });
+    else s.fail(refusal(r, "Not done: "));
   }
   const pinned = shipped.find((s) => s.name === c.adapter && s.adapterVersion === c.adapter_version);
   const others = shipped.filter((s) => s.name === c.adapter && s.adapterVersion !== c.adapter_version);
@@ -37,13 +39,13 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
       {c.enabled && c.probe && !c.probe.compatible && <div role="alert" style={{ color: "#b45309" }}>Incompatible — {c.probe.reasons.join("; ")}. Supported: {c.probe.supportedRange}. Only projections are disabled.</div>}
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
-        <input value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" style={{ width: "12rem" }} />{" "}
+        <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" style={{ width: "12rem" }} />{" "}
         <button onClick={() => void save(true)}>{c.enabled ? "Save declaration (new settings version)" : "Enable"}</button>{" "}
         {c.enabled && <button onClick={() => void save(false)}>Disable</button>}
         {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
         {last?.step === "applied" && last.to_version === c.adapter_version && <button onClick={() => void migrate("rollback")}>Roll back to {last.from_version}</button>}
-        {msg && <span role="status"> {msg}</span>}</div>}
+        {s.region}</div>}
       {last && <div><small>Last migration step: {last.step} {last.from_version} → {last.to_version} by {last.by}{last.report?.summary ? ` — ${last.report.summary.revisions} revision(s), ${last.report.summary.changed_files} file change(s), ${last.report.summary.lost_ids} lost id(s), ${last.report.summary.dropped_fields} newly dropped field(s), ${last.report.summary.target_errors} error(s)` : ""}</small></div>}
     </li>
   );

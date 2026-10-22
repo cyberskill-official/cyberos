@@ -6,8 +6,9 @@
 // List entries the form cannot show (not strings) are kept: an unedited list is written back as it was, an edited one gets them
 // after its edited strings; a list stored as anything but an array is written back as it was while its field stays empty.
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, rid } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 
@@ -74,22 +75,25 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const contentOf = (id: string) => revisions.find((r) => r.id === id)?.content;
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
-  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const [msg, setMsg] = useState<ReactNode>("");
+  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const s = useActionStatus(router);
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
     setForm((f) => ({ ...f, [k]: (f[k] as Array<RevisionFormState[K][number]>).map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   function pickPredecessor(id: string) { setPred(id); setForm(id ? contentToForm(contentOf(id)) : EMPTY_FORM); }
   async function fillFromDraft() {
+    s.begin();
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
-    if (!r.ok) { setMsg(refusal(r, "Not filled: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
-    setMsg("Filled from the draft's latest version; review it, then create the revision.");
+    s.say("Filled from the draft's latest version; review it, then create the revision.");
   }
   async function create() {
-    let content; try { content = formToContent(form); } catch (e) { setMsg((e as Error).message); return; }
+    s.begin();
+    let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await api(`/api/v1/packages/${packageId}/revisions`, { predecessorId: pred || null, content, requestId: rid() });
-    setMsg(r.ok ? "Revision created (unapproved)." : refusal(r, "Not created: "));
-    if (r.ok) { router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`); }
+    if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
+    // a navigation to the new revision, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
+    s.say("Revision created (unapproved)."); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);
   }
   const area = { style: { width: "100%" } };
   return (
@@ -108,7 +112,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
             <td><input aria-label={`Criterion ${i + 1} id`} value={c.id} onChange={(e) => setRow("criteria", i, { id: e.target.value })} size={8} /></td>
             <td><input aria-label={`Criterion ${i + 1} text`} value={c.text} onChange={(e) => setRow("criteria", i, { text: e.target.value })} /></td>
             <td><input aria-label={`Criterion ${i + 1} deciding check`} value={c.check} onChange={(e) => setRow("criteria", i, { check: e.target.value })} /></td>
-            <td><button onClick={() => set({ criteria: form.criteria.filter((_, j) => j !== i) })}>Remove</button></td></tr>)}
+            <td><button aria-label={`Remove criterion ${i + 1}`} onClick={() => set({ criteria: form.criteria.filter((_, j) => j !== i) })}>Remove</button></td></tr>)}
         </tbody></table>
         <button onClick={() => set({ criteria: [...form.criteria, { id: `AC-${String(form.criteria.length + 1).padStart(2, "0")}`, text: "", check: "" }] })}>Add criterion</button>
       </fieldset>
@@ -119,7 +123,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
             <td><input aria-label={`Task ${i + 1} id`} value={t.id} onChange={(e) => setRow("tasks", i, { id: e.target.value })} size={8} /></td>
             <td><input aria-label={`Task ${i + 1} title`} value={t.title} onChange={(e) => setRow("tasks", i, { title: e.target.value })} /></td>
             <td><input aria-label={`Task ${i + 1} criteria covered`} value={t.criteria} onChange={(e) => setRow("tasks", i, { criteria: e.target.value })} /></td>
-            <td><button onClick={() => set({ tasks: form.tasks.filter((_, j) => j !== i) })}>Remove</button></td></tr>)}
+            <td><button aria-label={`Remove task ${i + 1}`} onClick={() => set({ tasks: form.tasks.filter((_, j) => j !== i) })}>Remove</button></td></tr>)}
         </tbody></table>
         <button onClick={() => set({ tasks: [...form.tasks, { id: `T-${String(form.tasks.length + 1).padStart(2, "0")}`, title: "", criteria: "" }] })}>Add task</button>
       </fieldset>
@@ -129,7 +133,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} style={{ width: "100%", fontFamily: "monospace" }} /></label>
       </details>
       <p><button onClick={() => void create()}>Create revision</button></p>
-      {msg && <div role="status">{msg}</div>}
+      {s.region}
     </Panel>
   );
 }

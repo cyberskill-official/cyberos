@@ -1,7 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import type { Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
@@ -21,20 +22,20 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
-  const [finding, setFinding] = useState(findings[0]?.id ?? ""); const [rText, setRText] = useState(""); const [msg, setMsg] = useState<ReactNode>("");
+  const [finding, setFinding] = useState(findings[0]?.id ?? ""); const [rText, setRText] = useState(""); const s = useActionStatus(router);
   const run = async (p: Promise<ApiResult>, ok: string, reset: () => void) => {
-    const r = await p; setMsg(r.ok ? ok : refusal(r, "Not recorded: ")); if (r.ok) { reset(); router.refresh(); }
+    s.begin(); const r = await p; if (r.ok) { reset(); s.say(ok, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
   };
   // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a
   // reload, 409 shows the existing decision; nothing is substituted or retried.
   const [refused, setRefused] = useState<Gate2Refusal | null>(null);
   const accept = async (p: Promise<ApiResult>, ok: string) => {
-    setRefused(null);
+    s.begin(); setRefused(null);
     const r = await p.catch(() => null);
-    if (r?.ok) { setMsg(ok); router.refresh(); return; }
+    if (r?.ok) { s.say(ok, { refresh: true }); return; }
     const cur = r?.status === 412 ? await api(`/api/v1/deliveries/${deliveryId}`).catch(() => null) : null;
     const o = gate2Refusal(r, submissionSha, cur?.ok ? cur.data?.latest_content_sha256 ?? null : null);
-    if (o.kind === "message") setMsg(o.message); else { setMsg(""); setRefused(o); }
+    if (o.kind === "message") s.fail(o.message); else { setRefused(o); s.fail(o.kind === "stale" ? "Not accepted: your view is out of date (see below)." : "Not accepted: already decided (see below)."); }
   };
   const current = findings.find((f) => f.id === finding); const [examined, setExamined] = useState("");
   const [rule, setRule] = useState("C-12"); const [oRationale, setORationale] = useState(""); const [gateRationale, setGateRationale] = useState("");
@@ -65,34 +66,34 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
       {assessmentRefusal ? <div><strong>Assess</strong> — <small><Plain text={assessmentRefusal} /></small></div> : (
       <p><strong>Assess</strong>{" "}
-        <select value={criterion} onChange={(e) => setCriterion(e.target.value)}>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
-        <select value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
-        <input value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" style={{ width: "40%" }} />{" "}
+        <select aria-label="Criterion to assess" value={criterion} onChange={(e) => setCriterion(e.target.value)}>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
+        <select aria-label="Verdict" value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
+        <input aria-label="Assessment rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" style={{ width: "40%" }} />{" "}
         <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/assessments`, { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale, requestId: rid() }), "Assessment recorded.", () => setRationale(""))}>Record</button></p>)}
       {/* the attachments beside each criterion, for the evidence reviewer while assessing (AC-52) */}
       {!assessmentRefusal && <ul>{criteria.map((c) => { const atts = attachments.filter((e) => e.criterion_id === c && e.object_sha256);
         return <li key={c}>{c}: {atts.length === 0 ? <em>no attachment</em> : atts.map((e) => <EvidenceLink key={e.object_sha256} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</li>; })}</ul>}
       <p><strong>Finding</strong>{" "}
-        <select value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
-        <select value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
-        <input value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" style={{ width: "40%" }} />{" "}
+        <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
+        <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
+        <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" style={{ width: "40%" }} />{" "}
         <button disabled={!fText.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/findings`, { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText, requestId: rid() }), "Finding raised.", () => setFText(""))}>Raise</button></p>
       {findings.length > 0 && (
         <p><strong>Resolve / reopen</strong>{" "}
-          <select value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
-          <input value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" style={{ width: "35%" }} />{" "}
+          <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
+          <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" style={{ width: "35%" }} />{" "}
           <button disabled={!rText.trim() || !current} onClick={() => void run(api(`/api/v1/findings/${finding}/resolutions`, { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText, requestId: rid() }), "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve" : "Reopen"}</button></p>
       )}
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
-          <input value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" style={{ width: "50%" }} />{" "}
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" style={{ width: "50%" }} />{" "}
           <button disabled={!examined.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/reviews`, { submissionSha256: submissionSha, examined, requestId: rid() }), "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
         <div><strong>Rule override</strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
-          <input value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" style={{ width: "35%" }} />{" "}
+          <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" style={{ width: "35%" }} />{" "}
           <button disabled={!oRationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/overrides`, { projectId, rule, subjectSha256: submissionSha, rationale: oRationale, requestId: rid() }),
             `Override of ${ruleName(rule)} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
           <small>At Gate 2 an override stands in for the review by another member or for evidence sufficiency. Never for actor, digest, a superseded revision, a newer version, attribution or out-of-scope work.</small>
@@ -108,9 +109,9 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>
             : inScope.length === 0 ? <small>Generated scope: <strong>not applicable</strong> (no changed unit is generated scope in this inventory version).</small>
             : <span><small>Generated scope <strong>applies</strong>: {inScope.join(", ")}. Attach</small>{" "}
-                <select value={contractId} onChange={(e) => setContractId(e.target.value)}><option value="">(no generation manifest)</option>
+                <select aria-label="Generation manifest" value={contractId} onChange={(e) => setContractId(e.target.value)}><option value="">(no generation manifest)</option>
                   {generatedScope.contracts.map((k) => <option key={k.id} value={k.id}>{k.name} v{k.version}</option>)}</select>{" "}
-                <select value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
+                <select aria-label="Regeneration run" value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
                   {named.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select>
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded override of evidence sufficiency stands in for it."}</small></>}</span>}<br />
           {toAcknowledge.length > 0 && <><small>Runs of this output that Gate 2 does not count (neither named nor recorded by the submitter or a declared human)
@@ -131,7 +132,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       )}
       {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={() => router.refresh()} />}
       {refused?.kind === "decided" && <div role="alert"><strong>{refused.message}</strong></div>}
-      {msg && <div role="status">{msg}</div>}
+      {s.region}
     </div>
   );
 }

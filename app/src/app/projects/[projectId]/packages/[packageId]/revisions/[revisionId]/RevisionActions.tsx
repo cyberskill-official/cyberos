@@ -5,8 +5,9 @@
 // place of the C-11 review or the C-10 readiness condition; the verdict names it and is badged (§13, AC-34).
 import { EXPORT_WARNING, ExportSummary, type ExportManifest } from "@/ui/ExportSummary";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
 import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/Shell";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
@@ -29,26 +30,27 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
   const [resolutions, setResolutions] = useState<Record<string, string>>({}); const [gateRationale, setGateRationale] = useState("");
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
-  const [msg, setMsg] = useState<ReactNode>(""); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
+  const s = useActionStatus(router); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
-  const run = async (p: Promise<ApiResult>, okMsg = "") => { const r = await p; setMsg(r.ok ? okMsg : refusal(r, "Not done: ")); if (r.ok) router.refresh(); return r; };
+  const run = async (p: Promise<ApiResult>, okMsg: string) => { s.begin(); const r = await p; if (r.ok) s.say(okMsg, { refresh: true }); else s.fail(refusal(r, "Not done: ")); return r; };
 
   async function approve(overrideId: string | null = null) {
-    setStale(null); setDecided(null);
+    s.begin(); setStale(null); setDecided(null);
     const r = await api(`/api/v1/revisions/${rev.id}/approve`, { subjectSha256: subject, requestId: rid(), overrideId, rationale: gateRationale });
     if (r.status === 412) {   // stale client: show the current subject, do not substitute
       const cur = await api(`/api/v1/revisions/${rev.id}/trace`);
-      setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); return;
+      setStale({ message: r.data?.message ?? "subject changed", current: cur.data?.revision?.content_sha256 }); s.fail("Not approved: your view is out of date (see below)."); return;
     }
-    if (r.status === 409) { setDecided(r.data); return; }
-    if (!r.ok) { setMsg(refusal(r, "Not approved: ")); return; }
-    setMsg(`Gate 1 approved. Decision ${r.data.decision_id} on subject ${subject.slice(0, 12)}…${r.data.override_rule ? ` — ${ruleName(r.data.override_rule)} overridden (override ${r.data.override_id})` : ""}`); router.refresh();
+    if (r.status === 409) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
+    s.say(`Gate 1 approved. Decision ${r.data.decision_id} on subject ${subject.slice(0, 12)}…${r.data.override_rule ? ` — ${ruleName(r.data.override_rule)} overridden (override ${r.data.override_id})` : ""}`, { refresh: true });
   }
   async function exportBundle() {
+    s.begin();
     const r = await api(`/api/v1/exports`, { kind: "task-bundle", scope: { revisionId: rev.id }, requestId: rid() });
-    if (!r.ok) { setMsg(refusal(r, "Not exported: ")); return; }
+    if (!r.ok) { s.fail(refusal(r, "Not exported: ")); return; }
     setExported({ id: r.data.export_id, manifest: r.data.manifest });   // what it contains, shown on screen (REC-AUDIT-004 F-060)
-    downloadZip(`task-bundle-${r.data.export_id}`, r.data); router.refresh();
+    downloadZip(`task-bundle-${r.data.export_id}`, r.data); s.say("Task bundle exported; its contents are listed above.", { refresh: true });
   }
   // findings of a review, one per line (T-PILOT01-03): each is numbered, so a blocking one can be resolved on its own (REQ-J03-06)
   const lines = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
@@ -74,9 +76,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
         {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
           : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
         {rev.status !== "approved" && rev.status !== "superseded" && <p>
-          <select value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
-          <select value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
-          <input value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
+          <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
+          <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
+          <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
           <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/contributions`, { humanId: human, kind, agentLabel: agent || null, requestId: rid() }), "Contribution declared.")}>Declare</button></p>}
       </Panel>
       <Panel title="Review of this exact content (by a member other than the approver)">
@@ -102,7 +104,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
         <Panel title="Record a rule override (you may record overrides; process rules only; recorded and displayed, never silent)">
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
-            <input value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" style={{ width: "50%" }} />{" "}
+            <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" style={{ width: "50%" }} />{" "}
             <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/revisions/${rev.id}/overrides`, { projectId, rule, subjectSha256: subject, rationale, requestId: rid() }), `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`).then((r) => { if (r.ok) setRationale(""); })}>Record override on this content {subject.slice(0, 12)}…</button></p>
           <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
@@ -126,7 +128,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
         <p><small>Scope: this approved revision and its tasks, with the attachments it names. {EXPORT_WARNING}</small></p>
         {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</Panel>}
-      {msg && <div role="status">{msg}</div>}
+      {s.region}
     </>
   );
 }
