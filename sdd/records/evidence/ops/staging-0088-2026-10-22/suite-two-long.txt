@@ -1,0 +1,29 @@
+GUARD PASSED: HEAD 6c2b129e305539379a600107e3921a0b02fb2adf; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+75378a0dade5a0ea87832e4a41b5ad1963a26071836598dd5e807178faa1cf71  0088_connector_renew_held_first.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'vitest' run --no-file-parallelism --testTimeout=240000 tests/review4_pairing.test.ts tests/audit4_maintenance.test.ts
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.11 [39m[90m/Users/anhtrinh/Projects/cyberos/app[39m
+
+ [32m✓[39m tests/audit4_maintenance.test.ts [2m([22m[2m11 tests[22m[2m)[22m[33m 59481[2mms[22m[39m
+     [33m[2m✓[22m[39m only S may set it; a member is refused and nothing is recorded [33m 388[2mms[22m[39m
+     [33m[2m✓[22m[39m S sets it with a reason; the window records reason, actor and time; the call is replayed for S alone [33m 2062[2mms[22m[39m
+     [33m[2m✓[22m[39m while it is set a member's write is refused with ERR_MAINTENANCE naming the time, not the reason (0061); S's writes too [33m 726[2mms[22m[39m
+     [33m[2m✓[22m[39m every write function refuses while it is set, whatever its arguments (the guard runs first) [33m 46048[2mms[22m[39m
+     [33m[2m✓[22m[39m reads keep working while it is set [33m 604[2mms[22m[39m
+     [33m[2m✓[22m[39m a member cannot clear it; S clears it, recorded once; writes work again [33m 798[2mms[22m[39m
+     [33m[2m✓[22m[39m the history is not rewritable: a window is ended once, never edited or deleted, whatever the role [33m 4634[2mms[22m[39m
+     [33m[2m✓[22m[39m every write function carries the guard as its first statement; the exemptions are exactly the two named [33m 551[2mms[22m[39m
+     [33m[2m✓[22m[39m an unadmitted user sees that recovery is in progress and since when, never the reason or who started it [33m 2218[2mms[22m[39m
+ [32m✓[39m tests/review4_pairing.test.ts [2m([22m[2m5 tests[22m[2m)[22m[33m 57793[2mms[22m[39m
+     [33m[2m✓[22m[39m 30 simulated minutes, one attacker guess and one legitimate issue-and-redeem a minute: 30 legitimate successes [33m 6074[2mms[22m[39m
+     [33m[2m✓[22m[39m guesses aimed at a code's own prefix do not lock it; it redeems and is never expired by them [33m 1061[2mms[22m[39m
+     [33m[2m✓[22m[39m past the ceiling (1000 wrong guesses in 10 minutes) a wrong guess is answered 'locked', a valid code still redeems, and nothing is expired [33m 49501[2mms[22m[39m
+     [33m[2m✓[22m[39m a malformed value is refused without a lookup and not counted; old rows are pruned [33m 333[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m16 passed[39m[22m[90m (16)[39m
+[2m   Start at [22m 16:55:42
+[2m   Duration [22m 117.64s[2m (transform 26ms, setup 0ms, import 77ms, tests 117.27s, environment 0ms)[22m
+
