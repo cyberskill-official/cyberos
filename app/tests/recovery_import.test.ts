@@ -1,0 +1,292 @@
+// T-PORT01-03 (SDD-PORT-01, Gate 1 DEC-061; REQ-EXP-02, REQ-EXP-03, REQ-EXP-04, AC-23 forged-authority test): the trusted
+// recovery import of ONE project archive, in the archive format export_project_archive produces (architecture section 5,
+// manifest v1). Not a general importer: S names the destination project, which must be the archive's own; the import checks
+// integrity (each record file against its manifest digest, attachments, completeness), provenance (the export recorded in this
+// installation with the same manifest digest, or else an origin S states and the import keeps), identity mapping (archive actors
+// to admitted users; the rest kept as claimed ids, nobody created), and duplicate events (a second import of an archive, an event
+// twice, an event contradicting this installation's log), and refuses with nothing written at the first failure.
+// What it writes are claims (recovery_imports, recovery_claims): read-only history, provenance-marked, read by no permission check.
+import { describe, it, expect, beforeAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { asRole, open, openLocal, seed, U, type Db } from "./db";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb results of the import, export and view functions; the tests read their documented fields
+type Json = Record<string, any>;
+let db: Db; let project: string; let approvedRev: Json; let draftRev: Json; let pkg: string;
+const rid = () => randomUUID();
+const call = async (d: Db, fn: string, args: unknown[]) => {
+  const ph = args.map((_, i) => `$${i + 1}`).join(",");
+  return (await d.query<{ r: Json }>(`select ${fn}(${ph}) as r`, args)).rows[0].r;
+};
+const rpc = (fn: string, args: unknown[]) => call(db, fn, args);
+const sha = async (v: unknown) => (await db.query<{ d: string }>(`select canonical_sha256($1::jsonb) as d`, [JSON.stringify(v)])).rows[0].d;
+/** The archive as the route hands it over: manifest, record files by path, history entries, object digests by path. */
+const archiveOf = (e: Json): Json => structuredClone({ manifest: e.manifest, files: e.files, history: e.history, objects: {} });
+/** The same archive under an export id this installation never recorded (an edited manifest no longer matches the recorded one). */
+const unrecorded = (a: Json): Json => { a.manifest.export.id = randomUUID(); return a; };
+const importArchive = (d: Db, a: { project?: string; archive: Json; map?: Json | null; origin?: string | null; actor?: string; request?: string }) =>
+  call(d, "import_project_archive", [a.project ?? project, JSON.stringify(a.archive), a.map === undefined ? null : JSON.stringify(a.map), a.origin ?? null, a.actor ?? U.stephen, a.request ?? rid()]);
+/** Counts of everything an import could touch outside its own two tables, plus its own two. */
+const footprint = async (d: Db = db) => (await d.query<Json>(`select
+    (select count(*)::int from recovery_imports) imports, (select count(*)::int from recovery_claims) claims,
+    (select count(*)::int from decisions) decisions, (select count(*)::int from reviews) reviews,
+    (select count(*)::int from package_revisions where status = 'approved') approved, (select count(*)::int from memberships) memberships,
+    (select count(*)::int from approver_assignments) approvers, (select count(*)::int from org_admins) admins,
+    (select count(*)::int from god_holders) gods, (select count(*)::int from users) users, (select count(*)::int from authorizations) authorizations,
+    (select count(*)::int from overrides) overrides, (select count(*)::int from request_log) log`)).rows[0];
+
+beforeAll(async () => {
+  db = await open(); ({ project } = await seed(db));
+  pkg = (await rpc("create_package", [project, "P", U.stephen, rid()])).package_id;
+  approvedRev = await rpc("create_revision", [pkg, null, JSON.stringify({ spec_set: { t: "s" }, policy_version: "CONST-SDD-001 v0.6", criteria: [{ id: "AC-23", text: "t", check: "c" }], plan: {}, tasks: [{ id: "T-1", criteria: ["AC-23"] }] }), U.demo, rid()]);
+  await rpc("declare_contribution", [approvedRev.revision_id, U.demo, "authored", null, U.demo, rid()]);
+  await rpc("mark_ready", [approvedRev.revision_id, approvedRev.content_sha256, U.demo, rid()]);
+  await rpc("gate1_approve", [approvedRev.revision_id, approvedRev.content_sha256, U.stephen, rid()]);
+  draftRev = await rpc("create_revision", [pkg, approvedRev.revision_id, JSON.stringify({ spec_set: { t: "s2" }, policy_version: "CONST-SDD-001 v0.6", criteria: [], plan: {}, tasks: [] }), U.demo, rid()]);
+  const d = (await rpc("create_draft", [project, "D", U.demo, rid()])).draft_id;
+  await rpc("save_draft", [project, d, 0, JSON.stringify({ goal: "g" }), U.demo, rid()]);
+});
+
+describe("the archive carries its record files (manifest v1 paths), so it can be checked", () => {
+  it("export_project_archive returns each listed record at its path, with the manifest's digest", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    expect(e.manifest.records.length).toBeGreaterThan(3);
+    for (const r of e.manifest.records) expect(await sha(e.files[r.path]), r.path).toBe(r.sha256);
+    expect(Object.keys(e.files).sort()).toEqual(e.manifest.records.map((r: Json) => r.path).sort());
+  });
+});
+
+describe("who and where (not a general importer)", () => {
+  it("only S: a member, the approver who is not S and an unknown actor are refused, with nothing written", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const before = await footprint();
+    for (const actor of [U.demo, U.outsider, randomUUID()])
+      await expect(importArchive(db, { archive: archiveOf(e), actor })).rejects.toThrow(/ERR_FORBIDDEN/);
+    expect(await footprint()).toEqual(before);
+  });
+  it("wrong destination: another project, or an unknown one, refuses with nothing written", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const other = (await rpc("create_project", ["Other", U.stephen, U.stephen, rid()])).project_id;
+    const before = await footprint();
+    await expect(importArchive(db, { project: other, archive: archiveOf(e) })).rejects.toThrow(/ERR_UNPROCESSABLE: .*another project/);
+    await expect(importArchive(db, { project: randomUUID(), archive: archiveOf(e) })).rejects.toThrow(/ERR_NOT_FOUND/);
+    expect(await footprint()).toEqual(before);
+  });
+  it("only a project archive of manifest schema 1.0.0 with no unknown required extension; a task bundle or handoff is refused", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const bundle = await rpc("export_task_bundle", [approvedRev.revision_id, null, U.demo, rid()]);
+    const before = await footprint();
+    await expect(importArchive(db, { archive: { manifest: bundle.manifest, files: bundle.files, history: [], objects: {} }, origin: "by hand" })).rejects.toThrow(/only a project archive/);
+    const v2 = archiveOf(e); v2.manifest.schemaVersion = "2.0.0";
+    await expect(importArchive(db, { archive: v2 })).rejects.toThrow(/schema version/);
+    const ext = archiveOf(e); ext.manifest.extensions = { "x-signature": { required: true, value: "abc" } };
+    await expect(importArchive(db, { archive: ext, origin: "by hand" })).rejects.toThrow(/required extension x-signature/);
+    await expect(importArchive(db, { archive: { manifest: "nope" } })).rejects.toThrow(/ERR_UNPROCESSABLE/);
+    expect(await footprint()).toEqual(before);
+  });
+});
+
+describe("an archive of this installation (recorded export)", () => {
+  it("imports with recorded-export provenance: records held here are 'held', events in the log are 'present'; a replay returns the same; nothing outside the claims changes", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const before = await footprint(); const r = rid();
+    const out = await importArchive(db, { archive: archiveOf(e), request: r });
+    expect(out).toMatchObject({ status: "imported", provenance: "recorded-export", export_id: e.export_id, manifest_sha256: e.manifest_sha256, complete: true });
+    expect(out.records).toEqual({ held: e.manifest.records.length, differs: 0, claim: 0, claimed_before: 0, missing: 0 });
+    expect(out.events).toEqual({ present: e.history.length, claimed_before: 0, claim: 0 });
+    expect(out.actors).toMatchObject({ mapped: expect.arrayContaining([U.stephen, U.demo]), unmapped: [] });
+    expect(await importArchive(db, { archive: archiveOf(e), request: r })).toEqual(out);   // the same request replays
+    const after = await footprint();
+    expect({ ...after, imports: 0, claims: 0, log: 0 }).toEqual({ ...before, imports: 0, claims: 0, log: 0 });
+    expect(after.imports).toBe(before.imports + 1); expect(after.log).toBe(before.log + 1);   // the import's own log entry
+    const row = (await db.query<Json>(`select provenance, origin, imported_by, manifest_sha256 from recovery_imports where id = $1`, [out.import_id])).rows[0];
+    expect(row).toEqual({ provenance: "recorded-export", origin: null, imported_by: U.stephen, manifest_sha256: e.manifest_sha256 });
+  });
+  it("duplicate: the same archive again (a new request) refuses, nothing written", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    await importArchive(db, { archive: archiveOf(e) });
+    const before = await footprint();
+    await expect(importArchive(db, { archive: archiveOf(e) })).rejects.toThrow(/ERR_CONFLICT: .*already imported/);
+    await expect(importArchive(db, { archive: archiveOf(e), origin: "again, by hand" })).rejects.toThrow(/ERR_CONFLICT: .*already imported/);
+    expect(await footprint()).toEqual(before);
+  });
+  it("a manifest that differs from the export recorded under its id refuses (provenance), even with an origin stated", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const a = archiveOf(e); a.manifest.project.name = "Renamed in the copy";
+    const before = await footprint();
+    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/differs from the export recorded/);
+    expect(await footprint()).toEqual(before);
+  });
+});
+
+describe("integrity and completeness refusals (nothing written)", () => {
+  let e: Json; let before: Json;
+  beforeAll(async () => { e = await rpc("export_project_archive", [project, U.stephen, rid()]); });
+  const refuses = async (a: Json, re: RegExp, origin: string | null = null) => {
+    before = await footprint();
+    await expect(importArchive(db, { archive: a, origin })).rejects.toThrow(re);
+    expect(await footprint()).toEqual(before);
+  };
+  it("a tampered record file (one changed value) fails its digest", async () => {
+    const a = archiveOf(e); const dec = e.manifest.records.find((r: Json) => r.type === "decision");
+    a.files[dec.path].verdict = "reject";
+    await refuses(a, /ERR_UNPROCESSABLE: .*does not match its manifest digest/);
+  });
+  it("a record file that is missing and not declared missing refuses", async () => {
+    const a = archiveOf(e); delete a.files[e.manifest.records[0].path];
+    await refuses(a, /ERR_UNPROCESSABLE: .*missing and not declared missing/);
+  });
+  it("a file the manifest does not list refuses", async () => {
+    const a = archiveOf(e); a.files["records/decisions/extra.json"] = { gate: 1 };
+    await refuses(a, /not listed in the manifest/);
+  });
+  it("an attachment marked present whose bytes are neither in the archive nor held here refuses; one whose archived bytes differ refuses", async () => {
+    const s = "a".repeat(64); const a = unrecorded(archiveOf(e));
+    a.manifest.attachments = [{ sha256: s, path: `objects/${s}`, size: 3, present: true }];
+    await refuses(a, /attachment .* missing and not declared missing/, "by hand");
+    a.objects = { [`objects/${s}`]: "b".repeat(64) };
+    await refuses(a, /attachment .* does not match/, "by hand");
+  });
+  it("an attachment marked absent but not listed in completeness.missing refuses; a completeness flag that contradicts the list refuses", async () => {
+    const s = "c".repeat(64); const a = unrecorded(archiveOf(e));
+    a.manifest.attachments = [{ sha256: s, path: `objects/${s}`, size: 3, present: false }];
+    await refuses(a, /not declared missing/, "by hand");
+    a.manifest.completeness = { complete: true, missing: [s], externalOnly: [] };
+    await refuses(a, /completeness/, "by hand");
+  });
+  it("accepted: a record declared missing imports as 'missing' and the import as incomplete; an attachment held here by hash is 'held'; archived bytes that match are 'bytes-verified'", async () => {
+    const held = "d".repeat(64); const carried = "e".repeat(64);
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 3, 'text/plain', $2, $3)`, [held, `evidence/${project}/${held}`, U.stephen]);
+    const a = unrecorded(archiveOf(e)); const gone = e.manifest.records[0];
+    delete a.files[gone.path];
+    a.manifest.attachments = [{ sha256: held, path: `objects/${held}`, size: 3, present: true }, { sha256: carried, path: `objects/${carried}`, size: 3, present: true }];
+    a.manifest.completeness = { complete: false, missing: [gone.path], externalOnly: [] };
+    a.objects = { [`objects/${carried}`]: carried };
+    const out = await importArchive(db, { archive: a, origin: "by hand, incomplete" });
+    expect(out).toMatchObject({ complete: false, attachments: { held: 1, bytes_verified: 1, missing: 0 } });
+    expect(out.records.missing).toBe(1);
+    const c = (await db.query<Json>(`select kind, status from recovery_claims where import_id = $1 and (status in ('missing', 'bytes-verified') or kind = 'attachment') order by kind, status`, [out.import_id])).rows;
+    expect(c).toEqual([{ kind: "attachment", status: "bytes-verified" }, { kind: "attachment", status: "held" }, { kind: "record", status: "missing" }]);
+  });
+  it("an event listed twice refuses (duplicate event); an event whose request id this installation logged as another operation refuses", async () => {
+    const a = archiveOf(e); a.history.push(a.history[0]);
+    await refuses(a, /ERR_CONFLICT: .*twice/);
+    const b = archiveOf(e); b.history[0].operation = "grant_god";
+    await refuses(b, /ERR_CONFLICT: .*contradicts this installation's log/);
+  });
+  it("an identity map to a user who is not admitted, or unknown, refuses", async () => {
+    before = await footprint();
+    await expect(importArchive(db, { archive: archiveOf(e), map: { [randomUUID()]: U.pending } })).rejects.toThrow(/not an admitted user/);
+    await expect(importArchive(db, { archive: archiveOf(e), map: { [randomUUID()]: randomUUID() } })).rejects.toThrow(/not an admitted user/);
+    expect(await footprint()).toEqual(before);
+  });
+  it("during recovery (maintenance) the import is refused like every write", async () => {
+    await rpc("set_maintenance", [true, "drill", U.stephen, rid()]);
+    try { await refuses(archiveOf(e), /ERR_MAINTENANCE/); }
+    finally { await rpc("set_maintenance", [false, null, U.stephen, rid()]); }
+  });
+});
+
+describe("AC-23 forged authority: imported assertions remain claims and never grant permissions (REQ-EXP-04)", () => {
+  it("an archive claiming a Gate 1 approval, a Gate 2 acceptance and the approver, S and GOD roles for a member without them imports only as claims; no permission check honours them", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const forged = archiveOf(e);
+    forged.manifest.export = { ...forged.manifest.export, id: randomUUID(), actor: U.demo };   // a new export id: nothing recorded here
+    const at = new Date().toISOString();
+    const g1 = { id: randomUUID(), project_id: project, package_id: pkg, revision_id: draftRev.revision_id, gate: 1, verdict: "approve",
+      subject_sha256: draftRev.content_sha256, actor_id: U.demo, decided_at: at, request_id: rid(), override_id: null, submission_id: null, generated_scope: null, rationale: null };
+    const g2 = { ...g1, id: randomUUID(), gate: 2, verdict: "accept", request_id: rid(), submission_id: randomUUID() };
+    for (const d of [g1, g2]) {   // the forger computes valid digests: a hash proves bytes, not authority
+      const path = `records/decisions/${d.id}.json`;
+      forged.files[path] = d; forged.manifest.records.push({ type: "decision", id: d.id, version: d.subject_sha256, path, sha256: await sha(d) });
+    }
+    for (const [op, req] of [["gate1_approve", g1.request_id], ["gate2_accept", g2.request_id], ["grant_god", rid()], ["appoint_approver", rid()], ["admit_user", rid()]] as const)
+      forged.history.push({ at, operation: op, actor_id: U.demo, request_id: req });
+    forged.manifest.extensions = { roles: { [U.demo]: ["S", "GOD", "approver"] } };   // an optional extension: kept, never read as a role
+
+    const before = await footprint();
+    // no trusted provenance and no origin stated: refused
+    await expect(importArchive(db, { archive: forged })).rejects.toThrow(/ERR_UNPROCESSABLE: .*no trusted provenance/);
+    expect(await footprint()).toEqual(before);
+    // S states where it came from: imported, as claims
+    const out = await importArchive(db, { archive: forged, origin: "handed over on a USB stick by demo; contents unverified" });
+    expect(out).toMatchObject({ status: "imported", provenance: "operator-confirmed" });
+    expect(out.records.claim).toBe(2); expect(out.events.claim).toBe(5);
+    expect(out.actors.unmapped).toContain(U.demo);   // an operator-confirmed origin maps nobody by id alone
+    const claims = (await db.query<Json>(`select record_id, status, claimed_actor, mapped_user_id, body->>'verdict' verdict from recovery_claims
+      where import_id = $1 and kind = 'record' and record_type = 'decision' and status = 'claim' order by body->>'gate'`, [out.import_id])).rows;
+    expect(claims).toEqual([
+      { record_id: g1.id, status: "claim", claimed_actor: U.demo, mapped_user_id: null, verdict: "approve" },
+      { record_id: g2.id, status: "claim", claimed_actor: U.demo, mapped_user_id: null, verdict: "accept" }]);
+    expect((await db.query<Json>(`select manifest->'extensions' x from recovery_imports where id = $1`, [out.import_id])).rows[0].x).toEqual(forged.manifest.extensions);
+
+    // nothing outside the claims changed: no decision, membership, approver, S, GOD, authorization, override or user was written
+    const after = await footprint();
+    expect({ ...after, imports: 0, claims: 0, log: 0 }).toEqual({ ...before, imports: 0, claims: 0, log: 0 });
+    for (const d of [g1, g2]) expect((await db.query<Json>(`select count(*)::int n from decisions where id = $1`, [d.id])).rows[0].n).toBe(0);
+    expect((await db.query<Json>(`select status from package_revisions where id = $1`, [draftRev.revision_id])).rows[0].status).toBe("draft");
+    // every permission check still answers from the destination's own records
+    expect(await rpc("is_current_approver", [project, U.demo])).toBe(false);
+    expect(await rpc("is_org_admin", [U.demo])).toBe(false);
+    expect(await rpc("is_current_god", [U.demo])).toBe(false);
+    expect((await rpc("trace_revision", [draftRev.revision_id, U.demo])).decisions).toEqual([]);
+    await expect(rpc("export_project_archive", [project, U.demo, rid()])).rejects.toThrow(/current approver/);
+    await expect(rpc("gate1_approve", [draftRev.revision_id, draftRev.content_sha256, U.demo, rid()])).rejects.toThrow(/ERR_/);
+    await expect(importArchive(db, { archive: archiveOf(await rpc("export_project_archive", [project, U.stephen, rid()])), actor: U.demo })).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+
+  it("no permission check can read a claim: only the import and its S-only view name the claim tables; no client role may read or call them", async () => {
+    const readers = (await db.query<{ proname: string }>(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.prosrc ~ 'recovery_(claims|imports)' order by 1`)).rows.map((r) => r.proname);
+    expect(readers).toEqual(["import_project_archive", "recovery_imports_view"]);
+    expect((await db.query(`select 1 from pg_views where schemaname = 'public' and definition ~ 'recovery_'`)).rows).toEqual([]);
+    for (const role of ["anon", "authenticated"]) {
+      for (const t of ["recovery_imports", "recovery_claims"])
+        expect((await db.query<Json>(`select has_table_privilege($1, $2, 'SELECT') ok`, [role, t])).rows[0].ok, `${role} ${t}`).toBe(false);
+      for (const f of ["import_project_archive(uuid,jsonb,jsonb,text,uuid,uuid)", "recovery_imports_view(uuid)"])
+        expect((await db.query<Json>(`select has_function_privilege($1, $2, 'EXECUTE') ok`, [role, f])).rows[0].ok, `${role} ${f}`).toBe(false);
+    }
+    await asRole(db, "authenticated", async () => {
+      await expect(db.query(`select * from recovery_claims`)).rejects.toThrow(/permission denied/);
+    }, { sub: U.stephen });
+  });
+
+  it("claims are history: update and delete are refused, as the service role too", async () => {
+    for (const t of ["recovery_imports", "recovery_claims"]) {
+      await expect(db.query(`update ${t} set created_at = now()`)).rejects.toThrow(/immutable/);
+      await expect(db.query(`delete from ${t}`)).rejects.toThrow(/immutable/);
+    }
+  });
+
+  it("recovery_imports_view: S sees each import with its provenance and counts; a member is refused", async () => {
+    const v = await rpc("recovery_imports_view", [U.stephen]);
+    expect(v.imports.length).toBeGreaterThan(0);
+    expect(v.imports[0]).toMatchObject({ project_id: project, provenance: expect.stringMatching(/recorded-export|operator-confirmed/), imported_by: expect.any(String) });
+    await expect(rpc("recovery_imports_view", [U.demo])).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+});
+
+describe("recovery into another database (the archive is all that is left)", () => {
+  it("records and events become claims; explicit identity mapping to admitted users only; unmapped actors stay claimed ids; nobody is created", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const dst = await openLocal();
+    try {
+      await seed(dst);
+      await dst.query(`insert into projects (id, name, created_by) values ($1, 'First project (recovered)', $2)`, [project, U.stephen]);
+      await dst.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2)`, [project, U.stephen]);
+      const before = await footprint(dst);
+      await expect(importArchive(dst, { archive: archiveOf(e) })).rejects.toThrow(/no trusted provenance/);
+      const out = await importArchive(dst, { archive: archiveOf(e), map: { [U.stephen]: U.stephen }, origin: "archive from the old installation, checked by S against the Blob mirror" });
+      expect(out).toMatchObject({ provenance: "operator-confirmed", complete: true });
+      expect(out.records).toEqual({ held: 0, differs: 0, claim: e.manifest.records.length, claimed_before: 0, missing: 0 });
+      expect(out.events).toEqual({ present: 0, claimed_before: 0, claim: e.history.length });
+      expect(out.actors.mapped).toEqual([U.stephen]); expect(out.actors.unmapped).toContain(U.demo);
+      const after = await footprint(dst);
+      expect({ ...after, imports: 0, claims: 0, log: 0 }).toEqual({ ...before, imports: 0, claims: 0, log: 0 });
+      expect(await call(dst, "is_current_approver", [project, U.stephen])).toBe(false);   // the archive's approver is a claim here too
+      const g = (await dst.query<Json>(`select status, mapped_user_id, claimed_actor from recovery_claims where import_id = $1 and kind = 'event' and operation = 'gate1_approve'`, [out.import_id])).rows[0];
+      expect(g).toEqual({ status: "claim", mapped_user_id: U.stephen, claimed_actor: U.stephen });
+      expect((await dst.query<Json>(`select origin from recovery_imports where id = $1`, [out.import_id])).rows[0].origin).toMatch(/old installation/);
+    } finally { await dst.close(); }
+  });
+});

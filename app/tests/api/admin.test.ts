@@ -33,6 +33,15 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
     expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
+  it("S sees the recovery import form (T-PORT01-03): every control labelled, the claims-only rule stated", async () => {
+    as(U.stephen);
+    const html = await admin();
+    expect(html).toContain('id="recovery-import"');
+    expect(html).toMatch(/<form[^>]*aria-label="Recovery import"/);
+    for (const label of ["Project", "Archive \\(zip\\)", "Origin", "Identity map"]) expect(html).toMatch(new RegExp(`<label>${label}[^<]*<(select|input|textarea)`));
+    expect(html).toMatch(/kept as claims: read-only history that grants nothing/);
+    expect(html).toMatch(/<button type="submit" disabled="">Import archive as claims<\/button>/);
+  });
   it("anyone else is refused the administration screen", async () => {
     as(U.demo);
     await expect(admin()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;403" });   // 403, a role (denial-page-status, 1A)

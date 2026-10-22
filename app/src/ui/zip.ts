@@ -33,8 +33,38 @@ export function zip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** Reads a zip this writer made back into its entries (the trusted recovery import, T-PORT01-03): stored entries only, each
+ *  local header matching its central-directory entry, each CRC-32 checked, paths safe and unique as `zip` requires. Throws on
+ *  anything else (a compressed entry, a changed byte, a truncated file), so a damaged archive is refused before it is read. */
+export function unzip(z: Uint8Array): Map<string, Uint8Array> {
+  const v = new DataView(z.buffer, z.byteOffset, z.byteLength); const dec = new TextDecoder("utf-8", { fatal: true });
+  let eocd = -1;
+  for (let i = z.byteLength - 22; i >= Math.max(0, z.byteLength - 22 - 0xffff); i--) if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("not a zip archive (no end of central directory)");
+  const n = v.getUint16(eocd + 10, true); const cdSize = v.getUint32(eocd + 12, true); let p = v.getUint32(eocd + 16, true);
+  if (p + cdSize > eocd) throw new Error("zip central directory out of bounds");
+  const out = new Map<string, Uint8Array>(); const seen = new Set<string>();
+  for (let i = 0; i < n; i++) {
+    if (p + 46 > eocd || v.getUint32(p, true) !== 0x02014b50) throw new Error("zip central directory entry damaged");
+    const method = v.getUint16(p + 10, true); const crc = v.getUint32(p + 16, true); const size = v.getUint32(p + 20, true);
+    const raw = v.getUint32(p + 24, true); const nameLen = v.getUint16(p + 28, true); const off = v.getUint32(p + 42, true);
+    const name = dec.decode(z.subarray(p + 46, p + 46 + nameLen));
+    if (method !== 0 || size !== raw) throw new Error(`zip entry ${name} is compressed; only the archive as downloaded (stored entries) is read`);
+    if (unsafe(name)) throw new Error(`unsafe zip path ${name}`);
+    if (seen.has(name.toLowerCase())) throw new Error(`duplicate zip path ${name}`); seen.add(name.toLowerCase());
+    if (off + 30 > z.byteLength || v.getUint32(off, true) !== 0x04034b50) throw new Error(`zip local header of ${name} damaged`);
+    if (dec.decode(z.subarray(off + 30, off + 30 + v.getUint16(off + 26, true))) !== name) throw new Error(`zip local header of ${name} names another file`);
+    const start = off + 30 + v.getUint16(off + 26, true) + v.getUint16(off + 28, true);
+    if (start + size > z.byteLength) throw new Error(`zip entry ${name} truncated`);
+    const data = z.subarray(start, start + size);
+    if (crc32(data) !== crc) throw new Error(`zip entry ${name} fails its CRC-32 (changed or damaged bytes)`);
+    out.set(name, data); p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return out;
+}
+
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
-/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle `files` {path: value} as JSON;
+/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle and project-archive `files` {path: value} as JSON;
  *  a project archive's `history` as history.ndjson (the name its manifest gives); always manifest.json. */
 export function zipEntries(form: { manifest: unknown; files?: unknown; history?: unknown[] }): ZipEntry[] {
   const out: ZipEntry[] = [];
