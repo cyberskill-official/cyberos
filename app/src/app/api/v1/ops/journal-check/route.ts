@@ -1,0 +1,22 @@
+// GET /api/v1/ops/journal-check — the nightly decision-journal hash check (T-PLAN02-08; DEC-011; migration 0090): recomputes the
+// chain, alerts the operators (DEC-018) on any break and appends the decisions not yet journaled. With the Blob token set, the
+// chain head is stored in the Blob store (journal/heads/) and each run checks the chain against the stored head with the highest
+// seq. Scheduler only (Authorization: Bearer CRON_SECRET), else 401. A break answers 500 so the scheduler's log marks the run failed as well.
+import { NextResponse } from "next/server";
+import { transitionClient } from "@/db/server";
+import { DomainError } from "@/domain/errors";
+import { mirrorConfigured, vercelBlobMirror } from "@/db/mirrorStores";
+import { cronAuthorized, notifierFromEnv } from "@/ops/alerts";
+import { blobHeadStore, headIdentity, runJournalCheck } from "@/ops/journal";
+import { supabaseJournalStore } from "@/ops/journalStore";
+import { handle } from "../../../_lib";
+
+export const dynamic = "force-dynamic";
+
+export const GET = (req: Request) => handle(async () => {
+  if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
+  // without the token: heartbeat only (runbook section 1); the heads are kept per database (the Supabase project)
+  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL)) : null;
+  const r = await runJournalCheck(supabaseJournalStore(transitionClient()), notifierFromEnv(), undefined, heads);
+  return NextResponse.json(r, { status: r.ok ? 200 : 500, headers: { "cache-control": "no-store" } });
+});

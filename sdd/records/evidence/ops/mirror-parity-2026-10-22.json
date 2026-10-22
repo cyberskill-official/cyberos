@@ -1,0 +1,353 @@
+{
+  "task": "T-PLAN02-05",
+  "evidence": "parity report on test data (synthetic objects, in-memory stores, PGlite)",
+  "generated_by": "tests/mirror.test.ts",
+  "objects": [
+    {
+      "sha256": "0f1973d0a5cf30339fe0069ffdc66ad6582045272da0e99de39786875e7c71e2",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/0f1973d0a5cf30339fe0069ffdc66ad6582045272da0e99de39786875e7c71e2/a8d34edd-f782-4fb9-bd23-0839285b31b4"
+    },
+    {
+      "sha256": "4d98c8a13d99676ea56b99bb066de93526bbf458603aeab329513f4b01aa711b",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/4d98c8a13d99676ea56b99bb066de93526bbf458603aeab329513f4b01aa711b/eaac0f87-c626-45f7-9b62-b5fdd6ebf60f"
+    },
+    {
+      "sha256": "b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07/1a121eb4-5ff6-40ce-9985-f313d2dca824"
+    },
+    {
+      "sha256": "bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720/1eaacb69-4601-4a00-8982-a33ec5a88724"
+    },
+    {
+      "sha256": "c35241023f1aea764b45d0cfafa3b8f5e155607a0eafde349499a5330198c636",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/c35241023f1aea764b45d0cfafa3b8f5e155607a0eafde349499a5330198c636/09a1f933-3818-4969-86c6-02c52ae7e6d1"
+    },
+    {
+      "sha256": "df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc/bfc9af0b-fbc6-43e5-80a2-8c1ee2db429f"
+    },
+    {
+      "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4/af5d4f24-b104-470e-82a3-0caadd4b9160"
+    },
+    {
+      "sha256": "f586fab7f4126e7fb5242359e59f950fa9b6bbaaef1bdcfbc2500998c822496c",
+      "size_bytes": 64,
+      "storage_path": "evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/f586fab7f4126e7fb5242359e59f950fa9b6bbaaef1bdcfbc2500998c822496c/0a0e05df-ac30-40ae-924d-cd499e26d152"
+    }
+  ],
+  "runs": [
+    {
+      "label": "first sweep after binding: copies the 7 objects not yet mirrored",
+      "report": {
+        "schema": "mirror-parity/1",
+        "started_at": "2026-10-22T00:00:00.000Z",
+        "finished_at": "2026-10-22T00:01:00.000Z",
+        "store": "cyberos-blob",
+        "source": {
+          "prefix": "evidence/",
+          "listed": 8
+        },
+        "mirror": {
+          "prefix": "objects/",
+          "listed": 1
+        },
+        "objects": 8,
+        "parity": false,
+        "unresolved": 0,
+        "hash_cursor": null,
+        "counts": {
+          "ok": 1,
+          "hash_verified": 1,
+          "unverified": 0,
+          "repaired": 7,
+          "repair_failed": 0,
+          "missing_in_mirror": 7,
+          "mirror_mismatch": 0,
+          "missing_in_source": 0,
+          "source_mismatch": 0,
+          "orphans_in_mirror": 0
+        },
+        "mismatches": [
+          {
+            "sha256": "4d98c8a13d99676ea56b99bb066de93526bbf458603aeab329513f4b01aa711b",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/4d98c8a13d99676ea56b99bb066de93526bbf458603aeab329513f4b01aa711b",
+            "repaired": true
+          },
+          {
+            "sha256": "b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07",
+            "repaired": true
+          },
+          {
+            "sha256": "bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720",
+            "repaired": true
+          },
+          {
+            "sha256": "c35241023f1aea764b45d0cfafa3b8f5e155607a0eafde349499a5330198c636",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/c35241023f1aea764b45d0cfafa3b8f5e155607a0eafde349499a5330198c636",
+            "repaired": true
+          },
+          {
+            "sha256": "df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc",
+            "repaired": true
+          },
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "repaired": true
+          },
+          {
+            "sha256": "f586fab7f4126e7fb5242359e59f950fa9b6bbaaef1bdcfbc2500998c822496c",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/f586fab7f4126e7fb5242359e59f950fa9b6bbaaef1bdcfbc2500998c822496c",
+            "repaired": true
+          }
+        ],
+        "orphans": []
+      }
+    },
+    {
+      "label": "clean: list and SHA-256 parity",
+      "report": {
+        "schema": "mirror-parity/1",
+        "started_at": "2026-10-22T00:02:00.000Z",
+        "finished_at": "2026-10-22T00:03:00.000Z",
+        "store": "cyberos-blob",
+        "source": {
+          "prefix": "evidence/",
+          "listed": 8
+        },
+        "mirror": {
+          "prefix": "objects/",
+          "listed": 8
+        },
+        "objects": 8,
+        "parity": true,
+        "unresolved": 0,
+        "hash_cursor": null,
+        "counts": {
+          "ok": 8,
+          "hash_verified": 8,
+          "unverified": 0,
+          "repaired": 0,
+          "repair_failed": 0,
+          "missing_in_mirror": 0,
+          "mirror_mismatch": 0,
+          "missing_in_source": 0,
+          "source_mismatch": 0,
+          "orphans_in_mirror": 0
+        },
+        "mismatches": [],
+        "orphans": []
+      }
+    },
+    {
+      "label": "faults injected: 3 mirror faults repaired, source faults and the orphan reported",
+      "report": {
+        "schema": "mirror-parity/1",
+        "started_at": "2026-10-22T00:04:00.000Z",
+        "finished_at": "2026-10-22T00:05:00.000Z",
+        "store": "cyberos-blob",
+        "source": {
+          "prefix": "evidence/",
+          "listed": 7
+        },
+        "mirror": {
+          "prefix": "objects/",
+          "listed": 7
+        },
+        "objects": 8,
+        "parity": false,
+        "unresolved": 4,
+        "hash_cursor": null,
+        "counts": {
+          "ok": 3,
+          "hash_verified": 5,
+          "unverified": 0,
+          "repaired": 3,
+          "repair_failed": 1,
+          "missing_in_mirror": 2,
+          "mirror_mismatch": 2,
+          "missing_in_source": 1,
+          "source_mismatch": 1,
+          "orphans_in_mirror": 1
+        },
+        "mismatches": [
+          {
+            "sha256": "b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/b1185ca5b176b226a72385431b3019cea634279ba0508178bfe6cf1ac9b96f07",
+            "repaired": true
+          },
+          {
+            "sha256": "c35241023f1aea764b45d0cfafa3b8f5e155607a0eafde349499a5330198c636",
+            "side": "mirror",
+            "kind": "size",
+            "detail": "listed with 10 bytes, recorded 64",
+            "repaired": true
+          },
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "source",
+            "kind": "missing",
+            "detail": "not listed at evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4/af5d4f24-b104-470e-82a3-0caadd4b9160",
+            "repaired": false
+          },
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "repaired": false
+          },
+          {
+            "sha256": "bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720",
+            "side": "mirror",
+            "kind": "hash",
+            "detail": "bytes at objects/bf52fd1f2b6ba62be242045ababc1f38e8f52d1c13f3f1a876e9c06a35df6720 do not hash to the object's SHA-256",
+            "repaired": true
+          },
+          {
+            "sha256": "df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc",
+            "side": "source",
+            "kind": "hash",
+            "detail": "bytes at evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc/bfc9af0b-fbc6-43e5-80a2-8c1ee2db429f do not hash to the object's SHA-256",
+            "repaired": false
+          }
+        ],
+        "orphans": [
+          "objects/524f65e13f6ea58e08067f6e4e3394b82be359e21f52c426628caeae8851af6d"
+        ]
+      }
+    },
+    {
+      "label": "next hour: only the faults that need the runbook remain",
+      "report": {
+        "schema": "mirror-parity/1",
+        "started_at": "2026-10-22T00:06:00.000Z",
+        "finished_at": "2026-10-22T00:07:00.000Z",
+        "store": "cyberos-blob",
+        "source": {
+          "prefix": "evidence/",
+          "listed": 7
+        },
+        "mirror": {
+          "prefix": "objects/",
+          "listed": 8
+        },
+        "objects": 8,
+        "parity": false,
+        "unresolved": 4,
+        "hash_cursor": null,
+        "counts": {
+          "ok": 6,
+          "hash_verified": 7,
+          "unverified": 0,
+          "repaired": 0,
+          "repair_failed": 1,
+          "missing_in_mirror": 1,
+          "mirror_mismatch": 0,
+          "missing_in_source": 1,
+          "source_mismatch": 1,
+          "orphans_in_mirror": 1
+        },
+        "mismatches": [
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "source",
+            "kind": "missing",
+            "detail": "not listed at evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4/af5d4f24-b104-470e-82a3-0caadd4b9160",
+            "repaired": false
+          },
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "repaired": false
+          },
+          {
+            "sha256": "df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc",
+            "side": "source",
+            "kind": "hash",
+            "detail": "bytes at evidence/4d7732e2-9861-4087-98cd-aefbf1f54b9e/df0312acf48c1cd84f7b89e7626555e2819fea95938d62a3df204c6d786223dc/bfc9af0b-fbc6-43e5-80a2-8c1ee2db429f do not hash to the object's SHA-256",
+            "repaired": false
+          }
+        ],
+        "orphans": [
+          "objects/524f65e13f6ea58e08067f6e4e3394b82be359e21f52c426628caeae8851af6d"
+        ]
+      }
+    },
+    {
+      "label": "after rehydration by hash (runbook section 4)",
+      "report": {
+        "schema": "mirror-parity/1",
+        "started_at": "2026-10-22T00:08:00.000Z",
+        "finished_at": "2026-10-22T00:09:00.000Z",
+        "store": "cyberos-blob",
+        "source": {
+          "prefix": "evidence/",
+          "listed": 8
+        },
+        "mirror": {
+          "prefix": "objects/",
+          "listed": 8
+        },
+        "objects": 8,
+        "parity": false,
+        "unresolved": 1,
+        "hash_cursor": null,
+        "counts": {
+          "ok": 7,
+          "hash_verified": 7,
+          "unverified": 0,
+          "repaired": 1,
+          "repair_failed": 0,
+          "missing_in_mirror": 1,
+          "mirror_mismatch": 0,
+          "missing_in_source": 0,
+          "source_mismatch": 0,
+          "orphans_in_mirror": 1
+        },
+        "mismatches": [
+          {
+            "sha256": "e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "side": "mirror",
+            "kind": "missing",
+            "detail": "not listed at objects/e1caa5e456dcc56dce6bc80c698e7feb05203a50b73f0b703f960985cbd9f4a4",
+            "repaired": true
+          }
+        ],
+        "orphans": [
+          "objects/524f65e13f6ea58e08067f6e4e3394b82be359e21f52c426628caeae8851af6d"
+        ]
+      }
+    }
+  ]
+}
