@@ -2,9 +2,11 @@
 // "not is_current_member(...)" condition, because a non-member must get the same ERR_NOT_FOUND (404) for an existing id as
 // for a missing one. 0086's own guard could never fire (it searched for what it had just replaced), so a later migration
 // could bring the 403 back unnoticed; this reads the migrated schema instead, every function's final definition.
-// An if-condition counts when it denies membership (not is_current_member(…), not (… is_current_member(…) …), or
-// is_current_member(…) is not true; with or without "public.") and its then-branch raises ERR_FORBIDDEN within its first two
-// statements, in any raise form (raise [exception] '…', using message = / := '…'). Not covered, by design: a function with no
+// An if- or elsif-condition counts when it denies membership (not is_current_member(…), not [coalesce](… is_current_member(…) …),
+// or is_current_member(…) is not true / is false / = false; with or without "public.") and its then-branch raises ERR_FORBIDDEN
+// within its first two statements, in any raise form (raise [exception] '…', using [other options,] message = / := '…').
+// Not covered (#327 re-review L-B): not exists (… is_current_member …), two levels of parentheses around the call, more than
+// one statement before the raise. Not covered, by design: a function with no
 // membership check before a role check (the shape 0087 fixed); those answer 403 for every id and are tracked as
 // pending:approver-404-option (#327 review L-1).
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
@@ -20,9 +22,9 @@ const ALLOWED = new Set<string>([
   "connector_renew",      // device owner (v_dev.user_id) of any job id: pending:connector-renew-probe
 ]);
 
-const IF_FORBIDDEN = /\bif\b((?:(?!\bthen\b)[\s\S])*?)\bthen\s+(?:[^;]*;\s*)?raise\s+(?:exception\s+)?(?:using\s+message\s*:?=\s*)?'ERR_FORBIDDEN/gi;
+const IF_FORBIDDEN = /\b(?:els)?if\b((?:(?!\bthen\b)[\s\S])*?)\bthen\s+(?:[^;]*;\s*)?raise\s+(?:exception\s+)?(?:using\s+(?:[^;]*?,\s*)?message\s*:?=\s*)?'ERR_FORBIDDEN/gi;
 const MEMBER = String.raw`(?:public\.)?is_current_member\s*\(`;
-const DENIED = new RegExp(String.raw`\bnot\s+${MEMBER}|\bnot\s*\((?:[^()]|\([^()]*\))*${MEMBER}|${MEMBER}(?:[^()]|\([^()]*\))*\)\s*is\s+not\s+true`, "i");
+const DENIED = new RegExp(String.raw`\bnot\s+${MEMBER}|\bnot\s*(?:coalesce\s*)?\((?:[^()]|\([^()]*\))*${MEMBER}|${MEMBER}(?:[^()]|\([^()]*\))*\)\s*(?:is\s+not\s+true|is\s+false|=\s*false)`, "i");
 const denies = (def: string) => [...def.matchAll(IF_FORBIDDEN)].some((m) => DENIED.test(m[1]));
 
 async function offenders(db: Db): Promise<string[]> {
@@ -50,6 +52,11 @@ describe("no function answers a non-member ERR_FORBIDDEN (DEC-160, #324 review L
       `if not (p is not null and is_current_member(p, a)) then raise exception using message := 'ERR_FORBIDDEN'; end if;`,
       `if is_current_member(p, a) is not true then perform 1; raise exception 'ERR_FORBIDDEN'; end if;`,
       `IF NOT IS_CURRENT_MEMBER(p, a) THEN RAISE EXCEPTION 'ERR_FORBIDDEN'; END IF;`,
+      `if p is null then return; elsif not is_current_member(p, a) then raise exception 'ERR_FORBIDDEN'; end if;`,
+      `if not is_current_member(p, a) then raise exception using errcode = 'P0001', message = 'ERR_FORBIDDEN'; end if;`,
+      `if not coalesce(is_current_member(p, a), false) then raise exception 'ERR_FORBIDDEN'; end if;`,
+      `if is_current_member(p, a) = false then raise exception 'ERR_FORBIDDEN'; end if;`,
+      `if is_current_member(p, a) is false then raise exception 'ERR_FORBIDDEN'; end if;`,
     ];
     const allowed = [   // a member whose role does not allow the action keeps 403 (DEC-160)
       `if is_current_member(p, a) and not is_current_approver(p, a) then raise exception 'ERR_FORBIDDEN'; end if;`,
@@ -57,8 +64,8 @@ describe("no function answers a non-member ERR_FORBIDDEN (DEC-160, #324 review L
     const all = [...caught, ...allowed];
     await withRollback(db, async () => {   // in remote mode nothing is left behind on staging (#327 review L-3)
       for (const [i, s] of all.entries())
-        await db.exec(`create function public.zz_guard_probe_${i}(p uuid, a uuid) returns void language plpgsql as $f$ begin ${s} end $f$;`);
-      expect(await offenders(db)).toEqual(caught.map((_, i) => `zz_guard_probe_${i}(uuid,uuid)`));
+        await db.exec(`create function public.zz_guard_probe_${String(i).padStart(2, "0")}(p uuid, a uuid) returns void language plpgsql as $f$ begin ${s} end $f$;`);
+      expect(await offenders(db)).toEqual(caught.map((_, i) => `zz_guard_probe_${String(i).padStart(2, "0")}(uuid,uuid)`));
     });
   });
 });
