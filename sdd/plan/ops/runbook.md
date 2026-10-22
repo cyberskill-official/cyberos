@@ -17,6 +17,7 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 - [ ] Spend Cap on; Vercel spend alert set.
 - [ ] Two owners on the Supabase organization and the Vercel team; 2FA recovery codes in the password manager.
 - [ ] Blob store credentials in the password manager; mirror job and sweeper deployed (T-PLAN02-05); the 30-minute logical export running (T-PLAN02-06, DEC-027).
+  - Mirror job and sweeper (T-PLAN02-05, built, not yet deployed): set `BLOB_READ_WRITE_TOKEN` (the `cyberos-blob` read-write token, server-only) and `CRON_SECRET` in the Vercel production environment; `app/vercel.json` schedules `GET /api/v1/cron/mirror` hourly (minute 17). Copy-on-bind runs after each bind; without the token objects stay `pending` and the route answers 503. Verify once against the real stores: bind a test object, see `objects/<sha256>` in the store and `mirror_status = mirrored`, run the cron route and read the newest row of `mirror_parity_runs` (`parity` true, `unresolved` 0).
 - [ ] Health probe and alerts live (T-PLAN02-08); nightly decision-journal hash check.
 - [ ] Reconciliation and disclosure templates (§7) reviewed by the approver.
 
@@ -43,7 +44,7 @@ Targets (D-025): ≤ 1 hour of lost saved changes; usable GUI ≤ 4 hours after 
 
 ## 4. Class (c) — attachment loss or corruption
 1. For each affected evidence record, fetch the object by SHA-256 from the Blob mirror; verify hash; restore to Storage; mark any object missing in both places explicitly in the record (never fabricate).
-2. Re-run the parity sweeper; record the count restored and count missing.
+2. Re-run the parity sweeper (`GET /api/v1/cron/mirror` with `Authorization: Bearer $CRON_SECRET`, after S ends maintenance: the sweeper is refused while it is open); record the count restored and count missing from its report (`counts`, `mismatches`; also the newest row of `mirror_parity_runs`). The sweeper repairs only the mirror, from a source whose SHA-256 it verified; a missing or altered **source** object is reported (`side: source`) for step 1 and never rewritten automatically; mirror entries without an object row are reported as `orphans` and never deleted.
 
 ## 5. Classes (d)–(g)
 - **(d) Provider/regional outage:** wait with the GUI in the unavailable state, or — if the outage is prolonged and backups are reachable — restore to a new project in another region from the latest logical export and the Blob mirror (feasibility unverified; disclose). D-025 covers recoverable incidents; a prolonged provider outage may exceed 4 h.
