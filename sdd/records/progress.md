@@ -8,7 +8,7 @@ purpose: work status separate from approval (baseline §4 "Progress" dimension);
 # CyberOS progress log
 
 Rules
-- Append only; never edit a row. Each closed month moves verbatim to `archive/` with its hash (DEC-155). Newest last.
+- Append only; never edit a row (a branch's rows may be corrected before its first merge, DEC-178). Each closed month moves verbatim to `archive/` with its hash (DEC-155). Newest last.
 - Columns: ID · time (Asia/Saigon) · task or subject (use the tasks-file ID) · status (not started / in progress / blocked / reported complete) · reporter · evidence and notes.
 - Reported completion is a report, never acceptance (C-15). Acceptance happens only by a Gate 2 entry in `decisions.md`.
 - Open items are tracked with tokens inside the notes: `pending:<ID>` opens one, `resolves:<ID>` closes it. `sdd/tools/status.py` computes the open set from both logs.
