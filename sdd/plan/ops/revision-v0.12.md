@@ -113,4 +113,21 @@ Until the Gate 1 verdict names the package commit, `status.py --check` on this b
 
 ## 8. Package candidate 1 (2026-10-22)
 
-The commit and the subject SHA-256 are in the progress row that records the package (they cannot be written into the commit they describe).
+Commit `ef1722a7` on `rev/v0.12-2026-10-22`, from `impl/first-wave` 7d525cde (approved subject identical to the governing `b2001c5c`). The commit is written here by a later records commit, since a commit cannot name itself; the full id is in the progress row that records the package. Subject SHA-256 at that commit (RV12 recomputes them):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (unchanged, v0.8) | `76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62` |
+| `sdd/specs/sdd-first-gui/spec.md` | `8f74a22d208d64ec1ace8ad64740c8102f91a3db2f91b33e09652a247ebca674` |
+| `sdd/plan/plan.md` | `0b2aab532810dd229ffefdbcae1bd09dadc34a2b7ab352a205f3de26cda943d0` |
+| `sdd/plan/architecture.md` (unchanged) | `2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029` |
+| `sdd/tasks/tasks.md` | `c6d099629feddad7bbb9d9dea437890b6c8d1cc276fec6822381bc9971728916` |
+| `sdd/plan/adr/ADR-001-state-model.md` (unchanged) | `9c9cac70b226db3461a05db326791a71a7acb1c7e1656e0a299724d438339f16` |
+| `sdd/plan/adr/ADR-002-adapters-as-projections.md` (unchanged) | `90cce64ebecde43a791ee71835e75611144f0c3f9183654ee6f5d30e64253bdd` |
+| `sdd/plan/adr/ADR-003-workstation-connector.md` (unchanged) | `133788f3955ffa83b53c0a8044c2852eab35cb2ee279746a0aaa5f65173f4031` |
+| `sdd/plan/adr/ADR-004-recovery-design.md` (unchanged) | `b6957f40680ea1f5530b58c683b242790eef56bad9b80ea9c55195f89ab99d7b` |
+| `sdd/plan/adr/ADR-005-evaluation-contract.md` (unchanged) | `2792fbbbdbbe0285f5bb4080fca4e07c5c004fed035f4f170be77081839f294f` |
+| `sdd/plan/adr/ADR-006-repository-layout-and-custody.md` (unchanged) | `657e3c68d30f5eb86b72344e8ba0e90046d8093cca02ca1040a45749dcdbf011` |
+| `sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md` | `1eb9e211daf041f1a1b05abe209c516115b175336e57b5b4ef26fa76cca7ca86` |
+| `sdd/plan/adr/ADR-008-security-baseline-and-database-privileges.md` (unchanged) | `7fdfbbda7bea48c11bbfa40c120750a91eb001fe6021fa84cad03619aee8e687` |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` (new) | `2d31bc0b813bd4bad6c8ca0a434bad5cae342de5d246d7063c2be34eaf5b26a4` |
