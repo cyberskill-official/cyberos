@@ -53,6 +53,9 @@ export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
   return migrated();
 }
+/** In-process PGlite with every migration applied, in either mode: a database of its own (the logical export's restore proof
+ *  restores into one; tests/logical_export.test.ts). */
+export const openLocal = (): Promise<PGlite> => migrated();
 
 /** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
  *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */

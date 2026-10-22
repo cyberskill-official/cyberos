@@ -177,6 +177,6 @@ describe("GET /api/v1/cron/mirror (hourly sweeper)", () => {
 
   it("app/vercel.json schedules the sweeper hourly at this path", () => {
     const v = JSON.parse(readFileSync("vercel.json", "utf8")) as { crons: Array<{ path: string; schedule: string }> };
-    expect(v.crons).toEqual([{ path: "/api/v1/cron/mirror", schedule: expect.stringMatching(/^\d{1,2} \* \* \* \*$/) }]);
+    expect(v.crons).toContainEqual({ path: "/api/v1/cron/mirror", schedule: expect.stringMatching(/^\d{1,2} \* \* \* \*$/) });   // the other jobs: schedules.test.ts
   });
 });

@@ -1,0 +1,441 @@
+// T-PLAN02-06 (DEC-027, DEC-179; plan section 3.2 "Database"; ADR-004; runbook sections 0 and 3): the 30-minute logical export
+// and its restore, on PGlite with the real migrations. A source database is populated through the transition functions (the
+// AC-22 native loop: drafts, both gates, a manual submission, its assessment) plus rows with every special column type; the
+// job (src/domain/export.ts) exports it to an in-memory Blob store (tests/mirror-fakes.ts); scripts/restore-export.mjs restores
+// the export into a fresh database with every migration applied; every table is then compared row for row and byte for byte.
+// A changed, missing or miscounted file, a manifest other than the one named, a non-empty target and a target with another
+// schema are each refused before anything is written. The timings are printed and written to
+// tests/reports/logical-export-restore.json (not committed); EXPORT_RESTORE_EVIDENCE=<path> writes the same report there, for a
+// copy kept in custody under sdd/records/evidence/ops/. Real stores and real-size timings are the operator's (runbook section 0).
+import { describe, it, expect, beforeAll } from "vitest";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { asRole, open, openLocal, seed, U, type Db } from "./db";
+import { MemoryExportStore, rpcClient } from "./mirror-fakes";
+import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
+import { DomainError } from "@/domain/errors";
+import { dependencyOrder, dirSource, pickExport, restoreExport, verifyExport, type ExportSource } from "../scripts/restore-export.mjs";
+
+const IDENTITY = "0123456789abcdef";
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer
+const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
+type Row = Record<string, unknown>;
+const call = async (db: Db, fn: string, args: unknown[]): Promise<Row> =>
+  (await db.query<{ r: Row }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+
+/** The AC-22 native loop through the transition functions, plus rows carrying every special type the schema uses. */
+async function populate(db: Db): Promise<{ project: string; liveCode: string; usedCode: string }> {
+  const { project } = await seed(db);
+  await db.exec(`insert into users (id, email, display_name, admitted_at) values ('${R}', 'reviewer@cyberskill.world', 'Người duyệt "R"', now())`);
+  await call(db, "add_member", [project, R, U.stephen, randomUUID()]);
+  await call(db, "designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
+  const profile = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, est_cost_usd) values ('lm', 'lmstudio', 'local', 'm', true, 'T1', 0.0125) returning id`)).rows[0].id;
+  await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
+  const draft = (await call(db, "create_draft", [project, "Native intent", U.demo, randomUUID()])).draft_id;
+  await call(db, "save_draft", [project, draft, 0, JSON.stringify({ intent: "Tiếng Việt \"quoted\"\nsecond line \\ tab\t emoji 🙂 nul-free" }), U.demo, randomUUID()]);
+  const conv = (await call(db, "start_conversation", [project, draft, "c", U.demo, randomUUID()])).conversation_id;
+  await call(db, "create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()]);
+  const pkg = (await call(db, "create_package", [project, "Native loop", U.stephen, randomUUID()])).package_id;
+  const rev = await call(db, "create_revision", [pkg, null, JSON.stringify({ spec_set: { title: "Native", text: "written by hand" }, policy_version: "CONST-SDD-001 v0.6",
+    adr_refs: ["ADR-001", "ADR-006"], plan: { text: "p" }, tasks: [{ id: "T-NATIVE-01", criteria: ["AC-22"] }],
+    criteria: [{ id: "AC-22", text: "native loop", check: "ac22_native_loop.test" }] }), U.demo, randomUUID()]);
+  await call(db, "declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, randomUUID()]);
+  await call(db, "mark_ready", [rev.revision_id, rev.content_sha256, U.demo, randomUUID()]);
+  await call(db, "gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, randomUUID(), null]);
+  const s = await call(db, "submit_delivery", [pkg, null, "Hand-made delivery", rev.revision_id, rev.content_sha256, "commit native", null, null,
+    JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-22", result: "pass", summary: "run by hand", check_ref: "ac22_native_loop.test" }]),
+    null, U.demo, randomUUID()]);
+  await call(db, "record_assessment", [s.submission_id, s.content_sha256, "AC-22", "satisfied", "AC-22 checked", R, randomUUID()]);
+  await call(db, "gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null,
+    JSON.stringify({ applies: false, changed_units: ["app/src/native.ts"], coverage_version: await call(db, "coverage_inventory_version", [project]) })]);
+  // a used pairing code (exported) and a live one (never exported, nor the response that carries it)
+  const usedCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
+  await call(db, "pair_device", [usedCode, "workstation", sha(`device ${randomUUID()}`)]);
+  const liveCode = String((await call(db, "create_pairing_code", [U.demo, randomUUID()])).code);
+  // numeric, arrays, NULLs, microseconds; a table without a primary key
+  await db.query(`insert into allowance_reservations (period, amount_usd, status, request_id, created_by, reported_cost_usd, created_at)
+    values ('2026-10', 1.2345, 'settled', $1, $2, 0.0001, '2026-10-22 01:02:03.456789+07')`, [randomUUID(), U.demo]);
+  await db.query(`insert into pairing_failures (at, n) values ('2026-10-22 00:00:00+00', 2), ('2026-10-21 23:58:59.999999+00', 1)`);
+  await db.query(`select record_mirror_parity($1)`, [JSON.stringify({ schema: "mirror-parity/1", parity: true, unresolved: 0, hash_cursor: null, started_at: "2026-10-22T00:00:00Z", finished_at: "2026-10-22T00:01:00Z" })]);
+  return { project, liveCode, usedCode };
+}
+
+/** Every table's rows as jsonb, in the whole row's text order: the row-for-row comparison, independent of the export's code. */
+async function tableRows(db: Db): Promise<Record<string, unknown[]>> {
+  const out: Record<string, unknown[]> = {};
+  for (const { t } of (await db.query<{ t: string }>(`select tablename as t from pg_tables where schemaname = 'public' order by tablename collate "C"`)).rows)
+    out[t] = (await db.query<{ r: unknown[] }>(`select coalesce(jsonb_agg(to_jsonb(x) order by x::text collate "C"), '[]'::jsonb) as r from public."${t}" x`)).rows[0].r;
+  return out;
+}
+const sequences = async (db: Db) => (await db.query<{ s: string; v: string; c: boolean }>(
+  `select sequencename as s, last_value::text as v, last_value is not null as c from pg_sequences where schemaname = 'public' order by 1`)).rows;
+const sourceOf = (store: MemoryExportStore, prefix: string): ExportSource => ({ read: async (rel) => store.read(`${prefix}${rel}`) });
+const emptyTarget = async (db: Db) => (await db.query<{ n: number }>(`select count(*)::int as n from users`)).rows[0].n === 0;
+
+describe("migration 0091: export_snapshot", () => {
+  let db: Db; let codes: { liveCode: string; usedCode: string };
+  beforeAll(async () => { db = await open(); codes = await populate(db); });
+
+  it("is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER", async () => {
+    for (const role of ["anon", "authenticated"])
+      expect((await db.query<{ ok: boolean }>(`select has_function_privilege($1, 'export_snapshot()', 'EXECUTE') ok`, [role])).rows[0].ok, role).toBe(false);
+    expect((await db.query<{ ok: boolean }>(`select has_function_privilege('service_role', 'export_snapshot()', 'EXECUTE') ok`)).rows[0].ok).toBe(true);
+    expect((await db.query(`select provolatile, prosecdef from pg_proc where proname = 'export_snapshot'`)).rows).toEqual([{ provolatile: "s", prosecdef: true }]);
+    await asRole(db, "authenticated", async () => { await expect(db.query(`select export_snapshot()`)).rejects.toThrow(/permission denied/); }, { sub: U.stephen });
+  });
+
+  it("lists every table of schema public by name, its columns in order and every row as text forms", async () => {
+    const snap = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r;
+    const tables = (await db.query<{ t: string }>(`select tablename as t from pg_tables where schemaname = 'public' order by tablename collate "C"`)).rows.map((r) => r.t);
+    expect(snap.tables.map((t) => t.name)).toEqual(tables);
+    for (const t of snap.tables) {
+      const cols = (await db.query<{ c: string }>(`select column_name as c from information_schema.columns where table_schema = 'public' and table_name = $1 order by ordinal_position`, [t.name])).rows.map((r) => r.c);
+      expect(t.columns.map((c) => c.name), t.name).toEqual(cols);
+      for (const row of t.rows) expect(row.length, t.name).toBe(cols.length);
+    }
+    expect(snap.sequences.map((s) => s.name)).toEqual((await sequences(db)).map((s) => s.s));
+    const ar = snap.tables.find((t) => t.name === "allowance_reservations")!;
+    const row = ar.rows.map((r) => Object.fromEntries(ar.columns.map((c, i) => [c.name, r[i]]))).find((r) => r.status === "settled");
+    expect(row).toMatchObject({ amount_usd: "1.2345", reported_cost_usd: "0.0001", created_at: "2026-10-21 18:02:03.456789+00", job_id: null });
+    expect(snap.tables.find((t) => t.name === "pairing_failures")!.key).toBeNull();
+  });
+
+  it("the text forms do not depend on the caller's session settings", async () => {
+    const a = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r.tables;
+    await db.exec(`set timezone = 'America/New_York'; set datestyle = 'SQL, DMY'; set extra_float_digits = 0`);
+    try { expect((await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r.tables).toEqual(a); }
+    finally { await db.exec(`reset timezone; reset datestyle; reset extra_float_digits`); }
+  });
+
+  it("no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported", async () => {
+    const snap = (await db.query<{ r: Snapshot }>(`select export_snapshot() as r`)).rows[0].r;
+    const text = JSON.stringify(snap);
+    expect(text).not.toContain(codes.liveCode);
+    expect(text).toContain(codes.usedCode);
+    expect(snap.tables.find((t) => t.name === "pairing_codes")!.omitted).toBe(1);
+    expect(snap.tables.find((t) => t.name === "request_log")!.omitted).toBe(1);
+    expect(snap.tables.filter((t) => t.omitted > 0).map((t) => t.name)).toEqual(["pairing_codes", "request_log"]);
+  });
+
+  it("SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it)", () => {
+    const newest = readdirSync(join(__dirname, "..", "supabase", "migrations")).filter((f) => f.endsWith(".sql")).sort().pop()!;
+    expect(newest.slice(0, 4)).toBe(SCHEMA_MIGRATION);
+  });
+});
+
+describe("retention: 48 half-hourly and 30 daily exports", () => {
+  const at = (ms: number) => exportId(new Date(ms));
+  const T = Date.UTC(2026, 9, 22, 12, 0, 0);
+
+  it("keeps the 48 newest and the newest of each of the 30 newest days; the rest goes; the newest is always kept", () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 40 * 48; i++) ids.push(at(T - i * 30 * 60_000));   // 40 days of half-hourly exports
+    const plan = planRetention(ids.map((id) => ({ id, complete: true })), T);
+    const newest48 = ids.slice(0, 48);
+    const days = [...new Set(ids.map((id) => id.slice(0, 8)))].sort().reverse().slice(0, 30);
+    const dailies = days.map((d) => ids.filter((id) => id.startsWith(d)).sort().pop()!);
+    expect(plan.keep).toEqual([...new Set([...newest48, ...dailies])].sort());
+    expect(plan.keep).toContain(ids[0]);
+    expect(plan.keep.length).toBeLessThanOrEqual(78);
+    expect(plan.remove.length + plan.keep.length).toBe(ids.length);
+    expect(plan.remove.every((id) => !newest48.includes(id) && !dailies.includes(id))).toBe(true);
+    expect(dailies.every((id) => id.endsWith("233000000Z") || id === ids[0])).toBe(true);   // a day's keeper is its last export
+  });
+
+  it("fewer exports than the limits: nothing is removed", () => {
+    const ids = [at(T), at(T - 1800_000), at(T - 86_400_000)];
+    expect(planRetention(ids.map((id) => ({ id, complete: true })), T)).toEqual({ keep: [...ids].sort(), remove: [], partial: [] });
+  });
+
+  it("an incomplete export goes only when older than the newest complete one and than the grace period; other names are never planned", () => {
+    const dirs = [{ id: at(T), complete: true }, { id: at(T + 60_000), complete: false }, { id: at(T - 60_000), complete: false },
+      { id: at(T - 3 * 3600_000), complete: false }, { id: "notanid", complete: true }, { id: "20261399T999999Z", complete: false }];
+    expect(planRetention(dirs, T + 120_000)).toEqual({ keep: [at(T)], remove: [], partial: [at(T - 3 * 3600_000)] });
+    expect(planRetention([{ id: at(T - 3 * 3600_000), complete: false }], T)).toEqual({ keep: [], remove: [], partial: [] });   // no complete export: nothing goes
+    expect(Number.isNaN(idTime("20261022T1030Z"))).toBe(true);
+  });
+});
+
+describe("the export job (in-memory Blob store)", () => {
+  let db: Db; let client: ReturnType<typeof rpcClient>;
+  beforeAll(async () => { db = await open(); await populate(db); client = rpcClient(db); });
+  let second = 0;
+  const clock = () => new Date(Date.UTC(2026, 9, 22, 12, 0, second++));
+
+  it("writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified", async () => {
+    const store = new MemoryExportStore();
+    const r = await runExport(client, store, { identity: IDENTITY, now: clock });
+    expect(r).toMatchObject({ schema: "logical-export/1", verified: true, store: "cyberos-blob", omitted: 2, warnings: [], retention: { deleted: [], kept: 1 } });
+    expect(r.prefix).toBe(`exports/${IDENTITY}/${r.export_id}/`);
+    const manifest = JSON.parse(new TextDecoder().decode(store.files.get(`${r.prefix}manifest.json`)!.bytes)) as Manifest;
+    expect(sha(store.files.get(`${r.prefix}manifest.json`)!.bytes)).toBe(r.manifest_sha256);
+    expect(manifest).toMatchObject({ format: "cyberos/export/v1", identity: IDENTITY, export_id: r.export_id, schema: { migration: SCHEMA_MIGRATION } });
+    expect(manifest.tables.length).toBe(r.tables);
+    for (const t of manifest.tables) {
+      const f = store.files.get(`${r.prefix}${t.file}`)!;
+      expect(f.bytes.byteLength, t.name).toBe(t.bytes);
+      expect(sha(f.bytes), t.name).toBe(t.sha256);
+    }
+    expect(store.writes.map((w) => w.path).pop()).toBe(`${r.prefix}manifest.json`);   // the manifest last
+    expect(store.writes.every((w) => !w.overwrite)).toBe(true);
+    expect(Object.keys(r.timings_ms)).toEqual(["snapshot", "write_verify", "retention", "total"]);
+  });
+
+  it("a file read back with other bytes fails the run before the manifest is written", async () => {
+    const store = new MemoryExportStore(); const read = store.read.bind(store);
+    store.read = async (p: string) => { const b = await read(p); if (b && p.endsWith("/tables/users.ndjson")) b[0] ^= 1; return b; };
+    await expect(runExport(client, store, { identity: IDENTITY, now: clock })).rejects.toThrow(/tables\/users\.ndjson read back with other bytes/);
+    expect([...store.files.keys()].some((p) => p.endsWith("manifest.json"))).toBe(false);
+  });
+
+  it("a store that stops answering: the run stops at its deadline without a manifest", async () => {
+    const store = new MemoryExportStore();
+    store.beforeWrite = () => new Promise(() => undefined);
+    await expect(runExport(client, store, { identity: IDENTITY, now: clock, deadlineMs: 200 })).rejects.toThrow(/deadline reached/);
+    expect([...store.files.keys()]).toEqual([]);
+  });
+
+  it("refused while S has recovery in progress (maintenance_guard): nothing is written", async () => {
+    const store = new MemoryExportStore();
+    await db.query(`select set_maintenance(true, 'drill', $1, $2)`, [U.stephen, randomUUID()]);
+    try { await expect(runExport(client, store, { identity: IDENTITY, now: clock })).rejects.toSatisfy((e: unknown) => e instanceof DomainError && e.code === "UNAVAILABLE"); }
+    finally { await db.query(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]); }
+    expect(store.files.size).toBe(0);
+  });
+
+  it("retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays", async () => {
+    const store = new MemoryExportStore();
+    const put = (p: string) => store.files.set(p, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    const base = Date.UTC(2026, 9, 22, 11, 30, 0); const old: string[] = [];
+    for (let i = 0; i < 50; i++) { const id = exportId(new Date(base - i * 1800_000)); old.push(id); put(`exports/${IDENTITY}/${id}/manifest.json`); put(`exports/${IDENTITY}/${id}/tables/users.ndjson`); }
+    const partial = exportId(new Date(base - 5 * 3600_000 - 60_000)); put(`exports/${IDENTITY}/${partial}/tables/users.ndjson`);
+    const foreign = [`objects/${"a".repeat(64)}`, `journal/heads/${IDENTITY}/000000000001-x.json`, `exports/fedcba9876543210/${old[49]}/manifest.json`,
+      `exports/${IDENTITY}/notanid/manifest.json`, `exports/${IDENTITY}/${old[49]}/notes.txt`];
+    for (const p of foreign) put(p);
+    const r = await runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12, 0, 0)) });
+    // 51 complete now: the 48 newest stay (this run and 47 of the old), plus the last of 21 October (a daily keeper)
+    const kept = [r.export_id, ...old.slice(0, 47)]; const day21 = old.filter((id) => id.startsWith("20261021")).sort().pop()!;
+    expect(r.retention.error).toBeUndefined();
+    expect(r.retention.deleted_partial).toEqual([partial]);
+    expect(r.retention.deleted.sort()).toEqual(old.slice(47).filter((id) => id !== day21).sort());
+    for (const id of [...kept, day21]) expect(store.files.has(`exports/${IDENTITY}/${id}/manifest.json`), id).toBe(true);
+    for (const p of foreign) expect(store.files.has(p), p).toBe(true);
+    for (const id of r.retention.deleted) {
+      const mine = store.deleted.filter((p) => p.includes(`/${id}/`));
+      expect(mine.pop(), id).toBe(`exports/${IDENTITY}/${id}/manifest.json`);   // the manifest last
+    }
+    expect(store.deleted.every((p) => p.startsWith(`exports/${IDENTITY}/`))).toBe(true);
+  });
+
+  it("a retention failure keeps the verified export and is reported for a critical alert", async () => {
+    const store = new MemoryExportStore();
+    store.files.set(`exports/${IDENTITY}/20200101T000000000Z/manifest.json`, { bytes: new Uint8Array([1]), contentType: "application/json" });
+    store.failDeletes = true;
+    const r = await runExport(client, store, { identity: IDENTITY, now: clock, retain: { halfHourly: 1, daily: 0 } });
+    expect(r.retention.error).toMatch(/store unavailable/);
+    expect(store.files.has(`${r.prefix}manifest.json`)).toBe(true);
+    expect(exportReportAlert(r)).toMatchObject({ source: "logical-export", severity: "critical", summary: expect.stringMatching(/retention failed/) });
+    expect(exportReportAlert({ ...r, retention: { ...r.retention, error: undefined } })).toBeNull();
+  });
+});
+
+describe("restore proof: export, restore into an empty database, compare every table", () => {
+  let source: Db; let store: MemoryExportStore; let prefix: string; let manifestSha: string; let liveCode: string;
+  beforeAll(async () => {
+    source = await openLocal(); ({ liveCode } = await populate(source));
+    store = new MemoryExportStore();
+    const r = await runExport(rpcClient(source), store, { identity: IDENTITY });
+    prefix = r.prefix; manifestSha = r.manifest_sha256;
+  });
+
+  it("restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded", async () => {
+    const target = await openLocal();
+    const lines: string[] = [];
+    const out = await restoreExport({ source: sourceOf(store, prefix), db: target, log: (s) => lines.push(s), manifestSha256: manifestSha });
+    console.info(lines.join("\n"));
+    const before = await tableRows(source); const after = await tableRows(target);
+    const nonEmpty = Object.keys(before).filter((t) => before[t].length > 0);
+    // the live pairing code and the response carrying it were never exported, nor the run's own export_runs row (recorded after
+    // its snapshot); every other row is restored exactly
+    const exportedId = prefix.split("/")[2];
+    const live = (r: unknown) => JSON.stringify(r).includes(liveCode) || JSON.stringify(r).includes(exportedId);
+    expect(before.export_runs.filter(live)).toHaveLength(1);
+    for (const t of Object.keys(before)) expect(after[t], t).toEqual(before[t].filter((r) => !live(r)));
+    expect(before.pairing_codes.filter(live)).toHaveLength(1);
+    expect(before.request_log.filter(live)).toHaveLength(1);
+    // byte for byte: the target's own export equals the source's, file by file
+    const again = new MemoryExportStore();
+    const r2 = await runExport(rpcClient(target), again, { identity: IDENTITY });
+    const m1 = JSON.parse(new TextDecoder().decode(store.files.get(`${prefix}manifest.json`)!.bytes)) as Manifest;
+    const m2 = JSON.parse(new TextDecoder().decode(again.files.get(`${r2.prefix}manifest.json`)!.bytes)) as Manifest;
+    expect(m2.tables.map((t) => [t.name, t.rows, t.sha256])).toEqual(m1.tables.map((t) => [t.name, t.rows, t.sha256]));
+    expect(m2.sequences).toEqual(m1.sequences);
+    expect(await sequences(target)).toEqual(await sequences(source));
+    expect(out.order.indexOf("users")).toBeLessThan(out.order.indexOf("projects"));
+    expect(out.order.indexOf("projects")).toBeLessThan(out.order.indexOf("memberships"));
+    // the restored database works: a transition runs on it as before
+    expect((await call(target, "create_package", [(await target.query<{ id: string }>(`select id from projects limit 1`)).rows[0].id, "after restore", U.stephen, randomUUID()])).status).toBe("created");
+
+    const report = { schema: "logical-export-restore/1", export_id: out.exportId, manifest_sha256: out.manifestSha256, tables: m1.tables.length,
+      non_empty_tables: nonEmpty.length, rows: m1.totals.rows, omitted: m1.totals.omitted, bytes: m1.totals.bytes, load_order: out.order,
+      timings_ms: { export: r2.timings_ms, restore: out.timings }, compared: "every table row for row (to_jsonb) and byte for byte (the target's export files)" };
+    console.info(`restore proof: ${report.tables} tables (${report.non_empty_tables} with rows), ${report.rows} rows; restore ${out.timings.total_ms} ms`);
+    for (const p of ["tests/reports/logical-export-restore.json", process.env.EXPORT_RESTORE_EVIDENCE].filter(Boolean) as string[]) {
+      mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, `${JSON.stringify(report, null, 2)}\n`);
+    }
+    expect(nonEmpty.length).toBeGreaterThanOrEqual(25);
+    // the special column types and shapes are among them: numeric, uuid[], jsonb, a table without a primary key, the immutable logs
+    expect(nonEmpty).toEqual(expect.arrayContaining(["allowance_reservations", "submissions", "draft_versions", "pairing_failures", "decisions",
+      "request_log", "mirror_parity_runs", "devices", "org_policy"]));
+  });
+
+  it("restores from a local copy of the export directory as well (--dir)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cyberos-export-"));
+    for (const [p, f] of store.files) if (p.startsWith(prefix)) { mkdirSync(dirname(join(dir, p.slice(prefix.length))), { recursive: true }); writeFileSync(join(dir, p.slice(prefix.length)), f.bytes); }
+    const target = await openLocal();
+    expect((await restoreExport({ source: dirSource(dir), db: target, log: () => undefined })).manifestSha256).toBe(manifestSha);
+  });
+
+  it("refuses a target that is not empty", async () => {
+    const target = await openLocal(); await seed(target);
+    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: the target is not empty: approver_assignments holds 1 rows/);
+  });
+
+  it("refuses a target with another schema", async () => {
+    const target = await openLocal(); await target.exec(`alter table lessons add column extra text`);
+    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/restore refused: table lessons differs between the target/);
+  });
+
+  const tampered = (change: (files: Map<string, Uint8Array>) => void): ExportSource => {
+    const files = new Map<string, Uint8Array>();
+    for (const [p, f] of store.files) if (p.startsWith(prefix)) files.set(p.slice(prefix.length), new Uint8Array(f.bytes));
+    change(files);
+    return { read: async (rel) => files.get(rel) ?? null };
+  };
+  const manifestOf = (files: Map<string, Uint8Array>) => JSON.parse(new TextDecoder().decode(files.get("manifest.json")!)) as Manifest;
+
+  it("refuses a tampered export before writing anything: a changed byte, a missing file, a miscounted table, another manifest", async () => {
+    const target = await openLocal();
+    const cases: Array<[string, ExportSource, RegExp, string?]> = [
+      ["a changed byte", tampered((f) => { const b = f.get("tables/users.ndjson")!; b[b.length - 3] ^= 1; }), /tables\/users\.ndjson does not match the manifest/],
+      ["a missing file", tampered((f) => f.delete("tables/decisions.ndjson")), /tables\/decisions\.ndjson is missing/],
+      ["a missing manifest", tampered((f) => f.delete("manifest.json")), /manifest\.json not found/],
+      ["a line removed, the manifest's digest updated to match", tampered((f) => {
+        const m = manifestOf(f); const t = m.tables.find((x) => x.name === "users")!; const text = new TextDecoder().decode(f.get(t.file)!);
+        const bytes = new TextEncoder().encode(text.split("\n").slice(1).join("\n")); f.set(t.file, bytes); t.bytes = bytes.byteLength; t.sha256 = sha(bytes);
+        f.set("manifest.json", new TextEncoder().encode(JSON.stringify(m)));
+      }), /tables\/users\.ndjson has \d+ rows, the manifest \d+/],
+      ["the same edit, checked against the manifest's recorded SHA-256", tampered((f) => {
+        const m = manifestOf(f); m.tables.find((x) => x.name === "users")!.rows += 1; f.set("manifest.json", new TextEncoder().encode(JSON.stringify(m)));
+      }), /manifest SHA-256 is [0-9a-f]{64}, expected/, manifestSha],
+    ];
+    for (const [what, src, err, digest] of cases) {
+      await expect(restoreExport({ source: src, db: target, log: () => undefined, manifestSha256: digest }), what).rejects.toThrow(err);
+      expect(await emptyTarget(target), what).toBe(true);
+    }
+    await expect(verifyExport(sourceOf(store, prefix), { manifestSha256: manifestSha })).resolves.toMatchObject({ manifestSha256: manifestSha });
+  });
+
+  it("a load the target cannot reproduce rolls back entirely", async () => {
+    const target = await openLocal();
+    // a row the export holds but whose text form the target renders otherwise: a manifest digest that the files match, yet the
+    // restored table re-exports differently (simulated by a target trigger rewriting a value: replica mode skips ordinary
+    // triggers, so this one is made ALWAYS)
+    await target.exec(`create function zz_rewrite() returns trigger language plpgsql as $$ begin new.display_name := 'changed'; return new; end $$;
+      create trigger zz_rewrite before insert on users for each row execute function zz_rewrite();
+      alter table users enable always trigger zz_rewrite;`);
+    await expect(restoreExport({ source: sourceOf(store, prefix), db: target, log: () => undefined })).rejects.toThrow(/the restored tables do not reproduce the export; rolled back:\n {2}users:/);
+    expect(await emptyTarget(target)).toBe(true);
+    expect((await target.query(`select count(*)::int as n from decisions`)).rows).toEqual([{ n: 0 }]);
+  });
+
+  it("dependency order: parents first, ties by name, self-references ignored", () => {
+    expect(dependencyOrder(["c", "b", "a", "d"], [{ child: "c", parent: "b" }, { child: "b", parent: "d" }, { child: "a", parent: "a" }])).toEqual(["a", "d", "b", "c"]);
+  });
+
+  it("the export's rendering and the restore's agree (buildExport vs the target check)", () => {
+    const snap: Snapshot = { snapshot_at: "x", server_version: "170005", sequences: [], tables: [{ name: "t", columns: [{ name: "a", type: "text" }], key: null, rows: [["é\n\"q\""], [null]], omitted: 0 }] };
+    const { files, manifest } = buildExport(snap, { identity: IDENTITY, exportId: "20261022T000000000Z", startedAt: "x" });
+    expect(new TextDecoder().decode(files[0].bytes)).toBe(`["é\\n\\"q\\""]\n[null]\n`);
+    expect(manifest.tables[0]).toMatchObject({ rows: 2, bytes: files[0].bytes.byteLength, sha256: sha(files[0].bytes) });
+  });
+});
+
+describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1)", () => {
+  let db: Db; let client: ReturnType<typeof rpcClient>;
+  beforeAll(async () => { db = await open(); await populate(db); client = rpcClient(db); });
+  type Client = typeof client;
+  /** The client with one function delayed by `ms` or failing. */
+  const wrapped = (fn: string, o: { delayMs?: number; fail?: string }) => ({ rpc: async (f: string, args: Record<string, unknown>) => {
+    if (f === fn && o.fail) return { data: null, error: { message: o.fail } };
+    if (f === fn && o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
+    return client.rpc(f, args);
+  } }) as unknown as Client;
+
+  it("each verified export is recorded in export_runs (the health check's freshness signal)", async () => {
+    const r = await runExport(client, new MemoryExportStore(), { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12)) });
+    expect(r.recorded).toBe(true);
+    const rows = (await db.query<{ export_id: string; manifest_sha256: string; tables: number }>(`select export_id, manifest_sha256, tables from export_runs where export_id = $1`, [r.export_id])).rows;
+    expect(rows).toEqual([{ export_id: r.export_id, manifest_sha256: r.manifest_sha256, tables: r.tables }]);
+  });
+
+  it("a run that cannot record itself keeps its export and is reported for a critical alert", async () => {
+    const store = new MemoryExportStore();
+    const r = await runExport(wrapped("record_export_run", { fail: "database answered 500" }), store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 12, 1)) });
+    expect(r.recorded).toBe(false);
+    expect(store.files.has(`${r.prefix}manifest.json`)).toBe(true);
+    expect(exportReportAlert(r)).toMatchObject({ severity: "critical", summary: expect.stringMatching(/not recorded/) });
+  });
+
+  it("two deliveries in the same second write two exports, neither fails (ids carry milliseconds)", async () => {
+    const store = new MemoryExportStore(); let ms = 0;
+    const at = () => new Date(Date.UTC(2026, 9, 22, 13, 0, 0, ms++));
+    const a = await runExport(client, store, { identity: IDENTITY, now: at });
+    const b = await runExport(client, store, { identity: IDENTITY, now: at });
+    expect(a.export_id).toMatch(/^\d{8}T\d{9}Z$/);
+    expect(a.export_id).not.toBe(b.export_id);
+    expect(idTime(a.export_id)).toBe(Date.UTC(2026, 9, 22, 13, 0, 0, 0));
+  });
+
+  it("the snapshot may use the run's remaining deadline, not the per-call store timeout", async () => {
+    const r = await runExport(wrapped("export_snapshot", { delayMs: 150 }), new MemoryExportStore(),
+      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 14)), callTimeoutMs: 50, deadlineMs: 10_000 });
+    expect(r.verified).toBe(true);
+  });
+
+  it("a snapshot taking more than half the deadline warns (what fits is time as much as size)", async () => {
+    const r = await runExport(wrapped("export_snapshot", { delayMs: 300 }), new MemoryExportStore(),
+      { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 15)), deadlineMs: 500 });
+    expect(r.warnings.join("\n")).toMatch(/snapshot took \d+ ms, more than half/);
+    expect(exportReportAlert(r)).toMatchObject({ severity: "warning" });
+  });
+
+  it("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
+    const store = new MemoryExportStore(); const read = store.read.bind(store); const hints: Array<number | undefined> = [];
+    store.read = async (p: string, size?: number) => { hints.push(size); await new Promise((r) => setTimeout(r, 150)); return read(p); };
+    const r = await runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 16)), callTimeoutMs: 50, deadlineMs: 60_000 });
+    expect(r.verified).toBe(true);
+    expect(hints.length).toBe(r.tables + 1);
+    expect(hints.every((h) => typeof h === "number")).toBe(true);
+  }, 60_000);
+
+  it("a Blob write's timeout grows with its size", () => {
+    expect(exportWriteTimeoutMs(0)).toBe(120_000);
+    expect(exportWriteTimeoutMs(512 * 1024 * 1024)).toBeGreaterThan(120_000 + 400_000);
+  });
+
+  it("restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one", () => {
+    const ids = ["20261022T090000000Z", "20261022T093000000Z", "20261022T100000000Z"];
+    expect(pickExport(ids, "2026-10-22T09:45:00Z")).toBe("20261022T093000000Z");
+    expect(pickExport(ids, "2026-10-22T10:00:00Z")).toBe("20261022T093000000Z");   // strictly before
+    expect(() => pickExport(ids, "2026-10-22T08:00:00Z")).toThrow(/no complete export before/);
+    expect(() => pickExport(ids, undefined)).toThrow(/--before/);
+    expect(() => pickExport(ids, "yesterday")).toThrow(/--before/);
+    // N-5: export ids are UTC; a time without Z or an offset would be read as the operator machine's local time
+    expect(() => pickExport(ids, "2026-10-22T09:45:00")).toThrow(/Z or an explicit offset/);
+    expect(() => pickExport(ids, "2026-10-22T09:45")).toThrow(/Z or an explicit offset/);
+    expect(pickExport(ids, "2026-10-22T16:45:00+07:00")).toBe("20261022T093000000Z");
+  });
+});
