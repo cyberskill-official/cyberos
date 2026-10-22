@@ -10,7 +10,7 @@
 //     redeems. Bound: see the migration header.
 import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
-import { open, seed, U, type Db } from "./db";
+import { open, seed, U, REMOTE_SLOW, type Db } from "./db";
 
 let db: Db;
 const rpc = async <T = Record<string, string>>(fn: string, args: unknown[]): Promise<T> => {
@@ -64,7 +64,7 @@ describe("review4 M7: wrong codes never stop a valid code", () => {
     expect((await pair(early)).status).toBe("paired");                  // issued before the burst, not expired
     expect((await pair(await issue())).status).toBe("paired");
     expect(Number((await db.query<{ n: string }>(`select count(*) as n from pairing_failures`)).rows[0].n)).toBeLessThanOrEqual(11);
-  });
+  }, REMOTE_SLOW);
 
   it("a malformed value is refused without a lookup and not counted; old rows are pruned", async () => {
     await pair(hex(20));

@@ -45,6 +45,10 @@ async function openRemote(url: string): Promise<Db> {
   return db;
 }
 
+/** Per-test limit for the few tests that make hundreds of sequential calls: over the staging pooler they need minutes
+ *  (137 s and 83 s on 2026-10-22), locally the config's 60 s holds (pending:remote-suite-slow-tests). */
+export const REMOTE_SLOW = process.env.STAGING_DATABASE_URL ? 300_000 : undefined;
+
 export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
   return migrated();
