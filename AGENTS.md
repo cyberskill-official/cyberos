@@ -70,7 +70,7 @@ Conventions the status tool depends on:
 - Read-only sessions run git with `GIT_OPTIONAL_LOCKS=0` (a bridge shell that cannot delete files otherwise leaves a stale `.git/index.lock`).
 - `AGENTS.md` is read by Codex and Cursor; `CLAUDE.md` points Claude Code here; both files are kept in sync by editing only this one.
 
-Copy-ready kickoff prompt for a fresh session (any agent):
+Copy-ready kickoff prompt for a fresh session (any agent). **A first message of just `start` (any case, nothing else) means this prompt in full** (DEC-177): the agent runs the arrival protocol and does exactly what the prompt says.
 
 ```text
 Work in the root of your clone or cloud checkout of this repository (the directory that contains
