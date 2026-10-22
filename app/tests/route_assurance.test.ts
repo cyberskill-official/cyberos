@@ -134,7 +134,7 @@ describe("result assurance is re-checked on the server", () => {
     await cleanup(j);
   });
   it("a revoked device cannot be attested; the new failure reasons are accepted", async () => {
-    await expect(rpc("connector_fail", [TOK, randomUUID(), "assurance_unmet", "", randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("connector_fail", [TOK, randomUUID(), "assurance_unmet", "", randomUUID()])).rejects.toThrow(/ERR_STALE: job not held/);   // reason accepted; a job not held answers alike (0088)
     for (const reason of ["route_not_local", "capability_missing"]) { const j = await queue(t1Profile); await claim(j); expect((await rpc("connector_fail", [TOK, j, reason, "x", randomUUID()])).reason).toBe(reason); }
     await rpc("revoke_device", [device, U.demo, randomUUID()]);
     await expect(attest()).rejects.toThrow(/device revoked/);
