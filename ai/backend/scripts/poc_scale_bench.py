@@ -286,6 +286,7 @@ async def ground_truth(settings, base: dict) -> dict[str, list[list[tuple]]]:
         truth = PgVectorStore(pool, schema=TRUTH_SCHEMA, dimensions=settings.embedding_dimensions)
         await truth.ensure()
         await pool.execute(f"DROP INDEX {TRUTH_SCHEMA}.chunks_embedding")  # never used for the exact answer
+        await pool.execute(f"DROP INDEX IF EXISTS {TRUTH_SCHEMA}.chunks_embedding_active")
         previous = None
         for name, corpus, at in base["revisions"]:
             await vector_stage(truth, corpus, changes(previous, corpus, name), at)
