@@ -64,7 +64,7 @@ class SemanticCache:
     def _cache_key(self, project_id: str, version: str, q_hash: str) -> str:
         return f"kb:cache:{project_id}:{version}:{q_hash}"
 
-    async def get(self, query: str, project_id: str = "Personal-KB") -> dict[str, Any] | None:
+    async def get(self, query: str, project_id: str = "CyberOS") -> dict[str, Any] | None:
         """Look up cached response for single-turn query. Returns None on cache miss or error."""
         normalized = normalize_query(query)
         if not normalized:
@@ -88,7 +88,7 @@ class SemanticCache:
         query: str,
         answer: str,
         citations: list[str] | None = None,
-        project_id: str = "Personal-KB",
+        project_id: str = "CyberOS",
         ttl_seconds: int | None = None,
     ) -> bool:
         """Store response in cache under current project epoch version."""

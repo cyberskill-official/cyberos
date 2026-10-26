@@ -40,7 +40,7 @@ class SpecChunk(BaseModel):
     content: str
     status: str = "APPROVED"
     chunk_index: int  # position in the document; with spec_id it keys the chunk for idempotent upserts
-    project_id: str = "Personal-KB"
+    project_id: str = "CyberOS"
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ def parse_frontmatter(markdown: str) -> tuple[dict, str]:
 
 
 def chunk_markdown(
-    markdown: str, *, spec_id: str, status: str = "APPROVED", project_id: str = "Personal-KB"
+    markdown: str, *, spec_id: str, status: str = "APPROVED", project_id: str = "CyberOS"
 ) -> list[SpecChunk]:
     blocks: list[_Block] = []
     masked: list[str] = []

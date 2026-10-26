@@ -23,7 +23,7 @@ class QdrantDocumentStore:
             if not await self._client.collection_exists(self._collection):
                 await self._client.create_collection(self._collection, vectors_config={})
 
-    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "Personal-KB") -> None:
+    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "CyberOS") -> None:
         point = models.PointStruct(
             id=_point_id(spec_id),
             vector={},
@@ -38,7 +38,7 @@ class QdrantDocumentStore:
         if not points:
             return None
         payload = points[0].payload
-        return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"], payload.get("project_id", "Personal-KB"))
+        return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"], payload.get("project_id", "CyberOS"))
 
     async def delete(self, spec_id: str) -> None:
         async with _unavailable_as_error():
@@ -59,7 +59,7 @@ class QdrantDocumentStore:
                         p.payload["spec_id"],
                         p.payload.get("title", ""),
                         p.payload["content"],
-                        p.payload.get("project_id", "Personal-KB"),
+                        p.payload.get("project_id", "CyberOS"),
                     )
                     for p in points
                 ]

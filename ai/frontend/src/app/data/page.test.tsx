@@ -33,9 +33,9 @@ describe("DataManagementHubPage (/data)", () => {
     storage_backend: "PostgreSQL 17 + pgvector",
     items: [
       {
-        spec_id: "PKB-01",
-        title: "Kiến trúc Tổng thể Personal-KB",
-        file_name: "PKB-01.md",
+        spec_id: "SPC-1",
+        title: "Kiến trúc Tổng thể CyberOS",
+        file_name: "SPC-1.md",
         file_size_bytes: 4096,
         chunk_count: 8,
         in_vector_db: true,
@@ -43,9 +43,9 @@ describe("DataManagementHubPage (/data)", () => {
         last_modified: "2026-10-20T00:00:00Z",
       },
       {
-        spec_id: "PKB-02",
+        spec_id: "SPC-2",
         title: "Chính sách Bảo mật & Access Control",
-        file_name: "PKB-02.md",
+        file_name: "SPC-2.md",
         file_size_bytes: 2048,
         chunk_count: 4,
         in_vector_db: false,
@@ -81,24 +81,24 @@ describe("DataManagementHubPage (/data)", () => {
     mockListCatalog.mockResolvedValue(dummyCatalog);
     mockGetStorageTopology.mockResolvedValue(dummyTopology);
     mockGetDocumentChunks.mockResolvedValue({
-      spec_id: "PKB-01",
+      spec_id: "SPC-1",
       chunks: [
         {
           chunk_id: 1,
           chunk_key: "chunk-1",
           chunk_index: 0,
           headings: ["# 1. Giới thiệu"],
-          content: "Nội dung giới thiệu PKB",
+          content: "Nội dung giới thiệu SPC-1",
           token_estimate: 42,
         },
       ],
     });
     mockGetSpecContent.mockResolvedValue({
-      spec_id: "PKB-01",
-      title: "Kiến trúc Tổng thể Personal-KB",
+      spec_id: "SPC-1",
+      title: "Kiến trúc Tổng thể CyberOS",
       owner: "Ryan Truong",
       status: "APPROVED",
-      content: "# PKB-01 Spec Markdown Content",
+      content: "# SPC-1 Spec Markdown Content",
       content_hash: "hash_pkb_01",
     });
   });
@@ -106,7 +106,7 @@ describe("DataManagementHubPage (/data)", () => {
   it("loads and displays catalog items and metrics", async () => {
     render(<DataManagementHubPage />);
 
-    expect(await screen.findByText("Kiến trúc Tổng thể Personal-KB")).toBeTruthy();
+    expect(await screen.findByText("Kiến trúc Tổng thể CyberOS")).toBeTruthy();
     expect(screen.getByText("Chính sách Bảo mật & Access Control")).toBeTruthy();
     expect(screen.getAllByText("(2)").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("8 chunks")).toBeTruthy();
@@ -115,12 +115,12 @@ describe("DataManagementHubPage (/data)", () => {
   it("filters catalog items using search input", async () => {
     render(<DataManagementHubPage />);
 
-    await screen.findByText("Kiến trúc Tổng thể Personal-KB");
+    await screen.findByText("Kiến trúc Tổng thể CyberOS");
 
     const searchInput = screen.getByPlaceholderText("Tìm theo mã spec, tiêu đề...");
     fireEvent.change(searchInput, { target: { value: "Bảo mật" } });
 
-    expect(screen.queryByText("Kiến trúc Tổng thể Personal-KB")).toBeNull();
+    expect(screen.queryByText("Kiến trúc Tổng thể CyberOS")).toBeNull();
     expect(screen.getByText("Chính sách Bảo mật & Access Control")).toBeTruthy();
   });
 
@@ -129,15 +129,15 @@ describe("DataManagementHubPage (/data)", () => {
 
     render(<DataManagementHubPage />);
 
-    await screen.findByText("Kiến trúc Tổng thể Personal-KB");
+    await screen.findByText("Kiến trúc Tổng thể CyberOS");
 
-    // Click on PKB-01 spec code
+    // Click on SPC-1 spec code
     const specBtns = screen.getAllByTitle("Bấm để xem nội dung markdown");
     fireEvent.click(specBtns[0]);
 
     // SpecDrawer should open seamlessly
-    expect(await screen.findByLabelText("Chi tiết tài liệu PKB-01")).toBeTruthy();
-    expect(screen.getByText("PKB-01 Spec Markdown Content")).toBeTruthy();
+    expect(await screen.findByLabelText("Chi tiết tài liệu SPC-1")).toBeTruthy();
+    expect(screen.getByText("SPC-1 Spec Markdown Content")).toBeTruthy();
 
     // Verify zero alerts were triggered
     expect(alertSpy).not.toHaveBeenCalled();
@@ -156,7 +156,7 @@ describe("DataManagementHubPage (/data)", () => {
 
     render(<DataManagementHubPage />);
 
-    await screen.findByText("Kiến trúc Tổng thể Personal-KB");
+    await screen.findByText("Kiến trúc Tổng thể CyberOS");
 
     // Switch to Topology tab
     fireEvent.click(screen.getByText("2. Phân Bổ Lưu Trữ (Topology)"));
@@ -178,7 +178,7 @@ describe("DataManagementHubPage (/data)", () => {
       took_ms: 15.4,
       results: [
         {
-          spec_ids: ["PKB-01"],
+          spec_ids: ["SPC-1"],
           headings: ["# 1. Giới thiệu"],
           source: "vector",
           score: 0.895,
@@ -189,7 +189,7 @@ describe("DataManagementHubPage (/data)", () => {
 
     render(<DataManagementHubPage />);
 
-    await screen.findByText("Kiến trúc Tổng thể Personal-KB");
+    await screen.findByText("Kiến trúc Tổng thể CyberOS");
 
     // Switch to Chunks & Sandbox tab
     fireEvent.click(screen.getByText("3. Khám Phá Chunks & Sandbox"));
@@ -212,14 +212,14 @@ describe("DataManagementHubPage (/data)", () => {
       total_specs: 2,
       total_chunks: 10,
       storage_backend: "PostgreSQL 17 + pgvector",
-      projects: ["Personal-KB", "CyberOS-Mock"],
-      project_counts: { "Personal-KB": 1, "CyberOS-Mock": 1 },
+      projects: ["CyberOS", "CyberOS-Mock"],
+      project_counts: { "CyberOS": 1, "CyberOS-Mock": 1 },
       items: [
         {
-          spec_id: "PKB-01",
-          title: "Kiến trúc Tổng thể Personal-KB",
-          project_id: "Personal-KB",
-          file_name: "PKB-01.md",
+          spec_id: "SPC-1",
+          title: "Kiến trúc Tổng thể CyberOS",
+          project_id: "CyberOS",
+          file_name: "SPC-1.md",
           file_size_bytes: 4096,
           chunk_count: 5,
           in_vector_db: true,
@@ -242,12 +242,12 @@ describe("DataManagementHubPage (/data)", () => {
 
     render(<DataManagementHubPage />);
 
-    expect(await screen.findByText("Kiến trúc Tổng thể Personal-KB")).toBeTruthy();
+    expect(await screen.findByText("Kiến trúc Tổng thể CyberOS")).toBeTruthy();
     expect(screen.getAllByText("CyberOS-Mock").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Đặc tả Tính lương Mock")).toBeTruthy();
 
     // Verify project badges exist
-    const pkbBadges = screen.getAllByText("Personal-KB");
+    const pkbBadges = screen.getAllByText("CyberOS");
     expect(pkbBadges.length).toBeGreaterThanOrEqual(1);
 
     // Click project tab "CyberOS-Mock"

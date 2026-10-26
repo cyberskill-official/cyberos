@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/chat/sessions-context", () => ({
   useSessions: () => ({
     sessions: [
-      { session_id: "session-1", title: "Hỏi về kiến trúc Personal-KB", updated_at: 1700000000 },
+      { session_id: "session-1", title: "Hỏi về kiến trúc CyberOS", updated_at: 1700000000 },
       { session_id: "session-2", title: "Thảo luận SDD Ingestion", updated_at: 1699990000 },
     ],
     refresh: mockRefresh,
@@ -62,10 +62,10 @@ describe("Sidebar", () => {
   it("renders list of sessions and highlights active session", () => {
     render(<Sidebar />);
 
-    expect(screen.getByText("Hỏi về kiến trúc Personal-KB")).toBeTruthy();
+    expect(screen.getByText("Hỏi về kiến trúc CyberOS")).toBeTruthy();
     expect(screen.getByText("Thảo luận SDD Ingestion")).toBeTruthy();
 
-    const activeLink = screen.getByText("Hỏi về kiến trúc Personal-KB").closest("a");
+    const activeLink = screen.getByText("Hỏi về kiến trúc CyberOS").closest("a");
     expect(activeLink?.className).toContain("bg-muted");
   });
 

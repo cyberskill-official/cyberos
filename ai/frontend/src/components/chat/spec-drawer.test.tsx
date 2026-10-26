@@ -23,20 +23,20 @@ describe("SpecDrawer", () => {
 
   it("renders spec content and metadata", async () => {
     mockGetSpecContent.mockResolvedValueOnce({
-      spec_id: "PKB-01",
-      title: "Tổng quan Kiến trúc Personal-KB",
+      spec_id: "SPC-1",
+      title: "Tổng quan Kiến trúc CyberOS",
       owner: "Ryan Truong",
       status: "APPROVED",
-      content: "# PKB-01 Header\n\nNội dung đặc tả chi tiết kiến trúc hệ thống.",
+      content: "# SPC-1 Header\n\nNội dung đặc tả chi tiết kiến trúc hệ thống.",
       content_hash: "abcd1234ef567890",
     });
 
     const onClose = vi.fn();
-    render(<SpecDrawer specId="PKB-01" onClose={onClose} />);
+    render(<SpecDrawer specId="SPC-1" onClose={onClose} />);
 
-    expect(await screen.findByLabelText("Chi tiết tài liệu PKB-01")).toBeTruthy();
-    expect(screen.getAllByText("PKB-01").length).toBeGreaterThan(0);
-    expect(screen.getByText("Tổng quan Kiến trúc Personal-KB")).toBeTruthy();
+    expect(await screen.findByLabelText("Chi tiết tài liệu SPC-1")).toBeTruthy();
+    expect(screen.getAllByText("SPC-1").length).toBeGreaterThan(0);
+    expect(screen.getByText("Tổng quan Kiến trúc CyberOS")).toBeTruthy();
     expect(screen.getByText("Ryan Truong")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();
     expect(screen.getByText("Nội dung đặc tả chi tiết kiến trúc hệ thống.")).toBeTruthy();
@@ -44,7 +44,7 @@ describe("SpecDrawer", () => {
 
   it("handles copy to clipboard", async () => {
     mockGetSpecContent.mockResolvedValueOnce({
-      spec_id: "PKB-02",
+      spec_id: "SPC-2",
       title: "Cấu hình Bảo mật",
       owner: "SecOps",
       status: "DRAFT",
@@ -59,7 +59,7 @@ describe("SpecDrawer", () => {
       },
     });
 
-    render(<SpecDrawer specId="PKB-02" onClose={vi.fn()} />);
+    render(<SpecDrawer specId="SPC-2" onClose={vi.fn()} />);
 
     const copyBtn = await screen.findByText("Sao chép");
     fireEvent.click(copyBtn);
@@ -70,7 +70,7 @@ describe("SpecDrawer", () => {
 
   it("calls onClose when clicking close button or backdrop", async () => {
     mockGetSpecContent.mockResolvedValueOnce({
-      spec_id: "PKB-03",
+      spec_id: "SPC-3",
       title: "Sơ đồ luồng dữ liệu",
       owner: "DataTeam",
       status: "APPROVED",
@@ -79,9 +79,9 @@ describe("SpecDrawer", () => {
     });
 
     const onClose = vi.fn();
-    render(<SpecDrawer specId="PKB-03" onClose={onClose} />);
+    render(<SpecDrawer specId="SPC-3" onClose={onClose} />);
 
-    await screen.findByLabelText("Chi tiết tài liệu PKB-03");
+    await screen.findByLabelText("Chi tiết tài liệu SPC-3");
 
     // Click close button with aria-label="Đóng"
     const closeBtn = screen.getByLabelText("Đóng");

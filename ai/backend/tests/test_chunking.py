@@ -52,7 +52,7 @@ def test_chunk_carries_the_metadata_schema():
         "content": "Text.",
         "status": "APPROVED",
         "chunk_index": 0,
-        "project_id": "Personal-KB",
+        "project_id": "CyberOS",
     }
 
 

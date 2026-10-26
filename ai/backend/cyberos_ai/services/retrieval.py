@@ -168,7 +168,7 @@ class HybridRetriever:
                     spec_ids=[h.spec_id],
                     headings=h.headings,
                     revision=h.revision,
-                    project_id=getattr(h, "project_id", "Personal-KB"),
+                    project_id=getattr(h, "project_id", "CyberOS"),
                 ),
             )
             for h in hits
@@ -197,7 +197,7 @@ class HybridRetriever:
                     spec_ids=[h.spec_id],
                     headings=h.headings,
                     revision=h.revision,
-                    project_id=getattr(h, "project_id", "Personal-KB"),
+                    project_id=getattr(h, "project_id", "CyberOS"),
                 ),
             )
             for h in hits

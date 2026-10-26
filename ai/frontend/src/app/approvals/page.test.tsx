@@ -45,7 +45,7 @@ describe("ApprovalsPage (/approvals)", () => {
     },
     {
       id: "prop-3",
-      spec_id: "PKB-03",
+      spec_id: "SPC-3",
       title: "Tạo tài liệu đặc tả API v2",
       action: "CREATE_DOCUMENT",
       section: "",

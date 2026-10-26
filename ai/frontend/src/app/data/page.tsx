@@ -70,14 +70,14 @@ export default function DataManagementHubPage() {
   const [totalChunksCount, setTotalChunksCount] = useState(0);
 
   // Multi-Project Filter State
-  const [projects, setProjects] = useState<string[]>(["Personal-KB"]);
+  const [projects, setProjects] = useState<string[]>(["CyberOS"]);
   const [projectCounts, setProjectCounts] = useState<Record<string, number>>({});
   const [selectedProject, setSelectedProject] = useState<string>("ALL");
 
   // Upload Modal State
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const [uploadProjectId, setUploadProjectId] = useState<string>("Personal-KB");
+  const [uploadProjectId, setUploadProjectId] = useState<string>("CyberOS");
   const [customProjectInput, setCustomProjectInput] = useState<string>("");
   const [uploadLoading, setUploadLoading] = useState(false);
 
@@ -481,7 +481,7 @@ export default function DataManagementHubPage() {
                       </td>
                       <td className="px-3 py-2">
                         <span className="rounded-sm border border-border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-foreground">
-                          {item.project_id || "Personal-KB"}
+                          {item.project_id || "CyberOS"}
                         </span>
                       </td>
                       <td className="px-3 py-2 font-medium text-foreground">
@@ -756,7 +756,7 @@ export default function DataManagementHubPage() {
                           <div className="flex items-center gap-2 font-medium text-foreground">
                             <span>#{i + 1}</span>
                             <span className="rounded-sm border border-border bg-muted/60 px-1.5 py-0.2 text-[10px] text-foreground font-mono">
-                              {hit.project_id || "Personal-KB"}
+                              {hit.project_id || "CyberOS"}
                             </span>
                             <span className="rounded-sm bg-muted/60 px-1 py-0.2 border border-border/80">{hit.spec_ids.join(", ")}</span>
                             <span className="text-muted-foreground font-normal">

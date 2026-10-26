@@ -1,1 +1,0 @@
-Personal Knowledge Base (Personal-KB) MCP Server for searching and reading system specs.

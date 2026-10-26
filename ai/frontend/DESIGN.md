@@ -7,7 +7,7 @@
 
 ## 1. Core Philosophy
 
-Personal-KB is an engineering tool for developers, architects, and technical operators.
+CyberOS AI is an engineering tool for developers, architects, and technical operators.
 - **NEVER** treat this interface as a generic customer-support chatbot.
 - **NEVER** introduce consumer AI tropes ("AI slop"): sparkles, neon gradients, playful rounded pills, glowing ping animations, or salesy prompt cards.
 - **ALWAYS** prioritize clarity, density, 1px hairline borders, monochrome palette, and monospace metadata.

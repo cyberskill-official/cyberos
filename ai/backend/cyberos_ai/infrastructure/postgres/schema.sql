@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding   vector({dimensions}) NOT NULL,
     valid_from  timestamptz NOT NULL,
     valid_to    timestamptz,
-    project_id  text        NOT NULL DEFAULT 'Personal-KB',
+    project_id  text        NOT NULL DEFAULT 'CyberOS',
     tsv         tsvector    GENERATED ALWAYS AS (chunks_generate_tsv(headings, content)) STORED
 );
 
@@ -39,7 +39,7 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = current_schema() AND table_name = 'chunks' AND column_name = 'project_id'
     ) THEN
-        ALTER TABLE chunks ADD COLUMN project_id text NOT NULL DEFAULT 'Personal-KB';
+        ALTER TABLE chunks ADD COLUMN project_id text NOT NULL DEFAULT 'CyberOS';
     END IF;
 
     IF NOT EXISTS (
@@ -61,7 +61,7 @@ CREATE TABLE IF NOT EXISTS documents (
     spec_id    text PRIMARY KEY,
     title      text NOT NULL,
     content    text NOT NULL,
-    project_id text NOT NULL DEFAULT 'Personal-KB'
+    project_id text NOT NULL DEFAULT 'CyberOS'
 );
 
 DO $$
@@ -70,7 +70,7 @@ BEGIN
         SELECT 1 FROM information_schema.columns
         WHERE table_schema = current_schema() AND table_name = 'documents' AND column_name = 'project_id'
     ) THEN
-        ALTER TABLE documents ADD COLUMN project_id text NOT NULL DEFAULT 'Personal-KB';
+        ALTER TABLE documents ADD COLUMN project_id text NOT NULL DEFAULT 'CyberOS';
     END IF;
 END $$;
 

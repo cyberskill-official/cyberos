@@ -218,7 +218,7 @@ def _hit(point: models.ScoredPoint) -> ChunkHit:
         content=payload["content"],
         revision=payload.get("revision"),
         score=point.score,
-        project_id=payload.get("project_id", "Personal-KB"),
+        project_id=payload.get("project_id", "CyberOS"),
     )
 
 

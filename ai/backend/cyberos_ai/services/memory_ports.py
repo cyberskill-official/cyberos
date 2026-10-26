@@ -31,7 +31,7 @@ class ChunkHit:
     content: str
     revision: str | None  # the spec revision the chunk was first written in
     score: float  # cosine similarity: higher is nearer
-    project_id: str = "Personal-KB"
+    project_id: str = "CyberOS"
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class SpecDocument:
     spec_id: str
     title: str
     content: str  # the Markdown file as written, frontmatter included
-    project_id: str = "Personal-KB"
+    project_id: str = "CyberOS"
 
 
 class StaleRevisionError(Exception):
@@ -109,7 +109,7 @@ class GraphStore(Protocol):
 class DocumentStore(Protocol):
     async def ensure(self) -> None: ...
 
-    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "Personal-KB") -> None: ...
+    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "CyberOS") -> None: ...
 
     async def get(self, spec_id: str) -> SpecDocument | None: ...
 

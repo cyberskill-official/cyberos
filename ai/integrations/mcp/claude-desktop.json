@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "personal-kb": {
+    "cyberos-ai": {
       "command": "uv",
       "args": [
         "run",

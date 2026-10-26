@@ -1,4 +1,4 @@
-"""CLI entrypoint for running Personal-KB MCP Server over stdio.
+"""CLI entrypoint for running CyberOS AI MCP server over stdio.
 
 Usage:
     python -m cyberos_ai.mcp.cli
@@ -25,7 +25,7 @@ def main() -> None:
         format="%(asctime)s [%(levelname)s] [MCP] %(name)s: %(message)s",
     )
     log = logging.getLogger("cyberos_ai.mcp.cli")
-    log.info("Starting Personal-KB MCP Server via stdio transport...")
+    log.info("Starting CyberOS AI MCP server via stdio transport...")
 
     settings = get_settings()
 

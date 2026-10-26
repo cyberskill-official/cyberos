@@ -48,7 +48,7 @@ def load_source(path: Path) -> tuple[SourceRevision, list[SpecChunk]]:
             if candidate not in ("proposals", "docs", "archive", "."):
                 project_id = candidate
     if not project_id:
-        project_id = meta.get("project") or meta.get("project_id") or "Personal-KB"
+        project_id = meta.get("project") or meta.get("project_id") or "CyberOS"
     return source_revision(spec_id, text, meta), chunk_markdown(
         body, spec_id=spec_id, status=status, project_id=project_id
     )
@@ -119,7 +119,7 @@ async def ingest_documents(
         for source, chunks, path in sources.values():
             text = path.read_text(encoding="utf-8")
             title = str(parse_frontmatter(text)[0].get("title") or source.source_id)
-            project_id = chunks[0].project_id if chunks else "Personal-KB"
+            project_id = chunks[0].project_id if chunks else "CyberOS"
             await documents.put(source.source_id, title=title, content=text, project_id=project_id)
     return IngestReport(
         documents=len(sources),

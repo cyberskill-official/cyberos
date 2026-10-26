@@ -102,7 +102,7 @@ class PgVectorStore:
                     e.chunk.chunk_index,
                     e.vector,
                     observed_at,
-                    getattr(e.chunk, "project_id", "Personal-KB") or "Personal-KB",
+                    getattr(e.chunk, "project_id", "CyberOS") or "CyberOS",
                 )
                 for e in added
                 if e.key not in already_open
@@ -159,7 +159,7 @@ class PgVectorStore:
                 content=r["content"],
                 revision=r["revision"],
                 score=float(r["score"]),
-                project_id=r["project_id"] if "project_id" in r else "Personal-KB",
+                project_id=r["project_id"] if "project_id" in r else "CyberOS",
             )
             for r in rows
         ]
@@ -198,7 +198,7 @@ class PgVectorStore:
                     content=r["content"],
                     revision=r["revision"],
                     score=float(r["score"]),
-                    project_id=r["project_id"] if "project_id" in r else "Personal-KB",
+                    project_id=r["project_id"] if "project_id" in r else "CyberOS",
                 )
                 for r in rows
             ]

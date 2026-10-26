@@ -37,13 +37,13 @@ async def ensure_schema(pool: PoolLike, *, schema: str, dimensions: int) -> bool
         await connection.execute(_SCHEMA_SQL.replace("{dimensions}", str(dimensions)))
         # Zero-downtime column migration for pre-existing schemas
         await connection.execute(
-            f"ALTER TABLE {schema}.chunks ADD COLUMN IF NOT EXISTS project_id text NOT NULL DEFAULT 'Personal-KB'"
+            f"ALTER TABLE {schema}.chunks ADD COLUMN IF NOT EXISTS project_id text NOT NULL DEFAULT 'CyberOS'"
         )
         await connection.execute(
             f"CREATE INDEX IF NOT EXISTS chunks_project_id ON {schema}.chunks (project_id)"
         )
         await connection.execute(
-            f"ALTER TABLE {schema}.documents ADD COLUMN IF NOT EXISTS project_id text NOT NULL DEFAULT 'Personal-KB'"
+            f"ALTER TABLE {schema}.documents ADD COLUMN IF NOT EXISTS project_id text NOT NULL DEFAULT 'CyberOS'"
         )
         # Zero-downtime migration for Full-Text Search (tsv)
         await connection.execute(

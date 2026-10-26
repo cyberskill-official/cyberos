@@ -6,3 +6,4 @@ __pycache__/
 backend/tests/reports/
 backend/evaluation_report*.csv
 knowledge/
+.cursor/

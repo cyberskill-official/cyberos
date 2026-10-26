@@ -71,7 +71,7 @@ async def test_each_chunk_becomes_one_point_with_its_provenance(tmp_path, qdrant
         "chunk_index": 1,
         "valid_from": T1.isoformat(),
         "valid_to": None,
-        "project_id": "Personal-KB",
+        "project_id": "CyberOS",
     }
 
 
