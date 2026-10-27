@@ -14,7 +14,7 @@
 -- ==============================================================================================================
 
 -- ==============================================================================================================
--- Tables (68): columns, constraints, row-level security, policies, indexes, triggers, privileges
+-- Tables (69): columns, constraints, row-level security, policies, indexes, triggers, privileges
 -- ==============================================================================================================
 
 CREATE TABLE public.adapter_configs (
@@ -526,6 +526,17 @@ CREATE TRIGGER evidence_reviewer_history_guard BEFORE DELETE OR UPDATE ON public
 GRANT SELECT ON TABLE public.evidence_reviewer_designations TO authenticated;
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, UPDATE ON TABLE public.evidence_reviewer_designations TO service_role;
 
+CREATE TABLE public.export_files (
+  export_id uuid NOT NULL,
+  files jsonb NOT NULL,
+  created_at timestamp with time zone DEFAULT now() NOT NULL,
+  CONSTRAINT export_files_export_id_fkey FOREIGN KEY (export_id) REFERENCES exports(id),
+  CONSTRAINT export_files_pkey PRIMARY KEY (export_id)
+);
+ALTER TABLE public.export_files ENABLE ROW LEVEL SECURITY;
+CREATE TRIGGER export_files_immutable BEFORE DELETE OR UPDATE ON public.export_files FOR EACH ROW EXECUTE FUNCTION forbid_change();
+CREATE TRIGGER export_files_no_truncate BEFORE TRUNCATE ON public.export_files FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
+
 CREATE TABLE public.export_runs (
   id uuid DEFAULT gen_random_uuid() NOT NULL,
   export_id text NOT NULL,
@@ -569,6 +580,7 @@ CREATE TABLE public.exports (
 ALTER TABLE public.exports ENABLE ROW LEVEL SECURITY;
 CREATE POLICY exports_member_read ON public.exports AS PERMISSIVE FOR SELECT TO PUBLIC USING (is_member_here(project_id));
 CREATE TRIGGER exports_immutable BEFORE DELETE OR UPDATE ON public.exports FOR EACH ROW EXECUTE FUNCTION forbid_change();
+CREATE TRIGGER exports_keep_archive_files AFTER INSERT ON public.exports FOR EACH ROW WHEN ((new.kind = 'project-archive'::text)) EXECUTE FUNCTION keep_archive_files();
 CREATE TRIGGER exports_no_truncate BEFORE TRUNCATE ON public.exports FOR EACH STATEMENT EXECUTE FUNCTION forbid_truncate();
 GRANT SELECT ON TABLE public.exports TO authenticated;
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE public.exports TO service_role;
@@ -1649,7 +1661,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (194 names, 194 signatures): final definitions after all migrations
+-- Functions (195 names, 195 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3039,7 +3051,7 @@ CREATE OR REPLACE FUNCTION public.export_archive_response(p_export uuid, p_actor
  SET search_path TO 'public'
  SET "TimeZone" TO 'UTC'
 AS $function$
-declare e exports; v_history jsonb; v_files jsonb := '{}'::jsonb; r jsonb; v_id uuid; v_body jsonb;
+declare e exports; v_history jsonb; v_files jsonb := '{}'::jsonb; v_kept jsonb; r jsonb; v_id uuid; v_body jsonb;
 begin
   select * into e from exports where id = p_export and kind = 'project-archive';
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
@@ -3051,13 +3063,14 @@ begin
    where (request_id in (select request_id from draft_versions where project_id = e.project_id)
        or request_id in (select request_id from decisions where project_id = e.project_id))
      and created_at <= e.created_at;
+  select files into v_kept from export_files where export_id = e.id;   -- kept at export time; null for an export made before 0093
   for r in select x from jsonb_array_elements(e.manifest -> 'records') x loop
     v_id := (r ->> 'id')::uuid;
-    v_body := case r ->> 'type'
+    v_body := case when v_kept is not null then v_kept -> (r ->> 'path') else case r ->> 'type'
       when 'package_revision' then (select content from package_revisions where id = v_id and project_id = e.project_id)
       when 'decision' then (select to_jsonb(d) from decisions d where d.id = v_id and d.project_id = e.project_id)
       when 'review' then (select to_jsonb(rv) from reviews rv where rv.id = v_id and rv.project_id = e.project_id)
-      when 'draft_version' then (select content from draft_versions where id = v_id and project_id = e.project_id) end;
+      when 'draft_version' then (select content from draft_versions where id = v_id and project_id = e.project_id) end end;
     if v_body is null or canonical_sha256(v_body) is distinct from r ->> 'sha256' then
       raise exception 'ERR_CONFLICT: export % no longer matches its manifest (%)', p_export, r ->> 'path' using errcode = 'P0001';
     end if;
@@ -3674,7 +3687,8 @@ CREATE OR REPLACE FUNCTION public.import_project_archive(p_project uuid, p_archi
  SET "TimeZone" TO 'UTC'
 AS $function$
 declare
-  c_uuid constant text := '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$';
+  -- lower case only, as every export writes ids: an upper-case spelling of a listed id is refused, not taken as a new record (review medium 2)
+  c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
   c_sha  constant text := '^[0-9a-f]{64}$';
   v_resp jsonb; m jsonb; v_files jsonb; v_hist jsonb; v_objs jsonb; v_map jsonb := coalesce(p_identity_map, '{}'::jsonb);
   v_origin text := nullif(btrim(coalesce(p_origin, '')), ''); v_export uuid; v_msha text; ex exports; v_prov text;
@@ -3786,8 +3800,13 @@ begin
       end if;
       v_here := case r ->> 'type'
         when 'package_revision' then (select content_sha256 from package_revisions where id = (r ->> 'id')::uuid and project_id = p_project)
-        when 'decision' then (select canonical_sha256(to_jsonb(d)) from decisions d where d.id = (r ->> 'id')::uuid and d.project_id = p_project)
-        when 'review' then (select canonical_sha256(to_jsonb(rv)) from reviews rv where rv.id = (r ->> 'id')::uuid and rv.project_id = p_project)
+        -- a decision or review row is compared on the fields the archived file carries: a column added after the export does not make it differ
+        when 'decision' then (select canonical_sha256((select jsonb_object_agg(key, value) from jsonb_each(to_jsonb(d)) where v_body ? key))
+                                from decisions d where d.id = (r ->> 'id')::uuid and d.project_id = p_project
+                                 and not exists (select 1 from jsonb_object_keys(v_body) f where not to_jsonb(d) ? f))
+        when 'review' then (select canonical_sha256((select jsonb_object_agg(key, value) from jsonb_each(to_jsonb(rv)) where v_body ? key))
+                              from reviews rv where rv.id = (r ->> 'id')::uuid and rv.project_id = p_project
+                               and not exists (select 1 from jsonb_object_keys(v_body) f where not to_jsonb(rv) ? f))
         when 'draft_version' then (select content_sha256 from draft_versions where id = (r ->> 'id')::uuid and project_id = p_project) end;
       if v_here = r ->> 'sha256' then v_status := 'held';
       elsif v_here is not null then v_status := 'differs';
@@ -3875,9 +3894,29 @@ begin
                                                'claimed_actor', r ->> 'actor_id', 'status', v_status);
   end loop;
 
-  -- identity mapping: the identity map, else the same id when the export is recorded here and the id is an admitted user
+  -- identity mapping: the identity map, else the same id when the export is recorded here and the id is an admitted user.
+  -- The map names only actors of this archive; an actor this installation knows maps to itself or not at all, and any other maps to
+  -- a different admitted user who is not also an actor of the archive, so no claim is relabelled onto someone else (review medium 1).
   for v_actor in select distinct a from (
       select x ->> 'claimed_actor' a from jsonb_array_elements(v_claims) x union all select m #>> '{export,actor}') s where a is not null loop
+    v_actors := v_actors || jsonb_build_object(v_actor, 'null'::jsonb);
+  end loop;
+  for k, v in select key, value from jsonb_each(v_map) loop
+    if not v_actors ? k then
+      raise exception 'ERR_UNPROCESSABLE: identity map: % is not an actor of this archive', left(k, 100) using errcode = 'P0001';
+    end if;
+    if v #>> '{}' = k then continue; end if;   -- confirming an id as itself relabels nobody
+    if exists (select 1 from users where id::text = k) then
+      raise exception 'ERR_UNPROCESSABLE: identity map: % is a user of this installation and keeps its own id', k using errcode = 'P0001';
+    end if;
+    if v_actors ? (v #>> '{}') then
+      raise exception 'ERR_UNPROCESSABLE: identity map: % is itself an actor of this archive; two actors cannot become one user', v #>> '{}' using errcode = 'P0001';
+    end if;
+  end loop;
+  if (select count(distinct value) from jsonb_each(v_map)) <> (select count(*) from jsonb_each(v_map)) then
+    raise exception 'ERR_UNPROCESSABLE: identity map: two archive actors map to the same user' using errcode = 'P0001';
+  end if;
+  for v_actor in select key from jsonb_each(v_actors) loop
     v_actors := v_actors || jsonb_build_object(v_actor, case
       when v_map ? v_actor then v_map -> v_actor
       when v_prov = 'recorded-export' and v_actor ~ c_uuid and is_admitted(v_actor::uuid) then to_jsonb(v_actor)
@@ -4046,6 +4085,30 @@ AS $function$
   select coalesce(p.tier, 'T2') from inference_jobs j left join profiles p on p.id = j.profile_id where j.id = p_job
 $function$;
 GRANT EXECUTE ON FUNCTION public.job_required_tier(p_job uuid) TO service_role;
+
+-- keep_archive_files
+CREATE OR REPLACE FUNCTION public.keep_archive_files()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+ SET "TimeZone" TO 'UTC'
+AS $function$
+declare v_files jsonb := '{}'::jsonb; r jsonb; v_id uuid; v_body jsonb;
+begin
+  for r in select x from jsonb_array_elements(coalesce(new.manifest -> 'records', '[]'::jsonb)) x loop
+    v_id := (r ->> 'id')::uuid;
+    v_body := case r ->> 'type'
+      when 'package_revision' then (select content from package_revisions where id = v_id and project_id = new.project_id)
+      when 'decision' then (select to_jsonb(d) from decisions d where d.id = v_id and d.project_id = new.project_id)
+      when 'review' then (select to_jsonb(rv) from reviews rv where rv.id = v_id and rv.project_id = new.project_id)
+      when 'draft_version' then (select content from draft_versions where id = v_id and project_id = new.project_id) end;
+    if v_body is not null then v_files := v_files || jsonb_build_object(r ->> 'path', v_body); end if;
+  end loop;
+  insert into export_files (export_id, files) values (new.id, v_files);
+  return null;
+end $function$;
+GRANT EXECUTE ON FUNCTION public.keep_archive_files() TO service_role;
 
 -- log_and_return
 CREATE OR REPLACE FUNCTION public.log_and_return(p_request_id uuid, p_op text, p_actor uuid, p_resp jsonb)

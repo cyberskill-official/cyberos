@@ -290,3 +290,42 @@ describe("recovery into another database (the archive is all that is left)", () 
     } finally { await dst.close(); }
   });
 });
+
+describe("PR #363 review: no relabelled identities, one spelling per id, archives survive a later column", () => {
+  it("medium 1: the identity map cannot relabel a user this installation knows, name an actor the archive does not have, or merge actors", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const before = await footprint();
+    // demo is a known user and an actor of this archive: mapping demo onto stephen would put stephen's id on demo's claims
+    await expect(importArchive(db, { archive: archiveOf(e), map: { [U.demo]: U.stephen } })).rejects.toThrow(/is a user of this installation and keeps its own id/);
+    await expect(importArchive(db, { archive: archiveOf(e), map: { [randomUUID()]: U.stephen } })).rejects.toThrow(/is not an actor of this archive/);
+    expect(await footprint()).toEqual(before);
+    // confirming a known id as itself relabels nobody and imports
+    const out = await importArchive(db, { archive: archiveOf(e), map: { [U.demo]: U.demo } });
+    expect(out.status).toBe("imported");
+  });
+
+  it("medium 2: an upper-case spelling of a record id is refused, so one record cannot be listed twice under two spellings", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    const a = unrecorded(archiveOf(e));   // an edited manifest is no longer the recorded export: S states an origin
+    const r0 = a.manifest.records[0]; const upper = String(r0.id).toUpperCase();
+    a.manifest.records.push({ ...r0, id: upper, path: `records/${r0.type}s/${upper}.json` });
+    a.files[`records/${r0.type}s/${upper}.json`] = a.files[r0.path];
+    const before = await footprint();
+    await expect(importArchive(db, { archive: a, origin: "by hand" })).rejects.toThrow(/ERR_UNPROCESSABLE: a manifest record is not/);
+    expect(await footprint()).toEqual(before);
+  });
+
+  it("medium 3: after a column is added to decisions, the archive still downloads with its kept files and its decisions import as held", async () => {
+    const e = await rpc("export_project_archive", [project, U.stephen, rid()]);
+    expect(e.manifest.records.some((r: Json) => r.type === "decision")).toBe(true);
+    await db.query(`alter table decisions add column review_later_note text`);   // a later migration's column
+    try {
+      const again = await rpc("export_archive_response", [e.export_id, U.stephen]);
+      expect(again.status).toBe("exported");
+      expect(again.files).toEqual(e.files);
+      const out = await importArchive(db, { archive: archiveOf(e) });
+      expect(out.provenance).toBe("recorded-export");
+      expect(out.records).toMatchObject({ differs: 0, held: e.manifest.records.length });
+    } finally { await db.query(`alter table decisions drop column review_later_note`); }
+  });
+});
