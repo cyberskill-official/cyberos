@@ -11,6 +11,14 @@ import {
 import { contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
 import { requestOriginFrom } from "@/db/server";
 import { GET as signin } from "@/app/auth/signin/route";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import { NextRequest } from "next/server";
+import { middleware } from "@/middleware";
+import { HSTS, NOSNIFF } from "@/security/headers";
+import { Gate } from "@/ui/Shell";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
 const GOOD = {
   [ENV.appOrigin]: "https://sdd.example.org",
@@ -133,5 +141,42 @@ describe("sign-in sends the configured domain and has no default (T-DIST01-01)",
       expect(body.message).toContain(ENV.signInDomain);
       expect(auth.calls).toEqual([]);
     }
+  });
+});
+
+describe("a missing configuration value refuses by name instead of failing the response (T-DIST01-01, PR #361 review)", () => {
+  const savedUrl = process.env[ENV.supabaseUrl];
+  const savedName = process.env[ENV.organizationName];
+  afterEach(() => {
+    if (savedUrl === undefined) delete process.env[ENV.supabaseUrl]; else process.env[ENV.supabaseUrl] = savedUrl;
+    if (savedName === undefined) delete process.env[ENV.organizationName]; else process.env[ENV.organizationName] = savedName;
+  });
+
+  it("the middleware answers 503 naming NEXT_PUBLIC_SUPABASE_URL, with the security headers and connect-src 'self' only", async () => {
+    for (const v of [undefined, "not a url"]) {
+      if (v === undefined) delete process.env[ENV.supabaseUrl]; else process.env[ENV.supabaseUrl] = v;
+      for (const path of ["/", "/auth/signin", "/api/v1/projects"]) {
+        const r = await middleware(new NextRequest(`https://sdd.example.org${path}`, { headers: { host: "sdd.example.org" } }));
+        expect(r.status).toBe(503);
+        const body = await r.json();
+        expect(body.error).toBe("CONFIGURATION");
+        expect(body.message).toContain(ENV.supabaseUrl);
+        if (v) expect(body.message).not.toContain(v);
+        const csp = r.headers.get("content-security-policy") ?? "";
+        expect(csp.split("; ").find((d) => d.startsWith("connect-src "))).toBe("connect-src 'self'");
+        expect(r.headers.get("x-content-type-options")).toBe(NOSNIFF);
+        expect(r.headers.get("strict-transport-security")).toBe(HSTS);
+      }
+    }
+  });
+
+  it("the signed-out prompt names the configured organization, and without one says sign-in is not configured", () => {
+    process.env[ENV.organizationName] = "Example Organization";
+    expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out" }))).toContain("Sign in with your Example Organization Google account");
+    delete process.env[ENV.organizationName];
+    const html = renderToStaticMarkup(createElement(Gate, { state: "signed-out" }));
+    expect(html).toContain("Sign-in is not configured");
+    expect(html).toContain(ENV.organizationName);
+    expect(html).not.toContain("/auth/signin");
   });
 });

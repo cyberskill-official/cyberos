@@ -13,11 +13,22 @@ import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
 import { newNonce, securityHeaders } from "@/security/headers";
+import { InstallationConfigError } from "@/config/installation";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
   const path = req.nextUrl.pathname;
-  const sec = securityHeaders({ nonce: newNonce(), host: req.headers.get("host") ?? req.nextUrl.host, dev: process.env.NODE_ENV === "development" });
+  const host = req.headers.get("host") ?? req.nextUrl.host;
+  const dev = process.env.NODE_ENV === "development";
+  let sec: Record<string, string>;
+  try { sec = securityHeaders({ nonce: newNonce(), host, dev }); } catch (e) {
+    // a missing or malformed NEXT_PUBLIC_SUPABASE_URL (T-DIST01-01): every response is refused 503 naming the variable,
+    // with the same headers and a connect-src of the application only, never a bare 500
+    if (!(e instanceof InstallationConfigError)) throw e;
+    const res = NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });
+    for (const [k, v] of Object.entries(securityHeaders({ nonce: newNonce(), host, dev, connect: [] }))) res.headers.set(k, v);
+    return res;
+  }
   const queued: Array<[string, string, CookieOptions]> = [];
   // writes go to the response (Set-Cookie) and to the request seen by the page or route handler downstream
   const sink: CookieSink = { set: (n, v, o) => { queued.push([n, v, o]); if (o.maxAge === 0) req.cookies.delete(n); else req.cookies.set(n, v); } };
