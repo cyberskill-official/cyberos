@@ -9,7 +9,9 @@ export default defineConfig({
   // at a time there; in-process PGlite runs stay parallel (PRG-291, remote-serial).
   test: { include: ["tests/**/*.test.ts"], testTimeout: 60000, hookTimeout: 60000,
           // what next.config's experimental.authInterrupts sets in the app, so forbidden() works in page-render tests
-          env: { __NEXT_EXPERIMENTAL_AUTH_INTERRUPTS: "true" },
+          // installation configuration (T-DIST01-01) has no defaults: tests run as a fictitious organization on a reserved
+          // domain; APP_ORIGIN stays unset so the cookie tests derive the origin from each request
+          env: { __NEXT_EXPERIMENTAL_AUTH_INTERRUPTS: "true", GOOGLE_WORKSPACE_DOMAIN: "example.org", ORGANIZATION_NAME: "Example Organization" },
           fileParallelism: !process.env.STAGING_DATABASE_URL,
           // Vitest's default (cores - 1) is one worker on CI's two-core runner, so PGlite files ran one at a time there
           maxWorkers: Math.max(2, availableParallelism() - 1),
