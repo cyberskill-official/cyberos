@@ -21,9 +21,11 @@ from qdrant_client import models
 
 from cyberos_ai.api.deps import require_admin
 from cyberos_ai.core.access import Access
-from cyberos_ai.services.ingestion import ingest_documents
+from cyberos_ai.services.ingestion import ingest_normalized
+from cyberos_ai.services.normalized import normalized_from_path
 
 log = logging.getLogger(__name__)
+DEFAULT_PROJECT = "CyberOS"
 
 # the data hub reads and writes every document, whoever may read it: admins only (PoC-B)
 router = APIRouter(prefix="/api/v1/data", tags=["data-hub"], dependencies=[Depends(require_admin)])
@@ -208,16 +210,26 @@ async def _run_async_ingestion(request: Request, spec_file: Path, spec_id: str) 
         log.info("[DataHub] Bắt đầu background ingestion cho: %s", spec_id)
         embedder = getattr(request.app.state.retriever, "_embedder", None)
         stores = request.app.state.stores
-        await ingest_documents(
-            [spec_file],
-            embedder=embedder,
-            vectors=stores.vectors,
-            documents=stores.documents,
-            observed_at=datetime.now(UTC),
+        doc = normalized_from_path(spec_file)
+        report = await ingest_normalized(
+            [doc], embedder=embedder, vectors=stores.vectors, documents=stores.documents, observed_at=datetime.now(UTC)
         )
+        await _stale(request, report.changed, doc.project_id)
         log.info("[DataHub] Hoàn tất background ingestion cho: %s", spec_id)
     except Exception as e:
         log.exception("[DataHub] Lỗi trong background ingestion cho %s: %s", spec_id, e)
+
+
+async def _stale(request: Request, changed: bool, *project_ids: str) -> None:
+    """Cached answers of these projects were built on what just changed: no longer served (PoC-B)."""
+    cache = getattr(request.app.state, "cache", None)
+    if changed and cache is not None:
+        for project_id in project_ids:
+            await cache.bump_version(project_id)
+
+
+def _read(path: Path) -> str:
+    return path.read_text(encoding="utf-8") if path.exists() else ""
 
 
 # --- Endpoints ---
@@ -444,6 +456,8 @@ async def delete_document(spec_id: str, request: Request) -> dict[str, Any]:
         await stores.documents.delete(spec_id)
     except Exception as e:
         log.warning("[DataHub] Lỗi khi delete trong document store: %s", e)
+
+    await _stale(request, True, *{DEFAULT_PROJECT, extract_project(target_path, _read(target_path))})
 
     file_deleted = False
     if target_path.exists():

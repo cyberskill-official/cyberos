@@ -3,10 +3,12 @@ from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessage
 
 from cyberos_ai.api.chat import get_agent
+from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.main import create_app
 from tests.conftest import auth_headers, make_settings
 
 ME = "7b1e0000-0000-4000-8000-000000000001"
+CALLER = Access.of({PUBLIC, f"user:{ME}"})  # what the default test user may read
 
 
 class FakeAgent:
@@ -118,7 +120,9 @@ async def test_chat_hits_semantic_cache_on_first_turn(app, agent):
     app.state.cache = SemanticCache(redis)
 
     # Pre-populate cache
-    await app.state.cache.set("quy định nghỉ phép", "Nghỉ phép năm 12 ngày theo SPC-PAYROLL-01", project_id="CyberOS")
+    await app.state.cache.set(
+        "quy định nghỉ phép", "Nghỉ phép năm 12 ngày theo SPC-PAYROLL-01", project_id="CyberOS", access=CALLER
+    )
 
     # Turn 0: should hit cache without invoking agent
     resp = await post(app, {"session_id": "s_cache_1", "message": "  Quy định nghỉ phép  "})
@@ -148,7 +152,7 @@ async def test_chat_stream_hits_semantic_cache(app, agent):
     app.state.memory = SessionMemoryManager(redis, summarizer=None, threshold_tokens=100_000)
     app.state.cache = SemanticCache(redis)
 
-    await app.state.cache.set("chính sách bhxh", "BHXH đóng 8% người lao động", project_id="CyberOS")
+    await app.state.cache.set("chính sách bhxh", "BHXH đóng 8% người lao động", project_id="CyberOS", access=CALLER)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -162,4 +166,3 @@ async def test_chat_stream_hits_semantic_cache(app, agent):
     body = response.text
     assert "⚡ Trả lời tức thì từ Semantic Cache..." in body
     assert "BHXH đóng 8% người lao động" in body
-

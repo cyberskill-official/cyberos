@@ -11,7 +11,8 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, StringConstraints
 
-from cyberos_ai.api.deps import scoped_context
+from cyberos_ai.api.deps import current_access, scoped_context
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.auth import CurrentUser, current_user
 from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent
 from cyberos_ai.services.semantic_cache import SemanticCache
@@ -143,6 +144,7 @@ async def _wrap_stream_with_cache(
     cache: SemanticCache,
     query: str,
     project_id: str,
+    access: Access,
 ) -> AsyncIterator[dict]:
     accumulated_text: list[str] = []
     async for event in events:
@@ -153,7 +155,7 @@ async def _wrap_stream_with_cache(
         elif event.get("type") == "done":
             full_answer = "".join(accumulated_text)
             if full_answer:
-                asyncio.create_task(cache.set(query, full_answer, project_id=project_id))
+                asyncio.create_task(cache.set(query, full_answer, project_id=project_id, access=access))
         yield event
 
 
@@ -164,6 +166,7 @@ async def chat(
     user: User,
     agent: Agent,
     tool_ctx: Context,
+    access: Annotated[Access, Depends(current_access)],
     cache: Cache = None,
 ) -> ChatResponse:
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
@@ -173,7 +176,7 @@ async def chat(
 
     # Multi-turn context bleed safety: only consult semantic cache when history is empty
     if cache is not None and len(history) == 0:
-        cached_hit = await cache.get(body.message, project_id=project_id)
+        cached_hit = await cache.get(body.message, project_id=project_id, access=access)
         if cached_hit:
             answer_text = str(cached_hit.get("answer", ""))
             if memory:
@@ -193,7 +196,7 @@ async def chat(
     answer = await agent.ask(user.id, body.session_id, body.message, tool_ctx)
     answer_text = str(answer.content)
     if cache is not None and len(history) == 0 and answer_text:
-        asyncio.create_task(cache.set(body.message, answer_text, project_id=project_id))
+        asyncio.create_task(cache.set(body.message, answer_text, project_id=project_id, access=access))
     return ChatResponse(session_id=body.session_id, answer=answer_text)
 
 
@@ -204,6 +207,7 @@ async def chat_stream(
     user: User,
     agent: Agent,
     tool_ctx: Context,
+    access: Annotated[Access, Depends(current_access)],
     cache: Cache = None,
 ) -> StreamingResponse:
     """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
@@ -213,7 +217,7 @@ async def chat_stream(
 
     # Multi-turn context bleed safety: only consult semantic cache when history is empty
     if cache is not None and len(history) == 0:
-        cached_hit = await cache.get(body.message, project_id=project_id)
+        cached_hit = await cache.get(body.message, project_id=project_id, access=access)
         if cached_hit:
             answer_text = str(cached_hit.get("answer", ""))
 
@@ -239,7 +243,7 @@ async def chat_stream(
 
     events = agent.stream(user.id, body.session_id, body.message, tool_ctx)
     if cache is not None and len(history) == 0:
-        events = _wrap_stream_with_cache(events, cache, body.message, project_id)
+        events = _wrap_stream_with_cache(events, cache, body.message, project_id, access)
     return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
 
 

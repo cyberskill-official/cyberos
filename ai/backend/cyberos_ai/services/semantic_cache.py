@@ -2,8 +2,10 @@
 
 Provides sub-20ms instant responses for repeated single-turn queries.
 - L1 Exact query matching with SHA-256 hash.
+- Served only to readers with the same principals (PoC-B): the key carries Access.cache_tag(), so an answer built
+  from a document one reader may read is never served to another, nor to the same reader once a membership is gone.
 - O(1) Versioned Cache Invalidation:
-  Key format: `kb:cache:{project_id}:{version}:{query_hash}`
+  Key format: `kb:cache:{project_id}:{version}:{access_tag}:{query_hash}`
   When documents/proposals change, `bump_version(project_id)` increments
   `kb:cache_version:{project_id}`, instantly invalidating all entries for that project.
 - Multi-turn safety: Lookups ONLY occur on single-turn queries (empty history).
@@ -18,6 +20,8 @@ import time
 from typing import Any
 
 from redis.asyncio import Redis
+
+from cyberos_ai.core.access import Access
 
 log = logging.getLogger(__name__)
 
@@ -61,10 +65,10 @@ class SemanticCache:
             log.warning("[SemanticCache] Failed to bump cache version for %s: %s", project_id, exc)
             return 1
 
-    def _cache_key(self, project_id: str, version: str, q_hash: str) -> str:
-        return f"kb:cache:{project_id}:{version}:{q_hash}"
+    def _cache_key(self, project_id: str, version: str, access: Access, q_hash: str) -> str:
+        return f"kb:cache:{project_id}:{version}:{access.cache_tag()}:{q_hash}"
 
-    async def get(self, query: str, project_id: str = "CyberOS") -> dict[str, Any] | None:
+    async def get(self, query: str, project_id: str = "CyberOS", *, access: Access) -> dict[str, Any] | None:
         """Look up cached response for single-turn query. Returns None on cache miss or error."""
         normalized = normalize_query(query)
         if not normalized:
@@ -72,7 +76,7 @@ class SemanticCache:
         q_h = query_hash(normalized)
         try:
             version = await self.get_version(project_id)
-            key = self._cache_key(project_id, version, q_h)
+            key = self._cache_key(project_id, version, access, q_h)
             raw = await self._redis.get(key)
             if not raw:
                 return None
@@ -89,6 +93,8 @@ class SemanticCache:
         answer: str,
         citations: list[str] | None = None,
         project_id: str = "CyberOS",
+        *,
+        access: Access,
         ttl_seconds: int | None = None,
     ) -> bool:
         """Store response in cache under current project epoch version."""
@@ -99,7 +105,7 @@ class SemanticCache:
         ttl = ttl_seconds if ttl_seconds is not None else self._default_ttl
         try:
             version = await self.get_version(project_id)
-            key = self._cache_key(project_id, version, q_h)
+            key = self._cache_key(project_id, version, access, q_h)
             payload = json.dumps(
                 {
                     "query": query,

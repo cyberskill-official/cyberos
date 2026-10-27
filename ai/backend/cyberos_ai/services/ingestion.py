@@ -36,6 +36,11 @@ class IngestReport:
     acl_changed: int = 0  # documents whose chunks moved to a new ACL (PoC-B)
     deleted: int = 0  # documents gone from their source: chunks closed, document removed
 
+    @property
+    def changed(self) -> bool:
+        """Whether answers cached before this run may be wrong, or readable by someone who may no longer read them."""
+        return bool(self.added or self.closed or self.acl_changed or self.deleted)
+
 
 def doc_chunks(doc: NormalizedDoc) -> list[SpecChunk]:
     """The chunks of a document as it is now; a deleted one has none."""
