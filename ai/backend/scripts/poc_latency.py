@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from cyberos_ai.bootstrap import services
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import get_settings
 
 DATASET = Path("qa_golden_dataset.csv")
@@ -37,11 +38,11 @@ async def main(runs: int, backend: str | None) -> dict:
     if backend:
         settings = settings.model_copy(update={"memory_backend": backend})
     async with services(settings) as s:
-        await s.retriever.search(asked[0])  # loading the models is not search time
+        await s.retriever.search(asked[0], access=Access.everything())  # loading the models is not search time
         for _ in range(runs):
             for question in asked:
                 started = time.perf_counter()
-                await s.retriever.search(question)
+                await s.retriever.search(question, access=Access.everything())
                 timings.append((time.perf_counter() - started) * 1000)
     return {
         "backend": settings.memory_backend,

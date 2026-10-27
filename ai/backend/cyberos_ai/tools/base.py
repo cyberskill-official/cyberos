@@ -9,11 +9,12 @@ and turns into an answer, so one failing tool never crashes a chat.
 import asyncio
 import logging
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 
 log = logging.getLogger(__name__)
@@ -23,10 +24,24 @@ MIN_DESCRIPTION_WORDS = 10
 
 @dataclass(frozen=True)
 class ToolContext:
-    """Services a tool may use, injected per call."""
+    """Services a tool may use, injected per call. The root context holds the raw stores, which need an Access on
+    every read: a tool run on it fails. scoped(access) gives the context of one reader (PoC-B)."""
 
-    retriever: Any  # services.retrieval.HybridRetriever
-    documents: Any  # services.memory_ports.DocumentStore
+    retriever: Any  # services.retrieval.HybridRetriever, or a ScopedRetriever once scoped
+    documents: Any  # services.memory_ports.DocumentStore, or a ScopedDocuments once scoped
+    access: Access | None = None  # whose context this is; None on the root
+
+    def scoped(self, access: Access) -> "ToolContext":
+        from cyberos_ai.services.scoped import ScopedDocuments, ScopedRetriever
+
+        if self.access is not None:
+            raise ValueError("this context is already scoped: scope the root context")
+        return replace(
+            self,
+            retriever=ScopedRetriever(self.retriever, access) if self.retriever is not None else None,
+            documents=ScopedDocuments(self.documents, access) if self.documents is not None else None,
+            access=access,
+        )
 
 
 class BaseAgentTool(BaseModel):

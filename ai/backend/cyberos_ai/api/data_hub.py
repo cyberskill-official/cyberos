@@ -758,7 +758,7 @@ async def test_retrieval(body: RetrievalTestRequest, request: Request) -> Retrie
 
     start_time = time.perf_counter()
     try:
-        hits = await retriever.search(body.query, project_id=body.project_id)
+        hits = await retriever.search(body.query, project_id=body.project_id, access=Access.everything())
     except Exception as e:
         log.exception("[DataHub] Lỗi trong sandbox retrieve: %s", e)
         raise HTTPException(status_code=500, detail=f"Lỗi khi thực hiện truy hồi: {e}")

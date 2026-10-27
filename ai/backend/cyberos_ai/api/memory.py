@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request
 from pydantic import AwareDatetime, BaseModel, StringConstraints
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.retrieval import HybridRetriever, SearchResult
 
@@ -33,7 +34,8 @@ def get_retriever(request: Request) -> HybridRetriever:
 @router.post("/search")
 async def search(body: SearchRequest, retriever: Annotated[HybridRetriever, Depends(get_retriever)]) -> SearchResponse:
     started = time.perf_counter()
-    results = await retriever.search(body.query, as_of=body.as_of)
+    # Task 5 stopgap (PoC-B): reads everything until the search takes the asker's access (Task 6)
+    results = await retriever.search(body.query, as_of=body.as_of, access=Access.everything())
     took_ms = round((time.perf_counter() - started) * 1000)
     log.info("[memory.search] %d results in %d ms", len(results), took_ms)
     return SearchResponse(query=body.query, results=results, took_ms=took_ms)

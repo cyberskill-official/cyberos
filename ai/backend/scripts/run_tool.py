@@ -10,6 +10,7 @@ import asyncio
 import json
 
 from cyberos_ai.bootstrap import services
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.tools.registry import ToolRegistry
 
@@ -17,7 +18,7 @@ from cyberos_ai.tools.registry import ToolRegistry
 async def main(name: str, args: dict) -> None:
     registry = ToolRegistry.discover()
     async with services(get_settings()) as built:
-        print(await registry.execute(name, args, built.tool_context))
+        print(await registry.execute(name, args, built.tool_context.scoped(Access.everything())))
 
 
 if __name__ == "__main__":

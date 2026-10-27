@@ -8,6 +8,16 @@ from collections.abc import Iterable
 
 from cyberos_ai.core.access import Access
 from cyberos_ai.services.memory_ports import DocumentStore, SpecDocument
+from cyberos_ai.services.retrieval import HybridRetriever, SearchResult
+
+
+class ScopedRetriever:
+    def __init__(self, retriever: HybridRetriever, access: Access) -> None:
+        self._retriever = retriever
+        self.access = access
+
+    async def search(self, query: str, as_of=None, project_id: str | None = None) -> list[SearchResult]:
+        return await self._retriever.search(query, as_of, project_id, access=self.access)
 
 
 class ScopedDocuments:

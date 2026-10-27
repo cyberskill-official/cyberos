@@ -14,7 +14,8 @@ class FakeRetriever:
     def __init__(self, results=(), error=None):
         self.results, self.error, self.queries, self.as_ofs = list(results), error, [], []
 
-    async def search(self, query, as_of=None):
+    async def search(self, query, as_of=None, *, access):
+        self.accesses = [*getattr(self, "accesses", []), access]
         self.queries.append(query)
         self.as_ofs.append(as_of)
         if self.error:

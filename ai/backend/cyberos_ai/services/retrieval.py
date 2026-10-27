@@ -8,7 +8,7 @@ scored together, and the best few above a threshold are returned with the spec i
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Sequence
+from collections.abc import Awaitable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol, TypeVar
@@ -44,6 +44,10 @@ class Graph(Protocol):
     async def neighborhoods(
         self, terms: list[str], limit: int = ..., as_of: datetime | None = ..., *, access: Access
     ) -> list[GraphFact]: ...
+
+
+class Visibility(Protocol):
+    async def visible_ids(self, ids: Iterable[str], *, access: Access) -> set[str]: ...
 
 
 class Reranker(Protocol):
@@ -104,7 +108,9 @@ class HybridRetriever:
         term_extractor: TermExtractor,
         graph: Graph,
         reranker: Reranker,
+        documents: Visibility,
     ) -> None:
+        self._documents = documents
         self._embedder = embedder
         self._vectors = vectors
         self._term_extractor = term_extractor
@@ -112,16 +118,20 @@ class HybridRetriever:
         self._reranker = reranker
 
     async def search(
-        self, query: str, as_of: datetime | None = None, project_id: str | None = None
+        self, query: str, as_of: datetime | None = None, project_id: str | None = None, *, access: Access
     ) -> list[SearchResult]:
+        """What `access` may read, best first. The stores filter on it; the results are checked once more against
+        the documents' ACLs, so a store that lets a chunk through still never reaches the answer (PoC-B)."""
         started = time.perf_counter()
         (semantic, semantic_ms), (fts, fts_ms), (relational, relational_ms) = await asyncio.gather(
-            _timed(self._semantic(query, as_of, project_id)),
-            _timed(self._fts(query, as_of, project_id)),
-            _timed(self._relational(query, as_of)),
+            _timed(self._semantic(query, as_of, project_id, access)),
+            _timed(self._fts(query, as_of, project_id, access)),
+            _timed(self._relational(query, as_of, access)),
         )
         chunk_candidates = _fuse_rrf(semantic, fts)
-        candidates = list({c.rerank_text: c for c in [*chunk_candidates, *relational]}.values())
+        candidates = await self._readable(
+            list({c.rerank_text: c for c in [*chunk_candidates, *relational]}.values()), access
+        )
         try:
             scores, rerank_ms = await _timed(self._reranker.score(query, [c.rerank_text for c in candidates]))
         except DependencyUnavailableError as error:
@@ -148,12 +158,20 @@ class HybridRetriever:
         )
         return [r for r in ranked if r.score >= MIN_SCORE][:TOP_K]
 
-    async def _semantic(self, query: str, as_of: datetime | None, project_id: str | None = None) -> list[_Candidate]:
+    async def _readable(self, candidates: list[_Candidate], access: Access) -> list[_Candidate]:
+        """The candidates every source of which the reader may read; a fact with one hidden source is dropped whole."""
+        ids = {i for c in candidates for i in c.result.spec_ids}
+        visible = await self._documents.visible_ids(ids, access=access) if ids else set()
+        kept = [c for c in candidates if c.result.spec_ids and set(c.result.spec_ids) <= visible]
+        if len(kept) < len(candidates):
+            log.warning("[HybridRetriever] %d results dropped by the ACL re-check", len(candidates) - len(kept))
+        return kept
+
+    async def _semantic(
+        self, query: str, as_of: datetime | None, project_id: str | None, access: Access
+    ) -> list[_Candidate]:
         [vector] = await self._embedder.embed([query])
-        # Task 2 stopgap (PoC-B): every chunk until the search takes the asker's access (Task 5)
-        hits = await self._vectors.search(
-            vector, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=Access.everything()
-        )
+        hits = await self._vectors.search(vector, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=access)
         return [
             _Candidate(
                 rerank_text="\n".join([*h.headings, h.content]),
@@ -170,12 +188,14 @@ class HybridRetriever:
             for h in hits
         ]
 
-    async def _fts(self, query: str, as_of: datetime | None, project_id: str | None = None) -> list[_Candidate]:
+    async def _fts(
+        self, query: str, as_of: datetime | None, project_id: str | None, access: Access
+    ) -> list[_Candidate]:
         if not hasattr(self._vectors, "search_fts"):
             return []
         try:
             hits = await self._vectors.search_fts(
-                query, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=Access.everything()
+                query, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=access
             )
         except Exception as exc:
             log.warning("[HybridRetriever] fts search failed: %s", exc)
@@ -196,16 +216,14 @@ class HybridRetriever:
             for h in hits
         ]
 
-    async def _relational(self, query: str, as_of: datetime | None) -> list[_Candidate]:
+    async def _relational(self, query: str, as_of: datetime | None, access: Access) -> list[_Candidate]:
         # the graph only adds facts to the vector results: when it or the model naming its terms is down, the search
         # still answers from the vector side
         try:
             terms = await self._term_extractor.terms(query)
             facts = (
-                await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT, as_of=as_of, access=Access.everything())
-                if terms
-                else []
-            )  # Task 2 stopgap (PoC-B): every fact until the search takes the asker's access (Task 5)
+                await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT, as_of=as_of, access=access) if terms else []
+            )
         except (DependencyUnavailableError, openai.OpenAIError) as exc:
             log.warning("[HybridRetriever] graph side unavailable, vector results only: %s", type(exc).__name__)
             return []

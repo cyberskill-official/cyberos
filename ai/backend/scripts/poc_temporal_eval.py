@@ -31,6 +31,7 @@ import yaml
 from qdrant_client import models
 
 from cyberos_ai.bootstrap import services
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.services.embedding import EmbeddingService
@@ -387,7 +388,7 @@ def summarize(report: dict) -> dict:
 async def ask(s, questions: list[dict], times: dict[str, datetime]) -> list[dict]:
     judged = []
     for q in questions:
-        results = await s.retriever.search(q["question"], as_of=times[q["as_of"]])
+        results = await s.retriever.search(q["question"], as_of=times[q["as_of"]], access=Access.everything())
         judged.append(judge(results, q))
     return judged
 
