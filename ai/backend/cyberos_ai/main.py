@@ -38,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.agent = build_chat_agent(built, settings, tools, load_prompt("agent_persona").system)
             yield
 
-    app = FastAPI(title="Personal KB Core", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="CyberOS AI Core", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.tools = tools
     secret = settings.supabase_jwt_secret
