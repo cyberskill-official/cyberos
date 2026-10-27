@@ -216,10 +216,10 @@ class DownMemory(SessionMemoryManager):
         super().__init__(fakeredis.FakeAsyncRedis(), summarizer=None, threshold_tokens=100_000)
         self.fail_on = fail_on
 
-    async def context_for_model(self, user_id, session_id, *, visible):
+    async def context_for_model(self, user_id, session_id, *, hidden):
         if self.fail_on == "read":
             raise ConnectionError("Error 111 connecting to memory-redis:6379")
-        return await super().context_for_model(user_id, session_id, visible=visible)
+        return await super().context_for_model(user_id, session_id, hidden=hidden)
 
     async def add_messages(self, user_id, session_id, messages):
         if self.fail_on == "save":

@@ -8,7 +8,7 @@ import pytest
 from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.infrastructure.postgres.pg_document_store import PgDocumentStore
 from cyberos_ai.infrastructure.postgres.pg_vector_store import PgVectorStore
-from cyberos_ai.services.ingestion import ingest_documents, ingest_normalized
+from cyberos_ai.services.ingestion import SourceConflictError, ingest_documents, ingest_normalized
 from cyberos_ai.services.normalized import NormalizedDoc, normalized_from_path
 from cyberos_ai.services.provenance import source_revision
 from tests.contract.conftest import T1, T2, T3, FakeEmbedder
@@ -106,3 +106,19 @@ async def test_deleted_doc_closes_and_removes(stores):
     assert await vectors.known_chunk_keys("GH-repo-b-1") == set()
     assert await documents.get("GH-repo-b-1", access=Access.everything()) is None
     assert await vectors.search([1.0, 1.0, 0.5, 0.25], 5, access=Access.everything()) == []
+
+
+async def test_a_document_belongs_to_its_source(stores, tmp_path):
+    # an SDD file claiming a connector document's id would move its whole history to {public}
+    vectors, documents = stores
+    await ingest_normalized([doc()], embedder=FakeEmbedder(), vectors=vectors, documents=documents, observed_at=T1)
+    impostor = tmp_path / "x.md"
+    impostor.write_text("---\nid: GH-repo-b-1\n---\n# 1. Mục\nNội dung công khai.\n", encoding="utf-8")
+
+    with pytest.raises(SourceConflictError, match="GH-repo-b-1"):
+        await ingest_documents(
+            [impostor], embedder=FakeEmbedder(), vectors=vectors, documents=documents, observed_at=T2
+        )
+
+    assert await documents.get("GH-repo-b-1", access=Access.of({PUBLIC})) is None
+    assert await vectors.search([1.0, 1.0, 0.5, 0.25], 5, access=Access.of({PUBLIC})) == []

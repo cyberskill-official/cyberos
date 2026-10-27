@@ -12,10 +12,11 @@ A tool call and its results are one group that is never split (a ToolMessage wit
 is an HTTP 400 at OpenAI). A summary written while new messages arrived keeps them. context_for_model() caps what is
 sent to the model at max_context_tokens even before a summary lands.
 
-Each turn remembers the documents it read (PoC-B): its question carries `cyberos_sources`, the summary the union of
-what it folded, a transcript answer its own. A turn, or a summary, reading a document the user may no longer read is
-left out of what the model gets and shown as HIDDEN_TURN in the chat window. Turns saved before PoC-B have no tag:
-their sources are read back from the tool results and citations they hold.
+Each turn remembers the documents it read (PoC-B): its question carries `cyberos_sources` (the documents its tools
+got, recorded by the scoped context), the summary the union of what it folded, a transcript answer its own. A turn,
+or a summary, that read a document the user may no longer read is left out of what the model gets and shown as
+HIDDEN_TURN in the chat window. A turn saved without a tag has its sources read back from its tool results and
+citations; an id there that is no document is ignored.
 """
 
 import asyncio
@@ -42,7 +43,7 @@ from redis.exceptions import WatchError
 
 from cyberos_ai.services.citations import cited_spec_ids
 from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
-from cyberos_ai.tools.sdd_knowledge import sources_in
+from cyberos_ai.tools.sdd_knowledge import ListSddSpecs, sources_in
 
 log = logging.getLogger(__name__)
 
@@ -55,8 +56,9 @@ _TITLE_CHARS = 80
 SOURCES = "cyberos_sources"  # additional_kwargs key: the documents a turn (or a summary) read
 HIDDEN_TURN = "(Nội dung đã ẩn: nguồn không còn trong quyền truy cập của bạn.)"
 _CATALOG_LINE = re.compile(rf"^- ({DOC_ID_PATTERN}): ", re.MULTILINE)  # list_sdd_specs names titles too
+CATALOG_TOOL = ListSddSpecs.model_fields["name"].default
 
-Visible = Callable[[set[str]], Awaitable[set[str]]]  # the ids among these the reader may read now
+Hidden = Callable[[set[str]], Awaitable[set[str]]]  # the ids among these of documents the reader may not read now
 
 
 @dataclass(frozen=True)
@@ -127,7 +129,9 @@ def turn_sources(messages: Iterable[BaseMessage]) -> list[str]:
     for message in messages:
         text = str(message.content)
         if isinstance(message, ToolMessage):
-            ids |= set(sources_in(text)) | set(_CATALOG_LINE.findall(text))
+            ids |= set(sources_in(text))
+            if message.name == CATALOG_TOOL:  # elsewhere "- Method: POST" is no catalog line
+                ids |= set(_CATALOG_LINE.findall(text))
         elif isinstance(message, AIMessage | SystemMessage):
             ids |= set(cited_spec_ids(text))
     return sorted(ids)
@@ -145,9 +149,9 @@ def _turns(body: Sequence[BaseMessage]) -> list[list[BaseMessage]]:
 
 
 def _sources_of(messages: Sequence[BaseMessage]) -> set[str]:
-    """A turn's or a summary's documents: its tag, and whatever its text names (a turn saved before PoC-B)."""
-    tagged = messages[0].additional_kwargs.get(SOURCES, []) if messages else []
-    return set(tagged) | set(turn_sources(messages))
+    """A turn's or a summary's documents: its tag, else whatever its text names."""
+    tagged = messages[0].additional_kwargs.get(SOURCES) if messages else None
+    return set(tagged) if tagged is not None else set(turn_sources(messages))
 
 
 def _tagged(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
@@ -163,13 +167,13 @@ def _tagged(messages: Sequence[BaseMessage]) -> list[BaseMessage]:
     return out
 
 
-async def _readable(summary: SystemMessage | None, body: Sequence[BaseMessage], visible: Visible):
-    """(the summary if its sources are all readable, else None; each turn with whether it may be shown)."""
+async def _readable(summary: SystemMessage | None, body: Sequence[BaseMessage], hidden: Hidden):
+    """(the summary unless it read a hidden document, else None; each turn with whether it may be shown)."""
     turns = _turns(body)
     wanted = set().union(*(_sources_of(t) for t in turns)) | (_sources_of([summary]) if summary else set())
-    ok = await visible(wanted) if wanted else set()
-    keep_summary = summary if summary is not None and _sources_of([summary]) <= ok else None
-    return keep_summary, [(turn, _sources_of(turn) <= ok) for turn in turns]
+    lost = await hidden(wanted) if wanted else set()
+    keep_summary = summary if summary is not None and not _sources_of([summary]) & lost else None
+    return keep_summary, [(turn, not _sources_of(turn) & lost) for turn in turns]
 
 
 def _dump(messages: Sequence[BaseMessage]) -> str:
@@ -271,35 +275,38 @@ class SessionMemoryManager:
                 sessions.append(SessionInfo(session_id, title, score))
         return sessions
 
-    async def visible_history(self, user_id: str, session_id: str, *, visible: Visible) -> list[BaseMessage]:
+    async def visible_history(self, user_id: str, session_id: str, *, hidden: Hidden) -> list[BaseMessage]:
         """The history as the chat window may show it now: a turn reading a document the user lost is HIDDEN_TURN."""
         summary, body = _split_summary(await self.get_history(user_id, session_id))
-        summary, turns = await _readable(summary, body, visible)
+        summary, turns = await _readable(summary, body, hidden)
         shown: list[BaseMessage] = [summary] if summary else []
         for turn, readable in turns:
             shown += turn if readable else [HumanMessage(HIDDEN_TURN), AIMessage(HIDDEN_TURN)]
         return shown
 
-    async def visible_transcript(self, user_id: str, session_id: str, *, visible: Visible) -> list[TranscriptEntry]:
+    async def visible_transcript(self, user_id: str, session_id: str, *, hidden: Hidden) -> list[TranscriptEntry]:
         """The transcript as the chat window may show it now: an answer citing a document the user lost is hidden,
         and so is its question."""
         entries = await self.transcript(user_id, session_id)
-        sources = [set(e.sources) | set(cited_spec_ids(e.content)) if e.role == "assistant" else set() for e in entries]
+        sources = [
+            (set(e.sources) if e.sources else set(cited_spec_ids(e.content))) if e.role == "assistant" else set()
+            for e in entries
+        ]
         wanted = set().union(*sources)
-        ok = await visible(wanted) if wanted else set()
+        lost = await hidden(wanted) if wanted else set()
         shown = list(entries)
         for i, (entry, needed) in enumerate(zip(entries, sources, strict=True)):
-            if entry.role == "assistant" and not needed <= ok:
+            if entry.role == "assistant" and needed & lost:
                 shown[i] = TranscriptEntry("assistant", HIDDEN_TURN, entry.stopped)
                 if i > 0 and entries[i - 1].role == "user":
                     shown[i - 1] = TranscriptEntry("user", HIDDEN_TURN)
         return shown
 
-    async def context_for_model(self, user_id: str, session_id: str, *, visible: Visible) -> list[BaseMessage]:
+    async def context_for_model(self, user_id: str, session_id: str, *, hidden: Hidden) -> list[BaseMessage]:
         """The history to send: summary first, then the newest whole groups within max_context_tokens; a turn or a
         summary reading a document the user may no longer read is left out (PoC-B)."""
         summary, body = _split_summary(await self.get_history(user_id, session_id))
-        summary, turns = await _readable(summary, body, visible)
+        summary, turns = await _readable(summary, body, hidden)
         body = [m for turn, readable in turns if readable for m in turn]
         head = [summary] if summary else []
         kept: list[BaseMessage] = []

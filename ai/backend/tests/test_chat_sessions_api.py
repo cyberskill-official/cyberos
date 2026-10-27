@@ -29,7 +29,7 @@ class Documents:
         self.hidden = set(hidden)
 
     async def visible_ids(self, ids, *, access):
-        return set(ids) - self.hidden
+        return set(ids) if access.unrestricted else set(ids) - self.hidden
 
 
 @pytest.fixture

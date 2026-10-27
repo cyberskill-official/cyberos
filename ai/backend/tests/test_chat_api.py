@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from langchain_core.messages import AIMessage
@@ -121,7 +123,11 @@ async def test_chat_hits_semantic_cache_on_first_turn(app, agent):
 
     # Pre-populate cache
     await app.state.cache.set(
-        "quy định nghỉ phép", "Nghỉ phép năm 12 ngày theo SPC-PAYROLL-01", project_id="CyberOS", access=CALLER
+        "quy định nghỉ phép",
+        "Nghỉ phép năm 12 ngày theo SPC-PAYROLL-01",
+        project_id="CyberOS",
+        access=CALLER,
+        version="0",
     )
 
     # Turn 0: should hit cache without invoking agent
@@ -152,7 +158,9 @@ async def test_chat_stream_hits_semantic_cache(app, agent):
     app.state.memory = SessionMemoryManager(redis, summarizer=None, threshold_tokens=100_000)
     app.state.cache = SemanticCache(redis)
 
-    await app.state.cache.set("chính sách bhxh", "BHXH đóng 8% người lao động", project_id="CyberOS", access=CALLER)
+    await app.state.cache.set(
+        "chính sách bhxh", "BHXH đóng 8% người lao động", project_id="CyberOS", access=CALLER, version="0"
+    )
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
@@ -166,3 +174,30 @@ async def test_chat_stream_hits_semantic_cache(app, agent):
     body = response.text
     assert "⚡ Trả lời tức thì từ Semantic Cache..." in body
     assert "BHXH đóng 8% người lao động" in body
+
+
+async def test_a_cached_answer_remembers_the_documents_it_was_built_from(app):
+    import fakeredis
+
+    from cyberos_ai.services.semantic_cache import SemanticCache
+    from cyberos_ai.services.session_memory import SessionMemoryManager
+    from cyberos_ai.tools.base import ToolContext
+
+    class ReadingAgent:
+        async def ask(self, user_id, session_id, text, ctx):
+            ctx.reads.add("SPC-2")  # what its tools got through the scoped context
+            return AIMessage("Thanh toán qua VNPay.")
+
+    redis = fakeredis.FakeAsyncRedis()
+    app.state.memory = SessionMemoryManager(redis, summarizer=None, threshold_tokens=100_000)
+    app.state.cache = SemanticCache(redis)
+    app.state.tool_context = ToolContext(retriever=None, documents=None)
+    app.dependency_overrides[get_agent] = lambda: ReadingAgent()
+
+    await post(app, {"session_id": "s1", "message": "Thanh toán?"})
+    await asyncio.sleep(0.05)  # the cache write runs in the background
+    await post(app, {"session_id": "s2", "message": "Thanh toán?"})  # served from the cache
+
+    assert (await app.state.cache.get("Thanh toán?", access=CALLER))["citations"] == ["SPC-2"]
+    [question, _] = await app.state.memory.get_history(ME, "s2")
+    assert question.additional_kwargs["cyberos_sources"] == ["SPC-2"]

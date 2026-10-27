@@ -105,3 +105,6 @@ class EveryDocument:
 
     async def visible_ids(self, ids):
         return set(ids)
+
+    async def hidden_ids(self, ids):
+        return set()

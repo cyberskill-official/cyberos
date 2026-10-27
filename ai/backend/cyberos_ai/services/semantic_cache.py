@@ -9,7 +9,9 @@ Provides sub-20ms instant responses for repeated single-turn queries.
   When documents/proposals change, `bump_version(project_id)` increments
   `kb:cache_version:{project_id}`, instantly invalidating all entries for that project.
 - Multi-turn safety: Lookups ONLY occur on single-turn queries (empty history).
-- High-availability fail-open: If Redis is down or encounters an error, operations fail gracefully.
+- Fails closed (PoC-B): an unreadable version is a miss; a failed bump raises, so the write that made the cache stale
+  reports it instead of leaving answers built before it in service. An answer is stored under the version read when
+  its request started, so one built before an ACL change is never stored under the version after it.
 """
 
 import hashlib
@@ -45,37 +47,32 @@ class SemanticCache:
         self._default_ttl = default_ttl
 
     async def get_version(self, project_id: str) -> str:
-        """Fetch current epoch version for the project (defaults to '0')."""
-        try:
-            val = await self._redis.get(f"kb:cache_version:{project_id}")
-            if val is None:
-                return "0"
-            return val.decode("utf-8") if isinstance(val, bytes) else str(val)
-        except Exception as exc:
-            log.warning("[SemanticCache] Failed to fetch cache version for %s: %s", project_id, exc)
+        """The project's current epoch ('0' before any bump); raises when Redis cannot say."""
+        val = await self._redis.get(f"kb:cache_version:{project_id}")
+        if val is None:
             return "0"
+        return val.decode("utf-8") if isinstance(val, bytes) else str(val)
 
     async def bump_version(self, project_id: str) -> int:
-        """Increment project cache version, atomically invalidating all project cache keys in O(1)."""
-        try:
-            ver = await self._redis.incr(f"kb:cache_version:{project_id}")
-            log.info("[SemanticCache] Bumped cache version for project %s to %s", project_id, ver)
-            return int(ver)
-        except Exception as exc:
-            log.warning("[SemanticCache] Failed to bump cache version for %s: %s", project_id, exc)
-            return 1
+        """Increment project cache version, atomically invalidating all project cache keys in O(1); raises when
+        Redis fails, so the change that called it is not reported done while stale answers stay in service."""
+        ver = await self._redis.incr(f"kb:cache_version:{project_id}")
+        log.info("[SemanticCache] Bumped cache version for project %s to %s", project_id, ver)
+        return int(ver)
 
     def _cache_key(self, project_id: str, version: str, access: Access, q_hash: str) -> str:
         return f"kb:cache:{project_id}:{version}:{access.cache_tag()}:{q_hash}"
 
-    async def get(self, query: str, project_id: str = "CyberOS", *, access: Access) -> dict[str, Any] | None:
+    async def get(
+        self, query: str, project_id: str = "CyberOS", *, access: Access, version: str | None = None
+    ) -> dict[str, Any] | None:
         """Look up cached response for single-turn query. Returns None on cache miss or error."""
         normalized = normalize_query(query)
         if not normalized:
             return None
         q_h = query_hash(normalized)
         try:
-            version = await self.get_version(project_id)
+            version = version if version is not None else await self.get_version(project_id)
             key = self._cache_key(project_id, version, access, q_h)
             raw = await self._redis.get(key)
             if not raw:
@@ -95,16 +92,16 @@ class SemanticCache:
         project_id: str = "CyberOS",
         *,
         access: Access,
+        version: str,
         ttl_seconds: int | None = None,
     ) -> bool:
-        """Store response in cache under current project epoch version."""
+        """Store response in cache under `version`: the project's epoch read when the request started."""
         normalized = normalize_query(query)
         if not normalized or not answer:
             return False
         q_h = query_hash(normalized)
         ttl = ttl_seconds if ttl_seconds is not None else self._default_ttl
         try:
-            version = await self.get_version(project_id)
             key = self._cache_key(project_id, version, access, q_h)
             payload = json.dumps(
                 {

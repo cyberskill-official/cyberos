@@ -167,7 +167,7 @@ async def test_context_for_the_model_stays_under_the_hard_cap_even_before_a_summ
     history = [HumanMessage(words(25, f"h{i}")) for i in range(6)] + tool_turn("c9") + [AIMessage("done")]
     await m.add_messages(USER, "s1", history)
 
-    context = await m.context_for_model(USER, "s1", visible=EveryDocument().visible_ids)
+    context = await m.context_for_model(USER, "s1", hidden=EveryDocument().hidden_ids)
 
     assert count_tokens(context) <= 120
     assert context[-1].content == "done" and isinstance(context[-2], ToolMessage)

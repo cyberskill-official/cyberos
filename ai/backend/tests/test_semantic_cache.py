@@ -45,6 +45,7 @@ async def test_cache_hit_and_miss(cache):
         citations=["SPC-1"],
         project_id="Project-A",
         access=U1,
+        version="0",
     )
     assert stored is True
 
@@ -57,7 +58,7 @@ async def test_cache_hit_and_miss(cache):
 
 async def test_cache_invalidation_via_version_bump(cache):
     query = "Mã dự án CyberOS"
-    await cache.set(query, "Mã dự án là CYBER-01", project_id="Project-B", access=U1)
+    await cache.set(query, "Mã dự án là CYBER-01", project_id="Project-B", access=U1, version="0")
 
     hit = await cache.get(query, project_id="Project-B", access=U1)
     assert hit is not None
@@ -73,8 +74,8 @@ async def test_cache_invalidation_via_version_bump(cache):
 
 async def test_cache_isolated_between_projects(cache):
     query = "Cấu trúc tổ chức"
-    await cache.set(query, "Project-A org structure", project_id="Project-A", access=U1)
-    await cache.set(query, "Project-B org structure", project_id="Project-B", access=U1)
+    await cache.set(query, "Project-A org structure", project_id="Project-A", access=U1, version="0")
+    await cache.set(query, "Project-B org structure", project_id="Project-B", access=U1, version="0")
 
     hit_a = await cache.get(query, project_id="Project-A", access=U1)
     hit_b = await cache.get(query, project_id="Project-B", access=U1)
@@ -99,12 +100,23 @@ class FailingRedis:
         raise ConnectionError("Redis is down")
 
 
-async def test_cache_fail_open_on_redis_error():
+async def test_cache_misses_on_redis_error():
     broken_cache = SemanticCache(FailingRedis())
-    # Should not raise exception
     assert await broken_cache.get("test query", access=U1) is None
-    assert await broken_cache.set("test query", "answer", access=U1) is False
-    assert await broken_cache.bump_version("test") == 1
+    assert await broken_cache.set("test query", "answer", access=U1, version="0") is False
+
+
+async def test_a_failed_bump_is_reported():
+    # an ACL change whose cache bump silently failed would keep serving answers built before it
+    with pytest.raises(ConnectionError):
+        await SemanticCache(FailingRedis()).bump_version("CyberOS")
+
+
+async def test_an_answer_is_stored_under_the_version_read_before_the_run(cache):
+    before = await cache.get_version("CyberOS")
+    await cache.bump_version("CyberOS")  # a sync narrowed an ACL while the agent was answering
+    await cache.set("dự án B?", "built before the change", project_id="CyberOS", access=U1, version=before)
+    assert await cache.get("dự án B?", project_id="CyberOS", access=U1) is None
 
 
 async def test_multi_turn_history_guardrail_and_memory_persistence(fake_redis):
@@ -115,7 +127,7 @@ async def test_multi_turn_history_guardrail_and_memory_persistence(fake_redis):
 
     query = "Lương cơ bản là gì?"
     cached_answer = "Lương cơ bản là mức lương cố định ghi trong HĐLĐ."
-    await cache.set(query, cached_answer, project_id="CyberOS", access=U1)
+    await cache.set(query, cached_answer, project_id="CyberOS", access=U1, version="0")
 
     # Turn 0: history is empty
     history = await memory.get_history(user_id, session_id)
@@ -142,13 +154,13 @@ async def test_multi_turn_history_guardrail_and_memory_persistence(fake_redis):
 
 
 async def test_cache_miss_for_other_principals(cache):
-    await cache.set("dự án B làm gì?", "Repo B: CANARY-7f3a9c2e51d4", project_id="CyberOS", access=U1)
+    await cache.set("dự án B làm gì?", "Repo B: CANARY-7f3a9c2e51d4", project_id="CyberOS", access=U1, version="0")
     assert await cache.get("dự án B làm gì?", project_id="CyberOS", access=U2) is None
     assert (await cache.get("dự án B làm gì?", project_id="CyberOS", access=U1))["answer"].startswith("Repo B")
 
 
 async def test_cache_miss_after_revocation(cache):
-    await cache.set("dự án B làm gì?", "Repo B: CANARY-7f3a9c2e51d4", project_id="CyberOS", access=U1)
+    await cache.set("dự án B làm gì?", "Repo B: CANARY-7f3a9c2e51d4", project_id="CyberOS", access=U1, version="0")
     revoked = Access.of({PUBLIC, "user:u1"})  # u1 left repo B
     assert await cache.get("dự án B làm gì?", project_id="CyberOS", access=revoked) is None
 

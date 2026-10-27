@@ -134,6 +134,7 @@ async def test_tombstone_lifecycle_in_proposals(tmp_path):
 
     class MockDocStore:
         async def put(self, *a, **k): pass
+        async def get(self, spec_id, *, access): return None
 
     store = ProposalStore(knowledge_dir=knowledge_dir)
     prop = store.create(

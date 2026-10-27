@@ -14,9 +14,9 @@ from pydantic import BaseModel, StringConstraints
 from cyberos_ai.api.deps import current_access, scoped_context
 from cyberos_ai.core.access import Access
 from cyberos_ai.core.auth import CurrentUser, current_user
-from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent, visibility
+from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent, hidden_for
 from cyberos_ai.services.semantic_cache import SemanticCache
-from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry, turn_sources
+from cyberos_ai.services.session_memory import SOURCES, SessionMemoryManager, TranscriptEntry, turn_sources
 from cyberos_ai.tools.base import ToolContext
 
 log = logging.getLogger(__name__)
@@ -95,9 +95,40 @@ class Transcript(BaseModel):
     messages: list[TranscriptMessage]
 
 
-def _cited(answer: str) -> list[str]:
-    """The documents a cached answer cites: its transcript entry keeps them, to hide it once they are not readable."""
-    return turn_sources([AIMessage(answer)])
+def _reads(ctx: ToolContext | None) -> list[str] | None:
+    """The documents the turn's tools got: a cached answer keeps them, to tag the turns it is served in."""
+    return sorted(ctx.reads) if ctx is not None and ctx.reads is not None else None
+
+
+async def _cache_version(cache: SemanticCache | None, project_id: str) -> str | None:
+    """The cache's epoch when this request starts: its answer is stored under it, so an answer built before a change
+    is never stored under the version after it (PoC-B). None, no cache this time, when Redis cannot say."""
+    if cache is None:
+        return None
+    try:
+        return await cache.get_version(project_id)
+    except Exception as exc:
+        log.warning("[SemanticCache] version unreadable, not cached: %s", type(exc).__name__)
+        return None
+
+
+async def _save_cached_turn(memory: SessionMemoryManager, user_id: str, session_id: str, question: str, hit: dict):
+    """A turn answered from the cache, tagged with the documents the cached answer was built from."""
+    answer = str(hit.get("answer", ""))
+    sources = hit.get("citations") or turn_sources([AIMessage(answer)])
+    await memory.add_messages(
+        user_id,
+        session_id,
+        [HumanMessage(content=question, additional_kwargs={SOURCES: sources}), AIMessage(content=answer)],
+    )
+    await memory.add_to_transcript(
+        user_id,
+        session_id,
+        [
+            TranscriptEntry(role="user", content=question),
+            TranscriptEntry(role="assistant", content=answer, sources=sources),
+        ],
+    )
 
 
 def to_chat_message(message: BaseMessage) -> ChatMessage:
@@ -126,7 +157,7 @@ async def list_sessions(user: User, memory: Memory) -> SessionList:
 async def session_transcript(session_id: SessionId, user: User, memory: Memory, ctx: Context) -> Transcript:
     """Every question and answer of the session as the chat window shows them, never summarized (issue 3.2); one
     built on a document the user may no longer read is hidden (PoC-B)."""
-    entries = await memory.visible_transcript(user.id, session_id, visible=visibility(ctx))
+    entries = await memory.visible_transcript(user.id, session_id, hidden=hidden_for(ctx))
     return Transcript(
         session_id=session_id,
         messages=[TranscriptMessage(role=e.role, content=e.content, stopped=e.stopped) for e in entries],
@@ -135,7 +166,7 @@ async def session_transcript(session_id: SessionId, user: User, memory: Memory, 
 
 @router.get("/sessions/{session_id}/messages")
 async def session_history(session_id: SessionId, user: User, memory: Memory, ctx: Context) -> SessionHistory:
-    messages = await memory.visible_history(user.id, session_id, visible=visibility(ctx))
+    messages = await memory.visible_history(user.id, session_id, hidden=hidden_for(ctx))
     return SessionHistory(session_id=session_id, messages=[to_chat_message(m) for m in messages])
 
 
@@ -151,6 +182,8 @@ async def _wrap_stream_with_cache(
     query: str,
     project_id: str,
     access: Access,
+    version: str,
+    ctx: ToolContext | None,
 ) -> AsyncIterator[dict]:
     accumulated_text: list[str] = []
     async for event in events:
@@ -161,7 +194,9 @@ async def _wrap_stream_with_cache(
         elif event.get("type") == "done":
             full_answer = "".join(accumulated_text)
             if full_answer:
-                asyncio.create_task(cache.set(query, full_answer, project_id=project_id, access=access))
+                asyncio.create_task(
+                    cache.set(query, full_answer, _reads(ctx), project_id=project_id, access=access, version=version)
+                )
         yield event
 
 
@@ -181,28 +216,23 @@ async def chat(
     history = await memory.get_history(user.id, body.session_id) if memory else []
 
     # Multi-turn context bleed safety: only consult semantic cache when history is empty
-    if cache is not None and len(history) == 0:
-        cached_hit = await cache.get(body.message, project_id=project_id, access=access)
+    version = await _cache_version(cache, project_id) if len(history) == 0 else None
+    if version is not None:
+        cached_hit = await cache.get(body.message, project_id=project_id, access=access, version=version)
         if cached_hit:
             answer_text = str(cached_hit.get("answer", ""))
             if memory:
-                await memory.add_messages(
-                    user.id, body.session_id, [HumanMessage(content=body.message), AIMessage(content=answer_text)]
-                )
-                await memory.add_to_transcript(
-                    user.id,
-                    body.session_id,
-                    [
-                        TranscriptEntry(role="user", content=body.message),
-                        TranscriptEntry(role="assistant", content=answer_text, sources=_cited(answer_text)),
-                    ],
-                )
+                await _save_cached_turn(memory, user.id, body.session_id, body.message, cached_hit)
             return ChatResponse(session_id=body.session_id, answer=answer_text)
 
     answer = await agent.ask(user.id, body.session_id, body.message, tool_ctx)
     answer_text = str(answer.content)
-    if cache is not None and len(history) == 0 and answer_text:
-        asyncio.create_task(cache.set(body.message, answer_text, project_id=project_id, access=access))
+    if version is not None and answer_text:
+        asyncio.create_task(
+            cache.set(
+                body.message, answer_text, _reads(tool_ctx), project_id=project_id, access=access, version=version
+            )
+        )
     return ChatResponse(session_id=body.session_id, answer=answer_text)
 
 
@@ -222,8 +252,9 @@ async def chat_stream(
     history = await memory.get_history(user.id, body.session_id) if memory else []
 
     # Multi-turn context bleed safety: only consult semantic cache when history is empty
-    if cache is not None and len(history) == 0:
-        cached_hit = await cache.get(body.message, project_id=project_id, access=access)
+    version = await _cache_version(cache, project_id) if len(history) == 0 else None
+    if version is not None:
+        cached_hit = await cache.get(body.message, project_id=project_id, access=access, version=version)
         if cached_hit:
             answer_text = str(cached_hit.get("answer", ""))
 
@@ -233,23 +264,13 @@ async def chat_stream(
                 yield {"type": "text_delta", "delta": answer_text}
                 yield {"type": "done"}
                 if memory:
-                    await memory.add_messages(
-                        user.id, body.session_id, [HumanMessage(content=body.message), AIMessage(content=answer_text)]
-                    )
-                    await memory.add_to_transcript(
-                        user.id,
-                        body.session_id,
-                        [
-                            TranscriptEntry(role="user", content=body.message),
-                            TranscriptEntry(role="assistant", content=answer_text, sources=_cited(answer_text)),
-                        ],
-                    )
+                    await _save_cached_turn(memory, user.id, body.session_id, body.message, cached_hit)
 
             return StreamingResponse(relay(cached_stream()), media_type="text/event-stream", headers=SSE_HEADERS)
 
     events = agent.stream(user.id, body.session_id, body.message, tool_ctx)
-    if cache is not None and len(history) == 0:
-        events = _wrap_stream_with_cache(events, cache, body.message, project_id, access)
+    if version is not None:
+        events = _wrap_stream_with_cache(events, cache, body.message, project_id, access, version, tool_ctx)
     return StreamingResponse(relay(events), media_type="text/event-stream", headers=SSE_HEADERS)
 
 

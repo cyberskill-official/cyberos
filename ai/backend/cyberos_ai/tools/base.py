@@ -30,17 +30,20 @@ class ToolContext:
     retriever: Any  # services.retrieval.HybridRetriever, or a ScopedRetriever once scoped
     documents: Any  # services.memory_ports.DocumentStore, or a ScopedDocuments once scoped
     access: Access | None = None  # whose context this is; None on the root
+    reads: set[str] | None = None  # the documents the reader's tools got through this context
 
     def scoped(self, access: Access) -> "ToolContext":
         from cyberos_ai.services.scoped import ScopedDocuments, ScopedRetriever
 
         if self.access is not None:
             raise ValueError("this context is already scoped: scope the root context")
+        reads: set[str] = set()
         return replace(
             self,
-            retriever=ScopedRetriever(self.retriever, access) if self.retriever is not None else None,
-            documents=ScopedDocuments(self.documents, access) if self.documents is not None else None,
+            retriever=ScopedRetriever(self.retriever, access, reads) if self.retriever is not None else None,
+            documents=ScopedDocuments(self.documents, access, reads) if self.documents is not None else None,
             access=access,
+            reads=reads,
         )
 
 

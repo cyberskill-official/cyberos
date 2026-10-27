@@ -33,6 +33,7 @@ from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
 from cyberos_ai.services.grounding import unsupported_terms
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
 from cyberos_ai.services.session_memory import (
+    SOURCES,
     SUMMARY_NAME,
     SessionMemoryManager,
     TranscriptEntry,
@@ -328,12 +329,12 @@ class ChatAgent:
                 log.warning("[Guardrail] refused (%s)", reason)
                 turn.finish(REFUSAL)
                 return AIMessage(REFUSAL)
-            history = await self._memory.context_for_model(user_id, session_id, visible=visibility(ctx))
+            history = await self._memory.context_for_model(user_id, session_id, hidden=hidden_for(ctx))
             inputs = self.initial_state(history, text)
             log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
             result = await self.graph(ctx).ainvoke(inputs, config=self._config())
             new = result["messages"][len(history) :]
-            await self._finish(user_id, session_id, new)
+            await self._finish(user_id, session_id, new, ctx.reads)
             turn.finish(str(new[-1].content))
             return new[-1]
 
@@ -370,7 +371,7 @@ class ChatAgent:
                 yield DONE
                 return
             try:
-                history = await self._memory.context_for_model(user_id, session_id, visible=visibility(ctx))
+                history = await self._memory.context_for_model(user_id, session_id, hidden=hidden_for(ctx))
             except Exception as error:
                 log.exception("[Agent] the session history could not be read")
                 turn.fail(error)
@@ -411,7 +412,7 @@ class ChatAgent:
                             final = event["data"]["output"]
             except asyncio.CancelledError:
                 log.warning("[Agent] run cancelled after %d characters of the answer", len(shown))
-                await self._keep_unfinished(user_id, session_id, text.strip(), shown)
+                await self._keep_unfinished(user_id, session_id, text.strip(), shown, ctx.reads)
                 raise
             except Exception as error:
                 log.exception("[Agent] streaming run failed")
@@ -426,7 +427,7 @@ class ChatAgent:
             if answer[len(shown) :]:
                 yield _delta(answer[len(shown) :])
             try:
-                await self._finish(user_id, session_id, new)
+                await self._finish(user_id, session_id, new, ctx.reads)
             except Exception as error:
                 log.exception("[Agent] the turn could not be saved")
                 turn.fail(error)
@@ -435,32 +436,42 @@ class ChatAgent:
             turn.finish(answer)
             yield DONE
 
-    async def _finish(self, user_id: str, session_id: str, new: Sequence[BaseMessage]) -> None:
-        await self._memory.add_messages(user_id, session_id, new)
+    async def _finish(
+        self, user_id: str, session_id: str, new: Sequence[BaseMessage], reads: set[str] | None = None
+    ) -> None:
+        """Saves the turn; `reads`, the documents its tools got, tags it (else they are read back from its text)."""
+        sources = sorted(reads) if reads is not None else turn_sources(new)
+        await self._memory.add_messages(user_id, session_id, [_tagged_question(new[0], sources), *new[1:]])
         await self._memory.add_to_transcript(
             user_id,
             session_id,
             [
                 TranscriptEntry("user", str(new[0].content)),
-                TranscriptEntry("assistant", str(new[-1].content), sources=turn_sources(new)),
+                TranscriptEntry("assistant", str(new[-1].content), sources=sources),
             ],
         )
         unknown = unknown_citations(new[-1], new)
         if unknown:
             log.warning("[Citation] the answer cites spec ids no tool returned this turn: %s", ", ".join(unknown))
 
-    async def _keep_unfinished(self, user_id: str, session_id: str, question: str, shown: str) -> None:
-        """A stopped turn keeps the question and the part of the answer the user saw, so the next turn has them."""
+    async def _keep_unfinished(
+        self, user_id: str, session_id: str, question: str, shown: str, reads: set[str] | None = None
+    ) -> None:
+        """A stopped turn keeps the question and the part of the answer the user saw, so the next turn has them;
+        tagged with what its tools read before the stop, which the partial answer may quote without citing."""
+        sources = sorted(reads) if reads is not None else turn_sources([AIMessage(shown)])
         try:
             await self._memory.add_messages(
-                user_id, session_id, [HumanMessage(question), *([AIMessage(shown)] if shown else [])]
+                user_id,
+                session_id,
+                [_tagged_question(HumanMessage(question), sources), *([AIMessage(shown)] if shown else [])],
             )
             await self._memory.add_to_transcript(
                 user_id,
                 session_id,
                 [
                     TranscriptEntry("user", question),
-                    TranscriptEntry("assistant", shown, stopped=True, sources=turn_sources([AIMessage(shown)])),
+                    TranscriptEntry("assistant", shown, stopped=True, sources=sources),
                 ],
             )
         except Exception:
@@ -471,14 +482,18 @@ class ChatAgent:
         return {"messages": [*history, HumanMessage(text.strip())], "tool_calls_made": 0}
 
 
-async def _nothing_visible(ids: set[str]) -> set[str]:
-    return set()
+def _tagged_question(question: BaseMessage, sources: list[str]) -> BaseMessage:
+    return question.model_copy(update={"additional_kwargs": {**question.additional_kwargs, SOURCES: sources}})
 
 
-def visibility(ctx: ToolContext | None):
-    """Which documents the asker may read now, for the session history: a context without documents reads none."""
+async def _all_hidden(ids: set[str]) -> set[str]:
+    return set(ids)
+
+
+def hidden_for(ctx: ToolContext | None):
+    """The documents the asker may not read now, for the session history: a context without documents reads none."""
     documents = ctx.documents if ctx is not None else None
-    return documents.visible_ids if documents is not None else _nothing_visible
+    return documents.hidden_ids if documents is not None else _all_hidden
 
 
 def _status(message: str) -> dict:

@@ -66,3 +66,18 @@ async def test_unscoped_context_fails_closed(documents):
     for tool, args in ((GetFullSpecContent(), {"spec_id": "GH-repo-b-1"}), (SearchSddKnowledge(), {"query": "bí mật"})):
         out = await tool.execute(args, root)
         assert out.startswith("Lỗi:") and "7f3a9c2e51d4" not in out
+
+
+async def test_scoped_reads_record_what_the_reader_got(documents):
+    ctx = ToolContext(retriever=RecordingRetriever(), documents=documents).scoped(OUTSIDER)
+    await ctx.documents.get("SPC-1")
+    await ctx.documents.get("GH-repo-b-1")  # hidden: nothing read
+    await ctx.documents.visible_ids(["GH-repo-b-1"])  # a check, not a read
+    assert ctx.reads == {"SPC-1"}
+    await ctx.documents.all()
+    assert ctx.reads == {"SPC-1"}  # the catalog lists what the reader may see
+
+
+async def test_hidden_ids_are_documents_the_reader_may_not_read(documents):
+    scoped = ScopedDocuments(documents, OUTSIDER)
+    assert await scoped.hidden_ids({"SPC-1", "GH-repo-b-1", "SHA-256"}) == {"GH-repo-b-1"}

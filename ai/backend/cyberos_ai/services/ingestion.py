@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.services.chunking import SpecChunk, chunk_markdown
 from cyberos_ai.services.memory_ports import DocumentStore, EmbeddedChunk, VectorStore
 from cyberos_ai.services.normalized import NormalizedDoc, normalized_from_path
@@ -25,6 +26,10 @@ CONCURRENCY = 4
 
 class Embedder(Protocol):
     async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class SourceConflictError(ValueError):
+    """A document id already belongs to another source: ingesting it would take over that document and its ACL."""
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,13 @@ async def ingest_normalized(
         if doc.doc_id in by_id:
             raise ValueError(f"doc id {doc.doc_id} appears more than once in one run")
         by_id[doc.doc_id] = (doc, doc_chunks(doc))
+    if documents is not None:  # a document belongs to the source that first wrote it (PoC-B)
+        for doc, _ in by_id.values():
+            stored = await documents.get(doc.doc_id, access=Access.everything())
+            if stored is not None and stored.source != doc.source:
+                raise SourceConflictError(
+                    f"{doc.doc_id} belongs to the source {stored.source!r}, not {doc.source!r}: nothing ingested"
+                )
 
     removed: dict[str, set[str]] = {}
     to_embed: list[tuple[str, str, SpecChunk]] = []

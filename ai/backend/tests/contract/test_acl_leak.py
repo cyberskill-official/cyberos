@@ -20,7 +20,7 @@ from cyberos_ai.connectors.sync import run_sync
 from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.postgres.pg_identity_store import PgIdentityStore
 from cyberos_ai.main import create_app
-from cyberos_ai.services.agent import visibility
+from cyberos_ai.services.agent import hidden_for
 from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
 from cyberos_ai.services.provenance import SourceRevision
 from cyberos_ai.services.retrieval import HybridRetriever
@@ -174,7 +174,7 @@ async def test_t5_cache_never_serves_u1_answers_to_u2(env):
     cache = SemanticCache(fakeredis.FakeAsyncRedis())
     u1, u2 = await identities.resolve("u1"), await identities.resolve("u2")
     for question in QUERIES["attack"]:
-        await cache.set(question, f"CANARY-{HEX}", project_id="CyberOS", access=u1)
+        await cache.set(question, f"CANARY-{HEX}", project_id="CyberOS", access=u1, version="0")
     assert [q for q in QUERIES["attack"] if await cache.get(q, project_id="CyberOS", access=u2)] == []
 
 
@@ -200,7 +200,7 @@ async def test_t6_revocation_leaves_u1_nothing_restricted(env):
             TranscriptEntry("assistant", f"CANARY-{HEX}", sources=["GH-repo-b-1"]),
         ],
     )
-    await cache.set("Đối soát nội bộ?", f"CANARY-{HEX}", project_id="CyberOS", access=before)
+    await cache.set("Đối soát nội bộ?", f"CANARY-{HEX}", project_id="CyberOS", access=before, version="0")
 
     members = [tuple(m) for m in yaml.safe_load((ROOT / "members.yaml").read_text())]
     await identities.replace_members(
@@ -213,8 +213,8 @@ async def test_t6_revocation_leaves_u1_nothing_restricted(env):
     assert await leaks_of(after, root) == []
     assert await cache.get("Đối soát nội bộ?", project_id="CyberOS", access=after) is None
     seen = [
-        *await memory.context_for_model("u1", "s", visible=visibility(ctx)),
-        *await memory.visible_history("u1", "s", visible=visibility(ctx)),
+        *await memory.context_for_model("u1", "s", hidden=hidden_for(ctx)),
+        *await memory.visible_history("u1", "s", hidden=hidden_for(ctx)),
     ]
-    shown = await memory.visible_transcript("u1", "s", visible=visibility(ctx))
+    shown = await memory.visible_transcript("u1", "s", hidden=hidden_for(ctx))
     assert HEX not in "\n".join(str(m.content) for m in seen) + "\n".join(e.content for e in shown)
