@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     agent_read_specs: bool = True
     # origins of the chat UI allowed to call the API from a browser, comma-separated (issue 3.2)
     cors_origins: str = ""
+    # user ids (the token's sub) allowed into the data hub and the proposal approvals, comma-separated (PoC-B)
+    admin_user_ids: str = ""
     # Base URL for frontend web app, used for clickable citation deep links in MCP and agent answers
     frontend_base_url: str = "http://localhost:3000"
     # POST /api/v1/dev/token signs in a dev user without Supabase: only against a local Supabase URL and JWT secret
@@ -73,6 +75,10 @@ class Settings(BaseSettings):
     postgres_pool_size: int = Field(default=10, ge=1)
     # the schema the memory tables live in; formatted into SQL, so only a plain identifier is accepted
     postgres_schema: str = Field(default="memory", pattern=r"^[a-z_][a-z0-9_]*$")
+
+    @property
+    def admin_user_id_set(self) -> frozenset[str]:
+        return frozenset(i.strip() for i in self.admin_user_ids.split(",") if i.strip())
 
     @property
     def cors_origin_list(self) -> list[str]:

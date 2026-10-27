@@ -123,3 +123,19 @@ CREATE TABLE IF NOT EXISTS graph_sources (
     observed_at  timestamptz NOT NULL,
     chunk_keys   text[]      NOT NULL       -- the chunks with an extraction (PoC-A's (:Source))
 );
+
+-- identities (PoC-B, #297): a user's identities on each source, seeded by an admin, and each source's groups
+CREATE TABLE IF NOT EXISTS identity_links (
+    user_id   text NOT NULL,
+    principal text NOT NULL,                -- e.g. "github_user:alice", "google_user:a@x"
+    PRIMARY KEY (user_id, principal)
+);
+CREATE INDEX IF NOT EXISTS identity_links_principal ON identity_links (principal);
+
+CREATE TABLE IF NOT EXISTS principal_members (
+    source    text NOT NULL,                -- the connector that synced the membership: replaced whole per source
+    principal text NOT NULL,                -- e.g. "github_repo:org/repo"
+    member    text NOT NULL,                -- e.g. "github_user:alice"
+    PRIMARY KEY (source, principal, member)
+);
+CREATE INDEX IF NOT EXISTS principal_members_member ON principal_members (member);
