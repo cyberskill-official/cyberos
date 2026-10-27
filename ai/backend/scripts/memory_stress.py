@@ -45,11 +45,15 @@ def long_turn(i: int) -> tuple[HumanMessage, AIMessage]:
     return HumanMessage(question), AIMessage(answer)
 
 
+async def _every_document(ids: set[str]) -> set[str]:
+    return set(ids)  # the stress turns cite no documents
+
+
 async def stress(memory: SessionMemoryManager, *, user_id: str, session_id: str, turns: int) -> StressReport:
     peak = 0
     for i in range(1, turns + 1):
         await memory.add_messages(user_id, session_id, list(long_turn(i)))
-        context = await memory.context_for_model(user_id, session_id)
+        context = await memory.context_for_model(user_id, session_id, visible=_every_document)
         tokens = count_tokens(context)
         peak = max(peak, tokens)
         log.info("turn %2d: %d tokens would go to the main model", i, tokens)

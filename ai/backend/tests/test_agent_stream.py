@@ -14,6 +14,7 @@ from cyberos_ai.services.agent import NO_SPEC_ANSWER, ChatAgent
 from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
+from tests.conftest import EveryDocument
 from tests.test_agent import FakeSpecTool, ScriptedModel, call
 
 
@@ -57,7 +58,7 @@ def agent_with(script, *, tool=None, delay=0, mem=None):
 
 
 async def collect(agent, text, session="s"):
-    return [e async for e in agent.stream("u", session, text, ToolContext(None, None))]
+    return [e async for e in agent.stream("u", session, text, ToolContext(None, EveryDocument()))]
 
 
 def answer_of(events) -> str:
@@ -152,7 +153,7 @@ async def test_a_disconnected_client_cancels_the_run_and_keeps_what_was_shown(ca
     caplog.set_level(logging.INFO)
     mem = memory()
     agent, model = agent_with([AIMessage(" ".join(f"từ{i}" for i in range(200)))], delay=0.01, mem=mem)
-    stream = relay(agent.stream("u", "s", "Viết thật dài", ToolContext(None, None)))
+    stream = relay(agent.stream("u", "s", "Viết thật dài", ToolContext(None, EveryDocument())))
 
     received = [await anext(stream) for _ in range(4)]  # the status and the first words
     await stream.aclose()  # what Starlette does when the client goes away
@@ -164,7 +165,9 @@ async def test_a_disconnected_client_cancels_the_run_and_keeps_what_was_shown(ca
     assert "Client disconnected. Cancelling LLM run..." in caplog.text
     assert len(model.sent) == produced < 200  # the model stopped
     saved = await mem.get_history("u", "s")
-    assert saved[0] == HumanMessage("Viết thật dài") and saved[1].content.startswith("từ0 từ1")
+    assert isinstance(saved[0], HumanMessage) and saved[0].content == "Viết thật dài"
+    assert saved[0].additional_kwargs["cyberos_sources"] == []  # the turn read nothing (PoC-B)
+    assert saved[1].content.startswith("từ0 từ1")
     shown = await mem.transcript("u", "s")
     assert [(e.role, e.stopped) for e in shown] == [("user", False), ("assistant", True)]
     assert shown[1].content == saved[1].content
@@ -213,10 +216,10 @@ class DownMemory(SessionMemoryManager):
         super().__init__(fakeredis.FakeAsyncRedis(), summarizer=None, threshold_tokens=100_000)
         self.fail_on = fail_on
 
-    async def context_for_model(self, user_id, session_id):
+    async def context_for_model(self, user_id, session_id, *, visible):
         if self.fail_on == "read":
             raise ConnectionError("Error 111 connecting to memory-redis:6379")
-        return await super().context_for_model(user_id, session_id)
+        return await super().context_for_model(user_id, session_id, visible=visible)
 
     async def add_messages(self, user_id, session_id, messages):
         if self.fail_on == "save":

@@ -6,6 +6,7 @@ from cyberos_ai.services.agent import AGENT_NODE, MAX_READS, SPECS_READ, TOOL_NO
 from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
+from tests.conftest import EveryDocument
 from tests.test_agent import FakeSpecTool, ScriptedModel, call
 from tests.test_agent_stream import StreamingModel
 
@@ -48,7 +49,7 @@ def agent_with(script, ceiling=12, selector=None, model_class=ScriptedModel, tho
 
 
 def ask(agent, text="Kịch bản thanh toán"):
-    return agent.ask("u", "s", text, ToolContext(None, None))
+    return agent.ask("u", "s", text, ToolContext(None, EveryDocument()))
 
 
 def endless_tool_calls():
@@ -170,7 +171,7 @@ async def test_without_a_thorough_model_the_quick_model_also_answers_after_the_t
 def test_the_graph_keeps_the_two_nodes_of_issue_2_3():
     agent, _, _ = agent_with([], selector=FakeSelector([]))
 
-    mermaid = agent.graph(ToolContext(None, None)).get_graph().draw_mermaid()
+    mermaid = agent.graph(ToolContext(None, EveryDocument())).get_graph().draw_mermaid()
 
     assert AGENT_NODE in mermaid and TOOL_NODE in mermaid and "Spec_Reader" not in mermaid
 
@@ -184,7 +185,7 @@ async def test_the_stream_shows_the_reads_then_that_the_thorough_model_may_take_
         thorough_model=thorough,
     )
 
-    events = [e async for e in agent.stream("u", "s", "Kịch bản", ToolContext(None, None))]
+    events = [e async for e in agent.stream("u", "s", "Kịch bản", ToolContext(None, EveryDocument()))]
 
     statuses = [e["message"] for e in events if e["type"] == "status"]
     # think, the agent's read, the catalog, choose, the selector's read (fake tools keep ⚙️), then the reasoning

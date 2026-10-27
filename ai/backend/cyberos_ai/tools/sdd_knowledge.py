@@ -228,7 +228,7 @@ async def _titles(ctx: ToolContext, spec_ids: set[str]) -> dict[str, str]:
 
 
 _FULL_SPEC_HEAD = re.compile(rf"^({DOC_ID_PATTERN}) — (.+)$", re.MULTILINE)
-_SEARCH_SOURCES = re.compile(r"^\[\d+\] \((.+), (?:vector|graph), [0-9.]+\)", re.MULTILINE)
+_SEARCH_SOURCES = re.compile(r"^\[\d+\] \((.+), (?:vector|graph|fts), [0-9.]+\)", re.MULTILINE)
 _SEARCH_SPEC = re.compile(rf"({DOC_ID_PATTERN})(?: «([^»]+)»)?")
 _VERIFY_SUCCESS = re.compile(
     rf"^✅ XÁC THỰC THÀNH CÔNG: Trích dẫn tồn tại trong ({DOC_ID_PATTERN}) \((.+)\)", re.MULTILINE

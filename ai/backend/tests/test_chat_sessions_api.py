@@ -5,7 +5,8 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from cyberos_ai.api.chat import get_memory
 from cyberos_ai.main import create_app
-from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry
+from cyberos_ai.services.session_memory import HIDDEN_TURN, SessionMemoryManager, TranscriptEntry
+from cyberos_ai.tools.base import ToolContext
 from tests.conftest import auth_headers, make_settings
 
 ME = "7b1e0000-0000-4000-8000-000000000001"  # the subject of auth_headers()
@@ -21,10 +22,26 @@ def memory():
     return SessionMemoryManager(fakeredis.FakeAsyncRedis(), summarizer=NoSummaries(), threshold_tokens=100_000)
 
 
+class Documents:
+    """Every document is readable except `hidden` ones (PoC-B)."""
+
+    def __init__(self, hidden=()):
+        self.hidden = set(hidden)
+
+    async def visible_ids(self, ids, *, access):
+        return set(ids) - self.hidden
+
+
 @pytest.fixture
-def app(memory):
+def documents():
+    return Documents()
+
+
+@pytest.fixture
+def app(memory, documents):
     app = create_app(make_settings())
     app.dependency_overrides[get_memory] = lambda: memory
+    app.state.tool_context = ToolContext(retriever=None, documents=documents)
     return app
 
 
@@ -106,3 +123,24 @@ async def test_a_session_id_outside_the_safe_alphabet_is_refused(app, session_id
     response = await call(app, "GET", f"/api/v1/chat/sessions/{session_id}/messages")
 
     assert response.status_code == 422
+
+
+async def test_a_turn_on_a_document_the_user_lost_is_hidden(app, memory, documents):
+    await memory.add_messages(
+        ME, "s1", [HumanMessage("Repo B?"), AIMessage("CANARY-7f3a9c2e51d4 [Bí mật](GH-repo-b-1)")]
+    )
+    await memory.add_to_transcript(
+        ME,
+        "s1",
+        [
+            TranscriptEntry("user", "Repo B?"),
+            TranscriptEntry("assistant", "CANARY-7f3a9c2e51d4", sources=["GH-repo-b-1"]),
+        ],
+    )
+    documents.hidden = {"GH-repo-b-1"}
+
+    history = await call(app, "GET", "/api/v1/chat/sessions/s1/messages")
+    transcript = await call(app, "GET", "/api/v1/chat/sessions/s1/transcript")
+
+    assert "7f3a9c2e51d4" not in history.text + transcript.text
+    assert [m["content"] for m in transcript.json()["messages"]] == [HIDDEN_TURN, HIDDEN_TURN]

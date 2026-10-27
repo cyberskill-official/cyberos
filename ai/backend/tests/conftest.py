@@ -98,3 +98,10 @@ async def neo4j():
         unavailable(f"Neo4j not reachable at {uri}")
     yield driver
     await driver.close()
+
+
+class EveryDocument:
+    """Documents of a test agent without document tools: every document is readable (PoC-B session filtering)."""
+
+    async def visible_ids(self, ids):
+        return set(ids)

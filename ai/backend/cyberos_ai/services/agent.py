@@ -32,7 +32,13 @@ from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
 from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
 from cyberos_ai.services.grounding import unsupported_terms
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
-from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, TranscriptEntry, count_tokens
+from cyberos_ai.services.session_memory import (
+    SUMMARY_NAME,
+    SessionMemoryManager,
+    TranscriptEntry,
+    count_tokens,
+    turn_sources,
+)
 from cyberos_ai.tools.base import ToolContext
 from cyberos_ai.tools.registry import ToolRegistry
 from cyberos_ai.tools.sdd_knowledge import sources_in
@@ -322,7 +328,7 @@ class ChatAgent:
                 log.warning("[Guardrail] refused (%s)", reason)
                 turn.finish(REFUSAL)
                 return AIMessage(REFUSAL)
-            history = await self._memory.context_for_model(user_id, session_id)
+            history = await self._memory.context_for_model(user_id, session_id, visible=visibility(ctx))
             inputs = self.initial_state(history, text)
             log.info("[Agent] %d history tokens go to the model", count_tokens(inputs["messages"]))
             result = await self.graph(ctx).ainvoke(inputs, config=self._config())
@@ -364,7 +370,7 @@ class ChatAgent:
                 yield DONE
                 return
             try:
-                history = await self._memory.context_for_model(user_id, session_id)
+                history = await self._memory.context_for_model(user_id, session_id, visible=visibility(ctx))
             except Exception as error:
                 log.exception("[Agent] the session history could not be read")
                 turn.fail(error)
@@ -434,7 +440,10 @@ class ChatAgent:
         await self._memory.add_to_transcript(
             user_id,
             session_id,
-            [TranscriptEntry("user", str(new[0].content)), TranscriptEntry("assistant", str(new[-1].content))],
+            [
+                TranscriptEntry("user", str(new[0].content)),
+                TranscriptEntry("assistant", str(new[-1].content), sources=turn_sources(new)),
+            ],
         )
         unknown = unknown_citations(new[-1], new)
         if unknown:
@@ -449,7 +458,10 @@ class ChatAgent:
             await self._memory.add_to_transcript(
                 user_id,
                 session_id,
-                [TranscriptEntry("user", question), TranscriptEntry("assistant", shown, stopped=True)],
+                [
+                    TranscriptEntry("user", question),
+                    TranscriptEntry("assistant", shown, stopped=True, sources=turn_sources([AIMessage(shown)])),
+                ],
             )
         except Exception:
             log.exception("[Agent] the stopped turn could not be saved")
@@ -457,6 +469,16 @@ class ChatAgent:
     @staticmethod
     def initial_state(history: Sequence[BaseMessage], text: str) -> AgentState:
         return {"messages": [*history, HumanMessage(text.strip())], "tool_calls_made": 0}
+
+
+async def _nothing_visible(ids: set[str]) -> set[str]:
+    return set()
+
+
+def visibility(ctx: ToolContext | None):
+    """Which documents the asker may read now, for the session history: a context without documents reads none."""
+    documents = ctx.documents if ctx is not None else None
+    return documents.visible_ids if documents is not None else _nothing_visible
 
 
 def _status(message: str) -> dict:

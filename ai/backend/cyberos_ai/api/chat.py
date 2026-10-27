@@ -14,9 +14,9 @@ from pydantic import BaseModel, StringConstraints
 from cyberos_ai.api.deps import current_access, scoped_context
 from cyberos_ai.core.access import Access
 from cyberos_ai.core.auth import CurrentUser, current_user
-from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent
+from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent, visibility
 from cyberos_ai.services.semantic_cache import SemanticCache
-from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry
+from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry, turn_sources
 from cyberos_ai.tools.base import ToolContext
 
 log = logging.getLogger(__name__)
@@ -95,6 +95,11 @@ class Transcript(BaseModel):
     messages: list[TranscriptMessage]
 
 
+def _cited(answer: str) -> list[str]:
+    """The documents a cached answer cites: its transcript entry keeps them, to hide it once they are not readable."""
+    return turn_sources([AIMessage(answer)])
+
+
 def to_chat_message(message: BaseMessage) -> ChatMessage:
     content = message.content if isinstance(message.content, str) else str(message.content)
     if isinstance(message, HumanMessage):
@@ -118,9 +123,10 @@ async def list_sessions(user: User, memory: Memory) -> SessionList:
 
 
 @router.get("/sessions/{session_id}/transcript")
-async def session_transcript(session_id: SessionId, user: User, memory: Memory) -> Transcript:
-    """Every question and answer of the session as the chat window shows them, never summarized (issue 3.2)."""
-    entries = await memory.transcript(user.id, session_id)
+async def session_transcript(session_id: SessionId, user: User, memory: Memory, ctx: Context) -> Transcript:
+    """Every question and answer of the session as the chat window shows them, never summarized (issue 3.2); one
+    built on a document the user may no longer read is hidden (PoC-B)."""
+    entries = await memory.visible_transcript(user.id, session_id, visible=visibility(ctx))
     return Transcript(
         session_id=session_id,
         messages=[TranscriptMessage(role=e.role, content=e.content, stopped=e.stopped) for e in entries],
@@ -128,8 +134,8 @@ async def session_transcript(session_id: SessionId, user: User, memory: Memory) 
 
 
 @router.get("/sessions/{session_id}/messages")
-async def session_history(session_id: SessionId, user: User, memory: Memory) -> SessionHistory:
-    messages = await memory.get_history(user.id, session_id)
+async def session_history(session_id: SessionId, user: User, memory: Memory, ctx: Context) -> SessionHistory:
+    messages = await memory.visible_history(user.id, session_id, visible=visibility(ctx))
     return SessionHistory(session_id=session_id, messages=[to_chat_message(m) for m in messages])
 
 
@@ -188,7 +194,7 @@ async def chat(
                     body.session_id,
                     [
                         TranscriptEntry(role="user", content=body.message),
-                        TranscriptEntry(role="assistant", content=answer_text),
+                        TranscriptEntry(role="assistant", content=answer_text, sources=_cited(answer_text)),
                     ],
                 )
             return ChatResponse(session_id=body.session_id, answer=answer_text)
@@ -235,7 +241,7 @@ async def chat_stream(
                         body.session_id,
                         [
                             TranscriptEntry(role="user", content=body.message),
-                            TranscriptEntry(role="assistant", content=answer_text),
+                            TranscriptEntry(role="assistant", content=answer_text, sources=_cited(answer_text)),
                         ],
                     )
 
