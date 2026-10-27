@@ -3331,6 +3331,11 @@ begin
                    and lower(btrim(coalesce(i.identity_data->>'email', ''))) = v_email and i.identity_data->>'email_verified' = 'true') then
     return jsonb_build_object('status', 'refused', 'reason', 'unverified');
   end if;
+  -- an account made in advance with the owner's address (a password sign-up, then linked to Google) would share S with whoever
+  -- holds the password: only an account whose identities are all Google is admitted (PR #364 review, low 2)
+  if exists (select 1 from auth.identities i where i.user_id = p_actor and i.provider <> 'google') then
+    return jsonb_build_object('status', 'refused', 'reason', 'other-identity');
+  end if;
   if not exists (select 1 from users where id = p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'no-user-row'); end if;
 
   update users set admitted_at = coalesce(admitted_at, now()), admitted_by = coalesce(admitted_by, p_actor) where id = p_actor;

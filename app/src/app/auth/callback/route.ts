@@ -30,12 +30,12 @@ export async function GET(req: Request) {
   try { domain = signInDomain(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
     console.error("auth/callback:", e.message);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });   // this browser only, not the person's other devices
     return withCookies(NextResponse.redirect(`${url.origin}/?signin=not-configured`));
   }
   const email = (data.user.email ?? "").trim().toLowerCase();
   if (email.slice(email.lastIndexOf("@") + 1) !== domain || !email.includes("@")) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });   // this browser only, not the person's other devices
     return withCookies(NextResponse.redirect(`${url.origin}/?signin=wrong-domain`));
   }
   // First sign-in creates the users row WITHOUT admission (admitted_at stays null until S admits — REQ-ACC-01).

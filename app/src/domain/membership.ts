@@ -25,7 +25,7 @@ export const admitUser = (db: SupabaseClient, a: { userId: string; email: string
 // First owner without SQL (REQ-DIST-07, AC-DIST-08; ADR-009 Decision 4; migration 0094): called by the sign-in callback as the
 // service role. Admits the configured email's first verified sign-in as S while the installation has none, recording the decision;
 // every other call is refused with a reason and records nothing.
-export type FirstOwnerRefusal = "closed" | "not-configured" | "misconfigured" | "not-a-person" | "unverified" | "other-email" | "no-user-row";
+export type FirstOwnerRefusal = "closed" | "not-configured" | "misconfigured" | "not-a-person" | "unverified" | "other-identity" | "other-email" | "no-user-row";
 export type FirstOwnerResult =
   | { status: "admitted"; user_id: string; decision_id: string; method: "first-owner"; decided_at: string }
   | { status: "refused"; reason: FirstOwnerRefusal };

@@ -13,22 +13,26 @@
 --                         step runs once whatever happens later. History: UPDATE and DELETE refused (forbid_change, 0016),
 --                         TRUNCATE revoked and refused (0064); no client grant, no policy.
 -- set_first_owner_email   the installer's setter (maintenance_guard first). Refuses a malformed email by name; once the step has
---                         closed (a current S or a first-owner decision exists) it refuses any other email (ERR_CONFLICT), and
+--                         closed (any S has ever existed, or a first-owner decision exists) it refuses any other email (ERR_CONFLICT), and
 --                         reports the same email as unchanged, so a repeated install step is harmless.
 -- first_owner             called by the sign-in callback (app/src/app/auth/callback/route.ts) as the service role after the users
 --                         row is upserted. It takes an EXCLUSIVE lock on installation_settings before reading anything, so two
---                         first sign-ins at once are taken one after the other and the second sees the first's S. While no
---                         current S and no first-owner decision exist, and the email Supabase Auth holds for that identity is
---                         verified (auth.users.email_confirmed_at: the identity provider's verification, REQ-DIST-07) and equals
---                         the configured one ignoring case, it admits that person (users.admitted_at, admitted_by self), makes
+--                         first sign-ins at once are taken one after the other and the second sees the first's S. The configured
+--                         email is the settings row, else p_configured_email (the callback's FIRST_OWNER_EMAIL, config/installation.ts).
+--                         While no S has ever existed and no first-owner decision exists, and the account's email equals the
+--                         configured one ignoring case and is verified by the provider for that very address (a Google identity
+--                         whose identity_data email is it with email_verified true; email_confirmed_at alone survives an email
+--                         change), with no other kind of identity on the account, it admits that person (users.admitted_at, admitted_by self), makes
 --                         them S (org_admins) and records the decision and the request, all in the caller's one transaction.
 --                         Otherwise it returns {status: refused, reason} and writes nothing:
---                           closed          a current S exists, or the step already ran (every later attempt; an existing
---                                           installation that already has an S is always here)
---                           not-configured  no first owner's email in the settings
+--                           closed          an S exists or existed, or the step already ran (every later attempt; an existing
+--                                           installation that has or had an S is always here)
+--                           not-configured  no first owner's email in the settings or the configuration
+--                           misconfigured   the settings row and the configuration name different emails
 --                           not-a-person    no Supabase Auth identity (a service or agent principal), an anonymous identity,
 --                                           or an auth role other than authenticated: no AI or service identity is ever S
---                           unverified      the identity's email is not verified
+--                           unverified      the email is not verified, or no Google identity verified it
+--                           other-identity  the account also has a non-Google identity (an account made in advance with a password)
 --                           other-email     the verified email is not the configured one
 --                           no-user-row     the callback's users row is missing
 --                         A retry of the same request id by the same actor returns the recorded answer (replay, 0036).
@@ -118,6 +122,11 @@ begin
   if not exists (select 1 from auth.identities i where i.user_id = p_actor and i.provider = 'google'
                    and lower(btrim(coalesce(i.identity_data->>'email', ''))) = v_email and i.identity_data->>'email_verified' = 'true') then
     return jsonb_build_object('status', 'refused', 'reason', 'unverified');
+  end if;
+  -- an account made in advance with the owner's address (a password sign-up, then linked to Google) would share S with whoever
+  -- holds the password: only an account whose identities are all Google is admitted (PR #364 review, low 2)
+  if exists (select 1 from auth.identities i where i.user_id = p_actor and i.provider <> 'google') then
+    return jsonb_build_object('status', 'refused', 'reason', 'other-identity');
   end if;
   if not exists (select 1 from users where id = p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'no-user-row'); end if;
 

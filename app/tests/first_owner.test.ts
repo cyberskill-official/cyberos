@@ -192,6 +192,31 @@ describe("PR #364 review: the configured email and the provider's verification",
     });
   });
 
+  it("low 2: an account that also has a non-Google identity (made in advance with a password) is refused", async () => {
+    await withRollback(db, async () => {
+      await setEmail("owner@example.test");
+      const before = await recorded();
+      const linked = await person("OWNER@Example.test");
+      await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'email')`,
+        [`e-${linked}`, linked, JSON.stringify({ email: "owner@example.test", email_verified: true })]);
+      expect(await firstOwner(linked)).toEqual({ status: "refused", reason: "other-identity" });
+      expect(await recorded()).toEqual(before);
+    });
+  });
+
+  it("low 3: an S from before this migration (no decision row), now ended, keeps the step closed for good", async () => {
+    await withRollback(db, async () => {
+      await setEmail("owner@example.test");
+      const old = await person("former.admin@example.test");
+      await db.query(`insert into org_admins (user_id, created_by, effective_to) values ($1, $1, now())`, [old]);
+      expect(await count(`org_admins where effective_to is null`)).toBe(0);
+      expect(await count(`installation_decisions`)).toBe(0);
+      const before = await recorded();
+      expect(await firstOwner(await person("OWner@Example.test"))).toEqual({ status: "refused", reason: "closed" });
+      expect(await recorded()).toEqual(before);
+    });
+  });
+
   it("medium 2: an account whose email was changed to the configured one, without a Google identity verified for it, is refused", async () => {
     await withRollback(db, async () => {
       await setEmail("owner@example.test");
