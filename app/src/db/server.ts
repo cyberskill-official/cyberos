@@ -10,6 +10,7 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
+import { configuredAppOrigin } from "@/config/installation";
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -53,10 +54,11 @@ export function cookieClient(source: CookieSource, sink: CookieSink, origin: str
 }
 
 /** The request's origin for the Secure decision (AC-37; REC-AUDIT-004 F-041). Client-supplied forwarded headers are never trusted
- *  on their own: a configured APP_ORIGIN wins; X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
+ *  on their own: a configured APP_ORIGIN wins (read through the installation configuration, so a malformed one is refused by name); X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
  *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
 export function requestOriginFrom(h: { get(name: string): string | null }, env: Record<string, string | undefined> = process.env): string {
-  if (env.APP_ORIGIN) { try { return new URL(env.APP_ORIGIN).origin; } catch { /* malformed: fall through */ } }
+  const configured = configuredAppOrigin(env);
+  if (configured) return configured;
   const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
   const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
   const fwdProto = trusted ? h.get("x-forwarded-proto") : null;

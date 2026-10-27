@@ -20,6 +20,9 @@ export const E2E = {
   supabaseURL: mode === "local" ? `http://127.0.0.1:${process.env.E2E_SUPABASE_PORT ?? local.supabasePort}` : need("E2E_SUPABASE_URL"),
   anonKey: mode === "local" ? local.anonKey : need("E2E_SUPABASE_ANON_KEY"),
   serviceKey: mode === "local" ? local.serviceKey : need("E2E_SUPABASE_SERVICE_ROLE_KEY"),
+  // installation configuration the app is started with in local mode; in staging mode, the values the operator started it with
+  organizationName: mode === "local" ? "Example Organization" : need("E2E_ORGANIZATION_NAME"),
+  signInDomain: "example.org",
   syntheticPassword: process.env.E2E_SYNTHETIC_PASSWORD ?? "e2e-synthetic-users-only-1",
   commit, dirty,
   evidence: process.env.E2E_EVIDENCE !== "0",
