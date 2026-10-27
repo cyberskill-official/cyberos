@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { createElement, type ReactElement } from "react";
 import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
-import { HSTS, NOSNIFF } from "@/security/headers";
+import { HSTS, NOSNIFF, REFERRER_POLICY, ROBOTS } from "@/security/headers";
 import { Gate } from "@/ui/Shell";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -175,8 +175,25 @@ describe("a missing configuration value refuses by name instead of failing the r
     expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out" }))).toContain("Sign in with your Example Organization Google account");
     delete process.env[ENV.organizationName];
     const html = renderToStaticMarkup(createElement(Gate, { state: "signed-out" }));
-    expect(html).toContain("Sign-in is not configured");
+    expect(html).toContain("the organization name is not configured");
     expect(html).toContain(ENV.organizationName);
-    expect(html).not.toContain("/auth/signin");
+    expect(html).toContain('href="/auth/signin"');   // sign-in needs only the sign-in domain, so the way in stays
+    expect(html).not.toContain("Example Organization");
+  });
+
+  it("a malformed APP_ORIGIN is refused 503 by name in the middleware; an unset one is not", async () => {
+    const saved = process.env[ENV.appOrigin];
+    try {
+      process.env[ENV.appOrigin] = "http://sdd.corp:3000";   // http off localhost
+      const r = await middleware(new NextRequest("https://sdd.example.org/projects/x", { headers: { host: "sdd.example.org" } }));
+      expect(r.status).toBe(503);
+      const body = await r.json();
+      expect(body.message).toContain(ENV.appOrigin);
+      expect(body.message).not.toContain("sdd.corp");
+      expect(r.headers.get("x-robots-tag")).toBe(ROBOTS);
+      expect(r.headers.get("referrer-policy")).toBe(REFERRER_POLICY);
+      delete process.env[ENV.appOrigin];
+      expect((await middleware(new NextRequest("https://sdd.example.org/", { headers: { host: "sdd.example.org" } }))).status).not.toBe(503);
+    } finally { if (saved === undefined) delete process.env[ENV.appOrigin]; else process.env[ENV.appOrigin] = saved; }
   });
 });

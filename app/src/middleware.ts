@@ -13,7 +13,7 @@ import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
 import { newNonce, securityHeaders } from "@/security/headers";
-import { InstallationConfigError } from "@/config/installation";
+import { InstallationConfigError, configuredAppOrigin } from "@/config/installation";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
@@ -21,8 +21,8 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = req.headers.get("host") ?? req.nextUrl.host;
   const dev = process.env.NODE_ENV === "development";
   let sec: Record<string, string>;
-  try { sec = securityHeaders({ nonce: newNonce(), host, dev }); } catch (e) {
-    // a missing or malformed NEXT_PUBLIC_SUPABASE_URL (T-DIST01-01): every response is refused 503 naming the variable,
+  try { sec = securityHeaders({ nonce: newNonce(), host, dev }); configuredAppOrigin(); } catch (e) {
+    // a missing or malformed NEXT_PUBLIC_SUPABASE_URL, or a malformed APP_ORIGIN when set (T-DIST01-01): every response is refused 503 naming the variable,
     // with the same headers and a connect-src of the application only, never a bare 500
     if (!(e instanceof InstallationConfigError)) throw e;
     const res = NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });

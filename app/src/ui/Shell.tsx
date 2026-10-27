@@ -28,13 +28,13 @@ export const Gate = ({ state, role = false }: { state: "signed-out" | "FORBIDDEN
   if (state === "FORBIDDEN") forbidden();
   return <main>{state === "signed-out" ? <SignInPrompt /> : <p>Something went wrong.</p>}</main>;
 };
-/** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it says sign-in is not
- *  configured, naming the variable, instead of failing the page or falling back to another name (T-DIST01-01). */
+/** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
+ *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
 const SignInPrompt = () => {
-  let name: string;
+  let name: string | null;
   try { name = organizationName(); } catch (e) {
-    if (e instanceof InstallationConfigError) return <p role="alert">Sign-in is not configured: {e.message}</p>;
-    throw e;
+    if (!(e instanceof InstallationConfigError)) throw e;
+    return <p>Sign in to continue. <a href="/auth/signin">Sign in with your Google work account</a> <span role="note">(the organization name is not configured: {e.message})</span></p>;
   }
   return <p>Sign in to continue. <a href="/auth/signin">Sign in with your {name} Google account</a></p>;
 };
