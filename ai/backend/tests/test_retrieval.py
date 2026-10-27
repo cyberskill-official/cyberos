@@ -70,7 +70,7 @@ class FakeVectorStore:
         self.hits: list[ChunkHit] = []
         self.limits, self.as_ofs = [], []
 
-    async def search(self, vector, limit, as_of=None):
+    async def search(self, vector, limit, as_of=None, project_id=None, *, access):
         self.limits.append(limit)
         self.as_ofs.append(as_of)
         return self.hits[:limit]
@@ -259,7 +259,7 @@ class FakeHybridVectorStore(FakeVectorStore):
         self.fts_hits: list[ChunkHit] = []
         self.fts_queries: list[str] = []
 
-    async def search_fts(self, query, limit, as_of=None, project_id=None):
+    async def search_fts(self, query, limit, as_of=None, project_id=None, *, access):
         self.fts_queries.append(query)
         return self.fts_hits[:limit]
 

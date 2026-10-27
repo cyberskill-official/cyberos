@@ -19,6 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query
 from pydantic import BaseModel, Field
 from qdrant_client import models
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.services.ingestion import ingest_documents
 
 log = logging.getLogger(__name__)
@@ -263,7 +264,7 @@ async def list_catalog(request: Request, project: str | None = Query(None)) -> C
     # Query documents in DocumentStore
     doc_ids: set[str] = set()
     try:
-        all_docs = await stores.documents.all()
+        all_docs = await stores.documents.all(access=Access.everything())  # admin only (PoC-B)
         doc_ids = {d.spec_id for d in all_docs}
     except Exception as e:
         log.warning("[DataHub] Không thể lấy all docs từ DocumentStore: %s", e)

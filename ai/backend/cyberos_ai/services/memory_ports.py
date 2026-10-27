@@ -1,14 +1,17 @@
 """The ports the long-term memory is built on (PoC-A2, #297): a vector store, a graph store and a document store.
 
 The services (ingestion, graph ingestion, retrieval, the SDD tools) only know these; Qdrant + Neo4j and Postgres +
-pgvector implement them, and one contract test suite (tests/contract) holds both to the same behaviour. Times are
-timezone-aware UTC; an interval is half-open, valid_from <= t < valid_to, and an open one has no valid_to.
+pgvector implement them, and one contract test suite (tests/contract) holds both to the same behaviour. Every read
+takes the reader's Access and every write the document's ACL (PoC-B), with no default. Times are timezone-aware UTC;
+an interval is half-open, valid_from <= t < valid_to, and an open one has no valid_to.
 """
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.services.chunking import SpecChunk
 from cyberos_ai.services.graph_models import GraphExtraction
 from cyberos_ai.services.graph_text import GraphFact
@@ -38,6 +41,7 @@ class ChunkHit:
 class VectorRevisionResult:
     added: int
     closed: int
+    acl_changed: bool = False  # rows of the source moved to a new ACL (PoC-B)
 
 
 @dataclass(frozen=True)
@@ -58,6 +62,9 @@ class SpecDocument:
     title: str
     content: str  # the Markdown file as written, frontmatter included
     project_id: str = "CyberOS"
+    acl: tuple[str, ...] = ("public",)  # who may read it (PoC-B)
+    source: str = "sdd-file"  # the connector it came from
+    url: str | None = None
 
 
 class StaleRevisionError(Exception):
@@ -70,7 +77,13 @@ class VectorStore(Protocol):
     async def known_chunk_keys(self, source_id: str) -> set[str]: ...
 
     async def apply_revision(
-        self, source: SourceRevision, *, added: list[EmbeddedChunk], removed: set[str], observed_at: datetime
+        self,
+        source: SourceRevision,
+        *,
+        added: list[EmbeddedChunk],
+        removed: set[str],
+        observed_at: datetime,
+        acl: Sequence[str],
     ) -> VectorRevisionResult: ...
 
     async def delete_source(self, source_id: str) -> int: ...  # chunks deleted, past ones included
@@ -80,7 +93,13 @@ class VectorStore(Protocol):
     ) -> int: ...  # chunks tombstoned: valid_to and superseded_by set
 
     async def search(
-        self, vector: list[float], limit: int, as_of: datetime | None = None, project_id: str | None = None
+        self,
+        vector: list[float],
+        limit: int,
+        as_of: datetime | None = None,
+        project_id: str | None = None,
+        *,
+        access: Access,
     ) -> list[ChunkHit]: ...
 
 
@@ -109,10 +128,22 @@ class GraphStore(Protocol):
 class DocumentStore(Protocol):
     async def ensure(self) -> None: ...
 
-    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "CyberOS") -> None: ...
+    async def put(
+        self,
+        spec_id: str,
+        *,
+        title: str,
+        content: str,
+        project_id: str = "CyberOS",
+        acl: Sequence[str],
+        source: str = "sdd-file",
+        url: str | None = None,
+    ) -> None: ...
 
-    async def get(self, spec_id: str) -> SpecDocument | None: ...
+    async def get(self, spec_id: str, *, access: Access) -> SpecDocument | None: ...
 
-    async def all(self) -> list[SpecDocument]: ...
+    async def all(self, *, access: Access) -> list[SpecDocument]: ...
+
+    async def visible_ids(self, ids: Iterable[str], *, access: Access) -> set[str]: ...
 
     async def delete(self, spec_id: str) -> None: ...

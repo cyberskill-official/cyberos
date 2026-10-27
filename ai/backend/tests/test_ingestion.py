@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from qdrant_client import AsyncQdrantClient, models
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.qdrant import QdrantVectorStore, ensure_collection
 from cyberos_ai.services.ingestion import ingest_documents
 from tests.contract.conftest import FakeEmbedder
@@ -127,7 +128,7 @@ async def test_whole_documents_go_to_the_document_store(tmp_path, qdrant):
 
     await ingest_documents([doc], embedder=FakeEmbedder(), vectors=store(qdrant), documents=documents)
 
-    stored = await documents.get("SPC-2")
+    stored = await documents.get("SPC-2", access=Access.everything())
     assert stored.title == "Luồng thanh toán"
     assert stored.content == doc.read_text()
 
@@ -154,7 +155,10 @@ async def test_closed_chunks_are_left_out_unless_asked_about_their_time(qdrant):
     )
 
     async def texts(as_of=None):
-        return [(h.content, h.revision) for h in await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10, as_of)]
+        return [
+            (h.content, h.revision)
+            for h in await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10, as_of, access=Access.everything())
+        ]
 
     assert await texts() == [("bảng payment_transactions", "2")]
     assert await texts(T1 + timedelta(hours=1)) == [("bảng payments", "1")]
@@ -169,6 +173,6 @@ async def test_chunks_written_before_provenance_count_as_current(qdrant):
     )
     await qdrant.upsert(COLLECTION, points=[legacy])
 
-    hits = await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10)
+    hits = await store(qdrant).search([1.0, 0.0, 0.0, 0.0], 10, access=Access.everything())
 
     assert [(h.content, h.revision, h.chunk_key) for h in hits] == [("Mật khẩu tối thiểu 12 ký tự", None, "")]

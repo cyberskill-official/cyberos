@@ -16,6 +16,7 @@ from typing import Literal, Protocol, TypeVar
 import openai
 from pydantic import BaseModel
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.services.graph_text import GraphFact
 from cyberos_ai.services.memory_ports import VectorStore
@@ -151,13 +152,10 @@ class HybridRetriever:
         self, query: str, as_of: datetime | None, project_id: str | None = None
     ) -> list[_Candidate]:
         [vector] = await self._embedder.embed([query])
-        try:
-            if project_id:
-                hits = await self._vectors.search(vector, SEMANTIC_LIMIT, as_of, project_id=project_id)
-            else:
-                hits = await self._vectors.search(vector, SEMANTIC_LIMIT, as_of)
-        except TypeError:
-            hits = await self._vectors.search(vector, SEMANTIC_LIMIT, as_of)
+        # Task 2 stopgap (PoC-B): every chunk until the search takes the asker's access (Task 5)
+        hits = await self._vectors.search(
+            vector, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=Access.everything()
+        )
         return [
             _Candidate(
                 rerank_text="\n".join([*h.headings, h.content]),
@@ -180,10 +178,9 @@ class HybridRetriever:
         if not hasattr(self._vectors, "search_fts"):
             return []
         try:
-            if project_id:
-                hits = await self._vectors.search_fts(query, SEMANTIC_LIMIT, as_of, project_id=project_id)
-            else:
-                hits = await self._vectors.search_fts(query, SEMANTIC_LIMIT, as_of)
+            hits = await self._vectors.search_fts(
+                query, SEMANTIC_LIMIT, as_of, project_id=project_id or None, access=Access.everything()
+            )
         except Exception as exc:
             log.warning("[HybridRetriever] fts search failed: %s", exc)
             return []

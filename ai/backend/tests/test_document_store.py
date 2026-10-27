@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 from qdrant_client import AsyncQdrantClient
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
 from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
 from cyberos_ai.infrastructure.postgres.pg_document_store import PgDocumentStore
@@ -16,7 +17,7 @@ from tests.conftest import make_settings
 async def test_an_unreachable_qdrant_is_reported_as_unavailable():
     client = AsyncQdrantClient(url="http://127.0.0.1:9", timeout=1, check_compatibility=False)
     with pytest.raises(DependencyUnavailableError):
-        await QdrantDocumentStore(client, collection="sdd_documents").get("SPC-1")
+        await QdrantDocumentStore(client, collection="sdd_documents").get("SPC-1", access=Access.everything())
     await client.close()
 
 
@@ -48,8 +49,8 @@ async def test_a_fresh_database_without_the_extension_gets_one(pg_pool):
         try:
             store = PgDocumentStore(pool, schema="memory", dimensions=4)
             await store.ensure()
-            await store.put("SPC-1", title="Đăng nhập", content="a")
-            assert (await store.get("SPC-1")).title == "Đăng nhập"
+            await store.put("SPC-1", title="Đăng nhập", content="a", acl=["public"])
+            assert (await store.get("SPC-1", access=Access.everything())).title == "Đăng nhập"
         finally:
             await pool.close()
     finally:

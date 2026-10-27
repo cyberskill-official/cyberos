@@ -30,6 +30,7 @@ import numpy as np
 from neo4j.exceptions import DriverError, Neo4jError
 
 from cyberos_ai.bootstrap import services
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.infrastructure.postgres.pg_graph_store import like_patterns, neighborhoods_sql
 from cyberos_ai.infrastructure.postgres.pg_vector_store import EF_SEARCH, SEARCH_SETTINGS, PgVectorStore, search_sql
@@ -216,7 +217,9 @@ async def vector_stage(store, corpus: Corpus, todo: list[Change], at: datetime) 
             )
             for c in change.added
         ]
-        await timed.run(store.apply_revision(change.source, added=added, removed=change.removed, observed_at=at))
+        await timed.run(
+            store.apply_revision(change.source, added=added, removed=change.removed, observed_at=at, acl=["public"])
+        )
     return timed.summary()
 
 
@@ -307,7 +310,7 @@ async def ground_truth(settings, base: dict) -> dict[str, list[list[tuple]]]:
 async def search_side(store, asked: list[Query], exact: list[list[tuple]], as_of: datetime | None) -> dict:
     timed, recalls = Timed(), []
     for q, answer in zip(asked, exact, strict=True):
-        hits = await timed.run(store.search(q.vector.tolist(), K, as_of))
+        hits = await timed.run(store.search(q.vector.tolist(), K, as_of, access=Access.everything()))
         recalls.append(recall_at_k([(h.spec_id, h.chunk_key, h.valid_from) for h in hits], answer))
     return {**timed.summary(), "recall_at_15": round(statistics.mean(recalls), 4), "min_recall": round(min(recalls), 4)}
 

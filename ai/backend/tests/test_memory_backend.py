@@ -1,6 +1,7 @@
 import pytest
 from qdrant_client.async_qdrant_remote import AsyncQdrantRemote
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure import memory_backend
 from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
@@ -64,7 +65,7 @@ async def test_the_app_starts_while_postgres_is_down_and_a_search_says_so():
 
     async with build_memory(settings) as stores:
         with pytest.raises(DependencyUnavailableError, match="postgres") as raised:
-            await stores.vectors.search([1.0, 0.0, 0.0, 0.0], 5)
+            await stores.vectors.search([1.0, 0.0, 0.0, 0.0], 5, access=Access.everything())
         with pytest.raises(DependencyUnavailableError, match="postgres"):
             await stores.graph.neighborhoods(["users"])
 

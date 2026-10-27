@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import asyncpg
 import pytest
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure.postgres.pg_graph_store import PgGraphStore, like_patterns, neighborhoods_sql
 from cyberos_ai.infrastructure.postgres.pg_vector_store import PgVectorStore
@@ -57,7 +58,9 @@ async def test_an_entity_still_asserted_cannot_be_deleted_under_its_assertions(p
 
 async def test_a_search_before_init_db_says_to_run_it(pg_pool, pg_schema):
     with pytest.raises(DependencyUnavailableError, match="init-db"):
-        await PgVectorStore(pg_pool, schema=pg_schema, dimensions=4).search([1.0, 0.0, 0.0, 0.0], 5)
+        await PgVectorStore(pg_pool, schema=pg_schema, dimensions=4).search(
+            [1.0, 0.0, 0.0, 0.0], 5, access=Access.everything()
+        )
     with pytest.raises(DependencyUnavailableError, match="init-db"):
         await PgGraphStore(pg_pool, schema=pg_schema, dimensions=4).neighborhoods(["users"])
 

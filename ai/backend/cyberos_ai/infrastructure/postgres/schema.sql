@@ -51,11 +51,17 @@ BEGIN
     END IF;
 END $$;
 
+-- who may read a chunk (PoC-B, #297): its document's ACL, e.g. {public} or {github_repo:org/repo}; {} is nobody.
+-- Rows written before PoC-B were public specs: the default fills them, then goes, so every write states its ACL.
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS acl_principals text[] NOT NULL DEFAULT '{public}';
+ALTER TABLE chunks ALTER COLUMN acl_principals DROP DEFAULT;
+
 CREATE UNIQUE INDEX IF NOT EXISTS chunks_open_key ON chunks (spec_id, chunk_key) WHERE valid_to IS NULL;
 CREATE INDEX IF NOT EXISTS chunks_spec ON chunks (spec_id);
 CREATE INDEX IF NOT EXISTS chunks_project_id ON chunks (project_id);
 CREATE INDEX IF NOT EXISTS chunks_embedding ON chunks USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
+CREATE INDEX IF NOT EXISTS chunks_acl ON chunks USING gin (acl_principals);
 
 CREATE TABLE IF NOT EXISTS documents (
     spec_id    text PRIMARY KEY,
@@ -73,6 +79,13 @@ BEGIN
         ALTER TABLE documents ADD COLUMN project_id text NOT NULL DEFAULT 'CyberOS';
     END IF;
 END $$;
+
+-- the document's ACL, its source (sdd-file, fixture, github…) and where it lives there (PoC-B)
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS acl_principals text[] NOT NULL DEFAULT '{public}';
+ALTER TABLE documents ALTER COLUMN acl_principals DROP DEFAULT;
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'sdd-file';
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS url text;
+CREATE INDEX IF NOT EXISTS documents_acl ON documents USING gin (acl_principals);
 
 -- graph: identities
 CREATE TABLE IF NOT EXISTS entities (

@@ -1,11 +1,14 @@
 """Whole SDD documents in a vectorless Qdrant collection, read by spec id (point 4 on #266; issue 2.2 tool 2)."""
 
 import uuid
+from collections.abc import Iterable, Sequence
 
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.infrastructure.qdrant import reads_public, require_public
 from cyberos_ai.services.memory_ports import SpecDocument
 
 _NAMESPACE = uuid.UUID("0b8f3c2e-4f4a-4c38-9f0e-5c1b6a7d2e91")
@@ -23,7 +26,18 @@ class QdrantDocumentStore:
             if not await self._client.collection_exists(self._collection):
                 await self._client.create_collection(self._collection, vectors_config={})
 
-    async def put(self, spec_id: str, *, title: str, content: str, project_id: str = "CyberOS") -> None:
+    async def put(
+        self,
+        spec_id: str,
+        *,
+        title: str,
+        content: str,
+        project_id: str = "CyberOS",
+        acl: Sequence[str],
+        source: str = "sdd-file",
+        url: str | None = None,
+    ) -> None:
+        require_public(acl)
         point = models.PointStruct(
             id=_point_id(spec_id),
             vector={},
@@ -32,13 +46,17 @@ class QdrantDocumentStore:
         async with _unavailable_as_error():
             await self._client.upsert(self._collection, points=[point])
 
-    async def get(self, spec_id: str) -> SpecDocument | None:
+    async def get(self, spec_id: str, *, access: Access) -> SpecDocument | None:
+        if not reads_public(access):
+            return None
         async with _unavailable_as_error():
             points = await self._client.retrieve(self._collection, ids=[_point_id(spec_id)], with_payload=True)
         if not points:
             return None
         payload = points[0].payload
-        return SpecDocument(payload["spec_id"], payload.get("title", ""), payload["content"], payload.get("project_id", "CyberOS"))
+        return SpecDocument(
+            payload["spec_id"], payload.get("title", ""), payload["content"], payload.get("project_id", "CyberOS")
+        )
 
     async def delete(self, spec_id: str) -> None:
         async with _unavailable_as_error():
@@ -46,8 +64,13 @@ class QdrantDocumentStore:
                 self._collection, points_selector=models.PointIdsList(points=[_point_id(spec_id)])
             )
 
-    async def all(self) -> list[SpecDocument]:
-        """Every stored spec, by id (the catalog of list_sdd_specs)."""
+    async def visible_ids(self, ids: Iterable[str], *, access: Access) -> set[str]:
+        return {i for i in set(ids) if await self.get(i, access=access) is not None}
+
+    async def all(self, *, access: Access) -> list[SpecDocument]:
+        """Every stored spec, by id (the catalog of list_sdd_specs); everything here is public."""
+        if not reads_public(access):
+            return []
         docs, offset = [], None
         async with _unavailable_as_error():
             while True:

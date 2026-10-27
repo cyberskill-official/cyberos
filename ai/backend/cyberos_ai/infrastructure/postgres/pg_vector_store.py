@@ -6,8 +6,10 @@ other and leave one open row per key. A search filters by validity inside the HN
 rows never crowd out the `limit` hits.
 """
 
+from collections.abc import Sequence
 from datetime import datetime
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.memory_ports import ChunkHit, EmbeddedChunk, VectorRevisionResult
@@ -23,15 +25,22 @@ _VALID_AT = "valid_from <= $3 AND (valid_to IS NULL OR valid_to > $3)"
 SEARCH_SETTINGS = f"SET LOCAL hnsw.iterative_scan = relaxed_order; SET LOCAL hnsw.ef_search = {EF_SEARCH}"
 
 
-def search_sql(table: str, *, at_time: bool, project_filter: bool = False) -> str:
+def _where(*, at_time: bool, project_filter: bool, acl_filter: bool) -> str:
+    """Validity ($3 when at_time), then the project and the readers' principals (PoC-B), each in the next parameter."""
+    clauses = [_VALID_AT if at_time else _VALID_NOW]
+    n = 4 if at_time else 3
+    if project_filter:
+        clauses.append(f"project_id = ${n}")
+        n += 1
+    if acl_filter:  # the readers may read a chunk sharing one principal with its ACL (GIN chunks_acl)
+        clauses.append(f"acl_principals && ${n}::text[]")
+    return " AND ".join(clauses)
+
+
+def search_sql(table: str, *, at_time: bool, project_filter: bool = False, acl_filter: bool = False) -> str:
     """The k-nearest chunks valid now ($1 vector, $2 limit) or at $3, under SEARCH_SETTINGS (spec 6.4)."""
     # relaxed_order may return the nearest rows slightly out of order: they are sorted again outside the scan
-    where_valid = _VALID_AT if at_time else _VALID_NOW
-    if project_filter:
-        proj_param = "$4" if at_time else "$3"
-        where_clause = f"{where_valid} AND project_id = {proj_param}"
-    else:
-        where_clause = where_valid
+    where_clause = _where(at_time=at_time, project_filter=project_filter, acl_filter=acl_filter)
     return (
         "WITH nearest AS MATERIALIZED ("
         " SELECT spec_id, chunk_key, valid_from, headings, content, revision, project_id,"
@@ -41,14 +50,9 @@ def search_sql(table: str, *, at_time: bool, project_filter: bool = False) -> st
     )
 
 
-def fts_search_sql(table: str, *, at_time: bool, project_filter: bool = False) -> str:
+def fts_search_sql(table: str, *, at_time: bool, project_filter: bool = False, acl_filter: bool = False) -> str:
     """Full-text keyword search over tsv column valid now ($1 query, $2 limit) or at $3."""
-    where_valid = _VALID_AT if at_time else _VALID_NOW
-    if project_filter:
-        proj_param = "$4" if at_time else "$3"
-        where_clause = f"{where_valid} AND project_id = {proj_param}"
-    else:
-        where_clause = where_valid
+    where_clause = _where(at_time=at_time, project_filter=project_filter, acl_filter=acl_filter)
     return (
         "SELECT spec_id, chunk_key, valid_from, headings, content, revision, project_id, "
         " ts_rank_cd(tsv, websearch_to_tsquery('simple', $1)) AS score "
@@ -56,6 +60,17 @@ def fts_search_sql(table: str, *, at_time: bool, project_filter: bool = False) -
         f"WHERE {where_clause} AND tsv @@ websearch_to_tsquery('simple', $1) "
         "ORDER BY score DESC LIMIT $2"
     )
+
+
+def _search_args(first, limit: int, as_of: datetime | None, project_id: str | None, access: Access) -> list:
+    args: list = [first, limit]
+    if as_of is not None:
+        args.append(as_of)
+    if project_id and project_id.strip():
+        args.append(project_id.strip())
+    if not access.unrestricted:
+        args.append(access.sql_principals())
+    return args
 
 
 class PgVectorStore:
@@ -76,9 +91,17 @@ class PgVectorStore:
         return {r["chunk_key"] for r in rows}
 
     async def apply_revision(
-        self, source: SourceRevision, *, added: list[EmbeddedChunk], removed: set[str], observed_at: datetime
+        self,
+        source: SourceRevision,
+        *,
+        added: list[EmbeddedChunk],
+        removed: set[str],
+        observed_at: datetime,
+        acl: Sequence[str],
     ) -> VectorRevisionResult:
+        """Writes the new chunks with `acl` and moves every row of the source, closed ones included, to it (PoC-B)."""
         spec_id = source.source_id
+        acl = sorted(set(acl))
         async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
             await connection.execute("SELECT pg_advisory_xact_lock(hashtext('vector:' || $1))", spec_id)
             # under the lock the open keys cannot change: a key another run already wrote is not written twice
@@ -103,6 +126,7 @@ class PgVectorStore:
                     e.vector,
                     observed_at,
                     getattr(e.chunk, "project_id", "CyberOS") or "CyberOS",
+                    acl,
                 )
                 for e in added
                 if e.key not in already_open
@@ -110,8 +134,8 @@ class PgVectorStore:
             await connection.executemany(
                 f"INSERT INTO {self._chunks} "
                 "(spec_id, chunk_key, revision, headings, content, status, chunk_index, embedding, valid_from, "
-                "project_id) "
-                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) "
+                "project_id, acl_principals) "
+                "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) "
                 "ON CONFLICT (spec_id, chunk_key) WHERE valid_to IS NULL DO NOTHING",
                 rows,
             )
@@ -123,7 +147,14 @@ class PgVectorStore:
                 sorted(removed),
                 observed_at,
             )
-        return VectorRevisionResult(added=len(rows), closed=closed)
+            acl_changed = await connection.fetchval(
+                f"WITH moved AS (UPDATE {self._chunks} SET acl_principals = $2::text[] "
+                "WHERE spec_id = $1 AND acl_principals IS DISTINCT FROM $2::text[] RETURNING 1) "
+                "SELECT count(*) FROM moved",
+                spec_id,
+                acl,
+            )
+        return VectorRevisionResult(added=len(rows), closed=closed, acl_changed=acl_changed > 0)
 
     async def delete_source(self, source_id: str) -> int:
         """Every row of the spec, closed ones included: a deleted source leaves nothing behind."""
@@ -139,14 +170,14 @@ class PgVectorStore:
         limit: int,
         as_of: datetime | None = None,
         project_id: str | None = None,
+        *,
+        access: Access,
     ) -> list[ChunkHit]:
         has_proj = bool(project_id and project_id.strip())
-        query = search_sql(self._chunks, at_time=as_of is not None, project_filter=has_proj)
-        args: list = [vector, limit]
-        if as_of is not None:
-            args.append(as_of)
-        if has_proj:
-            args.append(project_id.strip())
+        query = search_sql(
+            self._chunks, at_time=as_of is not None, project_filter=has_proj, acl_filter=not access.unrestricted
+        )
+        args = _search_args(vector, limit, as_of, project_id, access)
         async with postgres_unavailable(), self._pool.acquire() as connection, connection.transaction():
             await connection.execute(SEARCH_SETTINGS)  # SET LOCAL needs the transaction: asyncpg runs in autocommit
             rows = await connection.fetch(query, *args)
@@ -170,6 +201,8 @@ class PgVectorStore:
         limit: int,
         as_of: datetime | None = None,
         project_id: str | None = None,
+        *,
+        access: Access,
     ) -> list[ChunkHit]:
         """Full-text keyword search over tsv column with rank score (websearch_to_tsquery)."""
         if not query or not query.strip():
@@ -180,12 +213,10 @@ class PgVectorStore:
             return []
 
         has_proj = bool(project_id and project_id.strip())
-        sql = fts_search_sql(self._chunks, at_time=as_of is not None, project_filter=has_proj)
-        args: list = [query.strip(), limit]
-        if as_of is not None:
-            args.append(as_of)
-        if has_proj:
-            args.append(project_id.strip())
+        sql = fts_search_sql(
+            self._chunks, at_time=as_of is not None, project_filter=has_proj, acl_filter=not access.unrestricted
+        )
+        args = _search_args(query.strip(), limit, as_of, project_id, access)
         try:
             async with postgres_unavailable(), self._pool.acquire() as connection:
                 rows = await connection.fetch(sql, *args)
@@ -204,4 +235,3 @@ class PgVectorStore:
             ]
         except Exception:
             return []
-

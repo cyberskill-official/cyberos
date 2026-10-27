@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
+from cyberos_ai.core.access import PUBLIC
 from cyberos_ai.services.chunking import SpecChunk, chunk_markdown, parse_frontmatter
 from cyberos_ai.services.memory_ports import DocumentStore, EmbeddedChunk, VectorStore
 from cyberos_ai.services.provenance import SourceRevision, keyed_chunks, plan_revision, source_revision
@@ -112,7 +113,7 @@ async def ingest_documents(
     added = closed = 0
     for source, _, _ in sources.values():
         result = await vectors.apply_revision(
-            source, added=embedded[source.source_id], removed=removed[source.source_id], observed_at=now
+            source, added=embedded[source.source_id], removed=removed[source.source_id], observed_at=now, acl=[PUBLIC]
         )
         added, closed = added + result.added, closed + result.closed
     if documents is not None:
@@ -120,7 +121,7 @@ async def ingest_documents(
             text = path.read_text(encoding="utf-8")
             title = str(parse_frontmatter(text)[0].get("title") or source.source_id)
             project_id = chunks[0].project_id if chunks else "CyberOS"
-            await documents.put(source.source_id, title=title, content=text, project_id=project_id)
+            await documents.put(source.source_id, title=title, content=text, project_id=project_id, acl=[PUBLIC])
     return IngestReport(
         documents=len(sources),
         chunks=sum(len(chunks) for _, chunks, _ in sources.values()),

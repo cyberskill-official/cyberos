@@ -3,8 +3,10 @@ from httpx import ASGITransport, AsyncClient
 from qdrant_client import AsyncQdrantClient
 
 from cyberos_ai.api.specs import get_documents
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.document_store import QdrantDocumentStore
 from cyberos_ai.main import create_app
+from cyberos_ai.services.scoped import ScopedDocuments
 from tests.conftest import auth_headers, make_settings
 
 SPC_2 = (
@@ -17,15 +19,15 @@ async def documents():
     client = AsyncQdrantClient(location=":memory:")
     store = QdrantDocumentStore(client, collection="sdd_documents")
     await store.ensure()
-    await store.put("SPC-2", title="Luồng thanh toán đơn hàng", content=SPC_2)
-    await store.put("SPC-9", title="", content="# Không có frontmatter\n")
+    await store.put("SPC-2", title="Luồng thanh toán đơn hàng", content=SPC_2, acl=["public"])
+    await store.put("SPC-9", title="", content="# Không có frontmatter\n", acl=["public"])
     yield store
     await client.close()
 
 
 async def get(documents, path, headers=None):
     app = create_app(make_settings())
-    app.dependency_overrides[get_documents] = lambda: documents
+    app.dependency_overrides[get_documents] = lambda: ScopedDocuments(documents, Access.everything())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         return await client.get(path, headers=auth_headers() if headers is None else headers)
 

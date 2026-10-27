@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.qdrant import QdrantVectorStore
 from cyberos_ai.services.ingestion import ingest_documents
 from tests.contract.conftest import T1, T2, T3, DownEmbedder, FakeEmbedder
@@ -25,7 +26,7 @@ async def ingest(paths, store, embedder=None, at=T1):
 
 
 async def contents(store, as_of=None, spec_id=None) -> list[str]:
-    hits = await store.search(ANY, limit=1000, as_of=as_of)
+    hits = await store.search(ANY, limit=1000, as_of=as_of, access=Access.everything())
     return sorted(h.content for h in hits if spec_id is None or h.spec_id == spec_id)
 
 
@@ -80,7 +81,7 @@ async def test_a_section_put_back_later_gets_a_new_point_from_that_time(tmp_path
     assert report.added == 1
 
     async def section_1(at):
-        hits = await vector_store.search(ANY, limit=1000, as_of=at)
+        hits = await vector_store.search(ANY, limit=1000, as_of=at, access=Access.everything())
         return [h.valid_from for h in hits if h.content == "Text of section 1."]
 
     assert await section_1(T1 + timedelta(hours=1)) == [T1]
@@ -140,7 +141,7 @@ async def test_deleting_a_source_removes_all_its_points_past_and_present(tmp_pat
 
     assert await vector_store.delete_source("SDD-A") == 3
     for at in (None, T1 + timedelta(hours=1)):
-        hits = await vector_store.search(ANY, limit=1000, as_of=at)
+        hits = await vector_store.search(ANY, limit=1000, as_of=at, access=Access.everything())
         assert {h.spec_id for h in hits} == {"SDD-B"}
     assert await vector_store.known_chunk_keys("SDD-A") == set()
 
@@ -168,7 +169,7 @@ async def test_search_hits_are_sorted_by_score_and_carry_their_identity_and_revi
 
     # FakeEmbedder's vectors differ in direction only by the text length: this one points exactly at section two
     [query] = await FakeEmbedder().embed(["# 2. Section 2\nA much longer text for section two."])
-    hits = await vector_store.search(query, limit=3)
+    hits = await vector_store.search(query, limit=3, access=Access.everything())
 
     assert len(hits) == 3
     assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
@@ -187,7 +188,7 @@ async def test_two_concurrent_revisions_of_one_source_leave_one_open_row_per_key
 
     await asyncio.gather(ingest([doc], vector_store), ingest([doc], vector_store, at=T1 + timedelta(seconds=1)))
 
-    hits = await vector_store.search(ANY, limit=1000)
+    hits = await vector_store.search(ANY, limit=1000, access=Access.everything())
     assert sorted(h.chunk_key for h in hits) == sorted({h.chunk_key for h in hits})
     assert {h.chunk_key for h in hits} == await vector_store.known_chunk_keys("SDD-A")
     assert len(hits) == 5
@@ -199,5 +200,7 @@ async def test_a_search_still_fills_its_limit_when_most_chunks_are_closed(tmp_pa
     write(doc, "SDD-A", 10)
     await ingest([doc], vector_store, at=T2)  # closes 50
 
-    assert len(await vector_store.search(ANY, limit=15)) == 10
-    assert len(await vector_store.search(ANY, limit=15, as_of=T2 - timedelta(hours=1))) == 15
+    assert len(await vector_store.search(ANY, limit=15, access=Access.everything())) == 10
+    assert (
+        len(await vector_store.search(ANY, limit=15, as_of=T2 - timedelta(hours=1), access=Access.everything())) == 15
+    )

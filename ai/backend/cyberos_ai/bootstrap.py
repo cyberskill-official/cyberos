@@ -11,6 +11,7 @@ from langchain_openai import ChatOpenAI
 from openai import AsyncOpenAI
 from redis.asyncio import Redis
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
@@ -22,6 +23,7 @@ from cyberos_ai.services.embedding import EmbeddingService
 from cyberos_ai.services.query_entities import QueryEntityExtractor
 from cyberos_ai.services.reranker import TeiReranker
 from cyberos_ai.services.retrieval import HybridRetriever
+from cyberos_ai.services.scoped import ScopedDocuments
 from cyberos_ai.services.semantic_cache import SemanticCache
 from cyberos_ai.services.session_memory import SessionMemoryManager
 from cyberos_ai.services.spec_selector import SpecSelector
@@ -84,7 +86,8 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 openai_client,
                 stores,
                 retriever,
-                ToolContext(retriever=retriever, documents=stores.documents),
+                # Task 2 stopgap (PoC-B): reads everything until requests carry the asker's access (Task 6)
+                ToolContext(retriever=retriever, documents=ScopedDocuments(stores.documents, Access.everything())),
                 memory,
                 build_chat_model(settings),
                 SpecSelector(

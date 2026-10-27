@@ -8,11 +8,13 @@ next revision.
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
+from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.core.exceptions import CollectionMismatchError, DependencyUnavailableError
 from cyberos_ai.services.chunking import SpecChunk
 from cyberos_ai.services.memory_ports import ChunkHit, EmbeddedChunk, VectorRevisionResult
@@ -27,6 +29,16 @@ _PAYLOAD_INDEXES = {
     "valid_from": models.PayloadSchemaType.DATETIME,
     "valid_to": models.PayloadSchemaType.DATETIME,
 }
+
+
+def require_public(acl: Sequence[str]) -> None:
+    """Qdrant + Neo4j hold public documents only (PoC-B): a document with another ACL needs the Postgres backend."""
+    if list(acl) != [PUBLIC]:
+        raise ValueError(f"ACL {list(acl)} needs MEMORY_BACKEND=postgres: Qdrant + Neo4j hold public documents only")
+
+
+def reads_public(access: Access) -> bool:
+    return access.unrestricted or PUBLIC in access.principals
 
 
 async def ensure_collection(client: AsyncQdrantClient, name: str, dimensions: int) -> bool:
@@ -108,8 +120,15 @@ class QdrantVectorStore:
         return set(await self._open_points(source_id))
 
     async def apply_revision(
-        self, source: SourceRevision, *, added: list[EmbeddedChunk], removed: set[str], observed_at: datetime
+        self,
+        source: SourceRevision,
+        *,
+        added: list[EmbeddedChunk],
+        removed: set[str],
+        observed_at: datetime,
+        acl: Sequence[str],
     ) -> VectorRevisionResult:
+        require_public(acl)
         await self._drop_legacy(source.source_id)
         open_points = await self._open_points(source.source_id)
         points = [
@@ -156,7 +175,11 @@ class QdrantVectorStore:
         limit: int,
         as_of: datetime | None = None,
         project_id: str | None = None,
+        *,
+        access: Access,
     ) -> list[ChunkHit]:
+        if not reads_public(access):
+            return []
         points = await search_chunks(self._client, self._collection, vector, limit, as_of)
         hits = [_hit(p) for p in points]
         if project_id and project_id.strip():
