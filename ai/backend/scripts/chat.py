@@ -10,7 +10,6 @@ import logging
 import uuid
 
 from cyberos_ai.bootstrap import build_chat_agent, services
-from cyberos_ai.core.access import Access
 from cyberos_ai.core.config import get_settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.tools.registry import ToolRegistry
@@ -20,7 +19,8 @@ async def main(user_id: str, session_id: str, question: str) -> None:
     settings = get_settings()
     async with services(settings) as built:
         agent = build_chat_agent(built, settings, ToolRegistry.discover(), load_prompt("agent_persona").system)
-        answer = await agent.ask(user_id, session_id, question, built.tool_context.scoped(Access.everything()))
+        access = await built.identities.resolve(user_id)  # the CLI reads as that user, like the API (PoC-B)
+        answer = await agent.ask(user_id, session_id, question, built.tool_context.scoped(access))
     print(f"\n[session {session_id}]\n{answer.content}")
 
 

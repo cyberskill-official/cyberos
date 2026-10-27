@@ -1,0 +1,7 @@
+# Members of each group (PoC-B, #297): [group principal, member principal]. u1 reads everything; u2 only repo A and the
+# shared Drive group.
+- [github_repo:mock/repo-a, github_user:u1]
+- [github_repo:mock/repo-a, github_user:u2]
+- [github_repo:mock/repo-b, github_user:u1]
+- [google_group:all@mock, google_user:u1@mock]
+- [google_group:all@mock, google_user:u2@mock]

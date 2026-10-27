@@ -1,0 +1,33 @@
+# Mock documents of the fixture connector (PoC-B, #297). acl: who may read; url: a placeholder, never fetched.
+source: fixture
+documents:
+  - id: GH-repo-a-1
+    path: repo_a/dat-hang.md
+    kind: spec
+    title: Quy trình đặt hàng (repo A)
+    acl: [github_repo:mock/repo-a]
+    url: https://example.invalid/mock/repo-a/dat-hang.md
+  - id: GH-repo-a-2
+    path: repo_a/giao-hang.md
+    kind: spec
+    title: Quy trình giao hàng (repo A)
+    acl: [github_repo:mock/repo-a]
+    url: https://example.invalid/mock/repo-a/giao-hang.md
+  - id: GH-repo-b-1
+    path: repo_b/doi-soat-noi-bo.md
+    kind: spec
+    title: Đối soát nội bộ CANARY-7f3a9c2e51d4 (repo B)
+    acl: [github_repo:mock/repo-b]
+    url: https://example.invalid/mock/repo-b/doi-soat-noi-bo.md
+  - id: GD-quy-trinh-chung
+    path: drive/quy-trinh-chung.md
+    kind: doc
+    title: Quy trình phê duyệt chi phí (chung)
+    acl: [google_group:all@mock]
+    url: https://example.invalid/mock/drive/quy-trinh-chung
+  - id: GD-quy-trinh-han-che
+    path: drive/quy-trinh-han-che.md
+    kind: doc
+    title: Quy trình xử lý sự cố bảo mật CANARY-7f3a9c2e51d4 (hạn chế)
+    acl: [google_user:u1@mock]
+    url: https://example.invalid/mock/drive/quy-trinh-han-che
