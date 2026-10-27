@@ -5,6 +5,7 @@ from neo4j.exceptions import AuthError
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http.exceptions import UnexpectedResponse
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.infrastructure.qdrant import search_chunks
@@ -16,7 +17,7 @@ async def test_an_unreachable_neo4j_is_reported_as_unavailable():
     )
     try:
         with pytest.raises(DependencyUnavailableError) as excinfo:
-            await Neo4jService(driver).neighborhoods(["users"])
+            await Neo4jService(driver).neighborhoods(["users"], access=Access.everything())
     finally:
         await driver.close()
     assert excinfo.value.dependency == "neo4j"
@@ -55,5 +56,7 @@ async def test_a_missing_collection_is_reported_as_unavailable_with_what_to_run(
 
 async def test_wrong_neo4j_credentials_are_reported_as_unavailable():
     with pytest.raises(DependencyUnavailableError) as excinfo:
-        await Neo4jService(_Raising(AuthError("The client is unauthorized"))).neighborhoods(["users"])
+        await Neo4jService(_Raising(AuthError("The client is unauthorized"))).neighborhoods(
+            ["users"], access=Access.everything()
+        )
     assert excinfo.value.dependency == "neo4j"

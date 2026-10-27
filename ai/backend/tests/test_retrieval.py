@@ -36,7 +36,7 @@ class FakeGraph:
     def __init__(self, facts):
         self.facts, self.calls, self.as_ofs = facts, [], []
 
-    async def neighborhoods(self, terms, limit=10, as_of=None):
+    async def neighborhoods(self, terms, limit=10, as_of=None, *, access):
         self.calls.append(terms)
         self.as_ofs.append(as_of)
         return self.facts
@@ -48,7 +48,7 @@ class FailingTerms:
 
 
 class FailingGraph:
-    async def neighborhoods(self, terms, limit=10, as_of=None):
+    async def neighborhoods(self, terms, limit=10, as_of=None, *, access):
         raise DependencyUnavailableError("neo4j", "connection refused")
 
 

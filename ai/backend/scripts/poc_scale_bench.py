@@ -318,7 +318,8 @@ async def search_side(store, asked: list[Query], exact: list[list[tuple]], as_of
 async def neighborhood_side(store, term_sets: list[list[str]], as_of: datetime | None) -> dict:
     timed, sizes = Timed(), []
     for terms in term_sets:
-        sizes.append(len(await timed.run(store.neighborhoods(terms, limit=10, as_of=as_of))))
+        found = await timed.run(store.neighborhoods(terms, limit=10, as_of=as_of, access=Access.everything()))
+        sizes.append(len(found))
     return {**timed.summary(), "mean_facts": round(statistics.mean(sizes), 2)}
 
 

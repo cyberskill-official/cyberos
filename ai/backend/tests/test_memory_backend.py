@@ -67,6 +67,6 @@ async def test_the_app_starts_while_postgres_is_down_and_a_search_says_so():
         with pytest.raises(DependencyUnavailableError, match="postgres") as raised:
             await stores.vectors.search([1.0, 0.0, 0.0, 0.0], 5, access=Access.everything())
         with pytest.raises(DependencyUnavailableError, match="postgres"):
-            await stores.graph.neighborhoods(["users"])
+            await stores.graph.neighborhoods(["users"], access=Access.everything())
 
     assert "s3cret-pass" not in str(raised.value)

@@ -16,7 +16,9 @@ from typing import get_args
 from neo4j import AsyncDriver, AsyncManagedTransaction
 from neo4j.exceptions import AuthError, ServiceUnavailable
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.core.exceptions import DependencyUnavailableError
+from cyberos_ai.infrastructure.qdrant import reads_public
 from cyberos_ai.services.graph_models import ID_PREFIX, GraphExtraction, RelationType
 from cyberos_ai.services.graph_text import GraphFact, graph_fact
 from cyberos_ai.services.memory_ports import DeleteResult, RevisionResult
@@ -132,10 +134,12 @@ class Neo4jService:
                 database_=self._database,
             )
 
-    async def neighborhoods(self, terms: list[str], limit: int = 10, as_of: datetime | None = None) -> list[GraphFact]:
+    async def neighborhoods(
+        self, terms: list[str], limit: int = 10, as_of: datetime | None = None, *, access: Access
+    ) -> list[GraphFact]:
         """Nodes whose name contains any term (most terms first), each with its one-hop neighborhood (issue 1.4); only
-        what holds now, or what held at `as_of` (PoC-A)."""
-        if not terms:
+        what holds now, or what held at `as_of` (PoC-A). Neo4j holds public sources only (PoC-B)."""
+        if not terms or not reads_public(access):
             return []
         try:
             records, _, _ = await self._driver.execute_query(

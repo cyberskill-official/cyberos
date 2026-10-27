@@ -62,7 +62,7 @@ async def test_a_search_before_init_db_says_to_run_it(pg_pool, pg_schema):
             [1.0, 0.0, 0.0, 0.0], 5, access=Access.everything()
         )
     with pytest.raises(DependencyUnavailableError, match="init-db"):
-        await PgGraphStore(pg_pool, schema=pg_schema, dimensions=4).neighborhoods(["users"])
+        await PgGraphStore(pg_pool, schema=pg_schema, dimensions=4).neighborhoods(["users"], access=Access.everything())
 
 
 @pytest.mark.parametrize(

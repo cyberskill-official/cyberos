@@ -121,7 +121,7 @@ class GraphStore(Protocol):
     async def delete_source(self, source_id: str, *, observed_at: datetime) -> DeleteResult: ...
 
     async def neighborhoods(
-        self, terms: list[str], limit: int = 10, as_of: datetime | None = None
+        self, terms: list[str], limit: int = 10, as_of: datetime | None = None, *, access: Access
     ) -> list[GraphFact]: ...
 
 

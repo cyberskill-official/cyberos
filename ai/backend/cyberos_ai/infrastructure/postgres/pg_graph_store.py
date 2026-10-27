@@ -11,6 +11,7 @@ from datetime import datetime
 
 import asyncpg
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.postgres.pool import PoolLike, postgres_unavailable
 from cyberos_ai.infrastructure.postgres.schema import ensure_schema
 from cyberos_ai.services.graph_models import GraphExtraction
@@ -30,24 +31,24 @@ WITH matched AS (
         (SELECT count(*) FROM unnest($1::text[]) AS p(pattern) WHERE e.name LIKE p.pattern) AS hits
     FROM {s}.entities e
     WHERE e.name LIKE ANY($1::text[])
-      AND EXISTS (SELECT 1 FROM {s}.entity_assertions a WHERE a.entity_id = e.id AND {valid})
+      AND EXISTS (SELECT 1 FROM {s}.entity_assertions a WHERE a.entity_id = e.id AND {valid} AND {seen})
     ORDER BY hits DESC, e.id
     LIMIT $2
 )
 SELECT n.id, n.label, n.name, n.hits,
-    ARRAY(SELECT DISTINCT a.source_id FROM {s}.entity_assertions a WHERE a.entity_id = n.id AND {valid} ORDER BY 1)
-        AS spec_ids,
+    ARRAY(SELECT DISTINCT a.source_id FROM {s}.entity_assertions a
+          WHERE a.entity_id = n.id AND {valid} AND {seen} ORDER BY 1) AS spec_ids,
     (SELECT coalesce(json_agg(json_build_object(
             'type', l.type, 'outgoing', l.outgoing, 'other_label', l.other_label, 'other_name', l.other_name,
             'spec_ids', l.spec_ids) ORDER BY l.outgoing DESC, l.type, l.other_id), '[]')
      FROM (
         SELECT r.type, r.src = n.id AS outgoing, m.id AS other_id, m.label AS other_label, m.name AS other_name,
             ARRAY(SELECT DISTINCT a.source_id FROM {s}.relation_assertions a
-                  WHERE a.relation_id = r.id AND {valid} ORDER BY 1) AS spec_ids
+                  WHERE a.relation_id = r.id AND {valid} AND {seen} ORDER BY 1) AS spec_ids
         FROM {s}.relations r
         JOIN {s}.entities m ON m.id = CASE WHEN r.src = n.id THEN r.dst ELSE r.src END
         WHERE (r.src = n.id OR r.dst = n.id)
-          AND EXISTS (SELECT 1 FROM {s}.relation_assertions a WHERE a.relation_id = r.id AND {valid})
+          AND EXISTS (SELECT 1 FROM {s}.relation_assertions a WHERE a.relation_id = r.id AND {valid} AND {seen})
      ) l) AS links
 FROM matched n
 ORDER BY n.hits DESC, n.id
@@ -214,14 +215,18 @@ class PgGraphStore:
             await connection.execute(f"DELETE FROM {s}.graph_sources WHERE id = $1", source_id)
         return DeleteResult(relationships=len(relations), nodes=nodes)
 
-    async def neighborhoods(self, terms: list[str], limit: int = 10, as_of: datetime | None = None) -> list[GraphFact]:
+    async def neighborhoods(
+        self, terms: list[str], limit: int = 10, as_of: datetime | None = None, *, access: Access
+    ) -> list[GraphFact]:
         """Entities whose name contains any term (most terms first), each with its one-hop links (spec 6.3); only what
         holds now, or what held at `as_of`. A term matches literally, as Neo4j's CONTAINS does: `_` and `%` too."""
         if not terms:
             return []
-        query = neighborhoods_sql(self._schema, at_time=as_of is not None)
+        query = neighborhoods_sql(self._schema, at_time=as_of is not None, acl_filter=not access.unrestricted)
         patterns = like_patterns(terms)
-        args = (patterns, limit) if as_of is None else (patterns, limit, as_of)
+        args = [patterns, limit] if as_of is None else [patterns, limit, as_of]
+        if not access.unrestricted:
+            args.append(access.sql_principals())
         async with postgres_unavailable():
             rows = await self._pool.fetch(query, *args)
         return [graph_fact({**dict(r), "links": json.loads(r["links"])}) for r in rows]
@@ -251,9 +256,16 @@ class PgGraphStore:
         return {r["relation_id"] for r in found}
 
 
-def neighborhoods_sql(schema: str, *, at_time: bool) -> str:
-    """Entities matching the patterns ($1) with their links, at most $2, valid now or at $3 (spec 6.3)."""
-    return _NEIGHBORHOODS.format(s=schema, valid=_VALID_AT if at_time else _VALID_NOW)
+def neighborhoods_sql(schema: str, *, at_time: bool, acl_filter: bool = False) -> str:
+    """Entities matching the patterns ($1) with their links, at most $2, valid now or at $3 (spec 6.3); with acl_filter,
+    only what a source in `documents` the readers may read asserts (the principals in the next parameter, PoC-B)."""
+    seen = "TRUE"
+    if acl_filter:
+        seen = (
+            f"a.source_id IN (SELECT d.spec_id FROM {schema}.documents d "
+            f"WHERE d.acl_principals && ${4 if at_time else 3}::text[])"
+        )
+    return _NEIGHBORHOODS.format(s=schema, valid=_VALID_AT if at_time else _VALID_NOW, seen=seen)
 
 
 def like_patterns(terms: list[str]) -> list[str]:

@@ -42,7 +42,7 @@ class TermExtractor(Protocol):
 
 class Graph(Protocol):
     async def neighborhoods(
-        self, terms: list[str], limit: int = ..., as_of: datetime | None = ...
+        self, terms: list[str], limit: int = ..., as_of: datetime | None = ..., *, access: Access
     ) -> list[GraphFact]: ...
 
 
@@ -148,9 +148,7 @@ class HybridRetriever:
         )
         return [r for r in ranked if r.score >= MIN_SCORE][:TOP_K]
 
-    async def _semantic(
-        self, query: str, as_of: datetime | None, project_id: str | None = None
-    ) -> list[_Candidate]:
+    async def _semantic(self, query: str, as_of: datetime | None, project_id: str | None = None) -> list[_Candidate]:
         [vector] = await self._embedder.embed([query])
         # Task 2 stopgap (PoC-B): every chunk until the search takes the asker's access (Task 5)
         hits = await self._vectors.search(
@@ -172,9 +170,7 @@ class HybridRetriever:
             for h in hits
         ]
 
-    async def _fts(
-        self, query: str, as_of: datetime | None, project_id: str | None = None
-    ) -> list[_Candidate]:
+    async def _fts(self, query: str, as_of: datetime | None, project_id: str | None = None) -> list[_Candidate]:
         if not hasattr(self._vectors, "search_fts"):
             return []
         try:
@@ -205,7 +201,11 @@ class HybridRetriever:
         # still answers from the vector side
         try:
             terms = await self._term_extractor.terms(query)
-            facts = await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT, as_of=as_of) if terms else []
+            facts = (
+                await self._graph.neighborhoods(terms, limit=GRAPH_LIMIT, as_of=as_of, access=Access.everything())
+                if terms
+                else []
+            )  # Task 2 stopgap (PoC-B): every fact until the search takes the asker's access (Task 5)
         except (DependencyUnavailableError, openai.OpenAIError) as exc:
             log.warning("[HybridRetriever] graph side unavailable, vector results only: %s", type(exc).__name__)
             return []

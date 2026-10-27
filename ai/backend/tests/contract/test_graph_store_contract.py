@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import pytest
 
+from cyberos_ai.core.access import Access
 from cyberos_ai.infrastructure.neo4j import Neo4jService
 from cyberos_ai.services.graph_models import Edge, GraphExtraction, Node
 from cyberos_ai.services.memory_ports import DeleteResult, StaleRevisionError
@@ -168,7 +169,9 @@ async def test_neighborhoods_describe_matched_nodes_with_their_one_hop_links(gra
     )
     await apply(graph_store, tag, extraction, source="SPC-3")
 
-    facts = await graph_store.neighborhoods([f"{tag}_post_notifications", "nothing_matches_this"])
+    facts = await graph_store.neighborhoods(
+        [f"{tag}_post_notifications", "nothing_matches_this"], access=Access.everything()
+    )
 
     assert [f.node_id for f in facts] == [email]
     assert facts[0].spec_ids == [f"{tag}-SPC-3"]
@@ -184,22 +187,24 @@ async def test_neighborhoods_rank_nodes_matching_more_terms_first_and_respect_th
     nodes = [Node(id=f"db_table:{tag}_{name}", label="Database_Table") for name in ("users", "user_roles", "orders")]
     await apply(graph_store, tag, GraphExtraction(nodes=nodes, edges=[]), source="SPC-5")
 
-    facts = await graph_store.neighborhoods([f"{tag}_user", f"{tag}_user_roles"], limit=2)
+    facts = await graph_store.neighborhoods([f"{tag}_user", f"{tag}_user_roles"], limit=2, access=Access.everything())
 
     assert [f.node_id for f in facts] == [f"db_table:{tag}_user_roles", f"db_table:{tag}_users"]
 
 
 async def test_no_terms_means_no_neighborhoods(graph_store):
-    assert await graph_store.neighborhoods([]) == []
+    assert await graph_store.neighborhoods([], access=Access.everything()) == []
 
 
 async def test_a_term_with_like_wildcards_matches_literally(graph_store, tag):
     nodes = [Node(id=f"db_table:{tag}_{name}", label="Database_Table") for name in ("users", "user_roles")]
     await apply(graph_store, tag, GraphExtraction(nodes=nodes, edges=[]), source="SPC-5")
 
-    assert [f.node_id for f in await graph_store.neighborhoods([f"{tag}_user_"])] == [f"db_table:{tag}_user_roles"]
-    assert await graph_store.neighborhoods([f"{tag}_u%s"]) == []
-    assert await graph_store.neighborhoods([f"{tag}\\_users"]) == []
+    assert [f.node_id for f in await graph_store.neighborhoods([f"{tag}_user_"], access=Access.everything())] == [
+        f"db_table:{tag}_user_roles"
+    ]
+    assert await graph_store.neighborhoods([f"{tag}_u%s"], access=Access.everything()) == []
+    assert await graph_store.neighborhoods([f"{tag}\\_users"], access=Access.everything()) == []
 
 
 async def test_neighborhoods_answer_for_now_or_for_a_past_time(graph_store, tag):
@@ -213,9 +218,13 @@ async def test_neighborhoods_answer_for_now_or_for_a_past_time(graph_store, tag)
     )
     await apply(graph_store, tag, removed={"k1"}, at=T2)
 
-    now = await graph_store.neighborhoods([f"{tag}_post_checkout"])
-    then = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T1 + timedelta(hours=1))
-    before = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T1 - timedelta(hours=1))
+    now = await graph_store.neighborhoods([f"{tag}_post_checkout"], access=Access.everything())
+    then = await graph_store.neighborhoods(
+        [f"{tag}_post_checkout"], as_of=T1 + timedelta(hours=1), access=Access.everything()
+    )
+    before = await graph_store.neighborhoods(
+        [f"{tag}_post_checkout"], as_of=T1 - timedelta(hours=1), access=Access.everything()
+    )
 
     assert f"{tag}_payment_transactions (MODIFIES)" in now[0].text
     assert f"{tag}_payments (MODIFIES)" not in now[0].text
@@ -234,8 +243,10 @@ async def test_at_the_revision_time_the_new_version_is_valid_and_the_old_is_not(
         observed_at=T2,
     )
 
-    [at] = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T2)
-    [just_before] = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T2 - timedelta(microseconds=1))
+    [at] = await graph_store.neighborhoods([f"{tag}_post_checkout"], as_of=T2, access=Access.everything())
+    [just_before] = await graph_store.neighborhoods(
+        [f"{tag}_post_checkout"], as_of=T2 - timedelta(microseconds=1), access=Access.everything()
+    )
 
     assert f"{tag}_payment_transactions (MODIFIES)" in at.text and f"{tag}_payments (MODIFIES)" not in at.text
     assert f"{tag}_payments (MODIFIES)" in just_before.text and f"{tag}_payment_transactions" not in just_before.text
@@ -247,7 +258,9 @@ async def test_a_past_question_cites_the_specs_that_stated_the_fact_then(graph_s
     await apply(graph_store, tag, extraction, key="k1", at=T1)
     await apply(graph_store, tag, extraction, source="SPC-5", key="k9", at=T3)
 
-    [fact] = await graph_store.neighborhoods([f"{tag}_login"], as_of=T1 + timedelta(hours=1))
+    [fact] = await graph_store.neighborhoods(
+        [f"{tag}_login"], as_of=T1 + timedelta(hours=1), access=Access.everything()
+    )
 
     assert fact.spec_ids == [f"{tag}-SPC-1"]
 
