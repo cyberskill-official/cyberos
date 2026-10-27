@@ -5,7 +5,8 @@
 // localhost Host, present when the same server is addressed by a deployed host name. The check on a real deployed
 // origin (preview or production build) is a separate check row once the first deployment exists (milestone F):
 // run this file with HEADERS_TEST_BASE_URL=https://<origin> and NEXT_PUBLIC_SUPABASE_URL=<that deployment's project URL>
-// (no build, no local server).
+// (no build, no local server). The connection origins are the installation's configured ones only (T-DIST01-01): the built
+// app runs with a fictitious installation configuration, and a deployed run reads the deployment's from the environment.
 // HEADERS_TEST_NO_BUILD=1 reuses an existing .next build.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -24,10 +25,12 @@ const ENV = {
   NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-key-for-tests",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests",
+  GOOGLE_WORKSPACE_DOMAIN: "example.org",
+  ORGANIZATION_NAME: "Example Organization",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 const REMOTE = process.env.HEADERS_TEST_BASE_URL;
-const DEPLOYED_HOST = "cyberos.cyberskill.world";
+const DEPLOYED_HOST = "sdd.example.org";
 let base = ""; let server: ChildProcess | null = null;
 
 const freePort = () => new Promise<number>((resolve, reject) => {
@@ -96,7 +99,8 @@ function assertHeaders(r: Res, deployed: boolean) {
 
 const SHA = "9".repeat(64);
 const routeClasses: Array<[string, () => Promise<Res>, (r: Res) => void]> = [
-  ["HTML page /", () => get("/", { host: localHost() }), (r) => { expect(r.status).toBe(200); expect(r.headers["content-type"]).toMatch(/text\/html/); }],
+  ["HTML page /", () => get("/", { host: localHost() }), (r) => { expect(r.status).toBe(200); expect(r.headers["content-type"]).toMatch(/text\/html/);
+    if (!REMOTE) expect(r.body).toContain(`Sign in with your <!-- -->${ENV.ORGANIZATION_NAME}<!-- --> Google account`); }],   // configured name, no other
   ["HTML page /projects/:id", () => get("/projects/00000000-0000-4000-8000-000000000099", { host: localHost() }), (r) => expect(r.status).toBe(200)],
   ["API GET /api/v1/projects (401)", () => get("/api/v1/projects", { host: localHost() }), (r) => { expect(r.status).toBe(401); expect(r.headers["content-type"]).toMatch(/json/); }],
   ["attachment download POST /api/v1/objects/:sha/access", () => get(`/api/v1/objects/${SHA}/access`, { method: "POST", host: localHost(), body: JSON.stringify({ projectId: "00000000-0000-4000-8000-000000000099" }) }), (r) => expect(r.status).toBe(401)],

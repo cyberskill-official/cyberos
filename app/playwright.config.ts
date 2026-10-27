@@ -6,7 +6,8 @@
 //   E2E_MODE=staging npm run test:e2e     the app, already built and started by the operator against the STAGING branch,
 //                                         at E2E_BASE_URL; the harness creates synthetic users and their sessions through
 //                                         E2E_SUPABASE_URL (must be the staging branch) with E2E_SUPABASE_ANON_KEY and
-//                                         E2E_SUPABASE_SERVICE_ROLE_KEY. Never main: the harness refuses any other project.
+//                                         E2E_SUPABASE_SERVICE_ROLE_KEY, and E2E_ORGANIZATION_NAME = the app's ORGANIZATION_NAME.
+//                                         Never main: the harness refuses any other project.
 //
 // Evidence: screenshots go to sdd/records/evidence/e2e/<commit>/<journey>/ with SHA256SUMS and run.json, and a row in
 // sdd/records/evidence/e2e/MANIFEST.md (plan §3.1a, ADR-007); E2E_EVIDENCE=0 keeps them in test-results/ only.
@@ -41,6 +42,8 @@ export default defineConfig({
       url: E2E.baseURL, timeout: 600_000, reuseExistingServer: process.env.E2E_REUSE === "1",
       env: {
         NEXT_PUBLIC_SUPABASE_URL: E2E.supabaseURL, NEXT_PUBLIC_SUPABASE_ANON_KEY: E2E.anonKey, SUPABASE_SERVICE_ROLE_KEY: E2E.serviceKey,
+        // installation configuration (T-DIST01-01; no defaults): a fictitious organization on a reserved domain
+        GOOGLE_WORKSPACE_DOMAIN: E2E.signInDomain, ORGANIZATION_NAME: E2E.organizationName,
         NEXT_TELEMETRY_DISABLED: "1", NEXT_IGNORE_INCORRECT_LOCKFILE: "1",
       },
     },
