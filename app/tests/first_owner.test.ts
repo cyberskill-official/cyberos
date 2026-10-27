@@ -34,11 +34,14 @@ async function recorded() {
 
 const ids: string[] = [];
 /** A signed-in identity: the auth.users row Supabase Auth keeps and the users row the callback upserts. */
-async function person(email: string, o: { verified?: boolean; anonymous?: boolean; role?: string; authRow?: boolean; usersRow?: boolean } = {}) {
+async function person(email: string, o: { verified?: boolean; anonymous?: boolean; role?: string; authRow?: boolean; usersRow?: boolean; identity?: boolean; identityEmail?: string } = {}) {
   const id = randomUUID(); ids.push(id);
   if (o.authRow !== false)
     await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous, role) values ($1, $2, $3, $4, $5)`,
       [id, email, o.verified === false ? null : new Date().toISOString(), o.anonymous ?? false, o.role ?? "authenticated"]);
+  if (o.authRow !== false && o.identity !== false)   // the Google identity Supabase Auth keeps beside the account, with the provider's verification
+    await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+      [`g-${id}`, id, JSON.stringify({ email: o.identityEmail ?? email, email_verified: o.verified !== false })]);
   if (o.usersRow !== false) await db.query(`insert into users (id, email) values ($1, $2)`, [id, email]);
   return id;
 }
@@ -47,7 +50,9 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
 async function freshInstallation() {
   await db.exec(`
     create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
-      is_anonymous boolean not null default false, role text default 'authenticated');`);
+      is_anonymous boolean not null default false, role text default 'authenticated');
+    create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+      user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null);`);
 }
 
 beforeAll(async () => { db = await open(); await freshInstallation(); });
@@ -73,7 +78,7 @@ describe("installation settings (ADR-009 Decision 4: readable by no client role)
       [NO_CLIENT_ACCESS.map((o) => o.object), NO_CLIENT_ACCESS.map((o) => o.kind)])).rows;
     expect(held).toEqual([]);
     // declared in the catalog file as client-inaccessible, and never as a client grant
-    for (const o of ["public.installation_settings", "public.installation_decisions", "public.first_owner(uuid, uuid)", "public.set_first_owner_email(text)"]) {
+    for (const o of ["public.installation_settings", "public.installation_decisions", "public.first_owner(uuid, uuid, text)", "public.set_first_owner_email(text)"]) {
       expect(NO_CLIENT_ACCESS.map((e) => e.object)).toContain(o);
       expect(PRIVILEGE_CATALOG.some((e) => e.object === o || e.object.startsWith(`${o}.`))).toBe(false);
     }
@@ -166,6 +171,36 @@ describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
       expect(rs.filter((r) => r.status === "refused").map((r) => r.reason)).toEqual(["closed", "closed"]);
       expect(await count(`org_admins where effective_to is null`)).toBe(1);
       expect(await count(`installation_decisions`)).toBe(1);
+    });
+  });
+});
+
+describe("PR #364 review: the configured email and the provider's verification", () => {
+  it("medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses", async () => {
+    await withRollback(db, async () => {
+      await db.query(`delete from installation_settings`);
+      const a = await person("OWNEr@example.test");
+      expect(await rpc("first_owner", [a, randomUUID(), null])).toEqual({ status: "refused", reason: "not-configured" });
+      expect(await rpc("first_owner", [a, randomUUID(), " Owner@Example.test "])).toMatchObject({ status: "admitted", user_id: a });
+    });
+    await withRollback(db, async () => {
+      await setEmail("owner@example.test");
+      const before = await recorded();
+      const a = await person("OWNeR@example.test");
+      expect(await rpc("first_owner", [a, randomUUID(), "someone.else@example.test"])).toEqual({ status: "refused", reason: "misconfigured" });
+      expect(await recorded()).toEqual(before);
+    });
+  });
+
+  it("medium 2: an account whose email was changed to the configured one, without a Google identity verified for it, is refused", async () => {
+    await withRollback(db, async () => {
+      await setEmail("owner@example.test");
+      const before = await recorded();
+      const changed = await person("OWnER@example.test", { identityEmail: "someone.else@example.test" });   // updateUser({ email })
+      expect(await firstOwner(changed)).toEqual({ status: "refused", reason: "unverified" });
+      const noIdentity = await person("OwNER@example.test", { identity: false });
+      expect(await firstOwner(noIdentity)).toEqual({ status: "refused", reason: "unverified" });
+      expect(await recorded()).toEqual({ ...before, logged: before.logged });
     });
   });
 });

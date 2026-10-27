@@ -50,6 +50,8 @@ function stubNetwork() {
 async function identity(email: string, o: { verified?: boolean; anonymous?: boolean } = {}): Promise<Identity> {
   const id = randomUUID(); const verified = o.verified ?? true;
   await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, $2, $3, $4)`, [id, email, verified ? new Date().toISOString() : null, !!o.anonymous]);
+  await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+    [`g-${id}`, id, JSON.stringify({ email, email_verified: verified })]);
   return { id, email, verified, anonymous: o.anonymous };
 }
 /** The browser's round trip: the sign-in route writes the PKCE verifier cookies, the provider returns to the callback with a code. */
@@ -71,11 +73,15 @@ beforeAll(async () => {
   authEnv();
   db = await open();
   await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
-    is_anonymous boolean not null default false, role text default 'authenticated')`);
+    is_anonymous boolean not null default false, role text default 'authenticated');
+    create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+      user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
   await db.query(`select set_first_owner_email('owner@example.test')`);
+  process.env.GOOGLE_WORKSPACE_DOMAIN = "example.test";   // these identities sign in from the configured Workspace domain
 });
 afterEach(() => vi.unstubAllGlobals());
-afterAll(async () => { await db.close?.(); });
+afterAll(async () => { process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN; await db.close?.(); });
+const SAVED_DOMAIN = process.env.GOOGLE_WORKSPACE_DOMAIN;
 
 describe("AC-DIST-08 through the sign-in callback", () => {
   it("another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing", async () => {
@@ -121,6 +127,16 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     const twin = await identity("owner@EXAMPLE.TEST");
     expect(await signIn(twin)).toBe(`${ORIGIN}/`);
     expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) as ok`, [twin.id])).rows[0].ok).toBe(false);
+    expect(await recorded()).toEqual(before);
+  });
+});
+
+describe("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
+  it("an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner", async () => {
+    const before = await recorded();
+    const who = await identity("owner@elsewhere.test");
+    expect(await signIn(who)).toBe(`${ORIGIN}/?signin=wrong-domain`);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from users where id = $1`, [who.id])).rows[0].n).toBe(0);
     expect(await recorded()).toEqual(before);
   });
 });

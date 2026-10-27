@@ -86,7 +86,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the installation's first owner's email, readable by no client role (ADR-009 Decision 4, REQ-DIST-07); written only by set_first_owner_email" },
   { kind: "table", object: "public.installation_decisions", since: "0094",
     reason: "the first-owner decision (actor, time, method); history, written only by first_owner (REQ-DIST-07, AC-DIST-08)" },
-  { kind: "function", object: "public.first_owner(uuid, uuid)", since: "0094",
+  { kind: "function", object: "public.first_owner(uuid, uuid, text)", since: "0094",
     reason: "called by the sign-in callback as the service role only (app/src/app/auth/callback/route.ts); a client call would choose its own actor" },
   { kind: "function", object: "public.set_first_owner_email(text)", since: "0094",
     reason: "written by the installer as the service role only (T-DIST01-05); no client configures the first owner" },

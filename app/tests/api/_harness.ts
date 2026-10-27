@@ -96,7 +96,7 @@ export function makeSession(userId: string, sessionId: string, opts: { expiresIn
   const now = Math.floor(Date.now() / 1000); const exp = now + (opts.expiresInSec ?? 3600); const n = ++tokenSeq;
   const access_token = `${b64json({ alg: "HS256", typ: "JWT" })}.${b64json({ sub: userId, session_id: sessionId, iat: now, exp, aud: "authenticated", role: "authenticated", n })}.sig${n}`;
   return { access_token, token_type: "bearer", expires_in: exp - now, expires_at: exp, refresh_token: `rt-${n}`,
-    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@cyberskill.world`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
+    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@example.org`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
 }
 /** The cookie @supabase/ssr writes for a session (base64url encoding, one chunk). */
 export const sessionCookie = (s: TestSession) => ({ name: AUTH_COOKIE, value: `base64-${b64json(s)}` });

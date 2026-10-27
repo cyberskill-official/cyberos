@@ -3297,22 +3297,27 @@ $function$;
 GRANT EXECUTE ON FUNCTION public.finding_status(p_finding uuid) TO service_role;
 
 -- first_owner
-CREATE OR REPLACE FUNCTION public.first_owner(p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.first_owner(p_actor uuid, p_request_id uuid, p_configured_email text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
 declare v_resp jsonb; v_email text; v_auth jsonb; v_id uuid; v_at timestamptz;
+        v_conf text := nullif(lower(btrim(coalesce(p_configured_email, ''))), '');
 begin
   perform maintenance_guard();
   -- one first sign-in at a time: a concurrent one waits here, then reads the state the first committed
   lock table installation_settings in exclusive mode;
   v_resp := replay(p_request_id, 'first_owner', p_actor); if v_resp is not null then return v_resp; end if;
-  if exists (select 1 from org_admins where effective_to is null) or exists (select 1 from installation_decisions where method = 'first-owner') then
-    return jsonb_build_object('status', 'refused', 'reason', 'closed');
+  if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    return jsonb_build_object('status', 'refused', 'reason', 'closed');   -- any S ever, not only a current one (review low 4)
   end if;
   select first_owner_email into v_email from installation_settings where id = 1;
+  if v_email is not null and v_conf is not null and v_email <> v_conf then
+    return jsonb_build_object('status', 'refused', 'reason', 'misconfigured');   -- the settings table and the configuration disagree
+  end if;
+  v_email := coalesce(v_email, v_conf);
   if v_email is null then return jsonb_build_object('status', 'refused', 'reason', 'not-configured'); end if;
   select to_jsonb(u) into v_auth from auth.users u where u.id = p_actor;
   if v_auth is null or coalesce((v_auth->>'is_anonymous')::boolean, false) or coalesce(v_auth->>'role', 'authenticated') <> 'authenticated' then
@@ -3320,6 +3325,12 @@ begin
   end if;
   if v_auth->>'email_confirmed_at' is null then return jsonb_build_object('status', 'refused', 'reason', 'unverified'); end if;
   if lower(btrim(coalesce(v_auth->>'email', ''))) <> v_email then return jsonb_build_object('status', 'refused', 'reason', 'other-email'); end if;
+  -- verified by the identity provider for this very address: a Google identity whose verified email is the configured one. The
+  -- account's email_confirmed_at survives an email change, so it alone does not prove the configured address (review medium 2).
+  if not exists (select 1 from auth.identities i where i.user_id = p_actor and i.provider = 'google'
+                   and lower(btrim(coalesce(i.identity_data->>'email', ''))) = v_email and i.identity_data->>'email_verified' = 'true') then
+    return jsonb_build_object('status', 'refused', 'reason', 'unverified');
+  end if;
   if not exists (select 1 from users where id = p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'no-user-row'); end if;
 
   update users set admitted_at = coalesce(admitted_at, now()), admitted_by = coalesce(admitted_by, p_actor) where id = p_actor;
@@ -3329,7 +3340,7 @@ begin
   return log_and_return(p_request_id, 'first_owner', p_actor, jsonb_build_object('status', 'admitted', 'user_id', p_actor,
     'decision_id', v_id, 'method', 'first-owner', 'decided_at', v_at));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.first_owner(p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.first_owner(p_actor uuid, p_request_id uuid, p_configured_email text) TO service_role;
 
 -- forbid_change
 CREATE OR REPLACE FUNCTION public.forbid_change()
@@ -6415,8 +6426,9 @@ begin
   if v_prev is not distinct from v_email then
     return jsonb_build_object('status', 'unchanged', 'first_owner_email', v_email);
   end if;
-  if exists (select 1 from org_admins where effective_to is null) or exists (select 1 from installation_decisions where method = 'first-owner') then
-    raise exception 'ERR_CONFLICT: the first-owner step is closed (an organization admin exists or was admitted by it)' using errcode = 'P0001';
+  -- closed for good once any S has ever existed (also one from before this migration, with no decision row: review low 4)
+  if exists (select 1 from org_admins) or exists (select 1 from installation_decisions where method = 'first-owner') then
+    raise exception 'ERR_CONFLICT: the first-owner step is closed (an organization admin exists or existed, or was admitted by it)' using errcode = 'P0001';
   end if;
   insert into installation_settings (id, first_owner_email, updated_at) values (1, v_email, now())
     on conflict (id) do update set first_owner_email = excluded.first_owner_email, updated_at = excluded.updated_at;

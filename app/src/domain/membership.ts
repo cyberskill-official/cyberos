@@ -25,14 +25,15 @@ export const admitUser = (db: SupabaseClient, a: { userId: string; email: string
 // First owner without SQL (REQ-DIST-07, AC-DIST-08; ADR-009 Decision 4; migration 0094): called by the sign-in callback as the
 // service role. Admits the configured email's first verified sign-in as S while the installation has none, recording the decision;
 // every other call is refused with a reason and records nothing.
-export type FirstOwnerRefusal = "closed" | "not-configured" | "not-a-person" | "unverified" | "other-email" | "no-user-row";
+export type FirstOwnerRefusal = "closed" | "not-configured" | "misconfigured" | "not-a-person" | "unverified" | "other-email" | "no-user-row";
 export type FirstOwnerResult =
   | { status: "admitted"; user_id: string; decision_id: string; method: "first-owner"; decided_at: string }
   | { status: "refused"; reason: FirstOwnerRefusal };
-export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: string }) =>
-  call<FirstOwnerResult>(db, "first_owner", { p_actor: a.userId, p_request_id: a.requestId });
+/** `configuredEmail` is the installation configuration's FIRST_OWNER_EMAIL (config/installation.ts), or null when it is not set. */
+export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: string; configuredEmail: string | null }) =>
+  call<FirstOwnerResult>(db, "first_owner", { p_actor: a.userId, p_request_id: a.requestId, p_configured_email: a.configuredEmail });
 
-export const createProject =(db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
+export const createProject = (db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
   call<{ status: "created"; project_id: string; approver_id: string }>(db, "create_project", { p_name: a.name, p_approver: a.approverId, p_actor: a.actorId, p_request_id: a.requestId });
 
 export const appointApprover = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
