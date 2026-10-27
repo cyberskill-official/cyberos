@@ -81,7 +81,7 @@ export async function res(r: Response | Promise<Response>) { const x = await r; 
 
 // ---------- fake Supabase Auth (T-SEC01-01): the real @supabase/ssr server client runs against it ----------
 // Stub `fetch` with `auth.fetch`; it answers the Auth endpoints the routes and the middleware call (PKCE code exchange,
-// refresh-token grant, /user, /logout) and the PostgREST users upsert of the callback. Tokens are opaque test JWTs.
+// refresh-token grant, /user, /logout) and the PostgREST users upsert and first-owner rpc of the callback. Tokens are opaque test JWTs.
 export const SUPA = { url: "https://abcdefghijklmnopqrst.supabase.co", ref: "abcdefghijklmnopqrst" };
 export const AUTH_COOKIE = `sb-${SUPA.ref}-auth-token`;
 export function authEnv() {
@@ -96,7 +96,7 @@ export function makeSession(userId: string, sessionId: string, opts: { expiresIn
   const now = Math.floor(Date.now() / 1000); const exp = now + (opts.expiresInSec ?? 3600); const n = ++tokenSeq;
   const access_token = `${b64json({ alg: "HS256", typ: "JWT" })}.${b64json({ sub: userId, session_id: sessionId, iat: now, exp, aud: "authenticated", role: "authenticated", n })}.sig${n}`;
   return { access_token, token_type: "bearer", expires_in: exp - now, expires_at: exp, refresh_token: `rt-${n}`,
-    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@cyberskill.world`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
+    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@example.org`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
 }
 /** The cookie @supabase/ssr writes for a session (base64url encoding, one chunk). */
 export const sessionCookie = (s: TestSession) => ({ name: AUTH_COOKIE, value: `base64-${b64json(s)}` });
@@ -142,6 +142,8 @@ export class FakeAuth {
       return new Response(null, { status: 204 });
     }
     if (url.pathname.startsWith("/rest/v1/users")) return json([], 201);
+    // the callback's first-owner step (0094): these installations already have an S (tests/api/first_owner.test.ts runs it for real)
+    if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);
   };
 }

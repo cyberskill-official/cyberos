@@ -76,3 +76,18 @@ export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
 /** Tables `authenticated` may read under RLS (kept here, its one location). Migration 0025 re-grants those granted up to 0024;
  *  a table added after 0025 is granted by its own migration (`since`). */
 export const RLS_READ_TABLE_NAMES: readonly string[] = RLS_READ_TABLES.map(([t]) => t);
+
+// ---------- declared client-inaccessible: no client role holds anything on these (service role only) ----------
+// Objects whose absence from the catalog above is a requirement, not an omission: no PUBLIC, anon or authenticated privilege
+// may be declared for them (the sweep then fails any grant), and their own tests assert it with has_*_privilege.
+export type NoClientEntry = { kind: "table" | "function"; object: string; reason: string; since: string };
+export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
+  { kind: "table", object: "public.installation_settings", since: "0094",
+    reason: "the installation's first owner's email, readable by no client role (ADR-009 Decision 4, REQ-DIST-07); written only by set_first_owner_email" },
+  { kind: "table", object: "public.installation_decisions", since: "0094",
+    reason: "the first-owner decision (actor, time, method); history, written only by first_owner (REQ-DIST-07, AC-DIST-08)" },
+  { kind: "function", object: "public.first_owner(uuid, uuid, text)", since: "0094",
+    reason: "called by the sign-in callback as the service role only (app/src/app/auth/callback/route.ts); a client call would choose its own actor" },
+  { kind: "function", object: "public.set_first_owner_email(text)", since: "0094",
+    reason: "written by the installer as the service role only (T-DIST01-05); no client configures the first owner" },
+];
