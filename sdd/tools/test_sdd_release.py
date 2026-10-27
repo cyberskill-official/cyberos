@@ -17,8 +17,13 @@ CATALOG = [{"grantee": "authenticated", "kind": "table", "object": "public.users
 
 
 def archive_files(data):
+    """Regular members only (symlinks are checked through sdd_release.read_archive)."""
     with tarfile.open(fileobj=io.BytesIO(gzip.decompress(data)), mode="r:") as tar:
-        return {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
+        return {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+
+
+def rebuild(files, links):
+    return sdd_release.archive_bytes({n: (d, False) for n, d in files.items()}, links)
 
 
 class Builder(unittest.TestCase):
@@ -27,16 +32,16 @@ class Builder(unittest.TestCase):
         self.app = self.d / "output"; (self.app / "static").mkdir(parents=True)
         (self.app / "config.json").write_text('{"version": 3}\n')   # the Vercel Build Output API tree
         (self.app / "static" / "page.js").write_text("console.log('a fictitious organization on example.org')\n")
-        (self.d / "catalog.json").write_text(json.dumps(CATALOG))
-        (self.d / "notes.md").write_text("# Release notes\n")
+        self.catalog = json.dumps(CATALOG).encode(); self.notes = b"# Release notes\n"
 
     def tearDown(self): shutil.rmtree(self.d)
 
     def build(self, **kw):
-        args = dict(version="1.0.0", rev="HEAD", app_build=self.app, catalog=self.d / "catalog.json", notes=self.d / "notes.md", candidate=True)
+        args = dict(version="1.0.0", rev="HEAD", app_build=self.app, catalog=self.catalog, notes=self.notes, candidate=True)
         args.update(kw)
-        files = sdd_release.members(**args)
-        return files, kit_release.build_archive_from(sorted((n, d, x) for n, (d, x) in files.items()))
+        files, links = sdd_release.members(**args)
+        self.links = links
+        return files, sdd_release.archive_bytes(files, links)
 
     def test_the_archive_list_equals_the_allow_list_and_release_json(self):
         files, data = self.build()
@@ -88,8 +93,7 @@ class Builder(unittest.TestCase):
                 (self.app / "static" / "leak.js").write_text(f"const u = '{value}';\n")
                 with self.assertRaisesRegex(ReleaseError, "deny-list"): self.build()
         (self.app / "static" / "leak.js").unlink()
-        (self.d / "notes.md").write_text("see https://cyberskill.world\n")
-        with self.assertRaisesRegex(ReleaseError, "release-notes.md carries"): self.build()
+        with self.assertRaisesRegex(ReleaseError, "release-notes.md carries"): self.build(notes=b"see https://cyberskill.world\n")
 
     def test_a_value_hidden_by_escaping_utf16_gzip_or_base64_and_a_service_role_key_fail(self):
         import base64 as b64
@@ -141,10 +145,37 @@ class Builder(unittest.TestCase):
         (self.app / "functions" / "api" / "v1" / "health.rsc.func").symlink_to(f)   # vercel links function directories
         (self.app / "static" / ".well-known").mkdir(); (self.app / "static" / ".well-known" / "security.txt").write_text("x\n")
         (self.app / "static" / "a file%20name.css").write_text("x{}\n")
-        files, _ = self.build()
+        files, data = self.build()
         self.assertIn("app/functions/api/v1/health.func/.vc-config.json", files)
-        self.assertEqual(files["app/functions/api/v1/health.rsc.func/index.js"], files["app/functions/api/v1/health.func/index.js"])
+        # a function shared by two routes is stored once: the second is a symlink member, listed in release.json
+        self.assertEqual(self.links, {"app/functions/api/v1/health.rsc.func": "health.func"})
+        self.assertNotIn("app/functions/api/v1/health.rsc.func/index.js", files)
+        self.assertEqual(json.loads(files["release.json"][0])["links"], [{"path": "app/functions/api/v1/health.rsc.func", "target": "health.func"}])
+        with tarfile.open(fileobj=io.BytesIO(gzip.decompress(data))) as tar:
+            self.assertTrue(tar.getmember("app/functions/api/v1/health.rsc.func").issym())
         self.assertIn("app/static/.well-known/security.txt", files)
+
+    def test_a_stale_build_output_is_refused(self):
+        import os, time
+        old = time.time() - 3600
+        os.utime(self.app / "static" / "page.js", (old, old))
+        with self.assertRaisesRegex(ReleaseError, "stale build output"): self.build(not_before=time.time() - 60)
+        self.assertTrue(self.build(not_before=old - 60)[0])
+
+    def test_a_release_over_the_size_bound_verify_enforces_is_refused_at_build(self):
+        real = sdd_release.MAX_ARCHIVE
+        try:
+            sdd_release.MAX_ARCHIVE = 1000
+            with self.assertRaisesRegex(ReleaseError, "size bound"): self.build()
+        finally: sdd_release.MAX_ARCHIVE = real
+
+    def test_a_link_that_points_outside_app_or_at_nothing_is_refused(self):
+        names = {"app/static/a.js"}
+        for name, target, why in (("app/static/l", "../../migrations/x", "outside app/"), ("app/static/l", "/etc/passwd", "absolute"),
+                                  ("app/static/l", "missing.js", "nothing"), ("migrations/l", "x", "outside app/")):
+            with self.subTest(target=target):
+                self.assertRegex(sdd_release.link_refusal(name, target, names) or "", why)
+        self.assertIsNone(sdd_release.link_refusal("app/static/l", "a.js", names))
 
     def test_the_bare_name_is_refused_in_the_application_but_allowed_in_the_documents_a_reader_gets(self):
         for leak in ("ghcr.io/cyberskill-official/sdd-kit", "/Users/someone/Projects/CyberSkill/cyberos/app", "github.com/cyberskill-official"):
@@ -152,8 +183,7 @@ class Builder(unittest.TestCase):
                 (self.app / "static" / "leak.js").write_text(f"'{leak}'\n")
                 with self.assertRaisesRegex(ReleaseError, "deny-list"): self.build()
         (self.app / "static" / "leak.js").unlink()
-        (self.d / "notes.md").write_text("Released by CyberSkill.\n")
-        files, _ = self.build()
+        files, _ = self.build(notes=b"Released by CyberSkill.\n")
         self.assertIn(b"CyberSkill", files["release-notes.md"][0])
         self.assertIsNotNone(sdd_release.value_refusal(b"CyberSkill at cyberskill.world", "release-notes.md"))
 
@@ -192,8 +222,7 @@ class Builder(unittest.TestCase):
         self.assertEqual(json.loads(files["release.json"][0])["licence"], "placeholder")
 
     def test_bad_inputs_are_refused_by_name(self):
-        (self.d / "bad.json").write_text('{"not": "a list"}')
-        with self.assertRaisesRegex(ReleaseError, "--catalog"): self.build(catalog=self.d / "bad.json")
+        with self.assertRaisesRegex(ReleaseError, "privilege catalog"): self.build(catalog=b'{"not": "a list"}')
         with self.assertRaisesRegex(ReleaseError, "--app-build"): self.build(app_build=self.d / "absent")
         with self.assertRaisesRegex(ReleaseError, "not X.Y.Z"): self.build(version="1.0")
         (self.app / "static" / "link").symlink_to("/etc/hosts")
@@ -209,9 +238,10 @@ class Signing(unittest.TestCase):
         cls.other, cls.other_signer = keygen(cls.d, "other")
         app = cls.d / "output"; (app / "static").mkdir(parents=True); (app / "config.json").write_text('{"version": 3}\n')
         (app / "static" / "index.html").write_text("<p>example.org</p>\n")
-        (cls.d / "catalog.json").write_text(json.dumps(CATALOG)); (cls.d / "notes.md").write_text("# notes\n")
-        files = sdd_release.members("1.0.0", "HEAD", app, cls.d / "catalog.json", cls.d / "notes.md", candidate=True)
-        cls.archive = kit_release.build_archive_from(sorted((n, d, x) for n, (d, x) in files.items()))
+        (app / "functions" / "a.func").mkdir(parents=True); (app / "functions" / "a.func" / "index.js").write_text("1\n")
+        (app / "functions" / "b.func").symlink_to("a.func")
+        files, links = sdd_release.members("1.0.0", "HEAD", app, json.dumps(CATALOG).encode(), b"# notes\n", candidate=True)
+        cls.archive = sdd_release.archive_bytes(files, links)
 
     @classmethod
     def tearDownClass(cls): shutil.rmtree(cls.d)
@@ -232,9 +262,18 @@ class Signing(unittest.TestCase):
     def test_a_signed_archive_whose_files_differ_from_release_json_is_refused(self):
         files = archive_files(self.archive)
         files["app/static/index.html"] = b"<p>changed after release.json</p>\n"
-        forged = kit_release.build_archive_from(sorted((n, d, False) for n, d in files.items()))
+        forged = rebuild(files, {"app/functions/b.func": "a.func"})
         sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)   # even signed by the right key
         with self.assertRaisesRegex(ReleaseError, "does not match its SHA-256"): sdd_release.verify(forged, sig, self.signer)
+
+    def test_verify_refuses_a_symlink_not_listed_or_pointing_out_even_when_signed(self):
+        files = archive_files(self.archive)
+        for links in ({"app/functions/b.func": "a.func", "app/functions/c.func": "a.func"},   # not in release.json
+                      {"app/functions/b.func": "../../migrations"}):                             # resolves outside app/
+            with self.subTest(links=links):
+                forged = rebuild(files, links)
+                sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
+                with self.assertRaises(ReleaseError): sdd_release.verify(forged, sig, self.signer)
 
     def test_verify_refuses_a_member_outside_the_allow_list_even_when_listed_and_signed(self):
         for bad in ("../../etc/x", "/abs/y", "./app/config.json", "notes.txt"):
@@ -243,21 +282,23 @@ class Signing(unittest.TestCase):
                 manifest = json.loads(files["release.json"])
                 manifest["files"].append({"path": bad, "sha256": hashlib.sha256(b"x\n").hexdigest(), "size": 2})
                 files["release.json"] = json.dumps(manifest).encode()
-                forged = kit_release.build_archive_from(sorted((n, d, False) for n, d in files.items()))
+                forged = rebuild(files, {"app/functions/b.func": "a.func"})
                 sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
                 with self.assertRaises(ReleaseError): sdd_release.verify(forged, sig, self.signer)
 
     def test_the_command_line_builds_and_verifies(self):
         out = self.d / "out"
-        real = sdd_release.clean_checkout
+        real = (sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes)
         sdd_release.clean_checkout = lambda: sdd_release.git("rev-parse", "HEAD").strip()   # this test checkout may have edits
+        sdd_release.generated_catalog = lambda: json.dumps(CATALOG).encode()                 # node is not on the records job
+        sdd_release.generated_notes = lambda start, head: b"# notes\n"
         try:
             buf = io.StringIO(); old, sys.stdout = sys.stdout, buf
             try:
                 rc = sdd_release.main(["build", "--version", "1.0.0", "--candidate", "--app-build", str(self.d / "output"),
-                                       "--catalog", str(self.d / "catalog.json"), "--notes", str(self.d / "notes.md"), "--out", str(out)])
+                                       "--notes-from", "HEAD~1", "--out", str(out)])
             finally: sys.stdout = old
-        finally: sdd_release.clean_checkout = real
+        finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes = real
         self.assertEqual(rc, 0)
         data = (out / "sdd-1.0.0.tar.gz").read_bytes()
         self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
