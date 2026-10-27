@@ -100,35 +100,78 @@ class Builder(unittest.TestCase):
                            ("service-role", f"key='{jwt({'ref': 'abcdefghijklmnopqrst', 'role': 'service_role'})}'".encode())):
             with self.subTest(name=name):
                 self.assertIsNotNone(sdd_release.value_refusal(data), name)
-        self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher"))
+        self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher", "licence-notice.md"))
 
-    def test_the_release_deny_list_holds_every_value_of_the_source_check_but_the_bare_name(self):
+    def test_the_release_deny_list_holds_every_value_of_the_source_check(self):
         src = (HERE.parents[1] / "app/tests/no_cyberskill_values.test.ts").read_text()
         values = {re.sub(r"\\(.)", r"\1", v).lower() for v in re.findall(r'\[\s*"[^"]*",\s*/(.+?)/i\s*\]', src)}
         self.assertIn("cyberskill", values)
-        self.assertEqual(values - {"cyberskill"}, {v.decode() for v in sdd_release.DENY} - {"cyberskill.world"})
+        self.assertEqual(values, {v.decode() for v in sdd_release.DENY} - {"cyberskill.world"})
 
     def test_the_application_output_is_built_output_only(self):
         (self.app / "config.json").unlink()
         with self.assertRaisesRegex(ReleaseError, "not a Vercel build output"): self.build()
         (self.app / "config.json").write_text("{}\n")
+        with self.assertRaisesRegex(ReleaseError, "version 3"): self.build()
+        (self.app / "config.json").write_text('{"version": 3}\n')
         (self.app / "src").mkdir(); (self.app / "src" / "page.tsx").write_text("x\n")
         with self.assertRaisesRegex(ReleaseError, "allow-list"): self.build()
         (self.app / "src" / "page.tsx").unlink(); (self.app / "src").rmdir()
         import os
-        os.link(self.app / "config.json", self.d / "elsewhere.json")
-        with self.assertRaisesRegex(ReleaseError, "hard link"): self.build()
-        (self.d / "elsewhere.json").unlink()
+        (self.d / "outside.txt").write_text("x\n"); (self.app / "static" / "out").symlink_to(self.d / "outside.txt")
+        with self.assertRaisesRegex(ReleaseError, "symlink out of the build output"): self.build()
+        (self.app / "static" / "out").unlink()
         os.mkfifo(self.app / "static" / "pipe")
         with self.assertRaisesRegex(ReleaseError, "not a regular file"): self.build()
+
+    def test_a_real_vercel_build_tree_is_accepted(self):
+        f = self.app / "functions" / "api" / "v1" / "health.func"
+        (f / ".next" / "server" / "app").mkdir(parents=True)
+        (f / ".vc-config.json").write_text('{"runtime": "nodejs22.x", "handler": "index.js"}\n')
+        (f / "index.js").write_text("module.exports = () => 'ok'\n")
+        (f / ".next" / "server" / "app" / "page.js").write_text("export default 1\n")
+        (self.app / "functions" / "api" / "v1" / "health.rsc.func").symlink_to(f)   # vercel links function directories
+        (self.app / "static" / ".well-known").mkdir(); (self.app / "static" / ".well-known" / "security.txt").write_text("x\n")
+        (self.app / "static" / "a file%20name.css").write_text("x{}\n")
+        files, _ = self.build()
+        self.assertIn("app/functions/api/v1/health.func/.vc-config.json", files)
+        self.assertEqual(files["app/functions/api/v1/health.rsc.func/index.js"], files["app/functions/api/v1/health.func/index.js"])
+        self.assertIn("app/static/.well-known/security.txt", files)
+
+    def test_the_bare_name_is_refused_in_the_application_but_allowed_in_the_documents_a_reader_gets(self):
+        for leak in ("ghcr.io/cyberskill-official/sdd-kit", "/Users/someone/Projects/CyberSkill/cyberos/app", "github.com/cyberskill-official"):
+            with self.subTest(leak=leak):
+                (self.app / "static" / "leak.js").write_text(f"'{leak}'\n")
+                with self.assertRaisesRegex(ReleaseError, "deny-list"): self.build()
+        (self.app / "static" / "leak.js").unlink()
+        (self.d / "notes.md").write_text("Released by CyberSkill.\n")
+        files, _ = self.build()
+        self.assertIn(b"CyberSkill", files["release-notes.md"][0])
+        self.assertIsNotNone(sdd_release.value_refusal(b"CyberSkill at cyberskill.world", "release-notes.md"))
+
+    def test_two_names_that_differ_only_in_case_are_refused(self):
+        with self.assertRaisesRegex(ReleaseError, "differ only in case"):
+            sdd_release.check({"app/static/A.js": (b"x", False), "app/static/a.js": (b"y", False)})
 
     def test_a_release_is_built_from_a_clean_checkout_of_the_commit_it_names(self):
         real = sdd_release.git
         try:
-            sdd_release.git = lambda *a: " M app/tests/privilege-catalog.ts\n" if a[0] == "status" else real(*a)
-            with self.assertRaisesRegex(ReleaseError, "tracked changes"): sdd_release.clean_checkout()
-            sdd_release.git = lambda *a: "" if a[0] == "status" else real(*a)
+            fake = {"status": "", "ls-files -v": "H app/package.json\n", "ls-files --others": ""}
+            def g(*a):
+                for k, v in fake.items():
+                    if " ".join(a).startswith(k): return v
+                return real(*a)
+            sdd_release.git = g
             self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")
+            for key, value, why in (("status", " M app/tests/privilege-catalog.ts\n", "changes or untracked"),
+                                    ("status", "?? app/src/app/extra/page.tsx\n", "changes or untracked"),
+                                    ("ls-files -v", "h app/src/app/page.tsx\n", "assume-unchanged"),
+                                    ("ls-files -v", "S app/src/app/page.tsx\n", "skip-worktree"),
+                                    ("ls-files --others", "app/.env.local\n", "ignored .env")):
+                with self.subTest(why=why):
+                    saved = fake[key]; fake[key] = value
+                    with self.assertRaisesRegex(ReleaseError, why): sdd_release.clean_checkout()
+                    fake[key] = saved
         finally:
             sdd_release.git = real
 
@@ -145,8 +188,8 @@ class Builder(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseError, "--catalog"): self.build(catalog=self.d / "bad.json")
         with self.assertRaisesRegex(ReleaseError, "--app-build"): self.build(app_build=self.d / "absent")
         with self.assertRaisesRegex(ReleaseError, "not X.Y.Z"): self.build(version="1.0")
-        (self.app / "link").symlink_to(self.app / "config.json")
-        with self.assertRaisesRegex(ReleaseError, "symlink"): self.build()
+        (self.app / "static" / "link").symlink_to("/etc/hosts")
+        with self.assertRaisesRegex(ReleaseError, "symlink out of the build output"): self.build()
 
 
 @unittest.skipUnless(SSH_KEYGEN, "ssh-keygen is needed to sign test releases")
@@ -156,7 +199,7 @@ class Signing(unittest.TestCase):
         cls.d = Path(tempfile.mkdtemp())
         cls.key, cls.signer = keygen(cls.d, "release")
         cls.other, cls.other_signer = keygen(cls.d, "other")
-        app = cls.d / "output"; (app / "static").mkdir(parents=True); (app / "config.json").write_text("{}\n")
+        app = cls.d / "output"; (app / "static").mkdir(parents=True); (app / "config.json").write_text('{"version": 3}\n')
         (app / "static" / "index.html").write_text("<p>example.org</p>\n")
         (cls.d / "catalog.json").write_text(json.dumps(CATALOG)); (cls.d / "notes.md").write_text("# notes\n")
         files = sdd_release.members("1.0.0", "HEAD", app, cls.d / "catalog.json", cls.d / "notes.md", candidate=True)

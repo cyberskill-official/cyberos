@@ -60,8 +60,11 @@ MAX_ARCHIVE = 2 * 1024 * 1024 * 1024
 # Every archive path matches one of these (AC-DIST-06: the archive's list equals the allow-list). app/ is the Vercel
 # Build Output API's tree (review M2): its own top-level names only, so a source directory passed by mistake is refused.
 NAME = r"[A-Za-z0-9_@()\[\]+,=~-][A-Za-z0-9_@()\[\]+.,=~-]*"
+# the Build Output tree as `vercel build` writes it: dotfiles such as functions/*.func/.vc-config.json and .next/server,
+# .well-known, spaces and percent signs (PR #367 re-review H1); the forbidden names below still apply inside it
+OUTPUT = r"[^/\x00-\x1f\x7f]+"
 ALLOW = [re.compile(p) for p in (
-    rf"app/(config|builds|flags)\.json", rf"app/(static|functions)(/{NAME})+",
+    rf"app/(config|builds|flags)\.json", rf"app/(static|functions|diagnostics)(/{OUTPUT})+",
     r"migrations/\d{4}_[a-z0-9_]+\.sql",
     rf"installer(/{NAME})+",
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
@@ -70,11 +73,15 @@ ALLOW = [re.compile(p) for p in (
 # secrets, history and a deployment's own project link.
 APPROVED = ("sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/")
 # CyberSkill values no release may carry (ADR-009 Decision 1 "its domain, its Supabase project references, its addresses";
-# REQ-DIST-08): every value of the source check app/tests/no_cyberskill_values.test.ts but its bare name, which
-# test_sdd_release.py keeps in step (review H1). The domain covers every address at it; the name alone stays allowed,
-# because the licence notice names the publisher (T-DIST01-11). Matched case-insensitively.
-DENY = (b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllelbuiuqntyelk", b"aizqfuyuyghzzwgyiffm", b"fyqovubdjxlukxogjwoj",
+# REQ-DIST-08): the source check's list (app/tests/no_cyberskill_values.test.ts), which test_sdd_release.py keeps in step
+# (review H1). The bare name also catches its GitHub and registry names and its people's paths (re-review M1); only the
+# documents a reader receives about the release may name the publisher (NAMED below): there the specific values still apply.
+# Matched case-insensitively.
+DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllelbuiuqntyelk", b"aizqfuyuyghzzwgyiffm", b"fyqovubdjxlukxogjwoj",
         b"cyberos-preview.vercel.app")
+
+
+NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
 
 
 class ReleaseError(Exception):
@@ -95,7 +102,7 @@ def path_refusal(path):
     return None
 
 
-_ESC = re.compile(rb"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))")
+_ESC = re.compile(rb"\\(?:u\{?([0-9a-fA-F]{2,6})\}?|x([0-9a-fA-F]{2}))|%([0-9a-fA-F]{2})")
 _B64 = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
 
 
@@ -116,61 +123,77 @@ _NEEDLES = {v: _b64_needles(v) | _b64_needles(v.upper()) | _b64_needles(v.capita
 def _texts(data, depth=0):
     """The forms of `data` the deny-list is matched in: the bytes, unescaped, as UTF-16, and decompressed when gzip."""
     yield data
-    yield _ESC.sub(lambda m: (chr(int((m.group(1) or m.group(2)), 16)).encode("utf-8", "ignore")), data)
+    yield _ESC.sub(lambda m: (chr(int((m.group(1) or m.group(2) or m.group(3)), 16)).encode("utf-8", "ignore")), data)
     for enc in ("utf-16-le", "utf-16-be"):
         if data.count(b"\0") * 4 >= len(data) > 0:
             yield data.decode(enc, "ignore").encode("utf-8", "ignore")
     if depth == 0 and data[:2] == b"\x1f\x8b":
-        try:
-            d = zlib.decompressobj(16 + zlib.MAX_WBITS); inner = d.decompress(data, MAX_MEMBER)
-            yield from _texts(inner, 1)
+        rest, inner = data, b""
+        try:   # every gzip member, within the size bound
+            while rest[:2] == b"\x1f\x8b" and len(inner) < MAX_MEMBER:
+                d = zlib.decompressobj(16 + zlib.MAX_WBITS); inner += d.decompress(rest, MAX_MEMBER - len(inner)); rest = d.unused_data
         except zlib.error:
             pass
+        if inner: yield from _texts(inner, 1)
 
 
-def value_refusal(data):
-    """The deny-listed value `data` carries in any of its forms, or a Supabase service-role key, or None."""
+def value_refusal(data, name=""):
+    """The deny-listed value `data` carries in any of its forms, or a Supabase service-role key, or None. In a document
+    that names the publisher (NAMED) the bare name is allowed and every other value still refused."""
+    deny = tuple(v for v in DENY if not (name in NAMED and v == b"cyberskill"))
     for t in _texts(data):
         low = t.lower()
-        v = next((v.decode() for v in DENY if v in low), None)
+        v = next((v.decode() for v in deny if v in low), None)
         if v: return v
         for v, needles in _NEEDLES.items():
+            if v not in deny: continue
             if any(n in t for n in needles): return f"{v.decode()} (base64)"
         for tok in _B64.findall(t):   # a JWT's payload, or any base64 run: decode and look again
             try: raw = base64.urlsafe_b64decode(tok.replace(b"+", b"-").replace(b"/", b"_") + b"=" * (-len(tok) % 4))
             except (ValueError, base64.binascii.Error): continue
             rl = raw.lower()
             if b'"role":"service_role"' in rl.replace(b" ", b""): return "a Supabase service-role key"
-            v = next((v.decode() for v in DENY if v in rl), None)
+            v = next((v.decode() for v in deny if v in rl), None)
             if v: return f"{v} (base64)"
     return None
 
 
 def check(files):
     """Raise ReleaseError on the first file a release may not hold (path, then content)."""
+    seen = {}
     for name in sorted(files):
         why = path_refusal(name)
         if why: raise ReleaseError(f"{name} {why}")
+        if name.lower() in seen: raise ReleaseError(f"{name} and {seen[name.lower()]} differ only in case")
+        seen[name.lower()] = name
     for name in sorted(files):
-        v = value_refusal(files[name][0])
+        v = value_refusal(files[name][0], name)
         if v: raise ReleaseError(f"{name} carries the CyberSkill value {v!r} (deny-list)")
 
 
 def app_output(root):
-    """{app/<path>: (bytes, executable)} for the prebuilt application output at `root`: regular files, each with one link."""
-    root = Path(root)
+    """{app/<path>: (bytes, executable)} for the prebuilt application output at `root`, as regular files. A symlink inside
+    the tree (vercel build links function directories to each other) is stored as a copy of what it points to; one that
+    leaves the tree, and a special file, is refused. config.json must be the Build Output API's version 3."""
+    root = Path(root).resolve()
     if not root.is_dir(): raise ReleaseError(f"--app-build {root} is not a directory")
     out = {}
-    for p in sorted(root.rglob("*")):
-        rel = p.relative_to(root).as_posix()
-        if p.is_symlink(): raise ReleaseError(f"app build output {rel} is a symlink; a release holds regular files only")
-        if p.is_dir(): continue
-        if not p.is_file(): raise ReleaseError(f"app build output {rel} is not a regular file")
-        st = p.stat()
-        if st.st_nlink > 1: raise ReleaseError(f"app build output {rel} is a hard link; a release holds its own copies only")
-        out["app/" + rel] = (p.read_bytes(), bool(st.st_mode & 0o111))
-    if "app/config.json" not in out:
-        raise ReleaseError(f"--app-build {root} is not a Vercel build output (no config.json at its top): built output only")
+
+    def walk(d, rel, depth):
+        if depth > 40: raise ReleaseError(f"app build output {rel or '.'} nests too deep (a symlink loop?)")
+        for p in sorted(d.iterdir()):
+            r = f"{rel}{p.name}"
+            target = p.resolve()
+            if p.is_symlink() and target != root and root not in target.parents:
+                raise ReleaseError(f"app build output {r} is a symlink out of the build output")
+            if target.is_dir(): walk(target, r + "/", depth + 1)
+            elif target.is_file(): out["app/" + r] = (target.read_bytes(), bool(target.stat().st_mode & 0o111))
+            else: raise ReleaseError(f"app build output {r} is not a regular file")
+    walk(root, "", 0)
+    try: version = json.loads(out["app/config.json"][0]).get("version")
+    except (KeyError, ValueError, AttributeError): version = None
+    if version != 3:
+        raise ReleaseError(f"--app-build {root} is not a Vercel build output (config.json of version 3 at its top): built output only")
     return out
 
 
@@ -192,10 +215,17 @@ def git(*args):
 
 
 def clean_checkout():
-    """The full id of HEAD, refusing a checkout with any tracked change (the caller's inputs read the working tree)."""
-    changed = git("status", "--porcelain", "--untracked-files=no")
+    """The full id of HEAD, refusing a checkout that is not exactly that commit (the caller's inputs read the working tree):
+    a tracked change, an untracked file outside .gitignore, a file marked assume-unchanged or skip-worktree, or an ignored
+    .env file, which the application build would read (re-review M2)."""
+    changed = git("status", "--porcelain", "--untracked-files=all")
     if changed.strip():
-        raise ReleaseError("the checkout has tracked changes; a release is built from a clean checkout of the commit it names:\n" + changed[:500])
+        raise ReleaseError("the checkout has changes or untracked files; a release is built from a clean checkout of the commit it names:\n" + changed[:500])
+    hidden = [l[2:] for l in git("ls-files", "-v").splitlines() if l[:1].islower() or l[:1] == "S"]
+    if hidden: raise ReleaseError(f"files are marked assume-unchanged or skip-worktree: {', '.join(hidden[:5])}")
+    envs = [l for l in git("ls-files", "--others", "--ignored", "--exclude-standard").splitlines()
+            if any(x.lower().startswith(".env") for x in l.split("/"))]
+    if envs: raise ReleaseError(f"the checkout holds ignored .env files the build would read: {', '.join(envs[:5])}")
     return git("rev-parse", "--verify", "HEAD^{commit}").strip()
 
 
@@ -279,7 +309,7 @@ def read_archive(archive):
                 if not m.isfile(): raise ReleaseError(f"{m.name}: not a regular file")
                 why = path_refusal(m.name)
                 if why: raise ReleaseError(f"{m.name} {why}")
-                if m.name in out: raise ReleaseError(f"{m.name}: listed twice")
+                if m.name in out or m.name.lower() in {n.lower() for n in out}: raise ReleaseError(f"{m.name}: listed twice (in any case)")
                 if m.size > MAX_MEMBER or total + m.size > MAX_ARCHIVE: raise ReleaseError(f"{m.name}: the archive exceeds its size bound")
                 total += m.size
                 out[m.name] = tar.extractfile(m).read()
