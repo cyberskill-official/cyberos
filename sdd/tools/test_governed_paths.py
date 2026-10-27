@@ -43,7 +43,7 @@ GOVERNED = ["sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "README.md"]
 # The gate split of 2026-10-19: the jobs gate must require, and the tool tests each Python job runs
 MANDATORY = ("governed-paths", "secret-preflight", "app", "records", "tools-py310", "semgrep")
 MODULES = sorted(f"sdd/tools/test_{m}.py" for m in ("status", "review_evidence", "archive_evidence", "kit", "release_notes",
-                                                     "kit_install", "kit_release", "governed_paths"))
+                                                     "kit_install", "kit_release", "sdd_release", "governed_paths"))
 # Each Python job runs its modules as two halves on the runner's two cores, test_status.py sliced between them
 # (SDD_TEST_SHARD, test_status.shard), and fails when either half fails: exactly these lines
 KIT_HALF = ["sdd/tools/test_governed_paths.py", "sdd/tools/test_kit.py", "sdd/tools/test_status.py"]

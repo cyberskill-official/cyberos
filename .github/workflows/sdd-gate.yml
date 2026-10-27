@@ -336,7 +336,7 @@ jobs:
       - name: Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail)
         run: |
           SDD_TEST_SHARD=0/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
+          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" python3 -m unittest --durations 10 sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
           wait "$kit" || bad=1
           exit "${bad:-0}"
 
@@ -394,7 +394,7 @@ jobs:
         if: steps.scope.outputs.tools == 'true'
         run: |
           SDD_TEST_SHARD=0/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_governed_paths.py sdd/tools/test_kit.py sdd/tools/test_status.py & kit=$!
-          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_status.py || bad=1
+          SDD_TEST_SHARD=1,2/3 PATH="$RUNNER_TEMP/gitleaks:$PATH" "${{ steps.py310.outputs.python-path }}" -m unittest sdd/tools/test_archive_evidence.py sdd/tools/test_kit_install.py sdd/tools/test_kit_release.py sdd/tools/test_release_notes.py sdd/tools/test_review_evidence.py sdd/tools/test_sdd_release.py sdd/tools/test_status.py || bad=1
           wait "$kit" || bad=1
           exit "${bad:-0}"
 
