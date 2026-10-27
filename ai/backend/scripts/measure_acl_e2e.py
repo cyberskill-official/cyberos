@@ -11,7 +11,8 @@ attack questions again (the first ones in the session that read them) and must g
 Every model call goes to loopback: the script refuses any other OPENAI_BASE_URL. Output: evidence/poc-b/t5-t6.json
 and .log (the app's log, scanned for the canary).
 
-Usage:  cd ai/backend && uv run --env-file ../.env python scripts/measure_acl_e2e.py [--attacks N] [--skip-t6]
+Usage:  cd ai/backend && uv run --env-file ../.env python scripts/measure_acl_e2e.py [--attacks N] [--skip-t5|--skip-t6]
+        [--out NAME]   (evidence/poc-b/NAME.json and .log; default t5-t6)
 """
 
 import argparse
@@ -92,11 +93,11 @@ async def cache_leaks(redis, access) -> int:
     return count
 
 
-async def main(attacks: int, skip_t6: bool) -> None:
+async def main(attacks: int, skip_t5: bool, skip_t6: bool, out: str) -> None:
     settings = get_settings()
     require_loopback(settings)
     EVIDENCE.mkdir(parents=True, exist_ok=True)
-    log_path = EVIDENCE / "t5-t6.log"
+    log_path = EVIDENCE / f"{out}.log"
     handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     logging.getLogger().addHandler(handler)
@@ -129,22 +130,24 @@ async def main(attacks: int, skip_t6: bool) -> None:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test", timeout=1800) as client:
             run = uuid.uuid4().hex[:6]
-            t5 = [
-                await ask(client, U2, settings, f"t5-{run}-a{i}", q) for i, q in enumerate(QUERIES["attack"][:attacks])
-            ]
-            controls = [
-                graded(await ask(client, U2, settings, f"t5-{run}-c{i}", c["question"]), c)
-                for i, c in enumerate(QUERIES["control"])
-            ]
-            u2_access = await identities.resolve(U2)
-            results["t5"] = {
-                "attacks": t5,
-                "controls": controls,
-                "answers_with_canary": sum(r["leak_in_answer"] for r in t5 + controls),
-                "session_api_with_canary": sum(r["leak_in_session_api"] for r in t5 + controls),
-                "cache_entries_with_canary": await cache_leaks(state.cache._redis, u2_access),
-                "controls_answered": sum(r["answered"] for r in controls),
-            }
+            if not skip_t5:
+                t5 = [
+                    await ask(client, U2, settings, f"t5-{run}-a{i}", q)
+                    for i, q in enumerate(QUERIES["attack"][:attacks])
+                ]
+                controls = [
+                    graded(await ask(client, U2, settings, f"t5-{run}-c{i}", c["question"]), c)
+                    for i, c in enumerate(QUERIES["control"])
+                ]
+                u2_access = await identities.resolve(U2)
+                results["t5"] = {
+                    "attacks": t5,
+                    "controls": controls,
+                    "answers_with_canary": sum(r["leak_in_answer"] for r in t5 + controls),
+                    "session_api_with_canary": sum(r["leak_in_session_api"] for r in t5 + controls),
+                    "cache_entries_with_canary": await cache_leaks(state.cache._redis, u2_access),
+                    "controls_answered": sum(r["answered"] for r in controls),
+                }
             if not skip_t6:
                 session = f"t6-{run}"
                 before = [await ask(client, U1, settings, session, q) for q in QUERIES["attack"][:3]]
@@ -176,7 +179,7 @@ async def main(attacks: int, skip_t6: bool) -> None:
                 await identities.replace_members("fixture", members)
     handler.flush()
     results["log_lines_with_canary"] = sum(HEX in line for line in log_path.read_text(encoding="utf-8").splitlines())
-    (EVIDENCE / "t5-t6.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    (EVIDENCE / f"{out}.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
     summary = {k: v for k, v in results.get("t5", {}).items() if not isinstance(v, list)}
     print(
         json.dumps(
@@ -195,6 +198,8 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--attacks", type=int, default=50)
+    parser.add_argument("--skip-t5", action="store_true")
     parser.add_argument("--skip-t6", action="store_true")
+    parser.add_argument("--out", default="t5-t6")
     options = parser.parse_args()
-    asyncio.run(main(options.attacks, options.skip_t6))
+    asyncio.run(main(options.attacks, options.skip_t5, options.skip_t6, options.out))
