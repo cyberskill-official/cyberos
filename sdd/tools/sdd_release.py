@@ -198,7 +198,7 @@ def resolve_link(name, links, files):
         part = parts.pop(0)
         if part in ("", "."): continue
         if part == "..":
-            if not done: raise ReleaseError(f"{name}: a link resolves outside the release")
+            if len(done) <= 2: raise ReleaseError(f"{name}: a link resolves outside its top directory")   # never above app/<top>
             done.pop(); continue
         cur = "/".join(done + [part])
         if cur in links:
@@ -211,6 +211,7 @@ def resolve_link(name, links, files):
         done.append(part)
     out = "/".join(done)
     if not out.startswith("app/"): raise ReleaseError(f"{name}: a link resolves outside app/")
+    if name == out or name.startswith(out + "/"): raise ReleaseError(f"{name}: a link to itself or a directory above it (a loop)")
     if out not in files and not any(n.startswith(out + "/") for n in files):
         raise ReleaseError(f"{name}: a link to nothing in the release")
     return out

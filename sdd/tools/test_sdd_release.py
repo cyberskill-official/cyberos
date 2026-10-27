@@ -189,12 +189,15 @@ class Builder(unittest.TestCase):
         self.assertTrue(refused({"app/static/a": "../../../static", "app/static/b": "a/../../../../static/index.html"}))   # chained out
         self.assertTrue(refused({"app/static/a": "b", "app/static/b": "a"}))                                             # a cycle
         self.assertTrue(refused({"app/static/s": "../functions/f.func/index.js"}))                                      # static into functions
+        self.assertTrue(refused({"app/static/s": "../../app/static/index.html"}))                                       # out of app/ and back
+        self.assertTrue(refused({"app/static/b": "."}))                                                                 # a loop
+        self.assertTrue(refused({"app/functions/f.func/up": ".."}))
         files2 = files | {"app/functions/g.func/x.js"}
         self.assertTrue(sdd_release.beneath_link(list(files2 | {"app/functions/g.func"}), {"app/functions/g.func": "f.func"}))
 
     def test_a_link_that_points_outside_app_or_at_nothing_is_refused(self):
         names = {"app/static/a.js"}
-        for name, target, why in (("app/static/l", "../../migrations/x", "outside app/"), ("app/static/l", "/etc/passwd", "absolute"),
+        for name, target, why in (("app/static/l", "../../migrations/x", "outside its top directory"), ("app/static/l", "/etc/passwd", "absolute"),
                                   ("app/static/l", "missing.js", "nothing"), ("migrations/l", "x", "outside app/")):
             with self.subTest(target=target):
                 self.assertRegex(sdd_release.link_refusal(name, target, names) or "", why)
