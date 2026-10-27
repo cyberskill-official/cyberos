@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from cyberos_ai.core.auth import current_user
+from cyberos_ai.services.doc_ids import DOC_ID_RE
 from cyberos_ai.services.proposals import (
     DuplicateProposalError,
     KbProposal,
@@ -29,7 +30,7 @@ def get_proposal_store(request: Request) -> ProposalStore:
 
 
 class CreateProposalRequest(BaseModel):
-    spec_id: str = Field(..., pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã Spec tài liệu")
+    spec_id: str = Field(..., pattern=DOC_ID_RE.pattern, description="Mã Spec tài liệu")
     title: str = Field(..., min_length=1, max_length=200, description="Tiêu đề đề xuất")
     action: Literal["UPDATE_SECTION", "CREATE_DOCUMENT", "REPLACE_DOCUMENT"] = "UPDATE_SECTION"
     section: str = Field(default="", max_length=200, description="Tiêu đề mục (heading) cần sửa hoặc thêm")

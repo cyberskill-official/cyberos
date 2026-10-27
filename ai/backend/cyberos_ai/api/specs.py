@@ -7,11 +7,12 @@ from pydantic import BaseModel
 
 from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.chunking import SpecChunk, parse_frontmatter
+from cyberos_ai.services.doc_ids import DOC_ID_RE
 from cyberos_ai.services.memory_ports import DocumentStore
 
 router = APIRouter(prefix="/api/v1/specs", tags=["specs"], dependencies=[Depends(current_user)])
 
-SpecId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
+SpecId = Annotated[str, Path(pattern=DOC_ID_RE.pattern)]
 DEFAULT_STATUS = SpecChunk.model_fields["status"].default  # ingestion's status when the frontmatter has none
 
 

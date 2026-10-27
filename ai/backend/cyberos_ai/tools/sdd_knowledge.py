@@ -6,6 +6,7 @@ import re
 from pydantic import BaseModel, Field
 
 from cyberos_ai.services.chunking import parse_frontmatter
+from cyberos_ai.services.doc_ids import DOC_ID_PATTERN, DOC_ID_RE
 from cyberos_ai.tools.base import BaseAgentTool, ToolContext
 
 # A query covering several points matches every chunk only in part: the re-ranker scores them all below its threshold
@@ -26,7 +27,7 @@ class SearchArgs(BaseModel):
 
 
 class SpecIdArgs(BaseModel):
-    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ SPC-2")
+    spec_id: str = Field(pattern=DOC_ID_RE.pattern, description="Mã tài liệu Spec, ví dụ SPC-2")
 
 
 class SearchSddKnowledge(BaseAgentTool):
@@ -54,7 +55,7 @@ class SearchSddKnowledge(BaseAgentTool):
 
 
 class VerifyCitationArgs(BaseModel):
-    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ SPC-1")
+    spec_id: str = Field(pattern=DOC_ID_RE.pattern, description="Mã tài liệu Spec, ví dụ SPC-1")
     quote: str = Field(min_length=3, description="Đoạn văn bản trích dẫn cần đối soát với tài liệu gốc")
 
 
@@ -173,7 +174,7 @@ class ListSddSpecs(BaseAgentTool):
 
 
 class ProposeKbUpdateArgs(BaseModel):
-    spec_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$", description="Mã tài liệu Spec, ví dụ SPC-1")
+    spec_id: str = Field(pattern=DOC_ID_RE.pattern, description="Mã tài liệu Spec, ví dụ SPC-1")
     title: str = Field(min_length=1, description="Tiêu đề tóm lược nội dung đề xuất cập nhật")
     section: str = Field(default="", description="Tên mục hoặc heading cần cập nhật trong tài liệu")
     proposed_content: str = Field(min_length=1, description="Nội dung Markdown mới đề xuất")
@@ -226,11 +227,11 @@ async def _titles(ctx: ToolContext, spec_ids: set[str]) -> dict[str, str]:
     return titles
 
 
-_FULL_SPEC_HEAD = re.compile(r"^([A-Za-z0-9_.-]{1,64}) — (.+)$", re.MULTILINE)
+_FULL_SPEC_HEAD = re.compile(rf"^({DOC_ID_PATTERN}) — (.+)$", re.MULTILINE)
 _SEARCH_SOURCES = re.compile(r"^\[\d+\] \((.+), (?:vector|graph), [0-9.]+\)", re.MULTILINE)
-_SEARCH_SPEC = re.compile(r"([A-Za-z0-9_.-]{1,64})(?: «([^»]+)»)?")
+_SEARCH_SPEC = re.compile(rf"({DOC_ID_PATTERN})(?: «([^»]+)»)?")
 _VERIFY_SUCCESS = re.compile(
-    r"^✅ XÁC THỰC THÀNH CÔNG: Trích dẫn tồn tại trong ([A-Za-z0-9_.-]{1,64}) \((.+)\)", re.MULTILINE
+    rf"^✅ XÁC THỰC THÀNH CÔNG: Trích dẫn tồn tại trong ({DOC_ID_PATTERN}) \((.+)\)", re.MULTILINE
 )
 
 

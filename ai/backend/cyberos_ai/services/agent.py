@@ -29,6 +29,7 @@ from langgraph.graph.message import add_messages
 
 from cyberos_ai.infrastructure.tracing import Tracing
 from cyberos_ai.services.citations import cited_spec_ids, unknown_citations
+from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
 from cyberos_ai.services.grounding import unsupported_terms
 from cyberos_ai.services.guardrails import REFUSAL, blocked_reason
 from cyberos_ai.services.session_memory import SUMMARY_NAME, SessionMemoryManager, TranscriptEntry, count_tokens
@@ -218,7 +219,7 @@ def build_agent_graph(
         if catalog is None:
             catalog = await run(CATALOG_TOOL, {})
             made += 1
-        listed = set(re.findall(r"^- ([A-Za-z0-9_.-]{1,64}): ", catalog, re.MULTILINE))
+        listed = set(re.findall(rf"^- ({DOC_ID_PATTERN}): ", catalog, re.MULTILINE))
         await adispatch_custom_event("status", {"message": CHOOSING})
         limit = min(reads, room)
         chosen = [i for i in await selector.select(question, catalog, limit) if i in listed and i not in done]

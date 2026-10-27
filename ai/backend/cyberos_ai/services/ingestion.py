@@ -1,4 +1,5 @@
-"""Ingest SDD Markdown documents into the vector memory (issue 1.2), keeping their history (PoC-A, PoC-A2 #297).
+"""Ingest documents into the vector memory (issue 1.2), keeping their history (PoC-A, PoC-A2 #297) and who may read
+them (PoC-B): any source as a NormalizedDoc, the SDD Markdown files among them.
 
 Every chunk is keyed by its headings and content (services/provenance.py). Re-ingesting a document embeds only the
 chunks the store does not hold yet; the store then writes them and closes the chunks the document no longer has, one
@@ -13,10 +14,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Protocol
 
-from cyberos_ai.core.access import PUBLIC
-from cyberos_ai.services.chunking import SpecChunk, chunk_markdown, parse_frontmatter
+from cyberos_ai.services.chunking import SpecChunk, chunk_markdown
 from cyberos_ai.services.memory_ports import DocumentStore, EmbeddedChunk, VectorStore
-from cyberos_ai.services.provenance import SourceRevision, keyed_chunks, plan_revision, source_revision
+from cyberos_ai.services.normalized import NormalizedDoc, normalized_from_path
+from cyberos_ai.services.provenance import SourceRevision, keyed_chunks, plan_revision
 
 BATCH_SIZE = 100
 CONCURRENCY = 4
@@ -32,27 +33,20 @@ class IngestReport:
     chunks: int  # chunks of the documents as they are now
     added: int = 0  # embedded and written by this run
     closed: int = 0  # no longer in their document: valid_to set by this run
+    acl_changed: int = 0  # documents whose chunks moved to a new ACL (PoC-B)
+    deleted: int = 0  # documents gone from their source: chunks closed, document removed
+
+
+def doc_chunks(doc: NormalizedDoc) -> list[SpecChunk]:
+    """The chunks of a document as it is now; a deleted one has none."""
+    if doc.deleted:
+        return []
+    return chunk_markdown(doc.body, spec_id=doc.doc_id, status=doc.status, project_id=doc.project_id)
 
 
 def load_source(path: Path) -> tuple[SourceRevision, list[SpecChunk]]:
-    text = path.read_text(encoding="utf-8")
-    meta, body = parse_frontmatter(text)
-    spec_id = str(meta.get("id") or path.stem)
-    # the status the spec declares (APPROVED, DRAFT…); a spec without one keeps the schema's default
-    status = str(meta.get("status") or SpecChunk.model_fields["status"].default)
-    # project_id: from frontmatter ('project' or 'project_id') or parent directory if it's a project folder inside knowledge/
-    project_id = str(meta.get("project") or meta.get("project_id") or "")
-    if not project_id and "knowledge" in path.parts:
-        idx = path.parts.index("knowledge")
-        if len(path.parts) > idx + 2:
-            candidate = path.parts[idx + 1]
-            if candidate not in ("proposals", "docs", "archive", "."):
-                project_id = candidate
-    if not project_id:
-        project_id = meta.get("project") or meta.get("project_id") or "CyberOS"
-    return source_revision(spec_id, text, meta), chunk_markdown(
-        body, spec_id=spec_id, status=status, project_id=project_id
-    )
+    doc = normalized_from_path(path)
+    return doc.revision, doc_chunks(doc)
 
 
 def load_chunks(path: Path) -> list[SpecChunk]:
@@ -72,21 +66,39 @@ async def ingest_documents(
     documents: DocumentStore | None = None,
     observed_at: datetime | None = None,
 ) -> IngestReport:
-    """Chunks to `vectors`; with `documents`, each whole file too, for get_full_spec_content (issue 2.2)."""
+    """SDD Markdown files: public documents of the source `sdd-file`."""
+    return await ingest_normalized(
+        [normalized_from_path(p) for p in paths],
+        embedder=embedder,
+        vectors=vectors,
+        documents=documents,
+        observed_at=observed_at,
+    )
+
+
+async def ingest_normalized(
+    docs: Sequence[NormalizedDoc],
+    *,
+    embedder: Embedder,
+    vectors: VectorStore,
+    documents: DocumentStore | None = None,
+    observed_at: datetime | None = None,
+) -> IngestReport:
+    """Chunks to `vectors`, each with its document's ACL; with `documents`, each whole text too, for
+    get_full_spec_content (issue 2.2)."""
     now = observed_at or datetime.now(UTC)
-    sources: dict[str, tuple[SourceRevision, list[SpecChunk], Path]] = {}
-    for path in paths:
-        source, chunks = load_source(path)
-        if source.source_id in sources:
-            raise ValueError(f"spec id {source.source_id} appears in more than one document ({path})")
-        sources[source.source_id] = (source, chunks, path)
+    by_id: dict[str, tuple[NormalizedDoc, list[SpecChunk]]] = {}
+    for doc in docs:
+        if doc.doc_id in by_id:
+            raise ValueError(f"doc id {doc.doc_id} appears more than once in one run")
+        by_id[doc.doc_id] = (doc, doc_chunks(doc))
 
     removed: dict[str, set[str]] = {}
     to_embed: list[tuple[str, str, SpecChunk]] = []
-    for source, chunks, _ in sources.values():
-        plan = plan_revision(await vectors.known_chunk_keys(source.source_id), keyed_chunks(chunks))
-        removed[source.source_id] = plan.removed
-        to_embed += [(source.source_id, key, chunk) for key, chunk in plan.added]
+    for doc, chunks in by_id.values():
+        plan = plan_revision(await vectors.known_chunk_keys(doc.doc_id), keyed_chunks(chunks))
+        removed[doc.doc_id] = plan.removed
+        to_embed += [(doc.doc_id, key, chunk) for key, chunk in plan.added]
 
     limit = asyncio.Semaphore(CONCURRENCY)
 
@@ -94,8 +106,8 @@ async def ingest_documents(
         async with limit:
             vectors_ = await embedder.embed([embedding_text(chunk) for _, _, chunk in batch])
         return [
-            (spec_id, EmbeddedChunk(key, chunk, vector))
-            for (spec_id, key, chunk), vector in zip(batch, vectors_, strict=True)
+            (doc_id, EmbeddedChunk(key, chunk, vector))
+            for (doc_id, key, chunk), vector in zip(batch, vectors_, strict=True)
         ]
 
     try:
@@ -107,24 +119,36 @@ async def ingest_documents(
         raise failures.exceptions[0] from None
     embedded: dict[str, list[EmbeddedChunk]] = defaultdict(list)
     for task in tasks:
-        for spec_id, chunk in task.result():
-            embedded[spec_id].append(chunk)
+        for doc_id, chunk in task.result():
+            embedded[doc_id].append(chunk)
 
-    added = closed = 0
-    for source, _, _ in sources.values():
+    added = closed = acl_changed = deleted = 0
+    for doc, _ in by_id.values():
         result = await vectors.apply_revision(
-            source, added=embedded[source.source_id], removed=removed[source.source_id], observed_at=now, acl=[PUBLIC]
+            doc.revision, added=embedded[doc.doc_id], removed=removed[doc.doc_id], observed_at=now, acl=doc.acl
         )
         added, closed = added + result.added, closed + result.closed
+        acl_changed += result.acl_changed
     if documents is not None:
-        for source, chunks, path in sources.values():
-            text = path.read_text(encoding="utf-8")
-            title = str(parse_frontmatter(text)[0].get("title") or source.source_id)
-            project_id = chunks[0].project_id if chunks else "CyberOS"
-            await documents.put(source.source_id, title=title, content=text, project_id=project_id, acl=[PUBLIC])
+        for doc, _ in by_id.values():
+            if doc.deleted:
+                await documents.delete(doc.doc_id)
+            else:
+                await documents.put(
+                    doc.doc_id,
+                    title=doc.title,
+                    content=doc.content,
+                    project_id=doc.project_id,
+                    acl=doc.acl,
+                    source=doc.source,
+                    url=doc.url,
+                )
+    deleted = sum(doc.deleted for doc, _ in by_id.values())
     return IngestReport(
-        documents=len(sources),
-        chunks=sum(len(chunks) for _, chunks, _ in sources.values()),
+        documents=len(by_id),
+        chunks=sum(len(chunks) for _, chunks in by_id.values()),
         added=added,
         closed=closed,
+        acl_changed=acl_changed,
+        deleted=deleted,
     )

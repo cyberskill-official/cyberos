@@ -16,12 +16,13 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from cyberos_ai.services.doc_ids import DOC_ID_RE
 from cyberos_ai.services.ingestion import ingest_documents
 from cyberos_ai.services.memory_ports import DocumentStore, VectorStore
 
 log = logging.getLogger(__name__)
 
-SPEC_ID_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+SPEC_ID_PATTERN = DOC_ID_RE
 
 
 class ProposalConflictError(Exception):

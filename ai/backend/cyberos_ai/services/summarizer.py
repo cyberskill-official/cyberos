@@ -16,10 +16,11 @@ from tenacity.wait import wait_base
 
 from cyberos_ai.core.prompts import Prompt
 from cyberos_ai.services.citations import cited_spec_ids
+from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
 from cyberos_ai.services.openai_retry import call_with_retries, openai_retrying
 from cyberos_ai.tools.sdd_knowledge import sources_in
 
-_LINK = re.compile(r"\[([^\]\n]+)\]\(([A-Za-z0-9_.-]{1,64})\)")
+_LINK = re.compile(rf"\[([^\]\n]+)\]\(({DOC_ID_PATTERN})\)")
 
 
 def _cited(answer: str) -> str:

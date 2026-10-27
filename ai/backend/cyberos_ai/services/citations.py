@@ -10,9 +10,10 @@ from collections.abc import Sequence
 
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 
+from cyberos_ai.services.doc_ids import DOC_ID_PATTERN
 from cyberos_ai.tools.sdd_knowledge import sources_in
 
-_LINK = re.compile(r"\[[^\]\n]+\]\(([A-Za-z0-9_.-]{1,64})\)")
+_LINK = re.compile(rf"\[[^\]\n]+\]\(({DOC_ID_PATTERN})\)")
 _SPEC_ID = r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*[-_]\d+[A-Za-z0-9]*"
 _BARE = re.compile(rf"[\[(]\s*({_SPEC_ID}(?:\s*[,;]\s*{_SPEC_ID})*)\s*[\])](?!\()")
 # tools whose output names specs without their content: listing a spec is not reading it
