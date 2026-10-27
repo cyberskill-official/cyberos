@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from cyberos_ai.api import chat, data_hub, dev, health, memory, proposals, specs, system
 from cyberos_ai.bootstrap import build_chat_agent, services
-from cyberos_ai.core.access import Access
+from cyberos_ai.core.access import StaticIdentityStore
 from cyberos_ai.core.auth import SupabaseJwtVerifier
 from cyberos_ai.core.config import Settings, get_settings
 from cyberos_ai.core.exceptions import register_exception_handlers
@@ -33,8 +33,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with services(settings) as built:
             app.state.stores = built.stores
             app.state.retriever = built.retriever
-            # Task 5 stopgap (PoC-B): every request reads everything until each is scoped to its asker (Task 6)
-            app.state.tool_context = built.tool_context.scoped(Access.everything())
+            app.state.tool_context = built.tool_context  # the root: each request scopes it to its caller (PoC-B)
+            app.state.identities = built.identities
             app.state.memory = built.memory
             app.state.cache = built.cache
             app.state.agent = build_chat_agent(built, settings, tools, load_prompt("agent_persona").system)
@@ -42,6 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="CyberOS AI Core", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+    app.state.identities = StaticIdentityStore()  # replaced by the backend's identity store when the app starts
     app.state.tools = tools
     secret = settings.supabase_jwt_secret
     app.state.auth = SupabaseJwtVerifier(

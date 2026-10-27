@@ -15,7 +15,8 @@ def proposal_store(tmp_path):
 
 @pytest.fixture
 def app(proposal_store):
-    app = create_app(make_settings())
+    # the default test user reviews proposals: an admin (PoC-B)
+    app = create_app(make_settings(admin_user_ids="7b1e0000-0000-4000-8000-000000000001"))
     app.dependency_overrides[get_proposal_store] = lambda: proposal_store
     return app
 

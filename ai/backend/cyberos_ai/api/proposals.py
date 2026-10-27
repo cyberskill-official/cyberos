@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from cyberos_ai.api.deps import require_admin
 from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.doc_ids import DOC_ID_RE
 from cyberos_ai.services.proposals import (
@@ -48,7 +49,12 @@ class RejectProposalRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
-@router.get("", response_model=list[KbProposal])
+# reading and reviewing proposals shows the documents they change: admins only (PoC-B). Anyone signed in may propose:
+# a proposal goes into the admins' queue, and its response echoes only what the caller sent.
+Admin = [Depends(require_admin)]
+
+
+@router.get("", response_model=list[KbProposal], dependencies=Admin)
 async def list_proposals(
     status: Literal["PENDING", "APPROVED", "REJECTED"] | None = Query(None, description="Lọc theo trạng thái"),
     store: ProposalStore = Depends(get_proposal_store),
@@ -57,7 +63,7 @@ async def list_proposals(
     return store.list_all(status=status)
 
 
-@router.get("/{proposal_id}", response_model=KbProposal)
+@router.get("/{proposal_id}", response_model=KbProposal, dependencies=Admin)
 async def get_proposal(
     proposal_id: str,
     store: ProposalStore = Depends(get_proposal_store),
@@ -90,7 +96,7 @@ async def create_proposal(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
-@router.post("/{proposal_id}/approve", response_model=KbProposal)
+@router.post("/{proposal_id}/approve", response_model=KbProposal, dependencies=Admin)
 async def approve_proposal(
     proposal_id: str,
     payload: ApproveProposalRequest,
@@ -145,7 +151,7 @@ async def approve_proposal(
     return prop
 
 
-@router.post("/{proposal_id}/reject", response_model=KbProposal)
+@router.post("/{proposal_id}/reject", response_model=KbProposal, dependencies=Admin)
 async def reject_proposal(
     proposal_id: str,
     payload: RejectProposalRequest,

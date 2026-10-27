@@ -1,14 +1,16 @@
 import hashlib
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path, Request
+from fastapi import APIRouter, Depends, Path
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from cyberos_ai.api.deps import scoped_context
 from cyberos_ai.core.auth import current_user
 from cyberos_ai.services.chunking import SpecChunk, parse_frontmatter
 from cyberos_ai.services.doc_ids import DOC_ID_RE
-from cyberos_ai.services.memory_ports import DocumentStore
+from cyberos_ai.services.scoped import ScopedDocuments
+from cyberos_ai.tools.base import ToolContext
 
 router = APIRouter(prefix="/api/v1/specs", tags=["specs"], dependencies=[Depends(current_user)])
 
@@ -32,12 +34,13 @@ class SpecContentResponse(BaseModel):
     content_hash: str  # SHA-256 digest
 
 
-def get_documents(request: Request) -> DocumentStore:
-    return request.app.state.tool_context.documents
+def get_documents(ctx: Annotated[ToolContext | None, Depends(scoped_context)]) -> ScopedDocuments:
+    """The documents as the caller may read them: one they may not read is a 404, like one that does not exist."""
+    return ctx.documents
 
 
 @router.get("/{spec_id}", responses={404: {"description": "no spec with this id"}})
-async def spec_card(spec_id: SpecId, documents: Annotated[DocumentStore, Depends(get_documents)]) -> SpecCard:
+async def spec_card(spec_id: SpecId, documents: Annotated[ScopedDocuments, Depends(get_documents)]) -> SpecCard:
     doc = await documents.get(spec_id)
     if doc is None:
         return JSONResponse(status_code=404, content={"error": "SPEC_NOT_FOUND", "message": f"no spec {spec_id}"})
@@ -53,7 +56,7 @@ async def spec_card(spec_id: SpecId, documents: Annotated[DocumentStore, Depends
 
 @router.get("/{spec_id}/content", responses={404: {"description": "no spec with this id"}})
 async def spec_content(
-    spec_id: SpecId, documents: Annotated[DocumentStore, Depends(get_documents)]
+    spec_id: SpecId, documents: Annotated[ScopedDocuments, Depends(get_documents)]
 ) -> SpecContentResponse:
     doc = await documents.get(spec_id)
     if doc is None:

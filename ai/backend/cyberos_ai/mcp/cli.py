@@ -13,9 +13,8 @@ import logging
 import sys
 
 from cyberos_ai.bootstrap import services
-from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.core.config import get_settings
-from cyberos_ai.mcp.server import get_mcp_server, setup_mcp_context
+from cyberos_ai.mcp.server import get_mcp_server, mcp_context, setup_mcp_context
 
 
 def main() -> None:
@@ -32,8 +31,7 @@ def main() -> None:
 
     async def _run() -> None:
         async with services(settings) as built:
-            # stdio carries no user: the MCP server reads public documents only (PoC-B)
-            setup_mcp_context(built.tool_context.scoped(Access.of({PUBLIC})))
+            setup_mcp_context(mcp_context(built.tool_context))
             server = get_mcp_server()
             log.info(
                 "MCP Server initialized with tools: search_knowledge, get_spec_content, list_specs, verify_citation, recall_guardrails, recall_exemplar, propose_knowledge_update"

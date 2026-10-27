@@ -4,18 +4,20 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 from langchain_openai import ChatOpenAI
 from openai import AsyncOpenAI
 from redis.asyncio import Redis
 
+from cyberos_ai.core.access import StaticIdentityStore
 from cyberos_ai.core.config import Settings
 from cyberos_ai.core.prompts import load_prompt
 from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
 from cyberos_ai.infrastructure.memory_backend import MemoryStores, build_memory
 from cyberos_ai.infrastructure.openai_client import build_embedding_client, build_openai_client
+from cyberos_ai.infrastructure.postgres.pg_identity_store import PgIdentityStore
 from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing, build_tracing
 from cyberos_ai.services.agent import ChatAgent
 from cyberos_ai.services.embedding import EmbeddingService
@@ -45,6 +47,7 @@ class Services:
     thorough_chat_model: ChatOpenAI | None  # answers once the specs are read, when LLM_MODEL_THOROUGH is set
     tracing: Tracing  # Langfuse when LANGFUSE_* keys are set (issue 4.1)
     cache: SemanticCache | None = None
+    identities: PgIdentityStore | StaticIdentityStore = field(default_factory=StaticIdentityStore)
 
 
 @asynccontextmanager
@@ -98,6 +101,10 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
                 build_thorough_chat_model(settings),
                 tracing,
                 cache,
+                # who a user is on each source (PoC-B): Postgres only; elsewhere everyone reads public documents
+                PgIdentityStore(stores.pg, schema=settings.postgres_schema, dimensions=settings.embedding_dimensions)
+                if stores.pg is not None
+                else StaticIdentityStore(),
             )
         finally:
             await memory.wait_idle()

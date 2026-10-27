@@ -15,16 +15,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from qdrant_client import models
 
+from cyberos_ai.api.deps import require_admin
 from cyberos_ai.core.access import Access
 from cyberos_ai.services.ingestion import ingest_documents
 
 log = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/data", tags=["data-hub"])
+# the data hub reads and writes every document, whoever may read it: admins only (PoC-B)
+router = APIRouter(prefix="/api/v1/data", tags=["data-hub"], dependencies=[Depends(require_admin)])
 
 
 # --- Schemas ---

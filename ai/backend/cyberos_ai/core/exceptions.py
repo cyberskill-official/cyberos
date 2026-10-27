@@ -26,6 +26,12 @@ class CollectionMismatchError(Exception):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    from cyberos_ai.api.deps import ForbiddenError
+
+    @app.exception_handler(ForbiddenError)
+    async def forbidden(_: Request, exc: ForbiddenError) -> JSONResponse:
+        return JSONResponse(status_code=403, content={"error": "FORBIDDEN", "message": str(exc)})
+
     @app.exception_handler(AuthenticationError)
     async def unauthenticated(_: Request, exc: AuthenticationError) -> JSONResponse:
         return unauthenticated_response(exc)

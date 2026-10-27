@@ -11,6 +11,7 @@ import re
 
 from mcp.server.mcpserver import MCPServer
 
+from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.services.chunking import parse_frontmatter
 from cyberos_ai.tools.base import ToolContext
 
@@ -54,6 +55,11 @@ class _MCPContextHolder:
 
 
 _context_holder = _MCPContextHolder()
+
+
+def mcp_context(root: ToolContext) -> ToolContext:
+    """stdio carries no user: the MCP server reads public documents only (PoC-B)."""
+    return root.scoped(Access.of({PUBLIC}))
 
 
 def setup_mcp_context(ctx: ToolContext) -> None:

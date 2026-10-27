@@ -11,10 +11,12 @@ from fastapi.responses import StreamingResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, StringConstraints
 
+from cyberos_ai.api.deps import scoped_context
 from cyberos_ai.core.auth import CurrentUser, current_user
 from cyberos_ai.services.agent import STREAM_ERROR, ChatAgent
 from cyberos_ai.services.semantic_cache import SemanticCache
 from cyberos_ai.services.session_memory import SessionMemoryManager, TranscriptEntry
+from cyberos_ai.tools.base import ToolContext
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/chat", tags=["chat"])
@@ -45,6 +47,7 @@ def get_cache(request: Request) -> SemanticCache | None:
 
 
 Cache = Annotated[SemanticCache | None, Depends(get_cache)]
+Context = Annotated[ToolContext | None, Depends(scoped_context)]  # the tools read as the caller (PoC-B)
 
 
 class ChatRequest(BaseModel):
@@ -160,10 +163,10 @@ async def chat(
     request: Request,
     user: User,
     agent: Agent,
+    tool_ctx: Context,
     cache: Cache = None,
 ) -> ChatResponse:
     """One question, answered once the agent is done (the streaming endpoint is issue 3.1)."""
-    tool_ctx = getattr(request.app.state, "tool_context", None)
     project_id = getattr(tool_ctx, "project_id", "CyberOS") if tool_ctx else "CyberOS"
     memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
     history = await memory.get_history(user.id, body.session_id) if memory else []
@@ -200,10 +203,10 @@ async def chat_stream(
     request: Request,
     user: User,
     agent: Agent,
+    tool_ctx: Context,
     cache: Cache = None,
 ) -> StreamingResponse:
     """The answer as Server-Sent Events: status, text_delta, reset, error and done, each a JSON object (issue 3.1)."""
-    tool_ctx = getattr(request.app.state, "tool_context", None)
     project_id = getattr(tool_ctx, "project_id", "CyberOS") if tool_ctx else "CyberOS"
     memory: SessionMemoryManager | None = getattr(request.app.state, "memory", None)
     history = await memory.get_history(user.id, body.session_id) if memory else []
