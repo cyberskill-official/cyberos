@@ -84,9 +84,15 @@ def build_archive(signer, version):
     """The release archive's bytes for the current tree, with `signer` (an OpenSSH public key line) and `version` inside it."""
     if not kit.SIGNER_RE.fullmatch(signer.strip()): raise SystemExit("the signer is not an OpenSSH ed25519 public key line")
     if not kit.VERSION_RE.fullmatch(version): raise SystemExit(f"{version!r} is not X.Y.Z")
+    return build_archive_from(members(signer, version))
+
+
+def build_archive_from(entries):
+    """A reproducible gzip tar of (archive path, bytes, executable) entries, in the order given: fixed times and owners,
+    gzip without a timestamp, so the same entries give the same bytes (the SDD release builder uses it too, T-DIST01-03)."""
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-        for name, data, exe in members(signer, version):
+        for name, data, exe in entries:
             ti = tarfile.TarInfo(name)
             ti.size, ti.mtime, ti.mode, ti.uid, ti.gid, ti.uname, ti.gname = len(data), 0, 0o755 if exe else 0o644, 0, 0, "", ""
             tar.addfile(ti, io.BytesIO(data))

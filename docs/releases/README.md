@@ -33,3 +33,18 @@ binding row), not something to edit out of the note.
 A note that accompanies a recorded release or a C-33 bug fix is committed here as `docs/releases/<release or task>.md`,
 generated with `--out` at the commit the release names, and cited by the row that records it. Fixture tests:
 `python3 -m unittest sdd/tools/test_release_notes.py` (run by the sdd gate and `sdd/tools/precheck.sh`).
+
+## SDD self-hosted releases (T-DIST01-03)
+
+An SDD release is one signed archive per version, built by `sdd/tools/sdd_release.py` from a tagged commit (ADR-009 Decision 1). The tool reads everything it takes from the repository from git at that commit, never the working tree. The caller builds three inputs from the same commit and passes them in: the prebuilt application output (the Vercel build output, built output only, U-08 A), the privilege catalog (`npm run -s privilege-catalog:json` in `app/`, generated from `app/tests/privilege-catalog.ts`, the file the catalog sweep imports) and the release notes (this page's generator).
+
+```sh
+python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build app/.vercel/output --catalog privilege-catalog.json --notes release-notes.md [--candidate]
+python3 sdd/tools/sdd_release.py verify --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --signer release-signer.pub
+```
+
+The archive holds `app/` (the application output), `migrations/` (every migration, in order), `schema.snapshot.sql`, `privilege-catalog.json`, `kit.json` (the pinned kit release), `installer/` (T-DIST01-04), `guide/operator.md` (T-DIST01-08), `release-notes.md`, `licence-notice.md` and `release.json`, which lists every other file with its SHA-256 and size, the version, the schema version (the latest migration) and the commit.
+
+The build refuses a path outside that allow-list, and anything from `sdd/records/`, an approved-subject file, an `.env` file or a `.git` directory wherever it sits. It also refuses any file that carries a CyberSkill value from the deny-list: the `cyberskill.world` domain and CyberSkill's Supabase project references, matched in any case. Until the installer and the operator guide exist, only a release candidate (`--candidate`, marked so in `release.json`) can be built, for CyberSkill's own and test installations. Until Stephen's licence terms are recorded (T-DIST01-11), `licence-notice.md` is a placeholder that grants nothing.
+
+Signing follows the kit's procedure: `ssh-keygen -Y sign -n sdd-release` with a key held in a protected environment. `verify` checks the signature against the pinned signer, then every file against `release.json`, with no file missing and none extra. The tag workflow (`sdd-v*`), the signing key, the release channel and the publishing step come with T-DIST01-12, the release channel set up under its own decision rows.
