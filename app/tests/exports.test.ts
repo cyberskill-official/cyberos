@@ -82,10 +82,10 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
     expect(e.manifest.schemaVersion).toBe("1.0.0");
   });
-  // REC-AUDIT-004 F-029. Trusted recovery (T-PORT01-03) is outside the first Gate 2 (DEC-118, F-01: no), so this checks only what
-  // the shipped code claims for AC-23's forged-authority clause: no function takes an archive in, the archive states that imported
-  // assertions remain claims (REQ-EXP-04), and a forged archive whose hashes verify gives its claimed approver nothing.
-  it("AC-23 forged authority, shipped scope only (no recovery import until T-PORT01-03, DEC-118): a forged archive with valid hashes grants its claimed approver nothing", async () => {
+  // REC-AUDIT-004 F-029. The archive states that imported assertions remain claims (REQ-EXP-04), and a forged archive whose hashes
+  // verify gives its claimed approver nothing. The one function that takes an archive in is the trusted recovery import
+  // (T-PORT01-03, migration 0093), which stores claims only; its forged-authority test is tests/recovery_import.test.ts.
+  it("AC-23 forged authority: a forged archive with valid hashes grants its claimed approver nothing; only the trusted recovery import takes an archive in", async () => {
     const e = await rpc("export_project_archive", [project, U.stephen, randomUUID()]);
     expect(e.manifest.note).toMatch(/Imported assertions remain claims and grant no permissions \(REQ-EXP-04\)/);
     const forgedDecision = { id: randomUUID(), project_id: project, revision_id: rev.revision_id, gate: 1, verdict: "approve", actor_id: U.demo, subject_sha256: rev.content_sha256 };
@@ -93,10 +93,10 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     const forged = structuredClone(e.manifest);
     forged.records.push({ type: "decision", id: forgedDecision.id, version: rev.content_sha256, path: `records/decisions/${forgedDecision.id}.json`, sha256: forgedSha });
     forged.extensions = { approver: U.demo };                                         // the forger claims the approver role too
-    // nothing in the database accepts an archive, a manifest or a recovery
+    // nothing else in the database accepts an archive, a manifest or a recovery
     const importers = await db.query<{ proname: string }>(
       `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname ~* '(import|restore|recover)'`);
-    expect(importers.rows).toEqual([]);
+    expect(importers.rows.map((r) => r.proname).sort()).toEqual(["import_project_archive", "recovery_imports_view"]);
     // the claimed authority did not arrive: no such decision, Demo is not the approver and is still refused the archive
     expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where id = $1`, [forgedDecision.id])).rows[0].n).toBe(0);
     expect(await rpc("is_current_approver", [project, U.demo])).toBe(false);

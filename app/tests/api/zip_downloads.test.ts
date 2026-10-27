@@ -78,12 +78,13 @@ describe("zip downloads match the JSON form (AC-53)", () => {
     expect(JSON.parse(text(files.get("manifest.json")!))).toEqual(json.manifest);
     for (const rec of json.manifest.records) expect(files.has(rec.path)).toBe(true);
   });
-  it("a project archive zip holds the manifest and its history", async () => {
+  it("a project archive zip holds the manifest, each record file it lists (since 0093, T-PORT01-03) and its history", async () => {
     as(U.stephen);
     const json = (await res(exportsPost(req("POST", { kind: "project-archive", scope: { projectId: state.project }, requestId: rid() })))).body;
     expect(json.manifest.kind).toBe("project-archive");
     const files = unzip(zip(zipEntries(json)));
-    expect([...files.keys()].sort()).toEqual(["history.ndjson", "manifest.json"]);
+    expect([...files.keys()].sort()).toEqual(["history.ndjson", "manifest.json", ...json.manifest.records.map((r: { path: string }) => r.path)].sort());
+    for (const r of json.manifest.records) expect(JSON.parse(text(files.get(r.path)!))).toEqual(json.files[r.path]);
     expect(JSON.parse(text(files.get("manifest.json")!))).toEqual(json.manifest);
     expect(text(files.get("history.ndjson")!).split("\n").filter(Boolean).map((l) => JSON.parse(l))).toEqual(json.history);
   });

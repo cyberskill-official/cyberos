@@ -103,3 +103,43 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
     </div>
   );
 }
+
+/** The zip file's bytes as base64, for the JSON body (chunked: String.fromCharCode takes a bounded number of arguments). */
+async function base64Of(f: File): Promise<string> {
+  const b = new Uint8Array(await f.arrayBuffer()); let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** S's trusted recovery import of one project archive into its own project (T-PORT01-03; REQ-EXP-04, AC-23): the zip exactly as
+ *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
+ *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
+export function RecoveryImportForm({ projects, users }: { projects: Array<{ project_id: string; name: string }>; users: AdminUser[] }) {
+  const { run, region, busy } = useAction();
+  const [projectId, setProjectId] = useState(projects[0]?.project_id ?? ""); const [file, setFile] = useState<File | null>(null);
+  const [origin, setOrigin] = useState(""); const [map, setMap] = useState("");
+  const submit = async () => {
+    const identityMap: Record<string, string> = {};
+    for (const line of map.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const [id, email] = line.split(/\s+/); const u = users.find((x) => x.email === email);
+      if (!id || !u) {   // refused here, announced in the form's one result region like a server refusal
+        await run(Promise.resolve({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: `identity map line "${line}" needs an archive actor id and the email of an admitted user` } }), "");
+        return;
+      }
+      identityMap[id] = u.user_id;
+    }
+    if (!file) return;
+    const name = projects.find((p) => p.project_id === projectId)?.name ?? "the project";
+    await run(api("/api/v1/admin/recovery-imports", { projectId, archive: await base64Of(file), identityMap, origin: origin.trim() || null, requestId: rid() }),
+      `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+  };
+  return (
+    <form aria-label="Recovery import" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <p><label>Project <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>{projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}</select></label>{" "}
+        <label>Archive (zip) <input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label></p>
+      <p><label>Origin (required when this installation did not record the export) <input value={origin} onChange={(e) => setOrigin(e.target.value)} maxLength={500} size={60} /></label></p>
+      <p><label>Identity map (optional; one &quot;archive-actor-id email&quot; per line) <textarea value={map} onChange={(e) => setMap(e.target.value)} rows={3} cols={60} /></label></p>
+      <button type="submit" disabled={busy || !projectId || !file}>Import archive as claims</button>{region}
+    </form>
+  );
+}

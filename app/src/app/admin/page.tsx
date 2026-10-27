@@ -1,7 +1,7 @@
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProjectRoles, type AdminUser } from "./AdminActions";
+import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 export const dynamic = "force-dynamic";
 
 type View = {
@@ -10,6 +10,8 @@ type View = {
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
     members: Array<{ user_id: string; email: string }> }>;
 };
+type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
+  records: { claim: number }; events: { claim: number }; actors: { unmapped: string[] }; imported_by: string; created_at: string };
 const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Saigon", dateStyle: "medium", timeStyle: "short" });
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -20,6 +22,8 @@ export default async function AdminPage() {
   const v = l.data;
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
+  const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
+  const imports = "data" in ri ? ri.data.imports : null;
   return (
     <Shell crumbs={[{ label: "Organization administration" }]}>
       <h1>Organization administration</h1>
@@ -52,6 +56,16 @@ export default async function AdminPage() {
             {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (
               <li key={h.window_id}>{when(h.started_at)} by {h.started_by}: {h.reason}{h.ended_at ? ` — ended ${when(h.ended_at)} by ${h.ended_by}${h.end_reason ? `: ${h.end_reason}` : ""}` : " — open"}</li>))}</ul></details>}
           </>}
+        </Panel>
+      </section>
+      <section id="recovery-import">
+        <Panel title="Recovery import (one project archive)">
+          <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
+            What the archive asserts (decisions, approvals, verdicts, roles) is kept as claims: read-only history that grants nothing.</p>
+          {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}
+          {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
+            <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
+              {i.complete ? "" : ", incomplete"}; {i.records.claim} records and {i.events.claim} events claimed; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
       </section>
       <Panel title="Rule overrides (who may record an override of a process rule)">
