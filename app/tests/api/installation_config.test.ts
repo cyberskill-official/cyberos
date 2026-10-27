@@ -184,6 +184,7 @@ describe("a missing configuration value refuses by name instead of failing the r
   it("a malformed APP_ORIGIN is refused 503 by name in the middleware; an unset one is not", async () => {
     const saved = process.env[ENV.appOrigin];
     try {
+      process.env[ENV.supabaseUrl] = GOOD[ENV.supabaseUrl];   // only APP_ORIGIN is wrong here (afterEach restores it)
       process.env[ENV.appOrigin] = "http://sdd.corp:3000";   // http off localhost
       const r = await middleware(new NextRequest("https://sdd.example.org/projects/x", { headers: { host: "sdd.example.org" } }));
       expect(r.status).toBe(503);
