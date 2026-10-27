@@ -102,7 +102,12 @@ def path_refusal(path):
     return None
 
 
-_ESC = re.compile(rb"\\(?:u\{?([0-9a-fA-F]{2,6})\}?|x([0-9a-fA-F]{2}))|%([0-9a-fA-F]{2})")
+_ESC = re.compile(rb"\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})")
+
+
+def _unescape(m):
+    cp = int(next(g for g in m.groups() if g is not None), 16)
+    return chr(cp).encode("utf-8", "ignore") if cp <= 0x10FFFF and not 0xD800 <= cp <= 0xDFFF else b""
 _B64 = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
 
 
@@ -123,7 +128,7 @@ _NEEDLES = {v: _b64_needles(v) | _b64_needles(v.upper()) | _b64_needles(v.capita
 def _texts(data, depth=0):
     """The forms of `data` the deny-list is matched in: the bytes, unescaped, as UTF-16, and decompressed when gzip."""
     yield data
-    yield _ESC.sub(lambda m: (chr(int((m.group(1) or m.group(2) or m.group(3)), 16)).encode("utf-8", "ignore")), data)
+    yield _ESC.sub(_unescape, data)
     for enc in ("utf-16-le", "utf-16-be"):
         if data.count(b"\0") * 4 >= len(data) > 0:
             yield data.decode(enc, "ignore").encode("utf-8", "ignore")
@@ -177,7 +182,7 @@ def app_output(root):
     leaves the tree, and a special file, is refused. config.json must be the Build Output API's version 3."""
     root = Path(root).resolve()
     if not root.is_dir(): raise ReleaseError(f"--app-build {root} is not a directory")
-    out = {}
+    out, inodes = {}, {}
 
     def walk(d, rel, depth):
         if depth > 40: raise ReleaseError(f"app build output {rel or '.'} nests too deep (a symlink loop?)")
@@ -187,9 +192,17 @@ def app_output(root):
             if p.is_symlink() and target != root and root not in target.parents:
                 raise ReleaseError(f"app build output {r} is a symlink out of the build output")
             if target.is_dir(): walk(target, r + "/", depth + 1)
-            elif target.is_file(): out["app/" + r] = (target.read_bytes(), bool(target.stat().st_mode & 0o111))
+            elif target.is_file():
+                st = target.stat()
+                inodes.setdefault((st.st_dev, st.st_ino), (st.st_nlink, set()))[1].add(target)
+                out["app/" + r] = (target.read_bytes(), bool(st.st_mode & 0o111))
             else: raise ReleaseError(f"app build output {r} is not a regular file")
     walk(root, "", 0)
+    # a hard link is taken only when every name of that file is inside the build output: a link to a file elsewhere (a
+    # records file, a key) would carry content under an innocent name (security review of 141c5907)
+    for (_, _), (links, seen) in inodes.items():
+        if links > len(seen):
+            raise ReleaseError(f"app build output {sorted(seen)[0].relative_to(root)} is a hard link to a file outside the build output")
     try: version = json.loads(out["app/config.json"][0]).get("version")
     except (KeyError, ValueError, AttributeError): version = None
     if version != 3:

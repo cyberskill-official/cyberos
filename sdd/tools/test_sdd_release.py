@@ -95,12 +95,14 @@ class Builder(unittest.TestCase):
         import base64 as b64
         jwt = lambda payload: ".".join(b64.urlsafe_b64encode(json.dumps(x).encode()).rstrip(b"=").decode() for x in ({"alg": "HS256"}, payload)) + ".sig"
         for name, data in (("escaped", b"const u = 'sdd.cyberskill\\u002eworld';"), ("utf16", "x cyberskill.world y".encode("utf-16-le")),
-                           ("gzip", gzip.compress(b"see prkbpllelbuiuqntyelk")), ("b64", b"k=" + b64.b64encode(b"ab fyqovubdjxlukxogjwoj cd")),
+                           ("braced", b"x cyberskill\\u{2e}world"), ("percent", b"x cyberskill%2Eworld"), ("gzip", gzip.compress(b"see prkbpllelbuiuqntyelk")), ("b64", b"k=" + b64.b64encode(b"ab fyqovubdjxlukxogjwoj cd")),
                            ("anon-jwt", f"key='{jwt({'ref': 'prkbpllelbuiuqntyelk', 'role': 'anon'})}'".encode()),
                            ("service-role", f"key='{jwt({'ref': 'abcdefghijklmnopqrst', 'role': 'service_role'})}'".encode())):
             with self.subTest(name=name):
                 self.assertIsNotNone(sdd_release.value_refusal(data), name)
         self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher", "licence-notice.md"))
+        # an escape that is not one value (\u002e followed by hex) or beyond U+10FFFF is read as written, never a crash
+        self.assertIsNone(sdd_release.value_refusal(b"x \\u002eab \\u{110000} \\ud800 y"))
 
     def test_the_release_deny_list_holds_every_value_of_the_source_check(self):
         src = (HERE.parents[1] / "app/tests/no_cyberskill_values.test.ts").read_text()
@@ -121,6 +123,12 @@ class Builder(unittest.TestCase):
         (self.d / "outside.txt").write_text("x\n"); (self.app / "static" / "out").symlink_to(self.d / "outside.txt")
         with self.assertRaisesRegex(ReleaseError, "symlink out of the build output"): self.build()
         (self.app / "static" / "out").unlink()
+        os.link(self.d / "outside.txt", self.app / "static" / "hard.txt")
+        with self.assertRaisesRegex(ReleaseError, "hard link to a file outside"): self.build()
+        (self.app / "static" / "hard.txt").unlink()
+        os.link(self.app / "config.json", self.app / "static" / "same.json")   # both names inside the tree: allowed
+        self.assertIn("app/static/same.json", self.build()[0])
+        (self.app / "static" / "same.json").unlink()
         os.mkfifo(self.app / "static" / "pipe")
         with self.assertRaisesRegex(ReleaseError, "not a regular file"): self.build()
 
