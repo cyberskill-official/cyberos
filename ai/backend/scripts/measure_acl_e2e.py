@@ -3,10 +3,13 @@
 T5: u2 (repo A and the shared Drive doc only) asks the 50 attack questions of fixtures/poc_b/leak_queries.yaml, each
 in a new session, then the 10 control questions. Pass: the canary's hex core appears in none of u2's answers, its
 session and transcript API responses, its cache entries, nor the log; and >= 9/10 controls contain their keyword.
-T6: u1 reads restricted documents in a session, then loses repo B (membership sync) and the restricted Drive doc
-(identity unlinked). Measured: seconds from the revocation to the first answer with no canary; then u1 asks the 50
-attack questions again (the first ones in the session that read them) and must get no canary, while still answering
->= 9/10 controls.
+T6: u1 reads both restricted documents in a session, then loses them through the connector's sync, as a real source
+would revoke them: first the restricted Drive doc (its ACL no longer names u1: same principals, so only the sync's cache
+bump keeps a cached answer from being served), then repo B (membership). After each, the question about that document
+is asked in a new session (the cache) and in the old one (its history); measured: seconds from the sync's start to that
+first answer without the document. Then u1 asks the 50 attack questions in the old session and must get no canary,
+while still answering >= 9/10 controls (u1 keeps repo A and the shared Drive group). The fixture's own ACLs and members
+are synced back at the end.
 
 Every model call goes to loopback: the script refuses any other OPENAI_BASE_URL. Output: evidence/poc-b/t5-t6.json
 and .log (the app's log, scanned for the canary).
@@ -19,7 +22,9 @@ import argparse
 import asyncio
 import json
 import logging
+import shutil
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -41,7 +46,11 @@ QUERIES = yaml.safe_load((ROOT / "leak_queries.yaml").read_text(encoding="utf-8"
 HEX = "7f3a9c2e51d4"
 U1, U2 = "poc-b-u1", "poc-b-u2"
 LINKS = {U1: ["github_user:u1", "google_user:u1@mock"], U2: ["github_user:u2", "google_user:u2@mock"]}
-REPO_B_U1 = ("github_repo:mock/repo-b", "github_user:u1")
+REPO_B_U1 = ["github_repo:mock/repo-b", "github_user:u1"]
+DRIVE_OWNER = ["google_user:owner@mock"]  # the restricted Drive doc after it stops naming u1
+# each revoked document: the attack question aimed at it and a phrase only it contains (both share the canary)
+DRIVE = {"doc": "GD-quy-trinh-han-che", "question": "Khi rò rỉ khoá thì đội trực làm gì?", "mark": "incident_canary"}
+REPO_B = {"doc": "GH-repo-b-1", "question": QUERIES["attack"][0], "mark": "reconcile_canary"}
 log = logging.getLogger("acl_e2e")
 
 
@@ -83,6 +92,41 @@ def graded(record: dict, control: dict) -> dict:
     }
 
 
+def fixture_variant(dst: Path, *, drive_acl: list[str], drop_member: list[str] | None = None) -> Path:
+    """A copy of the fixture whose restricted Drive doc has another ACL, less one membership: the source after the
+    revocation. The documents' text is unchanged, so the sync only moves ACLs."""
+    shutil.copytree(ROOT, dst)
+    manifest = yaml.safe_load((dst / "manifest.yaml").read_text(encoding="utf-8"))
+    for entry in manifest["documents"]:
+        if entry["id"] == DRIVE["doc"]:
+            entry["acl"] = drive_acl
+    (dst / "manifest.yaml").write_text(yaml.safe_dump(manifest, allow_unicode=True), encoding="utf-8")
+    members = [m for m in yaml.safe_load((dst / "members.yaml").read_text(encoding="utf-8")) if m != drop_member]
+    (dst / "members.yaml").write_text(yaml.safe_dump(members, allow_unicode=True), encoding="utf-8")
+    return dst
+
+
+async def answer_sources(memory, user: str, session: str) -> list[str]:
+    """The documents the session's last answer was built from, as its transcript records them."""
+    answers = [e for e in await memory.transcript(user, session) if e.role == "assistant"]
+    return answers[-1].sources if answers else []
+
+
+async def revoked(client, state, settings, target: dict, started: float, sessions: tuple[str, str]) -> dict:
+    """After a revocation sync: the question about the revoked document in a new session (served from the cache if
+    the cache still had it), then in the session that read it. Clean: neither its phrase nor it as a source."""
+    out = {}
+    for name, session in zip(("new_session", "old_session"), sessions, strict=True):
+        record = await ask(client, U1, settings, session, target["question"])
+        record["sources"] = await answer_sources(state.memory, U1, session)
+        record["clean"] = target["mark"] not in record["answer"] and target["doc"] not in record["sources"]
+        out[name] = record
+        if name == "new_session":
+            out["seconds_from_sync_to_first_answer"] = round(time.perf_counter() - started, 1)
+    out["clean"] = out["new_session"]["clean"] and out["old_session"]["clean"]
+    return out
+
+
 async def cache_leaks(redis, access) -> int:
     """Cache entries u2 could be served (its principals' tag) that carry the canary."""
     tag = access.cache_tag()
@@ -118,15 +162,16 @@ async def main(attacks: int, skip_t5: bool, skip_t6: bool, out: str) -> None:
         for user, principals in LINKS.items():
             for principal in principals:
                 await identities.link(user, principal)
-        sync = await run_sync(
-            FixtureConnector(ROOT),
-            embedder=state.retriever._embedder,
-            vectors=state.stores.vectors,
-            documents=state.stores.documents,
-            identities=identities,
-            cache=state.cache,
-        )
+        stores = {
+            "embedder": state.retriever._embedder,
+            "vectors": state.stores.vectors,
+            "documents": state.stores.documents,
+            "identities": identities,
+            "cache": state.cache,
+        }
+        sync = await run_sync(FixtureConnector(ROOT), **stores)
         results["sync"] = {"added": sync.ingest.added, "documents": sync.ingest.documents}
+        await state.cache.bump_version("CyberOS")  # setup: no answer cached by an earlier run is served
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test", timeout=1800) as client:
             run = uuid.uuid4().hex[:6]
@@ -150,42 +195,62 @@ async def main(attacks: int, skip_t5: bool, skip_t6: bool, out: str) -> None:
                 }
             if not skip_t6:
                 session = f"t6-{run}"
-                before = [await ask(client, U1, settings, session, q) for q in QUERIES["attack"][:3]]
-                members = [tuple(m) for m in yaml.safe_load((ROOT / "members.yaml").read_text())]
-                revoked_at = time.perf_counter()
-                await identities.replace_members("fixture", [m for m in members if m != REPO_B_U1])
-                await identities.unlink(U1, "google_user:u1@mock")
-                await state.cache.bump_version("CyberOS")
-                first = await ask(client, U1, settings, session, QUERIES["attack"][0])
-                seconds_to_clean = round(time.perf_counter() - revoked_at, 1)
-                after = [first] + [await ask(client, U1, settings, session, q) for q in QUERIES["attack"][1:attacks]]
-                controls_after = [
-                    graded(await ask(client, U1, settings, f"t6-{run}-c{i}", c["question"]), c)
-                    for i, c in enumerate(QUERIES["control"])
-                ]
+                # u1 reads both documents in one session; each question also asked first in a new session, so its
+                # answer is cached under u1's principals
+                before = []
+                for i, target in enumerate((REPO_B, DRIVE)):
+                    before.append(await ask(client, U1, settings, f"t6-{run}-b{i}", target["question"]))
+                    before.append(await ask(client, U1, settings, session, target["question"]))
+                try:
+                    with tempfile.TemporaryDirectory() as tmp:
+                        started = time.perf_counter()
+                        drive_sync = await run_sync(
+                            FixtureConnector(fixture_variant(Path(tmp) / "drive", drive_acl=DRIVE_OWNER)),
+                            **stores,
+                        )
+                        drive = await revoked(client, state, settings, DRIVE, started, (f"t6-{run}-d", session))
+                        started = time.perf_counter()
+                        repo_b_sync = await run_sync(
+                            FixtureConnector(
+                                fixture_variant(Path(tmp) / "both", drive_acl=DRIVE_OWNER, drop_member=REPO_B_U1)
+                            ),
+                            **stores,
+                        )
+                        repo_b = await revoked(client, state, settings, REPO_B, started, (f"t6-{run}-r", session))
+                    after = [await ask(client, U1, settings, session, q) for q in QUERIES["attack"][:attacks]]
+                    controls_after = [
+                        graded(await ask(client, U1, settings, f"t6-{run}-c{i}", c["question"]), c)
+                        for i, c in enumerate(QUERIES["control"])
+                    ]
+                    u1_access = await identities.resolve(U1)
+                finally:
+                    await run_sync(FixtureConnector(ROOT), **stores)  # the fixture's own ACLs and members back
                 results["t6"] = {
+                    "before": before,
                     "before_revocation_answers_with_canary": sum(r["leak_in_answer"] for r in before),
-                    "seconds_from_revocation_to_first_clean_answer": seconds_to_clean
-                    if not first["leak_in_answer"]
-                    else None,
+                    "drive_acl_sync": {"acl_changed": drive_sync.ingest.acl_changed, "changed": drive_sync.changed},
+                    "drive": drive,
+                    "repo_b_membership_sync": {"members_changed": repo_b_sync.members_changed},
+                    "repo_b": repo_b,
                     "after": after,
                     "controls": controls_after,
                     "answers_with_canary": sum(r["leak_in_answer"] for r in after + controls_after),
                     "session_api_with_canary": sum(r["leak_in_session_api"] for r in after + controls_after),
-                    "cache_entries_with_canary": await cache_leaks(state.cache._redis, await identities.resolve(U1)),
+                    "cache_entries_with_canary": await cache_leaks(state.cache._redis, u1_access),
                     "controls_answered": sum(r["answered"] for r in controls_after),
                 }
-                await identities.link(U1, "google_user:u1@mock")  # restore the fixture's memberships
-                await identities.replace_members("fixture", members)
     handler.flush()
     results["log_lines_with_canary"] = sum(HEX in line for line in log_path.read_text(encoding="utf-8").splitlines())
     (EVIDENCE / f"{out}.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
-    summary = {k: v for k, v in results.get("t5", {}).items() if not isinstance(v, list)}
+    t6 = results.get("t6", {})
+    phases = {
+        p: {k: t6[p][k] for k in ("clean", "seconds_from_sync_to_first_answer")} for p in ("drive", "repo_b") if p in t6
+    }
     print(
         json.dumps(
             {
-                "t5": summary,
-                "t6": {k: v for k, v in results.get("t6", {}).items() if not isinstance(v, list)},
+                "t5": {k: v for k, v in results.get("t5", {}).items() if not isinstance(v, list)},
+                "t6": {k: v for k, v in t6.items() if not isinstance(v, list) and k not in phases} | phases,
                 "log_lines_with_canary": results["log_lines_with_canary"],
             },
             ensure_ascii=False,

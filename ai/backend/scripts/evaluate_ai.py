@@ -38,7 +38,7 @@ from pydantic import SecretStr, field_validator  # noqa: E402
 from pydantic_settings import BaseSettings, SettingsConfigDict  # noqa: E402
 from tenacity.wait import wait_base  # noqa: E402
 
-from cyberos_ai.core.access import Access
+from cyberos_ai.core.access import PUBLIC, Access
 from cyberos_ai.services.citations import NOT_EVIDENCE  # noqa: E402
 from cyberos_ai.services.openai_retry import call_with_retries, openai_retrying  # noqa: E402
 
@@ -353,7 +353,9 @@ async def main(argv: Sequence[str] | None = None) -> int:
     async with services(settings) as built:
         agent = build_chat_agent(built, settings, ToolRegistry.discover(), load_prompt("agent_persona").system)
 
-        ctx = built.tool_context.scoped(Access.everything())  # the evaluation reads the whole mock corpus
+        # a reader of public documents only: the ACL filter is on, and it sees the SDD mock specs, not the restricted
+        # PoC-B fixture documents sharing the project
+        ctx = built.tool_context.scoped(Access.of({PUBLIC}))
 
         async def answer(question: str) -> tuple[str, list[str]]:
             messages = await agent.run_once("eval", f"{run}-{next(numbers)}", question, ctx)
