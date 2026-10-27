@@ -106,7 +106,7 @@ def path_refusal(path):
     return None
 
 
-_ESC = re.compile(rb"\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})")
+_ESC = re.compile(rb"\\u\{0*([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|%([0-9a-fA-F]{2})")
 
 
 def _unescape(m):
@@ -180,25 +180,78 @@ def check(files, links=None):
         v = value_refusal(files[name][0], name)
         if v: raise ReleaseError(f"{name} carries the CyberSkill value {v!r} (deny-list)")
     for name, target in sorted(links.items()):
-        why = link_refusal(name, target, set(files) | set(links))
+        why = link_refusal(name, target, set(files) | set(links), links, set(files))
         if why: raise ReleaseError(f"{name} {why}")
+    under = beneath_link([*files, *links], links)
+    if under: raise ReleaseError(f"{under} lies beneath a symlink member")
     total = sum(len(d) for d, _ in files.values())
     big = next((n for n, (d, _) in files.items() if len(d) > MAX_MEMBER), None)
     if big or total > MAX_ARCHIVE: raise ReleaseError(f"{big or 'the release'} exceeds the size bound verify enforces")
 
 
-def link_refusal(name, target, names):
-    """Why the symlink `name` -> `target` may not be in a release: only under app/, relative, resolving inside app/ to a
-    file or directory the archive holds."""
-    if not name.startswith("app/"): return "is a symlink outside app/"
+def resolve_link(name, links, files):
+    """Where the operating system lands following `name`, one component at a time through every link (a link used as a
+    directory component included), as a path in the archive; ReleaseError when that leaves app/, cycles or ends at
+    nothing the archive holds (PR #367 fourth review M1: a target checked as text alone could chain out)."""
+    parts, done, hops = name.split("/"), [], 0
+    while parts:
+        part = parts.pop(0)
+        if part in ("", "."): continue
+        if part == "..":
+            if not done: raise ReleaseError(f"{name}: a link resolves outside the release")
+            done.pop(); continue
+        cur = "/".join(done + [part])
+        if cur in links:
+            hops += 1
+            if hops > 40: raise ReleaseError(f"{name}: a link cycle")
+            t = links[cur]
+            if not t or t.startswith("/") or "\\" in t or "\0" in t: raise ReleaseError(f"{cur}: a link with an absolute or odd target")
+            parts = t.split("/") + parts
+            continue
+        done.append(part)
+    out = "/".join(done)
+    if not out.startswith("app/"): raise ReleaseError(f"{name}: a link resolves outside app/")
+    if out not in files and not any(n.startswith(out + "/") for n in files):
+        raise ReleaseError(f"{name}: a link to nothing in the release")
+    return out
+
+
+def link_refusal(name, target, names, links=None, files=None):
+    """Why the symlink `name` -> `target` may not be in a release: only under app/static or app/functions, relative,
+    resolving (as the OS does, through other links) to a file or directory the archive holds, in the same top directory,
+    so a static link never publishes server code (fourth review L2)."""
+    links = dict(links or {}); links.setdefault(name, target)
+    files = set(files) if files is not None else set(names) - set(links)
+    top = "/".join(name.split("/")[:2])
+    if top not in ("app/static", "app/functions"): return "is a symlink outside app/static and app/functions"
     if not target or target.startswith("/") or "\\" in target or "\0" in target: return "is a symlink with an absolute or odd target"
-    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
-    if not resolved.startswith("app/") or resolved == name: return "is a symlink that resolves outside app/"
-    if resolved not in names and not any(n.startswith(resolved + "/") for n in names): return "is a symlink to nothing in the release"
+    try: out = resolve_link(name, links, files)
+    except ReleaseError as e: return f"is a symlink that does not resolve inside the release ({e})"
+    if out != top and not out.startswith(top + "/"): return f"is a symlink out of {top}/"
     return None
 
 
-def app_output(root, not_before=None):
+def beneath_link(names, links):
+    """A member whose path runs through a link member (a file written through a link), or None."""
+    return next((n for n in sorted(names) for i in range(1, n.count("/") + 1) if "/".join(n.split("/")[:i]) in links), None)
+
+
+LINKED_FROM = ("app/.next", "app/public")   # where vercel build hard-links static/ files from (fs.link in writeStaticFile)
+
+
+def _inode_names(dirs):
+    """{(st_dev, st_ino): set of paths} for the regular files under `dirs` (missing ones skipped)."""
+    out = {}
+    for d in dirs:
+        d = Path(d)
+        if not d.is_dir(): continue
+        for p in d.rglob("*"):
+            if p.is_file() and not p.is_symlink():
+                st = p.stat(); out.setdefault((st.st_dev, st.st_ino), set()).add(p.resolve())
+    return out
+
+
+def app_output(root, not_before=None, linked_from=None):
     """({app/<path>: (bytes, executable)}, {app/<path>: link target}) for the prebuilt application output at `root`. A
     symlink inside the tree is kept as a symlink (vercel build links the routes that share a function to one .func: a copy
     each would multiply the archive, review H of 141c5907); one that leaves the tree, a special file and a hard link to a
@@ -230,8 +283,10 @@ def app_output(root, not_before=None):
     walk(root.resolve(), "", 0)
     # a hard link is taken only when every name of that file is inside the build output: a link to a file elsewhere (a
     # records file, a key) would carry content under an innocent name (security review of 141c5907)
-    for (_, _), (n_links, seen) in inodes.items():
-        if n_links > len(seen):
+    # vercel build hard-links each static/ file to its source under .next/ or public/ (fourth review H1): those names count
+    extra = _inode_names([ROOT / d for d in LINKED_FROM] if linked_from is None else linked_from) if any(n > len(s) for n, s in inodes.values()) else {}
+    for key, (n_links, seen) in inodes.items():
+        if n_links > len(seen | extra.get(key, set())):
             raise ReleaseError(f"app build output {sorted(seen)[0].relative_to(root)} is a hard link to a file outside the build output")
     try: version = json.loads(out["app/config.json"][0]).get("version")
     except (KeyError, ValueError, AttributeError): version = None
@@ -274,7 +329,8 @@ def clean_checkout():
 
 def generated_catalog():
     """PRIVILEGE_CATALOG as JSON, generated from the checkout's app/tests/privilege-catalog.ts (HEAD, by clean_checkout)."""
-    r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True)
+    try: r = subprocess.run(["node", "scripts/privilege-catalog-json.mjs"], cwd=ROOT / "app", capture_output=True)
+    except OSError as e: raise ReleaseError(f"privilege-catalog-json needs node: {e}") from None
     if r.returncode: raise ReleaseError(f"privilege-catalog-json: {r.stderr.decode(errors='replace').strip() or 'failed'}")
     return r.stdout
 
@@ -380,8 +436,10 @@ def verify(archive, signature, signer):
             {l.get("path"): l.get("target") for l in want} != links or len(want) != len(links):
         raise ReleaseError("release.json and the archive's symlinks differ")
     for n, t in links.items():
-        why = link_refusal(n, t, set(files) | set(links))
+        why = link_refusal(n, t, set(files) | set(links), links, set(files) | {"release.json"})
         if why: raise ReleaseError(f"{n} {why}")
+    under = beneath_link([*files, *links], links)
+    if under: raise ReleaseError(f"{under} lies beneath a symlink member")
     return manifest
 
 

@@ -169,6 +169,29 @@ class Builder(unittest.TestCase):
             with self.assertRaisesRegex(ReleaseError, "size bound"): self.build()
         finally: sdd_release.MAX_ARCHIVE = real
 
+    def test_vercel_hard_links_from_next_static_are_accepted_others_refused(self):
+        import os
+        nxt = self.d / "checkout" / ".next" / "static"; nxt.mkdir(parents=True)
+        (nxt / "chunk.js").write_text("export const c = 1\n")
+        os.link(nxt / "chunk.js", self.app / "static" / "chunk.js")          # what writeStaticFile does
+        files, _ = sdd_release.app_output(self.app, linked_from=[self.d / "checkout" / ".next"])
+        self.assertIn("app/static/chunk.js", files)
+        with self.assertRaisesRegex(ReleaseError, "hard link to a file outside"):
+            sdd_release.app_output(self.app, linked_from=[self.d / "checkout" / "public"])
+
+    def test_links_resolve_as_the_os_does_through_other_links(self):
+        files = {"app/static/index.html", "app/functions/f.func/index.js", "migrations/0001_x.sql"}
+        def refused(links):
+            for n, t in links.items():
+                if sdd_release.link_refusal(n, t, files | set(links), links, files): return True
+            return bool(sdd_release.beneath_link(list(files | set(links)), links))
+        self.assertFalse(refused({"app/functions/g.func": "f.func"}))
+        self.assertTrue(refused({"app/static/a": "../../../static", "app/static/b": "a/../../../../static/index.html"}))   # chained out
+        self.assertTrue(refused({"app/static/a": "b", "app/static/b": "a"}))                                             # a cycle
+        self.assertTrue(refused({"app/static/s": "../functions/f.func/index.js"}))                                      # static into functions
+        files2 = files | {"app/functions/g.func/x.js"}
+        self.assertTrue(sdd_release.beneath_link(list(files2 | {"app/functions/g.func"}), {"app/functions/g.func": "f.func"}))
+
     def test_a_link_that_points_outside_app_or_at_nothing_is_refused(self):
         names = {"app/static/a.js"}
         for name, target, why in (("app/static/l", "../../migrations/x", "outside app/"), ("app/static/l", "/etc/passwd", "absolute"),

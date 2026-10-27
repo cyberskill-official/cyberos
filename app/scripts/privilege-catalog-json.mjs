@@ -1,6 +1,6 @@
 // The privilege catalog as data for a release (T-DIST01-03; ADR-009 Decision 1, ADR-008 point 5): reads the ONE catalog,
 // tests/privilege-catalog.ts, that the catalog sweep imports, so the sweep and the installer's verify step read one source.
-//   npm run -s privilege-catalog:json > privilege-catalog.json      (sdd/tools/sdd_release.py build --catalog takes the file)
+//   npm run -s privilege-catalog:json > privilege-catalog.json      (sdd/tools/sdd_release.py build runs it itself)
 // The TypeScript file is compiled in memory with the project's own typescript (no build step, nothing written); it may
 // import nothing, so the compiled module runs alone. Output: PRIVILEGE_CATALOG as a JSON list, sorted, one key order.
 import { readFileSync } from "node:fs";
