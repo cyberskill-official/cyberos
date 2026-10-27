@@ -71,7 +71,7 @@ python3 sdd/tools/governed_paths.py --base "$base"
 step "records check";            python3 sdd/tools/status.py --check | tail -2
 step "generated status blocks";  python3 sdd/tools/sdd_docs.py --check
 step "stored test reports";      python3 sdd/tools/archive_evidence.py verify   # ADR-007 §8, T-EVID01-02
-step "status, review-evidence, evidence, kit, release-note, kit-install, kit-release and governed-path tests (four groups at once)"
+step "status, review-evidence, evidence, kit, release-note, kit-install, kit-release, sdd-release and governed-path tests (four groups at once)"
 SDD_TEST_SHARD=0/2 python3 -m unittest -q sdd/tools/test_status.py & t1=$!   # test_status.py in two slices (test_status.shard)
 python3 -m unittest -q sdd/tools/test_kit.py & t2=$!
 python3 -m unittest -q sdd/tools/test_governed_paths.py & t3=$!

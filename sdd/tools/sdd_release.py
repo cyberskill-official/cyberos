@@ -2,41 +2,46 @@
 """Build and verify a release of SDD as a self-hosted package (T-DIST01-03; ADR-009 Decision 1; AC-DIST-05, AC-DIST-06).
 CyberOS only: an installation never runs this.
 
-  python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --catalog FILE --notes FILE [--rev REV]
-                                         [--candidate] [--out DIR]
-      write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from the commit REV (default HEAD) and print its SHA-256.
-      Everything taken from the repository comes from git at REV, never the working tree; the prebuilt application
-      output (DIR, the Vercel build output), the privilege catalog (app/scripts/privilege-catalog-json.mjs) and the
-      release notes (sdd/tools/release_notes.py) are built by the caller from the same commit and passed in.
+  python3 sdd/tools/sdd_release.py build --version X.Y.Z --app-build DIR --catalog FILE --notes FILE [--candidate] [--out DIR]
+      write DIR/sdd-X.Y.Z.tar.gz (default DIR: .sdd-release) from HEAD and print its SHA-256. It runs only in a checkout of
+      HEAD with no tracked change: the three inputs the caller builds - the prebuilt application output (DIR, the Vercel
+      build output), the privilege catalog (app/scripts/privilege-catalog-json.mjs) and the release notes
+      (sdd/tools/release_notes.py) - read the working tree, so a clean checkout is what ties them to the commit that
+      release.json names (PR #367 review M1). Everything else comes from git at HEAD.
   python3 sdd/tools/sdd_release.py verify --archive A --signature S --signer PUB
-      verify S (an SSH signature, namespace sdd-release) over A against the public key line PUB, then every file of A
-      against release.json; exits non-zero on the first failure. The installer (T-DIST01-04) verifies the same way.
+      verify S (an SSH signature, namespace sdd-release) over A against the public key line PUB, then every member of A
+      against the allow-list and against release.json (name, SHA-256 and size; none missing, none extra), and the manifest's
+      format and version. The installer (T-DIST01-04) verifies the same way.
 
 The archive (ADR-009 Decision 1):
-  app/...                  the prebuilt application output, built output only (U-08 A)
+  app/...                  the prebuilt application output, the Vercel Build Output API's tree only (config.json, static/,
+                           functions/, and its optional builds.json and flags.json): built output, never source (U-08 A)
   migrations/NNNN_*.sql    every file of app/supabase/migrations, in order
   schema.snapshot.sql      app/supabase/schema.snapshot.sql
   privilege-catalog.json   generated from app/tests/privilege-catalog.ts (ADR-008 point 5)
-  kit.json                 the pinned kit release reference (package and version)
+  kit.json                 the pinned kit release (name and version; the channel is the installer's pinned configuration)
   installer/...            app/installer (T-DIST01-04)
   guide/operator.md        docs/guide/operator.md (T-DIST01-08)
   release-notes.md         generated from the records (T-QUAL01-05)
   licence-notice.md        docs/releases/licence-notice.md, or until Stephen's terms are recorded (T-DIST01-11) a
                            placeholder that grants nothing
   release.json             every other file with its SHA-256 and size, the version, the schema version, the commit
-The build refuses: a path outside the allow-list; anything from sdd/records/, an approved-subject file, an .env file or a
-.git directory, wherever it sits; a CyberSkill value from the deny-list in any file; a missing installer or operator
-guide, unless --candidate (a release candidate, marked so in release.json, for CyberSkill's own and test installations
-only). Signing is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-release with a key held in a
-protected environment (T-DIST01-12). Standard library only.
+The build refuses: a path outside the allow-list; anything from sdd/records/, an approved-subject file, an .env file, a
+.git or .vercel directory, wherever it sits and in any case; a special file, symlink or hard link in the application
+output; a CyberSkill value from the deny-list in any file, also UTF-16, escaped, gzip-compressed or base64-encoded (a
+Supabase key's payload included), and any Supabase service-role key; a missing installer or operator guide, unless
+--candidate (a release candidate, marked so in release.json, for CyberSkill's own and test installations only). Signing
+is the workflow's step, by the kit's procedure: ssh-keygen -Y sign -n sdd-release with a key held in a protected
+environment. Standard library only.
 """
-import argparse, hashlib, io, json, re, sys
+import argparse, base64, gzip, hashlib, io, json, re, subprocess, sys, tarfile, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import kit
-from kit_release import tracked, build_archive_from, PACKAGE as KIT_PACKAGE
+from kit_release import tracked, build_archive_from
 
 NAMESPACE = "sdd-release"
 FORMAT = "cyberos/sdd-release/v1"
@@ -47,21 +52,29 @@ LICENCE = "docs/releases/licence-notice.md"
 PLACEHOLDER = (
     "# Licence notice\n\n"
     "This is a placeholder. It grants no licence: no right to use, copy, modify or distribute this release is given by\n"
-    "it. CyberSkill's terms are not yet recorded (T-DIST01-11, licence-terms-u11). Until they are, this release is for\n"
-    "CyberSkill's own and test installations only.\n")
+    "it. The publisher's terms are not yet recorded (T-DIST01-11, licence-terms-u11). Until they are, this release is for\n"
+    "the publisher's own and test installations only.\n")
+MAX_MEMBER = 512 * 1024 * 1024        # bytes per decompressed member, and per archive below: a signed bomb still stops
+MAX_ARCHIVE = 2 * 1024 * 1024 * 1024
 
-# Every archive path matches one of these (AC-DIST-06: the archive's list equals the allow-list).
+# Every archive path matches one of these (AC-DIST-06: the archive's list equals the allow-list). app/ is the Vercel
+# Build Output API's tree (review M2): its own top-level names only, so a source directory passed by mistake is refused.
+NAME = r"[A-Za-z0-9_@()\[\]+,=~-][A-Za-z0-9_@()\[\]+.,=~-]*"
 ALLOW = [re.compile(p) for p in (
-    r"app/[A-Za-z0-9_@()\[\]+.,=~-][A-Za-z0-9_@()\[\]+.,=~/-]*",
+    rf"app/(config|builds|flags)\.json", rf"app/(static|functions)(/{NAME})+",
     r"migrations/\d{4}_[a-z0-9_]+\.sql",
-    r"installer/[A-Za-z0-9_.-][A-Za-z0-9_./-]*",
+    rf"installer(/{NAME})+",
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
     r"release-notes\.md", r"licence-notice\.md", r"release\.json")]
-# Refused wherever they appear in a path (ADR-009 Decision 1): the records, the approved subject, secrets, history.
+# Refused wherever they appear in a path, in any case (ADR-009 Decision 1, review L1): the records, the approved subject,
+# secrets, history and a deployment's own project link.
 APPROVED = ("sdd/constitution.md", "sdd/specs/", "sdd/plan/", "sdd/tasks/")
-# CyberSkill values no release may carry (ADR-009 Decision 1, REQ-DIST-08): its domain and its Supabase project refs
-# (the main project and the staging branch, sdd/plan/ops/environment.md). Matched case-insensitively in every byte.
-DENY = (b"cyberskill.world", b"prkbpllelbuiuqntyelk", b"aizqfuyuyghzzwgyiffm")
+# CyberSkill values no release may carry (ADR-009 Decision 1 "its domain, its Supabase project references, its addresses";
+# REQ-DIST-08): every value of the source check app/tests/no_cyberskill_values.test.ts but its bare name, which
+# test_sdd_release.py keeps in step (review H1). The domain covers every address at it; the name alone stays allowed,
+# because the licence notice names the publisher (T-DIST01-11). Matched case-insensitively.
+DENY = (b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllelbuiuqntyelk", b"aizqfuyuyghzzwgyiffm", b"fyqovubdjxlukxogjwoj",
+        b"cyberos-preview.vercel.app")
 
 
 class ReleaseError(Exception):
@@ -71,19 +84,66 @@ class ReleaseError(Exception):
 def path_refusal(path):
     """Why `path` may not be in a release, or None."""
     parts = path.split("/")
-    if not any(p.fullmatch(path) for p in ALLOW) or any(x in ("", ".", "..") for x in parts):
-        return "is outside the release allow-list"
-    if ".git" in parts: return "is repository history (.git)"
-    if any(x == ".env" or x.startswith(".env.") for x in parts): return "is an .env file"
-    if "/sdd/records/" in "/" + path: return "is from sdd/records/"
-    if any(("/" + a) in ("/" + path) for a in APPROVED): return "is an approved-subject file"
+    low = path.lower(); lparts = low.split("/")
+    if any(x in ("", ".", "..") for x in parts): return "is not a plain relative path"
+    if ".git" in lparts: return "is repository history (.git)"
+    if any(x.startswith(".env") for x in lparts): return "is an .env file"
+    if ".vercel" in lparts: return "is a deployment's project link (.vercel)"
+    if "/sdd/records/" in "/" + low + "/": return "is from sdd/records/"
+    if any(("/" + a) in ("/" + low) for a in APPROVED): return "is an approved-subject file"
+    if not any(p.fullmatch(path) for p in ALLOW): return "is outside the release allow-list"
     return None
 
 
+_ESC = re.compile(rb"\\(?:u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))")
+_B64 = re.compile(rb"[A-Za-z0-9+/_-]{16,}={0,2}")
+
+
+def _b64_needles(value):
+    """The parts of `value`'s base64 forms that stay the same whatever comes before it (three alignments, both alphabets)."""
+    out = set()
+    for pad in range(3):
+        enc = base64.b64encode(b"\0" * pad + value)
+        core = enc[(pad * 4 + 2) // 3 + 1:-3] if len(enc) > 8 else enc   # drop the characters the prefix or suffix touch
+        if len(core) >= 8:
+            out.add(core); out.add(core.replace(b"+", b"-").replace(b"/", b"_"))
+    return out
+
+
+_NEEDLES = {v: _b64_needles(v) | _b64_needles(v.upper()) | _b64_needles(v.capitalize()) for v in DENY}
+
+
+def _texts(data, depth=0):
+    """The forms of `data` the deny-list is matched in: the bytes, unescaped, as UTF-16, and decompressed when gzip."""
+    yield data
+    yield _ESC.sub(lambda m: (chr(int((m.group(1) or m.group(2)), 16)).encode("utf-8", "ignore")), data)
+    for enc in ("utf-16-le", "utf-16-be"):
+        if data.count(b"\0") * 4 >= len(data) > 0:
+            yield data.decode(enc, "ignore").encode("utf-8", "ignore")
+    if depth == 0 and data[:2] == b"\x1f\x8b":
+        try:
+            d = zlib.decompressobj(16 + zlib.MAX_WBITS); inner = d.decompress(data, MAX_MEMBER)
+            yield from _texts(inner, 1)
+        except zlib.error:
+            pass
+
+
 def value_refusal(data):
-    """The deny-listed value `data` carries, or None."""
-    low = data.lower()
-    return next((v.decode() for v in DENY if v in low), None)
+    """The deny-listed value `data` carries in any of its forms, or a Supabase service-role key, or None."""
+    for t in _texts(data):
+        low = t.lower()
+        v = next((v.decode() for v in DENY if v in low), None)
+        if v: return v
+        for v, needles in _NEEDLES.items():
+            if any(n in t for n in needles): return f"{v.decode()} (base64)"
+        for tok in _B64.findall(t):   # a JWT's payload, or any base64 run: decode and look again
+            try: raw = base64.urlsafe_b64decode(tok.replace(b"+", b"-").replace(b"/", b"_") + b"=" * (-len(tok) % 4))
+            except (ValueError, base64.binascii.Error): continue
+            rl = raw.lower()
+            if b'"role":"service_role"' in rl.replace(b" ", b""): return "a Supabase service-role key"
+            v = next((v.decode() for v in DENY if v in rl), None)
+            if v: return f"{v} (base64)"
+    return None
 
 
 def check(files):
@@ -97,14 +157,20 @@ def check(files):
 
 
 def app_output(root):
-    """{app/<path>: (bytes, executable)} for the prebuilt application output at `root`: regular files only."""
+    """{app/<path>: (bytes, executable)} for the prebuilt application output at `root`: regular files, each with one link."""
     root = Path(root)
     if not root.is_dir(): raise ReleaseError(f"--app-build {root} is not a directory")
     out = {}
     for p in sorted(root.rglob("*")):
-        if p.is_symlink(): raise ReleaseError(f"app build output {p.relative_to(root)} is a symlink; a release holds regular files only")
-        if p.is_file(): out["app/" + p.relative_to(root).as_posix()] = (p.read_bytes(), bool(p.stat().st_mode & 0o111))
-    if not out: raise ReleaseError(f"--app-build {root} holds no files")
+        rel = p.relative_to(root).as_posix()
+        if p.is_symlink(): raise ReleaseError(f"app build output {rel} is a symlink; a release holds regular files only")
+        if p.is_dir(): continue
+        if not p.is_file(): raise ReleaseError(f"app build output {rel} is not a regular file")
+        st = p.stat()
+        if st.st_nlink > 1: raise ReleaseError(f"app build output {rel} is a hard link; a release holds its own copies only")
+        out["app/" + rel] = (p.read_bytes(), bool(st.st_mode & 0o111))
+    if "app/config.json" not in out:
+        raise ReleaseError(f"--app-build {root} is not a Vercel build output (no config.json at its top): built output only")
     return out
 
 
@@ -119,14 +185,38 @@ def catalog_json(path):
     return (json.dumps(entries, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode()
 
 
+def git(*args):
+    r = subprocess.run(["git", "--no-replace-objects", "-C", str(ROOT), *args], capture_output=True, text=True)
+    if r.returncode: raise ReleaseError(f"git {' '.join(args)}: {r.stderr.strip() or 'failed'}")
+    return r.stdout
+
+
+def clean_checkout():
+    """The full id of HEAD, refusing a checkout with any tracked change (the caller's inputs read the working tree)."""
+    changed = git("status", "--porcelain", "--untracked-files=no")
+    if changed.strip():
+        raise ReleaseError("the checkout has tracked changes; a release is built from a clean checkout of the commit it names:\n" + changed[:500])
+    return git("rev-parse", "--verify", "HEAD^{commit}").strip()
+
+
+def tracked_at(paths, rev):
+    try: return tracked(paths, rev)
+    except subprocess.CalledProcessError as e: raise ReleaseError(f"git cannot read {rev}: {e.stderr.decode(errors='replace').strip()}") from None
+    except SystemExit as e: raise ReleaseError(str(e)) from None
+
+
 def members(version, rev, app_build, catalog, notes, candidate=False):
     """{archive path: (bytes, executable)} for a release, release.json included, after every check."""
     if not kit.VERSION_RE.fullmatch(version): raise ReleaseError(f"{version!r} is not X.Y.Z")
-    src = tracked([MIGRATIONS, "app/supabase/schema.snapshot.sql", "sdd/tools/kit-version", GUIDE, LICENCE, INSTALLER], rev)
+    src = tracked_at([MIGRATIONS, "app/supabase/schema.snapshot.sql", "sdd/tools/kit-version", GUIDE, LICENCE, INSTALLER], rev)
     files = {}
-    migs = sorted(n for n in src if n.startswith(MIGRATIONS + "/") and n.endswith(".sql"))
-    if not migs: raise ReleaseError(f"{MIGRATIONS} holds no migrations at {rev}")
-    for n in migs: files["migrations/" + n.rsplit("/", 1)[1]] = (src[n][0], False)
+    in_dir = sorted(n for n in src if n.startswith(MIGRATIONS + "/"))
+    odd = [n for n in in_dir if not re.fullmatch(re.escape(MIGRATIONS) + r"/\d{4}_[a-z0-9_]+\.sql", n)]
+    if odd: raise ReleaseError(f"{MIGRATIONS} holds files that are not a top-level NNNN_name.sql migration: {', '.join(odd[:5])}")
+    if not in_dir: raise ReleaseError(f"{MIGRATIONS} holds no migrations at {rev}")
+    numbers = [n.rsplit("/", 1)[1][:4] for n in in_dir]
+    if len(set(numbers)) != len(numbers): raise ReleaseError(f"{MIGRATIONS} holds two migrations with one number")
+    for n in in_dir: files["migrations/" + n.rsplit("/", 1)[1]] = (src[n][0], False)
     if "app/supabase/schema.snapshot.sql" not in src: raise ReleaseError(f"app/supabase/schema.snapshot.sql is not committed at {rev}")
     files["schema.snapshot.sql"] = (src["app/supabase/schema.snapshot.sql"][0], False)
     installer = {n: v for n, v in src.items() if n.startswith(INSTALLER + "/")}
@@ -138,14 +228,14 @@ def members(version, rev, app_build, catalog, notes, candidate=False):
     files["licence-notice.md"] = (src[LICENCE][0], False) if LICENCE in src else (PLACEHOLDER.encode(), False)
     kit_version = src.get("sdd/tools/kit-version", (b"", False))[0].decode().strip()
     if not kit.VERSION_RE.fullmatch(kit_version): raise ReleaseError(f"sdd/tools/kit-version at {rev} is not X.Y.Z")
-    files["kit.json"] = (json.dumps({"package": KIT_PACKAGE, "version": kit_version}, indent=2, sort_keys=True).encode() + b"\n", False)
+    files["kit.json"] = (json.dumps({"name": "sdd-kit", "version": kit_version}, indent=2, sort_keys=True).encode() + b"\n", False)
     files["privilege-catalog.json"] = (catalog_json(catalog), False)
     try: files["release-notes.md"] = (Path(notes).read_bytes(), False)
     except OSError as e: raise ReleaseError(f"--notes {notes}: {e}") from None
     for n, v in app_output(app_build).items(): files[n] = v
     check(files)   # before the manifest, so a refused file never gets a digest
-    schema = migs[-1].rsplit("/", 1)[1][:4]
-    manifest = {"format": FORMAT, "version": version, "schema_version": schema, "commit": commit_of(rev), "candidate": bool(candidate),
+    manifest = {"format": FORMAT, "version": version, "schema_version": in_dir[-1].rsplit("/", 1)[1][:4],
+                "commit": git("rev-parse", "--verify", f"{rev}^{{commit}}").strip(), "candidate": bool(candidate),
                 "licence": "notice" if LICENCE in src else "placeholder",
                 "files": [{"path": n, "sha256": hashlib.sha256(d).hexdigest(), "size": len(d)} for n, (d, _) in sorted(files.items())]}
     files["release.json"] = (json.dumps(manifest, indent=2, sort_keys=True).encode() + b"\n", False)
@@ -153,38 +243,47 @@ def members(version, rev, app_build, catalog, notes, candidate=False):
     return files
 
 
-def commit_of(rev):
-    import subprocess
-    return subprocess.run(["git", "--no-replace-objects", "-C", str(HERE.parents[1]), "rev-parse", "--verify", f"{rev}^{{commit}}"],
-                          capture_output=True, text=True, check=True).stdout.strip()
-
-
 def verify(archive, signature, signer):
-    """Raise ReleaseError unless `signature` is the signer's SSH signature (namespace sdd-release) over `archive` and
-    every file of the archive matches release.json exactly (no file missing, none extra). Returns the manifest."""
+    """Raise ReleaseError unless `signature` is the signer's SSH signature (namespace sdd-release) over `archive`, every
+    member is an allowed path listed once in release.json with its SHA-256 and size, nothing listed is missing, and the
+    manifest is this format with a version. Returns the manifest."""
     try: kit.verify_sshsig(archive, signature, signer, NAMESPACE)
     except kit.KitError as e: raise ReleaseError(f"signature: {e}") from None
     files = read_archive(archive)
     if "release.json" not in files: raise ReleaseError("the archive has no release.json")
     try: manifest = json.loads(files.pop("release.json"))
     except ValueError: raise ReleaseError("release.json is not JSON") from None
-    listed = {f["path"]: f["sha256"] for f in manifest.get("files", [])}
+    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT or not kit.VERSION_RE.fullmatch(str(manifest.get("version", ""))):
+        raise ReleaseError(f"release.json is not a {FORMAT} manifest with a version")
+    entries = manifest.get("files")
+    if not isinstance(entries, list) or any(not isinstance(f, dict) or not isinstance(f.get("path"), str) for f in entries):
+        raise ReleaseError("release.json lists no files")
+    listed = {}
+    for f in entries:
+        if f["path"] in listed or f["path"] == "release.json": raise ReleaseError(f"release.json lists {f['path']} wrongly (twice, or itself)")
+        listed[f["path"]] = f
     if set(listed) != set(files): raise ReleaseError(f"release.json and the archive differ: {sorted(set(listed) ^ set(files))[:5]}")
     for n, d in files.items():
-        if hashlib.sha256(d).hexdigest() != listed[n]: raise ReleaseError(f"{n} does not match its SHA-256 in release.json")
+        if hashlib.sha256(d).hexdigest() != listed[n].get("sha256") or len(d) != listed[n].get("size"):
+            raise ReleaseError(f"{n} does not match its SHA-256 and size in release.json")
     return manifest
 
 
 def read_archive(archive):
-    import gzip, tarfile
-    out = {}
+    """{member name: bytes}, refusing a member that is not a regular file, a name outside the allow-list or listed twice,
+    and more than the size bounds (review M4, L5)."""
+    out, total = {}, 0
     try:
-        with tarfile.open(fileobj=io.BytesIO(gzip.decompress(archive)), mode="r:") as tar:
-            for m in tar.getmembers():
+        with tarfile.open(fileobj=gzip.GzipFile(fileobj=io.BytesIO(archive)), mode="r|") as tar:
+            for m in tar:
                 if not m.isfile(): raise ReleaseError(f"{m.name}: not a regular file")
+                why = path_refusal(m.name)
+                if why: raise ReleaseError(f"{m.name} {why}")
                 if m.name in out: raise ReleaseError(f"{m.name}: listed twice")
+                if m.size > MAX_MEMBER or total + m.size > MAX_ARCHIVE: raise ReleaseError(f"{m.name}: the archive exceeds its size bound")
+                total += m.size
                 out[m.name] = tar.extractfile(m).read()
-    except (OSError, EOFError, tarfile.TarError) as e: raise ReleaseError(f"the archive is not a gzip tar: {e}") from None
+    except (OSError, EOFError, tarfile.TarError, zlib.error) as e: raise ReleaseError(f"the archive is not a gzip tar: {e}") from None
     return out
 
 
@@ -193,19 +292,23 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build")
     for k in ("--version", "--app-build", "--catalog", "--notes"): b.add_argument(k, required=True)
-    b.add_argument("--rev", default="HEAD"); b.add_argument("--candidate", action="store_true"); b.add_argument("--out", default=".sdd-release")
+    b.add_argument("--candidate", action="store_true"); b.add_argument("--out", default=".sdd-release")
     v = sub.add_parser("verify")
     for k in ("--archive", "--signature", "--signer"): v.add_argument(k, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "build":
-            data = build_archive_from(sorted((n, d, x) for n, (d, x) in members(a.version, a.rev, a.app_build, a.catalog, a.notes, a.candidate).items()))
+            head = clean_checkout()
+            data = build_archive_from(sorted((n, d, x) for n, (d, x) in members(a.version, head, a.app_build, a.catalog, a.notes, a.candidate).items()))
             out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
             (out / f"sdd-{a.version}.tar.gz").write_bytes(data)
             print(f"sdd-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
         else:
-            m = verify(Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text().strip())
-            print(f"verified sdd {m.get('version')} (schema {m.get('schema_version')}, {len(m.get('files', []))} files)")
+            try: archive, sig, signer = Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text().strip()
+            except OSError as e: raise ReleaseError(str(e)) from None
+            m = verify(archive, sig, signer)
+            kind = "release candidate" if m.get("candidate") else "release"
+            print(f"verified sdd {m.get('version')} {kind} (schema {m.get('schema_version')}, {len(m.get('files', []))} files)")
     except ReleaseError as e:
         print(f"sdd_release: {e}", file=sys.stderr); return 1
     return 0

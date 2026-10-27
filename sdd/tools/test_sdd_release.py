@@ -4,7 +4,7 @@
 The archive's list equals the allow-list; a seeded sdd/records/ file, approved-subject file, .env file, .git directory or
 deny-listed value fails the build; release.json's digests match the files; a test key signs, the verifier accepts, and a
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
-import gzip, hashlib, io, json, shutil, subprocess, sys, tarfile, tempfile, unittest
+import gzip, hashlib, io, json, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,7 +25,7 @@ class Builder(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp())
         self.app = self.d / "output"; (self.app / "static").mkdir(parents=True)
-        (self.app / "config.json").write_text('{"version": 3}\n')
+        (self.app / "config.json").write_text('{"version": 3}\n')   # the Vercel Build Output API tree
         (self.app / "static" / "page.js").write_text("console.log('a fictitious organization on example.org')\n")
         (self.d / "catalog.json").write_text(json.dumps(CATALOG))
         (self.d / "notes.md").write_text("# Release notes\n")
@@ -67,7 +67,7 @@ class Builder(unittest.TestCase):
                        "sdd/plan/plan.md", ".env", ".env.local", "nested/.env.production", ".git/HEAD", "x/.git/config",
                        "../escape.txt"):
             with self.subTest(seeded=seeded):
-                p = self.app / seeded
+                p = self.app / "static" / seeded
                 if seeded.startswith(".."):
                     with self.assertRaises(ReleaseError): sdd_release.check({"app/" + seeded: (b"x", False)})
                     continue
@@ -76,17 +76,61 @@ class Builder(unittest.TestCase):
                     with self.assertRaises(ReleaseError): self.build()
                 finally:
                     p.unlink()
-        for name in ("sdd/records/progress.md", "docs/guide/kit.md", "README.md", "migrations/notes.txt", "installer"):
+        for name in ("sdd/records/progress.md", "docs/guide/kit.md", "README.md", "migrations/notes.txt", "installer", "app/src/x.ts",
+                     "app/static/.ENV", "app/static/.envrc", "app/static/.env-production", "app/static/.GIT/config",
+                     "app/static/SDD/Records/x", "app/static/.vercel/project.json", "/abs/y", "./app/config.json", "app//x"):
             self.assertIsNotNone(sdd_release.path_refusal(name), name)
 
     def test_a_deny_listed_cyberskill_value_fails_the_build_in_any_case(self):
-        for value in ("https://sdd.CyberSkill.World/app", "prkbpllelbuiuqntyelk.supabase.co", "AIZQFUYUYGHZZWGYIFFM"):
+        for value in ("https://sdd.CyberSkill.World/app", "prkbpllelbuiuqntyelk.supabase.co", "AIZQFUYUYGHZZWGYIFFM",
+                      "https://fyqovubdjxlukxogjwoj.supabase.co", "ykjpbrmkqikzgddcccir", "https://cyberos-preview.vercel.app"):
             with self.subTest(value=value):
                 (self.app / "static" / "leak.js").write_text(f"const u = '{value}';\n")
                 with self.assertRaisesRegex(ReleaseError, "deny-list"): self.build()
         (self.app / "static" / "leak.js").unlink()
         (self.d / "notes.md").write_text("see https://cyberskill.world\n")
         with self.assertRaisesRegex(ReleaseError, "release-notes.md carries"): self.build()
+
+    def test_a_value_hidden_by_escaping_utf16_gzip_or_base64_and_a_service_role_key_fail(self):
+        import base64 as b64
+        jwt = lambda payload: ".".join(b64.urlsafe_b64encode(json.dumps(x).encode()).rstrip(b"=").decode() for x in ({"alg": "HS256"}, payload)) + ".sig"
+        for name, data in (("escaped", b"const u = 'sdd.cyberskill\\u002eworld';"), ("utf16", "x cyberskill.world y".encode("utf-16-le")),
+                           ("gzip", gzip.compress(b"see prkbpllelbuiuqntyelk")), ("b64", b"k=" + b64.b64encode(b"ab fyqovubdjxlukxogjwoj cd")),
+                           ("anon-jwt", f"key='{jwt({'ref': 'prkbpllelbuiuqntyelk', 'role': 'anon'})}'".encode()),
+                           ("service-role", f"key='{jwt({'ref': 'abcdefghijklmnopqrst', 'role': 'service_role'})}'".encode())):
+            with self.subTest(name=name):
+                self.assertIsNotNone(sdd_release.value_refusal(data), name)
+        self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher"))
+
+    def test_the_release_deny_list_holds_every_value_of_the_source_check_but_the_bare_name(self):
+        src = (HERE.parents[1] / "app/tests/no_cyberskill_values.test.ts").read_text()
+        values = {re.sub(r"\\(.)", r"\1", v).lower() for v in re.findall(r'\[\s*"[^"]*",\s*/(.+?)/i\s*\]', src)}
+        self.assertIn("cyberskill", values)
+        self.assertEqual(values - {"cyberskill"}, {v.decode() for v in sdd_release.DENY} - {"cyberskill.world"})
+
+    def test_the_application_output_is_built_output_only(self):
+        (self.app / "config.json").unlink()
+        with self.assertRaisesRegex(ReleaseError, "not a Vercel build output"): self.build()
+        (self.app / "config.json").write_text("{}\n")
+        (self.app / "src").mkdir(); (self.app / "src" / "page.tsx").write_text("x\n")
+        with self.assertRaisesRegex(ReleaseError, "allow-list"): self.build()
+        (self.app / "src" / "page.tsx").unlink(); (self.app / "src").rmdir()
+        import os
+        os.link(self.app / "config.json", self.d / "elsewhere.json")
+        with self.assertRaisesRegex(ReleaseError, "hard link"): self.build()
+        (self.d / "elsewhere.json").unlink()
+        os.mkfifo(self.app / "static" / "pipe")
+        with self.assertRaisesRegex(ReleaseError, "not a regular file"): self.build()
+
+    def test_a_release_is_built_from_a_clean_checkout_of_the_commit_it_names(self):
+        real = sdd_release.git
+        try:
+            sdd_release.git = lambda *a: " M app/tests/privilege-catalog.ts\n" if a[0] == "status" else real(*a)
+            with self.assertRaisesRegex(ReleaseError, "tracked changes"): sdd_release.clean_checkout()
+            sdd_release.git = lambda *a: "" if a[0] == "status" else real(*a)
+            self.assertRegex(sdd_release.clean_checkout(), r"^[0-9a-f]{40}$")
+        finally:
+            sdd_release.git = real
 
     def test_only_a_candidate_may_lack_the_installer_and_operator_guide(self):
         with self.assertRaisesRegex(ReleaseError, "only a release candidate"): self.build(candidate=False)
@@ -112,7 +156,8 @@ class Signing(unittest.TestCase):
         cls.d = Path(tempfile.mkdtemp())
         cls.key, cls.signer = keygen(cls.d, "release")
         cls.other, cls.other_signer = keygen(cls.d, "other")
-        app = cls.d / "output"; app.mkdir(); (app / "index.html").write_text("<p>example.org</p>\n")
+        app = cls.d / "output"; (app / "static").mkdir(parents=True); (app / "config.json").write_text("{}\n")
+        (app / "static" / "index.html").write_text("<p>example.org</p>\n")
         (cls.d / "catalog.json").write_text(json.dumps(CATALOG)); (cls.d / "notes.md").write_text("# notes\n")
         files = sdd_release.members("1.0.0", "HEAD", app, cls.d / "catalog.json", cls.d / "notes.md", candidate=True)
         cls.archive = kit_release.build_archive_from(sorted((n, d, x) for n, (d, x) in files.items()))
@@ -135,24 +180,41 @@ class Signing(unittest.TestCase):
 
     def test_a_signed_archive_whose_files_differ_from_release_json_is_refused(self):
         files = archive_files(self.archive)
-        files["app/index.html"] = b"<p>changed after release.json</p>\n"
+        files["app/static/index.html"] = b"<p>changed after release.json</p>\n"
         forged = kit_release.build_archive_from(sorted((n, d, False) for n, d in files.items()))
         sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)   # even signed by the right key
         with self.assertRaisesRegex(ReleaseError, "does not match its SHA-256"): sdd_release.verify(forged, sig, self.signer)
 
+    def test_verify_refuses_a_member_outside_the_allow_list_even_when_listed_and_signed(self):
+        for bad in ("../../etc/x", "/abs/y", "./app/config.json", "notes.txt"):
+            with self.subTest(bad=bad):
+                files = archive_files(self.archive); files[bad] = b"x\n"
+                manifest = json.loads(files["release.json"])
+                manifest["files"].append({"path": bad, "sha256": hashlib.sha256(b"x\n").hexdigest(), "size": 2})
+                files["release.json"] = json.dumps(manifest).encode()
+                forged = kit_release.build_archive_from(sorted((n, d, False) for n, d in files.items()))
+                sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
+                with self.assertRaises(ReleaseError): sdd_release.verify(forged, sig, self.signer)
+
     def test_the_command_line_builds_and_verifies(self):
         out = self.d / "out"
-        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "build", "--version", "1.0.0", "--candidate",
-                            "--app-build", str(self.d / "output"), "--catalog", str(self.d / "catalog.json"),
-                            "--notes", str(self.d / "notes.md"), "--out", str(out)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
+        real = sdd_release.clean_checkout
+        sdd_release.clean_checkout = lambda: sdd_release.git("rev-parse", "HEAD").strip()   # this test checkout may have edits
+        try:
+            buf = io.StringIO(); old, sys.stdout = sys.stdout, buf
+            try:
+                rc = sdd_release.main(["build", "--version", "1.0.0", "--candidate", "--app-build", str(self.d / "output"),
+                                       "--catalog", str(self.d / "catalog.json"), "--notes", str(self.d / "notes.md"), "--out", str(out)])
+            finally: sys.stdout = old
+        finally: sdd_release.clean_checkout = real
+        self.assertEqual(rc, 0)
         data = (out / "sdd-1.0.0.tar.gz").read_bytes()
-        self.assertIn(hashlib.sha256(data).hexdigest(), r.stdout)
+        self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
         sig = self.d / "a.sig"; sig.write_bytes(sign(self.d, self.key, data, sdd_release.NAMESPACE))
         pub = self.d / "signer.pub"; pub.write_text(self.signer + "\n")
         r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0 release candidate", r.stdout)
 
 
 if __name__ == "__main__":

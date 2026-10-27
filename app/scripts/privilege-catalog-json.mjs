@@ -10,7 +10,7 @@ import ts from "typescript";
 
 const file = join(dirname(fileURLToPath(import.meta.url)), "..", "tests", "privilege-catalog.ts");
 const source = readFileSync(file, "utf8");
-if (/^\s*import\s/m.test(source)) {
+if (/^\s*import\s|^\s*export\s[^;]*\sfrom\s|\bimport\s*\(|\brequire\s*\(/m.test(source)) {   // a static, re-exported or dynamic import (review L6)
   console.error("privilege-catalog-json: tests/privilege-catalog.ts imports another module; the catalog must stand alone");
   process.exit(1);
 }
