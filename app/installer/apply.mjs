@@ -112,7 +112,11 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
   };
   const migrations = release.migrations;
   const target = cliTarget(values.SDD_DATABASE_URL, values.SDD_DATABASE_CA_FILE, ambient);
-  const exited = (r) => (r.signal ? `the CLI was stopped (${r.signal}; a time limit or the output bound)` : `the CLI exited ${r.status}`);
+  // a CLI that never started (ENOENT, EACCES) is told apart from one stopped by a limit and from one that exited
+  const exited = (r) => (r.error === "ENOBUFS" ? "the CLI was stopped (its output passed the bound)"
+    : r.error ? `the CLI did not run (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})`
+    : r.signal ? `the CLI was stopped (${r.signal}; a time limit)` : `the CLI exited ${r.status}`);
+  const started = (r) => !(r.error && r.error !== "ENOBUFS" && r.status === null && !r.signal);
 
   let before = [], pending = [];
   await step("migration list (before)", async () => {
@@ -128,7 +132,9 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
   }
 
   async function pushPending() {
-    await step("stage", () => { dir = stage(release.files, release.manifest, migrations); return `${migrations.length} release files written and checked by SHA-256`; });
+    // the directory exists before staging starts, so a failed stage is removed by the finally above as well
+    dir = mkdtempSync(join(tmpdir(), "sdd-install-"));
+    await step("stage", () => { stage(release.files, release.manifest, migrations, dir); return `${migrations.length} release files written and checked by SHA-256`; });
     // --workdir pins the CLI to the staged directory: without it the CLI walks up to the nearest supabase/config.toml and
     // would read another project's migrations when the temporary directory lies inside one
     const cli = async (args) => {
@@ -154,7 +160,10 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
       checkStaged(dir, release.manifest, migrations, "push");   // the bytes once more, right before they are applied
       written = true;
       const r = await cli(["db", "push", "--yes", "--skip-vault"]);
-      if (r.status !== 0) throw new ApplyError("push", exited(r), true);
+      if (r.status !== 0) {
+        if (!started(r)) written = false;   // the CLI never ran: nothing reached the database
+        throw new ApplyError("push", exited(r), written);
+      }
       return `${pending.length} migrations applied`;
     });
   }

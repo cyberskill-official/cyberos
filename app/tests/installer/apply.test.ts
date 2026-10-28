@@ -141,6 +141,23 @@ describe("the guard also refuses", () => {
     expect(w2.output()).toMatch(/does not exist or cannot be written/);
     expect(w2.calls.connect).toBe(0);
   });
+  it("a push whose CLI never started: the report says the database was not changed", async () => {
+    const r = await install(world({ cli: { pushError: "ENOENT" } }));
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL push: push: the CLI did not run \(ENOENT\)/);
+    expect(r.report.outcome).toBe("apply failed before the database was changed");
+  });
+  it("a stage that fails: its directory is removed all the same", async () => {
+    const w = world();
+    let seen = "";
+    const { applyRelease } = await import("../../installer/apply.mjs");
+    const rel = release();
+    const migrations = (["0001_init", "0002_members", "0003_first_owner"]).map((m) => ({ version: m.slice(0, 4), name: m.slice(5) }));
+    await expect(applyRelease({ release: { manifest: rel.manifest as never, files: rel.files, migrations }, values: values(), connect: w.io.connect!, runCli: w.io.runCli!,
+      stage: (_f, _m, _l, dir) => { seen = dir!; writeFileSync(join(dir!, "partial.sql"), "-- partial\n"); throw new ApplyError("stage", "seeded failure", false); } })).rejects.toThrow(/seeded failure/);
+    expect(seen).not.toBe("");
+    expect(existsSync(seen)).toBe(false);
+  });
   it("pins the CLI to the staged directory with --workdir, and removes that directory afterwards", async () => {
     const w = world();
     await install(w);
@@ -165,13 +182,6 @@ describe("helpers", () => {
   });
 });
 
-describe("plan §6 DIST-02", () => {
-  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
-    const s = scanReports();
-    expect(s.reports).toBeGreaterThan(0);
-    expect(s.findings).toEqual([]);
-  });
-});
 
 describe("end to end on PGlite: install, verify and report", () => {
   it("installs a signed release with the repository's migrations and catalog; the report lists what AC-DIST-02 asks", async () => {
@@ -205,5 +215,15 @@ describe("end to end on PGlite: install, verify and report", () => {
     expect(rep.checks.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
       ["migrations", true], ["row-level security", true], ["privilege catalog", true], ["anon executes nothing beyond the catalog", true], ["first owner", true], ["sign-in", true]]);
     expect((await db.query<{ e: string }>(`select first_owner_email as e from installation_settings`)).rows[0].e).toBe(values().FIRST_OWNER_EMAIL);
+  });
+});
+
+// Keep this block last: vitest runs a file's tests in order, and the scan must see every report written above,
+// the end-to-end "installed" report included.
+describe("plan §6 DIST-02", () => {
+  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.paths.some((p) => JSON.parse(readFileSync(p, "utf8")).outcome === "installed")).toBe(true);
+    expect(s.findings).toEqual([]);
   });
 });

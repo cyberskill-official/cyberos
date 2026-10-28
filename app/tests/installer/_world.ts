@@ -45,7 +45,7 @@ export const HAS_GITLEAKS = spawnSync("gitleaks", ["version"], { encoding: "utf8
  * and for the configured secret values. Returns {reports, findings}; gitleaks runs where it is installed (the local
  * rehearsal, precheck.sh), and the configured-value scan everywhere.
  */
-export function scanReports(dirs: string[] = made): { reports: number; findings: string[]; gitleaks: boolean } {
+export function scanReports(dirs: string[] = made): { reports: number; paths: string[]; findings: string[]; gitleaks: boolean } {
   const reports = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith("report.json")).map((f) => join(d, f)));
   const findings: string[] = [];
   const secrets = [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD];
@@ -59,7 +59,7 @@ export function scanReports(dirs: string[] = made): { reports: number; findings:
     const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
     if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
   }
-  return { reports: reports.length, findings, gitleaks: HAS_GITLEAKS };
+  return { reports: reports.length, paths: reports, findings, gitleaks: HAS_GITLEAKS };
 }
 
 /** A configuration file (mode 600) holding `vals`. */
@@ -84,7 +84,7 @@ export type World = {
  */
 export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", google = true, cli = {} }:
   { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; google?: boolean;
-    cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void } } = {}): World {
+    cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void; pushError?: string } } = {}): World {
   const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [] };
   const state: World["state"] = { applied: [...applied], firstOwner: null };
   let text = "";
@@ -125,6 +125,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
         cli.duringDryRun?.(state);
         return { status: cli.dryRunStatus ?? 0, stdout: `DRY RUN\nWould push these migrations:\n${pending.map((f) => ` • ${f}`).join("\n")}\n${cli.dryRunExtra ?? ""}` };
       }
+      if (cli.pushError) return { status: null, error: cli.pushError, stdout: "" };   // the CLI never started
       for (const f of pending.slice(0, cli.pushApplies ?? pending.length)) state.applied.push({ version: f.slice(0, 4), name: f.slice(5, -4) });
       return { status: cli.pushStatus ?? 0, stdout: `Applying migration ${pending.join(", ")}\nFinished supabase db push.` };
     },

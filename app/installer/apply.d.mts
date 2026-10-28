@@ -2,9 +2,9 @@
 import type { Connect, DbClient } from "./config.mjs";
 import type { Manifest, Migration } from "./preflight.mjs";
 export type Step = { step: string; result: "ok" | "failed"; detail: string; at: string };
-export type CliResult = { status: number | null; stdout: string; signal?: string | null };
+export type CliResult = { status: number | null; stdout: string; signal?: string | null; error?: string | null };
 export type CliRun = (args: string[], opts: { cwd: string; env: Record<string, string> }) => CliResult | Promise<CliResult>;
-export declare class ApplyError extends Error { step: string; written: boolean; steps?: Step[] }
+export declare class ApplyError extends Error { constructor(step: string, message: string, written: boolean); step: string; written: boolean; steps?: Step[] }
 export declare function readAppliedMigrations(client: Pick<DbClient, "query">): Promise<Migration[]>;
 export declare function checkStaged(dir: string, manifest: Manifest, migrations: Migration[], step?: string): void;
 export declare function stageMigrations(files: Map<string, Buffer>, manifest: Manifest, migrations: Migration[], dir?: string): string;

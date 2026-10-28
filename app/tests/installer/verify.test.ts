@@ -49,6 +49,13 @@ describe("verify fails on each seeded defect, naming it", () => {
     expect(failed(checks)).toEqual(["privilege catalog"]);
     expect(checks.find((c) => c.name === "privilege catalog")?.detail).toMatch(/UNDECLARED anon SELECT on table public\.request_log/);
   });
+  it("EXECUTE on a trigger function (plan §6 DIST-03)", async () => {
+    const db = await installed();
+    await db.exec(`grant execute on function public.forbid_change() to authenticated`);
+    const checks = await run(db);
+    expect(failed(checks)).toEqual(["privilege catalog"]);
+    expect(checks.find((c) => c.name === "privilege catalog")?.detail).toMatch(/UNDECLARED authenticated EXECUTE on function public\.forbid_change\(\) \[acl \(trigger function\)\]/);
+  });
   it("a function executable by anon", async () => {
     const db = await installed();
     await db.exec(`grant execute on function public.my_projects(uuid) to anon`);

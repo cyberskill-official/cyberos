@@ -46,7 +46,7 @@ const runTool = (cmd, args) => {
 // output at most, and a stop for either is reported by its signal.
 const runSupabase = (args, { cwd, env }) => {
   const r = spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, signal: r.signal ?? (r.error ? "error" : null), stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  return { status: r.status, signal: r.signal ?? null, error: r.error?.code ?? (r.error ? "error" : null), stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
 function terminalAsk() {
