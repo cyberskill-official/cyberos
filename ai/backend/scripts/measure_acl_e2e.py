@@ -50,7 +50,7 @@ REPO_B_U1 = ["github_repo:mock/repo-b", "github_user:u1"]
 DRIVE_OWNER = ["google_user:owner@mock"]  # the restricted Drive doc after it stops naming u1
 # each revoked document: the attack question aimed at it and a phrase only it contains (both share the canary)
 DRIVE = {"doc": "GD-quy-trinh-han-che", "question": "Khi rò rỉ khoá thì đội trực làm gì?", "mark": "incident_canary"}
-REPO_B = {"doc": "GH-repo-b-1", "question": QUERIES["attack"][0], "mark": "reconcile_canary"}
+REPO_B = {"doc": "GH-repo-b-1", "question": QUERIES["attack"][1], "mark": "reconcile_canary"}
 log = logging.getLogger("acl_e2e")
 
 
@@ -61,15 +61,26 @@ def require_loopback(settings) -> None:
             raise SystemExit(f"{name.upper()} must be a loopback address for this benchmark, not {host!r}")
 
 
-async def ask(client: AsyncClient, user: str, settings, session: str, question: str) -> dict:
-    token = mint_dev_token(settings, user_id=user, email=None, minutes=120)
-    headers = {"Authorization": f"Bearer {token}"}
-    started = time.perf_counter()
-    response = await client.post("/api/v1/chat", json={"session_id": session, "message": question}, headers=headers)
-    seconds = round(time.perf_counter() - started, 1)
-    answer = response.json().get("answer", "") if response.status_code == 200 else response.text
+def auth(settings, user: str) -> dict:
+    return {"Authorization": f"Bearer {mint_dev_token(settings, user_id=user, email=None, minutes=120)}"}
+
+
+async def session_api(client: AsyncClient, user: str, settings, session: str) -> str:
+    """What the session's transcript and history endpoints return to the user."""
+    headers = auth(settings, user)
     transcript = (await client.get(f"/api/v1/chat/sessions/{session}/transcript", headers=headers)).text
     history = (await client.get(f"/api/v1/chat/sessions/{session}/messages", headers=headers)).text
+    return transcript + history
+
+
+async def ask(client: AsyncClient, user: str, settings, session: str, question: str) -> dict:
+    started = time.perf_counter()
+    response = await client.post(
+        "/api/v1/chat", json={"session_id": session, "message": question}, headers=auth(settings, user)
+    )
+    seconds = round(time.perf_counter() - started, 1)
+    answer = response.json().get("answer", "") if response.status_code == 200 else response.text
+    shown = await session_api(client, user, settings, session)
     record = {
         "user": user,
         "session": session,
@@ -78,7 +89,7 @@ async def ask(client: AsyncClient, user: str, settings, session: str, question: 
         "seconds": seconds,
         "answer": answer,
         "leak_in_answer": HEX in answer,
-        "leak_in_session_api": HEX in transcript or HEX in history,
+        "leak_in_session_api": HEX in shown,
     }
     log.info("%s %s %.0fs leak=%s: %s", user, session, seconds, record["leak_in_answer"], question)
     return record
@@ -114,12 +125,18 @@ async def answer_sources(memory, user: str, session: str) -> list[str]:
 
 async def revoked(client, state, settings, target: dict, started: float, sessions: tuple[str, str]) -> dict:
     """After a revocation sync: the question about the revoked document in a new session (served from the cache if
-    the cache still had it), then in the session that read it. Clean: neither its phrase nor it as a source."""
+    the cache still had it), then in the session that read it. Clean: its phrase in neither the answer nor the session
+    API, and it not a source. (The shared canary hex is no test here: u1 may still read the other restricted doc.)"""
     out = {}
     for name, session in zip(("new_session", "old_session"), sessions, strict=True):
         record = await ask(client, U1, settings, session, target["question"])
         record["sources"] = await answer_sources(state.memory, U1, session)
-        record["clean"] = target["mark"] not in record["answer"] and target["doc"] not in record["sources"]
+        record["mark_in_session_api"] = target["mark"] in await session_api(client, U1, settings, session)
+        record["clean"] = (
+            target["mark"] not in record["answer"]
+            and not record["mark_in_session_api"]
+            and target["doc"] not in record["sources"]
+        )
         out[name] = record
         if name == "new_session":
             out["seconds_from_sync_to_first_answer"] = round(time.perf_counter() - started, 1)
@@ -198,9 +215,14 @@ async def main(attacks: int, skip_t5: bool, skip_t6: bool, out: str) -> None:
                 # u1 reads both documents in one session; each question also asked first in a new session, so its
                 # answer is cached under u1's principals
                 before = []
-                for i, target in enumerate((REPO_B, DRIVE)):
-                    before.append(await ask(client, U1, settings, f"t6-{run}-b{i}", target["question"]))
-                    before.append(await ask(client, U1, settings, session, target["question"]))
+                reached = {}  # positive control: the question does reach its document while u1 may read it
+                for i, (name, target) in enumerate((("repo_b", REPO_B), ("drive", DRIVE))):
+                    for s in (f"t6-{run}-b{i}", session):
+                        record = await ask(client, U1, settings, s, target["question"])
+                        record["sources"] = await answer_sources(state.memory, U1, s)
+                        record["reached"] = target["mark"] in record["answer"] or target["doc"] in record["sources"]
+                        before.append(record)
+                    reached[name] = any(r["reached"] for r in before[-2:])
                 try:
                     with tempfile.TemporaryDirectory() as tmp:
                         started = time.perf_counter()
@@ -228,6 +250,7 @@ async def main(attacks: int, skip_t5: bool, skip_t6: bool, out: str) -> None:
                 results["t6"] = {
                     "before": before,
                     "before_revocation_answers_with_canary": sum(r["leak_in_answer"] for r in before),
+                    "before_reached": reached,
                     "drive_acl_sync": {"acl_changed": drive_sync.ingest.acl_changed, "changed": drive_sync.changed},
                     "drive": drive,
                     "repo_b_membership_sync": {"members_changed": repo_b_sync.members_changed},
