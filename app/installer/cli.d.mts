@@ -6,11 +6,13 @@ export type Io = {
   stdout?: { write(s: string): unknown };
   stderr?: { write(s: string): unknown };
   run?: ToolRun;
+  runCli?: import("./apply.mjs").CliRun;
   fetch?: typeof fetch;
   connect?: Connect;
   ask?: ((field: Field) => Promise<string | undefined>) | null;
   signer?: string;
   nodeVersion?: string;
 };
+export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;
 export declare function readAppliedMigrations(client: DbClient): Promise<Migration[]>;
 export declare function main(argv: string[], io?: Io): Promise<number>;

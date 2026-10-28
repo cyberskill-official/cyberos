@@ -1,0 +1,69 @@
+// Installer verify (T-DIST01-05; ADR-009 Decision 2 "Verify"; AC-DIST-03, REQ-DIST-05): after apply, the installation is
+// checked read-only. The database: the applied migrations are exactly the release's (count and latest); every table in
+// public has row-level security; the catalog sweep with the release's privilege-catalog.json finds nothing undeclared and
+// nothing missing (installer/sweep.mjs, the suite's own sweep); nothing is executable by anon or PUBLIC beyond the catalog;
+// the first owner's email is the configured one. Sign-in: the project's Auth settings have Google sign-in enabled. Each
+// check is {name, ok, detail}; a detail names objects and counts, never a configured value.
+import { readAppliedMigrations } from "./apply.mjs";
+import { sweep, sweepReport } from "./sweep.mjs";
+
+/** Run `fn(client)` inside one READ ONLY transaction with a statement timeout; always rolled back. */
+export async function readOnly(client, fn, timeout = "30s") {
+  await client.query("begin read only");
+  try {
+    await client.query(`set local statement_timeout = '${/^\d+(ms|s)$/.test(timeout) ? timeout : "30s"}'`);
+    return await fn(client);
+  } finally {
+    await client.query("rollback").catch(() => {});
+  }
+}
+
+/** The privilege catalog of a release (privilege-catalog.json), checked for shape. */
+export function parseCatalog(bytes) {
+  let entries;
+  try { entries = JSON.parse(Buffer.from(bytes).toString("utf8")); } catch { entries = null; }
+  if (!Array.isArray(entries) || !entries.length || entries.some((e) => !e || typeof e !== "object"
+      || !["grantee", "kind", "object", "privilege"].every((k) => typeof e[k] === "string" && e[k])))
+    throw new Error("privilege-catalog.json is not a list of entries (grantee, kind, object, privilege)");
+  return entries;
+}
+
+/** The database checks, on `db` (inside readOnly for a live database). `migrations` are the release's, in order. */
+export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail }) {
+  const checks = [];
+  const check = (name, ok, detail) => checks.push({ name, ok, detail });
+
+  const applied = await readAppliedMigrations(db);
+  const same = applied.length === migrations.length && applied.every((a, i) => a.version === migrations[i].version && a.name === migrations[i].name);
+  const latest = (l) => (l.length ? l[l.length - 1].version : "none");
+  check("migrations", same, `${applied.length} applied, latest ${latest(applied)}; release ${migrations.length}, latest ${latest(migrations)}`);
+
+  const noRls = (await db.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                                  where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity order by 1`)).rows.map((r) => r.relname);
+  check("row-level security", noRls.length === 0, noRls.length ? `tables without RLS: ${noRls.join(", ")}` : "every table in public");
+
+  const swept = await sweep(db, catalog);
+  const lines = sweepReport(swept);
+  check("privilege catalog", lines.length === 0, lines.length ? lines.join("; ") : `PUBLIC, anon and authenticated hold exactly the ${catalog.length} catalog entries`);
+  const anon = swept.undeclared.filter((u) => (u.grantee === "anon" || u.grantee === "PUBLIC") && u.kind === "function");
+  check("anon executes nothing beyond the catalog", anon.length === 0, anon.length ? anon.map((u) => `${u.grantee} ${u.object}`).join("; ") : "none");
+
+  const rows = (await db.query(`select first_owner_email from public.installation_settings where id = 1`)).rows;
+  const stored = rows[0]?.first_owner_email ?? null;
+  check("first owner", stored !== null && stored === String(firstOwnerEmail ?? "").toLowerCase(),
+    stored === null ? "no first owner email in installation_settings" : stored === String(firstOwnerEmail ?? "").toLowerCase() ? "the configured email is set" : "installation_settings names another email than FIRST_OWNER_EMAIL");
+  return checks;
+}
+
+/** Sign-in configuration: Google sign-in is enabled on the project (Auth settings, read with the public key). */
+export async function verifySignIn(values, fetch, timeoutMs = 15000) {
+  try {
+    const r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`, {
+      redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs), headers: { apikey: values.NEXT_PUBLIC_SUPABASE_ANON_KEY } });
+    const body = r.status === 200 ? await r.json().catch(() => null) : null;
+    const google = body?.external?.google === true;
+    return { name: "sign-in", ok: google, detail: google ? "Google sign-in enabled" : r.status === 200 ? "Google sign-in is not enabled in the project's Auth providers" : `Auth settings answered HTTP ${r.status}` };
+  } catch {
+    return { name: "sign-in", ok: false, detail: "Auth settings not reachable over verified HTTPS" };
+  }
+}

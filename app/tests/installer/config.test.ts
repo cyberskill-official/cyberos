@@ -2,14 +2,14 @@
 // default; each missing or invalid value is named and stops the run; the values are verified (HTTPS origin, keys accepted,
 // database over verified TLS, email inside the sign-in domain); no secret reaches stdout or stderr. The installer agrees
 // with the application's own configuration module (T-DIST01-01) on every value they share.
-import { chmodSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
 import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
-import { SECRET_NAMES, configFile, jwt, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
 
 async function problems(p: Promise<unknown>): Promise<string[]> {
   try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
@@ -75,14 +75,19 @@ describe("each malformed value is named", () => {
     expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
     expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
   });
+  it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
+    const short = `postgresql://postgres:${"2026"}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
+    const p = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: short } }));
+    expect(p.some((x) => x.includes("SDD_DATABASE_URL is malformed") && x.includes("12 characters or more"))).toBe(true);
+  });
   it("accepts the new key formats (sb_publishable_, sb_secret_)", async () => {
     expect(await problems(loadConfig({ file: { ...values(), NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijkl", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" } }))).toEqual([]);
   });
   it("refuses a database or key of another Supabase project than NEXT_PUBLIC_SUPABASE_URL", async () => {
     const other = "zyxwvutsrqponmlkjihg";
-    const p1 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres:pw@db.${other}.supabase.co:5432/postgres` } }));
+    const p1 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres:${DB_PASSWORD}@db.${other}.supabase.co:5432/postgres` } }));
     expect(p1).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
-    const p2 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres.${other}:pw@aws-0-eu-west-1.pooler.supabase.com:5432/postgres` } }));
+    const p2 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres.${other}:${DB_PASSWORD}@aws-0-eu-west-1.pooler.supabase.com:5432/postgres` } }));
     expect(p2).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
     const p3 = await problems(loadConfig({ file: { ...values(), SUPABASE_SERVICE_ROLE_KEY: jwt({ role: "service_role", ref: other }) } }));
     expect(p3).toEqual(["configuration: SUPABASE_SERVICE_ROLE_KEY belongs to another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
@@ -169,17 +174,25 @@ describe("no secret in stdout or stderr", () => {
     writeFileSync(a, archive);
     writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
     w.io.signer = SIGNER.line;
-    const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir, vals)], w.io);
-    return { code, out: w.output() };
+    const report = join(dir, "install-report.json");
+    const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir, vals), "--operator", "Test Operator", "--report", report], w.io);
+    return { code, out: w.output(), report: existsSync(report) ? readFileSync(report, "utf8") : "" };
   }
-  const secrets = () => [...SECRET_NAMES.map((n) => values()[n]), "Db-Secret-Passw0rd", "service-secret-marker"];
-  it("on success", async () => {
-    const r = await runAll(world());
-    expect(r.code).toBe(3);
-    for (const s of secrets()) expect(r.out).not.toContain(s);
+  const secrets = () => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "service-secret-marker"];
+  it("on success, in the output, the report and the Supabase CLI's arguments", async () => {
+    const w = world();
+    const r = await runAll(w);
+    expect(r.code).toBe(0);
+    expect(r.report).toMatch(/"outcome": "installed"/);
+    for (const s of secrets()) {
+      expect(r.out).not.toContain(s);
+      expect(r.report).not.toContain(s);
+      for (const c of w.calls.cli) expect(c.args.join(" ")).not.toContain(s);
+    }
+    expect(w.calls.cli.every((c) => c.env.PGPASSWORD === DB_PASSWORD)).toBe(true);
   });
   it("when the database refuses with a message that quotes the password", async () => {
-    const r = await runAll(world({ connectError: new Error("password Db-Secret-Passw0rd rejected for postgres") }));
+    const r = await runAll(world({ connectError: new Error(`password ${DB_PASSWORD} rejected for postgres`) }));
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/SDD_DATABASE_URL did not accept a connection/);
     for (const s of secrets()) expect(r.out).not.toContain(s);
@@ -199,8 +212,13 @@ describe("no secret in stdout or stderr", () => {
   });
   it("when an error quotes the database password alone", async () => {
     const w = world();
-    w.io.connect = () => { throw new Error("auth failed with Db-Secret-Passw0rd"); };
+    w.io.connect = () => { throw new Error(`auth failed with ${DB_PASSWORD}`); };
     const r = await runAll(w);
-    expect(r.out).not.toContain("Db-Secret-Passw0rd");
+    expect(r.out).not.toContain(DB_PASSWORD);
+  });
+  it("plan §6 DIST-02: every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
   });
 });
