@@ -7,6 +7,7 @@
 // a real installation needs it (https only, no local database).
 import { X509Certificate } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
+import { isIPv4, isIPv6 } from "node:net";
 
 export class ConfigError extends Error {
   constructor(problems) {
@@ -27,7 +28,16 @@ const httpsOrigin = (raw) => {
   if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash || raw.includes("?") || raw.includes("#")) return null;
   return u.origin;
 };
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$|\.localhost$/;
+/** A loopback, unspecified or numeric-shorthand host (127.1, 0.0.0.0, ::1, localhost): never an installation's database. */
+const isLocal = (raw) => {
+  const h = raw.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.startsWith("/")) return true;
+  if (/^[0-9.]+$/.test(h)) return isIPv4(h) ? h.startsWith("127.") || h.startsWith("0.") : true;
+  if (!isIPv6(h)) return false;
+  const n = new URL(`http://[${h}]/`).hostname;   // normalized: [::1], [::], [::ffff:7f00:1]
+  return n === "[::1]" || n === "[::]" || /^\[::ffff:(?:7f|0:)/.test(n);
+};
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
 const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const jwtClaims = (t) => { try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString("utf8")); } catch { return null; } };
 /** The project ref a Supabase URL or database URL names, or null. */
@@ -66,10 +76,11 @@ export const FIELDS = [
     check: (v) => {
       let u;
       try { u = new URL(v); } catch { return null; }
-      const host = u.searchParams.get("host") ?? decodeURIComponent(u.hostname);
+      const host = u.searchParams.get("host") ?? decode(u.hostname);
       const mode = u.searchParams.get("sslmode");
       const ssl = u.searchParams.get("ssl");
-      if (!/^postgres(ql)?:$/.test(u.protocol) || !host || LOCAL.test(host.toLowerCase()) || host.startsWith("/") || !u.username || !u.password) return null;
+      if (!/^postgres(ql)?:$/.test(u.protocol) || !host || isLocal(host) || !u.username || !u.password) return null;
+      if (decode(u.username) === null || decode(u.password) === null) return null;
       if ((mode !== null && mode !== "verify-full") || ssl === "false" || ssl === "0") return null;
       return v;
     } },
@@ -137,7 +148,7 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
   if (!problems.length) {
     const ref = supabaseRef(new URL(values.NEXT_PUBLIC_SUPABASE_URL).hostname);
     const db = new URL(values.SDD_DATABASE_URL);
-    const dbRef = supabaseRef(db.searchParams.get("host") ?? db.hostname, decodeURIComponent(db.username));
+    const dbRef = supabaseRef(db.searchParams.get("host") ?? db.hostname, decode(db.username) ?? "");
     if (ref && dbRef && ref !== dbRef) problems.push({ variable: "SDD_DATABASE_URL", reason: "names another Supabase project than NEXT_PUBLIC_SUPABASE_URL" });
     for (const k of ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) {
       const claimRef = JWT.test(values[k]) ? jwtClaims(values[k])?.ref : undefined;
@@ -148,9 +159,14 @@ export async function loadConfig({ file = {}, env = {}, ask } = {}) {
   return values;
 }
 
-/** The secret values of a configuration, for the output filter. */
+/** The secret values of a configuration, for the output filter: each secret, and the database password on its own. */
 export function secretValues(values) {
-  return FIELDS.filter((f) => f.secret && values[f.name]).map((f) => values[f.name]);
+  const out = FIELDS.filter((f) => f.secret && values[f.name]).map((f) => values[f.name]);
+  if (values.SDD_DATABASE_URL) {
+    const pw = new URL(values.SDD_DATABASE_URL).password;
+    if (pw) out.push(pw, decode(pw) ?? pw);
+  }
+  return out;
 }
 
 const keyHeaders = (key) => (JWT.test(key) ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });

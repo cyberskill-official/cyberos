@@ -4,6 +4,7 @@
 // (no database client, no HTTPS request). A release older than the database is refused after the read-only comparison,
 // before anything is written. Interop: signatures made by ssh-keygen and archives checked by sdd/tools/sdd_release.py.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,6 +88,8 @@ describe("AC-DIST-05: refused before any connection", () => {
     ["SSL_CERT_FILE", "/tmp/ca.pem", /SSL_CERT_FILE adds trusted/],
     ["NODE_OPTIONS", "--use-openssl-ca", /NODE_OPTIONS weakens TLS/],
     ["NODE_OPTIONS", "--tls-min-v1.0", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--use-system-ca", /NODE_OPTIONS weakens TLS/],
+    ["OPENSSL_CONF", "/tmp/openssl.cnf", /OPENSSL_CONF changes how OpenSSL checks certificates/],
   ])("the ambient variable %s", async (name, value, reason) => {
     const r = await run(install, archiveOf(release()), { env: { [name]: value } });
     refusedWithoutConnection(r, reason);
@@ -168,13 +171,14 @@ describe("the version comparison with the database (read only, after every other
     expect(r2.code).toBe(1);
     expect(r2.out).toMatch(/holds no migrations; use install/);
   });
-  it("upgrade: lists what is pending, or says there is nothing to do", async () => {
+  it("upgrade: lists what is pending; with no migration pending it still stops (exit 3), the release itself not yet applied", async () => {
     const r1 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init") }) });
     expect(r1.code).toBe(3);
     expect(r1.out).toMatch(/at 0001; 2 migrations of this release pending \(0002 to 0003\)/);
     const r2 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init", "0002_members", "0003_first_owner") }) });
-    expect(r2.code).toBe(0);
-    expect(r2.out).toMatch(/the same as this release; nothing to apply/);
+    expect(r2.code).toBe(3);
+    expect(r2.out).toMatch(/the same migrations as this release; none pending/);
+    expect(r2.out).toMatch(/nothing was written/);
   });
   it("compareMigrations: a prefix is accepted, its pending tail returned", () => {
     const rel = applied("0001_a", "0002_b", "0003_c");
@@ -199,6 +203,21 @@ describe("archive format", () => {
     const long = `app/static/${"d".repeat(90)}/${"f".repeat(60)}.js`;
     const { files } = readArchive(tarGz([{ name: long, data: Buffer.from("x") }]));
     expect([...files.keys()]).toEqual([long]);
+  });
+  it("refuses pax and GNU long-name headers, names that differ only in case, and a file beneath a symlink member", () => {
+    expect(() => readArchive(tarGz([{ name: "installer/x", type: "x" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(tarGz([{ name: "installer/x", type: "L" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(tarGz([{ name: "installer/A.mjs", data: Buffer.from("a") }, { name: "installer/a.mjs", data: Buffer.from("b") }]))).toThrow(/listed twice \(in any case\)/);
+    const beneath = release({ edit: (x) => {
+      x.files.set("app/functions/other.func/extra.js", Buffer.from("x"));
+      x.manifest.files = [...x.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+    } });
+    const archive = archiveOf(beneath);
+    expect(() => verifyRelease(archive, sshsig(archive, SIGNER), SIGNER.line)).toThrow(/lies beneath a symlink member/);
+  });
+  it("refuses a manifest whose version is not a string", () => {
+    const archive = archiveOf(release({ edit: (x) => { x.manifest.version = ["1.0.0"]; } }));
+    expect(() => verifyRelease(archive, sshsig(archive, SIGNER), SIGNER.line)).toThrow(/not a cyberos\/sdd-release\/v1 manifest with a version/);
   });
   it("refuses a directory member, a hard link, a bad header checksum and a non-gzip file", () => {
     expect(() => readArchive(tarGz([{ name: "installer", type: "5" }]))).toThrow(/not a regular file or symlink/);

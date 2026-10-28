@@ -61,7 +61,10 @@ describe("each malformed value is named", () => {
     ["NEXT_PUBLIC_SUPABASE_ANON_KEY", jwt({ role: "service_role" })], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "sb_secret_abcdefghijkl"], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "nonsense"],
     ["SUPABASE_SERVICE_ROLE_KEY", jwt({ role: "anon" })], ["SUPABASE_SERVICE_ROLE_KEY", "sb_publishable_abcdefghijkl"],
     ["SDD_DATABASE_URL", "mysql://u:p@db.example.org/x"], ["SDD_DATABASE_URL", "postgresql://u:p@localhost:5432/postgres"],
-    ["SDD_DATABASE_URL", "postgresql://postgres@db.example.org/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@db.example.org/postgres?sslmode=" + "prefer"],
+    ["SDD_DATABASE_URL", "postgresql://postgres@db.example.org/postgres"],
+    ["SDD_DATABASE_URL", "postgresql://u:p@127.0.0.2:5432/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@0.0.0.0:5432/postgres"],
+    ["SDD_DATABASE_URL", "postgresql://u:p@127.1:5432/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@[::ffff:127.0.0.1]:5432/postgres"],
+    ["SDD_DATABASE_URL", "postgresql://u:p@db.example.org/postgres?host=127.0.0.2"], ["SDD_DATABASE_URL", "postgresql://u%zz:p@db.example.org/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@db.example.org/postgres?sslmode=" + "prefer"],
     ["SDD_DATABASE_CA_FILE", "/nonexistent/ca.pem"], ["SDD_DATABASE_CA_FILE", join(__dirname, "config.test.ts")],
     ["GOOGLE_OAUTH_CLIENT_ID", "client-id"], ["GOOGLE_OAUTH_CLIENT_SECRET", "has a space"],
   ];
@@ -190,6 +193,12 @@ describe("no secret in stdout or stderr", () => {
     const bad = Object.fromEntries(Object.entries(values()).map(([k, v]) => [k, `${v} x`]));
     const r = await runAll(world(), bad);
     expect(r.code).toBe(1);
-    for (const v of Object.values(bad)) expect(r.out).not.toContain(v);
+    for (const s of secrets()) expect(r.out).not.toContain(s);
+  });
+  it("when an error quotes the database password alone", async () => {
+    const w = world();
+    w.io.connect = () => { throw new Error("auth failed with Db-Secret-Passw0rd"); };
+    const r = await runAll(w);
+    expect(r.out).not.toContain("Db-Secret-Passw0rd");
   });
 });

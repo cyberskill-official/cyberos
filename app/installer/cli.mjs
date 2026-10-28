@@ -5,8 +5,8 @@
 // signer pinned in installer/signer.pub and every checksum of release.json; (2) configuration, from FILE, the environment
 // or the terminal, every value checked offline; (3) the values checked against the world (HTTPS origins, keys, a verified
 // TLS connection to the database); (4) the version comparison: the database's applied migrations must be a prefix of the
-// release's. Apply, verify and the report are T-DIST01-05: until then the command stops after (4), writes nothing and
-// exits 3. Exit codes: 0 nothing left to do, 1 refused, 2 usage, 3 checks passed and nothing applied.
+// release's. Apply, deploy, verify and the report are T-DIST01-05: until then the command stops after (4), writes nothing
+// and exits 3. Exit codes: 1 refused, 2 usage, 3 checks passed and nothing applied.
 // No secret is printed: every line of output passes a filter that replaces the configured secret values.
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -108,9 +108,11 @@ export async function main(argv, io = {}) {
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
     const at = applied.length ? applied[applied.length - 1].version : "none";
-    if (!pending.length) { out(`database: at ${at}, the same as this release; nothing to apply`); return 0; }
-    out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
-    out("stopped: apply, verify and the report are not in this installer yet (T-DIST01-05); nothing was written");
+    // The database records no release version until T-DIST01-05 writes one, so the same migrations do not mean the same
+    // release (the application may differ): this run ends at 3 either way.
+    if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
+    else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
+    out("stopped: apply, deploy, verify and the report are not in this installer yet (T-DIST01-05); nothing was written");
     return 3;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }

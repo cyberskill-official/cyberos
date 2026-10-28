@@ -23,7 +23,7 @@ export class PreflightError extends Error {
 // ---------- ambient environment ----------
 // A database URL or libpq setting in the environment would be used by a tool in place of the configured target, or
 // weaken its TLS; Node's TLS settings below would weaken certificate checks of every HTTPS and database connection.
-const NODE_OPTIONS_REFUSED = /--(?:use-openssl-ca|openssl-config|openssl-legacy-provider|openssl-shared-config|tls-min-v1\.[01]|tls-keylog|insecure-http-parser|tls-cipher-list)\b/;
+const NODE_OPTIONS_REFUSED = /--(?:use-openssl-ca|use-system-ca|openssl-config|openssl-legacy-provider|openssl-shared-config|tls-min-v1\.[01]|tls-keylog|insecure-http-parser|tls-cipher-list)\b/;
 
 /** The names of the ambient variables the installer refuses, with the reason (never the value). */
 export function ambientRefusals(env) {
@@ -35,6 +35,7 @@ export function ambientRefusals(env) {
     else if (/^PG[A-Z_]*$/.test(name)) out.push(`${name} is set (a libpq setting would override the configured connection)`);
     else if (name === "NODE_TLS_REJECT_UNAUTHORIZED" && v !== "1") out.push(`${name} turns off certificate verification`);
     else if (name === "NODE_EXTRA_CA_CERTS" || name === "SSL_CERT_FILE" || name === "SSL_CERT_DIR") out.push(`${name} adds trusted certificate authorities`);
+    else if (name === "OPENSSL_CONF" || name === "OPENSSL_MODULES") out.push(`${name} changes how OpenSSL checks certificates`);
     else if (name === "NODE_OPTIONS" && NODE_OPTIONS_REFUSED.test(v)) out.push(`${name} weakens TLS`);
   }
   return out;
@@ -178,7 +179,7 @@ export function verifyRelease(archive, signature, signer) {
   let manifest;
   try { manifest = JSON.parse(files.get("release.json").toString("utf8")); } catch { throw new PreflightError("release.json is not JSON"); }
   files.delete("release.json");
-  if (!manifest || typeof manifest !== "object" || manifest.format !== FORMAT || !VERSION.test(String(manifest.version ?? "")))
+  if (!manifest || typeof manifest !== "object" || manifest.format !== FORMAT || typeof manifest.version !== "string" || !VERSION.test(manifest.version))
     throw new PreflightError(`release.json is not a ${FORMAT} manifest with a version`);
   const entries = manifest.files;
   if (!Array.isArray(entries) || entries.some((f) => !f || typeof f !== "object" || typeof f.path !== "string")) throw new PreflightError("release.json lists no files");
