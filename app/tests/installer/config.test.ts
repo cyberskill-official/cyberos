@@ -9,7 +9,7 @@ import { installationConfig } from "@/config/installation";
 import { main } from "../../installer/cli.mjs";
 import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
-import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
 
 async function problems(p: Promise<unknown>): Promise<string[]> {
   try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
@@ -210,5 +210,10 @@ describe("no secret in stdout or stderr", () => {
     w.io.connect = () => { throw new Error(`auth failed with ${DB_PASSWORD}`); };
     const r = await runAll(w);
     expect(r.out).not.toContain(DB_PASSWORD);
+  });
+  it("plan §6 DIST-02: every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
   });
 });

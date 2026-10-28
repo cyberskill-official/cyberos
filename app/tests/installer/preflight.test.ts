@@ -13,7 +13,7 @@ import { main } from "../../installer/cli.mjs";
 import { PreflightError, compareMigrations, readArchive, verifyRelease } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
-import { configFile, tmp, values, world } from "./_world";
+import { configFile, scanReports, tmp, values, world } from "./_world";
 
 const SIGNER = makeSigner();
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -246,5 +246,13 @@ describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the rel
       expect(py.stdout).toMatch(/^verified sdd 1\.0\.0 release /);
       expect(py.status).toBe(0);
     }
+  });
+});
+
+describe("plan §6 DIST-02", () => {
+  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
   });
 });

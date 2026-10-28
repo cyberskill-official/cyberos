@@ -1,6 +1,7 @@
 // A fictitious installation for the installer tests (T-DIST01-04): a configuration on a reserved domain, and a world whose
 // HTTPS and database calls are recorded, so each test can assert which connections were opened and what was sent.
-import { chmodSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,7 +33,34 @@ export function values(): Record<string, string> {
 }
 export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET"];
 
-export function tmp(): string { return mkdtempSync(join(tmpdir(), "sdd-installer-")); }
+const made: string[] = [];
+/** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). */
+export function tmp(): string { const d = mkdtempSync(join(tmpdir(), "sdd-installer-")); made.push(d); return d; }
+
+const GITLEAKS_TOML = fileURLToPath(new URL("../../../.github/gitleaks.toml", import.meta.url));
+export const HAS_GITLEAKS = spawnSync("gitleaks", ["version"], { encoding: "utf8" }).status === 0;
+
+/**
+ * Plan §6 DIST-02: every install report the tests produced, scanned with the gate's gitleaks rules (.github/gitleaks.toml)
+ * and for the configured secret values. Returns {reports, findings}; gitleaks runs where it is installed (the local
+ * rehearsal, precheck.sh), and the configured-value scan everywhere.
+ */
+export function scanReports(dirs: string[] = made): { reports: number; findings: string[]; gitleaks: boolean } {
+  const reports = dirs.flatMap((d) => readdirSync(d).filter((f) => f.endsWith("report.json")).map((f) => join(d, f)));
+  const findings: string[] = [];
+  const secrets = [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD];
+  for (const p of reports) {
+    const text = readFileSync(p, "utf8");
+    for (const s of secrets) if (text.includes(s)) findings.push(`${p}: a configured secret`);
+  }
+  if (HAS_GITLEAKS && reports.length) {
+    const box = mkdtempSync(join(tmpdir(), "sdd-installer-reports-"));
+    reports.forEach((p, i) => copyFileSync(p, join(box, `${i}-install-report.json`)));
+    const r = spawnSync("gitleaks", ["dir", box, "--config", GITLEAKS_TOML, "--no-banner", "--redact", "--exit-code", "1"], { encoding: "utf8" });
+    if (r.status !== 0) findings.push(`gitleaks: ${(r.stderr || r.stdout).split("\n").filter((l) => /leaks found|RuleID|File/.test(l)).join(" ")}`);
+  }
+  return { reports: reports.length, findings, gitleaks: HAS_GITLEAKS };
+}
 
 /** A configuration file (mode 600) holding `vals`. */
 export function configFile(dir: string, vals: Record<string, string> = values()): string {
@@ -44,7 +72,7 @@ export function configFile(dir: string, vals: Record<string, string> = values())
 
 export type World = {
   io: Io & { stdout: { write(s: string): void }; stderr: { write(s: string): void } };
-  calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string }[] };
+  calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string; staged: string[] }[] };
   state: { applied: Migration[]; firstOwner: string | null };
   output: () => string;
 };
@@ -56,7 +84,7 @@ export type World = {
  */
 export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", google = true, cli = {} }:
   { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; google?: boolean;
-    cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number } } = {}): World {
+    cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void } } = {}): World {
   const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [] };
   const state: World["state"] = { applied: [...applied], firstOwner: null };
   let text = "";
@@ -76,6 +104,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
         connect: async () => { if (connectError) throw connectError; },
         query: async (sql: string, params?: unknown[]) => {
           calls.queries.push(sql);
+          if (sql.includes("to_regclass")) return { rows: [{ present: true }] };
           if (sql.includes("supabase_migrations.schema_migrations")) return { rows: [...state.applied] };
           if (sql.includes("set_first_owner_email")) {
             state.firstOwner = String(params?.[0]).toLowerCase();
@@ -89,11 +118,13 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       };
     },
     runCli: (args, { cwd, env }) => {
-      calls.cli.push({ args, env, cwd });
       const staged = readdirSync(join(cwd, "supabase", "migrations")).sort();
+      calls.cli.push({ args, env, cwd, staged });
       const pending = staged.filter((f) => !state.applied.some((a) => `${a.version}_${a.name}.sql` === f));
-      if (args.includes("--dry-run"))
+      if (args.includes("--dry-run")) {
+        cli.duringDryRun?.(state);
         return { status: cli.dryRunStatus ?? 0, stdout: `DRY RUN\nWould push these migrations:\n${pending.map((f) => ` • ${f}`).join("\n")}\n${cli.dryRunExtra ?? ""}` };
+      }
       for (const f of pending.slice(0, cli.pushApplies ?? pending.length)) state.applied.push({ version: f.slice(0, 4), name: f.slice(5, -4) });
       return { status: cli.pushStatus ?? 0, stdout: `Applying migration ${pending.join(", ")}\nFinished supabase db push.` };
     },

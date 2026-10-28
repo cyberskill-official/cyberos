@@ -15,7 +15,8 @@
 // Exit codes: 0 installed and verified, 1 refused or failed (the report says what ran), 2 usage, 3 upgrade checks passed
 // and nothing applied. No secret is printed: every line of output passes a filter that replaces the configured secrets.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
+import { dirname, resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
@@ -41,10 +42,11 @@ const runTool = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 30000 });
   return { status: r.status, stdout: r.stdout ?? "" };
 };
-// The pinned Supabase CLI (its version checked in preflight), output and errors together, ten minutes at most.
+// The pinned Supabase CLI (its version checked in preflight), output and errors together; thirty minutes and 64 MiB of
+// output at most, and a stop for either is reported by its signal.
 const runSupabase = (args, { cwd, env }) => {
-  const r = spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 600000 });
-  return { status: r.status, stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
+  const r = spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 });
+  return { status: r.status, signal: r.signal ?? (r.error ? "error" : null), stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
 function terminalAsk() {
@@ -105,6 +107,10 @@ export async function main(argv, io = {}) {
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
     if (reportPath && existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
+    if (reportPath) {   // the report's directory must take the file before anything is applied, or the record of it is lost
+      try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
+      catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+    }
     const kind = release.manifest.candidate ? "release candidate" : "release";
     out(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
@@ -140,7 +146,7 @@ export async function main(argv, io = {}) {
     const startedAt = new Date().toISOString();
     let steps = [], checks = [], outcome;
     try {
-      steps = await applyRelease({ release, values, connect, runCli: io.runCli ?? runSupabase, log: out });
+      steps = await applyRelease({ release, values, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env });
       try { checks = await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL }))); }
       catch (e) {
         const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
@@ -151,7 +157,7 @@ export async function main(argv, io = {}) {
     } catch (e) {
       if (!(e instanceof ApplyError)) throw e;
       steps = e.steps ?? steps;
-      outcome = e.written ? "apply failed after the database was changed" : "apply failed before the database was changed";
+      outcome = e.written ? "apply failed after the push started; the database may have been changed" : "apply failed before the database was changed";
     }
     for (const s of steps) out(`  ${s.result === "ok" ? "ok  " : "FAIL"} ${s.step}: ${s.detail}`);
     for (const c of checks) out(`  ${c.ok ? "ok  " : "FAIL"} verify ${c.name}: ${c.detail}`);

@@ -11,7 +11,7 @@ import { main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
-import { CA_FILE, DB_PASSWORD, configFile, tmp, values, world, type World } from "./_world";
+import { CA_FILE, DB_PASSWORD, configFile, scanReports, tmp, values, world, type World } from "./_world";
 import { RELEASE_MIGRATIONS, installed } from "./_installed";
 
 const SIGNER = makeSigner();
@@ -51,8 +51,10 @@ describe("apply on an empty database", () => {
       expect(url.searchParams.get("sslrootcert")).toBe(CA_FILE);
       expect(c.env.PGPASSWORD).toBe(DB_PASSWORD);
       expect(c.env.PGSSLMODE).toBe("verify-full");
-      expect(Object.keys(c.env).filter((k) => !k.startsWith("PG")).sort()).toEqual(expect.not.arrayContaining(["SOME_TOKEN"]));
-      expect(readdirSync(join(c.cwd, "supabase", "migrations"))).toEqual(["0001_init.sql", "0002_members.sql", "0003_first_owner.sql"]);
+      // the child environment is built from the installer's own (io.env), keeping only PATH, HOME, TMPDIR and the locale
+      expect(Object.keys(c.env).filter((k) => !k.startsWith("PG")).sort()).toEqual(["HOME", "PATH"]);
+      expect([c.env.PATH, c.env.HOME]).toEqual(["/usr/bin", "/home/op"]);
+      expect(c.staged).toEqual(["0001_init.sql", "0002_members.sql", "0003_first_owner.sql"]);
     }
   });
 });
@@ -77,7 +79,7 @@ describe("the guard refuses", () => {
     const w = world({ cli: { pushStatus: 1 } });
     const r = await install(w);
     expect(r.code).toBe(1);
-    expect(r.report.outcome).toBe("apply failed after the database was changed");
+    expect(r.report.outcome).toBe("apply failed after the push started; the database may have been changed");
     expect(r.report.steps.at(-1)).toMatchObject({ step: "push", result: "failed" });
     expect(w.state.firstOwner).toBeNull();
   });
@@ -117,6 +119,36 @@ describe("the guard refuses", () => {
   });
 });
 
+describe("the guard also refuses", () => {
+  it("a database that changed between the dry run and the push: nothing is pushed", async () => {
+    const w = world({ cli: { duringDryRun: (s) => { s.applied.push({ version: "0001", name: "init" }); } } });
+    const r = await install(w);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL migration list \(before push\): .*the database changed since the dry run/);
+    expect(w.calls.cli.map((c) => c.args[2])).toEqual(["--dry-run"]);
+    expect(r.report.outcome).toBe("apply failed before the database was changed");
+  });
+  it("a report directory that does not exist, before any connection", async () => {
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    const w2 = world();
+    w2.io.signer = SIGNER.line;
+    const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "missing", "r.json")], w2.io);
+    expect(code).toBe(1);
+    expect(w2.output()).toMatch(/does not exist or cannot be written/);
+    expect(w2.calls.connect).toBe(0);
+  });
+  it("pins the CLI to the staged directory with --workdir, and removes that directory afterwards", async () => {
+    const w = world();
+    await install(w);
+    for (const c of w.calls.cli) expect(c.args[c.args.indexOf("--workdir") + 1]).toBe(c.cwd);
+    expect(existsSync(w.calls.cli[0].cwd)).toBe(false);
+  });
+});
+
 describe("helpers", () => {
   it("cliTarget keeps the host, user and other parameters, drops the password and any TLS parameter", () => {
     const t = cliTarget("postgresql://postgres.abcdefghijklmnopqrst:p%40ss-word@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&application_name=sdd", CA_FILE, { PATH: "/bin", PGHOST: "x" });
@@ -126,9 +158,18 @@ describe("helpers", () => {
     expect(t.env).toEqual({ PATH: "/bin", PGPASSWORD: "p@ss-word", PGSSLMODE: "verify-full", PGSSLROOTCERT: CA_FILE });
     expect(t.secrets).toEqual(["p@ss-word", "p%40ss-word"]);
   });
-  it("listedFiles reads the dry run's file names in order", () => {
+  it("listedFiles reads every .sql name of the dry run in order, a timestamp-named file included", () => {
     expect(listedFiles("Would push these migrations:\n • 0083_a.sql\n • 0084_b_c.sql\nFinished.")).toEqual(["0083_a.sql", "0084_b_c.sql"]);
+    expect(listedFiles(" • 20261029000000_other.sql\n • 0083_a.sql")).toEqual(["20261029000000_other.sql", "0083_a.sql"]);
     expect(listedFiles("Remote database is up to date.")).toEqual([]);
+  });
+});
+
+describe("plan §6 DIST-02", () => {
+  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
   });
 });
 

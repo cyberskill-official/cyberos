@@ -32,7 +32,9 @@ const SHAPES = [
 /** Why `text` may not be written: a configured secret (named by its variable) or a credential shape. Empty when clean. */
 export function secretFindings(text, secrets = {}) {
   const out = [];
-  for (const [name, value] of Object.entries(secrets)) if (value && value.length >= 4 && text.includes(value)) out.push(`the value of ${name}`);
+  // each value as it is, and as JSON writes it (a quote or backslash in it comes out escaped)
+  for (const [name, value] of Object.entries(secrets))
+    if (value && value.length >= 4 && (text.includes(value) || text.includes(JSON.stringify(value).slice(1, -1)))) out.push(`the value of ${name}`);
   for (const [what, re] of SHAPES) if (re.test(text)) out.push(what);
   return out;
 }

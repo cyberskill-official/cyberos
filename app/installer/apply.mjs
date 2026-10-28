@@ -6,7 +6,7 @@
 // child's PGPASSWORD; the list read back equal to the release's. Then the first owner's email is written to the settings
 // table of T-DIST01-02 (set_first_owner_email). Each step is recorded {step, result, detail, at} for the report.
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compareMigrations } from "./preflight.mjs";
@@ -15,18 +15,33 @@ export class ApplyError extends Error {
   constructor(step, message, written) { super(`${step}: ${message}`); this.name = "ApplyError"; this.step = step; this.written = written; }
 }
 
-/** The database's applied migrations ({version, name}, in order); none when the migration table does not exist yet. */
+/**
+ * The database's applied migrations ({version, name}, in order); none when the migration table does not exist yet. The
+ * table's presence is read first, so a missing table never aborts the caller's transaction (verify's read-only one).
+ */
 export async function readAppliedMigrations(client) {
-  try {
-    const r = await client.query("select version, coalesce(name, '') as name from supabase_migrations.schema_migrations order by version");
-    return r.rows.map((x) => ({ version: String(x.version), name: String(x.name) }));
-  } catch (e) {
-    if (e?.code === "42P01" || e?.code === "3F000") return [];
-    throw e;
-  }
+  const present = (await client.query("select to_regclass('supabase_migrations.schema_migrations') is not null as present")).rows[0]?.present;
+  if (present === false) return [];
+  const r = await client.query("select version, coalesce(name, '') as name from supabase_migrations.schema_migrations order by version");
+  return r.rows.map((x) => ({ version: String(x.version), name: String(x.name) }));
 }
 
 const fileName = (m) => `${m.version}_${m.name}.sql`;
+
+/**
+ * Check that <dir>/supabase/migrations holds exactly the release's migration files, each with release.json's SHA-256.
+ * Run after staging and again right before the push.
+ */
+export function checkStaged(dir, manifest, migrations, step = "stage") {
+  const to = join(dir, "supabase", "migrations");
+  const listed = new Map(manifest.files.map((f) => [f.path, f.sha256]));
+  const want = migrations.map(fileName);
+  const have = readdirSync(to).sort();
+  if (have.length !== want.length || have.some((f, i) => f !== want[i])) throw new ApplyError(step, "the staged directory holds other files than the release's migrations", false);
+  for (const name of want)
+    if (createHash("sha256").update(readFileSync(join(to, name))).digest("hex") !== listed.get(`migrations/${name}`))
+      throw new ApplyError(step, `migrations/${name} on disk differs from release.json`, false);
+}
 
 /**
  * Write the release's migrations to <dir>/supabase/migrations (dir private to the operator), then read each back and
@@ -36,15 +51,13 @@ export function stageMigrations(files, manifest, migrations, dir = mkdtempSync(j
   const to = join(dir, "supabase", "migrations");
   mkdirSync(to, { recursive: true });
   chmodSync(dir, 0o700);
-  const listed = new Map(manifest.files.map((f) => [f.path, f.sha256]));
   for (const m of migrations) {
     const path = `migrations/${fileName(m)}`;
     const bytes = files.get(path);
     if (!bytes) throw new ApplyError("stage", `${path} is not in the release`, false);
     writeFileSync(join(to, fileName(m)), bytes, { mode: 0o600 });
-    if (createHash("sha256").update(readFileSync(join(to, fileName(m)))).digest("hex") !== listed.get(path))
-      throw new ApplyError("stage", `${path} on disk differs from release.json`, false);
   }
+  checkStaged(dir, manifest, migrations);
   return dir;
 }
 
@@ -65,15 +78,17 @@ export function cliTarget(dbUrl, caFile, ambient = process.env) {
   return { url: u.toString(), env, secrets: [password, encoded].filter((s) => s.length >= 4) };
 }
 
-/** The migration file names a `db push --dry-run` output lists, in order. */
-export const listedFiles = (output) => String(output).match(/\b\d{4}_[A-Za-z0-9_]+\.sql\b/g) ?? [];
+/** Every .sql file name a `db push --dry-run` output lists, in order (any name, so a file of another form also counts). */
+export const listedFiles = (output) => String(output).match(/[A-Za-z0-9][A-Za-z0-9_.-]*\.sql\b/g) ?? [];
 
 /**
  * Apply the release to the configured database and write the first owner's email. `connect(url, {ca})` opens a pg client
- * (pg-connect), `runCli(args, {cwd, env})` runs the pinned Supabase CLI → {status, stdout}, `log(line)` prints (the
- * caller filters secrets). Returns the steps; throws ApplyError (its `written` says whether the database was changed).
+ * (pg-connect), `runCli(args, {cwd, env})` runs the pinned Supabase CLI → {status, stdout, signal}, `log(line)` prints (the
+ * caller filters secrets), `ambient` is the installer's environment (the CLI's child environment takes PATH, HOME, TMPDIR
+ * and the locale from it). Returns the steps; throws ApplyError (its `written` is true once the push has started: from
+ * then on the database may have been changed).
  */
-export async function applyRelease({ release, values, connect, runCli, log = () => {}, stage = stageMigrations }) {
+export async function applyRelease({ release, values, connect, runCli, log = () => {}, stage = stageMigrations, ambient = process.env }) {
   const steps = [];
   const at = () => new Date().toISOString();
   const ca = readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
@@ -96,7 +111,8 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
     try { await c.connect(); return await fn(c); } finally { await c.end?.().catch(() => {}); }
   };
   const migrations = release.migrations;
-  const target = cliTarget(values.SDD_DATABASE_URL, values.SDD_DATABASE_CA_FILE);
+  const target = cliTarget(values.SDD_DATABASE_URL, values.SDD_DATABASE_CA_FILE, ambient);
+  const exited = (r) => (r.signal ? `the CLI was stopped (${r.signal}; a time limit or the output bound)` : `the CLI exited ${r.status}`);
 
   let before = [], pending = [];
   await step("migration list (before)", async () => {
@@ -104,17 +120,25 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
     try { pending = compareMigrations(migrations, before); } catch (e) { throw new ApplyError("migration list (before)", e.message, false); }
     return `${before.length} applied; ${pending.length} pending`;
   });
-  if (pending.length) {
-    let dir;
+  let dir;
+  try {
+    if (pending.length) await pushPending();
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+
+  async function pushPending() {
     await step("stage", () => { dir = stage(release.files, release.manifest, migrations); return `${migrations.length} release files written and checked by SHA-256`; });
+    // --workdir pins the CLI to the staged directory: without it the CLI walks up to the nearest supabase/config.toml and
+    // would read another project's migrations when the temporary directory lies inside one
     const cli = async (args) => {
-      const r = await runCli([...args, "--db-url", target.url], { cwd: dir, env: target.env });
+      const r = await runCli([...args, "--workdir", dir, "--db-url", target.url], { cwd: dir, env: target.env });
       for (const line of String(r.stdout ?? "").split("\n")) if (line.trim()) log(`  supabase: ${line}`);
       return r;
     };
     await step("dry run", async () => {
       const r = await cli(["db", "push", "--dry-run", "--skip-vault"]);
-      if (r.status !== 0) throw new ApplyError("dry run", `the CLI exited ${r.status}`, false);
+      if (r.status !== 0) throw new ApplyError("dry run", exited(r), false);
       const names = listedFiles(r.stdout), want = pending.map(fileName);
       if (names.length !== want.length || names.some((n, i) => n !== want[i]))
         throw new ApplyError("dry run", `it lists ${names.length} files, not exactly the ${want.length} pending files in order`, false);
@@ -127,9 +151,10 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
       return `${again.length} applied, unchanged`;
     });
     await step("push", async () => {
+      checkStaged(dir, release.manifest, migrations, "push");   // the bytes once more, right before they are applied
       written = true;
       const r = await cli(["db", "push", "--yes", "--skip-vault"]);
-      if (r.status !== 0) throw new ApplyError("push", `the CLI exited ${r.status}`, true);
+      if (r.status !== 0) throw new ApplyError("push", exited(r), true);
       return `${pending.length} migrations applied`;
     });
   }
