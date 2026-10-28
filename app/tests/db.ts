@@ -56,13 +56,16 @@ export async function open(): Promise<Db> {
 /** In-process PGlite with every migration applied, in either mode: a database of its own (the logical export's restore proof
  *  restores into one; tests/logical_export.test.ts). */
 export const openLocal = (): Promise<PGlite> => migrated();
+/** In-process PGlite with the migrations up to `version` (e.g. "0092") applied: an installation of an earlier release, for the
+ *  installer's upgrade tests (T-DIST01-06). */
+export const openLocalAt = (version: string): Promise<PGlite> => migrated(version);
 
 /** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
  *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
-async function migrated(): Promise<PGlite> {
+async function migrated(upTo?: string): Promise<PGlite> {
   const dir = join(__dirname, "..", "supabase", "migrations");
-  const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json")));
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
   for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
   const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
   const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };

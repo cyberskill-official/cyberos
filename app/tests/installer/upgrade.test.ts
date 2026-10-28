@@ -1,0 +1,226 @@
+// Installer upgrade and restore (T-DIST01-06; AC-DIST-04, plan §6 DIST-04). On PGlite, installations of two earlier
+// releases (the repository's migrations up to 0092 and up to 0093: fixture releases standing in for the two supported
+// earlier versions) holding seeded records are upgraded to the release of every migration: the fake Supabase CLI here
+// runs the staged migrations' real SQL. Every record, decision and other row present before is equal after. A fault
+// injected after apply (the deploy fails) leaves the recovery flag on and the old application serving, prints the restore
+// procedure, and that procedure, run (installer restore onto a new, empty database), brings the database back to the
+// backup. A write between the backup and the flag stops the upgrade before apply, the flag cleared, nothing changed.
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { PGlite } from "@electric-sql/pglite";
+import { describe, expect, it } from "vitest";
+import { openLocalAt, seed, U } from "../db";
+import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { main } from "../../installer/cli.mjs";
+import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
+import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { configFile, scanReports, tmp, world, type World } from "./_world";
+
+const SIGNER = makeSigner();
+const MIG = join(APP, "supabase", "migrations");
+const NAMES = RELEASE_MIGRATIONS.map((m) => `${m.version}_${m.name}`);
+const S_EMAIL = "thai-anh.trinh@cyberskill.world";   // seed()'s organization admin
+const FLAG_TABLES = ["maintenance_windows", "request_log"];   // the upgrade itself writes these
+
+/** A release holding the repository's migrations up to `upTo` (all when omitted), their real SQL, and the real catalog. */
+function realRelease(version: string, upTo?: string): Release {
+  const names = NAMES.filter((n) => !upTo || n.slice(0, 4) <= upTo);
+  return release({ version, migrations: names, edit: (x) => {
+    for (const n of names) x.files.set(`migrations/${n}.sql`, readFileSync(join(MIG, `${n}.sql`)));
+    x.files.set("privilege-catalog.json", Buffer.from(JSON.stringify(PRIVILEGE_CATALOG) + "\n"));
+    x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+  } });
+}
+
+/** An installation of the release up to `upTo`: its migrations applied and recorded as the CLI records them, records seeded. */
+async function installationAt(upTo: string): Promise<PGlite> {
+  const db = await openLocalAt(upTo);
+  await recordTable(db);
+  for (const n of NAMES.filter((x) => x.slice(0, 4) <= upTo)) await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [n.slice(0, 4), n.slice(5)]);
+  const { project } = await seed(db);
+  await db.query(`insert into decisions (project_id, kind, actor_id, summary) select $1, 'note', $2, 'seeded decision' where exists (select 1 from information_schema.columns where table_name = 'decisions' and column_name = 'summary')`, [project, U.stephen]).catch(() => {});
+  return db;
+}
+const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabase_migrations;
+  create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text)`);
+
+/** The world, its database PGlite: the fake Supabase CLI applies the staged files' real SQL. */
+function onPglite(db: PGlite, w: World) {
+  w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
+  w.io.runCli = async (args, { cwd }) => {
+    await recordTable(db);
+    const staged = readdirSync(join(cwd, "supabase", "migrations")).sort();
+    const applied = (await db.query<{ f: string }>(`select version || '_' || name || '.sql' as f from supabase_migrations.schema_migrations`)).rows.map((r) => r.f);
+    const pending = staged.filter((f) => !applied.includes(f));
+    if (args.includes("--dry-run")) return { status: 0, stdout: pending.map((f) => ` • ${f}`).join("\n") };
+    for (const f of pending) {
+      await db.exec(readFileSync(join(cwd, "supabase", "migrations", f), "utf8"));
+      await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
+    }
+    return { status: 0, stdout: "Finished supabase db push." };
+  };
+  return w;
+}
+
+async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}) {
+  onPglite(db, w);
+  prepare(w);
+  const dir = tmp();
+  const archive = archiveOf(r);
+  const a = join(dir, "sdd.tar.gz");
+  writeFileSync(a, archive);
+  writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+  w.io.signer = SIGNER.line;
+  const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
+  const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", operator,
+    "--target", r.manifest.version as string, "--backup", backup, "--report", report], w.io);
+  return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, backup, dir };
+}
+const openWindows = async (db: PGlite) => Number((await db.query<{ n: number }>(`select count(*)::int as n from maintenance_windows where ended_at is null`)).rows[0].n);
+
+describe.each(["0092", "0093"])("upgrade from the installation of the release up to %s", (from) => {
+  it("keeps every record, decision and other row, applies the rest, deploys, and clears the flag", async () => {
+    const db = await installationAt(from);
+    const before = await tableRows(db, FLAG_TABLES);
+    const w = world();
+    const r = await runUpgrade(db, w);
+    expect(r.out).toMatch(/upgraded: database verified, application deployed, recovery flag off \(sdd 1\.0\.0\)/);
+    expect(r.code).toBe(0);
+    expect(r.report.outcome).toBe("upgraded");
+    expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup",
+      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "deploy", "recovery flag off"]);
+    const after = await tableRows(db, FLAG_TABLES);
+    for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
+    expect(await openWindows(db)).toBe(0);
+    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual(["upgrade to sdd 1.0.0"]);
+    expect(w.state.deployed).toBe(true);
+    expect(r.report.backup.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.report.target).toBe("1.0.0");
+    expect(r.report.recovery_flag_on).toBe(false);
+  });
+});
+
+describe("a fault after apply, and the restore procedure", () => {
+  it("leaves the flag on and the old application serving, prints the procedure, and the procedure brings the database back", async () => {
+    const db = await installationAt("0093");
+    const original = await tableRows(db);
+    const w = world({ deploy: { status: 1 } });
+    const r = await runUpgrade(db, w);
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only");
+    expect(await openWindows(db)).toBe(1);
+    expect(w.state.deployed).toBe(false);
+    expect(r.report.recovery_flag_on).toBe(true);
+    expect(r.out).toMatch(/To bring the database back to the backup taken before this upgrade/);
+    expect(r.report.restore_procedure.join("\n")).toContain(`--manifest-sha256 ${r.report.backup.manifest_sha256}`);
+
+    // the procedure: the release upgraded from, restored onto a new, empty project
+    const target = await openLocalAt("0000");
+    const old = realRelease("0.9.0", "0093");
+    const w2 = onPglite(target, world());
+    const dir = tmp();
+    const archive = archiveOf(old);
+    const a = join(dir, "sdd-0.9.0.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w2.io.signer = SIGNER.line;
+    const report = join(dir, "restore-report.json");
+    const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Test Operator",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--report", report], w2.io);
+    expect(w2.output()).toMatch(/restored: the backup is loaded and verified \(sdd 0\.9\.0\)/);
+    expect(code).toBe(0);
+    expect(await tableRows(target)).toEqual(original);
+  });
+});
+
+describe("the upgrade stops before apply, the flag cleared and nothing changed", () => {
+  it("when a write lands between the backup and the flag", async () => {
+    const db = await installationAt("0093");
+    const w = world();
+    let seeded = false;
+    // a request that writes just before the flag takes its lock
+    const r = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, (x) => {
+      const connect = x.io.connect!;
+      x.io.connect = (url, o) => {
+        const c = connect(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+        const q = c.query;
+        c.query = async (sql: string, params?: unknown[]) => {
+          if (!seeded && sql.includes("set_maintenance") && params?.[0] === true) {
+            seeded = true;
+            await db.exec(`insert into projects (name, created_by) values ('Written meanwhile', '${U.stephen}')`);
+          }
+          return q(sql, params);
+        };
+        return c as never;
+      };
+    });
+    expect(seeded).toBe(true);
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("upgrade failed before apply; nothing was changed");
+    expect(r.out).toMatch(/FAIL no writes since the backup: written between the backup and the flag: projects/);
+    expect(await openWindows(db)).toBe(0);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
+    expect(w.state.deployed).toBe(false);
+  });
+  it("when the operator is not an organization admin", async () => {
+    const db = await installationAt("0093");
+    const w = world();
+    const r = await runUpgrade(db, w, realRelease("1.0.0"), "outsider@example.test");
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL authorization: the operator is not an organization admin \(S\)/);
+    expect(existsSync(r.backup)).toBe(false);
+    expect(await openWindows(db)).toBe(0);
+  });
+  it("when a recovery is already in progress", async () => {
+    const db = await installationAt("0093");
+    await db.query(`select set_maintenance(true, 'drill', $1, $2)`, [U.stephen, randomUUID()]);
+    const r = await runUpgrade(db, world());
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/a recovery is already in progress/);
+    expect(await openWindows(db)).toBe(1);   // S's own window, untouched
+  });
+});
+
+describe("refused before any connection", () => {
+  it("a --target that is not the release, a backup directory that exists", async () => {
+    const w = world();
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
+    expect(await main([...base, "--target", "2.0.0", "--backup", join(dir, "b1"), "--report", join(dir, "r1.json")], w.io)).toBe(1);
+    expect(w.output()).toMatch(/--target 2\.0\.0 is not this release \(sdd 1\.0\.0\)/);
+    expect(await main([...base, "--target", "1.0.0", "--backup", dir, "--report", join(dir, "r2.json")], w.io)).toBe(1);
+    expect(w.output()).toMatch(/already exists; the backup goes to a new directory/);
+    expect(w.calls.connect).toBe(0);
+  });
+  it("restore onto a database that already holds migrations", async () => {
+    const db = await installationAt("0093");
+    const w = onPglite(db, world());
+    const dir = tmp();
+    const archive = archiveOf(realRelease("0.9.0", "0093"));
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    writeFileSync(join(dir, "manifest.json"), "{}");
+    w.io.signer = SIGNER.line;
+    const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op",
+      "--backup", dir, "--manifest-sha256", "0".repeat(64), "--report", join(dir, "restore-report.json")], w.io);
+    expect(code).toBe(1);
+    expect(w.output()).toMatch(/a backup is restored onto a new, empty project/);
+  });
+});
+
+// keep last: the scan sees every report this file wrote
+describe("plan §6 DIST-02", () => {
+  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
+  });
+});

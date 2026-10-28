@@ -40,8 +40,9 @@ export function secretFindings(text, secrets = {}) {
 }
 
 /** The report object. `files` are release.json's entries; `steps` and `checks` as recorded. */
-export function buildReport({ mode, outcome, operator, startedAt, finishedAt, manifest, archiveSha256, schemaVersion, values, steps, checks }) {
+export function buildReport({ mode, outcome, operator, startedAt, finishedAt, manifest, archiveSha256, schemaVersion, values, steps, checks, extra = {} }) {
   return {
+    ...extra,
     format: REPORT_FORMAT, mode, outcome, operator,
     started_at: startedAt, finished_at: finishedAt,
     release: { version: manifest.version, candidate: Boolean(manifest.candidate), commit: manifest.commit, schema_version: manifest.schema_version, archive_sha256: archiveSha256 },

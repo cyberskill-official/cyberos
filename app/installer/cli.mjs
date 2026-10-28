@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-// The installer (T-DIST01-04, T-DIST01-05; ADR-009 Decision 2; REQ-DIST-05, REQ-DIST-06; AC-DIST-02, -03, -05):
-//   node installer/cli.mjs install --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator NAME
-//                                  [--config FILE] [--report FILE]
-//   node installer/cli.mjs upgrade --archive ... --signature ... [--config FILE]
-// Order: (1) preflight, with no connection opened: ambient variables, tool versions, the release's signature against the
-// signer pinned in installer/signer.pub, every checksum of release.json, the shipped privilege catalog, and (install) a
-// report path that does not exist yet; (2) configuration, from FILE, the environment or the terminal, every value checked
-// offline; (3) the values checked against the world (HTTPS origins, keys, a verified TLS connection to the database);
-// (4) the version comparison: the database's applied migrations must be a prefix of the release's.
-// install, on a database with no migrations, then (5) applies the release and writes the first owner's email
-// (installer/apply.mjs), (6) verifies the installation (installer/verify.mjs) and (7) writes the report, secret-scanned
-// first (installer/report.mjs; default ./install-report.json, never overwritten). upgrade stops after (4): its order
-// (recovery flag, backup, deploy) is T-DIST01-06.
-// Exit codes: 0 installed and verified, 1 refused or failed (the report says what ran), 2 usage, 3 upgrade checks passed
-// and nothing applied. No secret is printed: every line of output passes a filter that replaces the configured secrets.
+// The installer (T-DIST01-04 to -06; ADR-009 Decisions 2 and 3; REQ-DIST-05, REQ-DIST-06; AC-DIST-02 to -05); see USAGE.
+// Order: (1) preflight, with no connection opened: the installer's own dependency, ambient variables, tool versions, the
+// release's signature against the signer pinned in installer/signer.pub, every checksum of release.json, the shipped
+// privilege catalog, a report path that does not exist yet (and for upgrade the named target and a new backup directory);
+// (2) configuration, from FILE, the environment or the terminal, every value checked offline; (3) the values checked
+// against the world (HTTPS origins, keys, the Vercel project, a verified TLS connection to the database); (4) the version
+// comparison: the database's applied migrations must be a prefix of the release's.
+// install (an empty database) then applies the release and writes the first owner's email (installer/apply.mjs),
+// verifies (installer/verify.mjs) and deploys the application build (installer/deploy.mjs). upgrade runs ADR-009
+// Decision 3's order (installer/upgrade.mjs: backup, recovery flag, apply, verify, deploy, flag off). restore loads an
+// upgrade's backup onto a new, empty project. Each writes its report, secret-scanned first (installer/report.mjs; default
+// ./<mode>-report.json, never overwritten).
+// Exit codes: 0 done and verified, 1 refused or failed (the report says what ran), 2 usage. No secret is printed: every
+// line of output passes a filter that replaces the configured secrets.
 import { createHash } from "node:crypto";
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
@@ -23,6 +22,7 @@ import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { DeployError, deployBuild } from "./deploy.mjs";
+import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
 import { ReportError, buildReport, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
@@ -31,7 +31,8 @@ import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.m
 export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
-              "       cli.mjs upgrade --archive FILE --signature FILE [--config FILE]";
+              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z --backup NEW-DIR [--config FILE] [--report FILE]\n" +
+              "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--config FILE] [--report FILE]";
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -74,10 +75,13 @@ function terminalAsk() {
   };
 }
 
-const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report" };
+const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
+  "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256" };
+// the options each mode takes beyond --archive, --signature, --config and --report, all required
+const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"] };
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
-  if (mode !== "install" && mode !== "upgrade") return null;
+  if (!MODE_OPTIONS[mode]) return null;
   const opts = { mode };
   for (let i = 0; i < rest.length; i += 2) {
     const key = OPTIONS[rest[i]];
@@ -85,10 +89,13 @@ function parseArgs(argv) {
     opts[key] = rest[i + 1];
   }
   if (!opts.archive || !opts.signature) return null;
-  if (mode === "upgrade" && (opts.operator || opts.report)) return null;
-  // the operator is named in the report: one line, a name or an address, never empty
+  const allowed = new Set(["archive", "signature", "config", "report", ...MODE_OPTIONS[mode]]);
+  if (Object.keys(opts).some((k) => k !== "mode" && !allowed.has(k)) || MODE_OPTIONS[mode].some((k) => !opts[k]?.trim())) return null;
+  // the operator is named in the report: one line, a name or an address (an S's address for upgrade)
   // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
-  if (mode === "install" && (!opts.operator?.trim() || opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
+  if (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator)) return null;
+  if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(opts.target)) return null;
+  if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
   return opts;
 }
 
@@ -105,7 +112,7 @@ export async function main(argv, io = {}) {
   const err = (s) => (io.stderr ?? process.stderr).write(`${filter(s)}\n`);
   const opts = parseArgs(argv);
   if (!opts) { err(USAGE); return 2; }
-  const reportPath = opts.mode === "install" ? opts.report ?? "install-report.json" : null;
+  const reportPath = opts.report ?? `${opts.mode}-report.json`;
   try {
     // (1) preflight: no connection. First the installer's own dependency (`pg`, installer/package.json): its absence is
     // named before anything else runs
@@ -118,11 +125,17 @@ export async function main(argv, io = {}) {
     const release = preflight({ archive, signature, signer, env, run: io.run ?? runTool, nodeVersion: io.nodeVersion });
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
-    if (reportPath && existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
-    if (reportPath) {   // the report's directory must take the file before anything is applied, or the record of it is lost
-      try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
-      catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+    if (existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
+    // the report's directory must take the file before anything is applied, or the record of it is lost
+    try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
+    catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+    if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
+      if (opts.target !== release.manifest.version) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${release.manifest.version}); name the release you mean to install`);
+      if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
+      try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }
+      catch { throw new PreflightError(`the directory of ${opts.backup} does not exist or cannot be written`); }
     }
+    if (opts.mode === "restore" && !existsSync(`${opts.backup}/manifest.json`)) throw new PreflightError(`${opts.backup} holds no backup (manifest.json)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
     out(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
@@ -145,19 +158,28 @@ export async function main(argv, io = {}) {
     const applied = await withClient(readAppliedMigrations);
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
+    if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
     const at = applied.length ? applied[applied.length - 1].version : "none";
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
-    if (opts.mode === "upgrade") {
-      out("stopped: the upgrade order (recovery flag, backup, apply, deploy) is not in this installer yet (T-DIST01-06); nothing was written");
-      return 3;
-    }
 
     // (5) apply, (6) verify, (7) report
     const startedAt = new Date().toISOString();
-    let steps = [], checks = [], outcome;
-    try {
+    let steps = [], checks = [], outcome, extra = {}, done;
+    const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
+    if (opts.mode === "upgrade") {
+      const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, fromVersion: null });
+      ({ steps, checks, outcome } = r);
+      extra = { target: opts.target, recovery_flag_on: r.flagOn,
+        backup: r.backup ? { directory: opts.backup, manifest_sha256: r.backup.manifestSha256, migration: r.backup.migration, tables: r.backup.tables, rows: r.backup.rows } : null };
+      if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
+      done = outcome === "upgraded";
+    } else if (opts.mode === "restore") {
+      ({ steps, checks, outcome } = await restore({ ...world, backupDir: opts.backup, manifestSha256: opts.manifestSha256 }));
+      extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 } };
+      done = outcome === "restored";
+    } else try {
       steps = await applyRelease({ release, values, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env });
       try { checks = await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL }))); }
       catch (e) {
@@ -181,17 +203,19 @@ export async function main(argv, io = {}) {
       steps = e.steps ?? steps;
       outcome = e.written ? "apply failed after the push started; the database may have been changed" : "apply failed before the database was changed";
     }
+    if (opts.mode === "install") done = outcome === "installed";
     for (const s of steps) out(`  ${s.result === "ok" ? "ok  " : "FAIL"} ${s.step}: ${s.detail}`);
     for (const c of checks) out(`  ${c.ok ? "ok  " : "FAIL"} verify ${c.name}: ${c.detail}`);
     const schema = await withClient(readAppliedMigrations).then((l) => (l.length ? l[l.length - 1].version : "none")).catch(() => "unknown");
-    const report = buildReport({ mode: "install", outcome, operator: opts.operator.trim(), startedAt, finishedAt: new Date().toISOString(),
-      manifest: release.manifest, archiveSha256: createHash("sha256").update(archive).digest("hex"), schemaVersion: schema, values, steps, checks });
+    const report = buildReport({ mode: opts.mode, outcome, operator: opts.operator.trim(), startedAt, finishedAt: new Date().toISOString(),
+      manifest: release.manifest, archiveSha256: createHash("sha256").update(archive).digest("hex"), schemaVersion: schema, values, steps, checks, extra });
     const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
     secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
     const digest = writeReport(reportPath, report, named);
     out(`report: ${reportPath} sha256 ${digest}`);
-    out(outcome === "installed" ? `installed: sdd ${release.manifest.version}, database verified and application deployed` : `not installed: ${outcome}`);
-    return outcome === "installed" ? 0 : 1;
+    const DONE = { install: "installed: database verified and application deployed", upgrade: "upgraded: database verified, application deployed, recovery flag off", restore: "restored: the backup is loaded and verified" };
+    out(done ? `${DONE[opts.mode]} (sdd ${release.manifest.version})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);
+    return done ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }
     if (e instanceof ReportError) { err(`failed: ${e.message}`); return 1; }

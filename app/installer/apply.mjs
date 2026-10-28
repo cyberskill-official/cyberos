@@ -88,7 +88,7 @@ export const listedFiles = (output) => String(output).match(/[A-Za-z0-9][A-Za-z0
  * and the locale from it). Returns the steps; throws ApplyError (its `written` is true once the push has started: from
  * then on the database may have been changed).
  */
-export async function applyRelease({ release, values, connect, runCli, log = () => {}, stage = stageMigrations, ambient = process.env }) {
+export async function applyRelease({ release, values, connect, runCli, log = () => {}, stage = stageMigrations, ambient = process.env, firstOwner = true }) {
   const steps = [];
   const at = () => new Date().toISOString();
   const ca = readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
@@ -181,7 +181,9 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
     if (!same) throw new ApplyError("migration list (after)", `${after.length} applied, not the release's ${migrations.length}`, written);
     return `${after.length} applied, latest ${after[after.length - 1].version}, equal to the release`;
   });
-  await step("first owner", () => withClient(async (c) => {
+  // install writes the first owner's email; an upgrade (under the recovery flag, which the setter honours) and a restore
+  // (whose backup carries the settings row) do not
+  if (firstOwner) await step("first owner", () => withClient(async (c) => {
     written = true;
     const r = (await c.query("select public.set_first_owner_email($1) as r", [values.FIRST_OWNER_EMAIL])).rows[0]?.r;
     if (!r || (r.status !== "set" && r.status !== "unchanged") || r.first_owner_email !== values.FIRST_OWNER_EMAIL.toLowerCase())
