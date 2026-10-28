@@ -147,6 +147,12 @@ describe("the guard also refuses", () => {
     expect(r.out).toMatch(/FAIL push: push: the CLI did not run \(ENOENT\)/);
     expect(r.report.outcome).toBe("apply failed before the database was changed");
   });
+  it("a push stopped at its time limit (SIGTERM with ETIMEDOUT): the database may have been changed", async () => {
+    const r = await install(world({ cli: { pushError: "ETIMEDOUT" } }));
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL push: push: the CLI was stopped at its time limit/);
+    expect(r.report.outcome).toBe("apply failed after the push started; the database may have been changed");
+  });
   it("a stage that fails: its directory is removed all the same", async () => {
     const w = world();
     let seen = "";

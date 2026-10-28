@@ -112,11 +112,15 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
   };
   const migrations = release.migrations;
   const target = cliTarget(values.SDD_DATABASE_URL, values.SDD_DATABASE_CA_FILE, ambient);
-  // a CLI that never started (ENOENT, EACCES) is told apart from one stopped by a limit and from one that exited
-  const exited = (r) => (r.error === "ENOBUFS" ? "the CLI was stopped (its output passed the bound)"
-    : r.error ? `the CLI did not run (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})`
-    : r.signal ? `the CLI was stopped (${r.signal}; a time limit)` : `the CLI exited ${r.status}`);
-  const started = (r) => !(r.error && r.error !== "ENOBUFS" && r.status === null && !r.signal);
+  // Only these errors mean the CLI never started; anything else (a time limit: ETIMEDOUT with SIGTERM; the output bound:
+  // ENOBUFS; an unknown error) counts as started, so the database may have been changed.
+  const NEVER_STARTED = new Set(["ENOENT", "EACCES", "ENOTDIR", "EPERM", "E2BIG"]);
+  const started = (r) => !NEVER_STARTED.has(r.error);
+  const exited = (r) => (!started(r) ? `the CLI did not run (${r.error})`
+    : r.error === "ETIMEDOUT" ? "the CLI was stopped at its time limit"
+    : r.error === "ENOBUFS" ? "the CLI was stopped (its output passed the bound)"
+    : r.signal ? `the CLI was stopped (${r.signal})`
+    : r.error ? `the CLI failed (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : `the CLI exited ${r.status}`);
 
   let before = [], pending = [];
   await step("migration list (before)", async () => {
@@ -132,9 +136,13 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
   }
 
   async function pushPending() {
-    // the directory exists before staging starts, so a failed stage is removed by the finally above as well
-    dir = mkdtempSync(join(tmpdir(), "sdd-install-"));
-    await step("stage", () => { stage(release.files, release.manifest, migrations, dir); return `${migrations.length} release files written and checked by SHA-256`; });
+    // dir is set before staging writes anything, so a failed stage is removed by the finally above as well; a directory
+    // that cannot be made fails the step (and the report says so) like any other staging failure
+    await step("stage", () => {
+      dir = mkdtempSync(join(tmpdir(), "sdd-install-"));
+      stage(release.files, release.manifest, migrations, dir);
+      return `${migrations.length} release files written and checked by SHA-256`;
+    });
     // --workdir pins the CLI to the staged directory: without it the CLI walks up to the nearest supabase/config.toml and
     // would read another project's migrations when the temporary directory lies inside one
     const cli = async (args) => {

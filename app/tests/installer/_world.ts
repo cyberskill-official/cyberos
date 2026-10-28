@@ -125,6 +125,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
         cli.duringDryRun?.(state);
         return { status: cli.dryRunStatus ?? 0, stdout: `DRY RUN\nWould push these migrations:\n${pending.map((f) => ` • ${f}`).join("\n")}\n${cli.dryRunExtra ?? ""}` };
       }
+      if (cli.pushError === "ETIMEDOUT") return { status: null, signal: "SIGTERM", error: "ETIMEDOUT", stdout: "Applying migration 0001" };   // as spawnSync at its time limit
       if (cli.pushError) return { status: null, error: cli.pushError, stdout: "" };   // the CLI never started
       for (const f of pending.slice(0, cli.pushApplies ?? pending.length)) state.applied.push({ version: f.slice(0, 4), name: f.slice(5, -4) });
       return { status: cli.pushStatus ?? 0, stdout: `Applying migration ${pending.join(", ")}\nFinished supabase db push.` };
