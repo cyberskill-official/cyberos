@@ -62,6 +62,7 @@ export async function deployBuild({ files, links, values, runVercel, ambient = p
     if (!url) throw new DeployError("the CLI printed no deployment URL");
     return { url };
   } finally {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    // cleanup never decides the outcome: a deploy that succeeded stays reported as one
+    if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* left behind: the release's own build output */ }
   }
 }

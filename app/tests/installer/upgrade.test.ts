@@ -71,7 +71,7 @@ function onPglite(db: PGlite, w: World) {
   return w;
 }
 
-async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}) {
+async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}, extra: string[] = []) {
   onPglite(db, w);
   prepare(w);
   const dir = tmp();
@@ -82,7 +82,7 @@ async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"
   w.io.signer = SIGNER.line;
   const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", operator,
-    "--target", r.manifest.version as string, "--backup", backup, "--report", report], w.io);
+    "--target", r.manifest.version as string, "--backup", backup, "--report", report, ...extra], w.io);
   return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, backup, dir };
 }
 const openWindows = async (db: PGlite) => Number((await db.query<{ n: number }>(`select count(*)::int as n from maintenance_windows where ended_at is null`)).rows[0].n);
@@ -103,7 +103,8 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
     expect(await openWindows(db)).toBe(0);
-    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual(["upgrade to sdd 1.0.0"]);
+    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual([`upgrade to sdd 1.0.0, run ${r.report.run}`]);
+    expect(r.report.run).toMatch(/^[0-9a-f]{8}$/);
     expect(w.state.deployed).toBe(true);
     expect(r.report.backup.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(r.report.target).toBe("1.0.0");
@@ -144,18 +145,50 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(await tableRows(target)).toEqual(original);
     expect(w2.state.deployed).toBe(true);   // the release's own application, onto the restored database
   });
-  it("after a failed deploy, the same upgrade run again resumes under the open flag: verify, deploy, flag off", async () => {
+  it("after a failed deploy, the same upgrade run again with --resume resumes under that run's flag: verify, deploy, flag off", async () => {
     const db = await installationAt("0093");
     const first = await runUpgrade(db, world({ deploy: { status: 1 } }));
     expect(first.code).toBe(1);
-    expect(first.report.restore_procedure.join("\n")).toMatch(/If only the deploy failed: fix its cause and run the same upgrade again/);
+    expect(first.report.restore_procedure.join("\n")).toContain(`run the same upgrade again with --resume ${first.report.run}`);
+    const plain = await runUpgrade(db, world());   // without --resume: refused, the run's window untouched
+    expect(plain.out).toMatch(/a recovery is already in progress/);
+    expect(await openWindows(db)).toBe(1);
     const w = world();
-    const again = await runUpgrade(db, w);
+    const again = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", first.report.run]);
     expect(again.code).toBe(0);
-    expect(again.report.steps[0].detail).toMatch(/resuming the earlier attempt under its open recovery flag/);
+    expect(again.report.steps[0].detail).toMatch(new RegExp(`resuming run ${first.report.run} under its open recovery flag`));
     expect(again.report.steps.map((s: { step: string }) => s.step)).not.toContain("backup");
     expect(await openWindows(db)).toBe(0);
     expect(w.state.deployed).toBe(true);
+  });
+  it("--resume is refused, and nothing touched, for a window that is not the named run's or a run that did not finish applying", async () => {
+    const db = await installationAt("0093");
+    await db.query(`select set_maintenance(true, 'upgrade to sdd 1.0.0, run 00000000', $1, $2)`, [U.stephen, randomUUID()]);
+    const other = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "abcdef12"]);
+    expect(other.code).toBe(1);
+    expect(other.out).toMatch(/no open recovery window of run abcdef12 of this upgrade; nothing to resume/);
+    const unfinished = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "00000000"]);
+    expect(unfinished.code).toBe(1);
+    expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0; restore instead/);
+    expect(await openWindows(db)).toBe(1);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
+  });
+  it("a push that fails after it started keeps the flag on and prints the procedure", async () => {
+    const db = await installationAt("0093");
+    const r = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const run = x.io.runCli!;
+      x.io.runCli = async (args, o) => {
+        if (!args.includes("--dry-run")) {
+          await db.exec(readFileSync(join(o.cwd, "supabase", "migrations", "0094_first_owner.sql"), "utf8"));   // part of the push landed
+          throw Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+        }
+        return run(args, o);
+      };
+    });
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("upgrade failed after the push started; the database may have been changed");
+    expect(await openWindows(db)).toBe(1);
+    expect(r.report.restore_procedure.join("\n")).toContain("To bring the database back to the backup taken before this upgrade");
   });
   it("verify failing after apply keeps the flag on and deploys nothing", async () => {
     const db = await installationAt("0093");
@@ -172,6 +205,9 @@ describe("a fault after apply, and the restore procedure", () => {
     const r = await runUpgrade(db, world({ deploy: { status: 1 } }));
     const target = await openLocalAt("0000");
     const w2 = onPglite(target, world());
+    let cliCalls = 0;
+    const run = w2.io.runCli!;
+    w2.io.runCli = async (args, o) => { cliCalls++; return run(args, o); };
     const dir = tmp();
     const archive = archiveOf(realRelease("0.8.0", "0092"));
     const a = join(dir, "sdd-0.8.0.tar.gz");
@@ -184,7 +220,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(w2.output()).toMatch(/the backup was taken at migration 0093, this release ends at 0092/);
     // nothing written: the new project still has no migration table at all
     expect((await target.query<{ p: boolean }>(`select to_regclass('supabase_migrations.schema_migrations') is null as p`)).rows[0].p).toBe(true);
-    expect(w2.calls.cli).toEqual([]);
+    expect(cliCalls).toBe(0);
   });
 });
 

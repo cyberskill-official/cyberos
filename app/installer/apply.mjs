@@ -132,7 +132,8 @@ export async function applyRelease({ release, values, connect, runCli, log = () 
   try {
     if (pending.length) await pushPending();
   } finally {
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    // cleanup never decides the outcome: a directory that cannot be removed must not hide a push that happened
+    if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* left behind: its files are the release's own */ }
   }
 
   async function pushPending() {
