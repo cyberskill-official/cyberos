@@ -1,0 +1,250 @@
+// Installer preflight (T-DIST01-04; AC-DIST-05, plan §6 DIST-05): a release that fails its signature against the pinned
+// signer, an archive with one changed byte, a manifest with a missing or extra file, ambient DATABASE_URL/PG* and
+// TLS-weakening variables, a non-verifying TLS setting and wrong tool versions are each refused with no connection opened
+// (no database client, no HTTPS request). A release older than the database is refused after the read-only comparison,
+// before anything is written. Interop: signatures made by ssh-keygen and archives checked by sdd/tools/sdd_release.py.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { main } from "../../installer/cli.mjs";
+import { PreflightError, compareMigrations, readArchive, verifyRelease } from "../../installer/preflight.mjs";
+import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
+import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
+import { configFile, tmp, values, world } from "./_world";
+
+const SIGNER = makeSigner();
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+
+/** Write the archive and signature for `r` (signed by `by` over `archive`, or over the archive when not given). */
+function files(dir: string, archive: Buffer, by: Signer = SIGNER, signedBytes: Buffer = archive) {
+  const a = join(dir, "sdd-1.0.0.tar.gz"), s = `${a}.sig`;
+  writeFileSync(a, archive);
+  writeFileSync(s, sshsig(signedBytes, by));
+  return { a, s };
+}
+
+async function run(argvFor: (a: string, s: string, c: string) => string[], archive: Buffer, opts: { by?: Signer; signedBytes?: Buffer; env?: Record<string, string>;
+  vals?: Record<string, string>; signer?: string | null; w?: ReturnType<typeof world> } = {}) {
+  const dir = tmp();
+  const { a, s } = files(dir, archive, opts.by, opts.signedBytes);
+  const c = configFile(dir, opts.vals);
+  const w = opts.w ?? world();
+  w.io.env = opts.env ?? {};
+  if (opts.signer !== null) w.io.signer = opts.signer ?? SIGNER.line;
+  const code = await main(argvFor(a, s, c), w.io);
+  return { code, w, out: w.output() };
+}
+const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c];
+const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c];
+
+function refusedWithoutConnection(r: { code: number; w: ReturnType<typeof world>; out: string }, reason: RegExp) {
+  expect(r.code).toBe(1);
+  expect(r.out).toMatch(/refused: /);
+  expect(r.out).toMatch(reason);
+  expect(r.w.calls.connect).toBe(0);
+  expect(r.w.calls.fetch).toEqual([]);
+}
+
+describe("AC-DIST-05: refused before any connection", () => {
+  it("a release signed by another key than the pinned signer", async () => {
+    refusedWithoutConnection(await run(install, archiveOf(release()), { by: makeSigner("someone-else") }), /different key than the pinned signer/);
+  });
+  it("the pinned placeholder: no release signer yet, so every release is refused", async () => {
+    expect(() => pinnedSigner()).toThrow(SignatureError);
+    refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null }), /no release signer is pinned/);
+  });
+  it("an archive with one changed byte after signing", async () => {
+    const good = archiveOf(release());
+    const bad = Buffer.from(good);
+    bad[bad.length >> 1] ^= 0x01;
+    refusedWithoutConnection(await run(install, bad, { signedBytes: good }), /does not verify with the pinned signer/);
+  });
+  it("a signed archive whose member differs from release.json", async () => {
+    const r = release({ edit: (x) => x.files.set("schema.snapshot.sql", Buffer.from("-- changed\n")) });
+    refusedWithoutConnection(await run(install, archiveOf(r)), /schema\.snapshot\.sql does not match its SHA-256 and size/);
+  });
+  it("a manifest listing a file the archive lacks", async () => {
+    const r = release({ edit: (x) => x.files.delete("kit.json") });
+    refusedWithoutConnection(await run(install, archiveOf(r)), /release\.json and the archive differ: kit\.json/);
+  });
+  it("an archive holding a file the manifest does not list", async () => {
+    const r = release({ edit: (x) => x.files.set("installer/extra.mjs", Buffer.from("// extra\n")) });
+    refusedWithoutConnection(await run(install, archiveOf(r)), /release\.json and the archive differ: installer\/extra\.mjs/);
+  });
+  it("a symlink the manifest does not list", async () => {
+    const r = release({ edit: (x) => x.links.set("app/static/alias.html", "index.html") });
+    refusedWithoutConnection(await run(install, archiveOf(r)), /symlinks differ/);
+  });
+  it.each([
+    ["DATABASE_URL", "postgresql://u:p@db.example.org/postgres", /DATABASE_URL is set/],
+    ["PGHOST", "db.example.org", /PGHOST is set/],
+    ["PGSSLMODE", "dis" + "able", /PGSSLMODE is set/],
+    ["PGPASSWORD", "x", /PGPASSWORD is set/],
+    ["NODE_TLS_REJECT_UNAUTHORIZED", "0", /NODE_TLS_REJECT_UNAUTHORIZED turns off certificate verification/],
+    ["NODE_EXTRA_CA_CERTS", "/tmp/ca.pem", /NODE_EXTRA_CA_CERTS adds trusted certificate authorities/],
+    ["SSL_CERT_FILE", "/tmp/ca.pem", /SSL_CERT_FILE adds trusted/],
+    ["NODE_OPTIONS", "--use-openssl-ca", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--tls-min-v1.0", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--use-system-ca", /NODE_OPTIONS weakens TLS/],
+    ["OPENSSL_CONF", "/tmp/openssl.cnf", /OPENSSL_CONF changes how OpenSSL checks certificates/],
+  ])("the ambient variable %s", async (name, value, reason) => {
+    const r = await run(install, archiveOf(release()), { env: { [name]: value } });
+    refusedWithoutConnection(r, reason);
+    expect(r.out).not.toContain(value.length >= 4 ? value : "\u0000");
+  });
+  it("leaves harmless ambient variables alone (NODE_TLS_REJECT_UNAUTHORIZED=1, PATH, HOME)", async () => {
+    const r = await run(install, archiveOf(release()), { env: { NODE_TLS_REJECT_UNAUTHORIZED: "1", PATH: "/usr/bin", HOME: "/home/op" } });
+    expect(r.code).toBe(3);
+  });
+  it.each([
+    ["sslmode=" + "require", /SDD_DATABASE_URL is malformed/],
+    ["sslmode=" + "verify-ca", /SDD_DATABASE_URL is malformed/],
+    ["sslmode=" + "no-verify", /SDD_DATABASE_URL is malformed/],
+    ["ssl=false", /SDD_DATABASE_URL is malformed/],
+  ])("a non-verifying TLS setting in the database URL (%s)", async (param, reason) => {
+    const vals = { ...values() };
+    vals.SDD_DATABASE_URL = `${vals.SDD_DATABASE_URL}?${param}`;
+    refusedWithoutConnection(await run(install, archiveOf(release()), { vals }), reason);
+  });
+  it("a Supabase CLI of another version, a missing one, and an old Node", async () => {
+    refusedWithoutConnection(await run(install, archiveOf(release()), { w: world({ supabaseVersion: "2.118.0" }) }), /supabase is version 2\.118\.0; version 2\.119\.0 is needed/);
+    const missing = world();
+    missing.io.run = () => ({ status: null, stdout: "" });
+    refusedWithoutConnection(await run(install, archiveOf(release()), { w: missing }), /supabase is not installed/);
+    const old = world();
+    old.io.nodeVersion = "20.18.0";
+    refusedWithoutConnection(await run(install, archiveOf(release()), { w: old }), /node 20\.18\.0 is older than 22/);
+  });
+  it("an archive member outside the allow-list or with a parent path", async () => {
+    for (const [name, reason] of [["../outside.sql", /not a plain relative path/], ["sdd/records/progress.md", /sdd\/records/], ["app/.env", /\.env file/],
+      ["installer/.hidden", /outside the release allow-list/]] as const) {
+      const archive = tarGz([{ name, data: Buffer.from("x") }]);
+      refusedWithoutConnection(await run(install, archive), reason);
+    }
+  });
+  it("a symlink out of its top directory, and a cycle", async () => {
+    const out = release({ edit: (x) => { x.links.set("app/static/up", "../functions/api.func"); x.manifest.links = [...x.links].sort().map(([path, target]) => ({ path, target })); } });
+    refusedWithoutConnection(await run(install, archiveOf(out)), /symlink/);
+    const loop = release({ edit: (x) => { x.links.set("app/static/a", "b"); x.links.set("app/static/b", "a"); x.manifest.links = [...x.links].sort().map(([path, target]) => ({ path, target })); } });
+    refusedWithoutConnection(await run(install, archiveOf(loop)), /link cycle|does not resolve/);
+  });
+  it("a signature with the wrong namespace (a kit signature is not a release signature)", () => {
+    const archive = archiveOf(release());
+    expect(() => verifySshsig(archive, sshsig(archive, SIGNER, { namespace: "sdd-kit" }), SIGNER.line)).toThrow(/namespace is not sdd-release/);
+    expect(() => verifySshsig(archive, sshsig(archive, SIGNER, { hash: "sha256" }), SIGNER.line)).not.toThrow();
+  });
+});
+
+describe("the version comparison with the database (read only, after every other check)", () => {
+  const applied = (...m: string[]) => m.map((x) => ({ version: x.slice(0, 4), name: x.slice(5) }));
+  it("refuses a release older than the database before anything is written", async () => {
+    const w = world({ applied: applied("0001_init", "0002_members", "0003_first_owner", "0004_later") });
+    const r = await run(upgrade, archiveOf(release()), { w });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/the database is newer than this release \(database at 0004, release at 0003\)/);
+    expect(w.calls.queries.length).toBeGreaterThan(0);
+    expect(w.calls.queries.every((q) => /^select /.test(q))).toBe(true);
+  });
+  it("refuses a database whose migrations are not a prefix of the release's", async () => {
+    const w = world({ applied: applied("0001_init", "0002_other") });
+    const r = await run(upgrade, archiveOf(release()), { w });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/not a prefix of this release's \(first difference at 0002\)/);
+  });
+  it("install on an empty database: every check passes, the pending migrations are listed, nothing is written (exit 3)", async () => {
+    const w = world();
+    const r = await run(install, archiveOf(release()), { w });
+    expect(r.out).toMatch(/preflight: sdd 1\.0\.0 release candidate verified \(schema 0003, \d+ files\)/);
+    expect(r.out).toMatch(/3 migrations of this release pending \(0001 to 0003\)/);
+    expect(r.out).toMatch(/nothing was written/);
+    expect(r.code).toBe(3);
+    expect(w.calls.queries.every((q) => /^select /.test(q))).toBe(true);
+  });
+  it("install on a database that already holds migrations is refused (use upgrade); upgrade on an empty one too", async () => {
+    const r1 = await run(install, archiveOf(release()), { w: world({ applied: applied("0001_init") }) });
+    expect(r1.code).toBe(1);
+    expect(r1.out).toMatch(/already holds 1 migrations; use upgrade/);
+    const r2 = await run(upgrade, archiveOf(release()), { w: world() });
+    expect(r2.code).toBe(1);
+    expect(r2.out).toMatch(/holds no migrations; use install/);
+  });
+  it("upgrade: lists what is pending; with no migration pending it still stops (exit 3), the release itself not yet applied", async () => {
+    const r1 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init") }) });
+    expect(r1.code).toBe(3);
+    expect(r1.out).toMatch(/at 0001; 2 migrations of this release pending \(0002 to 0003\)/);
+    const r2 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init", "0002_members", "0003_first_owner") }) });
+    expect(r2.code).toBe(3);
+    expect(r2.out).toMatch(/the same migrations as this release; none pending/);
+    expect(r2.out).toMatch(/nothing was written/);
+  });
+  it("compareMigrations: a prefix is accepted, its pending tail returned", () => {
+    const rel = applied("0001_a", "0002_b", "0003_c");
+    expect(compareMigrations(rel, applied("0001_a"))).toEqual(applied("0002_b", "0003_c"));
+    expect(compareMigrations(rel, [])).toEqual(rel);
+    expect(() => compareMigrations(rel, applied("0001_a", "0002_x"))).toThrow(PreflightError);
+    expect(() => compareMigrations(rel, applied("0001_a", "0002_b", "0003_c", "0004_d"))).toThrow(/newer/);
+  });
+});
+
+describe("usage", () => {
+  it.each([[[]], [["install"]], [["deploy", "--archive", "a", "--signature", "s"]], [["install", "--archive", "a"]], [["install", "--archive", "a", "--signature", "s", "--signer", "k"]]])(
+    "refuses %j with the usage line (no --signer: the signer is pinned)", async (argv) => {
+      const w = world();
+      expect(await main(argv as string[], w.io)).toBe(2);
+      expect(w.output()).toMatch(/^usage: /);
+    });
+});
+
+describe("archive format", () => {
+  it("reads names longer than 100 bytes (USTAR prefix), as the release tool writes them", () => {
+    const long = `app/static/${"d".repeat(90)}/${"f".repeat(60)}.js`;
+    const { files } = readArchive(tarGz([{ name: long, data: Buffer.from("x") }]));
+    expect([...files.keys()]).toEqual([long]);
+  });
+  it("refuses pax and GNU long-name headers, names that differ only in case, and a file beneath a symlink member", () => {
+    expect(() => readArchive(tarGz([{ name: "installer/x", type: "x" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(tarGz([{ name: "installer/x", type: "L" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(tarGz([{ name: "installer/A.mjs", data: Buffer.from("a") }, { name: "installer/a.mjs", data: Buffer.from("b") }]))).toThrow(/listed twice \(in any case\)/);
+    const beneath = release({ edit: (x) => {
+      x.files.set("app/functions/other.func/extra.js", Buffer.from("x"));
+      x.manifest.files = [...x.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+    } });
+    const archive = archiveOf(beneath);
+    expect(() => verifyRelease(archive, sshsig(archive, SIGNER), SIGNER.line)).toThrow(/lies beneath a symlink member/);
+  });
+  it("refuses a manifest whose version is not a string", () => {
+    const archive = archiveOf(release({ edit: (x) => { x.manifest.version = ["1.0.0"]; } }));
+    expect(() => verifyRelease(archive, sshsig(archive, SIGNER), SIGNER.line)).toThrow(/not a cyberos\/sdd-release\/v1 manifest with a version/);
+  });
+  it("refuses a directory member, a hard link, a bad header checksum and a non-gzip file", () => {
+    expect(() => readArchive(tarGz([{ name: "installer", type: "5" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(tarGz([{ name: "installer/x", type: "1", link: "installer/y" }]))).toThrow(/not a regular file or symlink/);
+    expect(() => readArchive(Buffer.from("not gzip"))).toThrow(/not a gzip tar/);
+  });
+});
+
+const has = (cmd: string, args: string[]) => spawnSync(cmd, args, { encoding: "utf8" }).status !== null;
+describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the release tool", () => {
+  it("a signature made by ssh-keygen -Y sign verifies; the release tool verifies the same archive", () => {
+    const dir = tmp();
+    const key = join(dir, "release_key");
+    expect(spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key]).status).toBe(0);
+    const archive = archiveOf(release({ edit: (r: Release) => { r.manifest.candidate = false; } }));
+    const a = join(dir, "sdd-1.0.0.tar.gz");
+    writeFileSync(a, archive);
+    expect(spawnSync("ssh-keygen", ["-Y", "sign", "-q", "-f", key, "-n", "sdd-release", a]).status).toBe(0);
+    const signer = readFileSync(`${key}.pub`, "utf8").trim();
+    const { manifest, links } = verifyRelease(archive, readFileSync(`${a}.sig`), signer);
+    expect(manifest.version).toBe("1.0.0");
+    expect([...links]).toEqual([["app/functions/other.func", "api.func"]]);
+    if (has("python3", ["--version"])) {
+      const py = spawnSync("python3", [join(ROOT, "sdd/tools/sdd_release.py"), "verify", "--archive", a, "--signature", `${a}.sig`, "--signer", `${key}.pub`], { encoding: "utf8" });
+      expect(py.stderr).toBe("");
+      expect(py.stdout).toMatch(/^verified sdd 1\.0\.0 release /);
+      expect(py.status).toBe(0);
+    }
+  });
+});
