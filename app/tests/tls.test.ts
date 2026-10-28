@@ -192,14 +192,14 @@ describe("AC-40 source check (app/ and sdd/tools)", () => {
   });
   const rel = (p: string) => relative(join(APP, ".."), p).split("\\").join("/");
   const files = [...walk(APP), ...walk(TOOLS)];
-  const HELPER = new Set(["app/scripts/pg-connect.mjs", "app/scripts/pg-connect.d.mts"]);
+  const HELPER = new Set(["app/installer/pg-connect.mjs", "app/installer/pg-connect.d.mts"]);   // scripts/ re-exports it
   const THIS = "app/tests/tls.test.ts";   // states the refused settings on purpose (section 1)
   const scan = (re: RegExp, keep: (f: string) => boolean) =>
     files.filter((p) => keep(rel(p))).flatMap((p) => readFileSync(p, "utf8").split("\n").map((l, i) => [l, i] as const)
       .filter(([l]) => re.test(l)).map(([, i]) => `${rel(p)}:${i + 1}`));
 
   it("scans the expected trees", () => {
-    expect(files.map(rel)).toEqual(expect.arrayContaining(["app/tests/db.ts", "app/scripts/readonly-checks.mjs", "app/scripts/pg-connect.mjs"]));
+    expect(files.map(rel)).toEqual(expect.arrayContaining(["app/tests/db.ts", "app/scripts/readonly-checks.mjs", "app/scripts/pg-connect.mjs", "app/installer/pg-connect.mjs"]));
     expect(files.some((p) => rel(p).startsWith("sdd/tools/"))).toBe(true);
   });
   it("no `rejectUnauthorized: false` anywhere", () => {

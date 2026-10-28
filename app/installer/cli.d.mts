@@ -7,6 +7,7 @@ export type Io = {
   stderr?: { write(s: string): unknown };
   run?: ToolRun;
   runCli?: import("./apply.mjs").CliRun;
+  loadPgConnect?: () => Promise<unknown>;
   fetch?: typeof fetch;
   connect?: Connect;
   ask?: ((field: Field) => Promise<string | undefined>) | null;

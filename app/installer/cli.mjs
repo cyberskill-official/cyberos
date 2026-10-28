@@ -32,9 +32,11 @@ export { readAppliedMigrations };
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
               "       cli.mjs upgrade --archive FILE --signature FILE [--config FILE]";
 
-// The one way the installer opens a database connection: app/scripts/pg-connect.mjs (verify-full against the given CA).
+// The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
+// which imports `pg` as installer/package.json pins it. Loading it opens no connection.
+const loadPgConnect = () => import("./pg-connect.mjs");
 async function defaultConnect(url, opts) {
-  const { connectClient } = await import("../scripts/pg-connect.mjs");
+  const { connectClient } = await loadPgConnect();
   return connectClient(url, opts);
 }
 
@@ -101,7 +103,10 @@ export async function main(argv, io = {}) {
   if (!opts) { err(USAGE); return 2; }
   const reportPath = opts.mode === "install" ? opts.report ?? "install-report.json" : null;
   try {
-    // (1) preflight: no connection
+    // (1) preflight: no connection. First the installer's own dependency (`pg`, installer/package.json): its absence is
+    // named before anything else runs
+    try { await (io.loadPgConnect ?? loadPgConnect)(); }
+    catch { throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first"); }
     let archive, signature;
     try { archive = readFileSync(opts.archive); signature = readFileSync(opts.signature); }
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
