@@ -134,9 +134,11 @@ export async function main(argv, io = {}) {
     catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       if (opts.target !== release.manifest.version) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${release.manifest.version}); name the release you mean to install`);
-      if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
-      try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }
-      catch { throw new PreflightError(`the directory of ${opts.backup} does not exist or cannot be written`); }
+      if (!opts.resume) {   // a resume takes no backup: the first run's --backup may be named again
+        if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
+        try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }
+        catch { throw new PreflightError(`the directory of ${opts.backup} does not exist or cannot be written`); }
+      }
     }
     if (opts.mode === "restore" && !existsSync(`${opts.backup}/manifest.json`)) throw new PreflightError(`${opts.backup} holds no backup (manifest.json)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
@@ -174,7 +176,9 @@ export async function main(argv, io = {}) {
     if (opts.mode === "upgrade") {
       const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, resume: opts.resume ?? null });
       ({ steps, checks, outcome } = r);
-      extra = { target: opts.target, run: r.runId, recovery_flag_on: r.flagOn,
+      // the flag's state as the database holds it at the end, whatever the run believed
+      const open = await withClient(async (c) => (await c.query("select count(*)::int as n from maintenance_windows where ended_at is null")).rows[0]?.n).catch(() => null);
+      extra = { target: opts.target, run: r.runId, recovery_flag_on: open === null ? r.flagOn : Number(open) > 0,
         backup: r.backup ? { directory: opts.backup, manifest_sha256: r.backup.manifestSha256, migration: r.backup.migration, tables: r.backup.tables, rows: r.backup.rows } : null };
       if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
       done = outcome === "upgraded";

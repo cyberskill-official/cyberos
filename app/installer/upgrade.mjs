@@ -31,8 +31,8 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
   return [
     "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
     ...(deployOnly ? [
-      `If only the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}).`,
-      "It resumes under this run's open flag (no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",
+      `If only the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}) and a new`,
+      "--report path. It resumes under this run's open flag (no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",
     ] : ["To bring the database back to the backup taken before this upgrade:"]),
     "  1. Create a new, empty Supabase project.",
     "  2. Point the hosting project at it (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY in its",
@@ -69,8 +69,9 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   // opened meanwhile, which the upgrade neither adopts nor clears; and it clears only a window that is still its own
   const flag = async (active) => withClient(async (c) => {
     if (!active) {
-      const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows[0]?.reason;
-      if (open !== reason) throw new UpgradeError("the open recovery window is not this upgrade's; S ends it");
+      const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows;
+      if (!open.length) { flagOn = false; return; }   // S ended it already: writes resume, nothing to clear
+      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's; S ends it");
     }
     const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? reason : null, actor, randomUUID()])).rows[0]?.r;
     if (active && r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");

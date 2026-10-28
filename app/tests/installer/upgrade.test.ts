@@ -71,7 +71,7 @@ function onPglite(db: PGlite, w: World) {
   return w;
 }
 
-async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}, extra: string[] = []) {
+async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}, extra: string[] = [], backupDir?: string) {
   onPglite(db, w);
   prepare(w);
   const dir = tmp();
@@ -80,7 +80,7 @@ async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"
   writeFileSync(a, archive);
   writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
   w.io.signer = SIGNER.line;
-  const report = join(dir, "upgrade-report.json"), backup = join(dir, "backup");
+  const report = join(dir, "upgrade-report.json"), backup = backupDir ?? join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", operator,
     "--target", r.manifest.version as string, "--backup", backup, "--report", report, ...extra], w.io);
   return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, backup, dir };
@@ -154,7 +154,9 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(plain.out).toMatch(/a recovery is already in progress/);
     expect(await openWindows(db)).toBe(1);
     const w = world();
-    const again = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", first.report.run]);
+    // the operator names the first run's (existing) backup directory again, as is natural: a resume takes no backup
+    expect(existsSync(first.backup)).toBe(true);
+    const again = await runUpgrade(db, w, realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", first.report.run], first.backup);
     expect(again.code).toBe(0);
     expect(again.report.steps[0].detail).toMatch(new RegExp(`resuming run ${first.report.run} under its open recovery flag`));
     expect(again.report.steps.map((s: { step: string }) => s.step)).not.toContain("backup");
@@ -170,6 +172,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const unfinished = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "00000000"]);
     expect(unfinished.code).toBe(1);
     expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0; restore instead/);
+    expect(unfinished.report.recovery_flag_on).toBe(true);   // as the database holds it: that run's window is still open
     expect(await openWindows(db)).toBe(1);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
   });
