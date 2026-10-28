@@ -51,8 +51,10 @@ class Builder(unittest.TestCase):
         manifest = json.loads(files["release.json"][0])
         self.assertEqual({f["path"] for f in manifest["files"]}, names - {"release.json"})
         top = {n.split("/", 1)[0] if "/" in n else n for n in names}
-        self.assertEqual(top, {"app", "migrations", "schema.snapshot.sql", "privilege-catalog.json", "kit.json", "release-notes.md",
-                               "licence-notice.md", "release.json"})   # a candidate: no installer or operator guide yet
+        self.assertEqual(top, {"app", "migrations", "installer", "schema.snapshot.sql", "privilege-catalog.json", "kit.json", "release-notes.md",
+                               "licence-notice.md", "release.json"})   # a candidate: no operator guide yet (T-DIST01-08)
+        installer = sorted(n[len("installer/"):] for n in names if n.startswith("installer/"))
+        self.assertEqual(installer, sorted(n[len("app/installer/"):] for n in sdd_release.git("ls-files", "app/installer").split()))
         migs = sorted(p.name for p in (HERE.parents[1] / "app/supabase/migrations").glob("*.sql"))
         self.assertEqual(sorted(n[len("migrations/"):] for n in names if n.startswith("migrations/")), migs)
         self.assertEqual(manifest["schema_version"], migs[-1][:4])
