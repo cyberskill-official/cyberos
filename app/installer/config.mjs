@@ -72,7 +72,7 @@ export const FIELDS = [
   { name: "SUPABASE_SERVICE_ROLE_KEY", secret: true, expect: "the project's service-role (or secret) key",
     check: (v) => (/^sb_secret_[A-Za-z0-9_-]{10,}$/.test(v) || (JWT.test(v) && jwtClaims(v)?.role === "service_role") ? v : null) },
   { name: "SDD_DATABASE_URL", secret: true,
-    expect: "the database's postgres:// URL with user and password, on a remote host, sslmode absent or verify-full",
+    expect: "the database's postgres:// URL with user and a password of 12 characters or more, on a remote host, sslmode absent or verify-full",
     check: (v) => {
       let u;
       try { u = new URL(v); } catch { return null; }
@@ -81,6 +81,9 @@ export const FIELDS = [
       const ssl = u.searchParams.get("ssl");
       if (!/^postgres(ql)?:$/.test(u.protocol) || !host || isLocal(host) || !u.username || !u.password) return null;
       if (decode(u.username) === null || decode(u.password) === null) return null;
+      // 12 characters at least: the output filter and the report's secret scan look for the password, and a short one
+      // (four digits) would match a timestamp or a digest by chance and stop the report after a good install
+      if (decode(u.password).length < 12) return null;
       if ((mode !== null && mode !== "verify-full") || ssl === "false" || ssl === "0") return null;
       return v;
     } },

@@ -42,12 +42,15 @@ const runTool = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 30000 });
   return { status: r.status, stdout: r.stdout ?? "" };
 };
+/**
+ * A spawnSync result as apply reads it: {status, signal, error, stdout}. `error` is Node's code: ENOENT or EACCES when
+ * the command never started, ETIMEDOUT (with signal SIGTERM) at the time limit, ENOBUFS past the output bound.
+ */
+export const cliResult = (r) => ({ status: r.status, signal: r.signal ?? null, error: r.error?.code ?? (r.error ? "error" : null), stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` });
 // The pinned Supabase CLI (its version checked in preflight), output and errors together; thirty minutes and 64 MiB of
-// output at most, and a stop for either is reported by its signal.
-const runSupabase = (args, { cwd, env }) => {
-  const r = spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 });
-  return { status: r.status, signal: r.signal ?? null, error: r.error?.code ?? (r.error ? "error" : null), stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
-};
+// output at most.
+const runSupabase = (args, { cwd, env }) =>
+  cliResult(spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }));
 
 function terminalAsk() {
   return async (field) => {

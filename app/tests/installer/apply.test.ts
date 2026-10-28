@@ -7,7 +7,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { main } from "../../installer/cli.mjs";
+import { spawnSync } from "node:child_process";
+import { cliResult, main } from "../../installer/cli.mjs";
 import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
@@ -169,6 +170,21 @@ describe("the guard also refuses", () => {
     await install(w);
     for (const c of w.calls.cli) expect(c.args[c.args.indexOf("--workdir") + 1]).toBe(c.cwd);
     expect(existsSync(w.calls.cli[0].cwd)).toBe(false);
+  });
+});
+
+describe("the CLI runner reads Node's spawn result (real spawnSync)", () => {
+  it("a command that does not exist: never started", () => {
+    const r = cliResult(spawnSync("sdd-no-such-command-installer-test", [], { encoding: "utf8" }));
+    expect([r.status, r.error]).toEqual([null, "ENOENT"]);
+  });
+  it("a command stopped at its time limit: SIGTERM with ETIMEDOUT, so it counts as started", () => {
+    const r = cliResult(spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { encoding: "utf8", timeout: 200 }));
+    expect([r.status, r.signal, r.error]).toEqual([null, "SIGTERM", "ETIMEDOUT"]);
+  });
+  it("a command that exits non-zero: its status, no error", () => {
+    const r = cliResult(spawnSync(process.execPath, ["-e", "process.exit(3)"], { encoding: "utf8" }));
+    expect([r.status, r.signal, r.error]).toEqual([3, null, null]);
   });
 });
 

@@ -75,14 +75,19 @@ describe("each malformed value is named", () => {
     expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
     expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
   });
+  it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
+    const short = `postgresql://postgres:${"2026"}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
+    const p = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: short } }));
+    expect(p.some((x) => x.includes("SDD_DATABASE_URL is malformed") && x.includes("12 characters or more"))).toBe(true);
+  });
   it("accepts the new key formats (sb_publishable_, sb_secret_)", async () => {
     expect(await problems(loadConfig({ file: { ...values(), NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijkl", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" } }))).toEqual([]);
   });
   it("refuses a database or key of another Supabase project than NEXT_PUBLIC_SUPABASE_URL", async () => {
     const other = "zyxwvutsrqponmlkjihg";
-    const p1 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres:pw@db.${other}.supabase.co:5432/postgres` } }));
+    const p1 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres:${DB_PASSWORD}@db.${other}.supabase.co:5432/postgres` } }));
     expect(p1).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
-    const p2 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres.${other}:pw@aws-0-eu-west-1.pooler.supabase.com:5432/postgres` } }));
+    const p2 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres.${other}:${DB_PASSWORD}@aws-0-eu-west-1.pooler.supabase.com:5432/postgres` } }));
     expect(p2).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
     const p3 = await problems(loadConfig({ file: { ...values(), SUPABASE_SERVICE_ROLE_KEY: jwt({ role: "service_role", ref: other }) } }));
     expect(p3).toEqual(["configuration: SUPABASE_SERVICE_ROLE_KEY belongs to another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
