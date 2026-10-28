@@ -4,8 +4,9 @@
 // and read back by restore-export's verifyExport. export_snapshot() refuses while the recovery flag is on (0091 calls
 // maintenance_guard), so the backup is taken just before the flag, together with a fingerprint of every table in the same
 // snapshot; once the flag is on, the fingerprint is read again (plain reads, which the flag does not refuse) and must be
-// equal: no write landed between the backup and the flag. maintenance_windows and request_log are left out of the
-// fingerprint: turning the flag on writes to both.
+// equal: no write landed between the backup and the flag. Left out of the fingerprint: maintenance_windows and request_log,
+// which turning the flag on writes, and object_access_log, which an attachment read writes outside the guard (reads stay
+// allowed during recovery, DEC-126); rows they gain meanwhile are not in the backup.
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import { dirSource, verifyExport } from "./restore-export.mjs";
 export const EXPORT_FORMAT = "cyberos/export/v1";
 const TEXT_FORMS = "TimeZone UTC; DateStyle ISO, YMD; IntervalStyle postgres; extra_float_digits 1; bytea_output hex";
 const TABLE_RE = /^[a-z_][a-z0-9_]*$/;
-const FLAG_WRITES = new Set(["maintenance_windows", "request_log"]);
+const FLAG_WRITES = new Set(["maintenance_windows", "request_log", "object_access_log"]);
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
 export class BackupError extends Error {
@@ -81,7 +82,7 @@ export async function takeBackup(db, { dir, migration, now = new Date() }) {
   }
   if (!snap || !Array.isArray(snap.tables)) throw new BackupError("export_snapshot() returned no tables");
   const exportId = now.toISOString().replace(/[-:.]/g, "");
-  const b = buildBackup(typeof snap === "string" ? JSON.parse(snap) : snap, { identity: "installer-backup", exportId, startedAt: now.toISOString(), migration });
+  const b = buildBackup(snap, { identity: "installer-backup", exportId, startedAt: now.toISOString(), migration });
   mkdirSync(join(dir, "tables"), { recursive: true, mode: 0o700 });
   for (const f of b.files) writeFileSync(join(dir, f.path), f.bytes, { flag: "wx", mode: 0o600 });
   writeFileSync(join(dir, "manifest.json"), b.manifestBytes, { flag: "wx", mode: 0o600 });   // last: no manifest, no backup

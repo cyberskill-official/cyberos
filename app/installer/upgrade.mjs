@@ -12,7 +12,7 @@ import { randomUUID } from "node:crypto";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
 import { DeployError, deployBuild } from "./deploy.mjs";
-import { dirSource, restoreExport } from "./restore-export.mjs";
+import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
 export class UpgradeError extends Error {
@@ -22,16 +22,26 @@ export class UpgradeError extends Error {
 const at = () => new Date().toISOString();
 const code = (e) => [/^(ERR_[A-Z_]{1,40})\b/.exec(String(e?.message ?? ""))?.[1], typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : null].filter(Boolean).join(", ");
 
-/** The restore procedure printed when an upgrade fails after the database changed. */
-export function restoreProcedure({ fromVersion, backupDir, manifestSha256 }) {
+/**
+ * The restore procedure printed when an upgrade fails after the database changed. `backup` is {dir, manifestSha256,
+ * migration} of this attempt, or null when the attempt resumed an earlier one (whose report names its backup).
+ */
+export function restoreProcedure({ backup, target, deployOnly = false }) {
+  const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report>", migration: "<its migration, in that report>" };
   return [
     "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
-    "To bring the database back to the backup taken before this upgrade:",
-    "  1. Create a new, empty Supabase project, and a configuration file naming it (the same values otherwise).",
-    `  2. node installer/cli.mjs restore --archive <the sdd ${fromVersion ?? "release"} archive you upgraded from> --signature <its .sig>`,
-    `       --backup ${backupDir} --manifest-sha256 ${manifestSha256} --config <that file> --operator <your name>`,
-    "  3. Point the application at the new project (its Supabase URL and keys in the hosting settings) and deploy the release you",
-    "     upgraded from with its own installer; the old project stays as it is, for the record.",
+    ...(deployOnly ? [
+      `If only the deploy failed: fix its cause and run the same upgrade again (--target ${target}). It resumes under the open flag`,
+      "(no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",
+    ] : ["To bring the database back to the backup taken before this upgrade:"]),
+    "  1. Create a new, empty Supabase project.",
+    "  2. Point the hosting project at it (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY in its",
+    "     environment settings) and write a configuration file naming it.",
+    `  3. node installer/cli.mjs restore --archive <the release archive whose newest migration is ${b.migration}> --signature <its .sig>`,
+    `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256} --config <that file> --operator <your name>`,
+    "     with that release's own installer: it applies that release, loads the backup, verifies, and deploys that release's application.",
+    "  4. The backup holds the database's schema public only: Supabase Auth accounts and stored files are not in it; the operator",
+    "     guide's recovery section says how to bring those back. The old project stays as it is, for the record.",
   ];
 }
 
@@ -40,7 +50,7 @@ export function restoreProcedure({ fromVersion, backupDir, manifestSha256 }) {
  * a new directory for the backup. Returns {steps, checks, outcome, flagOn, restore, backup}; `restore` holds the procedure
  * lines when the database changed and the upgrade did not complete.
  */
-export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, fromVersion, log = () => {}, ambient = process.env }) {
+export async function upgrade({ release, values, catalog, connect, runCli, runVercel, fetch, operator, backupDir, log = () => {}, ambient = process.env }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -49,11 +59,15 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   const steps = [], checks = [];
   const ok = (step, detail) => steps.push({ step, result: "ok", detail, at: at() });
   const failed = (step, detail) => steps.push({ step, result: "failed", detail, at: at() });
-  let actor, backup, flagOn = false;
+  let actor, backup = null, flagOn = false, resumed = false;
   const target = release.manifest.version;
+  const reason = `upgrade to sdd ${target}`;
+  // the flag is this upgrade's only when set_maintenance answers "set" (it opened the window): "unchanged" means a window S
+  // opened meanwhile, which the upgrade neither adopts nor clears
   const flag = async (active) => withClient(async (c) => {
-    const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? `upgrade to sdd ${target}` : null, actor, randomUUID()])).rows[0]?.r;
-    if (!r || !["set", "unchanged", "cleared"].includes(r.status)) throw new UpgradeError("the recovery flag did not change");
+    const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? reason : null, actor, randomUUID()])).rows[0]?.r;
+    if (active && r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");
+    if (!active && !["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError("the recovery flag did not clear");
     flagOn = active;
   });
   const stopBeforeApply = async (step, detail) => {
@@ -64,55 +78,69 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     }
     return { steps, checks, outcome: "upgrade failed before apply; nothing was changed", flagOn, restore: null, backup };
   };
-  const stopAfterApply = (outcome) => ({ steps, checks, outcome, flagOn, backup,
-    restore: restoreProcedure({ fromVersion, backupDir, manifestSha256: backup.manifestSha256 }) });
+  const stopAfterApply = (outcome, deployOnly = false) => ({ steps, checks, outcome, flagOn: true, backup,
+    restore: restoreProcedure({ backup: backup && { dir: backupDir, manifestSha256: backup.manifestSha256, migration: backup.migration }, target, deployOnly }) });
 
   // authorization: an S names the target (the cli has checked the named version equals the release's)
   try {
-    actor = await withClient(async (c) => (await c.query(`select u.id from users u join org_admins a on a.user_id = u.id where lower(u.email) = lower($1)`, [operator])).rows[0]?.id);
+    // is_org_admin: the database's own test of a current S (the one set_maintenance applies)
+    actor = await withClient(async (c) => (await c.query(`select u.id from users u where lower(u.email) = lower($1) and is_org_admin(u.id)`, [operator])).rows[0]?.id);
     if (!actor) return stopBeforeApply("authorization", "the operator is not an organization admin (S) of this installation");
-    const open = await withClient(async (c) => (await c.query(`select count(*)::int as n from maintenance_windows where ended_at is null`)).rows[0]?.n);
-    if (open) return stopBeforeApply("authorization", "a recovery is already in progress; S ends it first");
-    ok("authorization", `S names the target, sdd ${target}`);
+    const open = await withClient(async (c) => (await c.query(`select reason from maintenance_windows where ended_at is null`)).rows);
+    if (open.length && open[0].reason === reason) {
+      // an earlier attempt of this same upgrade stopped after apply (its deploy failed): resume under its flag
+      resumed = true; flagOn = true;
+      ok("authorization", `S names the target, sdd ${target}; resuming the earlier attempt under its open recovery flag (its report names its backup)`);
+    } else if (open.length) return stopBeforeApply("authorization", "a recovery is already in progress; S ends it first");
+    else ok("authorization", `S names the target, sdd ${target}`);
   } catch (e) { return stopBeforeApply("authorization", `failed (${code(e) || "unexpected"})`); }
 
-  // backup, then the flag, then proof that nothing was written in between
-  try {
+  // backup, then the flag, then proof that nothing was written in between (skipped when resuming: the database is
+  // already under the flag since the first attempt's backup)
+  if (!resumed) try {
     const applied = await withClient(readAppliedMigrations);
     backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none" }));
     ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back`);
   } catch (e) { return stopBeforeApply("backup", e instanceof BackupError ? e.message : `failed (${code(e) || "unexpected"})`); }
-  try { await flag(true); ok("recovery flag on", "writes refused from now on"); }
-  catch (e) { return stopBeforeApply("recovery flag on", `failed (${code(e) || "unexpected"})`); }
-  try {
-    const now = await withClient(fingerprint);
-    const changed = changedTables(backup.fingerprint, now);
-    if (changed.length) return stopBeforeApply("no writes since the backup", `written between the backup and the flag: ${changed.join(", ")}; run the upgrade again`);
-    ok("no writes since the backup", "every table equal to the backup's");
-  } catch (e) { return stopBeforeApply("no writes since the backup", `failed (${code(e) || "unexpected"})`); }
-
-  // apply
-  try {
-    steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false }));
-  } catch (e) {
-    if (!(e instanceof ApplyError)) throw e;
-    steps.push(...(e.steps ?? []));
-    if (!e.written) return stopBeforeApply("apply", "stopped before the push");
-    return stopAfterApply("upgrade failed after the push started; the database may have been changed");
+  if (!resumed) {
+    try { await flag(true); ok("recovery flag on", "writes refused from now on"); }
+    catch (e) { return stopBeforeApply("recovery flag on", e instanceof UpgradeError ? e.message : `failed (${code(e) || "unexpected"})`); }
+    try {
+      const now = await withClient(fingerprint);
+      const changed = changedTables(backup.fingerprint, now);
+      if (changed.length) return stopBeforeApply("no writes since the backup", `written between the backup and the flag: ${changed.join(", ")}; run the upgrade again`);
+      ok("no writes since the backup", "every table equal to the backup's");
+    } catch (e) { return stopBeforeApply("no writes since the backup", `failed (${code(e) || "unexpected"})`); }
   }
 
-  // verify, then deploy only onto a verified database
-  try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
-  catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
-  checks.push(await verifySignIn(values, fetch));
-  if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed");
+  // apply, verify, deploy: from the push on, whatever goes wrong (an unexpected error too) keeps the flag on, prints the
+  // restore procedure and leaves the old application serving
+  let pushed = resumed;
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
-    ok("deploy", `deployed to production (${d.url})`);
+    try {
+      steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false }));
+      pushed = true;
+    } catch (e) {
+      if (!(e instanceof ApplyError)) throw e;
+      steps.push(...(e.steps ?? []));
+      if (!e.written && !resumed) return stopBeforeApply("apply", "stopped before the push");
+      return stopAfterApply("upgrade failed after the push started; the database may have been changed");
+    }
+    try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
+    catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
+    checks.push(await verifySignIn(values, fetch));
+    if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed");
+    try {
+      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+      ok("deploy", `deployed to production (${d.url})`);
+    } catch (e) {
+      failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
+      return stopAfterApply("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
+    }
   } catch (e) {
-    if (!(e instanceof DeployError)) throw e;
-    failed("deploy", e.message);
-    return stopAfterApply("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only");
+    failed("upgrade", `stopped by an unexpected ${typeof e?.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : "error"}${code(e) ? ` (${code(e)})` : ""}`);
+    if (!pushed) return stopBeforeApply("apply", "stopped before the push");
+    return stopAfterApply("upgrade stopped by an unexpected error after apply; the database may have been changed");
   }
 
   // the flag off: the new application serves, writes resume
@@ -128,13 +156,27 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * Restore an upgrade's backup onto a new, empty database: the release it was taken from is applied without the first-owner
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, outcome}.
  */
-export async function restore({ release, values, catalog, connect, runCli, backupDir, manifestSha256, log = () => {}, ambient = process.env }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, backupDir, manifestSha256, log = () => {}, ambient = process.env }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
     try { await c.connect(); return await fn(c); } finally { await c.end?.().catch(() => {}); }
   };
   const steps = [], checks = [];
+  // the backup first, before the new project is touched: its digest, every file, and its schema (the newest migration it
+  // was taken at) equal to this release's, so a wrong archive or a damaged backup uses nothing up
+  try {
+    const v = await verifyExport(dirSource(backupDir), { manifestSha256 });
+    const want = release.migrations.length ? release.migrations[release.migrations.length - 1].version : "none";
+    if (v.manifest?.schema?.migration !== want) {
+      steps.push({ step: "check backup", result: "failed", detail: `the backup was taken at migration ${String(v.manifest?.schema?.migration).replace(/[^0-9a-z]/gi, "")}, this release ends at ${want}: restore it with the release it was taken from`, at: at() });
+      return { steps, checks, outcome: "restore refused before anything was written" };
+    }
+    steps.push({ step: "check backup", result: "ok", detail: `manifest sha256 ${manifestSha256}, every file read back, taken at migration ${want}`, at: at() });
+  } catch (e) {
+    steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
+    return { steps, checks, outcome: "restore refused before anything was written" };
+  }
   try { steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false })); }
   catch (e) {
     if (!(e instanceof ApplyError)) throw e;
@@ -150,5 +192,14 @@ export async function restore({ release, values, catalog, connect, runCli, backu
   }
   try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
   catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
-  return { steps, checks, outcome: checks.every((c) => c.ok) ? "restored" : "restore failed verify" };
+  if (!checks.every((c) => c.ok)) return { steps, checks, outcome: "restore failed verify; the application was not deployed" };
+  // the release's own application, onto the restored database (the hosting project already points at it, step 2)
+  try {
+    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+    steps.push({ step: "deploy", result: "ok", detail: `deployed to production (${d.url})`, at: at() });
+  } catch (e) {
+    steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
+    return { steps, checks, outcome: "restored and verified; the deploy failed, deploy this release's application again" };
+  }
+  return { steps, checks, outcome: "restored" };
 }

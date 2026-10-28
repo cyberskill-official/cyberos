@@ -1,4 +1,4 @@
-// Types for scripts/restore-export.mjs (the restore of a 30-minute logical export, T-PLAN02-06), so TypeScript tests can import it.
+// Types for installer/restore-export.mjs (the restore of a logical export, T-PLAN02-06; carried by the installer, T-DIST01-06).
 export declare const EXPORT_FORMAT: string;
 export declare const MIGRATION_SEEDED: Record<string, number>;
 export declare class RestoreRefused extends Error {}

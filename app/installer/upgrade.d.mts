@@ -6,9 +6,9 @@ import type { DeclaredEntry } from "./sweep.mjs";
 import type { Check } from "./verify.mjs";
 type Release = { manifest: Manifest; files: Map<string, Buffer>; links: Map<string, string>; migrations: Migration[] };
 export declare class UpgradeError extends Error {}
-export declare function restoreProcedure(o: { fromVersion?: string | null; backupDir: string; manifestSha256: string }): string[];
+export declare function restoreProcedure(o: { backup: { dir: string; manifestSha256: string; migration: string } | null; target: string; deployOnly?: boolean }): string[];
 export declare function upgrade(o: { release: Release; values: Record<string, string>; catalog: readonly DeclaredEntry[]; connect: Connect; runCli: CliRun; runVercel: CliRun;
-  fetch: typeof globalThis.fetch; operator: string; backupDir: string; fromVersion?: string | null; log?: (line: string) => void; ambient?: Record<string, string | undefined> }):
+  fetch: typeof globalThis.fetch; operator: string; backupDir: string; log?: (line: string) => void; ambient?: Record<string, string | undefined> }):
   Promise<{ steps: Step[]; checks: Check[]; outcome: string; flagOn: boolean; restore: string[] | null; backup?: { manifestSha256: string; migration: string; tables: number; rows: number } }>;
-export declare function restore(o: { release: Release; values: Record<string, string>; catalog: readonly DeclaredEntry[]; connect: Connect; runCli: CliRun; backupDir: string;
+export declare function restore(o: { release: Release; values: Record<string, string>; catalog: readonly DeclaredEntry[]; connect: Connect; runCli: CliRun; runVercel: CliRun; backupDir: string;
   manifestSha256: string; log?: (line: string) => void; ambient?: Record<string, string | undefined> }): Promise<{ steps: Step[]; checks: Check[]; outcome: string }>;

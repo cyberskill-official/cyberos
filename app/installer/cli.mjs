@@ -169,14 +169,14 @@ export async function main(argv, io = {}) {
     let steps = [], checks = [], outcome, extra = {}, done;
     const world = { release, values, catalog, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env };
     if (opts.mode === "upgrade") {
-      const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup, fromVersion: null });
+      const r = await upgrade({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, operator: opts.operator.trim(), backupDir: opts.backup });
       ({ steps, checks, outcome } = r);
       extra = { target: opts.target, recovery_flag_on: r.flagOn,
         backup: r.backup ? { directory: opts.backup, manifest_sha256: r.backup.manifestSha256, migration: r.backup.migration, tables: r.backup.tables, rows: r.backup.rows } : null };
       if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
       done = outcome === "upgraded";
     } else if (opts.mode === "restore") {
-      ({ steps, checks, outcome } = await restore({ ...world, backupDir: opts.backup, manifestSha256: opts.manifestSha256 }));
+      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, backupDir: opts.backup, manifestSha256: opts.manifestSha256 }));
       extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 } };
       done = outcome === "restored";
     } else try {

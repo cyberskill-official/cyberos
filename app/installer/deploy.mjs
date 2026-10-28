@@ -48,9 +48,11 @@ export const deploymentUrl = (output) => String(output).match(/https:\/\/[A-Za-z
  * signal, error, stdout}. Returns {url}; throws DeployError. The working directory is removed afterwards.
  */
 export async function deployBuild({ files, links, values, runVercel, ambient = process.env, log = () => {} }) {
-  const dir = mkdtempSync(join(tmpdir(), "sdd-deploy-"));
+  let dir;
   try {
-    writeBuildOutput(files, links, dir);
+    // any failure here (a full disk, a refused path) is a deploy failure: nothing reached production
+    try { dir = mkdtempSync(join(tmpdir(), "sdd-deploy-")); writeBuildOutput(files, links, dir); }
+    catch (e) { throw e instanceof DeployError ? e : new DeployError(`the build output could not be written (${typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "error"})`); }
     const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"].filter((k) => ambient[k] !== undefined).map((k) => [k, ambient[k]]));
     Object.assign(env, { VERCEL_TOKEN: values.VERCEL_TOKEN, VERCEL_ORG_ID: values.VERCEL_ORG_ID, VERCEL_PROJECT_ID: values.VERCEL_PROJECT_ID, VERCEL_TELEMETRY_DISABLED: "1" });
     const r = await runVercel(["deploy", "--prebuilt", "--prod", "--yes", "--cwd", dir], { cwd: dir, env });
@@ -60,6 +62,6 @@ export async function deployBuild({ files, links, values, runVercel, ambient = p
     if (!url) throw new DeployError("the CLI printed no deployment URL");
     return { url };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (dir) rmSync(dir, { recursive: true, force: true });
   }
 }

@@ -39,7 +39,15 @@ async function installationAt(upTo: string): Promise<PGlite> {
   await recordTable(db);
   for (const n of NAMES.filter((x) => x.slice(0, 4) <= upTo)) await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [n.slice(0, 4), n.slice(5)]);
   const { project } = await seed(db);
-  await db.query(`insert into decisions (project_id, kind, actor_id, summary) select $1, 'note', $2, 'seeded decision' where exists (select 1 from information_schema.columns where table_name = 'decisions' and column_name = 'summary')`, [project, U.stephen]).catch(() => {});
+  // a record, a decision and an attachment, so the comparison after the upgrade has something to compare (AC-DIST-04)
+  const sha = "a".repeat(64), subject = "b".repeat(64);
+  await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 12, 'text/plain', $2, $3)`, [sha, `evidence/${project}/${sha}`, U.stephen]);
+  await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [sha, project, U.stephen]);
+  const pkg = (await db.query<{ id: string }>(`insert into packages (project_id, title, created_by) values ($1, 'Seeded package', $2) returning id`, [project, U.stephen])).rows[0].id;
+  const rev = (await db.query<{ id: string }>(`insert into package_revisions (package_id, project_id, rev, content, content_sha256, status, created_by)
+    values ($1, $2, 1, '{}'::jsonb, $3, 'approved', $4) returning id`, [pkg, project, subject, U.stephen])).rows[0].id;
+  await db.query(`insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, request_id)
+    values ($1, $2, $3, 1, 'approve', $4, $5, $6)`, [project, pkg, rev, subject, U.stephen, randomUUID()]);
   return db;
 }
 const recordTable = (db: PGlite) => db.exec(`create schema if not exists supabase_migrations;
@@ -83,6 +91,7 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
   it("keeps every record, decision and other row, applies the rest, deploys, and clears the flag", async () => {
     const db = await installationAt(from);
     const before = await tableRows(db, FLAG_TABLES);
+    for (const t of ["decisions", "package_revisions", "objects", "object_bindings", "projects", "users"]) expect((before[t] as unknown[]).length, t).toBeGreaterThan(0);
     const w = world();
     const r = await runUpgrade(db, w);
     expect(r.out).toMatch(/upgraded: database verified, application deployed, recovery flag off \(sdd 1\.0\.0\)/);
@@ -113,7 +122,8 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(await openWindows(db)).toBe(1);
     expect(w.state.deployed).toBe(false);
     expect(r.report.recovery_flag_on).toBe(true);
-    expect(r.out).toMatch(/To bring the database back to the backup taken before this upgrade/);
+    expect(r.out).toMatch(/If only the deploy failed: fix its cause and run the same upgrade again/);
+    expect(r.out).toMatch(/To go back instead, restore:/);
     expect(r.report.restore_procedure.join("\n")).toContain(`--manifest-sha256 ${r.report.backup.manifest_sha256}`);
 
     // the procedure: the release upgraded from, restored onto a new, empty project
@@ -132,6 +142,49 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(w2.output()).toMatch(/restored: the backup is loaded and verified \(sdd 0\.9\.0\)/);
     expect(code).toBe(0);
     expect(await tableRows(target)).toEqual(original);
+    expect(w2.state.deployed).toBe(true);   // the release's own application, onto the restored database
+  });
+  it("after a failed deploy, the same upgrade run again resumes under the open flag: verify, deploy, flag off", async () => {
+    const db = await installationAt("0093");
+    const first = await runUpgrade(db, world({ deploy: { status: 1 } }));
+    expect(first.code).toBe(1);
+    expect(first.report.restore_procedure.join("\n")).toMatch(/If only the deploy failed: fix its cause and run the same upgrade again/);
+    const w = world();
+    const again = await runUpgrade(db, w);
+    expect(again.code).toBe(0);
+    expect(again.report.steps[0].detail).toMatch(/resuming the earlier attempt under its open recovery flag/);
+    expect(again.report.steps.map((s: { step: string }) => s.step)).not.toContain("backup");
+    expect(await openWindows(db)).toBe(0);
+    expect(w.state.deployed).toBe(true);
+  });
+  it("verify failing after apply keeps the flag on and deploys nothing", async () => {
+    const db = await installationAt("0093");
+    const w = world({ google: false });
+    const r = await runUpgrade(db, w);
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("upgrade failed verify after apply; the new application was not deployed");
+    expect(await openWindows(db)).toBe(1);
+    expect(w.state.deployed).toBe(false);
+    expect(r.report.restore_procedure.join("\n")).toContain("whose newest migration is 0093");
+  });
+  it("restore refuses a backup taken at another migration than the release's, before writing anything", async () => {
+    const db = await installationAt("0093");
+    const r = await runUpgrade(db, world({ deploy: { status: 1 } }));
+    const target = await openLocalAt("0000");
+    const w2 = onPglite(target, world());
+    const dir = tmp();
+    const archive = archiveOf(realRelease("0.8.0", "0092"));
+    const a = join(dir, "sdd-0.8.0.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w2.io.signer = SIGNER.line;
+    const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--report", join(dir, "restore-report.json")], w2.io);
+    expect(code).toBe(1);
+    expect(w2.output()).toMatch(/the backup was taken at migration 0093, this release ends at 0092/);
+    // nothing written: the new project still has no migration table at all
+    expect((await target.query<{ p: boolean }>(`select to_regclass('supabase_migrations.schema_migrations') is null as p`)).rows[0].p).toBe(true);
+    expect(w2.calls.cli).toEqual([]);
   });
 });
 
@@ -163,6 +216,28 @@ describe("the upgrade stops before apply, the flag cleared and nothing changed",
     expect(await openWindows(db)).toBe(0);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
     expect(w.state.deployed).toBe(false);
+  });
+  it("when S opens a recovery window while the backup is taken: the upgrade does not adopt it, nor clear it", async () => {
+    const db = await installationAt("0093");
+    let opened = false;
+    const r = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const connect = x.io.connect!;
+      x.io.connect = (url, o) => {
+        const c = connect(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+        const q = c.query;
+        c.query = async (sql: string, params?: unknown[]) => {
+          if (!opened && sql.includes("set_maintenance") && params?.[0] === true) {
+            opened = true;
+            await db.query(`select set_maintenance(true, 'S drill', $1, $2)`, [U.stephen, randomUUID()]);
+          }
+          return q(sql, params);
+        };
+        return c as never;
+      };
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL recovery flag on: another recovery window is open; S ends it first/);
+    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S drill"]);
   });
   it("when the operator is not an organization admin", async () => {
     const db = await installationAt("0093");
