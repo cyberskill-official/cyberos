@@ -1,0 +1,189 @@
+// Installer configuration (T-DIST01-04; ADR-009 Decision 2; REQ-DIST-05). Every value of the installation configuration
+// (app/src/config/installation.ts, T-DIST01-01) plus what the installer itself needs: the database URL and its CA, the
+// project's public and service keys, the Google OAuth client. Each value is read from the operator's configuration file
+// (git-ignored, readable by its owner only), else the environment, else asked for on a terminal. There are no defaults: a
+// missing or malformed value is named and stops the run. A secret is never printed or put in an error; errors name the
+// variable only. The checks follow installation.ts, and a test keeps the two in step; the installer is stricter where
+// a real installation needs it (https only, no local database).
+import { X509Certificate } from "node:crypto";
+import { readFileSync, statSync } from "node:fs";
+
+export class ConfigError extends Error {
+  constructor(problems) {
+    super(`configuration: ${problems.map((p) => `${p.variable} ${p.reason}`).join("; ")}`);
+    this.name = "ConfigError";
+    this.problems = problems;
+  }
+}
+
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const isDomain = (d) => {
+  const labels = d.split(".");
+  return d.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && /^[a-z]{2,63}$/.test(labels[labels.length - 1]);
+};
+const httpsOrigin = (raw) => {
+  let u;
+  try { u = new URL(raw); } catch { return null; }
+  if (u.protocol !== "https:" || u.username || u.password || u.pathname !== "/" || u.search || u.hash || raw.includes("?") || raw.includes("#")) return null;
+  return u.origin;
+};
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|::1)$|\.localhost$/;
+const JWT = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const jwtClaims = (t) => { try { return JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString("utf8")); } catch { return null; } };
+/** The project ref a Supabase URL or database URL names, or null. */
+const supabaseRef = (host, user = "") => {
+  let m = /^([a-z0-9]{20})\.supabase\.co$/.exec(host) || /^db\.([a-z0-9]{20})\.supabase\.co$/.exec(host);
+  if (m) return m[1];
+  m = /\.pooler\.supabase\.com$/.test(host) ? /^[a-z_]+\.([a-z0-9]{20})$/.exec(user) : null;
+  return m ? m[1] : null;
+};
+
+/**
+ * The values, in the order they are asked for. `check(value, values)` returns the normalized value or null when
+ * malformed; `secret` values are never printed and stay out of anything written.
+ */
+export const FIELDS = [
+  { name: "APP_ORIGIN", expect: "the application's origin, https://<host>[:port] with no path", check: httpsOrigin },
+  { name: "GOOGLE_WORKSPACE_DOMAIN", expect: "the Google Workspace domain people sign in with, e.g. example.org",
+    check: (v) => (isDomain(v.toLowerCase()) ? v.toLowerCase() : null) },
+  { name: "ORGANIZATION_NAME", expect: "the organization's name, 1 to 200 characters on one line",
+    // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
+    check: (v) => (v.length <= 200 && !/[\u0000-\u001f\u007f]/.test(v) ? v : null) },
+  { name: "FIRST_OWNER_EMAIL", expect: "the first owner's email address, inside GOOGLE_WORKSPACE_DOMAIN",
+    check: (v, all) => {
+      const e = v.toLowerCase();
+      const m = /^([a-z0-9.!#$%&'*+/=?^_`{|}~-]+)@([^@\s]+)$/.exec(e);
+      const domain = all.GOOGLE_WORKSPACE_DOMAIN?.toLowerCase();
+      return m && !m[1].startsWith(".") && !m[1].endsWith(".") && !m[1].includes("..") && m[2] === domain ? e : null;
+    } },
+  { name: "NEXT_PUBLIC_SUPABASE_URL", expect: "the Supabase project URL, https://<ref>.supabase.co with no path", check: httpsOrigin },
+  { name: "NEXT_PUBLIC_SUPABASE_ANON_KEY", expect: "the project's public (anon or publishable) key, never the service key",
+    check: (v) => (/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(v) || (JWT.test(v) && jwtClaims(v)?.role === "anon") ? v : null) },
+  { name: "SUPABASE_SERVICE_ROLE_KEY", secret: true, expect: "the project's service-role (or secret) key",
+    check: (v) => (/^sb_secret_[A-Za-z0-9_-]{10,}$/.test(v) || (JWT.test(v) && jwtClaims(v)?.role === "service_role") ? v : null) },
+  { name: "SDD_DATABASE_URL", secret: true,
+    expect: "the database's postgres:// URL with user and password, on a remote host, sslmode absent or verify-full",
+    check: (v) => {
+      let u;
+      try { u = new URL(v); } catch { return null; }
+      const host = u.searchParams.get("host") ?? decodeURIComponent(u.hostname);
+      const mode = u.searchParams.get("sslmode");
+      const ssl = u.searchParams.get("ssl");
+      if (!/^postgres(ql)?:$/.test(u.protocol) || !host || LOCAL.test(host.toLowerCase()) || host.startsWith("/") || !u.username || !u.password) return null;
+      if ((mode !== null && mode !== "verify-full") || ssl === "false" || ssl === "0") return null;
+      return v;
+    } },
+  { name: "SDD_DATABASE_CA_FILE", expect: "the path of the database's CA certificate (PEM), current and a CA",
+    check: (v) => {
+      try {
+        const cert = new X509Certificate(readFileSync(v));
+        return cert.ca && new Date(cert.validTo) > new Date() && new Date(cert.validFrom) <= new Date() ? v : null;
+      } catch { return null; }
+    } },
+  { name: "GOOGLE_OAUTH_CLIENT_ID", expect: "the Google OAuth client ID, <number>-<id>.apps.googleusercontent.com",
+    check: (v) => (/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v) ? v : null) },
+  { name: "GOOGLE_OAUTH_CLIENT_SECRET", secret: true, expect: "the Google OAuth client secret, one token without spaces",
+    check: (v) => (/^[A-Za-z0-9_-]{10,}$/.test(v) ? v : null) },
+];
+const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
+
+/** Parse a KEY=VALUE file (# comments, optional matching quotes); an unknown or repeated key is refused by name. */
+export function parseConfigFile(text) {
+  const out = {}, problems = [];
+  for (const [i, raw] of text.split(/\r?\n/).entries()) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^([A-Z][A-Z0-9_]*)\s*=\s*(.*)$/.exec(line);
+    if (!m) { problems.push({ variable: `line ${i + 1}`, reason: "is not KEY=VALUE" }); continue; }
+    let v = m[2];
+    if (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v[v.length - 1] === v[0]) v = v.slice(1, -1);
+    if (!BY_NAME.has(m[1])) problems.push({ variable: m[1], reason: "is not a configuration value the installer knows" });
+    else if (m[1] in out) problems.push({ variable: m[1], reason: "is set twice in the file" });
+    else out[m[1]] = v;
+  }
+  if (problems.length) throw new ConfigError(problems);
+  return out;
+}
+
+/** Read the configuration file, refusing one that others can read (it holds secrets). */
+export function readConfigFile(path, platform = process.platform) {
+  let text, mode;
+  try { text = readFileSync(path, "utf8"); mode = statSync(path).mode; } catch { throw new ConfigError([{ variable: "--config", reason: "names a file that cannot be read" }]); }
+  if (platform !== "win32" && mode & 0o077) throw new ConfigError([{ variable: "--config", reason: "names a file others can read; chmod 600 it" }]);
+  return parseConfigFile(text);
+}
+
+/**
+ * Every value, from `file` (an object from readConfigFile), else `env`, else `ask(field)` when given; then each checked.
+ * Throws ConfigError naming every missing, ambiguous or malformed value; returns {name: value}.
+ */
+export async function loadConfig({ file = {}, env = {}, ask } = {}) {
+  const raw = {}, problems = [];
+  for (const f of FIELDS) {
+    const fromFile = file[f.name]?.trim(), fromEnv = env[f.name]?.trim();
+    if (fromFile && fromEnv && fromFile !== fromEnv) { problems.push({ variable: f.name, reason: "is set in both the file and the environment, differently" }); continue; }
+    let v = fromFile || fromEnv;
+    if (!v && ask) v = (await ask(f))?.trim();
+    if (!v) problems.push({ variable: f.name, reason: `is not set (${f.expect})` });
+    else raw[f.name] = v;
+  }
+  const values = {};
+  for (const f of FIELDS) {
+    if (!(f.name in raw)) continue;
+    const v = f.check(raw[f.name], raw);
+    if (v === null) problems.push({ variable: f.name, reason: `is malformed (${f.expect})` });
+    else values[f.name] = v;
+  }
+  if (!problems.length) {
+    const ref = supabaseRef(new URL(values.NEXT_PUBLIC_SUPABASE_URL).hostname);
+    const db = new URL(values.SDD_DATABASE_URL);
+    const dbRef = supabaseRef(db.searchParams.get("host") ?? db.hostname, decodeURIComponent(db.username));
+    if (ref && dbRef && ref !== dbRef) problems.push({ variable: "SDD_DATABASE_URL", reason: "names another Supabase project than NEXT_PUBLIC_SUPABASE_URL" });
+    for (const k of ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY"]) {
+      const claimRef = JWT.test(values[k]) ? jwtClaims(values[k])?.ref : undefined;
+      if (ref && claimRef && claimRef !== ref) problems.push({ variable: k, reason: "belongs to another Supabase project than NEXT_PUBLIC_SUPABASE_URL" });
+    }
+  }
+  if (problems.length) throw new ConfigError(problems);
+  return values;
+}
+
+/** The secret values of a configuration, for the output filter. */
+export function secretValues(values) {
+  return FIELDS.filter((f) => f.secret && values[f.name]).map((f) => values[f.name]);
+}
+
+const keyHeaders = (key) => (JWT.test(key) ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });
+
+/**
+ * Check the values against the world: the application origin answers over HTTPS (any HTTP status; the certificate is
+ * verified), the project accepts the public key and the service key, and the database accepts a TLS connection verified
+ * against the configured CA. `fetch` and `connect(url, {ca})` (a pg client from app/scripts/pg-connect.mjs) are passed
+ * in. Throws ConfigError naming every value that failed; nothing it reads is printed.
+ */
+export async function verifyConfig(values, { fetch, connect, timeoutMs = 15000 }) {
+  const problems = [];
+  const call = async (url, init) => fetch(url, { redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs), ...init });
+  try { await call(values.APP_ORIGIN, { method: "HEAD" }); }
+  catch { problems.push({ variable: "APP_ORIGIN", reason: "is not reachable over HTTPS with a verified certificate" }); }
+  const supabase = values.NEXT_PUBLIC_SUPABASE_URL;
+  for (const [variable, path] of [["NEXT_PUBLIC_SUPABASE_ANON_KEY", "/auth/v1/settings"], ["SUPABASE_SERVICE_ROLE_KEY", "/auth/v1/admin/users?page=1&per_page=1"]]) {
+    try {
+      const r = await call(`${supabase}${path}`, { headers: keyHeaders(values[variable]) });
+      await r.body?.cancel?.();
+      if (r.status !== 200) problems.push({ variable, reason: `was not accepted by the project at NEXT_PUBLIC_SUPABASE_URL (HTTP ${r.status})` });
+    } catch { problems.push({ variable: "NEXT_PUBLIC_SUPABASE_URL", reason: "is not reachable over HTTPS with a verified certificate" }); }
+  }
+  let client;
+  try {
+    client = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8"), connectionTimeoutMillis: timeoutMs });
+    await client.connect();
+    await client.query("select 1");
+  } catch (e) {
+    const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? `, ${e.code}` : "";
+    problems.push({ variable: "SDD_DATABASE_URL", reason: `did not accept a connection verified against SDD_DATABASE_CA_FILE${code}` });
+  } finally {
+    await client?.end?.().catch(() => {});
+  }
+  if (problems.length) throw new ConfigError([...new Map(problems.map((p) => [`${p.variable} ${p.reason}`, p])).values()]);
+}

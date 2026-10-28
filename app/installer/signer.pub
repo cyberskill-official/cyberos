@@ -1,0 +1,3 @@
+# The release signer pinned in this installer (ADR-009 Decision 1): one ssh-ed25519 public key line, the key that signs
+# sdd releases (ssh-keygen -Y sign -n sdd-release). No key is pinned yet: the release key and its custody come with
+# T-DIST01-12 (kit-key-custody). Until a key line is added here, the installer refuses every release.
