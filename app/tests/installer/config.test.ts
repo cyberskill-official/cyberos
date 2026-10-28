@@ -68,7 +68,9 @@ describe("each malformed value is named", () => {
     ["SDD_DATABASE_CA_FILE", "/nonexistent/ca.pem"], ["SDD_DATABASE_CA_FILE", join(__dirname, "config.test.ts")],
     ["GOOGLE_OAUTH_CLIENT_ID", "client-id"], ["GOOGLE_OAUTH_CLIENT_SECRET", "has a space"],
   ];
-  it.each(cases)("%s = %j", async (name, value) => {
+  // the title names the case by number, never by value: a test report is stored as evidence and secret-scanned, and a
+  // fixture shaped like a key (a JWT) in a title would read as a leaked credential
+  it.each(cases)("%s, malformed case %#", async (name, value) => {
     const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
     expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
     expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
