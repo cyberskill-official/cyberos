@@ -29,7 +29,7 @@ export function parseCatalog(bytes) {
 }
 
 /** The database checks, on `db` (inside readOnly for a live database). `migrations` are the release's, in order. */
-export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail }) {
+export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail, firstOwnerRequired = true }) {
   const checks = [];
   const check = (name, ok, detail) => checks.push({ name, ok, detail });
 
@@ -48,10 +48,17 @@ export async function verifyDatabase(db, { migrations, catalog, firstOwnerEmail 
   const anon = swept.undeclared.filter((u) => (u.grantee === "anon" || u.grantee === "PUBLIC") && u.kind === "function");
   check("anon executes nothing beyond the catalog", anon.length === 0, anon.length ? anon.map((u) => `${u.grantee} ${u.object}`).join("; ") : "none");
 
-  const rows = (await db.query(`select first_owner_email from public.installation_settings where id = 1`)).rows;
-  const stored = rows[0]?.first_owner_email ?? null;
-  check("first owner", stored !== null && stored === String(firstOwnerEmail ?? "").toLowerCase(),
-    stored === null ? "no first owner email in installation_settings" : stored === String(firstOwnerEmail ?? "").toLowerCase() ? "the configured email is set" : "installation_settings names another email than FIRST_OWNER_EMAIL");
+  // install: the configured email must be set. upgrade and restore (firstOwnerRequired false): an installation from
+  // before 0094 has no settings row, or no settings table, and its first-owner step is closed once an S exists
+  const table = (await db.query(`select to_regclass('public.installation_settings') is not null as present`)).rows[0]?.present;
+  const stored = table ? (await db.query(`select first_owner_email from public.installation_settings where id = 1`)).rows[0]?.first_owner_email ?? null : null;
+  const want = String(firstOwnerEmail ?? "").toLowerCase();
+  if (stored !== null) check("first owner", stored === want, stored === want ? "the configured email is set" : "installation_settings names another email than FIRST_OWNER_EMAIL");
+  else if (firstOwnerRequired) check("first owner", false, "no first owner email in installation_settings");
+  else {
+    const s = Number((await db.query(`select count(*)::int as n from public.org_admins`)).rows[0]?.n ?? 0);
+    check("first owner", s > 0, s > 0 ? "no first-owner settings; the step is closed, an organization admin exists" : "no first-owner settings and no organization admin");
+  }
   return checks;
 }
 

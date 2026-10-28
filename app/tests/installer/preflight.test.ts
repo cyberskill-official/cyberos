@@ -39,7 +39,8 @@ async function run(argvFor: (a: string, s: string, c: string) => string[], archi
 }
 const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c, "--operator", "Test Operator",
   "--report", join(dirname(a), "install-report.json")];
-const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c];
+const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c, "--operator", "owner@example.org",
+  "--target", "1.0.0", "--backup", join(dirname(a), "backup"), "--report", join(dirname(a), "upgrade-report.json")];
 
 function refusedWithoutConnection(r: { code: number; w: ReturnType<typeof world>; out: string }, reason: RegExp) {
   expect(r.code).toBe(1);
@@ -160,7 +161,7 @@ describe("the version comparison with the database (read only, after every other
     const r = await run(install, archiveOf(release()), { w });
     expect(r.out).toMatch(/preflight: sdd 1\.0\.0 release candidate verified \(schema 0003, \d+ files\)/);
     expect(r.out).toMatch(/3 migrations of this release pending \(0001 to 0003\)/);
-    expect(r.out).toMatch(/installed: sdd 1\.0\.0/);
+    expect(r.out).toMatch(/installed: database verified and application deployed \(sdd 1\.0\.0\)/);
     expect(r.code).toBe(0);
   });
   it("install on a database that already holds migrations is refused (use upgrade); upgrade on an empty one too", async () => {
@@ -171,14 +172,9 @@ describe("the version comparison with the database (read only, after every other
     expect(r2.code).toBe(1);
     expect(r2.out).toMatch(/holds no migrations; use install/);
   });
-  it("upgrade: lists what is pending; with no migration pending it still stops (exit 3), the release itself not yet applied", async () => {
+  it("upgrade lists what is pending before it starts (its order is tested in upgrade.test.ts)", async () => {
     const r1 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init") }) });
-    expect(r1.code).toBe(3);
     expect(r1.out).toMatch(/at 0001; 2 migrations of this release pending \(0002 to 0003\)/);
-    const r2 = await run(upgrade, archiveOf(release()), { w: world({ applied: applied("0001_init", "0002_members", "0003_first_owner") }) });
-    expect(r2.code).toBe(3);
-    expect(r2.out).toMatch(/the same migrations as this release; none pending/);
-    expect(r2.out).toMatch(/nothing was written/);
   });
   it("compareMigrations: a prefix is accepted, its pending tail returned", () => {
     const rel = applied("0001_a", "0002_b", "0003_c");

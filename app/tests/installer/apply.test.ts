@@ -35,7 +35,7 @@ describe("apply on an empty database", () => {
     const r = await install(w);
     expect(r.code).toBe(0);
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual([
-      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner"]);
+      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner", "deploy"]);
     expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
     expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
     expect(w.state.firstOwner).toBe("owner@example.org");
@@ -225,7 +225,7 @@ describe("end to end on PGlite: install, verify and report", () => {
       x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
     } });
     const out = await install(w, r);
-    expect(out.out).toMatch(/installed: sdd 1\.0\.0/);
+    expect(out.out).toMatch(/installed: database verified and application deployed \(sdd 1\.0\.0\)/);
     expect(out.code).toBe(0);
     const rep = out.report;
     expect(rep.format).toBe("cyberos/sdd-install-report/v1");

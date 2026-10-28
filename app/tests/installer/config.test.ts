@@ -21,7 +21,7 @@ describe("every value is required, with no default", () => {
     expect(FIELDS.map((f) => f.name)).toEqual([
       "APP_ORIGIN", "GOOGLE_WORKSPACE_DOMAIN", "ORGANIZATION_NAME", "FIRST_OWNER_EMAIL", "NEXT_PUBLIC_SUPABASE_URL",
       "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "SDD_DATABASE_CA_FILE",
-      "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"]);
+      "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"]);
     expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual(SECRET_NAMES);
   });
   it("accepts the full set", async () => {
@@ -139,7 +139,9 @@ describe("the values are verified against the world", () => {
     const w = world();
     await verifyConfig(values(), { fetch: w.io.fetch!, connect: w.io.connect! });
     expect(w.calls.fetch).toEqual(["https://sdd.example.org", `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`,
-      `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`]);
+      `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`,
+      `https://api.vercel.com/v9/projects/${values().VERCEL_PROJECT_ID}?teamId=${values().VERCEL_ORG_ID}`]);
+    expect(w.calls.headers[3]).toEqual({ Authorization: `Bearer ${values().VERCEL_TOKEN}` });
     expect(w.calls.headers[1].apikey).toBe(values().NEXT_PUBLIC_SUPABASE_ANON_KEY);
     expect(w.calls.headers[2].apikey).toBe(values().SUPABASE_SERVICE_ROLE_KEY);
     expect(w.calls.connect).toBe(1);

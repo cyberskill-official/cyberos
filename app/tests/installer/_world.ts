@@ -1,7 +1,7 @@
 // A fictitious installation for the installer tests (T-DIST01-04): a configuration on a reserved domain, and a world whose
 // HTTPS and database calls are recorded, so each test can assert which connections were opened and what was sent.
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,8 @@ export const jwt = (claims: object) => `${b64({ alg: "HS256", typ: "JWT" })}.${b
 export const CA_FILE = fileURLToPath(new URL("../../supabase/prod-ca-2021.crt", import.meta.url));
 /** The fictitious database password, assembled at run time so no source line reads as a credential to the secret scan. */
 export const DB_PASSWORD = ["Db", "Secret", "Passw0rd"].join("-");
+/** The fictitious Vercel token, assembled at run time for the same reason. */
+export const VERCEL_TOKEN_FIXTURE = ["vercelfixture", "tokenmarker", "0123"].join("");
 
 /** Valid values; the secrets are distinct strings a test can look for in the output. */
 export function values(): Record<string, string> {
@@ -29,9 +31,12 @@ export function values(): Record<string, string> {
     SDD_DATABASE_CA_FILE: CA_FILE,
     GOOGLE_OAUTH_CLIENT_ID: "123456789012-abcdef0123456789.apps.googleusercontent.com",
     GOOGLE_OAUTH_CLIENT_SECRET: "GOCSPX-oauth-secret-marker",
+    VERCEL_TOKEN: VERCEL_TOKEN_FIXTURE,
+    VERCEL_ORG_ID: "team_abcdefghijklmnop",
+    VERCEL_PROJECT_ID: "prj_abcdefghijklmnopqrst",
   };
 }
-export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET"];
+export const SECRET_NAMES = ["SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN"];
 
 const made: string[] = [];
 /** A new temporary directory, remembered so the reports written into it are scanned at the end (scanReports). */
@@ -72,8 +77,9 @@ export function configFile(dir: string, vals: Record<string, string> = values())
 
 export type World = {
   io: Io & { stdout: { write(s: string): void }; stderr: { write(s: string): void } };
-  calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string; staged: string[] }[] };
-  state: { applied: Migration[]; firstOwner: string | null };
+  calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string; staged: string[] }[];
+    vercel: { args: string[]; env: Record<string, string>; cwd: string; built: boolean }[] };
+  state: { applied: Migration[]; firstOwner: string | null; deployed: boolean };
   output: () => string;
 };
 
@@ -82,16 +88,22 @@ export type World = {
  * `applied` and the first owner's email, and the Supabase CLI lists and "pushes" the files staged in its work directory.
  * Database queries are answered by what they read; anything else answers no rows.
  */
-export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", google = true, cli = {} }:
-  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; google?: boolean;
+export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, cli = {}, deploy = {} }:
+  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; deploy?: { status?: number };
     cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void; pushError?: string } } = {}): World {
-  const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [] };
-  const state: World["state"] = { applied: [...applied], firstOwner: null };
+  const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [], vercel: [] };
+  const state: World["state"] = { applied: [...applied], firstOwner: null, deployed: false };
   let text = "";
   const sink = { write: (s: string) => { text += s; } };
   const io: World["io"] = {
     env: {}, stdout: sink, stderr: sink, ask: null, nodeVersion: "22.11.0",
-    run: () => ({ status: 0, stdout: `${supabaseVersion}\n` }),
+    run: (cmd: string) => ({ status: 0, stdout: cmd === "vercel" ? `Vercel CLI ${vercelVersion}\n${vercelVersion}\n` : `${supabaseVersion}\n` }),
+    runVercel: (args, { cwd, env }) => {
+      calls.vercel.push({ args, env, cwd, built: existsSync(join(cwd, ".vercel", "output", "config.json")) });
+      if (deploy.status && deploy.status !== 0) return { status: deploy.status, stdout: "Error: deployment failed" };
+      state.deployed = true;
+      return { status: 0, stdout: "Inspect: https://vercel.com/x/y\nProduction: https://sdd-example-abc123.vercel.app [3s]\n" };
+    },
     fetch: (async (url: string | URL, init?: RequestInit) => {
       calls.fetch.push(String(url));
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });

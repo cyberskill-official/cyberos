@@ -13,5 +13,5 @@ export declare const listedFiles: (output: string) => string[];
 export declare function applyRelease(args: {
   release: { manifest: Manifest; files: Map<string, Buffer>; migrations: Migration[] };
   values: Record<string, string>; connect: Connect; runCli: CliRun; log?: (line: string) => void;
-  stage?: typeof stageMigrations; ambient?: Record<string, string | undefined>;
+  stage?: typeof stageMigrations; ambient?: Record<string, string | undefined>; firstOwner?: boolean;
 }): Promise<Step[]>;

@@ -98,6 +98,13 @@ export const FIELDS = [
     check: (v) => (/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v) ? v : null) },
   { name: "GOOGLE_OAUTH_CLIENT_SECRET", secret: true, expect: "the Google OAuth client secret, one token without spaces",
     check: (v) => (/^[A-Za-z0-9_-]{10,}$/.test(v) ? v : null) },
+  // the application's hosting (deploy, Stephen's choice A): the token reaches only the Vercel CLI's environment
+  { name: "VERCEL_TOKEN", secret: true, expect: "a Vercel access token that can deploy the project, one token without spaces",
+    check: (v) => (/^[A-Za-z0-9_-]{20,}$/.test(v) ? v : null) },
+  { name: "VERCEL_ORG_ID", expect: "the Vercel team or account id that owns the project (team_... or the account's id)",
+    check: (v) => (/^(team_)?[A-Za-z0-9]{10,}$/.test(v) ? v : null) },
+  { name: "VERCEL_PROJECT_ID", expect: "the Vercel project id, prj_...",
+    check: (v) => (/^prj_[A-Za-z0-9]{10,}$/.test(v) ? v : null) },
 ];
 const BY_NAME = new Map(FIELDS.map((f) => [f.name, f]));
 
@@ -193,6 +200,13 @@ export async function verifyConfig(values, { fetch, connect, timeoutMs = 15000 }
       if (r.status !== 200) problems.push({ variable, reason: `was not accepted by the project at NEXT_PUBLIC_SUPABASE_URL (HTTP ${r.status})` });
     } catch { problems.push({ variable: "NEXT_PUBLIC_SUPABASE_URL", reason: "is not reachable over HTTPS with a verified certificate" }); }
   }
+  // the Vercel token reads the configured project (and so can deploy to it); its answer is not printed
+  try {
+    const team = values.VERCEL_ORG_ID.startsWith("team_") ? `?teamId=${encodeURIComponent(values.VERCEL_ORG_ID)}` : "";
+    const r = await call(`https://api.vercel.com/v9/projects/${encodeURIComponent(values.VERCEL_PROJECT_ID)}${team}`, { headers: { Authorization: `Bearer ${values.VERCEL_TOKEN}` } });
+    await r.body?.cancel?.();
+    if (r.status !== 200) problems.push({ variable: "VERCEL_TOKEN", reason: `cannot read VERCEL_PROJECT_ID in VERCEL_ORG_ID (HTTP ${r.status})` });
+  } catch { problems.push({ variable: "VERCEL_TOKEN", reason: "the Vercel API is not reachable over HTTPS with a verified certificate" }); }
   let client;
   try {
     client = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8"), connectionTimeoutMillis: timeoutMs });
