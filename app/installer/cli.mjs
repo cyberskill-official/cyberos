@@ -22,6 +22,7 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
+import { DeployError, deployBuild } from "./deploy.mjs";
 import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
 import { ReportError, buildReport, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
@@ -53,6 +54,9 @@ export const cliResult = (r) => ({ status: r.status, signal: r.signal ?? null, e
 // output at most.
 const runSupabase = (args, { cwd, env }) =>
   cliResult(spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }));
+// The pinned Vercel CLI (deploy), the same bounds.
+const runVercelCli = (args, { cwd, env }) =>
+  cliResult(spawnSync("vercel", args, { cwd, env, encoding: "utf8", timeout: 1800000, maxBuffer: 64 * 1024 * 1024 }));
 
 function terminalAsk() {
   return async (field) => {
@@ -162,6 +166,16 @@ export async function main(argv, io = {}) {
       }
       checks.push(await verifySignIn(values, fetchFn));
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
+      if (outcome === "installed") {   // (5b) the application build, only onto a verified database
+        try {
+          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, ambient: env, log: out });
+          steps.push({ step: "deploy", result: "ok", detail: `deployed to production (${d.url})`, at: new Date().toISOString() });
+        } catch (e) {
+          if (!(e instanceof DeployError)) throw e;
+          steps.push({ step: "deploy", result: "failed", detail: e.message, at: new Date().toISOString() });
+          outcome = "deploy failed; the database is installed, the application is not deployed";
+        }
+      }
     } catch (e) {
       if (!(e instanceof ApplyError)) throw e;
       steps = e.steps ?? steps;
@@ -176,7 +190,7 @@ export async function main(argv, io = {}) {
     secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
     const digest = writeReport(reportPath, report, named);
     out(`report: ${reportPath} sha256 ${digest}`);
-    out(outcome === "installed" ? "installed: sdd " + release.manifest.version + "; deploy the application build as the operator guide says" : `not installed: ${outcome}`);
+    out(outcome === "installed" ? `installed: sdd ${release.manifest.version}, database verified and application deployed` : `not installed: ${outcome}`);
     return outcome === "installed" ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }

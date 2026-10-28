@@ -8,6 +8,7 @@ export type Io = {
   run?: ToolRun;
   runCli?: import("./apply.mjs").CliRun;
   loadPgConnect?: () => Promise<unknown>;
+  runVercel?: import("./apply.mjs").CliRun;
   fetch?: typeof fetch;
   connect?: Connect;
   ask?: ((field: Field) => Promise<string | undefined>) | null;

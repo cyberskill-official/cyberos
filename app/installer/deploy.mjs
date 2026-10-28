@@ -1,0 +1,65 @@
+// Installer deploy (T-DIST01-06, install-deploy; ADR-009 Decisions 2 and 3; Stephen's choice A, 2026-10-29 03:15 +07): the
+// release's prebuilt application output (the archive's app/, the Vercel Build Output API's tree) is written to a private
+// directory as .vercel/output and deployed to production with the pinned Vercel CLI (`vercel deploy --prebuilt --prod`).
+// The token, organization and project come from the configuration and reach the CLI only in its environment (VERCEL_TOKEN,
+// VERCEL_ORG_ID, VERCEL_PROJECT_ID), never as an argument. Files are written before links, every path and link target is
+// checked to stay inside the tree, and nothing is written through a link. A deploy that fails leaves the deployment that
+// was serving in place: production moves only when the CLI succeeds.
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+
+export class DeployError extends Error {
+  constructor(message) { super(`deploy: ${message}`); this.name = "DeployError"; }
+}
+
+const inside = (root, p) => { const r = relative(root, p); return r !== "" && !r.startsWith("..") && !r.startsWith(sep) && !r.includes(`..${sep}`); };
+
+/** Write the release's app/ members to <dir>/.vercel/output (files, then links). Returns the output directory. */
+export function writeBuildOutput(files, links, dir) {
+  const out = join(dir, ".vercel", "output");
+  mkdirSync(out, { recursive: true });
+  const target = (name) => {
+    const p = resolve(out, name.slice("app/".length));
+    if (!inside(out, p)) throw new DeployError(`${name} lies outside the build output`);
+    return p;
+  };
+  const app = [...files.keys()].filter((n) => n.startsWith("app/")).sort();
+  if (!app.includes("app/config.json")) throw new DeployError("the release holds no application build (app/config.json)");
+  for (const name of app) {
+    const p = target(name);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, files.get(name), { flag: "wx", mode: 0o644 });   // wx: never through an existing file or link
+  }
+  for (const [name, link] of [...links].filter(([n]) => n.startsWith("app/")).sort()) {
+    const p = target(name);
+    if (!inside(out, resolve(dirname(p), link))) throw new DeployError(`${name} links outside the build output`);
+    mkdirSync(dirname(p), { recursive: true });
+    symlinkSync(link, p);
+  }
+  return out;
+}
+
+/** The deployment URL the CLI prints (its last https URL), or null. */
+export const deploymentUrl = (output) => String(output).match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/g)?.pop() ?? null;
+
+/**
+ * Deploy the release's application build to production. `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
+ * signal, error, stdout}. Returns {url}; throws DeployError. The working directory is removed afterwards.
+ */
+export async function deployBuild({ files, links, values, runVercel, ambient = process.env, log = () => {} }) {
+  const dir = mkdtempSync(join(tmpdir(), "sdd-deploy-"));
+  try {
+    writeBuildOutput(files, links, dir);
+    const env = Object.fromEntries(["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"].filter((k) => ambient[k] !== undefined).map((k) => [k, ambient[k]]));
+    Object.assign(env, { VERCEL_TOKEN: values.VERCEL_TOKEN, VERCEL_ORG_ID: values.VERCEL_ORG_ID, VERCEL_PROJECT_ID: values.VERCEL_PROJECT_ID, VERCEL_TELEMETRY_DISABLED: "1" });
+    const r = await runVercel(["deploy", "--prebuilt", "--prod", "--yes", "--cwd", dir], { cwd: dir, env });
+    for (const line of String(r.stdout ?? "").split("\n")) if (line.trim()) log(`  vercel: ${line}`);
+    if (r.status !== 0) throw new DeployError(r.error ? `the CLI did not complete (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : r.signal ? `the CLI was stopped (${r.signal})` : `the CLI exited ${r.status}`);
+    const url = deploymentUrl(r.stdout);
+    if (!url) throw new DeployError("the CLI printed no deployment URL");
+    return { url };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

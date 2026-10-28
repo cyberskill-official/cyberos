@@ -14,7 +14,8 @@ const VERSION = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
 // The tools the installer runs, and the versions it accepts (Supabase CLI: the version pinned for migrations, DEC-066).
 export const NODE_MAJOR_MIN = 22;
-export const TOOLS = [{ name: "supabase", args: ["--version"], version: "2.119.0" }];
+export const TOOLS = [{ name: "supabase", args: ["--version"], version: "2.119.0" },
+  { name: "vercel", args: ["--version"], version: "58.5.1" }];   // deploy, Stephen's choice A (2026-10-29)
 
 export class PreflightError extends Error {
   constructor(message) { super(message); this.name = "PreflightError"; }

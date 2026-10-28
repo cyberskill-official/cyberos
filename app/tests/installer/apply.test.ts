@@ -35,7 +35,7 @@ describe("apply on an empty database", () => {
     const r = await install(w);
     expect(r.code).toBe(0);
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual([
-      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner"]);
+      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner", "deploy"]);
     expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
     expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
     expect(w.state.firstOwner).toBe("owner@example.org");
