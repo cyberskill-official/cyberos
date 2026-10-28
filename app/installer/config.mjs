@@ -177,7 +177,7 @@ const keyHeaders = (key) => (JWT.test(key) ? { apikey: key, Authorization: `Bear
 /**
  * Check the values against the world: the application origin answers over HTTPS (any HTTP status; the certificate is
  * verified), the project accepts the public key and the service key, and the database accepts a TLS connection verified
- * against the configured CA. `fetch` and `connect(url, {ca})` (a pg client from app/scripts/pg-connect.mjs) are passed
+ * against the configured CA. `fetch` and `connect(url, {ca})` (a pg client from installer/pg-connect.mjs) are passed
  * in. Throws ConfigError naming every value that failed; nothing it reads is printed.
  */
 export async function verifyConfig(values, { fetch, connect, timeoutMs = 15000 }) {
