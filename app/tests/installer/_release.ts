@@ -61,7 +61,8 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
     ["app/functions/api.func/index.js", Buffer.from("export default () => new Response('ok');\n")],
     ["installer/cli.mjs", Buffer.from("// installer\n")],
     ["schema.snapshot.sql", Buffer.from("-- schema\n")],
-    ["privilege-catalog.json", Buffer.from("[]\n")],
+    // a catalog of platform entries only: tolerated when held, never required, so the fake world's empty sweep passes
+    ["privilege-catalog.json", Buffer.from(JSON.stringify([{ grantee: "anon", kind: "default", object: "default:supabase_admin:public:tables", privilege: "*", platform: true, reason: "test" }]) + "\n")],
     ["kit.json", Buffer.from('{"name":"sdd-kit","version":"0.2.0"}\n')],
     ["release-notes.md", Buffer.from("# Notes\n")],
     ["licence-notice.md", Buffer.from("# Licence notice\n")],

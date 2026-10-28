@@ -1,0 +1,168 @@
+// Installer apply (T-DIST01-05; ADR-009 Decision 2 "Apply"; AC-DIST-02, AC-DIST-03): the guard applies exactly the release's
+// files through the pinned CLI (password only in the child's PGPASSWORD, sslmode=verify-full and the configured CA in the
+// URL), refuses before the push when the dry run lists anything but the pending files in order or the database changed
+// since, reads the list back equal to the release's, and writes the first owner's email. End to end on PGlite: install,
+// verify and the report, from a signed release.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { main } from "../../installer/cli.mjs";
+import { ApplyError, cliTarget, listedFiles, stageMigrations } from "../../installer/apply.mjs";
+import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
+import { CA_FILE, DB_PASSWORD, configFile, tmp, values, world, type World } from "./_world";
+import { RELEASE_MIGRATIONS, installed } from "./_installed";
+
+const SIGNER = makeSigner();
+
+async function install(w: World, r: Release = release(), extra: string[] = []) {
+  const dir = tmp();
+  const archive = archiveOf(r);
+  const a = join(dir, "sdd.tar.gz");
+  writeFileSync(a, archive);
+  writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+  w.io.signer = SIGNER.line;
+  const report = join(dir, "install-report.json");
+  const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Test Operator", "--report", report, ...extra], w.io);
+  return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, archive };
+}
+
+describe("apply on an empty database", () => {
+  it("runs the guard's steps in order and writes the first owner's email", async () => {
+    const w = world();
+    const r = await install(w);
+    expect(r.code).toBe(0);
+    expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual([
+      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "first owner"]);
+    expect(r.report.steps.every((s: { result: string }) => s.result === "ok")).toBe(true);
+    expect(w.state.applied.map((m) => m.version)).toEqual(["0001", "0002", "0003"]);
+    expect(w.state.firstOwner).toBe("owner@example.org");
+  });
+  it("gives the CLI a password-free URL with verify-full and the CA, and the password only in PGPASSWORD", async () => {
+    const w = world();
+    w.io.env = { PATH: "/usr/bin", HOME: "/home/op", SOME_TOKEN: "unrelated-ambient-value" };
+    await install(w);
+    expect(w.calls.cli.map((c) => c.args.slice(0, 3).join(" "))).toEqual(["db push --dry-run", "db push --yes"]);
+    for (const c of w.calls.cli) {
+      const url = new URL(c.args[c.args.indexOf("--db-url") + 1]);
+      expect(url.password).toBe("");
+      expect(url.searchParams.get("sslmode")).toBe("verify-full");
+      expect(url.searchParams.get("sslrootcert")).toBe(CA_FILE);
+      expect(c.env.PGPASSWORD).toBe(DB_PASSWORD);
+      expect(c.env.PGSSLMODE).toBe("verify-full");
+      expect(Object.keys(c.env).filter((k) => !k.startsWith("PG")).sort()).toEqual(expect.not.arrayContaining(["SOME_TOKEN"]));
+      expect(readdirSync(join(c.cwd, "supabase", "migrations"))).toEqual(["0001_init.sql", "0002_members.sql", "0003_first_owner.sql"]);
+    }
+  });
+});
+
+describe("the guard refuses", () => {
+  it("a dry run that lists another file: nothing is pushed", async () => {
+    const w = world({ cli: { dryRunExtra: " • 0099_unexpected.sql" } });
+    const r = await install(w);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL dry run: dry run: it lists 4 files, not exactly the 3 pending files in order/);
+    expect(w.calls.cli.map((c) => c.args[2])).toEqual(["--dry-run"]);
+    expect(r.report.outcome).toBe("apply failed before the database was changed");
+    expect(w.state.applied).toEqual([]);
+    expect(w.state.firstOwner).toBeNull();
+  });
+  it("a CLI that fails the dry run", async () => {
+    const r = await install(world({ cli: { dryRunStatus: 1 } }));
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("apply failed before the database was changed");
+  });
+  it("a push that fails: the report says the database was changed", async () => {
+    const w = world({ cli: { pushStatus: 1 } });
+    const r = await install(w);
+    expect(r.code).toBe(1);
+    expect(r.report.outcome).toBe("apply failed after the database was changed");
+    expect(r.report.steps.at(-1)).toMatchObject({ step: "push", result: "failed" });
+    expect(w.state.firstOwner).toBeNull();
+  });
+  it("a push after which the list is not the release's", async () => {
+    const w = world({ cli: { pushApplies: 1 } });
+    const r = await install(w);
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/FAIL migration list \(after\): migration list \(after\): 1 applied, not the release's 3/);
+  });
+  it("a report path that already exists, before any connection", async () => {
+    const w = world();
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    writeFileSync(join(dir, "install-report.json"), "earlier\n");
+    w.io.signer = SIGNER.line;
+    const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "install-report.json")], w.io);
+    expect(code).toBe(1);
+    expect(w.output()).toMatch(/already exists; a report is never overwritten/);
+    expect(w.calls.connect).toBe(0);
+    expect(readFileSync(join(dir, "install-report.json"), "utf8")).toBe("earlier\n");
+  });
+  it("an install without an operator, or an upgrade given one (usage)", async () => {
+    const w = world();
+    expect(await main(["install", "--archive", "a", "--signature", "s"], w.io)).toBe(2);
+    expect(await main(["install", "--archive", "a", "--signature", "s", "--operator", " "], w.io)).toBe(2);
+    expect(await main(["upgrade", "--archive", "a", "--signature", "s", "--operator", "Op"], w.io)).toBe(2);
+  });
+  it("a staged file whose bytes differ from release.json", () => {
+    const r = release();
+    r.manifest.files = (r.manifest.files as { path: string; sha256: string; size: number }[]).map((f) => (f.path === "migrations/0002_members.sql" ? { ...f, sha256: "0".repeat(64) } : f));
+    const migrations = [{ version: "0001", name: "init" }, { version: "0002", name: "members" }];
+    expect(() => stageMigrations(r.files, r.manifest as never, migrations, tmp())).toThrow(ApplyError);
+    expect(() => stageMigrations(r.files, r.manifest as never, migrations, tmp())).toThrow(/0002_members\.sql on disk differs from release\.json/);
+  });
+});
+
+describe("helpers", () => {
+  it("cliTarget keeps the host, user and other parameters, drops the password and any TLS parameter", () => {
+    const t = cliTarget("postgresql://postgres.abcdefghijklmnopqrst:p%40ss-word@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&application_name=sdd", CA_FILE, { PATH: "/bin", PGHOST: "x" });
+    const u = new URL(t.url);
+    expect([u.username, u.password, u.hostname, u.port, u.pathname]).toEqual(["postgres.abcdefghijklmnopqrst", "", "aws-0-eu-west-1.pooler.supabase.com", "5432", "/postgres"]);
+    expect(u.searchParams.get("application_name")).toBe("sdd");
+    expect(t.env).toEqual({ PATH: "/bin", PGPASSWORD: "p@ss-word", PGSSLMODE: "verify-full", PGSSLROOTCERT: CA_FILE });
+    expect(t.secrets).toEqual(["p@ss-word", "p%40ss-word"]);
+  });
+  it("listedFiles reads the dry run's file names in order", () => {
+    expect(listedFiles("Would push these migrations:\n • 0083_a.sql\n • 0084_b_c.sql\nFinished.")).toEqual(["0083_a.sql", "0084_b_c.sql"]);
+    expect(listedFiles("Remote database is up to date.")).toEqual([]);
+  });
+});
+
+describe("end to end on PGlite: install, verify and report", () => {
+  it("installs a signed release with the repository's migrations and catalog; the report lists what AC-DIST-02 asks", async () => {
+    // the migrated schema stands in for what the CLI applies; the CLI's list starts empty and no first owner is set
+    const db = await installed({ record: false, owner: null });
+    const w = world();
+    w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
+    w.io.runCli = async (args, { cwd }) => {
+      const staged = readdirSync(join(cwd, "supabase", "migrations")).sort();
+      const applied = (await db.query<{ v: string }>(`select version || '_' || name || '.sql' as v from supabase_migrations.schema_migrations`)).rows.map((x) => x.v);
+      const pending = staged.filter((f) => !applied.includes(f));
+      if (args.includes("--dry-run")) return { status: 0, stdout: pending.map((f) => ` • ${f}`).join("\n") };
+      for (const f of pending) await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [f.slice(0, 4), f.slice(5, -4)]);
+      return { status: 0, stdout: "Finished supabase db push." };
+    };
+    const catalog = Buffer.from(JSON.stringify(PRIVILEGE_CATALOG) + "\n");
+    const r = release({ migrations: RELEASE_MIGRATIONS.map((m) => `${m.version}_${m.name}`), edit: (x) => {
+      x.files.set("privilege-catalog.json", catalog);
+      x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+    } });
+    const out = await install(w, r);
+    expect(out.out).toMatch(/installed: sdd 1\.0\.0/);
+    expect(out.code).toBe(0);
+    const rep = out.report;
+    expect(rep.format).toBe("cyberos/sdd-install-report/v1");
+    expect(rep.release).toMatchObject({ version: "1.0.0", archive_sha256: createHash("sha256").update(out.archive).digest("hex") });
+    expect(rep.schema_version).toBe(RELEASE_MIGRATIONS.at(-1)!.version);
+    expect(rep.configuration_digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(rep.operator).toBe("Test Operator");
+    expect(rep.files.length).toBe(r.files.size);
+    expect(rep.checks.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
+      ["migrations", true], ["row-level security", true], ["privilege catalog", true], ["anon executes nothing beyond the catalog", true], ["first owner", true], ["sign-in", true]]);
+    expect((await db.query<{ e: string }>(`select first_owner_email as e from installation_settings`)).rows[0].e).toBe(values().FIRST_OWNER_EMAIL);
+  });
+});

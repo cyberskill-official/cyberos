@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
@@ -37,7 +37,8 @@ async function run(argvFor: (a: string, s: string, c: string) => string[], archi
   const code = await main(argvFor(a, s, c), w.io);
   return { code, w, out: w.output() };
 }
-const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c];
+const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c, "--operator", "Test Operator",
+  "--report", join(dirname(a), "install-report.json")];
 const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c];
 
 function refusedWithoutConnection(r: { code: number; w: ReturnType<typeof world>; out: string }, reason: RegExp) {
@@ -97,7 +98,7 @@ describe("AC-DIST-05: refused before any connection", () => {
   });
   it("leaves harmless ambient variables alone (NODE_TLS_REJECT_UNAUTHORIZED=1, PATH, HOME)", async () => {
     const r = await run(install, archiveOf(release()), { env: { NODE_TLS_REJECT_UNAUTHORIZED: "1", PATH: "/usr/bin", HOME: "/home/op" } });
-    expect(r.code).toBe(3);
+    expect(r.code).toBe(0);
   });
   it.each([
     ["sslmode=" + "require", /SDD_DATABASE_URL is malformed/],
@@ -154,14 +155,13 @@ describe("the version comparison with the database (read only, after every other
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/not a prefix of this release's \(first difference at 0002\)/);
   });
-  it("install on an empty database: every check passes, the pending migrations are listed, nothing is written (exit 3)", async () => {
+  it("install on an empty database: every check passes, the pending migrations are listed, then applied (T-DIST01-05)", async () => {
     const w = world();
     const r = await run(install, archiveOf(release()), { w });
     expect(r.out).toMatch(/preflight: sdd 1\.0\.0 release candidate verified \(schema 0003, \d+ files\)/);
     expect(r.out).toMatch(/3 migrations of this release pending \(0001 to 0003\)/);
-    expect(r.out).toMatch(/nothing was written/);
-    expect(r.code).toBe(3);
-    expect(w.calls.queries.every((q) => /^select /.test(q))).toBe(true);
+    expect(r.out).toMatch(/installed: sdd 1\.0\.0/);
+    expect(r.code).toBe(0);
   });
   it("install on a database that already holds migrations is refused (use upgrade); upgrade on an empty one too", async () => {
     const r1 = await run(install, archiveOf(release()), { w: world({ applied: applied("0001_init") }) });

@@ -1,33 +1,35 @@
 #!/usr/bin/env node
-// The installer (T-DIST01-04; ADR-009 Decision 2; REQ-DIST-05, REQ-DIST-06; AC-DIST-05):
-//   node installer/cli.mjs install|upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig [--config FILE]
+// The installer (T-DIST01-04, T-DIST01-05; ADR-009 Decision 2; REQ-DIST-05, REQ-DIST-06; AC-DIST-02, -03, -05):
+//   node installer/cli.mjs install --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator NAME
+//                                  [--config FILE] [--report FILE]
+//   node installer/cli.mjs upgrade --archive ... --signature ... [--config FILE]
 // Order: (1) preflight, with no connection opened: ambient variables, tool versions, the release's signature against the
-// signer pinned in installer/signer.pub and every checksum of release.json; (2) configuration, from FILE, the environment
-// or the terminal, every value checked offline; (3) the values checked against the world (HTTPS origins, keys, a verified
-// TLS connection to the database); (4) the version comparison: the database's applied migrations must be a prefix of the
-// release's. Apply, deploy, verify and the report are T-DIST01-05: until then the command stops after (4), writes nothing
-// and exits 3. Exit codes: 1 refused, 2 usage, 3 checks passed and nothing applied.
-// No secret is printed: every line of output passes a filter that replaces the configured secret values.
-import { readFileSync } from "node:fs";
+// signer pinned in installer/signer.pub, every checksum of release.json, the shipped privilege catalog, and (install) a
+// report path that does not exist yet; (2) configuration, from FILE, the environment or the terminal, every value checked
+// offline; (3) the values checked against the world (HTTPS origins, keys, a verified TLS connection to the database);
+// (4) the version comparison: the database's applied migrations must be a prefix of the release's.
+// install, on a database with no migrations, then (5) applies the release and writes the first owner's email
+// (installer/apply.mjs), (6) verifies the installation (installer/verify.mjs) and (7) writes the report, secret-scanned
+// first (installer/report.mjs; default ./install-report.json, never overwritten). upgrade stops after (4): its order
+// (recovery flag, backup, deploy) is T-DIST01-06.
+// Exit codes: 0 installed and verified, 1 refused or failed (the report says what ran), 2 usage, 3 upgrade checks passed
+// and nothing applied. No secret is printed: every line of output passes a filter that replaces the configured secrets.
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
-import { ConfigError, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
+import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
+import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
+import { ReportError, buildReport, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
+import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
-const USAGE = "usage: cli.mjs install|upgrade --archive FILE --signature FILE [--config FILE]";
+export { readAppliedMigrations };
 
-/** The database's applied migrations ({version, name}, in order); none when the migration table does not exist yet. */
-export async function readAppliedMigrations(client) {
-  try {
-    const r = await client.query("select version, coalesce(name, '') as name from supabase_migrations.schema_migrations order by version");
-    return r.rows.map((x) => ({ version: String(x.version), name: String(x.name) }));
-  } catch (e) {
-    if (e?.code === "42P01" || e?.code === "3F000") return [];
-    throw e;
-  }
-}
+const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
+              "       cli.mjs upgrade --archive FILE --signature FILE [--config FILE]";
 
 // The one way the installer opens a database connection: app/scripts/pg-connect.mjs (verify-full against the given CA).
 async function defaultConnect(url, opts) {
@@ -38,6 +40,11 @@ async function defaultConnect(url, opts) {
 const runTool = (cmd, args) => {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 30000 });
   return { status: r.status, stdout: r.stdout ?? "" };
+};
+// The pinned Supabase CLI (its version checked in preflight), output and errors together, ten minutes at most.
+const runSupabase = (args, { cwd, env }) => {
+  const r = spawnSync("supabase", args, { cwd, env, encoding: "utf8", timeout: 600000 });
+  return { status: r.status, stdout: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 };
 
 function terminalAsk() {
@@ -56,21 +63,28 @@ function terminalAsk() {
   };
 }
 
+const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report" };
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (mode !== "install" && mode !== "upgrade") return null;
   const opts = { mode };
   for (let i = 0; i < rest.length; i += 2) {
-    const key = { "--archive": "archive", "--signature": "signature", "--config": "config" }[rest[i]];
+    const key = OPTIONS[rest[i]];
     if (!key || rest[i + 1] === undefined || key in opts) return null;
     opts[key] = rest[i + 1];
   }
-  return opts.archive && opts.signature ? opts : null;
+  if (!opts.archive || !opts.signature) return null;
+  if (mode === "upgrade" && (opts.operator || opts.report)) return null;
+  // the operator is named in the report: one line, a name or an address, never empty
+  // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
+  if (mode === "install" && (!opts.operator?.trim() || opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
+  return opts;
 }
 
 /**
  * Run the installer; returns the exit code. `io` replaces the world for tests: env, stdout, stderr (each {write}), run
- * (a tool runner), fetch, connect, ask (or null for no terminal), signer (in place of installer/signer.pub), nodeVersion.
+ * (a tool runner), runCli (the Supabase CLI runner), fetch, connect, ask (or null for no terminal), signer (in place of
+ * installer/signer.pub), nodeVersion.
  */
 export async function main(argv, io = {}) {
   const env = io.env ?? process.env;
@@ -80,6 +94,7 @@ export async function main(argv, io = {}) {
   const err = (s) => (io.stderr ?? process.stderr).write(`${filter(s)}\n`);
   const opts = parseArgs(argv);
   if (!opts) { err(USAGE); return 2; }
+  const reportPath = opts.mode === "install" ? opts.report ?? "install-report.json" : null;
   try {
     // (1) preflight: no connection
     let archive, signature;
@@ -87,6 +102,9 @@ export async function main(argv, io = {}) {
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
     const signer = io.signer ?? pinnedSigner();
     const release = preflight({ archive, signature, signer, env, run: io.run ?? runTool, nodeVersion: io.nodeVersion });
+    let catalog;
+    try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
+    if (reportPath && existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
     out(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
@@ -101,24 +119,57 @@ export async function main(argv, io = {}) {
     await verifyConfig(values, { fetch: fetchFn, connect });
     out("configuration: every value set and verified");
     // (4) the version comparison
-    const client = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8") });
-    let applied;
-    try { await client.connect(); applied = await readAppliedMigrations(client); } finally { await client.end?.().catch(() => {}); }
+    const ca = readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
+    const withClient = async (fn) => {
+      const c = await connect(values.SDD_DATABASE_URL, { ca });
+      try { await c.connect(); return await fn(c); } finally { await c.end?.().catch(() => {}); }
+    };
+    const applied = await withClient(readAppliedMigrations);
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
     const at = applied.length ? applied[applied.length - 1].version : "none";
-    // The database records no release version until T-DIST01-05 writes one, so the same migrations do not mean the same
-    // release (the application may differ): this run ends at 3 either way.
     if (!pending.length) out(`database: at ${at}, the same migrations as this release; none pending`);
     else out(`database: at ${at}; ${pending.length} migrations of this release pending (${pending[0].version} to ${pending[pending.length - 1].version})`);
-    out("stopped: apply, deploy, verify and the report are not in this installer yet (T-DIST01-05); nothing was written");
-    return 3;
+    if (opts.mode === "upgrade") {
+      out("stopped: the upgrade order (recovery flag, backup, apply, deploy) is not in this installer yet (T-DIST01-06); nothing was written");
+      return 3;
+    }
+
+    // (5) apply, (6) verify, (7) report
+    const startedAt = new Date().toISOString();
+    let steps = [], checks = [], outcome;
+    try {
+      steps = await applyRelease({ release, values, connect, runCli: io.runCli ?? runSupabase, log: out });
+      try { checks = await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL }))); }
+      catch (e) {
+        const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
+        checks = [{ name: "database", ok: false, detail: `the database checks did not complete${code}` }];
+      }
+      checks.push(await verifySignIn(values, fetchFn));
+      outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
+    } catch (e) {
+      if (!(e instanceof ApplyError)) throw e;
+      steps = e.steps ?? steps;
+      outcome = e.written ? "apply failed after the database was changed" : "apply failed before the database was changed";
+    }
+    for (const s of steps) out(`  ${s.result === "ok" ? "ok  " : "FAIL"} ${s.step}: ${s.detail}`);
+    for (const c of checks) out(`  ${c.ok ? "ok  " : "FAIL"} verify ${c.name}: ${c.detail}`);
+    const schema = await withClient(readAppliedMigrations).then((l) => (l.length ? l[l.length - 1].version : "none")).catch(() => "unknown");
+    const report = buildReport({ mode: "install", outcome, operator: opts.operator.trim(), startedAt, finishedAt: new Date().toISOString(),
+      manifest: release.manifest, archiveSha256: createHash("sha256").update(archive).digest("hex"), schemaVersion: schema, values, steps, checks });
+    const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
+    secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
+    const digest = writeReport(reportPath, report, named);
+    out(`report: ${reportPath} sha256 ${digest}`);
+    out(outcome === "installed" ? "installed: sdd " + release.manifest.version + "; deploy the application build as the operator guide says" : `not installed: ${outcome}`);
+    return outcome === "installed" ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }
+    if (e instanceof ReportError) { err(`failed: ${e.message}`); return 1; }
     const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
     const name = typeof e?.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : "Error";
-    err(`refused: an unexpected ${name}${code}; nothing was written`);
+    err(`failed: an unexpected ${name}${code}`);
     return 1;
   }
 }

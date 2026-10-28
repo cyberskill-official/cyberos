@@ -6,6 +6,7 @@ export type Io = {
   stdout?: { write(s: string): unknown };
   stderr?: { write(s: string): unknown };
   run?: ToolRun;
+  runCli?: import("./apply.mjs").CliRun;
   fetch?: typeof fetch;
   connect?: Connect;
   ask?: ((field: Field) => Promise<string | undefined>) | null;
