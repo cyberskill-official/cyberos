@@ -28,7 +28,7 @@ export default function ChatLayout({ children }: { children: ReactNode }) {
             <Button size="icon" variant="ghost" aria-label="Lịch sử" onClick={() => setOpen((v) => !v)}>
               {open ? <X className="size-4" /> : <Menu className="size-4" />}
             </Button>
-            <span className="text-sm font-semibold tracking-wide">Personal KB</span>
+            <span className="text-sm font-semibold tracking-wide">CyberOS</span>
           </header>
           <div className="min-h-0 flex-1">{children}</div>
         </main>

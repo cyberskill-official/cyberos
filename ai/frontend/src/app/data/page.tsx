@@ -284,7 +284,7 @@ export default function DataManagementHubPage() {
           <div className="h-4 w-px bg-border" />
           <div className="flex items-center gap-2">
             <Database className="size-4 text-foreground" />
-            <h1 className="text-xs font-semibold tracking-tight text-foreground font-mono">Personal KB — Quản trị Dữ liệu & Storage</h1>
+            <h1 className="text-xs font-semibold tracking-tight text-foreground font-mono">CyberOS — Quản trị Dữ liệu & Storage</h1>
           </div>
           <div className="h-4 w-px bg-border hidden sm:block" />
           <Link href="/approvals" className="hidden sm:inline-flex">

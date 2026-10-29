@@ -10,7 +10,7 @@ import { SpecDrawer } from "@/components/chat/spec-drawer";
 import { StatusIndicator } from "@/components/chat/status-indicator";
 import { useAutoScroll } from "@/hooks/use-auto-scroll";
 import { listCatalog, type CatalogItem } from "@/lib/api";
-import { answerText, PersonalKBChatTransport, type ChatMessage } from "@/lib/transport";
+import { answerText, CyberosChatTransport, type ChatMessage } from "@/lib/transport";
 
 // shown the moment a question is sent, before the API's first status arrives (issue 3.4)
 const SENDING = "🔄 Đang tìm kiếm trong kho Spec...";
@@ -18,7 +18,7 @@ const SENDING = "🔄 Đang tìm kiếm trong kho Spec...";
 /** One session: the API streams the answer (issue 3.1) into useChat; the session id is the chat id. */
 export function ChatWindow({ sessionId, initialMessages }: { sessionId: string; initialMessages: ChatMessage[] }) {
   const { refresh, handleError } = useSessions();
-  const transport = useMemo(() => new PersonalKBChatTransport(), []);
+  const transport = useMemo(() => new CyberosChatTransport(), []);
   const { viewport, content, scrollToBottom } = useAutoScroll();
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [activeDrawerSpecId, setActiveDrawerSpecId] = useState<string | null>(null);

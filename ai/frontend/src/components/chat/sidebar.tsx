@@ -45,10 +45,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       {/* Brand Header */}
       <div className="flex items-center gap-2.5 px-2 py-1.5 border-b pb-3 border-border">
         <div className="flex size-7 items-center justify-center rounded-sm bg-muted border border-border text-foreground font-mono text-xs font-semibold">
-          KB
+          CO
         </div>
         <div className="flex flex-col">
-          <span className="text-xs font-semibold tracking-tight text-foreground font-mono">Personal KB</span>
+          <span className="text-xs font-semibold tracking-tight text-foreground font-mono">CyberOS</span>
           <span className="text-[10px] text-muted-foreground font-mono">Engineering Workspace</span>
         </div>
       </div>

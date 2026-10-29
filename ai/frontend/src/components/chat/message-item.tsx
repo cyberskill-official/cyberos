@@ -35,7 +35,7 @@ export const MessageItem = memo(function MessageItem({ message, streaming = fals
 
   return (
     <div className="flex items-start gap-3 min-w-0 py-1">
-      <div className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted border border-border text-muted-foreground mt-0.5 shadow-xs" title="Personal KB Engine">
+      <div className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted border border-border text-muted-foreground mt-0.5 shadow-xs" title="CyberOS Engine">
         <Terminal className="size-3 text-muted-foreground" />
       </div>
       <div className="min-w-0 flex-1 space-y-1.5">

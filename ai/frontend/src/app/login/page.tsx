@@ -28,9 +28,9 @@ function Login() {
       <div className="w-full max-w-sm space-y-4 rounded-md border border-border bg-card p-6 shadow-2xs">
         <div>
           <div className="flex size-7 items-center justify-center rounded-sm bg-muted border border-border text-foreground font-mono text-xs font-semibold mb-3">
-            KB
+            CO
           </div>
-          <h1 className="text-sm font-semibold tracking-tight font-mono text-foreground uppercase">Personal KB · Đăng nhập</h1>
+          <h1 className="text-sm font-semibold tracking-tight font-mono text-foreground uppercase">CyberOS · Đăng nhập</h1>
           <p className="text-xs text-muted-foreground font-mono mt-1">Đăng nhập để hỏi đáp và quản trị kho tri thức đặc tả.</p>
         </div>
 

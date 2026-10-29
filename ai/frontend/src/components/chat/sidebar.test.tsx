@@ -51,7 +51,7 @@ describe("Sidebar", () => {
   it("renders brand, navigation links, and pending badge", async () => {
     render(<Sidebar />);
 
-    expect(screen.getByText("Personal KB")).toBeTruthy();
+    expect(screen.getByText("CyberOS")).toBeTruthy();
     expect(screen.getByText("Dữ liệu & Storage")).toBeTruthy();
     expect(screen.getByText("Phê duyệt Tri thức")).toBeTruthy();
 

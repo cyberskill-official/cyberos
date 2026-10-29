@@ -6,8 +6,8 @@ import { API_URL, DEV_LOGIN, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/confi
 /** The user is not signed in, or the API refused the token: sign in again. */
 export class AuthError extends Error {}
 
-const DEV_TOKEN_KEY = "personalkb.devToken";
-const LEGACY_DEV_TOKEN_KEY = "cyberos.devToken";
+const DEV_TOKEN_KEY = "cyberos.devToken";
+const LEGACY_DEV_TOKEN_KEY = "personalkb.devToken";
 let supabase: SupabaseClient | null = null;
 
 export function supabaseClient(): SupabaseClient | null {

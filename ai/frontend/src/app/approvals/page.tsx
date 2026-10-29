@@ -244,7 +244,7 @@ export default function ApprovalsPage() {
           <div className="h-4 w-px bg-border" />
           <div className="flex items-center gap-2">
             <ShieldCheck className="size-4 text-foreground" />
-            <h1 className="text-xs font-semibold tracking-tight text-foreground font-mono">Personal KB — Phê duyệt Tri thức</h1>
+            <h1 className="text-xs font-semibold tracking-tight text-foreground font-mono">CyberOS — Phê duyệt Tri thức</h1>
           </div>
           <div className="h-4 w-px bg-border hidden sm:block" />
           <Link href="/data" className="hidden sm:inline-flex">
