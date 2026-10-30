@@ -166,6 +166,7 @@ describe("a fault after apply, and the restore procedure", () => {
       const c3 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d3), "--operator", "Test Operator",
         "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", objects, ...extra, "--report", join(d3, "restore-report.json")], w3.io);
       expect([label, c3, w3.state.deployed]).toEqual([label, want, want === 0]);
+      if (label === "accepted as lost") expect(JSON.parse(readFileSync(join(d3, "restore-report.json"), "utf8")).accepted_lost).toEqual([FILE_SHA]);   // every one, by hash
       if (label === "accepted as lost") expect(w3.output()).toMatch(new RegExp(`ok   stored files accepted as lost: 1 stored files .*--accept-missing 1 \\(${FILE_SHA}\\)`));
       if (label === "a loss accepted where none is") expect(w3.output()).toMatch(/--accept-missing 1 does not match the 0 stored files not at hand/);
       if (want === 1) {   // refused before the new project is touched (review M1 of PR #382): no migration applied, so it can be run again

@@ -235,10 +235,12 @@ named by its SHA-256) into a local directory and name it with `--objects DIR`. B
 that every file the backup names is at hand with its recorded SHA-256, and refuses otherwise, naming the count; so a refused
 restore leaves the new project empty and can simply be run again. If a file is truly lost (neither the backup nor the mirror
 has it), you may accept that knowingly with `--accept-missing N`, where N is the count the refusal named; any other number, or the
-option when nothing is missing, is refused, and the restore step names the lost files. A sign-in account the Auth service refuses (for example because someone
+option when nothing is missing, is refused; the restore step names the first 20 lost files and the restore report lists every
+one (`accepted_lost`). A sign-in account the Auth service refuses (for example because someone
 signed in to the new project first) or a file storage does not take stops the restore before the deploy, with the reason; so does a failed verify. The
 database is then already loaded, and a new restore refuses it (its target must be empty): delete that Supabase project, create
-a new one as in step 1, and run the restore again after fixing the cause.
+a new one as in step 1, point Vercel at it again as in step 2 (the deploy uses whatever Vercel holds), and run the restore
+again after fixing the cause.
 
 **After a failed upgrade.** When every migration was applied (verify, the deploy or a later step failed), fix the cause and
 finish the upgrade with `--resume` (section 6). When apply stopped part way, resume is refused and the restore below is the way
