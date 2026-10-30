@@ -29,10 +29,15 @@ services:
     depends_on:
       vector-db:
         condition: service_healthy
+        required: false
       graph-db:
         condition: service_healthy
+        required: false
       memory-redis:
         condition: service_healthy
+      pg-memory:
+        condition: service_healthy
+        required: false
     healthcheck:
       test:
         - CMD
@@ -157,6 +162,24 @@ services:
     networks: [data, web] # web: the model is downloaded on first start
     restart: unless-stopped
 
+  ollama:
+    # Local LLM and embedding server (PoC-D, DEC-116).
+    # Optional: `docker compose --profile ollama up -d`.
+    profiles: [ollama]
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks: [data, web]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
 networks:
   data:
     internal: true # no route outside: the databases are reached by the backend only
@@ -168,3 +191,4 @@ volumes:
   redis_data:
   reranker_models:
   pg_memory_data:
+  ollama_data:

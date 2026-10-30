@@ -9,6 +9,28 @@ Docs (issue 4.4): [architecture](docs/architecture.md) (components, a chat turn,
 
 ## Run
 
+### Quickstart (1-Click B4 Stack: PostgreSQL + pgvector + Redis)
+
+For instant zero-config onboarding (PoC-D, DEC-116), run the quickstart script from `ai/`:
+
+```sh
+./scripts/quickstart.sh
+```
+
+This single command automatically:
+1. Generates `ai/.env` from `.env.example` with random secure passwords, setting `MEMORY_BACKEND=postgres` and `DEV_LOGIN=true`.
+2. Starts the B4 container stack: `pg-memory` (PostgreSQL 17 + pgvector), `memory-redis`, `ai-backend`, and `ai-frontend`.
+3. Waits for healthchecks on both API (`:8000/health`) and chat UI (`:3000/login`).
+4. Generates a dev token, initializes the schema, and seeds mock SDD specs into PostgreSQL vector store.
+5. Provides clickable links: Chat UI at http://localhost:3000 (1-click "Dev Sign-in") and Swagger at http://localhost:8000/docs.
+
+To also boot an in-container Ollama instance (profile: `ollama`):
+```sh
+./scripts/quickstart.sh --with-ollama
+```
+
+### Manual Docker Setup
+
 The handover stack (issue 4.3) needs only Docker:
 
 ```sh
