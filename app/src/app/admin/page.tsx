@@ -1,7 +1,8 @@
 import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell } from "@/ui/Shell";
+import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 export const dynamic = "force-dynamic";
 
 type View = {
@@ -24,6 +25,8 @@ export default async function AdminPage() {
   const maint = "data" in m ? m.data : null;
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
   const imports = "data" in ri ? ri.data.imports : null;
+  const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
+  const catalog = "data" in pc ? pc.data : null;
   return (
     <Shell crumbs={[{ label: "Organization administration" }]}>
       <h1>Organization administration</h1>
@@ -66,6 +69,17 @@ export default async function AdminPage() {
           {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
             <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
               {i.complete ? "" : ", incomplete"}; {i.records.claim} records and {i.events.claim} events claimed; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
+        </Panel>
+      </section>
+      <section id="ai-profiles">
+        <Panel title="AI profiles">
+          {!catalog ? <p>The profile catalog is unavailable right now.</p> : catalog.profiles.every((p) => !p.enabled)
+            ? <p>AI is off: no profile is enabled. Discovery works manually; a profile is used only after you enable it here.</p>
+            : <p>{catalog.profiles.filter((p) => p.enabled).length} of {catalog.profiles.length} profiles enabled.</p>}
+          {catalog && (catalog.profiles.length === 0 ? <p>No profile is in the catalog.</p> : <ul>{catalog.profiles.map((p) => (
+            <li key={p.profile_id}>{p.name} ({p.route_class}, {p.runtime}, model {p.model_id}{p.paid ? ", paid" : ""}) — {p.enabled ? "enabled" : "not enabled"}
+              {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
+              <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
         </Panel>
       </section>
       <Panel title="Rule overrides (who may record an override of a process rule)">

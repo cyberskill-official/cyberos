@@ -10,7 +10,8 @@
 // verifies (installer/verify.mjs) and deploys the application build (installer/deploy.mjs). upgrade runs ADR-009
 // Decision 3's order (installer/upgrade.mjs: backup, recovery flag, apply, verify, deploy, flag off). restore loads an
 // upgrade's backup onto a new, empty project. Each writes its report, secret-scanned first (installer/report.mjs; default
-// ./<mode>-report.json, never overwritten).
+// ./<mode>-report.json, never overwritten). diagnostics (T-DIST01-07) changes nothing and writes no report: after (4) it
+// prints the support diagnostics (installer/diagnostics.mjs) and exits 0 when every check passed.
 // Exit codes: 0 done and verified, 1 refused or failed (the report says what ran), 2 usage. No secret is printed: every
 // line of output passes a filter that replaces the configured secrets.
 import { createHash } from "node:crypto";
@@ -22,6 +23,7 @@ import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
 import { DeployError, deployBuild } from "./deploy.mjs";
+import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
 import { ReportError, buildReport, writeReport } from "./report.mjs";
@@ -32,7 +34,8 @@ export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
               "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
-              "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--config FILE] [--report FILE]";
+              "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--config FILE] [--report FILE]\n" +
+              "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]";
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -78,9 +81,9 @@ function terminalAsk() {
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
   "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: [], diagnostics: [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
-const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"] };
+const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [] };
 function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (!MODE_OPTIONS[mode]) return null;
@@ -91,12 +94,12 @@ function parseArgs(argv) {
     opts[key] = rest[i + 1];
   }
   if (!opts.archive || !opts.signature) return null;
-  const allowed = new Set(["archive", "signature", "config", "report", ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]]);
+  const allowed = new Set(["archive", "signature", "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]]);
   if (opts.resume && !/^[0-9a-f]{8}$/.test(opts.resume)) return null;   // a run id as a report and the procedure print it
   if (Object.keys(opts).some((k) => k !== "mode" && !allowed.has(k)) || MODE_OPTIONS[mode].some((k) => !opts[k]?.trim())) return null;
   // the operator is named in the report: one line, a name or an address (an S's address for upgrade)
   // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
-  if (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator)) return null;
+  if (opts.operator !== undefined && (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
   if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
   return opts;
@@ -115,6 +118,7 @@ export async function main(argv, io = {}) {
   const err = (s) => (io.stderr ?? process.stderr).write(`${filter(s)}\n`);
   const opts = parseArgs(argv);
   if (!opts) { err(USAGE); return 2; }
+  const note = opts.mode === "diagnostics" ? err : out;   // diagnostics: stdout carries only the JSON
   const reportPath = opts.report ?? `${opts.mode}-report.json`;
   try {
     // (1) preflight: no connection. First the installer's own dependency (`pg`, installer/package.json): its absence is
@@ -128,10 +132,12 @@ export async function main(argv, io = {}) {
     const release = preflight({ archive, signature, signer, env, run: io.run ?? runTool, nodeVersion: io.nodeVersion });
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
-    if (existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
+    if (opts.mode !== "diagnostics" && existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
     // the report's directory must take the file before anything is applied, or the record of it is lost
-    try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
-    catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+    if (opts.mode !== "diagnostics") {
+      try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
+      catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+    }
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       if (opts.target !== release.manifest.version) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${release.manifest.version}); name the release you mean to install`);
       if (!opts.resume) {   // a resume takes no backup: the first run's --backup may be named again
@@ -142,7 +148,7 @@ export async function main(argv, io = {}) {
     }
     if (opts.mode === "restore" && !existsSync(`${opts.backup}/manifest.json`)) throw new PreflightError(`${opts.backup} holds no backup (manifest.json)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
-    out(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
+    note(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
     const file = opts.config ? readConfigFile(opts.config) : {};
     secrets.push(...Object.values(file).filter(Boolean));
@@ -153,7 +159,7 @@ export async function main(argv, io = {}) {
     const fetchFn = io.fetch ?? globalThis.fetch;
     const connect = io.connect ?? defaultConnect;
     await verifyConfig(values, { fetch: fetchFn, connect });
-    out("configuration: every value set and verified");
+    note("configuration: every value set and verified");
     // (4) the version comparison
     const ca = readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
     const withClient = async (fn) => {
@@ -161,6 +167,14 @@ export async function main(argv, io = {}) {
       try { await c.connect(); return await fn(c); } finally { await c.end?.().catch(() => {}); }
     };
     const applied = await withClient(readAppliedMigrations);
+    if (opts.mode === "diagnostics") {   // read-only; the text is secret-scanned before it is printed
+      const signIn = await verifySignIn(values, fetchFn);
+      const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn })));
+      const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
+      secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
+      out(diagnosticsText(diag, named));
+      return diag.checks.every((c) => c.ok) ? 0 : 1;
+    }
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
     if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
@@ -225,7 +239,7 @@ export async function main(argv, io = {}) {
     return done ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }
-    if (e instanceof ReportError) { err(`failed: ${e.message}`); return 1; }
+    if (e instanceof ReportError || e instanceof DiagnosticsError) { err(`failed: ${e.message}`); return 1; }
     const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
     const name = typeof e?.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : "Error";
     err(`failed: an unexpected ${name}${code}`);

@@ -52,6 +52,11 @@ describe("deployBuild", () => {
     await expect(deployBuild({ files: r.files, links: r.links, values: values(), runVercel: w.io.runVercel! })).rejects.toThrow(/deploy: the CLI exited 1/);
     expect(w.state.deployed).toBe(false);
   });
+  it("a CLI that exits 0 without a *.vercel.app URL is still a deploy: production moved", async () => {
+    const r = release();
+    const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: async () => ({ status: 0, stdout: "Production: https://sdd.example.org [2s]" }) });
+    expect(d.url).toMatch(/no vercel\.app URL/);
+  });
 });
 
 describe("install with a deploy that fails", () => {

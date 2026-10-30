@@ -33,6 +33,12 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
     expect(html).toMatch(/demo@cyberskill\.world[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
+  it("S sees the AI profiles section; a fresh installation says AI is off (T-DIST01-07, REQ-DIST-08)", async () => {
+    as(U.stephen);
+    const html = await admin();
+    expect(html).toContain('id="ai-profiles"');
+    expect(html).toContain("AI is off: no profile is enabled.");
+  });
   it("S sees the recovery import form (T-PORT01-03): every control labelled, the claims-only rule stated", async () => {
     as(U.stephen);
     const html = await admin();

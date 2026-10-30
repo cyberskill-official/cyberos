@@ -71,20 +71,23 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     if (!active) {
       const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows;
       if (!open.length) { flagOn = false; return; }   // S ended it already: writes resume, nothing to clear
-      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's; S ends it");
+      // a window S opened after ending this upgrade's (an incident, say) is theirs: left open, never ended for them
+      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's (S's or another run's); left open");
     }
     const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? reason : null, actor, randomUUID()])).rows[0]?.r;
     if (active && r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");
     if (!active && !["cleared", "unchanged"].includes(r?.status)) throw new UpgradeError("the recovery flag did not clear");
     flagOn = active;
   });
-  const stopBeforeApply = async (step, detail) => {
+  // why the flag did not clear: the UpgradeError says so itself (S's own window is not S's to "clear" for this upgrade)
+  const flagOffFailed = (e) => failed("recovery flag off", e instanceof UpgradeError ? e.message : `could not clear it (${code(e) || "failed"}); S clears it in the GUI`);
+  const stopBeforeApply = async (step, detail, outcome = "upgrade failed before apply; nothing was changed") => {
     failed(step, detail);
     if (flagOn) {
       try { await flag(false); ok("recovery flag off", "cleared: nothing was changed"); }
-      catch (e) { failed("recovery flag off", `could not clear it (${code(e) || "failed"}); S clears it in the GUI`); }
+      catch (e) { flagOffFailed(e); }
     }
-    return { steps, checks, outcome: "upgrade failed before apply; nothing was changed", flagOn, restore: null, backup, runId };
+    return { steps, checks, outcome, flagOn, restore: null, backup, runId };
   };
   const stopAfterApply = (outcome, deployOnly = false) => ({ steps, checks, outcome, flagOn: true, backup, runId,
     restore: restoreProcedure({ backup: backup && { dir: backupDir, manifestSha256: backup.manifestSha256, migration: backup.migration }, target, runId, deployOnly }) });
@@ -98,10 +101,12 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     if (resume) {
       // resuming is deliberate and checked: the open window is the named run's, and that run applied the whole release
       // (its deploy or a later step failed); anything else is not resumed, and nothing is touched
-      if (!open.length || open[0].reason !== reason) return stopBeforeApply("authorization", `no open recovery window of run ${runId} of this upgrade; nothing to resume`);
+      if (!open.length || open[0].reason !== reason) return stopBeforeApply("authorization", `no open recovery window of run ${runId} of this upgrade; nothing to resume`, "resume refused; nothing was changed by this run");
       const applied = await withClient(readAppliedMigrations);
       const atRelease = applied.length === release.migrations.length && applied.every((a, i) => a.version === release.migrations[i].version && a.name === release.migrations[i].name);
-      if (!atRelease) return stopBeforeApply("authorization", `run ${runId} did not finish applying sdd ${target}; restore instead (that run's printed procedure)`);
+      // the database may be half-migrated by that run: this run changed nothing, and that run's window stays open
+      if (!atRelease) return stopBeforeApply("authorization", `run ${runId} did not finish applying sdd ${target}; restore instead (that run's printed procedure)`,
+        `resume refused; nothing was changed by this run; run ${runId}'s recovery window stays open`);
       resumed = true; flagOn = true;
       ok("authorization", `S names the target, sdd ${target}; resuming run ${runId} under its open recovery flag (its report names its backup)`);
     } else if (open.length) return stopBeforeApply("authorization", "a recovery is already in progress; S ends it first");
@@ -163,8 +168,8 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   // the flag off: the new application serves, writes resume
   try { await flag(false); ok("recovery flag off", "writes resume"); }
   catch (e) {
-    failed("recovery flag off", `could not clear it (${code(e) || "failed"}); S clears it in the GUI`);
-    return { steps, checks, outcome: "upgraded and deployed; the recovery flag is still on (S clears it in the GUI)", flagOn, restore: null, backup, runId };
+    flagOffFailed(e);
+    return { steps, checks, outcome: e instanceof UpgradeError ? `upgraded and deployed; ${e.message}` : "upgraded and deployed; the recovery flag is still on (S clears it in the GUI)", flagOn, restore: null, backup, runId };
   }
   return { steps, checks, outcome: "upgraded", flagOn, restore: null, backup, runId };
 }

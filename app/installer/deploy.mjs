@@ -58,9 +58,8 @@ export async function deployBuild({ files, links, values, runVercel, ambient = p
     const r = await runVercel(["deploy", "--prebuilt", "--prod", "--yes", "--cwd", dir], { cwd: dir, env });
     for (const line of String(r.stdout ?? "").split("\n")) if (line.trim()) log(`  vercel: ${line}`);
     if (r.status !== 0) throw new DeployError(r.error ? `the CLI did not complete (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : r.signal ? `the CLI was stopped (${r.signal})` : `the CLI exited ${r.status}`);
-    const url = deploymentUrl(r.stdout);
-    if (!url) throw new DeployError("the CLI printed no deployment URL");
-    return { url };
+    // the CLI succeeded, so production moved: a missing URL (a custom domain only, a changed output format) is not a failure
+    return { url: deploymentUrl(r.stdout) ?? "the CLI printed no vercel.app URL (a custom domain only?); the hosting project shows the deployment" };
   } finally {
     // cleanup never decides the outcome: a deploy that succeeded stays reported as one
     if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* left behind: the release's own build output */ }
