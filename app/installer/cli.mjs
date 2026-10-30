@@ -129,7 +129,7 @@ export async function main(argv, io = {}) {
     let archive, signature;
     try { archive = readFileSync(opts.archive); signature = readFileSync(opts.signature); }
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
-    const signer = io.signer ?? pinnedSigner();
+    const signer = io.signer ?? pinnedSigner(io.signerFile);
     const release = preflight({ archive, signature, signer, env, run: io.run ?? runTool, nodeVersion: io.nodeVersion });
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
