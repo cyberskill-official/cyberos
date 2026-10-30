@@ -163,9 +163,10 @@ overwritten). What happens, in order, each step printed:
 
 The last line says `installed: database verified and application deployed (sdd X.Y.Z)` and the exit code is 0. Otherwise the
 exit code is 1 and the last line says why: `refused: …` (nothing was changed), `not installed: …` with what ran (the report
-says which steps), or `failed: …` for an unexpected error or a report that could not be written (the steps printed above it say
-what ran; install refuses a database that already holds migrations, so before running it again ask for support with the
-diagnostics of section 8). Exit code 2
+says which steps), or `failed: …`. A `failed:` line means either the report could not be written (the steps above it ran, and the report path
+or its directory is the cause) or an unexpected error stopped the installer before it printed any step: then nothing tells
+you how far it got, and install refuses a database that already holds migrations, so before running it again ask for
+support with the diagnostics of section 8. Exit code 2
 means the command line was wrong; the usage is printed.
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
@@ -196,9 +197,10 @@ node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.
 
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
-report) and stops with exit code 1. Then either fix the cause and run the command again with `--resume RUN-ID` and a new `--report FILE` (the run id is in
-the report and the output; a resume takes no new backup, and a report is never overwritten), following the procedure the
-installer printed, or restore the backup (section 7, with its limits).
+report) and stops with exit code 1. When every migration was applied (verify, the deploy or a later step failed), you may fix
+the cause and run the command again with `--resume RUN-ID` and a new `--report FILE` (the run id is in the report and the
+output; a resume takes no new backup, and a report is never overwritten): it finishes the upgrade. When apply stopped part
+way, resume is refused; restore the backup instead (section 7).
 
 ## 7. Recover: export, restore, drill
 
@@ -211,17 +213,36 @@ that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as 
 also your exit path if you leave SDD.
 
 **Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory. To take an
-export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`, then the one folder there
-(your project's identity), then the export (named by its start time; take the newest complete one before the incident: it
-has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and every table file
-in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
+export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`. There is one folder per
+Supabase project that has run the application (after a restore, a second one); the folder of a project is the first 16
+characters this command prints for it, given the host of its `NEXT_PUBLIC_SUPABASE_URL` (`<ref>.supabase.co`, or your custom
+domain if the URL uses one), in lower case:
 
-**What a restore does not bring back yet.** A backup or an export holds the database's own tables. It does not hold the
-Supabase sign-in accounts or the attachment files kept in Supabase storage, so on a new project people cannot sign in to
-their restored accounts and attachments are missing. Until a release closes this, restore onto a new project only in a drill
-or with support's help. After a failed upgrade: when every migration was applied (the deploy or a later step failed), fix the
-cause and finish the upgrade with `--resume` (section 6); when apply stopped part way, resume is refused and a restore is the
-only way back, so ask for support first.
+```bash
+printf 'supabase:%s' "<host of NEXT_PUBLIC_SUPABASE_URL>" | shasum -a 256 | cut -c1-16
+```
+
+In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before
+the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
+every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
+
+**What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
+email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
+a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
+restore uses them by itself; a file storage could not give back intact is named in the backup step's line and in the backup's
+`objects-unreadable.txt`, and you supply it with `--objects` as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
+named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
+that every file the backup names is at hand with its recorded SHA-256, and refuses otherwise, naming the count; so a refused
+restore leaves the new project empty and can simply be run again. If a file is truly lost (neither the backup nor the mirror
+has it), you may accept that knowingly with `--accept-missing N`, where N is the count the refusal named; any other number, or the
+option when nothing is missing, is refused, and the restore step names the lost files. A sign-in account the Auth service refuses (for example because someone
+signed in to the new project first) or a file storage does not take stops the restore before the deploy, with the reason; so does a failed verify. The
+database is then already loaded, and a new restore refuses it (its target must be empty): delete that Supabase project, create
+a new one as in step 1, and run the restore again after fixing the cause.
+
+**After a failed upgrade.** When every migration was applied (verify, the deploy or a later step failed), fix the cause and
+finish the upgrade with `--resume` (section 6). When apply stopped part way, resume is refused and the restore below is the way
+back.
 
 1. Create a new Supabase project and prepare it as in section 2, steps 1 and 3: in the Google OAuth client, add the new
    project's callback `https://<new ref>.supabase.co/auth/v1/callback` to the authorized redirect URIs. Write a configuration
@@ -234,10 +255,10 @@ only way back, so ask for support first.
    node installer/cli.mjs restore --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --backup backups/before-X.Y.Z --manifest-sha256 HEX --config restore.env
    ```
 
-   HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
+   For an export, and for a backup whose `objects-unreadable.txt` lists files, add `--objects DIR` (above). HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
    readable without a database console, so use the downloaded manifest's own (`shasum -a 256 manifest.json`); the restore
-   still checks every file against that manifest. The installer applies that release's migrations, loads the backup, checks every table against the manifest, verifies
-   and deploys. The default report is `restore-report.json`.
+   still checks every file against that manifest. The installer applies that release's migrations, loads the backup, checks
+   every table against the manifest, re-creates the sign-in accounts, uploads the attachment files, verifies and deploys. The default report is `restore-report.json`.
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
 under Organization administration → "Recovery in progress (maintenance)", with a reason everyone sees, and end it there.
@@ -303,5 +324,5 @@ Nothing remains anywhere else: CyberSkill holds no copy of your data.
 Releases use semantic versions (`MAJOR.MINOR.PATCH`). Each release has notes listing its database migrations, configuration
 changes and security fixes. The latest two minor versions are supported. Critical security fixes are published within 7 days
 and high ones within 30 days of being found; applying a fix in your installation is your upgrade (section 6), never automatic.
-An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7, with its limits). Support
+An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7). Support
 works from the diagnostics of section 8, through the contact named in your licence grant.

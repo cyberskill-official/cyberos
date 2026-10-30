@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parseArgs } from "../installer/cli.mjs";
 import { FIELDS } from "../installer/config.mjs";
 import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 
@@ -11,12 +12,10 @@ const APP = join(__dirname, "..");
 const guide = readFileSync(join(APP, "..", "docs", "guide", "operator.md"), "utf8");
 const cli = readFileSync(join(APP, "installer", "cli.mjs"), "utf8");
 const literal = (name: string) => Function(`return ${new RegExp(`const ${name} = (\\{[^\\n]*\\});`).exec(cli)![1]}`)() as Record<string, string[]>;
-const MODE_OPTIONS = literal("MODE_OPTIONS"), MODE_OPTIONAL = literal("MODE_OPTIONAL");
+const MODE_OPTIONS = literal("MODE_OPTIONS");
 const MODES = Object.keys(MODE_OPTIONS);
 const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
 const OPTIONS = Object.keys(OPTION_KEYS);
-/** The options a mode takes (installer/cli.mjs parseArgs): the common ones, the mode's own and its optional ones. */
-const takes = (mode: string) => ["archive", "signature", "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]];
 const ENV = [...readFileSync(join(APP, ".env.example"), "utf8").matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
 // the variables preflight refuses by exact name (installer/preflight.mjs ambientRefusals); PG* is refused by prefix
 const REFUSED = [...new Set([...readFileSync(join(APP, "installer", "preflight.mjs"), "utf8").matchAll(/name === "([A-Z_]+)"/g)].map((m) => m[1]))];
@@ -39,12 +38,12 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect([...onCommands].filter((o) => !OPTIONS.includes(o))).toEqual([]);
     expect(OPTIONS.filter((o) => !named.has(o))).toEqual([]);
   });
-  it("each command it gives uses only options its mode takes, and gives every option its mode requires", () => {
+  it("each command it gives is one the installer accepts (its own argument parser)", () => {
     for (const l of commandLines) {
-      const mode = /installer\/cli\.mjs (\w+)/.exec(l)![1];
-      const used = [...l.matchAll(/(?<![\w-])(--[a-z][a-z0-9-]*)/g)].map((m) => OPTION_KEYS[m[1]]);
-      expect(used.filter((k) => !takes(mode).includes(k)), l).toEqual([]);
-      expect(["archive", "signature", ...MODE_OPTIONS[mode]].filter((k) => !used.includes(k)), l).toEqual([]);
+      // the guide's placeholders, given sample values of their kind
+      const filled = l.replaceAll("X.Y.Z", "1.2.3").replace(/\bHEX\b/, "0".repeat(64));
+      const argv = [...filled.slice(filled.indexOf("installer/cli.mjs") + "installer/cli.mjs".length).matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+      expect(parseArgs(argv), l).not.toBeNull();
     }
   });
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {

@@ -179,7 +179,7 @@ export function secretValues(values) {
   return out;
 }
 
-const keyHeaders = (key) => (JWT.test(key) ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });
+export const keyHeaders = (key) => (JWT.test(key) ? { apikey: key, Authorization: `Bearer ${key}` } : { apikey: key });
 
 /**
  * Check the values against the world: the application origin answers over HTTPS (any HTTP status; the certificate is

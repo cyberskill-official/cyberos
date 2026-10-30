@@ -10,3 +10,4 @@ export declare function readConfigFile(path: string, platform?: string): Record<
 export declare function loadConfig(args?: { file?: Record<string, string>; env?: Record<string, string | undefined>; ask?: (field: Field) => Promise<string | undefined> }): Promise<Record<string, string>>;
 export declare function secretValues(values: Record<string, string>): string[];
 export declare function verifyConfig(values: Record<string, string>, io: { fetch: typeof fetch; connect: Connect; timeoutMs?: number }): Promise<void>;
+export declare const keyHeaders: (key: string) => Record<string, string>;

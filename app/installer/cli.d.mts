@@ -18,3 +18,4 @@ export type Io = {
 export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;
 export declare function readAppliedMigrations(client: DbClient): Promise<Migration[]>;
 export declare function main(argv: string[], io?: Io): Promise<number>;
+export declare function parseArgs(argv: string[]): Record<string, string> | null;
