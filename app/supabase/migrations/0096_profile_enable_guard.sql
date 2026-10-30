@@ -1,11 +1,13 @@
--- CyberOS SDD — schema v0, part 96: a profile is enabled only through set_profile_enabled (pr378-review-lows; spec section 18
+-- CyberOS SDD — schema v0, part 96: a profile is not re-enabled by a plain SQL update (pr378-review-lows; spec section 18
 -- REQ-DIST-08, REQ-AI-01; baseline v0.3 D-022). Review of PR #378: the service role could still set profiles.enabled to true by SQL,
 -- skipping the D-022 confirmation record, and the admin page could then credit an older confirmation to that enable.
 --
 -- profile_enable_guard   BEFORE UPDATE on profiles: a change of enabled from false to true is refused (ERR_FORBIDDEN) unless the
 --                        transaction-local setting sdd.profile_enable is 'on', which only set_profile_enabled sets, around its
 --                        update. Disabling by SQL stays possible (it turns AI off, never on); an INSERT is not checked (a profile
---                        inserted enabled has no confirmation, and the admin page credits none to it).
+--                        inserted enabled has no confirmation, and the admin page credits none to it). This stops an accidental
+--                        enable by an ordinary update, not a deliberate one: a service-role SQL session can set the setting or
+--                        insert an enabled row itself (review M2 of PR #380); the application's only enable path is the function.
 -- set_profile_enabled    as in 0095, with the setting on around its update.
 -- Privileges: the trigger function's EXECUTE is revoked from PUBLIC, anon and authenticated (the convention since 0013).
 -- tests/profile_enablement.test.ts.

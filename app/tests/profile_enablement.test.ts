@@ -83,7 +83,7 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
       expect([await count(`profiles where enabled`), await count(`profile_enablements`)]).toEqual([0, 0]);
     });
   });
-  it("a profile is enabled only through set_profile_enabled: a direct SQL enable is refused, a SQL disable is allowed (0096)", async () => {
+  it("a plain SQL update cannot turn a profile on (set_profile_enabled can); a SQL disable is allowed (0096)", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
       await refused(() => db.query(`update profiles set enabled = true where id = $1`, [p]), /ERR_FORBIDDEN: a profile is enabled only through set_profile_enabled/);
