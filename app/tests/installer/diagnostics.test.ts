@@ -1,0 +1,77 @@
+// Support diagnostics (T-DIST01-07; REQ-DIST-08, AC-DIST-07 diagnostics part): on PGlite with every migration applied and
+// records seeded, the output names the release, the schema version, the checks and the configuration digest, and carries no
+// record content and no configured value; a fresh installation reports no enabled inference profile. The CLI mode reads only:
+// no report, no push, no deploy, no write.
+import { readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { main } from "../../installer/cli.mjs";
+import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from "../../installer/diagnostics.mjs";
+import { configDigest } from "../../installer/report.mjs";
+import { readOnly } from "../../installer/verify.mjs";
+import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
+import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
+import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
+
+const MANIFEST = { format: "x", version: "1.2.3", schema_version: RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version, files: [] };
+const run = async (db: Awaited<ReturnType<typeof installed>>) =>
+  readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG, values: { ...values(), FIRST_OWNER_EMAIL: OWNER },
+    signIn: { name: "sign-in", ok: true, detail: "Google sign-in enabled" } }));
+
+describe("diagnostics on an installation (REQ-DIST-08)", () => {
+  it("a fresh installation: every check passes and no inference profile is enabled", async () => {
+    const d = await run(await installed());
+    expect(d.format).toBe(DIAGNOSTICS_FORMAT);
+    expect(d.release).toEqual({ version: "1.2.3", candidate: false, schema_version: MANIFEST.schema_version });
+    expect(d.schema_version).toBe(MANIFEST.schema_version);
+    expect(d.configuration_digest).toBe(configDigest({ ...values(), FIRST_OWNER_EMAIL: OWNER }));
+    expect(d.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(d.checks.find((c) => c.name === "inference profiles")?.detail).toBe("none enabled: AI is off");
+    const db = await installed();
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from profiles where enabled`)).rows[0].n).toBe(0);
+  });
+  it("carries no record content and no configured value", async () => {
+    const db = await installed();
+    const u = (await db.query<{ id: string }>(`insert into users (id, email, display_name) values (gen_random_uuid(), 'person.marker@example.org', 'Person Marker') returning id`)).rows[0].id;
+    await db.query(`insert into projects (name, created_by) values ('Project Name Marker', $1)`, [u]);
+    await db.query(`insert into profiles (name, runtime, route_class, model_id, enabled) values ('profile-name-marker', 'ollama', 'local', 'model-marker', true)`);
+    const d = await run(db);
+    const text = diagnosticsText(d);
+    for (const s of ["person.marker", "Person Marker", "Project Name Marker", "profile-name-marker", "model-marker", OWNER, values().ORGANIZATION_NAME, values().APP_ORIGIN])
+      expect(text).not.toContain(s);
+    expect(d.checks.find((c) => c.name === "inference profiles")?.detail).toBe("1 enabled by the organization admin");
+  });
+  it("refuses to print a configured secret or a credential shape", () => {
+    expect(() => diagnosticsText({ format: "x", release: { version: "1", candidate: false }, schema_version: DB_PASSWORD, configuration_digest: "", checks: [] }, { password: DB_PASSWORD }))
+      .toThrow(DiagnosticsError);
+  });
+});
+
+describe("cli.mjs diagnostics", () => {
+  it("prints the diagnostics and changes nothing: no report, no CLI, no deploy, no write", async () => {
+    const signer = makeSigner(); const r = release(); const dir = tmp();
+    const a = join(dir, "sdd.tar.gz"); const archive = archiveOf(r);
+    writeFileSync(a, archive);
+    const { sshsig } = await import("./_release");
+    writeFileSync(`${a}.sig`, sshsig(archive, signer));
+    const w = world({ applied: MIGRATIONS.map((m) => ({ version: m.slice(0, 4), name: m.slice(5) })) });
+    w.io.signer = signer.line;
+    const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir)], w.io);
+    const out = w.output();
+    expect([0, 1]).toContain(code);
+    expect(out).toContain(DIAGNOSTICS_FORMAT);
+    expect(out).toContain(configDigest(values()));
+    for (const n of SECRET_NAMES) expect(out).not.toContain(values()[n]);
+    expect(out).not.toContain(DB_PASSWORD);
+    expect(readdirSync(dir).filter((f) => f.endsWith("report.json"))).toEqual([]);
+    expect([w.calls.cli.length, w.calls.vercel.length]).toEqual([0, 0]);
+    expect(w.calls.queries).toContain("begin read only");
+    expect(w.calls.queries.filter((q) => /^\s*(insert|update|delete|truncate)\b|set_first_owner_email|set_maintenance/i.test(q))).toEqual([]);
+  });
+  it("takes no --report and no --operator", async () => {
+    const w = world();
+    expect(await main(["diagnostics", "--archive", "a", "--signature", "s", "--report", "r.json"], w.io)).toBe(2);
+    expect(await main(["diagnostics", "--archive", "a", "--signature", "s", "--operator", "Op"], w.io)).toBe(2);
+  });
+});

@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildExport, type Snapshot } from "@/domain/export";
+import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
 import { openLocal, seed, U } from "../db";
 import { buildBackup, changedTables, fingerprint, takeBackup } from "../../installer/backup.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
@@ -27,7 +27,7 @@ describe("the installer's backup", () => {
     await seed(db);
     const snap = (await db.query<{ s: Snapshot }>("select export_snapshot() as s")).rows[0].s;
     const meta = { identity: "x", exportId: "20261029T000000000Z", startedAt: "2026-10-29T00:00:00.000Z" };
-    const mine = buildBackup(snap, { ...meta, migration: "0094", store: "s" });
+    const mine = buildBackup(snap, { ...meta, migration: SCHEMA_MIGRATION, store: "s" });
     const theirs = buildExport(snap, meta);
     expect(mine.files.map((f) => [f.path, Buffer.from(f.bytes).toString("hex")])).toEqual(theirs.files.map((f) => [f.path.slice(`exports/x/${meta.exportId}/`.length), Buffer.from(f.bytes).toString("hex")]));
     expect({ ...mine.manifest, store: theirs.manifest.store }).toEqual(theirs.manifest);

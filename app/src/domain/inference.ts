@@ -44,3 +44,17 @@ export type JobView = {
 export const jobView = (db: SupabaseClient, jobId: string, actorId: string) => call<JobView>(db, "inference_job_view", { p_job: jobId, p_actor: actorId });
 export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, requestId: string) =>
   call<{ status: "cancelled"; job_id: string; was: string }>(db, "cancel_inference_job", { p_job: jobId, p_actor: actorId, p_request_id: requestId });
+
+/** The installation's profile catalog for S (0095; REQ-DIST-08, REQ-AI-01): the D-022 conditions text and each profile's state. */
+export type ProfileCatalog = {
+  conditions: string;
+  profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: "local" | "cloud"; model_id: string; paid: boolean; enabled: boolean;
+    last_enabled: { at: string; by: string; conditions_sha256: string } | null }>;
+};
+/** S enables (after confirming the D-022 conditions) or disables one profile; set_profile_enabled refuses an unconfirmed enable. */
+export async function setProfileEnabled(db: SupabaseClient, a: { profileId: string; enabled: unknown; conditionsConfirmed: unknown; actorId: string; requestId: string }) {
+  if (typeof a.enabled !== "boolean") throw new DomainError("UNPROCESSABLE", "enabled must be a boolean");
+  if (a.conditionsConfirmed !== undefined && typeof a.conditionsConfirmed !== "boolean") throw new DomainError("UNPROCESSABLE", "conditionsConfirmed must be a boolean");
+  return call<{ status: "enabled" | "disabled" | "unchanged"; profile_id: string; enabled: boolean; conditions_sha256?: string | null }>(db, "set_profile_enabled",
+    { p_profile: a.profileId, p_enabled: a.enabled, p_conditions_confirmed: a.conditionsConfirmed ?? false, p_actor: a.actorId, p_request_id: a.requestId });
+}
