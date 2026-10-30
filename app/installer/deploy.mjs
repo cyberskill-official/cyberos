@@ -43,9 +43,13 @@ export function writeBuildOutput(files, links, dir) {
 /** The deployment URL the CLI prints (its last https URL), or null. */
 export const deploymentUrl = (output) => String(output).match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/g)?.pop() ?? null;
 
+/** The step detail of a deploy: the URL, or why there is none (a custom domain only, a changed output format). */
+export const deployedDetail = (d) => d.url ? `deployed to production (${d.url})`
+  : "deployed to production; the CLI printed no vercel.app URL (a custom domain only?), the hosting project shows the deployment";
+
 /**
  * Deploy the release's application build to production. `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
- * signal, error, stdout}. Returns {url}; throws DeployError. The working directory is removed afterwards.
+ * signal, error, stdout}. Returns {url}, null when the CLI printed no vercel.app URL; throws DeployError. The working directory is removed afterwards.
  */
 export async function deployBuild({ files, links, values, runVercel, ambient = process.env, log = () => {} }) {
   let dir;
@@ -59,7 +63,7 @@ export async function deployBuild({ files, links, values, runVercel, ambient = p
     for (const line of String(r.stdout ?? "").split("\n")) if (line.trim()) log(`  vercel: ${line}`);
     if (r.status !== 0) throw new DeployError(r.error ? `the CLI did not complete (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : r.signal ? `the CLI was stopped (${r.signal})` : `the CLI exited ${r.status}`);
     // the CLI succeeded, so production moved: a missing URL (a custom domain only, a changed output format) is not a failure
-    return { url: deploymentUrl(r.stdout) ?? "the CLI printed no vercel.app URL (a custom domain only?); the hosting project shows the deployment" };
+    return { url: deploymentUrl(r.stdout) };
   } finally {
     // cleanup never decides the outcome: a deploy that succeeded stays reported as one
     if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* left behind: the release's own build output */ }

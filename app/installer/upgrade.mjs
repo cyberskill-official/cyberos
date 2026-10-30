@@ -11,7 +11,7 @@
 import { randomUUID } from "node:crypto";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
-import { DeployError, deployBuild } from "./deploy.mjs";
+import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
@@ -150,7 +150,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed");
     try {
       const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
-      ok("deploy", `deployed to production (${d.url})`);
+      ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
       return stopAfterApply("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
@@ -219,7 +219,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
     const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
-    steps.push({ step: "deploy", result: "ok", detail: `deployed to production (${d.url})`, at: at() });
+    steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
     return { steps, checks, outcome: "restored and verified; the deploy failed, deploy this release's application again" };

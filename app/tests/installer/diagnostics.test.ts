@@ -2,6 +2,7 @@
 // records seeded, the output names the release, the schema version, the checks and the configuration digest, and carries no
 // record content and no configured value; a fresh installation reports no enabled inference profile. The CLI mode reads only:
 // no report, no push, no deploy, no write.
+import { createHash } from "node:crypto";
 import { readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -73,6 +74,31 @@ describe("cli.mjs diagnostics", () => {
     expect([w.calls.cli.length, w.calls.vercel.length]).toEqual([0, 0]);
     expect(w.calls.queries).toContain("begin read only");
     expect(w.calls.queries.filter((q) => /^\s*(insert|update|delete|truncate)\b|set_first_owner_email|set_maintenance/i.test(q))).toEqual([]);
+  });
+  it("an installation that passes every check: exit 0, stdout the JSON alone", async () => {
+    // a release whose migrations are this repository's and whose catalog is the repository's, against PGlite with them applied
+    const r = release({ migrations: RELEASE_MIGRATIONS.map((m) => `${m.version}_${m.name}`), edit: (x) => {
+      const bytes = Buffer.from(JSON.stringify(PRIVILEGE_CATALOG) + "\n");
+      x.files.set("privilege-catalog.json", bytes);
+      const f = (x.manifest.files as { path: string; sha256: string; size: number }[]).find((e) => e.path === "privilege-catalog.json")!;
+      Object.assign(f, { sha256: createHash("sha256").update(bytes).digest("hex"), size: bytes.length });
+    } });
+    const signer = makeSigner(); const dir = tmp();
+    const a = join(dir, "sdd.tar.gz"); const archive = archiveOf(r);
+    writeFileSync(a, archive);
+    const { sshsig } = await import("./_release");
+    writeFileSync(`${a}.sig`, sshsig(archive, signer));
+    const db = await installed();
+    const w = world();
+    w.io.signer = signer.line;
+    w.io.connect = () => ({ connect: async () => {}, query: (sql: string, params?: unknown[]) => db.query(sql, params) as never, end: async () => {} });
+    let stdout = ""; w.io.stdout = { write: (t: string) => { stdout += t; } };
+    const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir)], w.io);
+    const diag = JSON.parse(stdout) as { schema_version: string; checks: { name: string; ok: boolean; detail: string }[] };
+    expect(diag.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(code).toBe(0);
+    expect(diag.schema_version).toBe(RELEASE_MIGRATIONS[RELEASE_MIGRATIONS.length - 1].version);
+    expect(diag.checks.find((c) => c.name === "inference profiles")?.detail).toBe("none enabled: AI is off");
   });
   it("takes no --report and no --operator", async () => {
     const w = world();

@@ -83,6 +83,17 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
       expect([await count(`profiles where enabled`), await count(`profile_enablements`)]).toEqual([0, 0]);
     });
   });
+  it("a profile is enabled only through set_profile_enabled: a direct SQL enable is refused, a SQL disable is allowed (0096)", async () => {
+    await withRollback(db, async () => {
+      await seed(db); const p = await profile();
+      await refused(() => db.query(`update profiles set enabled = true where id = $1`, [p]), /ERR_FORBIDDEN: a profile is enabled only through set_profile_enabled/);
+      expect(await set(p, true, await shown())).toMatchObject({ status: "enabled" });
+      expect(await count(`profile_enablements where profile_id = $1`, [p])).toBe(1);
+      await db.query(`update profiles set enabled = false where id = $1`, [p]);
+      await refused(() => db.query(`update profiles set enabled = true where id = $1`, [p]), /ERR_FORBIDDEN/);
+      expect(await count(`profiles where enabled`)).toBe(0);
+    });
+  });
   it("the history cannot be changed, and no client role reaches the table or the functions", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
