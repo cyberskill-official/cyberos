@@ -94,6 +94,12 @@ class GitHubConnector:
             return self._client
         return httpx.AsyncClient(timeout=20.0)
 
+    def _matches_prefix(self, path: str) -> bool:
+        if not self.path_prefix:
+            return True
+        prefix = self.path_prefix.rstrip("/")
+        return path == prefix or path.startswith(f"{prefix}/")
+
     async def full_sync(self, cursor: str | None) -> SyncBatch:
         """Fetch all markdown files in repo. Honors cursor/ETag for 304 Not Modified short-circuit."""
         client = self._get_client()
@@ -118,9 +124,10 @@ class GitHubConnector:
                 for t in tree
                 if t.get("type") == "blob"
                 and str(t.get("path", "")).endswith(".md")
-                and (not self.path_prefix or str(t.get("path", "")).startswith(self.path_prefix))
+                and self._matches_prefix(str(t.get("path", "")))
             ]
 
+            new_cache: dict[str, NormalizedDoc] = {}
             docs: list[NormalizedDoc] = []
             for entry in entries:
                 path = entry["path"]
@@ -133,8 +140,9 @@ class GitHubConnector:
                 text = content_res.text
                 doc = self._to_normalized_doc(path, text)
                 docs.append(doc)
-                self._docs_cache[path] = doc
+                new_cache[path] = doc
 
+            self._docs_cache = new_cache
             self._cursor = etag
             return SyncBatch(docs=docs, cursor=etag)
         finally:
@@ -161,67 +169,60 @@ class GitHubConnector:
         )
 
     async def handle_event(self, event: dict[str, Any]) -> list[str]:
-        """Map a GitHub push or change event into affected doc_ids."""
-        touched_paths: set[str] = set()
+        """Map a GitHub push or change event into affected doc_ids with deterministic ordering."""
+        raw_paths: list[str] = []
 
-        # Handle standard push webhook commits
         commits = event.get("commits") or []
         for commit in commits:
-            for p in commit.get("added", []):
-                touched_paths.add(p)
-            for p in commit.get("modified", []):
-                touched_paths.add(p)
-            for p in commit.get("removed", []):
-                touched_paths.add(p)
+            raw_paths.extend(commit.get("added", []))
+            raw_paths.extend(commit.get("modified", []))
+            raw_paths.extend(commit.get("removed", []))
 
         head_commit = event.get("head_commit")
         if head_commit:
-            for p in head_commit.get("added", []):
-                touched_paths.add(p)
-            for p in head_commit.get("modified", []):
-                touched_paths.add(p)
-            for p in head_commit.get("removed", []):
-                touched_paths.add(p)
+            raw_paths.extend(head_commit.get("added", []))
+            raw_paths.extend(head_commit.get("modified", []))
+            raw_paths.extend(head_commit.get("removed", []))
 
-        # Handle simple paths list event if provided
-        for p in event.get("paths", []):
-            touched_paths.add(p)
+        raw_paths.extend(event.get("paths", []))
 
-        filtered = [
-            p for p in touched_paths if p.endswith(".md") and (not self.path_prefix or p.startswith(self.path_prefix))
-        ]
+        touched_paths: list[str] = []
+        seen: set[str] = set()
+        for p in raw_paths:
+            if p not in seen:
+                seen.add(p)
+                touched_paths.append(p)
+
+        filtered = [p for p in touched_paths if p.endswith(".md") and self._matches_prefix(p)]
         return [github_doc_id(self.repo, p) for p in filtered]
 
     async def resolve_acl(self, doc_id: str) -> tuple[str, ...]:
-        """Resolve access principal for a document id belonging to this repo."""
-        # If the document is known or follows this connector's repo id schema
-        repo_prefix = github_doc_id(self.repo, "")
-        if doc_id.startswith(repo_prefix) or any(d.doc_id == doc_id for d in self._docs_cache.values()):
+        """Resolve access principal for a document id belonging to this repo.
+
+        Verifies document exists in the active repo file set to prevent prefix spoofing
+        or granting ACL to deleted documents.
+        """
+        live_ids = await self.list_ids()
+        if doc_id in live_ids:
             return (f"github_repo:{self.repo}",)
         return ()
 
     async def list_ids(self) -> set[str]:
-        """List all current document IDs for this repository."""
-        if self._docs_cache:
-            return {d.doc_id for d in self._docs_cache.values()}
-
+        """List all current document IDs for this repository by querying the active tree."""
         client = self._get_client()
         should_close = self._client is None
         try:
             tree_url = f"https://api.github.com/repos/{self.repo}/git/trees/{self.branch}?recursive=1"
             res = await client.get(tree_url, headers=self._headers)
-            if res.status_code == 200:
-                tree = res.json().get("tree", [])
-                return {
-                    github_doc_id(self.repo, t["path"])
-                    for t in tree
-                    if t.get("type") == "blob"
-                    and str(t.get("path", "")).endswith(".md")
-                    and (not self.path_prefix or str(t.get("path", "")).startswith(self.path_prefix))
-                }
-            return set()
-        except Exception:
-            return set()
+            res.raise_for_status()
+            tree = res.json().get("tree", [])
+            return {
+                github_doc_id(self.repo, t["path"])
+                for t in tree
+                if t.get("type") == "blob"
+                and str(t.get("path", "")).endswith(".md")
+                and self._matches_prefix(str(t.get("path", "")))
+            }
         finally:
             if should_close:
                 await client.aclose()
@@ -233,13 +234,19 @@ class GitHubConnector:
         try:
             url = f"https://api.github.com/repos/{self.repo}/collaborators"
             res = await client.get(url, headers=self._headers)
-            if res.status_code == 200:
-                members = res.json()
-                if isinstance(members, list):
-                    return [(f"github_repo:{self.repo}", f"github_user:{m['login']}") for m in members if "login" in m]
-            return []
-        except Exception:
-            return []
+            res.raise_for_status()
+            members = res.json()
+            if not isinstance(members, list):
+                return []
+            result: list[tuple[str, str]] = []
+            for m in members:
+                if not isinstance(m, dict) or "login" not in m:
+                    continue
+                perms = m.get("permissions")
+                if perms is not None and not bool(perms.get("pull")):
+                    continue
+                result.append((f"github_repo:{self.repo}", f"github_user:{m['login']}"))
+            return result
         finally:
             if should_close:
                 await client.aclose()

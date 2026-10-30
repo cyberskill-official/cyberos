@@ -181,19 +181,13 @@ def test_event_stream_does_not_import_pipeline_internals():
     target = Path(__file__).resolve().parent.parent / "cyberos_ai" / "connectors" / "event_stream.py"
     tree = ast.parse(target.read_text(encoding="utf-8"))
 
-    forbidden_roots = {
-        "cyberos_ai.ingestion",
-        "cyberos_ai.memory_ports",
-        "cyberos_ai.postgres",
-        "cyberos_ai.retrieval",
-        "cyberos_ai.access",
-    }
+    allowed_roots = {"cyberos_ai.connectors.base"}
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                for forbidden in forbidden_roots:
-                    assert not alias.name.startswith(forbidden), f"Forbidden import: {alias.name}"
+                if alias.name.startswith("cyberos_ai"):
+                    assert alias.name in allowed_roots, f"Forbidden import: {alias.name}"
         elif isinstance(node, ast.ImportFrom) and node.module:
-            for forbidden in forbidden_roots:
-                assert not node.module.startswith(forbidden), f"Forbidden import from: {node.module}"
+            if node.module.startswith("cyberos_ai"):
+                assert node.module in allowed_roots, f"Forbidden import from: {node.module}"

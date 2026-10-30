@@ -183,6 +183,98 @@ async def test_list_ids_resolve_acl_and_sync_identities():
     assert ("github_repo:cyberskill/cyberos", "github_user:bob") in members
 
 
+async def test_deletion_updates_list_ids_and_acl_returns_empty_and_no_prefix_spoof():
+    """Verify deleted documents lose ACL and prefix-spoofed repos are rejected."""
+    tree_files = ["docs/live.md", "docs/deleted.md"]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url_str = str(request.url)
+        if "/git/trees/" in url_str:
+            return httpx.Response(
+                200,
+                json={"tree": [{"path": p, "type": "blob"} for p in tree_files]},
+            )
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    connector = GitHubConnector("cyberskill/cyberos", client=client)
+
+    # Initial state: 2 files
+    ids1 = await connector.list_ids()
+    live_id = github_doc_id("cyberskill/cyberos", "docs/live.md")
+    deleted_id = github_doc_id("cyberskill/cyberos", "docs/deleted.md")
+    assert live_id in ids1
+    assert deleted_id in ids1
+
+    # Simulate deletion on remote: remove deleted.md from tree
+    tree_files.remove("docs/deleted.md")
+
+    # list_ids queries live tree directly and no longer contains deleted_id
+    ids2 = await connector.list_ids()
+    assert live_id in ids2
+    assert deleted_id not in ids2
+
+    # resolve_acl returns repo ACL only for live docs, () for deleted docs
+    assert await connector.resolve_acl(live_id) == ("github_repo:cyberskill/cyberos",)
+    assert await connector.resolve_acl(deleted_id) == ()
+
+    # Prefix spoofing defense: repo 'cyberskill/cyberos-secret' must NOT resolve under 'cyberskill/cyberos'
+    spoofed_id = github_doc_id("cyberskill/cyberos-secret", "docs/secret.md")
+    assert await connector.resolve_acl(spoofed_id) == ()
+
+
+async def test_list_ids_and_sync_identities_raise_on_http_error():
+    """Verify HTTP errors propagate up and do not silently return empty sets/lists."""
+
+    def error_handler(request: httpx.Request) -> httpx.Response:
+        if "/git/trees/" in str(request.url):
+            return httpx.Response(500, json={"message": "Internal Server Error"})
+        if "/collaborators" in str(request.url):
+            return httpx.Response(403, json={"message": "Rate limit exceeded"})
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(error_handler))
+    connector = GitHubConnector("cyberskill/cyberos", client=client)
+
+    import pytest
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await connector.list_ids()
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await connector.sync_identities()
+
+
+async def test_sync_identities_filters_no_pull_permission():
+    """Collaborators with pull=False must not be granted repo access ACL."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                {"login": "reader", "permissions": {"pull": True, "push": False}},
+                {"login": "blocked", "permissions": {"pull": False, "push": False}},
+            ],
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    connector = GitHubConnector("cyberskill/cyberos", client=client)
+
+    members = await connector.sync_identities()
+    assert ("github_repo:cyberskill/cyberos", "github_user:reader") in members
+    assert ("github_repo:cyberskill/cyberos", "github_user:blocked") not in members
+
+
+def test_path_prefix_boundary_matching():
+    """Verify prefix matching enforces folder boundary and does not cross-match similar names."""
+    connector = GitHubConnector("cyberskill/cyberos", path_prefix="docs")
+
+    assert connector._matches_prefix("docs/spec.md") is True
+    assert connector._matches_prefix("docs") is True
+    assert connector._matches_prefix("docs-secret/spec.md") is False
+    assert connector._matches_prefix("other/docs/spec.md") is False
+
+
 def test_github_connector_does_not_import_pipeline_internals():
     """Ensure T9 invariant: connector is completely decoupled from pipeline internals."""
     file_path = Path(__file__).parents[1] / "cyberos_ai" / "connectors" / "github.py"

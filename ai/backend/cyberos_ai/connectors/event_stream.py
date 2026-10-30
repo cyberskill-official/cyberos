@@ -141,7 +141,9 @@ class EventStreamManager:
             )
             if not pending:
                 return []
-            ids_to_claim = [p["message_id"] for p in pending if p.get("idle", 0) >= min_idle_time_ms]
+            ids_to_claim = [
+                p["message_id"] for p in pending if p.get("time_since_delivered", p.get("idle", 0)) >= min_idle_time_ms
+            ]
             if not ids_to_claim:
                 return []
             claimed = await self._redis.xclaim(
