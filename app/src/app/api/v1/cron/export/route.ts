@@ -7,6 +7,7 @@
 // whose retention failed, or whose size nears the snapshot's limits, answers 200 and alerts. The run has its own deadline below
 // the function limit (600 s; EXPORT_DEADLINE_MS overrides it); past it no manifest is written and the run fails.
 import { NextResponse } from "next/server";
+import { runtimeEnv } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, vercelBlobExportStore } from "@/db/mirrorStores";
 import { DomainError } from "@/domain/errors";
@@ -30,7 +31,7 @@ export const GET = (req: Request) => handle(async () => {
   const notifier = notifierFromEnv();
   let report: ExportReport;
   try {
-    report = await runExport(transitionClient(), vercelBlobExportStore(), { identity: headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL), deadlineMs: deadlineMs() });
+    report = await runExport(transitionClient(), vercelBlobExportStore(), { identity: headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")), deadlineMs: deadlineMs() });
   } catch (e) {
     if (e instanceof DomainError && e.code === "UNAVAILABLE") throw e;   // recovery in progress: refused by design (503), not a failure
     try { await notifier.notify(exportFailedAlert(e, new Date().toISOString())); }

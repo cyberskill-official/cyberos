@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DeployError, deployBuild, deploymentUrl, writeBuildOutput } from "../../installer/deploy.mjs";
+import { DeployError, deployBuild, deployedDetail, deploymentUrl, writeBuildOutput } from "../../installer/deploy.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
 
@@ -55,7 +55,9 @@ describe("deployBuild", () => {
   it("a CLI that exits 0 without a *.vercel.app URL is still a deploy: production moved", async () => {
     const r = release();
     const d = await deployBuild({ files: r.files, links: r.links, values: values(), runVercel: async () => ({ status: 0, stdout: "Production: https://sdd.example.org [2s]" }) });
-    expect(d.url).toMatch(/no vercel\.app URL/);
+    expect(d.url).toBeNull();
+    expect(deployedDetail(d)).toBe("deployed to production; the CLI printed no vercel.app URL (a custom domain only?), the hosting project shows the deployment");
+    expect(deployedDetail({ url: "https://x.vercel.app" })).toBe("deployed to production (https://x.vercel.app)");
   });
 });
 

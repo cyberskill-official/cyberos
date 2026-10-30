@@ -36,6 +36,9 @@ function read(env: Env, key: keyof typeof ENV): string {
   if (!v) throw new InstallationConfigError(ENV[key], "missing", EXPECT[key]);
   return v;
 }
+/** A hosting variable read at request time. Next.js replaces member reads of NEXT_PUBLIC_* variables on process.env with the build machine's
+ *  values, and a release is built once for every installation, so those variables are read by name here (review H1 of PR #380). */
+export const runtimeEnv = (name: string, env: Env = process.env): string | undefined => env[name];
 const bad = (key: keyof typeof ENV) => new InstallationConfigError(ENV[key], "malformed", EXPECT[key]);
 
 const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;

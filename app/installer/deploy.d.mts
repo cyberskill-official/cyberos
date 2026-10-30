@@ -4,4 +4,5 @@ export declare class DeployError extends Error {}
 export declare function writeBuildOutput(files: Map<string, Buffer>, links: Map<string, string>, dir: string): string;
 export declare const deploymentUrl: (output: string) => string | null;
 export declare function deployBuild(args: { files: Map<string, Buffer>; links: Map<string, string>; values: Record<string, string>; runVercel: CliRun;
-  ambient?: Record<string, string | undefined>; log?: (line: string) => void }): Promise<{ url: string }>;
+  ambient?: Record<string, string | undefined>; log?: (line: string) => void }): Promise<{ url: string | null }>;
+export declare function deployedDetail(d: { url: string | null }): string;

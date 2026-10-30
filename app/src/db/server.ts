@@ -10,7 +10,7 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { configuredAppOrigin } from "@/config/installation";
+import { configuredAppOrigin, runtimeEnv } from "@/config/installation";
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -43,8 +43,8 @@ export function writeSessionCookies(sink: CookieSink, origin: string | URL, cs: 
   for (const c of cs) sink.set(c.name, c.value, sessionCookieOptions(origin, { remove: c.options?.maxAge === 0 || c.value === "" }));
 }
 
-const supabaseUrl = () => process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anonKey = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabaseUrl = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")!;   // by name: never the build's value (runtimeEnv)
+const anonKey = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")!;
 
 /** A server client over a cookie source and sink, every write through the shared options. */
 export function cookieClient(source: CookieSource, sink: CookieSink, origin: string | URL): SupabaseClient {

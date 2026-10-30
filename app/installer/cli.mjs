@@ -22,7 +22,7 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
-import { DeployError, deployBuild } from "./deploy.mjs";
+import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
@@ -212,7 +212,7 @@ export async function main(argv, io = {}) {
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
           const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, ambient: env, log: out });
-          steps.push({ step: "deploy", result: "ok", detail: `deployed to production (${d.url})`, at: new Date().toISOString() });
+          steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: new Date().toISOString() });
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;
           steps.push({ step: "deploy", result: "failed", detail: e.message, at: new Date().toISOString() });
