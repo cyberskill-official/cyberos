@@ -198,3 +198,13 @@ describe("a missing configuration value refuses by name instead of failing the r
     } finally { if (saved === undefined) delete process.env[ENV.appOrigin]; else process.env[ENV.appOrigin] = saved; }
   });
 });
+
+describe("hosting variables are read at request time, never fixed by the build (review H1 of PR #380)", () => {
+  it("no source reads process.env.NEXT_PUBLIC_* by member access, which Next.js replaces with the build machine's value", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = join(__dirname, "..", "..", "src");
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => /\.(ts|tsx)$/.test(f));
+    expect(files.filter((f) => /process\.env\.NEXT_PUBLIC_|process\.env\[\s*["'`]NEXT_PUBLIC_/.test(readFileSync(join(root, f), "utf8")))).toEqual([]);
+  });
+});

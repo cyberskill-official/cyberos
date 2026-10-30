@@ -4,6 +4,7 @@
 // seq. Scheduled nightly at 19:00 UTC (02:00 Saigon) on Vercel Cron by app/vercel.json (DEC-179). Scheduler only
 // (Authorization: Bearer CRON_SECRET), else 401. A break answers 500 so the scheduler's log marks the run failed as well.
 import { NextResponse } from "next/server";
+import { runtimeEnv } from "@/config/installation";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { mirrorConfigured, vercelBlobMirror } from "@/db/mirrorStores";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const GET = (req: Request) => handle(async () => {
   if (!cronAuthorized(req)) throw new DomainError("UNAUTHENTICATED");
   // without the token: heartbeat only (runbook section 1); the heads are kept per database (the Supabase project)
-  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(process.env.NEXT_PUBLIC_SUPABASE_URL)) : null;
+  const heads = mirrorConfigured() ? blobHeadStore(vercelBlobMirror(), headIdentity(runtimeEnv("NEXT_PUBLIC_SUPABASE_URL"))) : null;
   const r = await runJournalCheck(supabaseJournalStore(transitionClient()), notifierFromEnv(), undefined, heads);
   return NextResponse.json(r, { status: r.ok ? 200 : 500, headers: { "cache-control": "no-store" } });
 });
