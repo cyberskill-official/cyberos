@@ -13,6 +13,8 @@ export type Io = {
   connect?: Connect;
   ask?: ((field: Field) => Promise<string | undefined>) | null;
   signer?: string;
+  /** In place of installer/signer.pub (tests): the file pinnedSigner reads when `signer` is not given. */
+  signerFile?: string;
   nodeVersion?: string;
 };
 export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;

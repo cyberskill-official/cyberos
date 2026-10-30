@@ -54,10 +54,11 @@ describe("AC-DIST-05: refused before any connection", () => {
   it("a release signed by another key than the pinned signer", async () => {
     refusedWithoutConnection(await run(install, archiveOf(release()), { by: makeSigner("someone-else") }), /different key than the pinned signer/);
   });
-  it("a signer file with no key line refuses every release", () => {
+  it("a signer file with no key line refuses every release, before any connection", async () => {
     const f = join(tmp(), "signer.pub"); writeFileSync(f, "# no key pinned yet\n");
     expect(() => pinnedSigner(f)).toThrow(SignatureError);
-    expect(() => pinnedSigner(f)).toThrow(/no release signer is pinned/);
+    const w = world(); w.io.signerFile = f;
+    refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null, w }), /no release signer is pinned/);
   });
   it("the pinned signer is DEC-185's candidate-only key, by its fingerprint; a release it did not sign is refused", async () => {
     const line = pinnedSigner();
