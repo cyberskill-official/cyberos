@@ -9,6 +9,7 @@
 // applied (its migrations, no first-owner step: the backup carries the settings row), then the backup is loaded
 // (installer/restore-export.mjs) and verified. Forward-only: no down-migrations.
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
@@ -29,6 +30,7 @@ const code = (e) => [/^(ERR_[A-Z_]{1,40})\b/.exec(String(e?.message ?? ""))?.[1]
  * migration} of this attempt, or null when the attempt resumed an earlier one (whose report names its backup).
  */
 export function restoreProcedure({ backup, target, runId, deployOnly = false }) {
+  const objects = backup?.unreadable?.length ? ` --objects <a copy of the Blob store's objects/ folder>` : "";
   const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report>", migration: "<its migration, in that report>" };
   return [
     "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
@@ -40,7 +42,8 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     "  2. Point the hosting project at it (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY in its",
     "     environment settings) and write a configuration file naming it.",
     `  3. node installer/cli.mjs restore --archive <the release archive whose newest migration is ${b.migration}> --signature <its .sig>`,
-    `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256} --config <that file> --operator <your name>`,
+    `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256}${objects} --config <that file> --operator <your name>`,
+    ...(objects ? [`     (${backup.unreadable.length} stored files storage did not give back are listed in ${b.dir}/objects-unreadable.txt; --objects supplies them)`] : []),
     `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, re-creates`,
     "     the sign-in accounts, uploads the stored files from the backup's objects/, verifies, and deploys that older release's",
     "     application.",
@@ -92,7 +95,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     return { steps, checks, outcome, flagOn, restore: null, backup, runId };
   };
   const stopAfterApply = (outcome, deployOnly = false) => ({ steps, checks, outcome, flagOn: true, backup, runId,
-    restore: restoreProcedure({ backup: backup && { dir: backupDir, manifestSha256: backup.manifestSha256, migration: backup.migration }, target, runId, deployOnly }) });
+    restore: restoreProcedure({ backup: backup && { dir: backupDir, manifestSha256: backup.manifestSha256, migration: backup.migration, unreadable: backup.unreadable }, target, runId, deployOnly }) });
 
   // authorization: an S names the target (the cli has checked the named version equals the release's)
   try {
@@ -122,6 +125,8 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none" }));
     // the stored files too (accounts-files.mjs): the backup's tables name them, a restore uploads them from <backup>/objects
     const s = await saveFiles({ values, fetch, files: await withClient(referencedFiles), dir: join(backupDir, "objects") });
+    backup.unreadable = s.unreadable;
+    if (s.unreadable.length) writeFileSync(join(backupDir, "objects-unreadable.txt"), s.unreadable.join("\n") + "\n", { flag: "wx", mode: 0o600 });
     const gap = s.unreadable.length ? `; ${s.unreadable.length} not readable intact from storage (${s.unreadable.slice(0, 5).join(", ")}${s.unreadable.length > 5 ? ", …" : ""}): a restore takes them from the Blob mirror's copy with --objects` : "";
     ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back; ${s.saved} stored files saved, each checked${gap}`);
   } catch (e) { return stopBeforeApply("backup", e instanceof BackupError ? e.message : `failed (${code(e) || "unexpected"})`); }
@@ -183,7 +188,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * Restore an upgrade's backup onto a new, empty database: the release it was taken from is applied without the first-owner
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, outcome}.
  */
-export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, log = () => {}, ambient = process.env }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -191,6 +196,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   };
   const steps = [], checks = [];
   const dirs = [objectsDir, join(backupDir, "objects")];
+  let lost = new Set();
   // the backup first, before the new project is touched: its digest, every file, and its schema (the newest migration it
   // was taken at) equal to this release's, so a wrong archive or a damaged backup uses nothing up
   try {
@@ -202,7 +208,11 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     }
     // every stored file the backup names must be at hand, intact, before the new project is touched (review M1 of PR #382)
     const missing = (await backupFiles(dirSource(backupDir))).filter((f) => !findFile(f, dirs));
-    if (missing.length) {
+    // --accept-missing N: the operator accepts that exactly these N files are lost (named in the step); any other count refuses
+    if (missing.length && acceptMissing === missing.length) {
+      steps.push({ step: "stored files accepted as lost", result: "ok", detail: `${missing.length} stored files the backup names are lost by the operator's --accept-missing ${acceptMissing} (${missing.map((f) => f.sha256).join(", ")})`, at: at() });
+      lost = new Set(missing.map((f) => f.sha256));
+    } else if (missing.length) {
       steps.push({ step: "check backup", result: "failed", detail: `${missing.length} stored files the backup names are not in ${dirs.filter(Boolean).join(" or ")} intact (${missing.slice(0, 5).map((f) => f.sha256).join(", ")}${missing.length > 5 ? ", …" : ""}); name a copy of the Blob mirror's objects/ with --objects`, at: at() });
       return { steps, checks, outcome: "restore refused before anything was written" };
     }
@@ -228,9 +238,9 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   try {
     const a = await recreateAccounts({ values, fetch, people: await withClient(restoredPeople) });
     steps.push({ step: "sign-in accounts", result: a.failed ? "failed" : "ok", detail: `${a.created} re-created with their ids, ${a.existing} already present, ${a.failed} refused by the Auth admin API${a.reasons.length ? ` (${a.reasons.join(", ")})` : ""}`, at: at() });
-    const f = await restoreFiles({ values, fetch, files: await withClient(referencedFiles), dirs });
+    const f = await restoreFiles({ values, fetch, files: (await withClient(referencedFiles)).filter((x) => !lost.has(x.sha256)), dirs });
     steps.push({ step: "stored files", result: f.missing || f.failed ? "failed" : "ok",
-      detail: `${f.uploaded} uploaded, ${f.present} already present, ${f.missing} missing or not matching their SHA-256 in the files directory, ${f.failed} refused by storage`, at: at() });
+      detail: `${f.uploaded} uploaded, ${f.present} already present, ${f.missing} not found intact in the --objects directory or the backup's objects/, ${f.failed} refused by storage or not completed${lost.size ? `; ${lost.size} accepted as lost` : ""}`, at: at() });
     if (a.failed || f.missing || f.failed) return { steps, checks, outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
   } catch (e) {
     steps.push({ step: "sign-in accounts and stored files", result: "failed", detail: `failed (${code(e) || "unexpected"})`, at: at() });

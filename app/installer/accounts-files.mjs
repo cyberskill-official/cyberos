@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { keyHeaders } from "./config.mjs";
 
 export const BUCKET = "evidence";
-export const CALL_TIMEOUT_MS = 120_000;
+export const CALL_TIMEOUT_MS = 600_000;   // a whole request, body included: a 100 MB file at well under 1 MB/s
 const timed = (init) => ({ ...init, redirect: "manual", signal: globalThis.AbortSignal.timeout(CALL_TIMEOUT_MS) });
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
@@ -42,9 +42,13 @@ export async function saveFiles({ values, fetch, files, dir }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const unreadable = [];
   for (const f of files) {
-    const r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/authenticated/${BUCKET}/${encodePath(f.path)}`,
-      timed({ headers: keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY) })).catch(() => null);
-    const bytes = r?.status === 200 ? new Uint8Array(await r.arrayBuffer()) : null;
+    // any failure of this file (an error, a stall past the time limit, the body cut short) lists it: never an unexpected stop
+    let bytes;
+    try {
+      const r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/authenticated/${BUCKET}/${encodePath(f.path)}`,
+        timed({ headers: keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY) }));
+      bytes = r.status === 200 ? new Uint8Array(await r.arrayBuffer()) : null;
+    } catch { bytes = null; }
     if (!bytes || bytes.byteLength !== f.size || sha256(bytes) !== f.sha256) { unreadable.push(f.sha256); continue; }
     writeFileSync(join(dir, f.sha256), bytes, { flag: "wx", mode: 0o600 });
   }
@@ -101,10 +105,13 @@ export async function restoreFiles({ values, fetch, files, dirs }) {
   for (const f of files) {
     const bytes = findFile(f, dirs);
     if (!bytes) { out.missing++; continue; }
-    const r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodePath(f.path)}`, timed({
-      method: "POST", body: bytes,
-      headers: { ...keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY), "content-type": f.mime, "x-upsert": "false" } }));
-    const text = await r.text().catch(() => "");
+    let r, text;
+    try {
+      r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${BUCKET}/${encodePath(f.path)}`, timed({
+        method: "POST", body: bytes,
+        headers: { ...keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY), "content-type": f.mime, "x-upsert": "false" } }));
+      text = await r.text();
+    } catch { out.failed++; continue; }   // an error or a stall: counted, the step fails with the rest
     if (r.status === 200) out.uploaded++;
     else if (r.status === 409 || /already exists|duplicate/i.test(text)) out.present++;
     else out.failed++;
