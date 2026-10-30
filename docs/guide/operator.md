@@ -229,12 +229,16 @@ every table file in that directory's `tables/` subfolder. The restore refuses a 
 **What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
 a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
-restore uses them by itself; a file storage could not give back intact is named in the backup step's line, and you supply it
-as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
+restore uses them by itself; a file storage could not give back intact is named in the backup step's line and in the backup's
+`objects-unreadable.txt`, and you supply it with `--objects` as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
 named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
 that every file the backup names is at hand with its recorded SHA-256, and refuses otherwise, naming the count; so a refused
-restore leaves the new project empty and can simply be run again. A sign-in account the Auth service refuses (for example
-because someone signed in to the new project first) stops the restore before the deploy, with the reason.
+restore leaves the new project empty and can simply be run again. If a file is truly lost (neither the backup nor the mirror
+has it), you may accept that knowingly with `--accept-missing N`, where N is the count the refusal named; any other number is
+refused, and the restore step names each lost file. A sign-in account the Auth service refuses (for example because someone
+signed in to the new project first) or a file storage does not take stops the restore before the deploy, with the reason. The
+database is then already loaded and restore refuses a project that holds migrations: delete that Supabase project, create a
+new one as in step 1, and run the restore again after fixing the cause.
 
 **After a failed upgrade.** When every migration was applied (verify, the deploy or a later step failed), fix the cause and
 finish the upgrade with `--resume` (section 6). When apply stopped part way, resume is refused and the restore below is the way
@@ -251,7 +255,7 @@ back.
    node installer/cli.mjs restore --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --backup backups/before-X.Y.Z --manifest-sha256 HEX --config restore.env
    ```
 
-   For an export, add `--objects DIR` (above). HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
+   For an export, and for a backup whose `objects-unreadable.txt` lists files, add `--objects DIR` (above). HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
    readable without a database console, so use the downloaded manifest's own (`shasum -a 256 manifest.json`); the restore
    still checks every file against that manifest. The installer applies that release's migrations, loads the backup, checks
    every table against the manifest, re-creates the sign-in accounts, uploads the attachment files, verifies and deploys. The default report is `restore-report.json`.
