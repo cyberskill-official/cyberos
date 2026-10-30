@@ -206,7 +206,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     const want = release.migrations.length ? release.migrations[release.migrations.length - 1].version : "none";
     if (v.manifest?.schema?.migration !== want) {
       steps.push({ step: "check backup", result: "failed", detail: `the backup was taken at migration ${String(v.manifest?.schema?.migration).replace(/[^0-9a-z]/gi, "")}, this release ends at ${want}: restore it with the release it was taken from`, at: at() });
-      return { steps, checks, outcome: "restore refused before anything was written" };
+      return { steps, checks, lost: [...lost], outcome: "restore refused before anything was written" };
     }
     // every stored file the backup names must be at hand, intact, before the new project is touched (review M1 of PR #382)
     const missing = (await backupFiles(dirSource(backupDir))).filter((f) => !findFile(f, dirs));
@@ -214,32 +214,32 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     const listed = (l) => `${l.slice(0, 20).map((f) => f.sha256).join(", ")}${l.length > 20 ? `, … (${l.length} in all)` : ""}`;
     if (acceptMissing !== null && acceptMissing !== missing.length) {   // the exact count, or nothing (review N3 of PR #382)
       steps.push({ step: "check backup", result: "failed", detail: `--accept-missing ${acceptMissing} does not match the ${missing.length} stored files not at hand${missing.length ? ` (${listed(missing)})` : ""}`, at: at() });
-      return { steps, checks, outcome: "restore refused before anything was written" };
+      return { steps, checks, lost: [...lost], outcome: "restore refused before anything was written" };
     }
     if (missing.length && acceptMissing === missing.length) {
       steps.push({ step: "stored files accepted as lost", result: "ok", detail: `${missing.length} stored files the backup names are lost by the operator's --accept-missing ${acceptMissing} (${listed(missing)})`, at: at() });
       lost = new Set(missing.map((f) => f.sha256));
     } else if (missing.length) {
       steps.push({ step: "check backup", result: "failed", detail: `${missing.length} stored files the backup names are not in ${dirs.filter(Boolean).join(" or ")} intact (${listed(missing)}); name a copy of the Blob mirror's objects/ with --objects, or accept the loss with --accept-missing ${missing.length}`, at: at() });
-      return { steps, checks, outcome: "restore refused before anything was written" };
+      return { steps, checks, lost: [...lost], outcome: "restore refused before anything was written" };
     }
     steps.push({ step: "check backup", result: "ok", detail: `manifest sha256 ${manifestSha256}, every file read back, taken at migration ${want}, ${lost.size ? `every stored file at hand but the ${lost.size} accepted as lost` : "every stored file at hand"}`, at: at() });
   } catch (e) {
     steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, outcome: "restore refused before anything was written" };
+    return { steps, checks, lost: [...lost], outcome: "restore refused before anything was written" };
   }
   try { steps.push(...await applyRelease({ release, values, connect, runCli, log, ambient, firstOwner: false })); }
   catch (e) {
     if (e instanceof ApplyError) steps.push(...(e.steps ?? []));
     else steps.push({ step: "apply", result: "failed", detail: `stopped by an unexpected error${code(e) ? ` (${code(e)})` : ""}`, at: at() });
-    return { steps, checks, outcome: "restore failed while applying the release's migrations" };
+    return { steps, checks, lost: [...lost], outcome: "restore failed while applying the release's migrations" };
   }
   try {
     const r = await withClient((c) => restoreExport({ source: dirSource(backupDir), db: c, log, manifestSha256 }));
     steps.push({ step: "load backup", result: "ok", detail: `${r.order.length} tables loaded and checked, manifest sha256 ${r.manifestSha256}`, at: at() });
   } catch (e) {
     steps.push({ step: "load backup", result: "failed", detail: String(e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`), at: at() });
-    return { steps, checks, outcome: "restore failed while loading the backup" };
+    return { steps, checks, lost: [...lost], outcome: "restore failed while loading the backup" };
   }
   // the sign-in accounts and the stored files the restored tables name (accounts-files.mjs); counts only, nothing personal
   try {
@@ -248,22 +248,22 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     const f = await restoreFiles({ values, fetch, files: (await withClient(referencedFiles)).filter((x) => !lost.has(x.sha256)), dirs });
     steps.push({ step: "stored files", result: f.missing || f.failed ? "failed" : "ok",
       detail: `${f.uploaded} uploaded, ${f.present} already present, ${f.missing} not found intact in the --objects directory or the backup's objects/, ${f.failed} refused by storage or not completed${lost.size ? `; ${lost.size} accepted as lost` : ""}`, at: at() });
-    if (a.failed || f.missing || f.failed) return { steps, checks, outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
+    if (a.failed || f.missing || f.failed) return { steps, checks, lost: [...lost], outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
   } catch (e) {
     steps.push({ step: "sign-in accounts and stored files", result: "failed", detail: `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
+    return { steps, checks, lost: [...lost], outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
   }
   try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
   catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
   checks.push(await verifySignIn(values, fetch));   // as upgrade and install check it before their deploy
-  if (!checks.every((c) => c.ok)) return { steps, checks, outcome: "restore failed verify; the application was not deployed" };
+  if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
     const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, outcome: "restored and verified; the deploy failed, deploy this release's application again" };
+    return { steps, checks, lost: [...lost], outcome: "restored and verified; the deploy failed, deploy this release's application again" };
   }
-  return { steps, checks, outcome: "restored" };
+  return { steps, checks, lost: [...lost], outcome: "restored" };
 }

@@ -198,8 +198,10 @@ export async function main(argv, io = {}) {
       if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
       done = outcome === "upgraded";
     } else if (opts.mode === "restore") {
-      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing !== undefined ? Number(opts.acceptMissing) : null }));
-      extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 } };
+      let lost;
+      ({ steps, checks, outcome, lost } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing !== undefined ? Number(opts.acceptMissing) : null }));
+      // every stored file accepted as lost, by hash, however many (the step names the first 20; review L-2 of PR #382)
+      extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 }, ...(lost?.length ? { accepted_lost: lost } : {}) };
       done = outcome === "restored";
     } else try {
       steps = await applyRelease({ release, values, connect, runCli: io.runCli ?? runSupabase, log: out, ambient: env });

@@ -11,4 +11,4 @@ export declare function upgrade(o: { release: Release; values: Record<string, st
   fetch: typeof globalThis.fetch; operator: string; backupDir: string; resume?: string | null; log?: (line: string) => void; ambient?: Record<string, string | undefined> }):
   Promise<{ steps: Step[]; checks: Check[]; outcome: string; flagOn: boolean; restore: string[] | null; runId: string; backup?: { manifestSha256: string; migration: string; tables: number; rows: number } | null }>;
 export declare function restore(o: { release: Release; values: Record<string, string>; catalog: readonly DeclaredEntry[]; connect: Connect; runCli: CliRun; runVercel: CliRun; fetch: typeof globalThis.fetch; backupDir: string; objectsDir?: string | null; acceptMissing?: number | null;
-  manifestSha256: string; log?: (line: string) => void; ambient?: Record<string, string | undefined> }): Promise<{ steps: Step[]; checks: Check[]; outcome: string }>;
+  manifestSha256: string; log?: (line: string) => void; ambient?: Record<string, string | undefined> }): Promise<{ steps: Step[]; checks: Check[]; outcome: string; lost: string[] }>;
