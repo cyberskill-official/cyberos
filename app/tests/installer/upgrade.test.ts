@@ -196,8 +196,8 @@ describe("a fault after apply, and the restore procedure", () => {
     db = await installationAt("0093");
     const own = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(true));
     expect(own.code).toBe(1);
-    expect(own.report.outcome).toBe("upgraded and deployed; the open recovery window is not this upgrade's but S's own; left open for S");
-    expect(own.out).toMatch(/FAIL recovery flag off: the open recovery window is not this upgrade's but S's own; left open for S/);
+    expect(own.report.outcome).toBe("upgraded and deployed; the open recovery window is not this upgrade's (S's or another run's); left open");
+    expect(own.out).toMatch(/FAIL recovery flag off: the open recovery window is not this upgrade's \(S's or another run's\); left open/);
     expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S incident"]);
   });
   it("a push that fails after it started keeps the flag on and prints the procedure", async () => {

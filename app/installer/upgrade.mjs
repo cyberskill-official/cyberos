@@ -72,7 +72,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       const open = (await c.query("select reason from maintenance_windows where ended_at is null")).rows;
       if (!open.length) { flagOn = false; return; }   // S ended it already: writes resume, nothing to clear
       // a window S opened after ending this upgrade's (an incident, say) is theirs: left open, never ended for them
-      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's but S's own; left open for S");
+      if (open[0].reason !== reason) throw new UpgradeError("the open recovery window is not this upgrade's (S's or another run's); left open");
     }
     const r = (await c.query("select set_maintenance($1, $2, $3, $4) as r", [active, active ? reason : null, actor, randomUUID()])).rows[0]?.r;
     if (active && r?.status !== "set") throw new UpgradeError("another recovery window is open; S ends it first");
