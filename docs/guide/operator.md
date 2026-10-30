@@ -17,7 +17,9 @@ sends no telemetry, no licence check and no update ping. A second organization n
 - A Google Workspace domain. Everyone signs in with a Google work account in that domain; no other sign-in method exists.
 - A Google Cloud project where you can create an OAuth client.
 - A Supabase Cloud project, new and empty, used for nothing else.
-- A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7).
+- A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7), on a
+  Vercel plan that runs scheduled jobs more often than once a day and functions for up to 800 seconds (Pro or higher): the
+  export runs every 30 minutes and the health check every 15.
 
 **A machine to run the installer on** (macOS or Linux), with:
 
@@ -30,7 +32,8 @@ The installer refuses to start when a version differs, and names the tool.
 
 **The release**: two files you receive through the private channel your licence grant names: the archive `sdd-X.Y.Z.tar.gz`
 and its signature `sdd-X.Y.Z.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
-opens any connection; a changed byte anywhere refuses the release.
+opens any connection; a changed byte anywhere refuses the release. Because that key travels inside the archive, check it
+yourself first, against the signer's fingerprint given to you with your grant (section 4).
 
 ## 2. Prepare the accounts
 
@@ -67,7 +70,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
    | `ORGANIZATION_NAME` | your organization's name as people should see it |
    | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |
-   | `CRON_SECRET` | a random value of at least 16 characters (mark it Sensitive); the scheduler of the export and health jobs presents it |
+   | `CRON_SECRET` | a random value of at least 16 characters (mark it Sensitive); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, health check, nightly journal check) |
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
 
@@ -110,7 +113,18 @@ line passes a filter that replaces configured secrets with `[secret]`, and every
 
 ## 4. Unpack the installer
 
-Put the archive and its signature in a new, empty directory and unpack only the installer from the archive:
+Put the archive and its signature in a new, empty directory. First check the signer key the archive carries against the
+fingerprint you were given with your grant, and the signature against that key, before running anything from the archive:
+
+```bash
+tar -xzf sdd-X.Y.Z.tar.gz installer/signer.pub
+ssh-keygen -lf installer/signer.pub
+grep -v '^#' installer/signer.pub | sed 's/^/sdd-release /' > allowed_signers
+ssh-keygen -Y verify -f allowed_signers -I sdd-release -n sdd-release -s sdd-X.Y.Z.tar.gz.sig < sdd-X.Y.Z.tar.gz
+```
+
+The second command prints the key's fingerprint: it must equal the one you were given. The last one must print
+`Good "sdd-release" signature`. If either differs, stop and report it. Then unpack the installer and install its one dependency:
 
 ```bash
 tar -xzf sdd-X.Y.Z.tar.gz installer
@@ -120,9 +134,10 @@ cd installer && npm ci --omit=dev --ignore-scripts && cd ..
 The installer itself checks the whole archive later; the archive also holds this guide (`guide/operator.md`), the release
 notes (`release-notes.md`) and the licence notice (`licence-notice.md`).
 
-Run the installer from a shell where `DATABASE_URL`, `PGHOST`, `PGPASSWORD` and the other `PG*` variables are not set, and
-where `NODE_OPTIONS` carries no TLS or OpenSSL setting: the installer refuses to start otherwise, naming the variable, because a
-tool would otherwise connect somewhere else or with weaker certificate checks.
+Run the installer from a shell where no database or certificate setting is set: no `DATABASE_URL`, no variable starting with
+`PG`, no `NODE_TLS_REJECT_UNAUTHORIZED`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `OPENSSL_CONF` or
+`OPENSSL_MODULES`, and no TLS or OpenSSL flag in `NODE_OPTIONS`. The installer refuses to start otherwise and names the
+variable, because a tool would otherwise connect somewhere else or with weaker certificate checks.
 
 ## 5. Install
 
@@ -147,7 +162,10 @@ overwritten). What happens, in order, each step printed:
    digest (a digest of your non-secret values and the names of the secret ones), every step and check, and your name.
 
 The last line says `installed: database verified and application deployed (sdd X.Y.Z)` and the exit code is 0. Otherwise the
-exit code is 1 and the last line says why: `refused: …` (nothing was changed), or `not installed: …` with what ran. Exit code 2
+exit code is 1 and the last line says why: `refused: …` (nothing was changed), `not installed: …` with what ran (the report
+says which steps), or `failed: …` for an unexpected error (the database may have been changed if apply had started: run the
+same command again after fixing the cause; install refuses a database that already holds migrations, so ask for support
+with the diagnostics of section 8). Exit code 2
 means the command line was wrong; the usage is printed.
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
@@ -178,8 +196,9 @@ node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.
 
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
-report) and stops with exit code 1. Then either fix the cause and run the same command again with `--resume RUN-ID` (the run id
-is in the report and the output; a resume takes no new backup), or restore the backup (section 7).
+report) and stops with exit code 1. Then either fix the cause and run the command again with `--resume RUN-ID` and a new `--report FILE` (the run id is in
+the report and the output; a resume takes no new backup, and a report is never overwritten), following the procedure the
+installer printed, or restore the backup (section 7).
 
 ## 7. Recover: export, restore, drill
 
@@ -191,11 +210,19 @@ directory with a `manifest.json` and one file per table. It needs `CRON_SECRET` 
 that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as your own policy requires; the export format is
 also your exit path if you leave SDD.
 
-**Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory downloaded
-from the Blob store:
+**Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory. To take an
+export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`, open the export (the newest
+complete one before the incident: it has a `manifest.json`), and download every file of that directory into one local
+directory.
 
-1. Create a new Supabase project and prepare it as in section 2, steps 1 and 3. Write a configuration file for it (the new
-   project's URL, keys, connection string and CA; the rest unchanged).
+**What a restore does not bring back yet.** A backup or an export holds the database's own tables. It does not hold the
+Supabase sign-in accounts or the attachment files kept in Supabase storage, so on a new project people cannot sign in to
+their restored accounts and attachments are missing. Until a release closes this, restore onto a new project only in a drill
+or with support's help; to undo a failed upgrade, prefer `--resume` (section 6).
+
+1. Create a new Supabase project and prepare it as in section 2, steps 1 and 3: in the Google OAuth client, add the new
+   project's callback `https://<new ref>.supabase.co/auth/v1/callback` to the authorized redirect URIs. Write a configuration
+   file for it (the new project's URL, keys, connection string and CA; the rest unchanged).
 2. In Vercel, point `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` at the new
    project first: the restore deploys the application, and the deployment takes the variables set at that moment.
 3. Run, with the release the backup was taken from:
@@ -204,8 +231,9 @@ from the Blob store:
    node installer/cli.mjs restore --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --backup backups/before-X.Y.Z --manifest-sha256 HEX --config restore.env
    ```
 
-   HEX stands for the backup's manifest SHA-256 from the upgrade report (for an export, from the export run's report in the function
-   log). The installer applies that release's migrations, loads the backup, checks every table against the manifest, verifies
+   HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
+   readable without a database console, so use the downloaded manifest's own (`shasum -a 256 manifest.json`); the restore
+   still checks every file against that manifest. The installer applies that release's migrations, loads the backup, checks every table against the manifest, verifies
    and deploys. The default report is `restore-report.json`.
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only

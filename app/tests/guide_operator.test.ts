@@ -5,13 +5,21 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FIELDS } from "../installer/config.mjs";
+import { NODE_MAJOR_MIN, TOOLS } from "../installer/preflight.mjs";
 
 const APP = join(__dirname, "..");
 const guide = readFileSync(join(APP, "..", "docs", "guide", "operator.md"), "utf8");
 const cli = readFileSync(join(APP, "installer", "cli.mjs"), "utf8");
-const MODES = Object.keys(Function(`return ${/const MODE_OPTIONS = (\{[^\n]*\});/.exec(cli)![1]}`)());
-const OPTIONS = [...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)"/g)].map((m) => m[1]);
+const literal = (name: string) => Function(`return ${new RegExp(`const ${name} = (\\{[^\\n]*\\});`).exec(cli)![1]}`)() as Record<string, string[]>;
+const MODE_OPTIONS = literal("MODE_OPTIONS"), MODE_OPTIONAL = literal("MODE_OPTIONAL");
+const MODES = Object.keys(MODE_OPTIONS);
+const OPTION_KEYS = Object.fromEntries([...(/const OPTIONS = \{([\s\S]*?)\};/.exec(cli)![1]).matchAll(/"(--[a-z0-9-]+)": "(\w+)"/g)].map((m) => [m[1], m[2]]));
+const OPTIONS = Object.keys(OPTION_KEYS);
+/** The options a mode takes (installer/cli.mjs parseArgs): the common ones, the mode's own and its optional ones. */
+const takes = (mode: string) => ["archive", "signature", "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]];
 const ENV = [...readFileSync(join(APP, ".env.example"), "utf8").matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1]);
+// the variables preflight refuses by exact name (installer/preflight.mjs ambientRefusals); PG* is refused by prefix
+const REFUSED = [...new Set([...readFileSync(join(APP, "installer", "preflight.mjs"), "utf8").matchAll(/name === "([A-Z_]+)"/g)].map((m) => m[1]))];
 const commandLines = guide.split("\n").filter((l) => l.includes("installer/cli.mjs"));
 const backticked = [...guide.matchAll(/`([A-Z][A-Z0-9_]{2,})`/g)].map((m) => m[1]);
 
@@ -31,10 +39,34 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect([...onCommands].filter((o) => !OPTIONS.includes(o))).toEqual([]);
     expect(OPTIONS.filter((o) => !named.has(o))).toEqual([]);
   });
+  it("each command it gives uses only options its mode takes, and gives every option its mode requires", () => {
+    for (const l of commandLines) {
+      const mode = /installer\/cli\.mjs (\w+)/.exec(l)![1];
+      const used = [...l.matchAll(/(?<![\w-])(--[a-z][a-z0-9-]*)/g)].map((m) => OPTION_KEYS[m[1]]);
+      expect(used.filter((k) => !takes(mode).includes(k)), l).toEqual([]);
+      expect(["archive", "signature", ...MODE_OPTIONS[mode]].filter((k) => !used.includes(k)), l).toEqual([]);
+    }
+  });
+  it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
+    for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
+    expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
+    for (const m of MODES.filter((x) => x !== "diagnostics")) {
+      expect(cli).toContain("`${opts.mode}-report.json`");
+      expect(guide).toContain(`\`${m}-report.json\``);
+    }
+    const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
+    expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
+    expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
+    expect(guide).toMatch(/every 30 minutes/);
+  });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
-    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, "DATABASE_URL", "PGHOST", "PGPASSWORD", "NODE_OPTIONS"]);   // the last four: refused ambient variables
+    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED]);
     expect([...new Set(backticked)].filter((n) => !known.has(n))).toEqual([]);
     expect(FIELDS.map((f) => f.name).filter((n) => !backticked.includes(n))).toEqual([]);
+  });
+  it("names every ambient variable the installer refuses by name, and the PG prefix", () => {
+    expect(REFUSED.filter((n) => !backticked.includes(n))).toEqual([]);
+    expect(guide).toContain("no variable starting with\n`PG`");
   });
   it("every hosting variable the deployed application needs in production is in it", () => {
     const local = ["SUPABASE_CA_FILE", "TRUST_PROXY_HEADERS"];   // local runs and self-run proxies only, not a Vercel installation
