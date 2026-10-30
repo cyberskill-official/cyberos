@@ -19,7 +19,7 @@ sends no telemetry, no licence check and no update ping. A second organization n
 - A Supabase Cloud project, new and empty, used for nothing else.
 - A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7), on a
   Vercel plan that runs scheduled jobs more often than once a day and functions for up to 800 seconds (Pro or higher): the
-  export runs every 30 minutes and the health check every 15.
+  export runs every 30 minutes and the health check every 15 minutes.
 
 **A machine to run the installer on** (macOS or Linux), with:
 
@@ -163,9 +163,9 @@ overwritten). What happens, in order, each step printed:
 
 The last line says `installed: database verified and application deployed (sdd X.Y.Z)` and the exit code is 0. Otherwise the
 exit code is 1 and the last line says why: `refused: …` (nothing was changed), `not installed: …` with what ran (the report
-says which steps), or `failed: …` for an unexpected error (the database may have been changed if apply had started: run the
-same command again after fixing the cause; install refuses a database that already holds migrations, so ask for support
-with the diagnostics of section 8). Exit code 2
+says which steps), or `failed: …` for an unexpected error or a report that could not be written (the steps printed above it say
+what ran; install refuses a database that already holds migrations, so before running it again ask for support with the
+diagnostics of section 8). Exit code 2
 means the command line was wrong; the usage is printed.
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
@@ -198,7 +198,7 @@ A failure **before apply** clears the flag and changes nothing. A failure **afte
 application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
 report) and stops with exit code 1. Then either fix the cause and run the command again with `--resume RUN-ID` and a new `--report FILE` (the run id is in
 the report and the output; a resume takes no new backup, and a report is never overwritten), following the procedure the
-installer printed, or restore the backup (section 7).
+installer printed, or restore the backup (section 7, with its limits).
 
 ## 7. Recover: export, restore, drill
 
@@ -211,14 +211,17 @@ that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as 
 also your exit path if you leave SDD.
 
 **Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory. To take an
-export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`, open the export (the newest
-complete one before the incident: it has a `manifest.json`), and download every file of that directory into one local
-directory.
+export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`, then the one folder there
+(your project's identity), then the export (named by its start time; take the newest complete one before the incident: it
+has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and every table file
+in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
 
 **What a restore does not bring back yet.** A backup or an export holds the database's own tables. It does not hold the
 Supabase sign-in accounts or the attachment files kept in Supabase storage, so on a new project people cannot sign in to
 their restored accounts and attachments are missing. Until a release closes this, restore onto a new project only in a drill
-or with support's help; to undo a failed upgrade, prefer `--resume` (section 6).
+or with support's help. After a failed upgrade: when every migration was applied (the deploy or a later step failed), fix the
+cause and finish the upgrade with `--resume` (section 6); when apply stopped part way, resume is refused and a restore is the
+only way back, so ask for support first.
 
 1. Create a new Supabase project and prepare it as in section 2, steps 1 and 3: in the Google OAuth client, add the new
    project's callback `https://<new ref>.supabase.co/auth/v1/callback` to the authorized redirect URIs. Write a configuration
@@ -300,5 +303,5 @@ Nothing remains anywhere else: CyberSkill holds no copy of your data.
 Releases use semantic versions (`MAJOR.MINOR.PATCH`). Each release has notes listing its database migrations, configuration
 changes and security fixes. The latest two minor versions are supported. Critical security fixes are published within 7 days
 and high ones within 30 days of being found; applying a fix in your installation is your upgrade (section 6), never automatic.
-An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7). Support
+An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7, with its limits). Support
 works from the diagnostics of section 8, through the contact named in your licence grant.

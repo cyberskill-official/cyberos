@@ -50,14 +50,13 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
   it("the tool versions, the Node.js minimum, the default report names and the job schedule are the code's", () => {
     for (const t of TOOLS) expect(guide).toContain(`version ${t.version} (\`${t.name} --version\`)`);
     expect(guide).toContain(`Node.js ${NODE_MAJOR_MIN} or later`);
-    for (const m of MODES.filter((x) => x !== "diagnostics")) {
-      expect(cli).toContain("`${opts.mode}-report.json`");
-      expect(guide).toContain(`\`${m}-report.json\``);
-    }
+    expect(cli).toContain("`${opts.mode}-report.json`");   // the default report name, per mode
+    for (const m of MODES.filter((x) => x !== "diagnostics")) expect(guide).toContain(`\`${m}-report.json\``);
     const crons = (JSON.parse(readFileSync(join(APP, "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] }).crons;
     expect(crons.find((c) => c.path === "/api/v1/cron/export")?.schedule).toBe("*/30 * * * *");
     expect(crons.find((c) => c.path === "/api/v1/ops/health-check")?.schedule).toBe("*/15 * * * *");
     expect(guide).toMatch(/every 30 minutes/);
+    expect(guide).toMatch(/every 15 minutes/);
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
     const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED]);

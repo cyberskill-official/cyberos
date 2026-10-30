@@ -41,8 +41,9 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256} --config <that file> --operator <your name>`,
     `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, verifies,`,
     "     and deploys that older release's application.",
-    "  4. The backup holds the database's schema public only: Supabase Auth accounts and stored files are not in it; the operator",
-    "     guide's recovery section says how to bring those back. The old project stays as it is, for the record.",
+    "  4. The backup holds the database's schema public only: Supabase Auth accounts and stored files are not in it, and no release",
+    "     restores them yet (operator guide, recovery section): ask for support before restoring a production installation.",
+    "     The old project stays as it is, for the record.",
   ];
 }
 
