@@ -215,22 +215,26 @@ also your exit path if you leave SDD.
 **Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory. To take an
 export out of the Blob store: Vercel project → Storage → the Blob store → Browser → `exports/`. There is one folder per
 Supabase project that has run the application (after a restore, a second one); the folder of a project is the first 16
-characters this command prints for it:
+characters this command prints for it, given the host of its `NEXT_PUBLIC_SUPABASE_URL` (`<ref>.supabase.co`, or your custom
+domain if the URL uses one), in lower case:
 
 ```bash
-printf 'supabase:%s' "<ref>.supabase.co" | shasum -a 256 | cut -c1-16
+printf 'supabase:%s' "<host of NEXT_PUBLIC_SUPABASE_URL>" | shasum -a 256 | cut -c1-16
 ```
 
 In the folder of the project you are restoring, open the export (named by its start time; take the newest complete one before
 the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
 every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
 
-**What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity, so
-their next Google sign-in reaches their restored account; and the attachment files. An upgrade's backup holds the files in its
-`objects/` folder and the restore uses them by itself. For an export, download the Blob store's `objects/` folder (the
-attachment mirror: one file per attachment, named by its SHA-256) into a local directory and name it with `--objects DIR`.
-Each file is checked against its recorded SHA-256 before it is uploaded; a missing or changed file stops the restore before
-the deploy, naming the count. Rehearse this in a drill before you rely on it.
+**What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
+email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
+a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
+restore uses them by itself; a file storage could not give back intact is named in the backup step's line, and you supply it
+as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
+named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
+that every file the backup names is at hand with its recorded SHA-256, and refuses otherwise, naming the count; so a refused
+restore leaves the new project empty and can simply be run again. A sign-in account the Auth service refuses (for example
+because someone signed in to the new project first) stops the restore before the deploy, with the reason.
 
 **After a failed upgrade.** When every migration was applied (verify, the deploy or a later step failed), fix the cause and
 finish the upgrade with `--resume` (section 6). When apply stopped part way, resume is refused and the restore below is the way
