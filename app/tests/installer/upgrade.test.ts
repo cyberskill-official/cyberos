@@ -173,8 +173,32 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(unfinished.code).toBe(1);
     expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0; restore instead/);
     expect(unfinished.report.recovery_flag_on).toBe(true);   // as the database holds it: that run's window is still open
+    expect(unfinished.report.outcome).toBe("resume refused; nothing was changed by this run; run 00000000's recovery window stays open");
+    expect(other.report.outcome).toBe("resume refused; nothing was changed by this run");
     expect(await openWindows(db)).toBe(1);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.filter((n) => n <= "0093_~").length);
+  });
+  it("a window S ends during the upgrade counts as cleared; one S opens after is left open and named", async () => {
+    // S ends the upgrade's window while it deploys (and, the second time, opens their own, for an incident say)
+    const during = (ownWindow: boolean) => (x: World) => {
+      const deploy = x.io.runVercel!;
+      x.io.runVercel = async (args, o) => {
+        await db.query(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]);
+        if (ownWindow) await db.query(`select set_maintenance(true, 'S incident', $1, $2)`, [U.stephen, randomUUID()]);
+        return deploy(args, o);
+      };
+    };
+    let db = await installationAt("0093");
+    const ended = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(false));
+    expect(ended.code).toBe(0);
+    expect(ended.report.outcome).toBe("upgraded");
+    expect(ended.report.recovery_flag_on).toBe(false);
+    db = await installationAt("0093");
+    const own = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, during(true));
+    expect(own.code).toBe(1);
+    expect(own.report.outcome).toBe("upgraded and deployed; the open recovery window is not this upgrade's but S's own; left open for S");
+    expect(own.out).toMatch(/FAIL recovery flag off: the open recovery window is not this upgrade's but S's own; left open for S/);
+    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows where ended_at is null`)).rows.map((x) => x.reason)).toEqual(["S incident"]);
   });
   it("a push that fails after it started keeps the flag on and prints the procedure", async () => {
     const db = await installationAt("0093");
