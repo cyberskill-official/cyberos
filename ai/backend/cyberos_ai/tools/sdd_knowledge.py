@@ -144,6 +144,28 @@ class NoArgs(BaseModel):
 MAX_CATALOG = 200
 
 
+def extract_doc_topics(content: str, max_topics: int = 4) -> list[str]:
+    """Extract descriptive subheadings (##, ###) and key table actions from markdown content."""
+    raw_headings = re.findall(r"^#{2,3}\s+(?:[\d\.]+\s+)?([^\n#]+)", content, re.MULTILINE)
+    table_actions = re.findall(r"^\|\s*([^\n|]+?)\s*\|\s*(?:Có|Không)\s*\|", content, re.MULTILINE)
+    generic = {
+        "tổng quan", "phạm vi", "các bên tham gia", "ràng buộc",
+        "nguyên tắc cốt lõi", "mã lỗi", "hành động",
+    }
+    topics: list[str] = []
+    seen: set[str] = set()
+    for item in [*raw_headings, *table_actions]:
+        cleaned = re.sub(r"[`*]", "", item).strip()
+        lower = cleaned.lower()
+        if not cleaned or lower in generic or lower in seen:
+            continue
+        seen.add(lower)
+        topics.append(cleaned)
+        if len(topics) >= max_topics:
+            break
+    return topics
+
+
 class ListSddSpecs(BaseAgentTool):
     """The spec catalog. With five tool calls per question, a scenario across many flows cannot search each step and
     read each spec; listing the specs once lets the agent read the ones that matter."""
@@ -167,7 +189,10 @@ class ListSddSpecs(BaseAgentTool):
         ]
         for doc in docs[:MAX_CATALOG]:
             owner = parse_frontmatter(doc.content)[0].get("owner")
-            lines.append(f"- {doc.spec_id}: {doc.title or doc.spec_id}" + (f" (người viết: {owner})" if owner else ""))
+            topics = extract_doc_topics(doc.content)
+            topic_str = f" — {', '.join(topics)}" if topics else ""
+            owner_str = f" (người viết: {owner})" if owner else ""
+            lines.append(f"- {doc.spec_id}: {doc.title or doc.spec_id}{topic_str}{owner_str}")
         if len(docs) > MAX_CATALOG:
             lines.append(f"… và {len(docs) - MAX_CATALOG} spec khác: tra cứu bằng search_sdd_knowledge.")
         return "\n".join(lines)

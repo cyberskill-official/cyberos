@@ -104,3 +104,74 @@ async def test_duplicate_proposal_rejected_with_409(app):
         res2 = await client.post("/api/v1/proposals", headers=auth_headers(), json=payload)
         assert res2.status_code == 409
         assert "đang chờ duyệt với cùng nội dung" in res2.json()["detail"]
+
+
+async def test_approve_proposal_triggers_store_approve_and_reingest(proposal_store, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    from cyberos_ai.services.retrieval import HybridRetriever
+
+    app = create_app(make_settings(admin_user_ids="7b1e0000-0000-4000-8000-000000000001"))
+    app.dependency_overrides[get_proposal_store] = lambda: proposal_store
+
+    mock_embedder = MagicMock()
+    mock_vectors = MagicMock()
+    mock_documents = MagicMock()
+    mock_term_extractor = MagicMock()
+    mock_graph = MagicMock()
+    mock_reranker = MagicMock()
+
+    retriever = HybridRetriever(
+        embedder=mock_embedder,
+        vectors=mock_vectors,
+        term_extractor=mock_term_extractor,
+        graph=mock_graph,
+        reranker=mock_reranker,
+        documents=mock_documents,
+    )
+
+    # Test retriever.embedder property
+    assert retriever.embedder is mock_embedder
+
+    app.state.stores = SimpleNamespace(vectors=mock_vectors, documents=mock_documents)
+    app.state.retriever = retriever
+
+    # Mock store.approve to verify it is called
+    proposal_store.approve = AsyncMock(
+        return_value=SimpleNamespace(
+            id="PROP-MOCK-1",
+            project_id="CyberOS",
+            status="APPROVED",
+            reviewed_by="System Architect",
+            spec_id="SPC-1",
+            reviewed_at="2026-10-30T00:00:00Z",
+            review_note=None,
+            action="UPDATE_SECTION",
+            title="Mock Title",
+            section="Mock Section",
+            proposed_content="Mock Content",
+            rationale="Mock Rationale",
+            base_hash="mockhash",
+            author="mock_author",
+            created_at="2026-10-30T00:00:00Z",
+            supersedes_spec_id=None,
+        )
+    )
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.post(
+            "/api/v1/proposals/PROP-MOCK-1/approve",
+            headers=auth_headers(),
+            json={"reviewer": "System Architect", "force": True},
+        )
+        assert res.status_code == 200
+        proposal_store.approve.assert_awaited_once_with(
+            "PROP-MOCK-1",
+            reviewer="System Architect",
+            embedder=mock_embedder,
+            vectors=mock_vectors,
+            documents=mock_documents,
+            force=True,
+        )
+

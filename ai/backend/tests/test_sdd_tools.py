@@ -150,6 +150,29 @@ async def test_the_catalog_lists_every_spec_with_its_title_and_owner_but_no_cont
     assert sources_in(out) == {}  # a listed spec is not a source of the answer
 
 
+async def test_the_catalog_enriches_spec_with_subheadings_and_actions():
+    from cyberos_ai.tools.sdd_knowledge import ListSddSpecs
+
+    class Catalog(FakeDocuments):
+        async def all(self):
+            return list(self.docs.values())
+
+    content = (
+        "---\nid: SPC-4\nowner: Phạm Gia Huy\n---\n"
+        "# 1. Tổng quan\n\n"
+        "# 2. Phân quyền\n\n"
+        "| Hành động | member | admin |\n"
+        "|---|---|---|\n"
+        "| Khoá / mở khoá tài khoản | Không | Có |\n\n"
+        "# 3. API\n\n"
+        "## 3.1 PATCH /api/v1/users/me\n\n"
+        "## 3.2 POST /api/v1/admin/users/{id}/lock\n"
+    )
+    docs = Catalog({"SPC-4": SpecDocument("SPC-4", "Quản lý hồ sơ người dùng", content)})
+    out = await ListSddSpecs().execute({}, ToolContext(None, docs))
+    assert "- SPC-4: Quản lý hồ sơ người dùng — PATCH /api/v1/users/me, POST /api/v1/admin/users/{id}/lock, Khoá / mở khoá tài khoản (người viết: Phạm Gia Huy)" in out
+
+
 async def test_an_empty_catalog_says_so():
     from cyberos_ai.tools.sdd_knowledge import ListSddSpecs
 

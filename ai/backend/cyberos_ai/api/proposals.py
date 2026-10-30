@@ -109,7 +109,7 @@ async def approve_proposal(
 
     vectors = getattr(stores, "vectors", None) if stores else None
     documents = getattr(stores, "documents", None) if stores else None
-    embedder = getattr(retriever, "embedder", None) if retriever else None
+    embedder = (getattr(retriever, "embedder", None) or getattr(retriever, "_embedder", None)) if retriever else None
 
     # Nếu đang chạy môi trường đầy đủ có memory stores
     if embedder is not None and vectors is not None and documents is not None:

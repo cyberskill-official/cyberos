@@ -57,7 +57,13 @@ async def services(settings: Settings) -> AsyncIterator[Services]:
         openai_client = build_openai_client(settings, tracing)
         embedding_client = build_embedding_client(settings, tracing)
         reranker_http = httpx.AsyncClient(base_url=settings.reranker_url, timeout=10)
-        redis = Redis.from_url(settings.redis_url)
+        redis = Redis.from_url(
+            settings.redis_url,
+            socket_timeout=30.0,
+            socket_connect_timeout=10.0,
+            socket_keepalive=True,
+            retry_on_timeout=True,
+        )
         retriever = HybridRetriever(
             embedder=EmbeddingService(
                 embedding_client, model=settings.embedding_model, dimensions=settings.embedding_dimensions

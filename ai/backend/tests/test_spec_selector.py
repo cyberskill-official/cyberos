@@ -72,3 +72,15 @@ async def test_selector_falls_back_to_json_object_when_json_schema_unavailable()
     assert api.calls[0]["response_format"]["type"] == "json_schema"
     assert api.calls[1]["response_format"]["type"] == "json_object"
 
+
+async def test_selector_with_enriched_catalog_selects_relevant_specs():
+    api = FakeChatAPI(json.dumps({"spec_ids": ["SPC-4", "SPC-1"]}))
+    enriched_catalog = (
+        "- SPC-1: Luồng đăng nhập — POST /api/v1/auth/login, Kiểm tra mật khẩu (người viết: Nguyễn Minh Anh)\n"
+        "- SPC-4: Quản lý hồ sơ người dùng — Khoá / mở khoá tài khoản, POST /api/v1/admin/users/{id}/lock (người viết: Phạm Gia Huy)"
+    )
+    res = await selector(api).select(
+        "Sau khi admin khoá tài khoản, refresh token cũ còn dùng được không?", enriched_catalog, limit=2
+    )
+    assert res == ["SPC-4", "SPC-1"]
+

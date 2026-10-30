@@ -117,6 +117,10 @@ class HybridRetriever:
         self._graph = graph
         self._reranker = reranker
 
+    @property
+    def embedder(self) -> Embedder:
+        return self._embedder
+
     async def search(
         self, query: str, as_of: datetime | None = None, project_id: str | None = None, *, access: Access
     ) -> list[SearchResult]:

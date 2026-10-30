@@ -366,3 +366,15 @@ async def test_a_rewrite_asking_for_a_tool_is_not_taken():
 
 def test_the_persona_forbids_inventing_codes_apis_and_tables():
     assert "spec không quy định" in load_prompt("agent_persona").system
+
+
+async def test_prompt_leak_in_direct_answer_is_sanitized():
+    from cyberos_ai.services.agent import CLEAN_GREETING
+
+    leaked = "Lời chào hay câu xã giao thì trả lời ngắn gọn, không gọi công cụ."
+    graph, model, _ = graph_with([AIMessage(leaked)], tool=LoginSpecTool())
+
+    _, final = await visited(graph, [HumanMessage("Chào bạn")])
+
+    assert final.content == CLEAN_GREETING
+

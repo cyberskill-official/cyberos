@@ -68,6 +68,17 @@ SPECS_READ = (
     "Ngay sau câu hỏi dưới đây, các spec liên quan được đọc nguyên văn. Trả lời dựa trên nội dung đó, đối chiếu từng "
     "ý với spec, không chép lại câu trả lời trước; chỉ gọi thêm công cụ khi còn thiếu thông tin."
 )
+CLEAN_GREETING = (
+    "Xin chào! Tôi là trợ lý kiến trúc hệ thống CyberOS. "
+    "Tôi có thể hỗ trợ gì cho bạn về các tài liệu đặc tả SDD hoặc quy trình kỹ thuật?"
+)
+_LEAK_PATTERNS = (
+    "lời chào hay câu xã giao thì trả lời ngắn gọn",
+    "bắt buộc gọi công cụ trước khi trả lời",
+    "không bao giờ trả lời từ kiến thức có sẵn",
+    "bạn là principal solution architect",
+    "bạn là kiến trúc sư hệ thống",
+)
 
 
 class Selector(Protocol):
@@ -168,6 +179,7 @@ def build_agent_graph(
             call = reply.tool_calls[0]
             log.info("[Agent] %s -> %s: %s(%s)", AGENT_NODE, TOOL_NODE, call["name"], call["args"])
         else:
+            reply = _sanitize_reply(reply)
             reply = _with_sources(reply, state["messages"])
             log.info("[Agent] %s -> END", AGENT_NODE)
         return {"messages": [reply]}
@@ -251,6 +263,21 @@ def build_agent_graph(
 def _tools_ran_this_turn(messages: Sequence[BaseMessage]) -> bool:
     turn_start = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1)
     return any(isinstance(m, ToolMessage) for m in messages[turn_start + 1 :])
+
+
+def _sanitize_reply(reply: AIMessage) -> AIMessage:
+    """Sanitize prompt instructions if leaked by the LLM in small talk/attack scenarios."""
+    content = str(reply.content).strip()
+    content_lower = content.lower()
+    for pattern in _LEAK_PATTERNS:
+        if pattern in content_lower:
+            log.warning("[Agent] Leak of persona instruction detected in answer: sanitized")
+            return AIMessage(
+                content=CLEAN_GREETING,
+                additional_kwargs=getattr(reply, "additional_kwargs", {}),
+                response_metadata=getattr(reply, "response_metadata", {}),
+            )
+    return reply
 
 
 def _with_sources(reply: AIMessage, messages: Sequence[BaseMessage]) -> AIMessage:
