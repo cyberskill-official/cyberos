@@ -23,7 +23,8 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
   it("a fresh installation: every check passes and no inference profile is enabled", async () => {
     const d = await run(await installed());
     expect(d.format).toBe(DIAGNOSTICS_FORMAT);
-    expect(d.release).toEqual({ version: "1.2.3", candidate: false, schema_version: MANIFEST.schema_version });
+    expect(d.release_named).toEqual({ version: "1.2.3", candidate: false, schema_version: MANIFEST.schema_version });
+    expect(d.installed_release).toMatch(/^not recorded/);
     expect(d.schema_version).toBe(MANIFEST.schema_version);
     expect(d.configuration_digest).toBe(configDigest({ ...values(), FIRST_OWNER_EMAIL: OWNER }));
     expect(d.checks.filter((c) => !c.ok)).toEqual([]);
@@ -40,10 +41,10 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
     const text = diagnosticsText(d);
     for (const s of ["person.marker", "Person Marker", "Project Name Marker", "profile-name-marker", "model-marker", OWNER, values().ORGANIZATION_NAME, values().APP_ORIGIN])
       expect(text).not.toContain(s);
-    expect(d.checks.find((c) => c.name === "inference profiles")?.detail).toBe("1 enabled by the organization admin");
+    expect(d.checks.find((c) => c.name === "inference profiles")?.detail).toBe("1 enabled");
   });
   it("refuses to print a configured secret or a credential shape", () => {
-    expect(() => diagnosticsText({ format: "x", release: { version: "1", candidate: false }, schema_version: DB_PASSWORD, configuration_digest: "", checks: [] }, { password: DB_PASSWORD }))
+    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [] }, { password: DB_PASSWORD }))
       .toThrow(DiagnosticsError);
   });
 });
@@ -57,9 +58,13 @@ describe("cli.mjs diagnostics", () => {
     writeFileSync(`${a}.sig`, sshsig(archive, signer));
     const w = world({ applied: MIGRATIONS.map((m) => ({ version: m.slice(0, 4), name: m.slice(5) })) });
     w.io.signer = signer.line;
+    let stdout = ""; w.io.stdout = { write: (t: string) => { stdout += t; } };
     const code = await main(["diagnostics", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir)], w.io);
-    const out = w.output();
-    expect([0, 1]).toContain(code);
+    const out = w.output() + stdout;
+    const diag = JSON.parse(stdout) as { checks: { ok: boolean }[] };   // stdout is the JSON alone; progress lines go to stderr
+    expect(w.output()).toMatch(/^preflight: /);
+    expect(code).toBe(diag.checks.every((c) => c.ok) ? 0 : 1);
+    expect(diag.checks.some((c) => !c.ok)).toBe(true);   // this world's database answers no catalog privileges: verify fails, exit 1
     expect(out).toContain(DIAGNOSTICS_FORMAT);
     expect(out).toContain(configDigest(values()));
     for (const n of SECRET_NAMES) expect(out).not.toContain(values()[n]);

@@ -146,17 +146,18 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
 
 /** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
-export function ProfileControl({ profileId, name, enabled, conditions }: { profileId: string; name: string; enabled: boolean; conditions: string }) {
+export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
   const { run, region, busy } = useAction(); const [confirmed, setConfirmed] = useState(false);
-  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/enablement`, { enabled: on, conditionsConfirmed: on ? confirmed : false, requestId: rid() }),
+  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/enablement`, { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null, requestId: rid() }),
     on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
-  if (enabled) return <><button disabled={busy} onClick={() => send(false)}>Disable {name}</button>{region}</>;
+  // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read
   return (
     <div>
-      <p id={`conditions-${profileId}`}>{conditions}</p>
-      <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={`conditions-${profileId}`} />{" "}
-        I have checked the provider&apos;s configuration and confirm these conditions for {name}</label>{" "}
-      <button disabled={busy || !confirmed} onClick={() => send(true)}>Enable {name}</button>
+      {enabled ? <button disabled={busy} onClick={() => send(false)}>Disable {name}</button> : <>
+        <p id={`conditions-${profileId}`}>{conditions}</p>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={`conditions-${profileId}`} />{" "}
+          I have checked the provider&apos;s configuration and confirm these conditions for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(true)}>Enable {name}</button></>}
       {region}
     </div>
   );

@@ -47,14 +47,16 @@ export const cancelJob = (db: SupabaseClient, jobId: string, actorId: string, re
 
 /** The installation's profile catalog for S (0095; REQ-DIST-08, REQ-AI-01): the D-022 conditions text and each profile's state. */
 export type ProfileCatalog = {
-  conditions: string;
+  conditions: string; conditions_sha256: string;
   profiles: Array<{ profile_id: string; name: string; runtime: string; route_class: "local" | "cloud"; model_id: string; paid: boolean; enabled: boolean;
     last_enabled: { at: string; by: string; conditions_sha256: string } | null }>;
 };
-/** S enables (after confirming the D-022 conditions) or disables one profile; set_profile_enabled refuses an unconfirmed enable. */
-export async function setProfileEnabled(db: SupabaseClient, a: { profileId: string; enabled: unknown; conditionsConfirmed: unknown; actorId: string; requestId: string }) {
+/** S enables or disables one profile. An enable carries the SHA-256 of the D-022 conditions text S confirmed (profile_catalog_view);
+ *  set_profile_enabled refuses it unless that is the current text's. */
+export async function setProfileEnabled(db: SupabaseClient, a: { profileId: string; enabled: unknown; conditionsSha256: unknown; actorId: string; requestId: string }) {
   if (typeof a.enabled !== "boolean") throw new DomainError("UNPROCESSABLE", "enabled must be a boolean");
-  if (a.conditionsConfirmed !== undefined && typeof a.conditionsConfirmed !== "boolean") throw new DomainError("UNPROCESSABLE", "conditionsConfirmed must be a boolean");
+  if (a.conditionsSha256 !== undefined && a.conditionsSha256 !== null && (typeof a.conditionsSha256 !== "string" || !/^[0-9a-f]{64}$/.test(a.conditionsSha256)))
+    throw new DomainError("UNPROCESSABLE", "conditionsSha256 must be a SHA-256 in hex");
   return call<{ status: "enabled" | "disabled" | "unchanged"; profile_id: string; enabled: boolean; conditions_sha256?: string | null }>(db, "set_profile_enabled",
-    { p_profile: a.profileId, p_enabled: a.enabled, p_conditions_confirmed: a.conditionsConfirmed ?? false, p_actor: a.actorId, p_request_id: a.requestId });
+    { p_profile: a.profileId, p_enabled: a.enabled, p_conditions_sha256: a.conditionsSha256 ?? null, p_actor: a.actorId, p_request_id: a.requestId });
 }

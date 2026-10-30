@@ -1,5 +1,5 @@
-// POST /api/v1/admin/profiles/:id/enablement {enabled, conditionsConfirmed, requestId} — S enables a profile after confirming the
-// D-022 conditions, or disables it (REQ-DIST-08, REQ-AI-01; 0095). 403 unless S; 404; 422 an enable without the confirmation.
+// POST /api/v1/admin/profiles/:id/enablement {enabled, conditionsSha256, requestId} — S enables a profile after confirming the
+// D-022 conditions (the SHA-256 of the text it was shown), or disables it (REQ-DIST-08, REQ-AI-01; 0095). 403 unless S; 404; 422 an enable without the current conditions' SHA-256.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";
@@ -9,5 +9,5 @@ import { actor, handle, json } from "../../../../../_lib";
 export const POST = (req: Request, ctx: { params: Promise<{ profileId: string }> }) => handle(async () => {
   const { profileId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   return NextResponse.json(await setProfileEnabled(transitionClient(), { profileId: requireUuid(profileId, "profileId"), enabled: b.enabled,
-    conditionsConfirmed: b.conditionsConfirmed, actorId, requestId: requireUuid(b.requestId, "requestId") }));
+    conditionsSha256: b.conditionsSha256, actorId, requestId: requireUuid(b.requestId, "requestId") }));
 });

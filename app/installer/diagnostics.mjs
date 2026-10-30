@@ -1,5 +1,7 @@
 // Support diagnostics (T-DIST01-07; spec section 18 REQ-DIST-08, D-033): what an installation's operator sends to support,
-// run by the operator, read-only. It prints the release version, the schema version, the verify checks (installer/verify.mjs,
+// run by the operator, read-only. It prints the release the operator named (--archive) and states that the installed release
+// is not recorded (the database records no release version yet: installer-release-version), so the migrations check is what
+// shows whether the installation runs the named release; then the schema version, the verify checks (installer/verify.mjs,
 // the first owner not required: the step is closed once an S exists) with the number of enabled inference profiles, and the
 // configuration digest (installer/report.mjs). Never content: no record, attachment, identity, prompt or configured value;
 // the text is secret-scanned before it is printed, as a report is. Nothing is sent anywhere: the operator chooses what to share.
@@ -18,11 +20,12 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const applied = await readAppliedMigrations(db);
   const checks = await verifyDatabase(db, { migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false });
   const enabled = Number((await db.query(`select count(*)::int as n from public.profiles where enabled`)).rows[0]?.n ?? 0);
-  checks.push({ name: "inference profiles", ok: true, detail: enabled ? `${enabled} enabled by the organization admin` : "none enabled: AI is off" });
+  checks.push({ name: "inference profiles", ok: true, detail: enabled ? `${enabled} enabled` : "none enabled: AI is off" });
   if (signIn) checks.push(signIn);
   return {
     format: DIAGNOSTICS_FORMAT,
-    release: { version: manifest.version, candidate: Boolean(manifest.candidate), schema_version: manifest.schema_version },
+    release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), schema_version: manifest.schema_version },
+    installed_release: "not recorded by the installation; the migrations check compares the database with the release named",
     schema_version: applied.length ? applied[applied.length - 1].version : "none",
     configuration_digest: configDigest(values),
     checks,

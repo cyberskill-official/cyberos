@@ -118,6 +118,7 @@ export async function main(argv, io = {}) {
   const err = (s) => (io.stderr ?? process.stderr).write(`${filter(s)}\n`);
   const opts = parseArgs(argv);
   if (!opts) { err(USAGE); return 2; }
+  const note = opts.mode === "diagnostics" ? err : out;   // diagnostics: stdout carries only the JSON
   const reportPath = opts.report ?? `${opts.mode}-report.json`;
   try {
     // (1) preflight: no connection. First the installer's own dependency (`pg`, installer/package.json): its absence is
@@ -147,7 +148,7 @@ export async function main(argv, io = {}) {
     }
     if (opts.mode === "restore" && !existsSync(`${opts.backup}/manifest.json`)) throw new PreflightError(`${opts.backup} holds no backup (manifest.json)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
-    out(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
+    note(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
     const file = opts.config ? readConfigFile(opts.config) : {};
     secrets.push(...Object.values(file).filter(Boolean));
@@ -158,7 +159,7 @@ export async function main(argv, io = {}) {
     const fetchFn = io.fetch ?? globalThis.fetch;
     const connect = io.connect ?? defaultConnect;
     await verifyConfig(values, { fetch: fetchFn, connect });
-    out("configuration: every value set and verified");
+    note("configuration: every value set and verified");
     // (4) the version comparison
     const ca = readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
     const withClient = async (fn) => {

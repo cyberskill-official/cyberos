@@ -9,8 +9,10 @@ import { asRole, open, seed, U, withRollback, type Db } from "./db";
 let db: Db;
 type Json = Record<string, unknown>;
 const rpc = async (fn: string, args: unknown[]) => (await db.query<{ r: Json }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
-const set = (profile: string, enabled: boolean, confirmed: boolean | null, actor: string = U.stephen, req: string = randomUUID()) =>
-  rpc("set_profile_enabled", [profile, enabled, confirmed, actor, req]);
+const set = (profile: string, enabled: boolean, conditionsSha: string | null, actor: string = U.stephen, req: string = randomUUID()) =>
+  rpc("set_profile_enabled", [profile, enabled, conditionsSha, actor, req]);
+/** The SHA-256 of the conditions text the screen shows (profile_catalog_view), which an enable carries. */
+const shown = async () => (await rpc("profile_catalog_view", [U.stephen])).conditions_sha256 as string;
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
 const profile = async () => (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id) values ($1, 'cloud:x', 'cloud', 'x-1') returning id`, [`p-${randomUUID()}`])).rows[0].id;
 /** Run `fn` as a savepoint that is rolled back when it throws, so a refusal does not abort the surrounding test transaction. */
@@ -44,10 +46,10 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
       await refused(() => rpc("profile_catalog_view", [U.demo]), /ERR_FORBIDDEN/);
     });
   });
-  it("an enable without the confirmation is refused and records nothing", async () => {
+  it("an enable without the confirmation, or confirming another text than the current one, is refused and records nothing", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
-      for (const c of [false, null]) await refused(() => set(p, true, c), /ERR_UNPROCESSABLE: confirm the D-022 conditions/);
+      for (const c of [null, "0".repeat(64)]) await refused(() => set(p, true, c), /ERR_UNPROCESSABLE: confirm the D-022 conditions as currently shown/);
       expect([await count(`profiles where enabled`), await count(`profile_enablements`), await count(`request_log where operation = 'set_profile_enabled'`)]).toEqual([0, 0, 0]);
     });
   });
@@ -57,9 +59,10 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
       const text = (await db.query<{ t: string }>(`select profile_conditions() as t`)).rows[0].t;
       const sha = createHash("sha256").update(text, "utf8").digest("hex");
       const req = randomUUID();
-      expect(await set(p, true, true, U.stephen, req)).toEqual({ status: "enabled", profile_id: p, enabled: true, conditions_sha256: sha });
-      expect(await set(p, true, true, U.stephen, req)).toEqual({ status: "enabled", profile_id: p, enabled: true, conditions_sha256: sha });   // replay
-      expect(await set(p, true, true)).toMatchObject({ status: "unchanged" });
+      expect(sha).toBe(await shown());
+      expect(await set(p, true, sha, U.stephen, req)).toEqual({ status: "enabled", profile_id: p, enabled: true, conditions_sha256: sha });
+      expect(await set(p, true, sha, U.stephen, req)).toEqual({ status: "enabled", profile_id: p, enabled: true, conditions_sha256: sha });   // replay
+      expect(await set(p, true, sha)).toMatchObject({ status: "unchanged" });
       const row = (await db.query<Json>(`select enabled, conditions, conditions_sha256, actor_id, request_id from profile_enablements where profile_id = $1`, [p])).rows;
       expect(row).toEqual([{ enabled: true, conditions: text, conditions_sha256: sha, actor_id: U.stephen, request_id: req }]);
       const v = await rpc("profile_catalog_view", [U.stephen]);
@@ -72,22 +75,23 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
   it("anyone but S is refused, an unknown profile is not found, and a write during recovery is refused; nothing recorded", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
-      await refused(() => set(p, true, true, U.demo), /ERR_FORBIDDEN/);
-      await refused(() => set(randomUUID(), true, true), /ERR_NOT_FOUND/);
+      const sha = await shown();
+      await refused(() => set(p, true, sha, U.demo), /ERR_FORBIDDEN/);
+      await refused(() => set(randomUUID(), true, sha), /ERR_NOT_FOUND/);
       await db.query(`insert into maintenance_windows (reason, started_by) values ('drill', $1)`, [U.stephen]);
-      await refused(() => set(p, true, true), /ERR_MAINTENANCE/);
+      await refused(() => set(p, true, sha), /ERR_MAINTENANCE/);
       expect([await count(`profiles where enabled`), await count(`profile_enablements`)]).toEqual([0, 0]);
     });
   });
   it("the history cannot be changed, and no client role reaches the table or the functions", async () => {
     await withRollback(db, async () => {
       await seed(db); const p = await profile();
-      await set(p, true, true);
+      await set(p, true, await shown());
       await refused(() => db.query(`update profile_enablements set conditions = 'other'`), /./);
       await refused(() => db.query(`delete from profile_enablements`), /./);
       for (const role of ["anon", "authenticated"] as const) {
         await refused(() => asRole(db, role, () => db.query(`select * from profile_enablements`)), /permission denied/);
-        await refused(() => asRole(db, role, () => db.query(`select set_profile_enabled($1, true, true, $2, $3)`, [p, U.stephen, randomUUID()])), /permission denied/);
+        await refused(() => asRole(db, role, () => db.query(`select set_profile_enabled($1, true, null::text, $2, $3)`, [p, U.stephen, randomUUID()])), /permission denied/);
         await refused(() => asRole(db, role, () => db.query(`select profile_catalog_view($1)`, [U.stephen])), /permission denied/);
       }
     });

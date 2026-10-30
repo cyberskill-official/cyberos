@@ -94,7 +94,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "history of profile enable and disable with the D-022 conditions S confirmed (REQ-DIST-08); written only by set_profile_enabled" },
   { kind: "function", object: "public.profile_conditions()", since: "0095",
     reason: "the D-022 conditions text, read by set_profile_enabled and profile_catalog_view as the service role" },
-  { kind: "function", object: "public.set_profile_enabled(uuid, boolean, boolean, uuid, uuid)", since: "0095",
+  { kind: "function", object: "public.set_profile_enabled(uuid, boolean, text, uuid, uuid)", since: "0095",
     reason: "S's transition, called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.profile_catalog_view(uuid)", since: "0095",
     reason: "S's read of the catalog, called by the admin page as the service role (per-call check)" },

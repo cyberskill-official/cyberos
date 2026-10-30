@@ -8,9 +8,10 @@
 --                       DELETE refused (forbid_change, 0016), TRUNCATE refused (forbid_truncate, 0064); no client grant, no policy.
 -- profile_conditions    the D-022 conditions text, in this one place: the view returns it for the screen, the setter records it.
 --                       the software cannot verify a customer's provider contract, so it is a configuration check S confirms.
--- set_profile_enabled   S only (maintenance_guard first). Enabling needs p_conditions_confirmed true (ERR_UNPROCESSABLE otherwise);
+-- set_profile_enabled   S only (maintenance_guard first). Enabling needs p_conditions_sha256, the SHA-256 of the conditions text the
+--                       screen showed, equal to the current text's (ERR_UNPROCESSABLE otherwise, also when the text changed since);
 --                       the same state again answers unchanged and records nothing. Replay of the same request id (0036).
--- profile_catalog_view  S only: the conditions text and each profile's name, route, model id, paid flag and state, with the last
+-- profile_catalog_view  S only: the conditions text with its SHA-256 and each profile's name, route, model id, paid flag and state, with the last
 --                       enable's actor and time. No prompt, output or credential is stored on a profile.
 -- Privileges: EXECUTE revoked from PUBLIC, anon and authenticated, granted to service_role; the privilege catalog declares the three
 -- objects client-inaccessible (tests/privilege-catalog.ts NO_CLIENT_ACCESS). tests/profile_enablement.test.ts.
@@ -42,9 +43,9 @@ create or replace function profile_conditions() returns text language sql immuta
       || 'contract: check the provider''s actual configuration before you confirm.'
 $$;
 
-create or replace function set_profile_enabled(p_profile uuid, p_enabled boolean, p_conditions_confirmed boolean, p_actor uuid, p_request_id uuid)
+create or replace function set_profile_enabled(p_profile uuid, p_enabled boolean, p_conditions_sha256 text, p_actor uuid, p_request_id uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare v_resp jsonb; v_prev boolean; v_text text := profile_conditions();
+declare v_resp jsonb; v_prev boolean; v_text text := profile_conditions(); v_sha text := encode(sha256(convert_to(profile_conditions(), 'UTF8')), 'hex');
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'set_profile_enabled', p_actor); if v_resp is not null then return v_resp; end if;
@@ -52,8 +53,8 @@ begin
   if p_enabled is null then raise exception 'ERR_UNPROCESSABLE: enabled must be true or false' using errcode = 'P0001'; end if;
   select enabled into v_prev from profiles where id = p_profile for update;
   if not found then raise exception 'ERR_NOT_FOUND: no such profile' using errcode = 'P0001'; end if;
-  if p_enabled and p_conditions_confirmed is not true then
-    raise exception 'ERR_UNPROCESSABLE: confirm the D-022 conditions (no provider training, retention of 30 days or less) to enable a profile' using errcode = 'P0001';
+  if p_enabled and p_conditions_sha256 is distinct from v_sha then
+    raise exception 'ERR_UNPROCESSABLE: confirm the D-022 conditions as currently shown (no provider training, retention of 30 days or less) to enable a profile; reload the page if they changed' using errcode = 'P0001';
   end if;
   if v_prev = p_enabled then
     v_resp := jsonb_build_object('status', 'unchanged', 'profile_id', p_profile, 'enabled', p_enabled);
@@ -61,9 +62,9 @@ begin
     update profiles set enabled = p_enabled where id = p_profile;
     insert into profile_enablements (profile_id, enabled, conditions, conditions_sha256, actor_id, request_id)
       values (p_profile, p_enabled, case when p_enabled then v_text end,
-              case when p_enabled then encode(sha256(convert_to(v_text, 'UTF8')), 'hex') end, p_actor, p_request_id);
+              case when p_enabled then v_sha end, p_actor, p_request_id);
     v_resp := jsonb_build_object('status', case when p_enabled then 'enabled' else 'disabled' end, 'profile_id', p_profile, 'enabled', p_enabled,
-                                 'conditions_sha256', case when p_enabled then encode(sha256(convert_to(v_text, 'UTF8')), 'hex') end);
+                                 'conditions_sha256', case when p_enabled then v_sha end);
   end if;
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'set_profile_enabled', p_actor, v_resp);
   return v_resp;
@@ -73,7 +74,7 @@ create or replace function profile_catalog_view(p_actor uuid) returns jsonb lang
 begin
   if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
   return jsonb_build_object(
-    'conditions', profile_conditions(),
+    'conditions', profile_conditions(), 'conditions_sha256', encode(sha256(convert_to(profile_conditions(), 'UTF8')), 'hex'),
     'profiles', coalesce((select jsonb_agg(jsonb_build_object('profile_id', p.id, 'name', p.name, 'runtime', p.runtime, 'route_class', p.route_class,
                   'model_id', p.model_id, 'paid', p.paid, 'enabled', p.enabled,
                   'last_enabled', (select jsonb_build_object('at', e.decided_at, 'by', u.email, 'conditions_sha256', e.conditions_sha256)
@@ -82,5 +83,5 @@ begin
                   order by p.name) from profiles p), '[]'::jsonb));
 end $$;
 
-revoke execute on function profile_conditions(), set_profile_enabled(uuid, boolean, boolean, uuid, uuid), profile_catalog_view(uuid) from public, anon, authenticated;
-grant execute on function profile_conditions(), set_profile_enabled(uuid, boolean, boolean, uuid, uuid), profile_catalog_view(uuid) to service_role;
+revoke execute on function profile_conditions(), set_profile_enabled(uuid, boolean, text, uuid, uuid), profile_catalog_view(uuid) from public, anon, authenticated;
+grant execute on function profile_conditions(), set_profile_enabled(uuid, boolean, text, uuid, uuid), profile_catalog_view(uuid) to service_role;

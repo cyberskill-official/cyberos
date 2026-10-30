@@ -12,7 +12,7 @@ const CONDITIONS = "Before you enable this profile, confirm that its provider do
 
 describe("enabling a profile shows the D-022 conditions first", () => {
   it("a disabled profile: the conditions, then the confirmation that refers to them, then a disabled Enable button", () => {
-    const html = renderToStaticMarkup(createElement(ProfileControl, { profileId: "p1", name: "cloud-x", enabled: false, conditions: CONDITIONS }));
+    const html = renderToStaticMarkup(createElement(ProfileControl, { profileId: "p1", name: "cloud-x", enabled: false, conditions: CONDITIONS, conditionsSha256: "a".repeat(64) }));
     const at = (s: string | RegExp) => html.search(typeof s === "string" ? s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : s);
     expect(at(CONDITIONS)).toBeGreaterThan(-1);
     expect(at(/<input type="checkbox"/)).toBeGreaterThan(at(CONDITIONS));
@@ -22,8 +22,8 @@ describe("enabling a profile shows the D-022 conditions first", () => {
     expect(html).toMatch(/<button disabled="">Enable cloud-x<\/button>/);
   });
   it("an enabled profile: a Disable control and no conditions", () => {
-    const html = renderToStaticMarkup(createElement(ProfileControl, { profileId: "p1", name: "cloud-x", enabled: true, conditions: CONDITIONS }));
-    expect(html).toMatch(/<button>Disable cloud-x<\/button>/);
+    const html = renderToStaticMarkup(createElement(ProfileControl, { profileId: "p1", name: "cloud-x", enabled: true, conditions: CONDITIONS, conditionsSha256: "a".repeat(64) }));
+    expect(html).toMatch(/^<div><button>Disable cloud-x<\/button>/);   // the same wrapper as the disabled state: the result region stays mounted
     expect(html).not.toContain(CONDITIONS);
   });
 });

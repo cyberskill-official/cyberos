@@ -79,7 +79,7 @@ export default async function AdminPage() {
           {catalog && (catalog.profiles.length === 0 ? <p>No profile is in the catalog.</p> : <ul>{catalog.profiles.map((p) => (
             <li key={p.profile_id}>{p.name} ({p.route_class}, {p.runtime}, model {p.model_id}{p.paid ? ", paid" : ""}) — {p.enabled ? "enabled" : "not enabled"}
               {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
-              <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} /></li>))}</ul>)}
+              <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
         </Panel>
       </section>
       <Panel title="Rule overrides (who may record an override of a process rule)">
