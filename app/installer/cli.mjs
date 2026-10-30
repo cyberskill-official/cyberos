@@ -108,8 +108,8 @@ export function parseArgs(argv) {
 
 /**
  * Run the installer; returns the exit code. `io` replaces the world for tests: env, stdout, stderr (each {write}), run
- * (a tool runner), runCli (the Supabase CLI runner), fetch, connect, ask (or null for no terminal), signer (in place of
- * installer/signer.pub), nodeVersion.
+ * (a tool runner), runCli (the Supabase CLI runner), fetch, connect, ask (or null for no terminal), signer (a key line in
+ * place of installer/signer.pub), signerFile (a file read in its place when signer is not given), nodeVersion.
  */
 export async function main(argv, io = {}) {
   const env = io.env ?? process.env;
