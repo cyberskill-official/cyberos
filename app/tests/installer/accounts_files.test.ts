@@ -39,6 +39,13 @@ describe("stored files and sign-in accounts", () => {
     const a = await recreateAccounts({ values: values(), fetch: refuse, people: [{ id: "id-1", email: "a@example.org" }] });
     expect(a).toEqual({ created: 0, existing: 0, failed: 1, reasons: ["422 email_exists"] });
   });
+  it("a transfer or account call that throws is counted with a reason, never an unexpected stop", async () => {
+    const boom = (async () => { throw new Error("stalled"); }) as typeof fetch;
+    const dir = tmp(); writeFileSync(join(dir, file.sha256), bytes);
+    expect(await saveFiles({ values: values(), fetch: boom, files: [file, file], dir: join(tmp(), "objects") })).toEqual({ saved: 0, unreadable: [file.sha256] });
+    expect(await restoreFiles({ values: values(), fetch: boom, files: [file], dirs: [dir] })).toEqual({ uploaded: 0, present: 0, missing: 0, failed: 1 });
+    expect(await recreateAccounts({ values: values(), fetch: boom, people: [{ id: "id-1", email: "a@example.org" }] })).toEqual({ created: 0, existing: 0, failed: 1, reasons: ["not reachable"] });
+  });
   it("re-creates accounts with their ids and leaves existing ones", async () => {
     const w = world(); w.state.accounts.set("id-1", "a@example.org");
     expect(await recreateAccounts({ values: values(), fetch: w.io.fetch!, people: [{ id: "id-1", email: "a@example.org" }, { id: "id-2", email: "b@example.org" }] }))

@@ -158,7 +158,8 @@ describe("a fault after apply, and the restore procedure", () => {
     // an export restored with the Blob mirror's objects/ copy instead (--objects), and one with the file missing: not deployed
     rmSync(join(r.backup, "objects", FILE_SHA));   // as if storage had not given it back: the mirror's copy (--objects) must supply it
     for (const [label, files, want, extra] of [["mirror copy", [FILE_SHA], 0, []], ["file missing", [], 1, []],
-      ["accepted as lost", [], 0, ["--accept-missing", "1"]], ["a wrong count accepted", [], 1, ["--accept-missing", "2"]]] as const) {
+      ["accepted as lost", [], 0, ["--accept-missing", "1"]], ["a wrong count accepted", [], 1, ["--accept-missing", "2"]],
+      ["a loss accepted where none is", [FILE_SHA], 1, ["--accept-missing", "1"]], ["an empty count", [], 2, ["--accept-missing", ""]]] as const) {
       const t2 = await openLocalAt("0000"); const w3 = onPglite(t2, world()); w3.io.signer = SIGNER.line;
       const objects = tmp(); for (const f of files) writeFileSync(join(objects, f), FILE);
       const d3 = tmp();
@@ -166,8 +167,9 @@ describe("a fault after apply, and the restore procedure", () => {
         "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", objects, ...extra, "--report", join(d3, "restore-report.json")], w3.io);
       expect([label, c3, w3.state.deployed]).toEqual([label, want, want === 0]);
       if (label === "accepted as lost") expect(w3.output()).toMatch(new RegExp(`ok   stored files accepted as lost: 1 stored files .*--accept-missing 1 \\(${FILE_SHA}\\)`));
-      if (want) {   // refused before the new project is touched (review M1 of PR #382): no migration applied, so it can be run again
-        expect(w3.output()).toMatch(/FAIL check backup: 1 stored files the backup names are not in .* intact/);
+      if (label === "a loss accepted where none is") expect(w3.output()).toMatch(/--accept-missing 1 does not match the 0 stored files not at hand/);
+      if (want === 1) {   // refused before the new project is touched (review M1 of PR #382): no migration applied, so it can be run again
+        expect(w3.output()).toMatch(/FAIL check backup: (1 stored files the backup names are not in .* intact|--accept-missing \d does not match)/);
         expect((await t2.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n).toBe(0);
       }
     }

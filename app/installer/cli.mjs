@@ -102,7 +102,7 @@ export function parseArgs(argv) {
   if (opts.operator !== undefined && (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
   if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
-  if (opts.acceptMissing && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
+  if (opts.acceptMissing !== undefined && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
   return opts;
 }
 
@@ -198,7 +198,7 @@ export async function main(argv, io = {}) {
       if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
       done = outcome === "upgraded";
     } else if (opts.mode === "restore") {
-      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing ? Number(opts.acceptMissing) : null }));
+      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null, acceptMissing: opts.acceptMissing !== undefined ? Number(opts.acceptMissing) : null }));
       extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 } };
       done = outcome === "restored";
     } else try {

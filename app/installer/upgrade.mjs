@@ -43,10 +43,12 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     "     environment settings) and write a configuration file naming it.",
     `  3. node installer/cli.mjs restore --archive <the release archive whose newest migration is ${b.migration}> --signature <its .sig>`,
     `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256}${objects} --config <that file> --operator <your name>`,
-    ...(objects ? [`     (${backup.unreadable.length} stored files storage did not give back are listed in ${b.dir}/objects-unreadable.txt; --objects supplies them)`] : []),
     `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, re-creates`,
     "     the sign-in accounts, uploads the stored files from the backup's objects/, verifies, and deploys that older release's",
     "     application.",
+    ...(objects ? [`     --objects supplies the ${backup.unreadable.length} stored files storage did not give back (listed in ${b.dir}/objects-unreadable.txt);`,
+      "     a file the mirror lacks too is accepted as lost only with --accept-missing <the count the restore names>."]
+      : backup ? [] : ["     If that backup has an objects-unreadable.txt, add --objects <a copy of the Blob store's objects/ folder>."]),
     "  4. The old project stays as it is, for the record.",
   ];
 }
@@ -209,14 +211,19 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     // every stored file the backup names must be at hand, intact, before the new project is touched (review M1 of PR #382)
     const missing = (await backupFiles(dirSource(backupDir))).filter((f) => !findFile(f, dirs));
     // --accept-missing N: the operator accepts that exactly these N files are lost (named in the step); any other count refuses
-    if (missing.length && acceptMissing === missing.length) {
-      steps.push({ step: "stored files accepted as lost", result: "ok", detail: `${missing.length} stored files the backup names are lost by the operator's --accept-missing ${acceptMissing} (${missing.map((f) => f.sha256).join(", ")})`, at: at() });
-      lost = new Set(missing.map((f) => f.sha256));
-    } else if (missing.length) {
-      steps.push({ step: "check backup", result: "failed", detail: `${missing.length} stored files the backup names are not in ${dirs.filter(Boolean).join(" or ")} intact (${missing.slice(0, 5).map((f) => f.sha256).join(", ")}${missing.length > 5 ? ", …" : ""}); name a copy of the Blob mirror's objects/ with --objects`, at: at() });
+    const listed = (l) => `${l.slice(0, 20).map((f) => f.sha256).join(", ")}${l.length > 20 ? `, … (${l.length} in all)` : ""}`;
+    if (acceptMissing !== null && acceptMissing !== missing.length) {   // the exact count, or nothing (review N3 of PR #382)
+      steps.push({ step: "check backup", result: "failed", detail: `--accept-missing ${acceptMissing} does not match the ${missing.length} stored files not at hand${missing.length ? ` (${listed(missing)})` : ""}`, at: at() });
       return { steps, checks, outcome: "restore refused before anything was written" };
     }
-    steps.push({ step: "check backup", result: "ok", detail: `manifest sha256 ${manifestSha256}, every file read back, taken at migration ${want}, every stored file at hand`, at: at() });
+    if (missing.length && acceptMissing === missing.length) {
+      steps.push({ step: "stored files accepted as lost", result: "ok", detail: `${missing.length} stored files the backup names are lost by the operator's --accept-missing ${acceptMissing} (${listed(missing)})`, at: at() });
+      lost = new Set(missing.map((f) => f.sha256));
+    } else if (missing.length) {
+      steps.push({ step: "check backup", result: "failed", detail: `${missing.length} stored files the backup names are not in ${dirs.filter(Boolean).join(" or ")} intact (${listed(missing)}); name a copy of the Blob mirror's objects/ with --objects, or accept the loss with --accept-missing ${missing.length}`, at: at() });
+      return { steps, checks, outcome: "restore refused before anything was written" };
+    }
+    steps.push({ step: "check backup", result: "ok", detail: `manifest sha256 ${manifestSha256}, every file read back, taken at migration ${want}, ${lost.size ? `every stored file at hand but the ${lost.size} accepted as lost` : "every stored file at hand"}`, at: at() });
   } catch (e) {
     steps.push({ step: "check backup", result: "failed", detail: e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
     return { steps, checks, outcome: "restore refused before anything was written" };

@@ -41,7 +41,10 @@ export async function restoredPeople(db) {
 export async function saveFiles({ values, fetch, files, dir }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const unreadable = [];
+  const done = new Set();
   for (const f of files) {
+    if (done.has(f.sha256)) continue;   // one file kept under its hash, however many projects attach it (review N1 of PR #382)
+    done.add(f.sha256);
     // any failure of this file (an error, a stall past the time limit, the body cut short) lists it: never an unexpected stop
     let bytes;
     try {
@@ -52,7 +55,7 @@ export async function saveFiles({ values, fetch, files, dir }) {
     if (!bytes || bytes.byteLength !== f.size || sha256(bytes) !== f.sha256) { unreadable.push(f.sha256); continue; }
     writeFileSync(join(dir, f.sha256), bytes, { flag: "wx", mode: 0o600 });
   }
-  return { saved: files.length - unreadable.length, unreadable };
+  return { saved: done.size - unreadable.length, unreadable };
 }
 
 /** The stored files a backup names ({sha256, size}), from its tables/objects.ndjson; [] when the backup has no objects table. */
@@ -83,11 +86,18 @@ export async function recreateAccounts({ values, fetch, people }) {
   const headers = { ...keyHeaders(values.SUPABASE_SERVICE_ROLE_KEY), "content-type": "application/json" };
   const out = { created: 0, existing: 0, failed: 0, reasons: [] };
   for (const p of people) {
-    const got = await fetch(`${base}/${encodeURIComponent(p.id)}`, timed({ headers }));
-    await got.body?.cancel?.();
-    if (got.status === 200) { out.existing++; continue; }
-    const r = await fetch(base, timed({ method: "POST", headers, body: JSON.stringify({ id: p.id, email: p.email, email_confirm: true }) }));
-    const body = await r.json().catch(() => null);
+    let r, body;
+    try {
+      const got = await fetch(`${base}/${encodeURIComponent(p.id)}`, timed({ headers }));
+      await got.body?.cancel?.();
+      if (got.status === 200) { out.existing++; continue; }
+      r = await fetch(base, timed({ method: "POST", headers, body: JSON.stringify({ id: p.id, email: p.email, email_confirm: true }) }));
+      body = await r.json().catch(() => null);
+    } catch {   // an error or a stall: counted with its reason (review N5 of PR #382)
+      out.failed++;
+      if (!out.reasons.includes("not reachable")) out.reasons.push("not reachable");
+      continue;
+    }
     if (r.status === 200 || r.status === 201) { out.created++; continue; }
     out.failed++;
     const why = `${r.status}${typeof body?.error_code === "string" && /^[a-z_]{1,40}$/.test(body.error_code) ? ` ${body.error_code}` : ""}`;
