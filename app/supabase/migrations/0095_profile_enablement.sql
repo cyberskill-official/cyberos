@@ -7,7 +7,7 @@
 --                       the request id, and for an enable the exact D-022 conditions text S confirmed with its SHA-256. UPDATE and
 --                       DELETE refused (forbid_change, 0016), TRUNCATE refused (forbid_truncate, 0064); no client grant, no policy.
 -- profile_conditions    the D-022 conditions text, in this one place: the view returns it for the screen, the setter records it.
---                       CyberSkill cannot verify a customer's provider contract, so it is a configuration check S confirms.
+--                       the software cannot verify a customer's provider contract, so it is a configuration check S confirms.
 -- set_profile_enabled   S only (maintenance_guard first). Enabling needs p_conditions_confirmed true (ERR_UNPROCESSABLE otherwise);
 --                       the same state again answers unchanged and records nothing. Replay of the same request id (0036).
 -- profile_catalog_view  S only: the conditions text and each profile's name, route, model id, paid flag and state, with the last
@@ -38,7 +38,7 @@ create trigger profile_enablements_no_truncate before truncate on profile_enable
 create or replace function profile_conditions() returns text language sql immutable set search_path = public as $$
   select 'Before you enable this profile, confirm that its provider is configured so that: (1) it does not train on your '
       || 'organization''s inputs or outputs; (2) it keeps them for 30 days or less in ordinary operation. Any legal or abuse '
-      || 'exception to either must be disclosed by the provider and acceptable to you. CyberSkill cannot verify your provider '
+      || 'exception to either must be disclosed by the provider and acceptable to you. This software cannot verify your provider '
       || 'contract: check the provider''s actual configuration before you confirm.'
 $$;
 

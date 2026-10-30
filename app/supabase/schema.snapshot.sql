@@ -4638,7 +4638,7 @@ CREATE OR REPLACE FUNCTION public.profile_conditions()
 AS $function$
   select 'Before you enable this profile, confirm that its provider is configured so that: (1) it does not train on your '
       || 'organization''s inputs or outputs; (2) it keeps them for 30 days or less in ordinary operation. Any legal or abuse '
-      || 'exception to either must be disclosed by the provider and acceptable to you. CyberSkill cannot verify your provider '
+      || 'exception to either must be disclosed by the provider and acceptable to you. This software cannot verify your provider '
       || 'contract: check the provider''s actual configuration before you confirm.'
 $function$;
 GRANT EXECUTE ON FUNCTION public.profile_conditions() TO service_role;
