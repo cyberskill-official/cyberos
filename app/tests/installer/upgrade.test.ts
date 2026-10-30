@@ -22,6 +22,9 @@ const MIG = join(APP, "supabase", "migrations");
 const NAMES = RELEASE_MIGRATIONS.map((m) => `${m.version}_${m.name}`);
 const S_EMAIL = "thai-anh.trinh@cyberskill.world";   // seed()'s organization admin
 const FLAG_TABLES = ["maintenance_windows", "request_log"];   // the upgrade itself writes these
+/** The seeded attachment's bytes, kept in the fake project storage (world.state.files) at its storage path. */
+const FILE = Buffer.from("seeded file\n");
+const FILE_SHA = createHash("sha256").update(FILE).digest("hex");
 
 /** A release holding the repository's migrations up to `upTo` (all when omitted), their real SQL, and the real catalog. */
 function realRelease(version: string, upTo?: string): Release {
@@ -40,7 +43,7 @@ async function installationAt(upTo: string): Promise<PGlite> {
   for (const n of NAMES.filter((x) => x.slice(0, 4) <= upTo)) await db.query(`insert into supabase_migrations.schema_migrations (version, name) values ($1, $2)`, [n.slice(0, 4), n.slice(5)]);
   const { project } = await seed(db);
   // a record, a decision and an attachment, so the comparison after the upgrade has something to compare (AC-DIST-04)
-  const sha = "a".repeat(64), subject = "b".repeat(64);
+  const sha = FILE_SHA, subject = "b".repeat(64);
   await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 12, 'text/plain', $2, $3)`, [sha, `evidence/${project}/${sha}`, U.stephen]);
   await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [sha, project, U.stephen]);
   const pkg = (await db.query<{ id: string }>(`insert into packages (project_id, title, created_by) values ($1, 'Seeded package', $2) returning id`, [project, U.stephen])).rows[0].id;
@@ -73,6 +76,7 @@ function onPglite(db: PGlite, w: World) {
 
 async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"), operator = S_EMAIL, prepare: (w: World) => void = () => {}, extra: string[] = [], backupDir?: string) {
   onPglite(db, w);
+  for (const o of (await db.query<{ path: string }>(`select storage_path as path from objects where sha256 = $1`, [FILE_SHA])).rows) w.state.files.set(o.path, FILE);
   prepare(w);
   const dir = tmp();
   const archive = archiveOf(r);
@@ -144,6 +148,23 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(code).toBe(0);
     expect(await tableRows(target)).toEqual(original);
     expect(w2.state.deployed).toBe(true);   // the release's own application, onto the restored database
+    // the sign-in accounts (same ids) and the stored files, from the backup's objects/ (restore-auth-storage)
+    const people = (await target.query<{ id: string; email: string }>(`select id::text as id, email from users`)).rows;
+    expect([...w2.state.accounts].sort()).toEqual(people.map((p) => [p.id, p.email]).sort());
+    expect(readdirSync(join(r.backup, "objects"))).toEqual([FILE_SHA]);
+    expect([...w2.state.files.values()].map((b) => Buffer.from(b).toString())).toEqual([FILE.toString()]);
+    expect(JSON.stringify(JSON.parse(readFileSync(report, "utf8")).steps)).not.toMatch(/@/);   // counts only: no email in the report
+
+    // an export restored with the Blob mirror's objects/ copy instead (--objects), and one with the file missing: not deployed
+    for (const [label, files, want] of [["mirror copy", [FILE_SHA], 0], ["file missing", [], 1]] as const) {
+      const t2 = await openLocalAt("0000"); const w3 = onPglite(t2, world()); w3.io.signer = SIGNER.line;
+      const objects = tmp(); for (const f of files) writeFileSync(join(objects, f), FILE);
+      const d3 = tmp();
+      const c3 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d3), "--operator", "Test Operator",
+        "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", objects, "--report", join(d3, "restore-report.json")], w3.io);
+      expect([label, c3, w3.state.deployed]).toEqual([label, want, want === 0]);
+      if (want) expect(w3.output()).toMatch(/FAIL stored files: 0 uploaded, 0 already present, 1 missing/);
+    }
   });
   it("after a failed deploy, the same upgrade run again with --resume resumes under that run's flag: verify, deploy, flag off", async () => {
     const db = await installationAt("0093");

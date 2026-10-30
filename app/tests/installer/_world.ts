@@ -79,7 +79,9 @@ export type World = {
   io: Io & { stdout: { write(s: string): void }; stderr: { write(s: string): void } };
   calls: { fetch: string[]; headers: Record<string, string>[]; connect: number; queries: string[]; cli: { args: string[]; env: Record<string, string>; cwd: string; staged: string[] }[];
     vercel: { args: string[]; env: Record<string, string>; cwd: string; built: boolean }[] };
-  state: { applied: Migration[]; firstOwner: string | null; deployed: boolean };
+  state: { applied: Migration[]; firstOwner: string | null; deployed: boolean;
+    /** The project's stored files by bucket path, and its Auth accounts by id (the fake Storage and Auth admin API). */
+    files: Map<string, Uint8Array>; accounts: Map<string, string> };
   output: () => string;
 };
 
@@ -92,7 +94,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
   { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; deploy?: { status?: number };
     cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void; pushError?: string } } = {}): World {
   const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [], vercel: [] };
-  const state: World["state"] = { applied: [...applied], firstOwner: null, deployed: false };
+  const state: World["state"] = { applied: [...applied], firstOwner: null, deployed: false, files: new Map(), accounts: new Map() };
   let text = "";
   const sink = { write: (s: string) => { text += s; } };
   const io: World["io"] = {
@@ -108,6 +110,20 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       calls.fetch.push(String(url));
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });
       if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google } });
+      const u = new URL(String(url));
+      const read = /^\/storage\/v1\/object\/authenticated\/evidence\/(.+)$/.exec(u.pathname), write = /^\/storage\/v1\/object\/evidence\/(.+)$/.exec(u.pathname);
+      if (read) { const b = state.files.get(decodeURIComponent(read[1])); return b ? new Response(Buffer.from(b)) : new Response("not found", { status: 404 }); }
+      if (write && init?.method === "POST") {
+        const p = decodeURIComponent(write[1]);
+        if (state.files.has(p)) return Response.json({ error: "Duplicate", message: "The resource already exists" }, { status: 409 });
+        state.files.set(p, new Uint8Array(init.body as Uint8Array)); return Response.json({ Key: `evidence/${p}` });
+      }
+      const account = /^\/auth\/v1\/admin\/users\/(.+)$/.exec(u.pathname);
+      if (account) return state.accounts.has(account[1]) ? Response.json({ id: account[1] }) : Response.json({ msg: "User not found" }, { status: 404 });
+      if (u.pathname === "/auth/v1/admin/users" && init?.method === "POST") {
+        const b = JSON.parse(String(init.body)) as { id: string; email: string };
+        state.accounts.set(b.id, b.email); return Response.json({ id: b.id });
+      }
       return new Response(null, { status });
     }) as typeof fetch,
     connect: () => {

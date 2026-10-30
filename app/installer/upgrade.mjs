@@ -9,7 +9,9 @@
 // applied (its migrations, no first-owner step: the backup carries the settings row), then the backup is loaded
 // (installer/restore-export.mjs) and verified. Forward-only: no down-migrations.
 import { randomUUID } from "node:crypto";
+import { join } from "node:path";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
+import { FilesError, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
 import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
@@ -39,11 +41,10 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
     "     environment settings) and write a configuration file naming it.",
     `  3. node installer/cli.mjs restore --archive <the release archive whose newest migration is ${b.migration}> --signature <its .sig>`,
     `       --backup ${b.dir} --manifest-sha256 ${b.manifestSha256} --config <that file> --operator <your name>`,
-    `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, verifies,`,
-    "     and deploys that older release's application.",
-    "  4. The backup holds the database's schema public only: Supabase Auth accounts and stored files are not in it, and no release",
-    "     restores them yet (operator guide, recovery section): ask for support before restoring a production installation.",
-    "     The old project stays as it is, for the record.",
+    `     with this installer (sdd ${target}'s, which has restore): it applies that older release, loads the backup, re-creates`,
+    "     the sign-in accounts, uploads the stored files from the backup's objects/, verifies, and deploys that older release's",
+    "     application.",
+    "  4. The old project stays as it is, for the record.",
   ];
 }
 
@@ -119,8 +120,11 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   if (!resumed) try {
     const applied = await withClient(readAppliedMigrations);
     backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none" }));
-    ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back`);
-  } catch (e) { return stopBeforeApply("backup", e instanceof BackupError ? e.message : `failed (${code(e) || "unexpected"})`); }
+    // the stored files too (accounts-files.mjs): the backup's tables name them, a restore uploads them from <backup>/objects
+    const files = await withClient(referencedFiles);
+    await saveFiles({ values, fetch, files, dir: join(backupDir, "objects") });
+    ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back; ${files.length} stored files, each checked`);
+  } catch (e) { return stopBeforeApply("backup", e instanceof BackupError || e instanceof FilesError ? e.message : `failed (${code(e) || "unexpected"})`); }
   if (!resumed) {
     try { await flag(true); ok("recovery flag on", "writes refused from now on"); }
     catch (e) { return stopBeforeApply("recovery flag on", e instanceof UpgradeError ? e.message : `failed (${code(e) || "unexpected"})`); }
@@ -179,7 +183,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
  * Restore an upgrade's backup onto a new, empty database: the release it was taken from is applied without the first-owner
  * step, then the backup is loaded and the installation verified. Returns {steps, checks, outcome}.
  */
-export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, log = () => {}, ambient = process.env }) {
+export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, log = () => {}, ambient = process.env }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
   const withClient = async (fn) => {
     const c = await connect(values.SDD_DATABASE_URL, { ca });
@@ -212,6 +216,19 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   } catch (e) {
     steps.push({ step: "load backup", result: "failed", detail: String(e?.name === "RestoreRefused" ? e.message : `failed (${code(e) || "unexpected"})`), at: at() });
     return { steps, checks, outcome: "restore failed while loading the backup" };
+  }
+  // the sign-in accounts and the stored files the restored tables name (accounts-files.mjs); counts only, nothing personal
+  try {
+    const a = await recreateAccounts({ values, fetch, people: await withClient(restoredPeople) });
+    steps.push({ step: "sign-in accounts", result: a.failed ? "failed" : "ok", detail: `${a.created} re-created with their ids, ${a.existing} already present, ${a.failed} refused by the Auth admin API`, at: at() });
+    const dir = objectsDir ?? join(backupDir, "objects");
+    const f = await restoreFiles({ values, fetch, files: await withClient(referencedFiles), dir });
+    steps.push({ step: "stored files", result: f.missing || f.failed ? "failed" : "ok",
+      detail: `${f.uploaded} uploaded, ${f.present} already present, ${f.missing} missing or not matching their SHA-256 in the files directory, ${f.failed} refused by storage`, at: at() });
+    if (a.failed || f.missing || f.failed) return { steps, checks, outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
+  } catch (e) {
+    steps.push({ step: "sign-in accounts and stored files", result: "failed", detail: `failed (${code(e) || "unexpected"})`, at: at() });
+    return { steps, checks, outcome: "restore incomplete: sign-in accounts or stored files were not all restored; the application was not deployed" };
   }
   try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
   catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }

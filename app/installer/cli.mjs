@@ -34,7 +34,7 @@ export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
               "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
-              "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--config FILE] [--report FILE]\n" +
+              "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]";
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
@@ -79,12 +79,12 @@ function terminalAsk() {
 }
 
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
-  "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume" };
+  "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: [], diagnostics: [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: ["objects"], diagnostics: [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
 const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [] };
-function parseArgs(argv) {
+export function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (!MODE_OPTIONS[mode]) return null;
   const opts = { mode };
@@ -197,7 +197,7 @@ export async function main(argv, io = {}) {
       if (r.restore) { for (const line of r.restore) err(line); extra.restore_procedure = r.restore; }
       done = outcome === "upgraded";
     } else if (opts.mode === "restore") {
-      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256 }));
+      ({ steps, checks, outcome } = await restore({ ...world, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, backupDir: opts.backup, manifestSha256: opts.manifestSha256, objectsDir: opts.objects ?? null }));
       extra = { backup: { directory: opts.backup, manifest_sha256: opts.manifestSha256 } };
       done = outcome === "restored";
     } else try {
