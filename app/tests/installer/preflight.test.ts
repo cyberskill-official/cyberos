@@ -54,9 +54,16 @@ describe("AC-DIST-05: refused before any connection", () => {
   it("a release signed by another key than the pinned signer", async () => {
     refusedWithoutConnection(await run(install, archiveOf(release()), { by: makeSigner("someone-else") }), /different key than the pinned signer/);
   });
-  it("the pinned placeholder: no release signer yet, so every release is refused", async () => {
-    expect(() => pinnedSigner()).toThrow(SignatureError);
-    refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null }), /no release signer is pinned/);
+  it("a signer file with no key line refuses every release", () => {
+    const f = join(tmp(), "signer.pub"); writeFileSync(f, "# no key pinned yet\n");
+    expect(() => pinnedSigner(f)).toThrow(SignatureError);
+    expect(() => pinnedSigner(f)).toThrow(/no release signer is pinned/);
+  });
+  it("the pinned signer is DEC-185's candidate-only key, by its fingerprint; a release it did not sign is refused", async () => {
+    const line = pinnedSigner();
+    const blob = Buffer.from(line.split(" ")[1], "base64");
+    expect(`SHA256:${createHash("sha256").update(blob).digest("base64").replace(/=+$/, "")}`).toBe("SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4");
+    refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null }), /different key than the pinned signer/);
   });
   it("an archive with one changed byte after signing", async () => {
     const good = archiveOf(release());

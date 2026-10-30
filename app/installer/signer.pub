@@ -1,3 +1,6 @@
 # The release signer pinned in this installer (ADR-009 Decision 1): one ssh-ed25519 public key line, the key that signs
-# sdd releases (ssh-keygen -Y sign -n sdd-release). No key is pinned yet: the release key and its custody come with
-# T-DIST01-12 (kit-key-custody). Until a key line is added here, the installer refuses every release.
+# sdd releases (ssh-keygen -Y sign -n sdd-release).
+# This is the candidate-only key of DEC-185: it signs release candidates for test installations and nothing else, its
+# private half stays with Stephen Cheng, and it is replaced by the SDD release key of T-DIST01-12 (custody with
+# kit-key-custody) before any release that is not a candidate. Fingerprint: SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEytdr8AgV+QouCdf0wIsaDbjBMiKtIFlOW4ZF/0Dxp4 sdd-release candidate (test installations only)
