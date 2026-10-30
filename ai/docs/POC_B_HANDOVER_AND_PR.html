@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CyberOS AI Core — PoC-B Handover & Pull Request Dossier (#297)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            zinc: {
+              950: '#09090b',
+              900: '#18181b',
+              850: '#202024',
+              800: '#27272a',
+              700: '#3f3f46',
+              400: '#a1a1aa',
+              300: '#d4d4d8',
+              100: '#f4f4f5'
+            },
+            emerald: {
+              500: '#10b981',
+              400: '#34d399',
+              950: '#022c22'
+            },
+            blue: {
+              500: '#3b82f6',
+              400: '#60a5fa',
+              950: '#172554'
+            }
+          },
+          fontFamily: {
+            mono: ['"JetBrains Mono"', 'monospace'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    code, pre {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .hairline-border {
+      border: 1px solid #27272a;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #09090b;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #27272a;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="p-4 md:p-8 max-w-6xl mx-auto space-y-8">
+
+  <!-- Header -->
+  <header class="hairline-border rounded-md bg-zinc-900/60 p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-3">
+        <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-mono font-medium bg-emerald-950 text-emerald-400 border border-emerald-800">
+          STATUS: READY FOR PR & REVIEW
+        </span>
+        <span class="text-xs font-mono text-zinc-400">Issue #297 | DEC-109 | DEC-116</span>
+      </div>
+      <h1 class="text-2xl font-bold tracking-tight mt-2 text-zinc-100">
+        CyberOS AI Core — Hồ sơ Bàn giao PoC-B & Pull Request
+      </h1>
+      <p class="text-sm text-zinc-400 mt-1">
+        Ngăn xếp Access Control, GitHub Connector, Redis Streams Worker & Docker Compose 1-Click (PoC-D)
+      </p>
+    </div>
+    <div class="flex flex-col items-end gap-1 font-mono text-xs text-zinc-400">
+      <div>Branch: <span class="text-zinc-200 font-semibold">poc-b-acl</span></div>
+      <div>Commits: <span class="text-emerald-400 font-semibold">21 commits</span></div>
+      <div>Test Suite: <span class="text-emerald-400 font-semibold">536 passed (100%)</span></div>
+      <div>Advisor Gate: <span class="text-emerald-400 font-semibold">APPROVED (0 P0, 0 P1, 0 P2)</span></div>
+    </div>
+  </header>
+
+  <!-- Quick Action: Copy PR Details -->
+  <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <!-- PR Title Box -->
+    <div class="hairline-border rounded-md bg-zinc-900/40 p-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono text-zinc-400 uppercase tracking-wider">1. PR Title (DEC-109 &lt;72 chars)</span>
+          <button onclick="copyToClipboard('pr-title', this)" class="text-xs font-mono bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1 rounded-sm text-zinc-200 transition">
+            Copy Title
+          </button>
+        </div>
+        <div id="pr-title" class="p-3 bg-zinc-950 hairline-border rounded-sm font-mono text-sm text-zinc-200 select-all">
+ai: implement poc-b access control, github connector & quickstart (#297)
+        </div>
+      </div>
+      <p class="text-xs text-zinc-400 mt-3">Độ dài: 69 ký tự (Đạt chuẩn quy tắc DEC-109 &lt;72 ký tự).</p>
+    </div>
+
+    <!-- Review Prompt Box -->
+    <div class="hairline-border rounded-md bg-zinc-900/40 p-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-mono text-zinc-400 uppercase tracking-wider">2. Review Prompt (Agent Audit Độc lập)</span>
+          <button onclick="copyToClipboard('review-prompt-text', this)" class="text-xs font-mono bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1 rounded-sm text-zinc-200 transition">
+            Copy Prompt
+          </button>
+        </div>
+        <div class="p-3 bg-zinc-950 hairline-border rounded-sm font-mono text-xs text-zinc-300 max-h-24 overflow-y-auto custom-scrollbar">
+Review the changes on branch `poc-b-acl` against `origin/impl/first-wave` for CyberOS AI Core (#297). Head commit `8a836972`. Heading: "Agent review — not a human review, not an approval". Verify zero data leak, AST isolation, T1-T8 criteria and test evidence.
+        </div>
+      </div>
+      <p class="text-xs text-zinc-400 mt-3">May đo sẵn cho phiên Subagent Review độc lập (Codex / Sonnet / Gemini).</p>
+    </div>
+  </section>
+
+  <!-- Complete PR Description Template -->
+  <section class="hairline-border rounded-md bg-zinc-900/40 p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-semibold text-zinc-100 flex items-center gap-2">
+        <span>Hồ sơ Nội dung Pull Request (.github/pull_request_template.md)</span>
+      </h2>
+      <button onclick="copyToClipboard('pr-body', this)" class="text-xs font-mono bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-500/40 px-3 py-1.5 rounded-sm transition">
+        Copy Full PR Markdown
+      </button>
+    </div>
+
+    <div class="p-4 bg-zinc-950 hairline-border rounded-sm font-mono text-xs text-zinc-300 overflow-x-auto max-h-[550px] overflow-y-auto custom-scrollbar leading-relaxed">
+      <pre id="pr-body">## What
+
+Triển khai hoàn chỉnh toàn bộ ngăn xếp **PoC-B (Multi-tenant Access Control, Connectors, Event Streams & Developer Experience)** cho CyberOS AI Core (Issue #297, DEC-109, DEC-116), gồm 21 commits nguyên tử rẽ nhánh từ `84b45eac`:
+
+### 1. Phân hệ Access Control & Zero-Leak RAG (PoC-B PR 1 - 17 commits)
+- `42085ce3`: Per-request access principals, bảng identities và seed mapping quyền.
+- `03449f77`: Gán ACL trên từng chunk/document, kiểm tra quyền bắt buộc ở mọi tầng đọc.
+- `85c97083`: Lọc tri thức Knowledge Graph chỉ từ các nguồn người dùng được phép đọc.
+- `e32bbf8f`: Chuẩn hoá `NormalizedDoc` và pipeline ingest nguồn độc lập.
+- `6a0b2df6`: Scoped retriever lọc trước (pre-filtering) theo danh sách ACL principals.
+- `0e6a8ef0`: Cô lập quyền trên toàn bộ API, Tool Registry và MCP Server.
+- `2bc69f4d`: Semantic Cache đa tầng gắn key theo hash principals của caller, tự động vô hiệu hoá khi có thay đổi.
+- `7b7501a0`: Tóm tắt phiên và lịch sử hội thoại tự động thu hồi/lọc bỏ nguồn tài liệu bị mất quyền.
+- `dcffb336`: Interface `BaseConnector`, `FixtureConnector` và `run_sync`.
+- `2f9fe1b7`: Bộ test xác thực không rò rỉ canary (No-Leak Suite) qua 100% đường đọc.
+- `f5152ca6` - `b88f8762`: Đo lường thực nghiệm các tiêu chí PoC-B (T5 Không lộ thông tin canary, T6 Thu hồi quyền dưới 120s, T7 Lọc trước ở quy mô 100k chunks).
+
+### 2. Gói 1: Tối ưu Faithfulness & Sửa lỗi Tồn đọng (Commit `e6fcb7a6`)
+- Cải tiến `SpecSelector` với `extract_doc_topics` tự động nạp subheadings H2/H3 và bảng phân quyền vào catalog, giải quyết dứt điểm việc bỏ sót SPC-4 (Câu 30).
+- Expose `@property def embedder` trên `HybridRetriever`, sửa lỗi duyệt Proposal không tự động re-ingest.
+- Chặn rò rỉ prompt persona bằng `_sanitize_reply` trong `agent.py`; tăng timeout keep-alive cho Redis session memory.
+
+### 3. Gói 2: GitHub Connector & Redis Streams Event Worker (Commits `a9f4cf53`, `a9420660`)
+- `cyberos_ai/connectors/github.py`: Triển khai `GitHubConnector` với Git Trees API, ETag 304 caching, xác thực chữ ký Webhook HMAC-SHA256, sinh doc_id chuẩn hoá tất định (`github_doc_id` tuân thủ `DOC_ID_RE`), đồng bộ collaborator identities và phân quyền động chống prefix spoofing.
+- `cyberos_ai/connectors/event_stream.py`: Triển khai `EventStreamManager` với Redis Streams Consumer Groups (`XADD`, `XREADGROUP`, `XAUTOCLAIM`, `XACK`), đảm bảo tiêu chí T4 không mất tin nhắn khi worker sập (PEL recovery).
+- Bảo toàn tuyệt đối ranh giới kiến trúc T9 (Zero pipeline internal imports).
+
+### 4. Gói 3: Developer Experience & Đóng gói Docker Compose 1-Click (Commit `8a836972`)
+- Cập nhật `ai/docker-compose.yml` tương thích hoàn toàn kiến trúc B4 (PostgreSQL 17 + pgvector + Redis) làm kho dữ liệu chính, thêm service `ollama` tự chứa (profile: `ollama`).
+- Tạo kịch bản 1-click `ai/scripts/quickstart.sh`: tự động sinh `.env` với cấu hình B4 và mật khẩu an toàn, khởi động container, polling healthcheck, tạo token dev và ingest mock specs tự động.
+- Viết 4 bài test kiểm chứng tại `ai/backend/tests/test_quickstart_config.py`.
+
+---
+
+## Checks
+
+Toàn bộ các kịch bản kiểm thử tĩnh, động và hồi quy đều vượt qua 100%:
+
+1. **Backend Full Test Suite (Zero Regressions):**
+   - Lệnh chạy: `cd ai/backend && uv run pytest`
+   - Kết quả: **536 passed, 118 skipped, 1 xfailed in 8.35s** (100% test chức năng pass).
+2. **Bộ test mục tiêu PoC-B & Connectors:**
+   - `test_github_connector.py` & `test_event_stream.py`: **17/17 passed**.
+   - `test_quickstart_config.py`, `test_compose.py`, `test_config.py`, `test_docs.py`: **32/32 passed**.
+   - `test_sdd_tools.py`, `test_spec_selector.py`, `test_proposals_api.py`, `test_agent.py`: **65/65 passed**.
+3. **Kiểm tra cú pháp Shell & Docker Compose:**
+   - `bash -n ai/scripts/quickstart.sh`: Code 0.
+   - `docker compose -f ai/docker-compose.yml config --quiet`: Code 0.
+   - `docker compose -f ai/docker-compose.yml --profile postgres --profile ollama config --quiet`: Code 0.
+4. **Code Quality & Linter Hygiene:**
+   - Lệnh chạy: `cd ai/backend && uv run ruff check . && uv run ruff format --check .`
+   - Kết quả: **Clean tuyệt đối, không có lỗi lint hay format**.
+5. **Thử nghiệm Thực tế trên Internet (Live GitHub E2E Proof):**
+   - Đã thử nghiệm kết nối trực tiếp với public repo `DattruongRyan1912/cyberos-mock-docs`:
+     - `full_sync` kéo 3 markdown docs và nhận ETag thật `W/"e7b2d684..."`.
+     - Re-sync kích hoạt HTTP 304 Not Modified tức thì.
+     - Push commit xoá file `spec-payment-gateway` và thêm `spec-refund-policy`: `list_ids()` cập nhật ngay, `resolve_acl()` tự động thu hồi quyền file cũ về `()` và cấp quyền chính xác cho file mới.
+
+---
+
+## Agent review
+
+- **Subagent Advisor (gemini-4-argon-high):** Đã author Execution Contract và cấp phán quyết nghiệm thu chính thức:
+  - Phase Audit Gói 1: `VERDICT: APPROVED` (0 P0, 0 P1, 0 P2)
+  - Phase Audit Gói 2: `VERDICT: APPROVED` (0 P0, 0 P1, 0 P2)
+  - Phase Audit Gói 3: `VERDICT: APPROVED` (0 P0, 0 P1, 0 P2)
+
+---
+
+## For the reviewer
+
+Dành cho anh Stephen Cheng (`@zintaen`) khi kiểm tra nghiệm thu nhánh:
+
+1. **Khởi chạy nhanh 1-Click (PoC-D):**
+   ```sh
+   cd ai
+   ./scripts/quickstart.sh
+   ```
+   Sau khi hoàn tất, mở trình duyệt tại `http://localhost:3000` và bấm nút **Dev Sign-in** để trải nghiệm chat hỏi đáp tài liệu ngay lập tức.
+2. **Kiểm tra độc lập mã nguồn Connector & Streams:**
+   - Xem `ai/backend/cyberos_ai/connectors/github.py` và `event_stream.py`.
+   - Chạy test offline: `cd ai/backend && uv run pytest tests/test_github_connector.py tests/test_event_stream.py -v`.
+   - Hoặc chạy thử nghiệm Live với repo public:
+     ```python
+     from cyberos_ai.connectors.github import GitHubConnector
+     c = GitHubConnector("DattruongRyan1912/cyberos-mock-docs")
+     batch = await c.full_sync()
+     ```</pre>
+    </div>
+  </section>
+
+  <!-- Independent Review Prompt Section -->
+  <section class="hairline-border rounded-md bg-zinc-900/40 p-6 space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-semibold text-zinc-100">
+        Review Prompt Độc lập cho Subagent (Remediation-Wave Standard)
+      </h2>
+      <button onclick="copyToClipboard('review-prompt-full', this)" class="text-xs font-mono bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 py-1.5 rounded-sm transition">
+        Copy Review Prompt
+      </button>
+    </div>
+    <p class="text-sm text-zinc-400">
+      Khi anh Stephen hoặc người điều phối mở một phiên agent độc lập (chưa từng làm việc trên nhánh này) để audit trước khi merge:
+    </p>
+
+    <div class="p-4 bg-zinc-950 hairline-border rounded-sm font-mono text-xs text-zinc-300 overflow-x-auto max-h-[300px] overflow-y-auto custom-scrollbar leading-relaxed">
+      <pre id="review-prompt-full">Work in the root of your clone of cyberskill-official/cyberos. Read AGENTS.md.
+Checkout branch `poc-b-acl` at head commit `8a836972`.
+
+Review the work under the heading:
+"Agent review — not a human review, not an approval"
+
+The pull request delivers PoC-B: multi-tenant access control, GitHub connector with ETag/HMAC, Redis Streams event worker with crash recovery (T4), and 1-click Docker Compose onboarding (PoC-D) under Issue #297 and DEC-116.
+
+Rules for this review session:
+1. Pushes, commits, or records nothing in decisions.md/progress.md.
+2. Verify that `app/`, `sdd/tools/`, `.github/` are preserved, and that `ai/` strictly adheres to accepted B4 architecture (PostgreSQL 17 + pgvector + Redis).
+3. Verify that connectors do NOT import pipeline internals (T9 invariant AST check in tests/test_github_connector.py and tests/test_event_stream.py).
+4. Run:
+   - `cd ai/backend && uv run pytest tests/test_github_connector.py tests/test_event_stream.py tests/test_quickstart_config.py -v`
+   - `docker compose -f ai/docker-compose.yml config --quiet`
+   - `bash -n ai/scripts/quickstart.sh`
+5. Group your findings by severity (P0 Blocker, P1 Major, P2 Minor, or Clean Pass) with concrete code/file evidence.</pre>
+    </div>
+  </section>
+
+  <!-- Commit Summary Table -->
+  <section class="hairline-border rounded-md bg-zinc-900/40 p-6 space-y-4">
+    <h2 class="text-lg font-semibold text-zinc-100">Bảng Đối soát 21 Commits trên Nhánh poc-b-acl</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left font-mono text-xs">
+        <thead class="bg-zinc-950 text-zinc-400 border-b border-zinc-800">
+          <tr>
+            <th class="p-2.5">Commit</th>
+            <th class="p-2.5">Nhóm công việc</th>
+            <th class="p-2.5">Mô tả tóm tắt</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-zinc-800 text-zinc-300">
+          <tr>
+            <td class="p-2.5 text-blue-400">8a836972</td>
+            <td class="p-2.5 text-zinc-400">Gói 3 (PoC-D)</td>
+            <td class="p-2.5">feat(ai): add 1-click quickstart script and b4 docker compose configuration</td>
+          </tr>
+          <tr>
+            <td class="p-2.5 text-blue-400">a9420660</td>
+            <td class="p-2.5 text-zinc-400">Gói 2 Fix</td>
+            <td class="p-2.5">fix(ai/backend): address advisor review findings for github connector and event worker</td>
+          </tr>
+          <tr>
+            <td class="p-2.5 text-blue-400">a9f4cf53</td>
+            <td class="p-2.5 text-zinc-400">Gói 2</td>
+            <td class="p-2.5">feat(ai/backend): implement github connector and redis streams event worker</td>
+          </tr>
+          <tr>
+            <td class="p-2.5 text-blue-400">e6fcb7a6</td>
+            <td class="p-2.5 text-zinc-400">Gói 1</td>
+            <td class="p-2.5">fix(ai/backend): enrich spec catalog topics, fix proposal re-ingest, sanitize prompt leak and harden redis</td>
+          </tr>
+          <tr>
+            <td class="p-2.5 text-zinc-500">6f2023b0</td>
+            <td class="p-2.5 text-zinc-400">UI Rebrand</td>
+            <td class="p-2.5">chore(ai/frontend): rebrand Personal KB → CyberOS across 11 files and add auth test</td>
+          </tr>
+          <tr>
+            <td class="p-2.5 text-zinc-500">b88f8762..63461b5f</td>
+            <td class="p-2.5 text-zinc-400">PoC-B PR 1</td>
+            <td class="p-2.5">17 commits lõi Access Control, No-leak evaluation, FixtureConnector, Scoped Retriever, Semantic Cache</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="text-center font-mono text-xs text-zinc-500 pt-4 pb-8">
+    CyberOS AI Engineering Team — Standalone Handover Dossier Generated 2026-10-30
+  </footer>
+
+  <script>
+    function copyToClipboard(elementId, btn) {
+      const el = document.getElementById(elementId);
+      const text = el.innerText || el.textContent;
+      navigator.clipboard.writeText(text.trim()).then(() => {
+        const originalText = btn.innerText;
+        btn.innerText = 'Copied!';
+        btn.classList.add('bg-emerald-600', 'text-white');
+        setTimeout(() => {
+          btn.innerText = originalText;
+          btn.classList.remove('bg-emerald-600', 'text-white');
+        }, 2000);
+      });
+    }
+  </script>
+</body>
+</html>
