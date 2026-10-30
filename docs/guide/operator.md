@@ -1,0 +1,276 @@
+# SDD operator guide
+
+This guide is for the person who installs and runs SDD for an organization: the operator. It assumes you can use a terminal and
+the web consoles of Supabase, Vercel and Google Cloud, and nothing about how SDD was built. It covers install, configuration,
+upgrade, recovery (export, restore, drill), support diagnostics, the security settings that stay on your side, uninstall, and
+which versions are supported. Follow it in order the first time. You never need an SQL editor, a database console or a
+hand-edited JSON file.
+
+**One organization per installation.** An installation serves exactly one organization, on that organization's own Supabase
+and Vercel accounts. CyberSkill operates nothing in it, holds no account in it and receives nothing from it: the application
+sends no telemetry, no licence check and no update ping. A second organization needs a second installation.
+
+## 1. What you need
+
+**Accounts** (all your organization's own):
+
+- A Google Workspace domain. Everyone signs in with a Google work account in that domain; no other sign-in method exists.
+- A Google Cloud project where you can create an OAuth client.
+- A Supabase Cloud project, new and empty, used for nothing else.
+- A Vercel project, new, used for nothing else, with a Blob store connected to it (for the automatic exports, section 7).
+
+**A machine to run the installer on** (macOS or Linux), with:
+
+- Node.js 22 or later (`node --version`).
+- The Supabase CLI at exactly version 2.119.0 (`supabase --version`).
+- The Vercel CLI at exactly version 58.5.1 (`vercel --version`).
+- `tar`.
+
+The installer refuses to start when a version differs, and names the tool.
+
+**The release**: two files you receive through the private channel your licence grant names: the archive `sdd-X.Y.Z.tar.gz`
+and its signature `sdd-X.Y.Z.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
+opens any connection; a changed byte anywhere refuses the release.
+
+## 2. Prepare the accounts
+
+Do these once, in this order. Keep the values you collect for section 3; the ones marked *secret* go only into the
+configuration file and the hosting settings, never into a chat, ticket or email.
+
+1. **Supabase project.** Create the project. From its settings, collect:
+   - the project URL (`https://<ref>.supabase.co`);
+   - the public key (anon or publishable);
+   - the service-role or secret key (*secret*);
+   - the database connection string of the session pooler, port 5432, with the database password filled in (*secret*;
+     the password must be at least 12 characters, so set a long one when you create the project);
+   - the CA certificate: Project Settings → Database → SSL Configuration → Download certificate. Save it as a file on the
+     installer machine.
+2. **Google OAuth client.** In Google Cloud → APIs & Services → Credentials, create an OAuth client of type *Web application*.
+   Add the authorized redirect URI `https://<ref>.supabase.co/auth/v1/callback` (your Supabase project URL). Collect the client
+   ID and the client secret (*secret*). On the OAuth consent screen, choose *Internal* so only your Workspace domain can sign in.
+3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
+   and secret, and turn off every other provider, email sign-up and anonymous sign-ins. Under Authentication → URL
+   Configuration, set the Site URL to your application's origin (step 4) and add `<origin>/auth/callback` to the redirect URLs.
+4. **Vercel project.** Create the project (no Git repository needs to be connected: the installer deploys a prebuilt
+   application). Decide its origin: the project's `https://<project>.vercel.app` address or a domain you attach to it. Collect
+   the project ID (`prj_...`), the team or account ID that owns it, and create an access token that can deploy it (*secret*).
+   Connect a Blob store to the project (Storage → Create → Blob); Vercel adds `BLOB_READ_WRITE_TOKEN` to its environment.
+5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
+   environment, set:
+
+   | Variable | Value |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | the Supabase project URL |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the Supabase public key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | the Supabase service-role or secret key (mark it Sensitive) |
+   | `APP_ORIGIN` | the application's origin from step 4, `https://<host>` with no path |
+   | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
+   | `ORGANIZATION_NAME` | your organization's name as people should see it |
+   | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |
+   | `CRON_SECRET` | a random value of at least 16 characters (mark it Sensitive); the scheduler of the export and health jobs presents it |
+   | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
+   | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
+
+   The application refuses to start a page with a missing or malformed value and names it; it has no defaults.
+
+## 3. The configuration file
+
+Create a file only you can read, for example `install.env`, and protect it before you write secrets into it:
+
+```bash
+touch install.env && chmod 600 install.env
+```
+
+Then write one `NAME=value` line for each of these. The installer refuses a file that other users can read, an unknown name, a
+name given twice, and any missing or malformed value, naming each one; it uses no defaults. A value may instead come from an
+environment variable of the same name, or, when you run the installer in a terminal, it asks for each missing one (secrets are
+not echoed).
+
+| Name | What it is |
+|---|---|
+| `APP_ORIGIN` | the application's origin, `https://<host>[:port]` with no path |
+| `GOOGLE_WORKSPACE_DOMAIN` | the Google Workspace domain people sign in with |
+| `ORGANIZATION_NAME` | the organization's name, 1 to 200 characters on one line |
+| `FIRST_OWNER_EMAIL` | the first owner's email, inside `GOOGLE_WORKSPACE_DOMAIN` |
+| `NEXT_PUBLIC_SUPABASE_URL` | the Supabase project URL, `https://<ref>.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the project's public key, never the service key |
+| `SUPABASE_SERVICE_ROLE_KEY` | the project's service-role or secret key (*secret*) |
+| `SDD_DATABASE_URL` | the session pooler connection string with its password (*secret*); `sslmode` absent or `verify-full` |
+| `SDD_DATABASE_CA_FILE` | the path of the CA certificate file you downloaded |
+| `GOOGLE_OAUTH_CLIENT_ID` | the OAuth client ID, `<number>-<id>.apps.googleusercontent.com` |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | the OAuth client secret (*secret*) |
+| `VERCEL_TOKEN` | the Vercel access token (*secret*) |
+| `VERCEL_ORG_ID` | the Vercel team or account ID that owns the project |
+| `VERCEL_PROJECT_ID` | the Vercel project ID, `prj_...` |
+
+Before it uses them, the installer checks every value against the world: the application origin answers over HTTPS with a
+verified certificate, the Supabase project accepts both keys and they belong to that project, the database accepts a TLS
+connection verified against your CA file, and the Vercel token can read the project. No secret is ever printed: every output
+line passes a filter that replaces configured secrets with `[secret]`, and every report is scanned before it is written.
+
+## 4. Unpack the installer
+
+Put the archive and its signature in a new, empty directory and unpack only the installer from the archive:
+
+```bash
+tar -xzf sdd-X.Y.Z.tar.gz installer
+cd installer && npm ci --omit=dev --ignore-scripts && cd ..
+```
+
+The installer itself checks the whole archive later; the archive also holds this guide (`guide/operator.md`), the release
+notes (`release-notes.md`) and the licence notice (`licence-notice.md`).
+
+Run the installer from a shell where `DATABASE_URL`, `PGHOST`, `PGPASSWORD` and the other `PG*` variables are not set, and
+where `NODE_OPTIONS` carries no TLS or OpenSSL setting: the installer refuses to start otherwise, naming the variable, because a
+tool would otherwise connect somewhere else or with weaker certificate checks.
+
+## 5. Install
+
+```bash
+node installer/cli.mjs install --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --config install.env
+```
+
+`--report FILE` names the report (default `install-report.json` in the current directory; an existing file is never
+overwritten). What happens, in order, each step printed:
+
+1. **Preflight**, before any connection: the installer's own dependencies, the environment, the tool versions, the release's
+   signature and every file of the archive, the report path.
+2. **Configuration**: every value set, well formed and verified (section 3).
+3. **Version**: the database must be empty (no migrations applied); otherwise install refuses and tells you to upgrade.
+4. **Apply**: the release's database migrations, through the pinned Supabase CLI over a verified TLS connection, then the first
+   owner's email is written into the database.
+5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database
+   grants exactly the release's privilege catalog to the public roles and nothing more; the first owner's email is set; Google
+   sign-in is enabled in the Supabase project.
+6. **Deploy**: only onto a verified database, the release's prebuilt application to your Vercel project's production.
+7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
+   digest (a digest of your non-secret values and the names of the secret ones), every step and check, and your name.
+
+The last line says `installed: database verified and application deployed (sdd X.Y.Z)` and the exit code is 0. Otherwise the
+exit code is 1 and the last line says why: `refused: …` (nothing was changed), or `not installed: …` with what ran. Exit code 2
+means the command line was wrong; the usage is printed.
+
+**First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
+sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
+closes for good, and later administrators are appointed in the application. Go to Organization administration, admit the
+people who have signed in, and create the first project with its approver. Keep the install report with your records.
+
+## 6. Upgrade
+
+Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first
+(migrations, configuration changes, security fixes). The person who runs it is the organization's administrator, named by
+email, and names the target version, which must be the release given:
+
+```bash
+node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator admin@example.org --target X.Y.Z --backup backups/before-X.Y.Z --config install.env
+```
+
+`--backup` names a new directory for the backup taken before anything changes; `--report FILE` names the report (default
+`upgrade-report.json`). The order is fixed:
+
+1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
+2. a **backup** of every table into the backup directory, read back and verified;
+3. the **recovery flag** on: the application turns read-only for everyone, with a banner;
+4. a check that nothing was written between the backup and the flag;
+5. **apply** the new migrations, then **verify** (as for install);
+6. **deploy** the new application;
+7. the recovery flag off, and the report, with the backup's manifest SHA-256.
+
+A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
+application keeps serving read-only, never deploys the new one over a failed check, prints the restore procedure (also in the
+report) and stops with exit code 1. Then either fix the cause and run the same command again with `--resume RUN-ID` (the run id
+is in the report and the output; a resume takes no new backup), or restore the backup (section 7).
+
+## 7. Recover: export, restore, drill
+
+Your recovery targets (how much data you may lose, how long you may be down) are yours to set; the tools below are what you
+meet them with.
+
+**Exports.** The application exports every table every 30 minutes into your Blob store, under `exports/`, each export a
+directory with a `manifest.json` and one file per table. It needs `CRON_SECRET` and `BLOB_READ_WRITE_TOKEN` (section 2). A run
+that fails sends an alert to `ALERT_WEBHOOK_URL`. Keep copies outside Vercel as your own policy requires; the export format is
+also your exit path if you leave SDD.
+
+**Restore** onto a new, empty Supabase project, from an upgrade's backup directory or from one export directory downloaded
+from the Blob store:
+
+1. Create a new Supabase project and prepare it as in section 2, steps 1 and 3. Write a configuration file for it (the new
+   project's URL, keys, connection string and CA; the rest unchanged).
+2. In Vercel, point `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` at the new
+   project first: the restore deploys the application, and the deployment takes the variables set at that moment.
+3. Run, with the release the backup was taken from:
+
+   ```bash
+   node installer/cli.mjs restore --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --backup backups/before-X.Y.Z --manifest-sha256 HEX --config restore.env
+   ```
+
+   HEX stands for the backup's manifest SHA-256 from the upgrade report (for an export, from the export run's report in the function
+   log). The installer applies that release's migrations, loads the backup, checks every table against the manifest, verifies
+   and deploys. The default report is `restore-report.json`.
+
+**Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
+under Organization administration → "Recovery in progress (maintenance)", with a reason everyone sees, and end it there.
+
+**Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
+configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there, then delete the spare projects.
+Record the date and the restore report.
+
+## 8. Support diagnostics
+
+When you ask for support, run:
+
+```bash
+node installer/cli.mjs diagnostics --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --config install.env
+```
+
+It changes nothing and writes no file. It prints, as JSON: the release you named, the database's schema version, the verify
+checks (with the number of enabled AI profiles) and the configuration digest. It never prints a record, an attachment, an
+email, a prompt or a configured value, and it is scanned for secrets before it is printed. The installation does not record
+which release is deployed, so name the release you believe is installed: the migrations check shows whether the database
+matches it. Exit code 0 means every check passed. You choose what to send; nothing is sent by the tool.
+
+## 9. AI assistance
+
+AI is off in a fresh installation and discovery works without it. A profile (an AI model and its provider) is used only after
+the administrator enables it under Organization administration → AI profiles. Before enabling one, the screen shows the
+conditions to check with the provider: it must not train on your inputs or outputs, and must keep them for 30 days or less in
+ordinary operation. CyberSkill cannot verify your provider contract; the administrator confirms the conditions, and the
+confirmation is recorded with the profile.
+
+## 10. Security settings on your side
+
+The installer checks the database part of the security baseline after every install and upgrade: verified TLS, row-level
+security on every table, and the privilege catalog. These settings are outside the package and are yours to keep:
+
+- **Key rotation.** Rotate the Supabase service-role key, the database password, the Google OAuth client secret, the Vercel
+  token and `CRON_SECRET` on your schedule and whenever someone who knew them leaves. After a rotation, update the Vercel
+  environment variables (and redeploy) and your configuration file.
+- **Sign-in settings.** Google is the only sign-in provider; email sign-up, password sign-in and anonymous sign-ins stay off;
+  the OAuth consent screen stays *Internal* to your domain; the redirect URLs list only your application.
+- **Hosting access.** Keep Vercel and Supabase team membership to the people who operate the installation, with two-factor
+  authentication; mark secret environment variables Sensitive; never expose the service-role key to a browser or a script
+  outside the installer.
+- **Row-level security by default.** Keep row-level security enabled on every table, and create no tables, functions or
+  grants in the database yourself: the next verify fails on anything the release did not declare.
+- **Database connections.** Connect only over TLS verified against the project's CA; keep the CA file current.
+- **The configuration file and backups** hold secrets or your data: keep them readable only by you, and delete them when no
+  longer needed.
+
+## 11. Uninstall
+
+1. Take a final export or an upgrade-style backup and keep it as your organization's policy requires.
+2. Delete the Vercel project (this removes the application, its environment variables and its scheduled jobs) and its Blob
+   store once you hold the exports you need.
+3. Delete the Supabase project.
+4. Delete the Google OAuth client.
+5. Revoke the Vercel token, and delete the configuration files, reports and backups you no longer need.
+
+Nothing remains anywhere else: CyberSkill holds no copy of your data.
+
+## 12. Versions and security fixes
+
+Releases use semantic versions (`MAJOR.MINOR.PATCH`). Each release has notes listing its database migrations, configuration
+changes and security fixes. The latest two minor versions are supported. Critical security fixes are published within 7 days
+and high ones within 30 days of being found; applying a fix in your installation is your upgrade (section 6), never automatic.
+An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7). Support
+works from the diagnostics of section 8, through the contact named in your licence grant.
