@@ -6,7 +6,7 @@
 // procedure, and that procedure, run (installer restore onto a new, empty database), brings the database back to the
 // backup. A write between the backup and the flag stops the upgrade before apply, the flag cleared, nothing changed.
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";
@@ -156,6 +156,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(JSON.stringify(JSON.parse(readFileSync(report, "utf8")).steps)).not.toMatch(/@/);   // counts only: no email in the report
 
     // an export restored with the Blob mirror's objects/ copy instead (--objects), and one with the file missing: not deployed
+    rmSync(join(r.backup, "objects", FILE_SHA));   // as if storage had not given it back: the mirror's copy (--objects) must supply it
     for (const [label, files, want] of [["mirror copy", [FILE_SHA], 0], ["file missing", [], 1]] as const) {
       const t2 = await openLocalAt("0000"); const w3 = onPglite(t2, world()); w3.io.signer = SIGNER.line;
       const objects = tmp(); for (const f of files) writeFileSync(join(objects, f), FILE);
@@ -163,7 +164,10 @@ describe("a fault after apply, and the restore procedure", () => {
       const c3 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d3), "--operator", "Test Operator",
         "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", objects, "--report", join(d3, "restore-report.json")], w3.io);
       expect([label, c3, w3.state.deployed]).toEqual([label, want, want === 0]);
-      if (want) expect(w3.output()).toMatch(/FAIL stored files: 0 uploaded, 0 already present, 1 missing/);
+      if (want) {   // refused before the new project is touched (review M1 of PR #382): no migration applied, so it can be run again
+        expect(w3.output()).toMatch(/FAIL check backup: 1 stored files the backup names are not in .* intact/);
+        expect((await t2.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`).catch(() => ({ rows: [{ n: 0 }] }))).rows[0].n).toBe(0);
+      }
     }
   });
   it("after a failed deploy, the same upgrade run again with --resume resumes under that run's flag: verify, deploy, flag off", async () => {
