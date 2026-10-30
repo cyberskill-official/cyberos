@@ -40,7 +40,11 @@ yourself first, against the signer's fingerprint given to you with your grant (s
 Do these once, in this order. Keep the values you collect for section 3; the ones marked *secret* go only into the
 configuration file and the hosting settings, never into a chat, ticket or email.
 
-1. **Supabase project.** Create the project. From its settings, collect:
+1. **Supabase project.** Create the project in an organization whose plan you mean to pay for (every project in a paid
+   organization is billed for its compute; a Free organization costs nothing). On the create screen: generate the database
+   password and keep it in your password manager; under Region choose *Need a specific region?* and the exact region you want;
+   keep *Enable Data API* on; turn *Automatically expose new tables* **off** (the release grants exactly what the application
+   needs, and verify refuses anything more); turn *Enable automatic RLS* **on**. From the project's settings, collect:
    - the project URL (`https://<ref>.supabase.co`);
    - the public key (anon or publishable);
    - the service-role or secret key (*secret*);
@@ -54,10 +58,23 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
    and secret, and turn off every other provider, email sign-up and anonymous sign-ins. Under Authentication → URL
    Configuration, set the Site URL to your application's origin (step 4) and add `<origin>/auth/callback` to the redirect URLs.
-4. **Vercel project.** Create the project (no Git repository needs to be connected: the installer deploys a prebuilt
-   application). Decide its origin: the project's `https://<project>.vercel.app` address or a domain you attach to it. Collect
-   the project ID (`prj_...`), the team or account ID that owns it, and create an access token that can deploy it (*secret*).
-   Connect a Blob store to the project (Storage → Create → Blob); Vercel adds `BLOB_READ_WRITE_TOKEN` to its environment.
+4. **Vercel project.** In the Vercel team that will own the installation, check Settings → Billing first: a payment method on
+   file means a trial turns into a paid plan when it ends, and Spend Management can pause projects at a budget. Create an access
+   token (Account Settings → Tokens), scoped to that team, with an expiry (*secret*; keep it in your password manager). The
+   dashboard creates a project only from a Git repository or a template, and the installer deploys a prebuilt application, so
+   create the empty project with the Vercel CLI and the token. Do not use `vercel login`: it fails on a Mac whose name holds a
+   typographic apostrophe (the default "Name’s MacBook"). In a terminal:
+
+   ```bash
+   read -rs "VERCEL_TOKEN?Paste the token, then Enter: " && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1
+   npx --yes vercel@58.5.1 project add <project name> --scope <team slug>
+   ```
+
+   (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash use `read -rsp "prompt" VERCEL_TOKEN`.) If the CLI offers to
+   install a plugin for another tool, answer no. Then `npx vercel@58.5.1 project inspect <project name> --scope <team slug>`
+   prints the project ID (`prj_...`); the team ID is under the team's Settings → General. Decide the application's origin: the
+   project's `https://<project>.vercel.app` address or a domain you attach to it. Connect a Blob store to the project
+   (Storage → Create → Blob); Vercel adds `BLOB_READ_WRITE_TOKEN` to its environment.
 5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
    environment, set:
 
