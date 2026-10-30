@@ -63,16 +63,21 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    token (Account Settings → Tokens), scoped to that team, with an expiry (*secret*; keep it in your password manager). The
    dashboard creates a project only from a Git repository or a template, and the installer deploys a prebuilt application, so
    create the empty project with the Vercel CLI and the token. Do not use `vercel login`: it fails on a Mac whose name holds a
-   typographic apostrophe (the default "Name’s MacBook"). In a terminal:
+   typographic apostrophe (the default "Name’s MacBook"). In a terminal, run these one at a time, the first on its own
+   (it waits for the token), replacing PROJECT and TEAM with your project's name and the team's slug, each one word:
 
    ```bash
    read -rs "VERCEL_TOKEN?Paste the token, then Enter: " && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1
-   npx --yes vercel@58.5.1 project add <project name> --scope <team slug>
+   ```
+
+   ```bash
+   npx --yes vercel@58.5.1 project add PROJECT --scope TEAM
    ```
 
    (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash use `read -rsp "prompt" VERCEL_TOKEN`.) If the CLI offers to
-   install a plugin for another tool, answer no. Then `npx vercel@58.5.1 project inspect <project name> --scope <team slug>`
-   prints the project ID (`prj_...`); the team ID is under the team's Settings → General. Decide the application's origin: the
+   install a plugin for another tool, answer no. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
+   project ID (`prj_...`); the team ID is under the team's Settings → General. Close that terminal (or run
+   `unset VERCEL_TOKEN`) when you are done, so the token does not stay in its environment. Decide the application's origin: the
    project's `https://<project>.vercel.app` address or a domain you attach to it. Connect a Blob store to the project
    (Storage → Create → Blob); Vercel adds `BLOB_READ_WRITE_TOKEN` to its environment.
 5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
