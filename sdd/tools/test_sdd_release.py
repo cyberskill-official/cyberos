@@ -52,7 +52,8 @@ class Builder(unittest.TestCase):
         self.assertEqual({f["path"] for f in manifest["files"]}, names - {"release.json"})
         top = {n.split("/", 1)[0] if "/" in n else n for n in names}
         self.assertEqual(top, {"app", "migrations", "installer", "schema.snapshot.sql", "privilege-catalog.json", "kit.json", "release-notes.md",
-                               "licence-notice.md", "release.json"})   # a candidate: no operator guide yet (T-DIST01-08)
+                               "licence-notice.md", "release.json", "guide"})   # the operator guide since T-DIST01-08
+        self.assertEqual(files["guide/operator.md"][0], (HERE.parents[1] / "docs/guide/operator.md").read_bytes())
         installer = sorted(n[len("installer/"):] for n in names if n.startswith("installer/"))
         self.assertEqual(installer, sorted(n[len("app/installer/"):] for n in sdd_release.git("ls-files", "app/installer").split()))
         migs = sorted(p.name for p in (HERE.parents[1] / "app/supabase/migrations").glob("*.sql"))
@@ -242,7 +243,15 @@ class Builder(unittest.TestCase):
             sdd_release.git = real
 
     def test_only_a_candidate_may_lack_the_installer_and_operator_guide(self):
-        with self.assertRaisesRegex(ReleaseError, "only a release candidate"): self.build(candidate=False)
+        self.build(candidate=False)   # both committed (T-DIST01-08): a release builds
+        real = sdd_release.GUIDE
+        try:
+            sdd_release.GUIDE = "docs/guide/no-such-guide.md"   # as if the guide were not committed
+            with self.assertRaisesRegex(ReleaseError, "only a release candidate"): self.build(candidate=False)
+            files, _ = self.build()
+            self.assertNotIn("guide/operator.md", files)
+        finally:
+            sdd_release.GUIDE = real
 
     def test_until_terms_are_recorded_the_licence_notice_is_a_placeholder_that_grants_nothing(self):
         files, _ = self.build()
