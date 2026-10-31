@@ -84,7 +84,8 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
    stop there and note it.
 3. You may ask the observer a question at any time. The answer will only be a pointer to a part of the guide, or "the guide
    does not say". Every question is logged, because each one shows where the guide falls short.
-4. Secrets (the database password, the service key, the OAuth client secret, the Vercel token, `CRON_SECRET`) go only where
+4. Secrets (the database password, the service key, the OAuth client secret, the Vercel token, `CRON_SECRET`,
+   `BLOB_READ_WRITE_TOKEN`) go only where
    the guide puts them: your password manager, the configuration file, Vercel's settings and Supabase's sign-in provider
    settings. Never paste them into a chat, ticket, email, screenshot or the recording.
 5. Use the email of that work account as `FIRST_OWNER_EMAIL`: you become the first owner when you first sign in.
@@ -117,10 +118,12 @@ there: that is a result too.
   project, has Jay's Vercel token revoked, and revokes the earlier token `sdd-dist01-09 installer` (PRG-1374).
 - Jay has held every secret of the installation. The installation keeps running only while Demo needs it (the AC-DIST-01
   assessment, any AC-DIST-07 capture); then, together, Stephen deletes the Supabase project, the Blob store and the test
-  Google Cloud project with its OAuth client, which ends those secrets (`dist01-09-teardown`, `dist01-09-google-cleanup`).
+  Google Cloud project with its OAuth client, which ends those secrets, no later than 2026-11-13 (`dist01-09-teardown`,
+  `dist01-09-google-cleanup`).
 - A secret that shows in the recording is replaced at once, before the recording is kept, where it lives: the database
-  password is reset in Supabase and the new connection string goes into the configuration file; the service-role key and
-  `CRON_SECRET` are changed and set again in the Vercel project's environment variables, then the production deployment is
-  redeployed, or the application stops working; the OAuth client secret is reset in Google Cloud and set again in Supabase's
-  Google sign-in provider; a Vercel token is revoked.
+  password is reset in Supabase (nothing running uses it); for the service-role key, a new secret key is created and the old
+  one deleted (on legacy JWT keys, rolling them changes the public key too, so both are set again); it and `CRON_SECRET` are
+  set again in the Vercel project's environment variables and the production deployment is redeployed, or the application
+  stops working; the OAuth client secret is reset in Google Cloud and set again in Supabase's Google sign-in provider; a
+  Vercel token is revoked; a shown `BLOB_READ_WRITE_TOKEN` means deleting the Blob store early.
 - Stephen downgrades or deletes the Vercel team before 2026-11-14 (`dist01-09-trial-end`).
