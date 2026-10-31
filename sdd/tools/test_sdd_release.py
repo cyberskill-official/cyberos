@@ -340,10 +340,14 @@ class Signing(unittest.TestCase):
         data = (out / "sdd-1.0.0.tar.gz").read_bytes()
         self.assertIn(hashlib.sha256(data).hexdigest(), buf.getvalue())
         sig = self.d / "a.sig"; sig.write_bytes(sign(self.d, self.key, data, sdd_release.NAMESPACE))
-        pub = self.d / "signer.pub"; pub.write_text(self.signer + "\n")
+        pub = self.d / "signer.pub"; pub.write_text("# the pinned signer, commented as app/installer/signer.pub is\n" + self.signer + "\n")
         r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0 release candidate", r.stdout)
+        pub.write_text(self.signer + "\n" + self.other_signer + "\n")   # two key lines: which one is meant is not guessed
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+                            "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1); self.assertIn("exactly one key line", r.stderr)
 
 
 if __name__ == "__main__":

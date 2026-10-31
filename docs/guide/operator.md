@@ -74,7 +74,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    npx --yes vercel@58.5.1 project add PROJECT --scope TEAM
    ```
 
-   (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash use `read -rsp "prompt" VERCEL_TOKEN`.) If the CLI offers to
+   (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash run `read -rsp "Paste the token, then Enter: " VERCEL_TOKEN && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1` instead.) If the CLI offers to
    install a plugin for another tool, answer no. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
    project ID (`prj_...`); the team ID is under the team's Settings → General. Close that terminal (or run
    `unset VERCEL_TOKEN`) when you are done, so the token does not stay in its environment. Decide the application's origin: the
