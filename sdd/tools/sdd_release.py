@@ -486,7 +486,7 @@ def main(argv=None):
             try: archive, sig, keys = Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text()
             except OSError as e: raise ReleaseError(str(e)) from None
             # one key line; `#` comment lines are skipped, as the installer reads its pinned app/installer/signer.pub
-            keys = [l.strip() for l in keys.splitlines() if l.strip() and not l.strip().startswith("#")]
+            keys = [l.strip() for l in keys.split("\n") if l.strip() and not l.strip().startswith("#")]
             if len(keys) != 1: raise ReleaseError("--signer must hold exactly one key line")
             signer = keys[0]
             m = verify(archive, sig, signer)
