@@ -28,13 +28,13 @@ fingerprint named in A5.
 3. **Vercel access.** Invite Jay to the Vercel team `sdd-test-installation` as a member who can create a token, change the
    project's environment variables and create a Blob store (project `prj_E0VcCim0P6wUx4bUeAuH2dMItghQ`). The team's $1
    pausing budget stays on; the trial ends 2026-11-14 (DEC-184), so the rehearsal runs before then.
-4. **Database password.** Stephen generated it when he created the project and keeps it. Either reset it from the dashboard so
-   Jay sets a new one (guide section 2 step 1), or give it to Jay through a password manager share, never in a chat or email.
+4. **Database password.** Stephen generated it when he created the project and keeps it. Share it with Jay through a password
+   manager share, never in a chat or email (the guide only covers generating it on the create screen, which Jay never sees).
 5. **The release.** Send Jay through one private channel:
    - `sdd-1.0.0.tar.gz` (SHA-256 `976bda3413f8f76508107741fee71f89bced89fe6e3bfab5aa7f5326cad3256f`);
    - `sdd-1.0.0.tar.gz.sig`;
    - the signer's fingerprint `SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`, through a different channel from the files
-     (for example said aloud or in a message), so one channel alone cannot swap both;
+     by a different medium (said aloud, by phone or in person), so one channel alone cannot swap both;
    - part B of this file. Jay reads the guide from the archive (`guide/operator.md`), not from the repository.
 6. **The observer.** Agree who keeps the question log during the run (part B, rule 3). The observer answers only with a
    pointer into the guide and never takes the keyboard.
@@ -50,7 +50,8 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 - Access to the Supabase organization `sdd-test-installation` and the Vercel team `sdd-test-installation`. The Supabase project
   `sdd-dist01-09` and the empty Vercel project already exist: in guide section 2, steps 1 and 4, collect the values and do the
   remaining settings, but do not create another project.
-- A Google work account and a Google Cloud project, as Stephen tells you.
+- The database password, shared with you through a password manager (you will not see the project's create screen).
+- A Google account and a Google Cloud project, as Stephen tells you.
 - A macOS or Linux machine where you can install the tools guide section 1 names.
 
 **Rules**
@@ -64,7 +65,7 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 4. Secrets (the database password, the service key, the OAuth client secret, the Vercel token) go only into your password
    manager, the configuration file and Vercel's settings. Never paste them into a chat, ticket, email, screenshot or the
    recording.
-5. Use your own work email as `FIRST_OWNER_EMAIL`: you become the first owner when you first sign in.
+5. Use the email of that Google account as `FIRST_OWNER_EMAIL`: you become the first owner when you first sign in.
 
 **Record the run** with a screen recording, or a step log with the time of each step if recording is not possible. Pause the
 recording, or cover the window, while a secret is on screen.
@@ -86,5 +87,9 @@ there: that is a result too.
   SHA-256 of each file kept (LSN-016).
 - Every question and stumble becomes a guide finding. Whether a run that needed questions still meets "from the guide alone" is
   Demo's assessment, not the installer's or the agent's.
-- Demo assesses AC-DIST-01 on this run's evidence (DEC-067, DEC-068, DEC-186), and AC-DIST-02 on its report.
+- Demo assesses AC-DIST-01 on this run's evidence (DEC-067, DEC-068, DEC-186), and AC-DIST-02 on its report. Demo weighs that
+  Stephen, not Jay, created the Supabase and Vercel projects (DEC-183) and that the database password was shared, not set by Jay.
+- Stephen removes Jay from both `sdd-test-installation` organizations, has Jay's Vercel token revoked, and revokes the earlier
+  token `sdd-dist01-09 installer` (PRG-1374). If a secret shows anywhere in the recording, Stephen rotates it (the database
+  password, the service-role key, the OAuth client secret) before the recording is kept.
 - Stephen downgrades or deletes the Vercel team before 2026-11-14 (`dist01-09-trial-end`).
