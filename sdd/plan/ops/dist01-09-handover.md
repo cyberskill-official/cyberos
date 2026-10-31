@@ -1,0 +1,95 @@
+---
+id: OPS-DIST01-09-HANDOVER
+kind: operational-plan
+status: reported complete; the rehearsal has not run
+date: 2026-10-31
+authority: DEC-183 (test installation), DEC-184 (Vercel team), DEC-185 (candidate signer), DEC-186 (Jay installs, Demo assesses)
+---
+
+# T-DIST01-09 install rehearsal: hand-over
+
+The install rehearsal of plan DIST-01 and AC-DIST-01: a person outside the development team installs a release on empty
+accounts from the operator guide alone, with no SQL editor, database console or hand-edited JSON, and reaches a signed-in first
+owner and a first project created in the GUI. The session is recorded and kept with the install report. Jay (IT ops) installs
+and Demo assesses (DEC-186). Part A is Stephen's preparation; part B is the only sheet Jay receives, with the release and the
+guide.
+
+## Part A. Before the rehearsal (Stephen)
+
+Each step is read back before the next (DEC-122). Nothing here is sent to Jay in a chat or email except the files and the
+fingerprint named in A5.
+
+1. **Google Workspace domain and Google Cloud project.** Settle which Workspace domain Jay signs in with and the Google Cloud
+   project where Jay creates the OAuth client (guide section 2 step 2). Jay needs a work account in that domain and the right
+   to create an OAuth client in that project. Not yet decided.
+2. **Supabase access.** Invite Jay to the Supabase organization `sdd-test-installation` with a role that can read the project's
+   keys and connection string and change its Authentication settings (project `sdd-dist01-09`, ref `kdnxeeeyhqgmkwmarxsb`).
+   The project stays empty: no migration, no table, no sign-in provider set.
+3. **Vercel access.** Invite Jay to the Vercel team `sdd-test-installation` as a member who can create a token, change the
+   project's environment variables and create a Blob store (project `prj_E0VcCim0P6wUx4bUeAuH2dMItghQ`). The team's $1
+   pausing budget stays on; the trial ends 2026-11-14 (DEC-184), so the rehearsal runs before then.
+4. **Database password.** Stephen generated it when he created the project and keeps it. Share it with Jay through a password
+   manager share, never in a chat or email (the guide only covers generating it on the create screen, which Jay never sees).
+5. **The release.** Send Jay through one private channel:
+   - `sdd-1.0.0.tar.gz` (SHA-256 `976bda3413f8f76508107741fee71f89bced89fe6e3bfab5aa7f5326cad3256f`);
+   - `sdd-1.0.0.tar.gz.sig`;
+   - the signer's fingerprint `SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`, through a different channel from the files
+     by a different medium (said aloud, by phone or in person), so one channel alone cannot swap both;
+   - part B of this file. Jay reads the guide from the archive (`guide/operator.md`), not from the repository.
+6. **The observer.** Agree who keeps the question log during the run (part B, rule 3). The observer answers only with a
+   pointer into the guide and never takes the keyboard.
+
+## Part B. For Jay
+
+You are installing a release candidate of SDD on a test installation, to find out whether its operator guide is enough on its
+own. Nothing you do here touches any real data, and every problem you hit is a useful result.
+
+**What you have**
+
+- The archive `sdd-1.0.0.tar.gz`, its signature `sdd-1.0.0.tar.gz.sig`, and the signer's fingerprint, given to you separately.
+- Access to the Supabase organization `sdd-test-installation` and the Vercel team `sdd-test-installation`. The Supabase project
+  `sdd-dist01-09` and the empty Vercel project already exist: in guide section 2, steps 1 and 4, collect the values and do the
+  remaining settings, but do not create another project.
+- The database password, shared with you through a password manager (you will not see the project's create screen).
+- A Google account and a Google Cloud project, as Stephen tells you.
+- A macOS or Linux machine where you can install the tools guide section 1 names.
+
+**Rules**
+
+1. Follow `guide/operator.md` from the archive, in order, from section 1 to the end of section 5. That is the only
+   instruction.
+2. Do not open an SQL editor or a database console, and do not edit any JSON file by hand. If the guide seems to need one,
+   stop there and note it.
+3. You may ask the observer a question at any time. The answer will only be a pointer to a part of the guide, or "the guide
+   does not say". Every question is logged, because each one shows where the guide falls short.
+4. Secrets (the database password, the service key, the OAuth client secret, the Vercel token) go only into your password
+   manager, the configuration file and Vercel's settings. Never paste them into a chat, ticket, email, screenshot or the
+   recording.
+5. Use the email of that Google account as `FIRST_OWNER_EMAIL`: you become the first owner when you first sign in.
+
+**Record the run** with a screen recording, or a step log with the time of each step if recording is not possible. Pause the
+recording, or cover the window, while a secret is on screen.
+
+**Done** when you have signed in to the installed application as the first owner and created a first project in it (guide
+section 5, "First owner and first project"). If the installer stops with `refused:`, `not installed:` or `failed:`, stop
+there: that is a result too.
+
+**Hand back** to Stephen, through the same private channel:
+
+- `install-report.json` (it holds no secret; the installer checks that before writing it);
+- the recording or the step log;
+- a short note: how long it took, each place you were unsure or stuck, and anything the guide got wrong;
+- never `install.env` or any secret. Delete `install.env` when you are done.
+
+## Part C. After the rehearsal
+
+- The observer's question log, Jay's note and the report are each read back and recorded in a progress row, with the
+  SHA-256 of each file kept (LSN-016).
+- Every question and stumble becomes a guide finding. Whether a run that needed questions still meets "from the guide alone" is
+  Demo's assessment, not the installer's or the agent's.
+- Demo assesses AC-DIST-01 on this run's evidence (DEC-067, DEC-068, DEC-186), and AC-DIST-02 on its report. Demo weighs that
+  Stephen, not Jay, created the Supabase and Vercel projects (DEC-183) and that the database password was shared, not set by Jay.
+- Stephen removes Jay from both `sdd-test-installation` organizations, has Jay's Vercel token revoked, and revokes the earlier
+  token `sdd-dist01-09 installer` (PRG-1374). If a secret shows anywhere in the recording, Stephen rotates it (the database
+  password, the service-role key, the OAuth client secret) before the recording is kept.
+- Stephen downgrades or deletes the Vercel team before 2026-11-14 (`dist01-09-trial-end`).
