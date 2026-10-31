@@ -348,6 +348,14 @@ class Signing(unittest.TestCase):
         r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("exactly one key line", r.stderr)
+        pub.write_text("\ufeff# saved with a byte-order mark, as some editors do\n" + self.signer + "\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+                            "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pub.write_text("# only comments\n")
+        r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
+                            "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1); self.assertIn("no key line", r.stderr)
 
 
 if __name__ == "__main__":

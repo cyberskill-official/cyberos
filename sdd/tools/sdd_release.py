@@ -483,10 +483,11 @@ def main(argv=None):
             (out / f"sdd-{a.version}.tar.gz").write_bytes(data)
             print(f"sdd-{a.version}.tar.gz sha256 {hashlib.sha256(data).hexdigest()}")
         else:
-            try: archive, sig, keys = Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text()
+            try: archive, sig, keys = Path(a.archive).read_bytes(), Path(a.signature).read_bytes(), Path(a.signer).read_text(encoding="utf-8-sig")
             except OSError as e: raise ReleaseError(str(e)) from None
             # one key line; `#` comment lines are skipped, as the installer reads its pinned app/installer/signer.pub
             keys = [l.strip() for l in keys.split("\n") if l.strip() and not l.strip().startswith("#")]
+            if not keys: raise ReleaseError("--signer holds no key line")
             if len(keys) != 1: raise ReleaseError("--signer must hold exactly one key line")
             signer = keys[0]
             m = verify(archive, sig, signer)
