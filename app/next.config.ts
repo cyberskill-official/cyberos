@@ -10,5 +10,7 @@ const nextConfig: NextConfig = {
   // forbidden() answers 403 for a page the signed-in person's role does not allow (denial-page-status, 1A; src/ui/Shell.tsx Gate)
   experimental: { authInterrupts: true },
   headers: async () => staticAssetHeaderRules(),
+  // no function traces an .env file (the trace picked up .env.example; a release refuses any .env file, T-DIST01-09 PRG-1402)
+  outputFileTracingExcludes: { "*": [".env*"] },
 };
 export default nextConfig;

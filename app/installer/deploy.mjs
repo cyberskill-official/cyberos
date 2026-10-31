@@ -1,6 +1,8 @@
 // Installer deploy (T-DIST01-06, install-deploy; ADR-009 Decisions 2 and 3; Stephen's choice A, 2026-10-29 03:15 +07): the
 // release's prebuilt application output (the archive's app/, the Vercel Build Output API's tree) is written to a private
 // directory as .vercel/output and deployed to production with the pinned Vercel CLI (`vercel deploy --prebuilt --prod`).
+// The functions' traced project files (the archive's app-files/, named by each .vc-config.json filePathMap) are written at
+// the same paths beside .vercel/output, where the CLI looks for them (T-DIST01-09 first run, PRG-1402).
 // The token, organization and project come from the configuration and reach the CLI only in its environment (VERCEL_TOKEN,
 // VERCEL_ORG_ID, VERCEL_PROJECT_ID), never as an argument. Files are written before links, every path and link target is
 // checked to stay inside the tree, and nothing is written through a link. A deploy that fails leaves the deployment that
@@ -15,7 +17,8 @@ export class DeployError extends Error {
 
 const inside = (root, p) => { const r = relative(root, p); return r !== "" && !r.startsWith("..") && !r.startsWith(sep) && !r.includes(`..${sep}`); };
 
-/** Write the release's app/ members to <dir>/.vercel/output (files, then links). Returns the output directory. */
+/** Write the release's app/ members to <dir>/.vercel/output (files, then links) and its app-files/ members to <dir>.
+ *  Returns the output directory. */
 export function writeBuildOutput(files, links, dir) {
   const out = join(dir, ".vercel", "output");
   mkdirSync(out, { recursive: true });
@@ -30,6 +33,12 @@ export function writeBuildOutput(files, links, dir) {
     const p = target(name);
     mkdirSync(dirname(p), { recursive: true });
     writeFileSync(p, files.get(name), { flag: "wx", mode: 0o644 });   // wx: never through an existing file or link
+  }
+  for (const name of [...files.keys()].filter((n) => n.startsWith("app-files/")).sort()) {
+    const p = resolve(dir, name.slice("app-files/".length));
+    if (!inside(dir, p) || p === join(dir, ".vercel") || inside(join(dir, ".vercel"), p)) throw new DeployError(`${name} lies outside the project or inside .vercel`);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, files.get(name), { flag: "wx", mode: 0o644 });
   }
   for (const [name, link] of [...links].filter(([n]) => n.startsWith("app/")).sort()) {
     const p = target(name);

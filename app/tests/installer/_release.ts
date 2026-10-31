@@ -59,6 +59,9 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
     ["app/config.json", Buffer.from('{"version":3}\n')],
     ["app/static/index.html", Buffer.from("<!doctype html><title>SDD</title>\n")],
     ["app/functions/api.func/index.js", Buffer.from("export default () => new Response('ok');\n")],
+    // vercel build names a function's traced project files by their project path (filePathMap); they travel in app-files/
+    ["app/functions/api.func/.vc-config.json", Buffer.from(JSON.stringify({ handler: "index.js", filePathMap: { "node_modules/dep/index.js": "node_modules/dep/index.js" } }) + "\n")],
+    ["app-files/node_modules/dep/index.js", Buffer.from("module.exports = 1;\n")],
     ["installer/cli.mjs", Buffer.from("// installer\n")],
     ["schema.snapshot.sql", Buffer.from("-- schema\n")],
     // a catalog of platform entries only: tolerated when held, never required, so the fake world's empty sweep passes

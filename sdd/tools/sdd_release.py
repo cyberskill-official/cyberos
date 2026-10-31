@@ -19,6 +19,10 @@ The archive (ADR-009 Decision 1):
                            functions/, diagnostics/, and its optional builds.json and flags.json): built output, never
                            source (U-08 A). A symlink inside it (vercel build links the routes that share a function to
                            one .func) is stored once as a symlink member, listed in release.json with its target
+  app-files/...            the project files the prebuilt functions name in their .vc-config.json filePathMap (vercel
+                           build lists a function's traced files, its node_modules and .next/server files, by their path
+                           in the project, not inside the output, so the output alone does not deploy); each stored once,
+                           the set equal to the functions' filePathMap paths (T-DIST01-09 first run, PRG-1402)
   migrations/NNNN_*.sql    every file of app/supabase/migrations, in order
   schema.snapshot.sql      app/supabase/schema.snapshot.sql
   privilege-catalog.json   generated from app/tests/privilege-catalog.ts (ADR-008 point 5)
@@ -61,6 +65,7 @@ PLACEHOLDER = (
 MAX_MEMBER = 512 * 1024 * 1024        # bytes per decompressed member, and per archive below: a signed bomb still stops
 MAX_ARCHIVE = 2 * 1024 * 1024 * 1024
 
+TRACED = "app-files"   # the functions' traced project files (filePathMap), written beside .vercel/output at deploy
 # Every archive path matches one of these (AC-DIST-06: the archive's list equals the allow-list). app/ is the Vercel
 # Build Output API's tree (review M2): its own top-level names only, so a source directory passed by mistake is refused.
 NAME = r"[A-Za-z0-9_@()\[\]+,=~-][A-Za-z0-9_@()\[\]+.,=~-]*"
@@ -68,7 +73,7 @@ NAME = r"[A-Za-z0-9_@()\[\]+,=~-][A-Za-z0-9_@()\[\]+.,=~-]*"
 # .well-known, spaces and percent signs (PR #367 re-review H1); the forbidden names below still apply inside it
 OUTPUT = r"[^/\x00-\x1f\x7f]+"
 ALLOW = [re.compile(p) for p in (
-    rf"app/(config|builds|flags)\.json", rf"app/(static|functions|diagnostics)(/{OUTPUT})+",
+    rf"app/(config|builds|flags)\.json", rf"app/(static|functions|diagnostics)(/{OUTPUT})+", rf"{TRACED}(/{OUTPUT})+",
     r"migrations/\d{4}_[a-z0-9_]+\.sql",
     rf"installer(/{NAME})+",
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
@@ -296,6 +301,49 @@ def app_output(root, not_before=None, linked_from=None):
     return out, links
 
 
+def traced_paths(items):
+    """The project paths the prebuilt functions name in their filePathMap, from (name, bytes) of the output's
+    app/functions/**/.vc-config.json; a path that is not a plain relative path a release may hold is refused."""
+    out = set()
+    for name, data in items:
+        if not (name.startswith("app/functions/") and name.endswith("/.vc-config.json")): continue
+        try: fmap = json.loads(data).get("filePathMap") or {}
+        except (ValueError, AttributeError): raise ReleaseError(f"{name} is not a JSON object") from None
+        if not isinstance(fmap, dict): raise ReleaseError(f"{name}: filePathMap is not an object")
+        for v in fmap.values():
+            why = path_refusal(f"{TRACED}/{v}") if isinstance(v, str) and v else "is not a path"
+            if why: raise ReleaseError(f"{name}: filePathMap names {v!r}, which {why}")
+            out.add(v)
+    return out
+
+
+def traced_files(app_build, items):
+    """{app-files/<path>: (bytes, executable)} for the traced_paths of `items`, read from the build's project directory
+    (the parent of <project>/.vercel/output); a path missing there, or resolving outside it, is refused."""
+    paths = traced_paths(items)
+    if not paths: return {}
+    out_dir = Path(app_build).resolve()
+    if out_dir.parent.name != ".vercel":
+        raise ReleaseError(f"--app-build {out_dir}: its functions name project files (filePathMap), so it must be the "
+                           "<project>/.vercel/output that vercel build wrote, next to that project")
+    project = out_dir.parent.parent
+    files = {}
+    for v in sorted(paths):
+        p = (project / v).resolve()
+        if project not in p.parents: raise ReleaseError(f"filePathMap names {v}, which resolves outside the project {project}")
+        if not p.is_file(): raise ReleaseError(f"filePathMap names {v}, which is not a file in the project {project}")
+        files[f"{TRACED}/{v}"] = (p.read_bytes(), bool(p.stat().st_mode & 0o111))
+    return files
+
+
+def traced_mismatch(files):
+    """Why the archive's app-files/ differ from the paths its functions name (missing ones first), or None."""
+    need = traced_paths(files.items())
+    have = {n[len(TRACED) + 1:] for n in files if n.startswith(TRACED + "/")}
+    if need == have: return None
+    return f"the functions' traced files and {TRACED}/ differ: missing {sorted(need - have)[:3]}, extra {sorted(have - need)[:3]}"
+
+
 def catalog_json(data):
     """The privilege catalog as canonical JSON bytes, after a shape check (a list of grantee, kind, object, privilege)."""
     try: entries = json.loads(data)
@@ -378,6 +426,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     files["release-notes.md"] = (notes, False)
     app, links = app_output(app_build, not_before)
     files.update(app)
+    files.update(traced_files(app_build, ((n, d) for n, (d, _) in app.items())))
     check(files, links)   # before the manifest, so a refused file never gets a digest
     manifest = {"format": FORMAT, "version": version, "schema_version": in_dir[-1].rsplit("/", 1)[1][:4],
                 "commit": git("rev-parse", "--verify", f"{rev}^{{commit}}").strip(), "candidate": bool(candidate),
@@ -441,6 +490,8 @@ def verify(archive, signature, signer):
         if why: raise ReleaseError(f"{n} {why}")
     under = beneath_link([*files, *links], links)
     if under: raise ReleaseError(f"{under} lies beneath a symlink member")
+    why = traced_mismatch(files)
+    if why: raise ReleaseError(why)
     return manifest
 
 

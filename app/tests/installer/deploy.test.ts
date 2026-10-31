@@ -14,8 +14,12 @@ const SIGNER = makeSigner();
 describe("the build output", () => {
   it("is the archive's app/ tree under .vercel/output, links kept as links", () => {
     const r = release();
-    const out = writeBuildOutput(r.files, r.links, tmp());
+    const dir = tmp();
+    const out = writeBuildOutput(r.files, r.links, dir);
     expect(readFileSync(join(out, "config.json"), "utf8")).toBe('{"version":3}\n');
+    // the functions' traced project files sit beside .vercel/output, where vercel deploy --prebuilt reads them
+    expect(readFileSync(join(dir, "node_modules", "dep", "index.js"), "utf8")).toBe("module.exports = 1;\n");
+    expect(existsSync(join(out, "node_modules"))).toBe(false);
     expect(existsSync(join(out, "functions", "api.func", "index.js"))).toBe(true);
     expect(readlinkSync(join(out, "functions", "other.func"))).toBe("api.func");
     expect(existsSync(join(out, "installer"))).toBe(false);
@@ -23,6 +27,8 @@ describe("the build output", () => {
   it("refuses a link out of the tree and a release without a build", () => {
     const r = release();
     expect(() => writeBuildOutput(r.files, new Map([["app/static/x", "../../../outside"]]), tmp())).toThrow(DeployError);
+    const intoVercel = release({ edit: (x) => x.files.set("app-files/.vercel/output/config.json", Buffer.from("{}")) });
+    expect(() => writeBuildOutput(intoVercel.files, intoVercel.links, tmp())).toThrow(/inside \.vercel/);
     const nobuild = release({ edit: (x) => x.files.delete("app/config.json") });
     expect(() => writeBuildOutput(nobuild.files, new Map(), tmp())).toThrow(/no application build/);
   });
