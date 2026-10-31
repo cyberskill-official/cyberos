@@ -175,7 +175,16 @@ class Builder(unittest.TestCase):
         self.assertRegex(sdd_release.traced_mismatch(lacking), r"missing \['\.next/server/app/page\.js'\]")
         (proj / ".next" / "server" / "app" / "page.js").unlink()
         with self.assertRaisesRegex(ReleaseError, r"not a file in the project"): self.build()
-        for bad, why in (("../outside.js", "not a plain relative path"), (".env.example", "an .env file")):
+        # the Vercel Next builder adds the project's top-level .env files to every function: taken out, never carried
+        (proj / ".env.example").write_text("SUPABASE_SERVICE_ROLE_KEY=\n")
+        with_env = dict(cfg, filePathMap={**cfg["filePathMap"], ".env.example": ".env.example"})
+        (proj / ".next" / "server" / "app" / "page.js").write_text("export default 3\n")
+        (f / ".vc-config.json").write_text(json.dumps(with_env) + "\n")
+        files, _ = self.build()
+        self.assertNotIn(".env.example", json.loads(files["app/functions/api.func/.vc-config.json"][0])["filePathMap"])
+        self.assertFalse([n for n in files if ".env" in n])
+        (proj / ".next" / "server" / "app" / "page.js").unlink()
+        for bad, why in (("../outside.js", "not a plain relative path"), ("config/.env", "an .env file")):
             (f / ".vc-config.json").write_text(json.dumps({"filePathMap": {"x": bad}}) + "\n")
             with self.assertRaisesRegex(ReleaseError, why): self.build()
         (f / ".vc-config.json").write_text(json.dumps(cfg) + "\n")

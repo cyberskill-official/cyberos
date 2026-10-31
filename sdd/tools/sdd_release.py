@@ -317,6 +317,26 @@ def traced_paths(items):
     return out
 
 
+def drop_env_files(app):
+    """Take the project's top-level .env files out of each function's filePathMap in `app` ({name: (bytes, executable)}),
+    in place: the Vercel Next builder adds every top-level .env* file of the project to every function, but Next.js never
+    reads .env.example, an installation's values come from its hosting settings, and a release carries no .env file
+    (ADR-009 Decision 1). Returns the paths taken out; any other .env path stays and is refused."""
+    gone = set()
+    for name, (data, exe) in list(app.items()):
+        if not (name.startswith("app/functions/") and name.endswith("/.vc-config.json")): continue
+        try: cfg = json.loads(data)
+        except ValueError: continue   # traced_paths refuses it
+        fmap = cfg.get("filePathMap") if isinstance(cfg, dict) else None
+        if not isinstance(fmap, dict): continue
+        env = [k for k, v in fmap.items() if isinstance(v, str) and "/" not in v and v.lower().startswith(".env")]
+        if not env: continue
+        gone.update(fmap[k] for k in env)
+        for k in env: del fmap[k]
+        app[name] = ((json.dumps(cfg, indent=2) + "\n").encode(), exe)
+    return gone
+
+
 def traced_files(app_build, items):
     """{app-files/<path>: (bytes, executable)} for the traced_paths of `items`, read from the build's project directory
     (the parent of <project>/.vercel/output); a path missing there, or resolving outside it, is refused."""
@@ -425,6 +445,7 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     files["privilege-catalog.json"] = (catalog_json(catalog), False)
     files["release-notes.md"] = (notes, False)
     app, links = app_output(app_build, not_before)
+    drop_env_files(app)
     files.update(app)
     files.update(traced_files(app_build, ((n, d) for n, (d, _) in app.items())))
     check(files, links)   # before the manifest, so a refused file never gets a digest
