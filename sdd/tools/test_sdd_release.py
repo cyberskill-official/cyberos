@@ -184,6 +184,9 @@ class Builder(unittest.TestCase):
         self.assertNotIn(".env.example", json.loads(files["app/functions/api.func/.vc-config.json"][0])["filePathMap"])
         self.assertFalse([n for n in files if ".env" in n])
         (proj / ".next" / "server" / "app" / "page.js").unlink()
+        (proj / ".env.production").write_text("X=1\n")   # one Next.js would read: never dropped silently, refused
+        (f / ".vc-config.json").write_text(json.dumps(dict(cfg, filePathMap={".env.production": ".env.production"})) + "\n")
+        with self.assertRaisesRegex(ReleaseError, "an .env file"): self.build()
         for bad, why in (("../outside.js", "not a plain relative path"), ("config/.env", "an .env file")):
             (f / ".vc-config.json").write_text(json.dumps({"filePathMap": {"x": bad}}) + "\n")
             with self.assertRaisesRegex(ReleaseError, why): self.build()

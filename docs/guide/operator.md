@@ -66,7 +66,8 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    and secret, and turn off every other provider, email sign-up and anonymous sign-ins. Under Authentication → URL
    Configuration, set the Site URL to your application's origin and add `<origin>/auth/callback` to the redirect URLs. The
    origin is the address people will open: `https://<project>.vercel.app`, where `<project>` is the name you give the Vercel
-   project in step 4, or a domain you will attach to that project.
+   project in step 4 (Vercel adds a suffix when that name is taken, so check the project's Settings → Domains after step 4
+   and correct it here if it differs), or a domain you will attach to that project.
 4. **Vercel project.** In the Vercel team that will own the installation, check Settings → Billing first: a payment method on
    file means a trial turns into a paid plan when it ends, and Spend Management can pause projects at a budget. Create an access
    token (Account Settings → Tokens), scoped to that team, with an expiry (*secret*; keep it in your password manager). The
@@ -92,15 +93,15 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    and tick **Add a read-write token env var to this connection**, which is off by default; only then does Vercel add
    `BLOB_READ_WRITE_TOKEN` to the project's environment.
 5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
-   environment, set the variables below. Each one has a **Type**: choose **Secret** for `SUPABASE_SERVICE_ROLE_KEY` and
-   `CRON_SECRET`, and **Config** for the others (Vercel refuses Secret for a variable whose name starts with NEXT_PUBLIC, and Secret is the default).
+   environment, set the variables below. Each one has a **Type**: choose **Secret** for `SUPABASE_SERVICE_ROLE_KEY`,
+   `CRON_SECRET` and `ALERT_WEBHOOK_URL` (a webhook address lets anyone who has it post), and **Config** for the others (Vercel refuses Secret for a variable whose name starts with NEXT_PUBLIC, and Secret is the default).
 
    | Variable | Value |
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | the Supabase project URL |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the Supabase public key |
    | `SUPABASE_SERVICE_ROLE_KEY` | the Supabase service-role or secret key (Type Secret) |
-   | `APP_ORIGIN` | the application's origin from step 4, `https://<host>` with no path |
+   | `APP_ORIGIN` | the application's origin from step 3, `https://<host>` with no path |
    | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
    | `ORGANIZATION_NAME` | your organization's name as people should see it |
    | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |

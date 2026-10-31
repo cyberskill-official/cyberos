@@ -307,8 +307,11 @@ def traced_paths(items):
     out = set()
     for name, data in items:
         if not (name.startswith("app/functions/") and name.endswith("/.vc-config.json")): continue
-        try: fmap = json.loads(data).get("filePathMap") or {}
-        except (ValueError, AttributeError): raise ReleaseError(f"{name} is not a JSON object") from None
+        try: cfg = json.loads(data.decode("utf-8"))   # strict UTF-8 JSON, as the installer reads it (preflight.tracedPaths)
+        except (ValueError, UnicodeDecodeError): cfg = None
+        if not isinstance(cfg, dict): raise ReleaseError(f"{name} is not a JSON object")
+        fmap = cfg.get("filePathMap")
+        fmap = {} if fmap is None else fmap
         if not isinstance(fmap, dict): raise ReleaseError(f"{name}: filePathMap is not an object")
         for v in fmap.values():
             why = path_refusal(f"{TRACED}/{v}") if isinstance(v, str) and v else "is not a path"
@@ -321,7 +324,8 @@ def drop_env_files(app):
     """Take the project's top-level .env files out of each function's filePathMap in `app` ({name: (bytes, executable)}),
     in place: the Vercel Next builder adds every top-level .env* file of the project to every function, but Next.js never
     reads .env.example, an installation's values come from its hosting settings, and a release carries no .env file
-    (ADR-009 Decision 1). Returns the paths taken out; any other .env path stays and is refused."""
+    (ADR-009 Decision 1). Only .env.example is taken out: any other .env file (one Next.js would read) stays and is
+    refused. Returns the paths taken out."""
     gone = set()
     for name, (data, exe) in list(app.items()):
         if not (name.startswith("app/functions/") and name.endswith("/.vc-config.json")): continue
@@ -329,7 +333,7 @@ def drop_env_files(app):
         except ValueError: continue   # traced_paths refuses it
         fmap = cfg.get("filePathMap") if isinstance(cfg, dict) else None
         if not isinstance(fmap, dict): continue
-        env = [k for k, v in fmap.items() if isinstance(v, str) and "/" not in v and v.lower().startswith(".env")]
+        env = [k for k, v in fmap.items() if v == ".env.example"]
         if not env: continue
         gone.update(fmap[k] for k in env)
         for k in env: del fmap[k]

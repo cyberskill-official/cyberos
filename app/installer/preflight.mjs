@@ -4,6 +4,7 @@
 // allow-list, same link rules, same size bounds). compareMigrations is the version comparison with the target database;
 // the caller reads the database's applied migrations only after everything else here has passed.
 import { createHash } from "node:crypto";
+import { TextDecoder } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { verifySshsig } from "./signature.mjs";
 
@@ -221,8 +222,10 @@ export function tracedPaths(files) {
   const out = new Set();
   for (const [name, data] of files) {
     if (!name.startsWith("app/functions/") || !name.endsWith("/.vc-config.json")) continue;
-    let map;
-    try { map = JSON.parse(data.toString("utf8"))?.filePathMap ?? {}; } catch { throw new PreflightError(`${name} is not JSON`); }
+    let cfg;
+    try { cfg = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data)); } catch { cfg = null; }
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new PreflightError(`${name} is not a JSON object`);
+    const map = cfg.filePathMap ?? {};
     if (typeof map !== "object" || Array.isArray(map)) throw new PreflightError(`${name}: filePathMap is not an object`);
     for (const v of Object.values(map)) {
       const why = typeof v === "string" && v ? pathRefusal(`app-files/${v}`) : "is not a path";
