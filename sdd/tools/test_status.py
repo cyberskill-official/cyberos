@@ -838,17 +838,20 @@ class StatusCheck(unittest.TestCase):
         self.rehash(f, "\n".join(lines))
         self.assertFails(r"FAIL — records archive: PRG ids do not increase across the archives \(manifest order\) and the progress log: PRG-500 after PRG-501")
 
-    def november(self):   # a second archived month: November's rows with their session row, moved on 1 December
+    def second_month(self):   # a second archived month: the live log's next month, its rows dated after the carry row
         self.archive_records()
-        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t="2026-11-02 10:00 +07")
-        self.prg("session:end - implementer session, started 2026-11-02 09:00 +07: fixture", "reported complete", "Claude (implementer)", "next: none", t="2026-11-02 11:00 +07")
+        # the carry row is stamped the first of the month after the live log's last row, so the fixture rows follow it in
+        # that month whatever month the real records have reached (a fixed 2026-11 date broke once November had rows)
+        day = re.findall(r"^\| PRG-\d+ \| (\d{4}-\d\d)", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"), re.M)[-1]
+        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t=f"{day}-02 10:00 +07")
+        self.prg(f"session:end - implementer session, started {day}-02 09:00 +07: fixture", "reported complete", "Claude (implementer)", "next: none", t=f"{day}-02 11:00 +07")
         return self.archive_records()
 
     def test_a_removed_or_reordered_archive_month_fails(self):   # M1 (a), (b)
         for case in ("removed", "reordered"):
             with self.subTest(case):
                 try:
-                    f = self.november(); man = f.parent / "MANIFEST.md"; text = man.read_text(encoding="utf-8")
+                    f = self.second_month(); man = f.parent / "MANIFEST.md"; text = man.read_text(encoding="utf-8")
                     self.assertEqual(run(self.root)[0], 0)   # the control: two moved months verify
                     if case == "removed":
                         f.unlink(); man.write_text(re.sub(rf"(?m)^\| {f.name} \|.*\n", "", text), encoding="utf-8")
