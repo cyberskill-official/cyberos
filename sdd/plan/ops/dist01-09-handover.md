@@ -47,7 +47,9 @@ A5; the archive's SHA-256 and the signer's fingerprint go by voice, phone or in 
    - by voice, phone or in person, never with the files: the archive's SHA-256 above, so Jay checks the archive before reading
      anything from it, and the signer's fingerprint `SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`. The archive, the
      guide in it and part B travel together, so whoever controls that channel could change all three; the two values that
-     come another way are what catch it;
+     come another way are what catch it. On the call, also say what each is for: Jay checks the SHA-256 with
+     `shasum -a 256 sdd-1.0.0.tar.gz` before opening the archive, and the fingerprint against the signer key in guide section 4,
+     and stops if either differs;
    - part B of this file. Jay reads the guide from the archive (`guide/operator.md`), not from the repository.
 6. **The observer.** Agree who keeps the question log during the run (part B, rule 3). The observer answers only with a
    pointer into the guide and never takes the keyboard.
@@ -76,7 +78,8 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 1. Follow `guide/operator.md` from the archive, in order, from section 1 to the end of section 5. It is the only installation
    instruction. To read it before anything else, in the directory where you saved the two files, first check that
    `shasum -a 256 sdd-1.0.0.tar.gz` prints the SHA-256 you were told (if not, stop and report it), then take the guide out:
-   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`. When the guide's section 4 asks for a new, empty directory, start one there.
+   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`. When the guide's section 4 asks for a new, empty directory, make one and copy
+   the archive and its signature into it.
 2. Do not open an SQL editor or a database console, and do not edit any JSON file by hand. If the guide seems to need one,
    stop there and note it.
 3. You may ask the observer a question at any time. The answer will only be a pointer to a part of the guide, or "the guide
@@ -110,11 +113,14 @@ there: that is a result too.
   Stephen, not Jay, created the Supabase and Vercel projects (DEC-183), that the database password was shared, not set by Jay,
   and that the Workspace and Jay's work account already existed (DEC-187). AC-DIST-07 evidence from this installation tells
   CyberSkill's domain as a sign-in value apart from a call to a CyberSkill host.
-- Stephen removes Jay from both `sdd-test-installation` organizations, has Jay's Vercel token revoked, revokes the earlier token
-  `sdd-dist01-09 installer` (PRG-1374), and deletes the test Google Cloud project with its OAuth client
-  (`dist01-09-google-cleanup`). Jay has held every secret of the installation. The installation keeps running only while Demo
-  needs it (the AC-DIST-01 assessment, any AC-DIST-07 capture); then Stephen deletes the Supabase project and the Blob store,
-  which ends those secrets. A secret that shows in the recording is rotated at once, before the recording is kept: the new
-  value goes into the Vercel project's environment variables and the production deployment is redeployed, or the application
-  stops working.
+- Right after the run, Stephen removes Jay from both `sdd-test-installation` organizations and from the test Google Cloud
+  project, has Jay's Vercel token revoked, and revokes the earlier token `sdd-dist01-09 installer` (PRG-1374).
+- Jay has held every secret of the installation. The installation keeps running only while Demo needs it (the AC-DIST-01
+  assessment, any AC-DIST-07 capture); then, together, Stephen deletes the Supabase project, the Blob store and the test
+  Google Cloud project with its OAuth client, which ends those secrets (`dist01-09-teardown`, `dist01-09-google-cleanup`).
+- A secret that shows in the recording is replaced at once, before the recording is kept, where it lives: the database
+  password is reset in Supabase and the new connection string goes into the configuration file; the service-role key and
+  `CRON_SECRET` are changed and set again in the Vercel project's environment variables, then the production deployment is
+  redeployed, or the application stops working; the OAuth client secret is reset in Google Cloud and set again in Supabase's
+  Google sign-in provider; a Vercel token is revoked.
 - Stephen downgrades or deletes the Vercel team before 2026-11-14 (`dist01-09-trial-end`).
