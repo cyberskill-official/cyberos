@@ -18,7 +18,7 @@ guide.
 ## Part A. Before the rehearsal (Stephen)
 
 Each step is read back before the next (DEC-122). Nothing here is sent to Jay in a chat or email except the files named in
-A5; the fingerprint goes by voice, phone or in person.
+A5; the archive's SHA-256 and the signer's fingerprint go by voice, phone or in person.
 
 1. **Google Workspace and Google Cloud project (DEC-187).** Jay signs in with a work account in CyberSkill's Workspace domain;
    if Jay has none, stop: a new seat is spend and needs its own entry. Create a new Google Cloud project for this test only,
@@ -26,7 +26,8 @@ A5; the fingerprint goes by voice, phone or in person.
    (DEC-183, no spend), never the CyberOS project. Give Jay the rights guide section 2 step 2 needs there: create an OAuth
    client and configure the OAuth consent screen. Check that the Workspace signs in with Google itself, not through a single
    sign-on provider CyberSkill runs: otherwise a packet capture of this installation would show a CyberSkill host (AC-DIST-07),
-   so stop and record it before going on.
+   so stop there until a decision records how to go on. Checking it needs a Workspace administrator: Admin console →
+   Security → Authentication → SSO with third-party IdP shows no profile assigned to Jay's account.
 2. **Supabase access.** Invite Jay to the Supabase organization `sdd-test-installation` as Administrator, so Jay can read the
    project's keys and connection string and change its Authentication settings (project `sdd-dist01-09`, ref
    `kdnxeeeyhqgmkwmarxsb`). The project stays empty: no migration, no table, no sign-in provider set. Check the two settings
@@ -35,15 +36,18 @@ A5; the fingerprint goes by voice, phone or in person.
 3. **Vercel access.** Read the team's slug from its Settings → General first; part B names it as `sdd-test-installation`,
    so correct part B if it differs. Invite Jay to the team as a member who can create a token, change the project's
    environment variables and create a Blob store (project `prj_E0VcCim0P6wUx4bUeAuH2dMItghQ`). The team's $1
-   pausing budget stays on; the trial ends 2026-11-14 (DEC-184), so the rehearsal runs before then.
+   pausing budget stays on; the trial ends 2026-11-14 (DEC-184), so the rehearsal runs before then. Before inviting, check in
+   the team's billing that a new member adds no charge during the trial; if it does, stop: that is spend and needs its own
+   entry (DEC-183).
 4. **Database password.** Stephen generated it when he created the project and keeps it. Share it with Jay through a password
    manager share, never in a chat or email (the guide only covers generating it on the create screen, which Jay never sees).
-5. **The release.** Send Jay the files through one private channel, and the fingerprint by another medium:
+5. **The release.** Send Jay the files through one private channel, and the two check values by another medium:
    - `sdd-1.0.0.tar.gz` (SHA-256 `976bda3413f8f76508107741fee71f89bced89fe6e3bfab5aa7f5326cad3256f`);
    - `sdd-1.0.0.tar.gz.sig`;
-   - the archive's SHA-256 above, with the files, so Jay can check the archive before reading anything from it;
-   - the signer's fingerprint `SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`, said aloud, by phone or in person, so one
-     channel alone cannot swap both;
+   - by voice, phone or in person, never with the files: the archive's SHA-256 above, so Jay checks the archive before reading
+     anything from it, and the signer's fingerprint `SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`. The archive, the
+     guide in it and part B travel together, so whoever controls that channel could change all three; the two values that
+     come another way are what catch it;
    - part B of this file. Jay reads the guide from the archive (`guide/operator.md`), not from the repository.
 6. **The observer.** Agree who keeps the question log during the run (part B, rule 3). The observer answers only with a
    pointer into the guide and never takes the keyboard.
@@ -55,8 +59,9 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 
 **What you have**
 
-- The archive `sdd-1.0.0.tar.gz`, its signature `sdd-1.0.0.tar.gz.sig` and the archive's SHA-256, and the signer's fingerprint,
-  given to you separately.
+- The archive `sdd-1.0.0.tar.gz` and its signature `sdd-1.0.0.tar.gz.sig`, and, given to you separately by voice, phone or in
+  person, the archive's SHA-256 and the signer's fingerprint. Use the two values you were told, never ones written next to the
+  files.
 - Access to the Supabase organization `sdd-test-installation` and the Vercel team `sdd-test-installation`. The Supabase project
   `sdd-dist01-09` and the empty Vercel project `sdd-dist01-09` (team slug `sdd-test-installation`) already exist: in guide
   section 2, steps 1 and 4, collect the values and do the remaining settings, but do not create another project. The team's
@@ -68,10 +73,10 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 
 **Rules**
 
-1. Follow `guide/operator.md` from the archive, in order, from section 1 to the end of section 5. That is the only
-   instruction. To read it before anything else, first check that `shasum -a 256 sdd-1.0.0.tar.gz` prints the SHA-256 you were
-   given (if not, stop and report it), then take the guide out of the archive in a new, empty directory:
-   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`.
+1. Follow `guide/operator.md` from the archive, in order, from section 1 to the end of section 5. It is the only installation
+   instruction. To read it before anything else, in the directory where you saved the two files, first check that
+   `shasum -a 256 sdd-1.0.0.tar.gz` prints the SHA-256 you were told (if not, stop and report it), then take the guide out:
+   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`. When the guide's section 4 asks for a new, empty directory, start one there.
 2. Do not open an SQL editor or a database console, and do not edit any JSON file by hand. If the guide seems to need one,
    stop there and note it.
 3. You may ask the observer a question at any time. The answer will only be a pointer to a part of the guide, or "the guide
@@ -107,7 +112,9 @@ there: that is a result too.
   CyberSkill's domain as a sign-in value apart from a call to a CyberSkill host.
 - Stephen removes Jay from both `sdd-test-installation` organizations, has Jay's Vercel token revoked, revokes the earlier token
   `sdd-dist01-09 installer` (PRG-1374), and deletes the test Google Cloud project with its OAuth client
-  (`dist01-09-google-cleanup`). Jay has held every secret of the installation, so right after the run Stephen rotates the
-  database password, the service-role key, `CRON_SECRET` and the Blob store's `BLOB_READ_WRITE_TOKEN`, or deletes the Supabase
-  project and the Blob store instead; a secret that shows in the recording is rotated before the recording is kept.
+  (`dist01-09-google-cleanup`). Jay has held every secret of the installation. The installation keeps running only while Demo
+  needs it (the AC-DIST-01 assessment, any AC-DIST-07 capture); then Stephen deletes the Supabase project and the Blob store,
+  which ends those secrets. A secret that shows in the recording is rotated at once, before the recording is kept: the new
+  value goes into the Vercel project's environment variables and the production deployment is redeployed, or the application
+  stops working.
 - Stephen downgrades or deletes the Vercel team before 2026-11-14 (`dist01-09-trial-end`).
