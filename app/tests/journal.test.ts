@@ -369,6 +369,13 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
         expect(r.breaks).toEqual([{ kind: "head_truncated", seq: 3, decision_id: null }]);
       });
     });
+    it("N-12: a head seq that does not fit the 12-digit name is refused, never written under a name the listing skips", async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
+      await expect(heads.record({ seq: 1e12, chain_sha256: GENESIS, at: "2026-10-23T19:00:00.000Z" })).rejects.toThrow(/12-digit/);
+      expect(blob.writes).toEqual([]);
+      await heads.record({ seq: 1e12 - 1, chain_sha256: GENESIS, at: "2026-10-23T19:00:00.000Z" });
+      expect(await heads.latest()).toMatchObject({ seq: 1e12 - 1 });
+    });
     it("heads of another database (another identity, or a foreign identity in the body) are never the reference", async () => {
       const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
       await runJournalCheck(store, recorder().n, at(19), heads);

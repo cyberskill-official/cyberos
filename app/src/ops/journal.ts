@@ -209,8 +209,12 @@ export function blobHeadStore(blob: MirrorStore, identity: string): HeadStore {
       }
       return null;
     },
-    record: (h) => blob.write(fileOf(h.seq, h.at), new TextEncoder().encode(JSON.stringify({ identity, seq: h.seq, chain_sha256: h.chain_sha256, at: h.at }) + "\n"),
-      "application/json", false),
+    record: async (h) => {
+      // a 13-digit name would never match NAME and never be the reference (PR #351 review 6345669940 N-12)
+      if (!(h.seq < 1e12)) throw new Error(`journal: head seq ${h.seq} does not fit the 12-digit head file name`);
+      await blob.write(fileOf(h.seq, h.at), new TextEncoder().encode(JSON.stringify({ identity, seq: h.seq, chain_sha256: h.chain_sha256, at: h.at }) + "\n"),
+        "application/json", false);
+    },
   };
 }
 
