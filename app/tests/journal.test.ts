@@ -298,7 +298,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
     expect(r.unverifiable).toEqual([{ format: CURRENT_FORMAT, missing_columns: ["rationale"], entries: 1, first_seq: 2 }]);
   });
 
-  it("every v2 column renamed or dropped: no throw, no false break; a key column (id, decided_at) stops the run with one alert, any other is reported unverifiable", async () => {
+  it("every v2 column renamed or dropped: no throw, no false break; a key column (id, decided_at) stops the run with one alert (no break here), any other is reported unverifiable", async () => {
     const id = headIdentity("https://abcdefghijklmnopqrst.supabase.co");
     for (const col of FORMATS[CURRENT_FORMAT]) for (const how of ["rename", "drop"] as const) {
       await withRollback(db, async () => {
@@ -312,7 +312,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
           expect(r, label).toMatchObject({ key_columns_gone: [col], checked: 0, appended: 0 });   // N-10: no entry was verified
           expect(sent, label).toHaveLength(1);
           expect(sent[0], label).toMatchObject({ severity: "critical", details: { key_columns_gone: [col], head_seq: 3, checked: 0 } });
-          expect(sent[0].summary, label).toBe(`key column ${col} of decisions is gone; the journal check cannot run; restore it (runbook section 3)`);
+          expect(sent[0].summary, label).toBe(`key column ${col} of decisions is gone; the decision rows cannot be checked; restore it (runbook section 3)`);
           expect(blob.writes, label).toEqual([]);   // no head is stored by a run that did not check
         } else {
           expect(r.unverifiable, label).toEqual([{ format: CURRENT_FORMAT, missing_columns: [col], entries: 3, first_seq: 1 }]);
@@ -414,6 +414,27 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
         expect(sent[0]).toMatchObject({ source: "journal-check", severity: "critical" });
         expect(sent[0].details).toMatchObject({ breaks: [{ kind: "head_truncated", seq: 3 }] });
         expect(blob.writes).toHaveLength(1);   // the anchor is not moved past a break
+      });
+    });
+    it("L-12: with a key column gone the chain links and the stored head are still checked; the alert carries the previous head", async () => {
+      const blob = new MemoryStore(); const heads = blobHeadStore(blob, ID);
+      const first = await runJournalCheck(store, recorder().n, at(19), heads);
+      const stored = { seq: 3, chain_sha256: first.head!.chain_sha256, at: "2026-10-22T19:00:00.000Z" };
+      await withRollback(db, async () => {   // the reviewer's probe P1: decided_at renamed, the journal emptied
+        await db.exec(`alter table decisions rename column decided_at to decided_on`);
+        await emptyJournal();
+        const { sent, n } = recorder();
+        const r = await runJournalCheck(store, n, at(20), heads);
+        expect(r).toMatchObject({ ok: false, key_columns_gone: ["decided_at"], breaks: [{ kind: "head_truncated", seq: 3, decision_id: null }] });
+        expect(sent.map((a) => a.summary)).toEqual([expect.stringMatching(/^key column decided_at/), "1 break in the decision journal"]);
+        expect(sent[0].details).toMatchObject({ head_seq: 0, previous_head: stored });
+        expect(blob.writes).toHaveLength(1);
+      });
+      await withRollback(db, async () => {   // an entry removed from the middle: a gap and a broken link
+        await db.exec(`alter table decisions rename column id to id_renamed`);
+        await db.exec(`alter table journal disable trigger all; delete from journal where seq = 2; alter table journal enable trigger all;`);
+        const r = await runJournalCheck(store, recorder().n, at(20), heads);
+        expect(r.breaks.map((b) => [b.kind, b.seq])).toEqual([["seq_gap", 3], ["prev_mismatch", 3]]);
       });
     });
     it("a whole chain recomputed after a rewrite no longer passes through the stored head: a break", async () => {

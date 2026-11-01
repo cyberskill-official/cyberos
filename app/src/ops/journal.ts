@@ -18,7 +18,8 @@
 // column a format names that the table no longer has (dropped or renamed) makes that format's entries unverifiable: they are
 // reported once per run (one critical alert per format), every other check still runs, and appending continues only while
 // the current format matches the table. id and decided_at are the journal's key columns (rows are matched by id and ordered by
-// decided_at, id): if either is gone the run checks nothing, stores no head and sends one critical alert asking to restore it.
+// decided_at, id): if either is gone the run checks only the chain's own links and the stored head (PR #351 review L-12), stores
+// no head and sends one critical alert asking to restore it (and the break alert for any break found).
 // Heads are stored per database (headIdentity) and the reference is the highest seq.
 import { createHash } from "node:crypto";
 import type { MirrorStore } from "@/domain/mirror";
@@ -66,8 +67,8 @@ export interface HeadStore { latest(): Promise<StoredHead | null>; record(head: 
 export type Unverifiable = { format: string; missing_columns: string[]; entries: number; first_seq: number };
 /** previous_head: the stored head with the highest seq, which the chain was checked against (null: none stored, or no head
  *  store). unknown_columns: columns of decisions that CURRENT_FORMAT does not name (appending is blocked until a format covers
- *  them). key_columns_gone: KEY_COLUMNS missing from decisions (nothing was checked). anchor_restarted: no stored head while the
- *  journal was not empty. */
+ *  them). key_columns_gone: KEY_COLUMNS missing from decisions (only the chain and the stored head were checked).
+ *  anchor_restarted: no stored head while the journal was not empty. */
 export type JournalResult = { ok: boolean; checked: number; appended: number; pending: number; breaks: JournalBreak[]; head: JournalHead | null;
   previous_head: StoredHead | null; unknown_columns?: string[]; unverifiable?: Unverifiable[]; key_columns_gone?: string[]; anchor_restarted?: boolean;
   skipped?: "maintenance" };
@@ -219,10 +220,14 @@ export function blobHeadStore(blob: MirrorStore, identity: string): HeadStore {
 export async function runJournalCheck(store: JournalStore, notifier: Notifier, now: () => Date = () => new Date(), heads: HeadStore | null = null): Promise<JournalResult> {
   const alert = (summary: string, details: Record<string, unknown>, severity: Alert["severity"] = "critical"): Alert => ({ source: "journal-check", severity, summary, details, at: now().toISOString() });
   const headDetails = (h: JournalHead | null) => ({ head_seq: h?.seq ?? 0, head_chain_sha256: h?.chain_sha256 ?? GENESIS });
+  const notifyBreaks = async (r: JournalResult) => {
+    if (r.breaks.length) await notifier.notify(alert(`${r.breaks.length} break${r.breaks.length === 1 ? "" : "s"} in the decision journal`, { breaks: r.breaks, checked: r.checked }));
+  };
   const keyColumnsGone = async (gone: string[], r: JournalResult): Promise<JournalResult> => {
     const many = gone.length > 1;
-    await notifier.notify(alert(`key column${many ? "s" : ""} ${gone.join(", ")} of decisions ${many ? "are" : "is"} gone; the journal check cannot run; restore it (runbook section 3)`,
-      { key_columns_gone: gone, ...headDetails(r.head), checked: r.checked }));
+    await notifier.notify(alert(`key column${many ? "s" : ""} ${gone.join(", ")} of decisions ${many ? "are" : "is"} gone; the decision rows cannot be checked; restore it (runbook section 3)`,
+      { key_columns_gone: gone, ...headDetails(r.head), previous_head: r.previous_head, checked: r.checked }));
+    await notifyBreaks(r);
     return r;
   };
   let result: JournalResult; let restartedAt: number;
@@ -234,7 +239,9 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const columns = await store.decisionColumns();
     const keyGone = columns.length ? KEY_COLUMNS.filter((k) => !columns.includes(k)) : [];
     // checked 0: no entry was verified on this path (PR #351 review 6345669940 N-10)
-    if (keyGone.length) return await keyColumnsGone(keyGone, { ok: false, checked: 0, appended: 0, pending: 0, breaks: [], head: headOf(last),
+    // the checks that read only the journal and the stored head still run (review 6345669940 L-12)
+    if (keyGone.length) return await keyColumnsGone(keyGone, { ok: false, checked: 0, appended: 0, pending: 0, head: headOf(last),
+      breaks: [...checkJournal(entries, []).breaks.filter((b) => ["seq_gap", "prev_mismatch", "chain_mismatch"].includes(b.kind)), ...anchorBreaks(entries, previous)],
       previous_head: previous, key_columns_gone: keyGone });
     const decisions = await store.decisions();
     const checked = checkJournal(entries, decisions);
@@ -260,7 +267,7 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     await notifier.notify(alert("the journal hash check could not run", { error: (e as Error)?.message ?? String(e) }));
     throw e;
   }
-  if (result.breaks.length) await notifier.notify(alert(`${result.breaks.length} break${result.breaks.length === 1 ? "" : "s"} in the decision journal`, { breaks: result.breaks, checked: result.checked }));
+  await notifyBreaks(result);
   if (result.unknown_columns) {
     await notifier.notify(alert(`decisions has column${result.unknown_columns.length === 1 ? "" : "s"} ${result.unknown_columns.join(", ")} that no journal format covers: nothing is appended until src/ops/journal.ts adds a format (runbook section 3)`,
       { unknown_columns: result.unknown_columns, format: CURRENT_FORMAT, pending: result.pending, checked: result.checked, ...headDetails(result.head) }));
