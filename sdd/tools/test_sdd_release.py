@@ -190,7 +190,17 @@ class Builder(unittest.TestCase):
         for bad, why in (("../outside.js", "not a plain relative path"), ("config/.env", "an .env file")):
             (f / ".vc-config.json").write_text(json.dumps({"filePathMap": {"x": bad}}) + "\n")
             with self.assertRaisesRegex(ReleaseError, why): self.build()
+        # a symlink or hard link in node_modules would carry another file (a pooler URL, a key) under its name (review 5726211128)
+        secret = proj / "supabase" / ".temp" / "pooler-url"; secret.parent.mkdir(parents=True); secret.write_text("postgres://x\n")
+        page = proj / ".next" / "server" / "app" / "page.js"
         (f / ".vc-config.json").write_text(json.dumps(cfg) + "\n")
+        for link in (lambda: page.symlink_to(secret), lambda: page.hardlink_to(secret)):
+            link()
+            with self.assertRaisesRegex(ReleaseError, "symlink or hard link"): self.build()
+            page.unlink()
+        page.write_text("export default 3\n"); (proj / ".next").rename(proj / "real-next"); (proj / ".next").symlink_to("real-next")
+        with self.assertRaisesRegex(ReleaseError, "symlink or hard link"): self.build()   # a linked parent directory
+        (proj / ".next").unlink(); (proj / "real-next").rename(proj / ".next")
         loose = self.d / "loose"; shutil.copytree(self.app, loose)
         with self.assertRaisesRegex(ReleaseError, r"<project>/\.vercel/output"): self.build(app_build=loose)
 

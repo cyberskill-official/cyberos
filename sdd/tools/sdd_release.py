@@ -356,6 +356,9 @@ def traced_files(app_build, items):
         p = (project / v).resolve()
         if project not in p.parents: raise ReleaseError(f"filePathMap names {v}, which resolves outside the project {project}")
         if not p.is_file(): raise ReleaseError(f"filePathMap names {v}, which is not a file in the project {project}")
+        # a link would carry another file's content under an innocent name, as in build_output (review 5726211128)
+        if p != project / v or p.stat().st_nlink > 1:
+            raise ReleaseError(f"filePathMap names {v}, which is a symlink or hard link: traced files are taken only as plain files")
         files[f"{TRACED}/{v}"] = (p.read_bytes(), bool(p.stat().st_mode & 0o111))
     return files
 
