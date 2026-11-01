@@ -16,7 +16,7 @@ import { createServer, Socket, type Server } from "node:net";
 import { TLSSocket, rootCertificates } from "node:tls";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { DEFAULT_CA_FILE, InsecureConnectionError, connectClient, connectPool, isLocalHost, pgConfig } from "../scripts/pg-connect.mjs";
+import { CONNECT_TIMEOUT_MS, DEFAULT_CA_FILE, InsecureConnectionError, connectClient, connectPool, isLocalHost, pgConfig } from "../scripts/pg-connect.mjs";
 import { open } from "./db";
 
 const REMOTE_HOST_URL = "postgresql://postgres.abcdefghijklmnopqrst:pw@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres";
@@ -47,6 +47,14 @@ describe("AC-40 helper: refused before connecting, localhost and PGlite exempt",
       expect(client.connectionParameters.ssl).toEqual({ ca: PEM, rejectUnauthorized: true });   // what pg will actually use
       expect(client.connectionParameters.host).toBe("aws-0-ap-southeast-1.pooler.supabase.com");
     }
+  });
+  it("a connection timeout is always set (30 s unless the caller passes one), so a silent server cannot hang the installer", () => {
+    expect(CONNECT_TIMEOUT_MS).toBe(30000);
+    expect(pgConfig(REMOTE_HOST_URL, { ca: PEM }).connectionTimeoutMillis).toBe(30000);
+    expect(pgConfig("postgresql://u:p@localhost:54322/postgres").connectionTimeoutMillis).toBe(30000);
+    expect(pgConfig(REMOTE_HOST_URL, { ca: PEM, connectionTimeoutMillis: 15000 }).connectionTimeoutMillis).toBe(15000);
+    const client = connectClient(REMOTE_HOST_URL, { ca: PEM }) as unknown as { _connectionTimeoutMillis: number };
+    expect(client._connectionTimeoutMillis).toBe(30000);   // what pg will actually use
   });
   it("localhost is exempt (no TLS required), with or without sslmode", () => {
     for (const h of ["localhost", "127.0.0.1", "[::1]"]) {

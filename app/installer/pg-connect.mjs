@@ -19,6 +19,8 @@ import pg from "pg";
 export const DEFAULT_CA_FILE = fileURLToPath(new URL("../supabase/prod-ca-2021.crt", import.meta.url));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const NON_VERIFYING = new Set(["disable", "allow", "prefer", "require", "no-verify", "verify-ca"]);
+// pg waits forever for a connection by default; a caller may pass its own (review L-5 of PR #369)
+export const CONNECT_TIMEOUT_MS = 30000;
 // connection-string parameters that would override the ssl object built here (pg-connection-string applies them last)
 const SSL_PARAMS = ["sslmode", "ssl", "sslrootcert", "sslcert", "sslkey", "sslnegotiation", "uselibpqcompat"];
 
@@ -46,7 +48,8 @@ function parse(url) {
  * would skip TLS or certificate verification toward a non-localhost host.
  */
 export function pgConfig(url, opts = {}) {
-  const { ca: caText, caFile, ssl, ...rest } = opts;
+  const { ca: caText, caFile, ssl, ...given } = opts;
+  const rest = { connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...given };
   const { u, host } = parse(url);
   if (isLocalHost(host)) {
     // exempt: local rehearsal databases have no TLS; an explicit verifying ssl object is still honoured
