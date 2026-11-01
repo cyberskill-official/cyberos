@@ -182,6 +182,32 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(readFileSync(join(r.backup, "objects-unreadable.txt"), "utf8")).toBe(`${FILE_SHA}\n`);
     expect(r.report.restore_procedure.join("\n")).toMatch(/--objects <a copy of the Blob store's objects\/ folder>/);
   });
+  it("more than 20 stored files accepted as lost all reach the report, also when the restore stops after the loss was accepted (review L-a of PR #384)", async () => {
+    const db = await installationAt("0093");
+    const lostShas = Array.from({ length: 21 }, (_, i) => createHash("sha256").update(`lost file ${i}\n`).digest("hex"));
+    const { project } = (await db.query<{ project: string }>(`select project_id::text as project from object_bindings limit 1`)).rows[0];
+    for (const sha of lostShas) {   // storage does not give these back, so the backup names them but holds none
+      await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 12, 'text/plain', $2, $3)`, [sha, `evidence/${project}/${sha}`, U.stephen]);
+      await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [sha, project, U.stephen]);
+    }
+    const r = await runUpgrade(db, world());
+    expect(r.code).toBe(0);
+    const old = realRelease("0.9.0", "0093"), dir = tmp(), a = join(dir, "sdd-0.9.0.tar.gz"), archive = archiveOf(old);
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    const target = await openLocalAt("0000");
+    const w = onPglite(target, world({ deploy: { status: 1 } }));   // stops after the loss was accepted: the deploy fails
+    w.io.signer = SIGNER.line;
+    const report = join(dir, "restore-report.json");
+    const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Test Operator",
+      "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--accept-missing", "21", "--report", report], w.io);
+    expect(code).toBe(1);
+    expect(w.state.deployed).toBe(false);
+    const rep = JSON.parse(readFileSync(report, "utf8"));
+    expect(rep.outcome).toMatch(/the deploy failed/);
+    expect([...rep.accepted_lost].sort()).toEqual([...lostShas].sort());   // all 21, by hash
+    expect(w.output()).toMatch(/ok {3}stored files accepted as lost: 21 stored files .*, … \(21 in all\)\)/);
+  });
   it("after a failed deploy, the same upgrade run again with --resume resumes under that run's flag: verify, deploy, flag off", async () => {
     const db = await installationAt("0093");
     const first = await runUpgrade(db, world({ deploy: { status: 1 } }));

@@ -274,7 +274,7 @@ option when nothing is missing, is refused; the restore step names the first 20 
 one (`accepted_lost`). A sign-in account the Auth service refuses (for example because someone
 signed in to the new project first) or a file storage does not take stops the restore before the deploy, with the reason; so does a failed verify. The
 database is then already loaded, and a new restore refuses it (its target must be empty): delete that Supabase project, create
-a new one as in step 1, point Vercel at it again as in step 2 (the deploy uses whatever Vercel holds), and run the restore
+a new one as in step 1 of "After a failed upgrade" below, point Vercel at it again as in step 2 there (the deploy uses whatever Vercel holds), and run the restore
 again after fixing the cause.
 
 **After a failed upgrade.** When every migration was applied (verify, the deploy or a later step failed), fix the cause and

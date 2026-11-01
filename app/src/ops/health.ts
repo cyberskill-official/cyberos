@@ -4,8 +4,8 @@
 // row) and Supabase Auth (its JWKS answers). Plan section 3.2 also lists a Storage HEAD and one authorization check; they need a
 // probe object and a probe identity provisioned in the deployment and are left to that operator step.
 // Export freshness (T-PLAN02-06; PR #357 review M-1, M-2, L-6): an export is expected of the deployment when VERCEL_ENV is
-// production, EXPORT_EXPECTED is set, the Blob token is set, or the database has ever recorded an export (export_runs, 0092: a
-// database that has exported must keep exporting). Then the `export` check fails when the store is not configured (no
+// production, EXPORT_EXPECTED is 1 or true (review N-8: 0, false or empty leave it off), the Blob token is set, or the database
+// has ever recorded an export (export_runs, 0092: a database that has exported must keep exporting). Then the `export` check fails when the store is not configured (no
 // BLOB_READ_WRITE_TOKEN: the token's absence never switches the check off), or the newest verified export is older than
 // EXPORT_MAX_AGE_MINUTES (default 45: one late run passes, a missed one does not, and the alarm fires before D-025's 1 h of lost
 // changes is reached), or none exists. The external uptime monitor then sees 503 whatever stopped the 30-minute schedule (a missing
@@ -46,7 +46,7 @@ const NIL = "00000000-0000-0000-0000-000000000000";
 /** The deployed checks; `client` is called inside the database check, so a missing configuration fails that check alone. */
 export function probeChecks(client: () => SupabaseClient, env: Record<string, string | undefined> = process.env, timeoutMs = 5000): ProbeChecks {
   const exportCheck = async (): Promise<void | "skip"> => {
-    const byEnv = env.VERCEL_ENV === "production" || Boolean(env.EXPORT_EXPECTED) || Boolean(env.BLOB_READ_WRITE_TOKEN);
+    const byEnv = env.VERCEL_ENV === "production" || /^(1|true)$/i.test(env.EXPORT_EXPECTED ?? "") || Boolean(env.BLOB_READ_WRITE_TOKEN);
     let at: string | null;
     try { ({ export_finished_at: at } = await freshness(client())); }
     catch (e) { if (byEnv) throw e; return "skip"; }

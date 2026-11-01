@@ -52,11 +52,13 @@ class Builder(unittest.TestCase):
         files, _ = self.build()
         self.assertFalse([n for n in files if n.startswith(("app/builds.json", "app/diagnostics/", "app/static/_next/__private/"))])
         # a failed vercel build still writes config.json; builds.json is where it says so (review 5726958278 M1)
-        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json"):
+        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json",
+                       '{"error": {}}', '{"builds": {"x": {"error": 1}}}'):   # an empty error, a builds that is not a list (review 5726966986 L7)
             (self.app / "builds.json").write_text(failed)
             with self.assertRaisesRegex(ReleaseError, "failed vercel build|not JSON"): self.build()
         (self.app / "builds.json").write_text('{"builds": [{"use": "@vercel/next"}]}')
-        self.build()   # a successful build's record passes (review 5726966986 L6)
+        files, _ = self.build()   # a successful build's record passes (review 5726966986 L6), and stays out (review 5728398799 L2)
+        self.assertNotIn("app/builds.json", files)
         self.assertIn("app/static/page.js", files)
         for bad in ("app/builds.json", "app/diagnostics/x", "app/static/_next/__private/trace"):
             self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
@@ -262,6 +264,12 @@ class Builder(unittest.TestCase):
         self.assertTrue(refused({"app/static/s": "../../app/static/index.html"}))                                       # out of app/ and back
         self.assertTrue(refused({"app/static/b": "."}))                                                                 # a loop
         self.assertTrue(refused({"app/functions/f.func/up": ".."}))
+        # a loop through two links, neither pointing above itself (review 6450259306 L1)
+        files3 = {"app/functions/a/x.func/index.js", "app/functions/b.func/index.js"}
+        two = {"app/functions/a/l": "../b.func", "app/functions/b.func/m": "../a"}
+        self.assertTrue(any(sdd_release.link_refusal(n, t, files3 | set(two), two, files3) for n, t in two.items()))
+        one = {"app/functions/a/l": "../b.func", "app/functions/b.func/m": "index.js"}   # the inner link ends at a file: no loop
+        self.assertFalse(any(sdd_release.link_refusal(n, t, files3 | set(one), one, files3) for n, t in one.items()))
         files2 = files | {"app/functions/g.func/x.js"}
         self.assertTrue(sdd_release.beneath_link(list(files2 | {"app/functions/g.func"}), {"app/functions/g.func": "f.func"}))
 

@@ -38,7 +38,8 @@ export function ambientRefusals(env) {
     else if (name === "NODE_TLS_REJECT_UNAUTHORIZED" && v !== "1") out.push(`${name} turns off certificate verification`);
     else if (name === "NODE_EXTRA_CA_CERTS" || name === "SSL_CERT_FILE" || name === "SSL_CERT_DIR") out.push(`${name} adds trusted certificate authorities`);
     else if (name === "OPENSSL_CONF" || name === "OPENSSL_MODULES") out.push(`${name} changes how OpenSSL checks certificates`);
-    else if (name === "NODE_OPTIONS" && NODE_OPTIONS_REFUSED.test(v)) out.push(`${name} weakens TLS`);
+    // Node accepts underscores for dashes in option names (review L-1 of PR #369)
+    else if (name === "NODE_OPTIONS" && NODE_OPTIONS_REFUSED.test(v.replace(/_/g, "-"))) out.push(`${name} weakens TLS`);
   }
   return out;
 }
@@ -123,7 +124,23 @@ function linkRefusal(name, target, links, files) {
   let out;
   try { out = resolveLink(name, links, files); } catch (e) { return `is a symlink that does not resolve inside the release (${e.message})`; }
   if (out !== top && !out.startsWith(`${top}/`)) return `is a symlink out of ${top}/`;
+  if (!files.has(out) && dirLinkLoop(name, links, files)) return "is a symlink in a loop of directory links";
   return null;
+}
+
+/** sdd_release.py _dir_link_loop: the directory link `name` shows, at any depth through other links, a link leading back to
+ *  it, so a walker following directory links would never end (PR #367 review 6450259306 L1: a loop through two links). */
+function dirLinkLoop(name, links, files) {
+  const targetDir = (l) => { let o; try { o = resolveLink(l, links, files); } catch { return null; } return files.has(o) ? null : o; };
+  const seen = new Set(); const todo = [name];
+  while (todo.length) {
+    const o = targetDir(todo.pop());
+    if (o === null) continue;
+    for (const m of links.keys()) {
+      if (m.startsWith(`${o}/`) && !seen.has(m)) { if (m === name) return true; seen.add(m); todo.push(m); }
+    }
+  }
+  return false;
 }
 
 // ---------- archive reading (gzip tar, USTAR as the release tool writes it) ----------

@@ -601,8 +601,9 @@ if last_end >= 0 and branch and working and branch not in ("HEAD", working) and 
                      or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
     if mine and not named:
         warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
-             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from another branch, "
-             "run with --fetch first")
+             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from the working branch "
+             "and origin/<working> is stale, run with --fetch; if it came from another feature branch this one started from or "
+             "merged, end this branch's session with its own row")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
 # default branch only on merge): look at remote branches committed within the live window for an open session:start
@@ -1212,7 +1213,7 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",
           "pending:<id> opens exactly one id (a task id, F-nn, P0x-n or a slug defined in that row); resolves:<id> closes the same id.",
           "One writing session per clone at a time. Read-only sessions run git with GIT_OPTIONAL_LOCKS=0.",
-          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session, except what the constitution grants standing (here C-37's delivery steps).",
+          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session, except what the constitution grants standing.",
           "Before stopping: append a session:end row with next:<step>, commit, and push."):
     print("-", r)
 

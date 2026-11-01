@@ -236,7 +236,26 @@ def link_refusal(name, target, names, links=None, files=None):
     try: out = resolve_link(name, links, files)
     except ReleaseError as e: return f"is a symlink that does not resolve inside the release ({e})"
     if out != top and not out.startswith(top + "/"): return f"is a symlink out of {top}/"
+    if out not in files and _dir_link_loop(name, links, files): return "is a symlink in a loop of directory links"
     return None
+
+
+def _dir_link_loop(name, links, files):
+    """True when the directory link `name` shows, at any depth through other links, a link that leads back to `name`: a
+    walker following directory links would never end (PR #367 review 6450259306 L1: a loop through two links)."""
+    def target_dir(l):
+        try: o = resolve_link(l, links, files)
+        except ReleaseError: return None   # refused on its own
+        return None if o in files else o
+    seen, todo = set(), [name]
+    while todo:
+        o = target_dir(todo.pop())
+        if o is None: continue
+        for m in links:
+            if m.startswith(o + "/") and m not in seen:
+                if m == name: return True
+                seen.add(m); todo.append(m)
+    return False
 
 
 def beneath_link(names, links):
@@ -354,7 +373,10 @@ def drop_build_records(app, links):
     5726958278 M1)."""
     try: rec = json.loads(app["app/builds.json"][0]) if "app/builds.json" in app else {}
     except ValueError: raise ReleaseError("app/builds.json is not JSON: is this a finished vercel build?") from None
-    if not isinstance(rec, dict) or rec.get("error") or any(isinstance(b, dict) and b.get("error") for b in rec.get("builds") or []):
+    # any "error" key, even empty, and a builds that is not a list are refused (review 5726966986 L7)
+    builds = rec.get("builds") if isinstance(rec, dict) else None
+    if not isinstance(rec, dict) or "error" in rec or not isinstance(builds, (list, type(None))) or \
+            any(isinstance(b, dict) and "error" in b for b in builds or []):
         raise ReleaseError("app/builds.json records a failed vercel build: build again before a release")
     for m in (app, links):
         for name in [n for n in m if BUILD_RECORDS.fullmatch(n)]: del m[name]

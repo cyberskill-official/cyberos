@@ -10,15 +10,19 @@
 //   - an `ssl` option that is false or turns verification off;
 //   - a missing CA file.
 // It never retries without TLS or without verification. localhost (and in-process PGlite, which opens no connection)
-// is exempt. The CA file: SUPABASE_CA_FILE, else app/supabase/prod-ca-2021.crt (Supabase dashboard → Project Settings →
-// Database → SSL Configuration → Download certificate).
+// is exempt. The CA: the caller's `ca` or `caFile` (the installer always passes the file SDD_DATABASE_CA_FILE names), else
+// SUPABASE_CA_FILE, else app/supabase/prod-ca-2021.crt, which exists in the app checkout but not in a release (Supabase
+// dashboard → Project Settings → Database → SSL Configuration → Download certificate).
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
 
+// the app checkout's CA; a release has no ../supabase/ beside installer/ (review L3 of PR #375)
 export const DEFAULT_CA_FILE = fileURLToPath(new URL("../supabase/prod-ca-2021.crt", import.meta.url));
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 const NON_VERIFYING = new Set(["disable", "allow", "prefer", "require", "no-verify", "verify-ca"]);
+// pg waits forever for a connection by default; a caller may pass its own (review L-5 of PR #369)
+export const CONNECT_TIMEOUT_MS = 30000;
 // connection-string parameters that would override the ssl object built here (pg-connection-string applies them last)
 const SSL_PARAMS = ["sslmode", "ssl", "sslrootcert", "sslcert", "sslkey", "sslnegotiation", "uselibpqcompat"];
 
@@ -46,7 +50,8 @@ function parse(url) {
  * would skip TLS or certificate verification toward a non-localhost host.
  */
 export function pgConfig(url, opts = {}) {
-  const { ca: caText, caFile, ssl, ...rest } = opts;
+  const { ca: caText, caFile, ssl, ...given } = opts;
+  const rest = { connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...given };
   const { u, host } = parse(url);
   if (isLocalHost(host)) {
     // exempt: local rehearsal databases have no TLS; an explicit verifying ssl object is still honoured
@@ -67,7 +72,7 @@ export function pgConfig(url, opts = {}) {
   let ca = caText;
   if (!ca) {
     const file = caFile || process.env.SUPABASE_CA_FILE || DEFAULT_CA_FILE;
-    try { ca = readFileSync(file, "utf8"); } catch { throw new InsecureConnectionError(`pinned CA file not found: ${file} (set SUPABASE_CA_FILE or add app/supabase/prod-ca-2021.crt)`); }
+    try { ca = readFileSync(file, "utf8"); } catch { throw new InsecureConnectionError(`pinned CA file not found: ${file} (pass the CA, set SUPABASE_CA_FILE, or, in the app checkout, add app/supabase/prod-ca-2021.crt)`); }
   }
   if (!/-----BEGIN CERTIFICATE-----/.test(ca)) throw new InsecureConnectionError("the pinned CA is not a PEM certificate");
   for (const p of SSL_PARAMS) u.searchParams.delete(p);

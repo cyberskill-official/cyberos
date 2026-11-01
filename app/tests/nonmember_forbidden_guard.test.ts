@@ -5,8 +5,13 @@
 // An if- or elsif-condition counts when it denies membership (not is_current_member(…), not [coalesce](… is_current_member(…) …),
 // or is_current_member(…) is not true / is false / = false; with or without "public.") and its then-branch raises ERR_FORBIDDEN
 // within its first two statements, in any raise form (raise [exception] '…', using [other options,] message = / := '…').
-// Not covered (#327 re-review L-B): not exists (… is_current_member …), two levels of parentheses around the call, more than
-// one statement before the raise. Not covered, by design: a function with no
+// Not covered (#327 re-review L-B; #331 review L-1): not exists (… is_current_member …), two levels of parentheses around the
+// call, more than one statement before the raise; the raise in the else branch (if is_current_member(…) then … else raise …);
+// an early return before the raise (if is_current_member(…) then return; end if; raise …); coalesce(is_current_member(…), false)
+// = false or is not true; <> true, is distinct from true, false = is_current_member(…); the result held in a variable
+// (v := is_current_member(…); if not v then raise …); case when not is_current_member(…) then raise …; raise exception '%',
+// 'ERR_FORBIDDEN' and raise sqlstate '…' using message = 'ERR_FORBIDDEN'; a "-- then" comment before then, a ";" inside an
+// earlier using option's string, the quoted name "is_current_member"(…). Not covered, by design: a function with no
 // membership check before a role check (the shape 0087 fixed); those answer 403 for every id and
 // stay 403 by DEC-175 (alike for every id, nothing confirmed) until a migration touches them.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

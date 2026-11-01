@@ -51,4 +51,19 @@ describe("the installer refuses to start without its dependencies", () => {
     expect(w.calls.connect).toBe(0);
     expect(w.calls.fetch).toEqual([]);
   });
+  it("names any other load failure as it is, not as a missing install", async () => {
+    const w = world();
+    w.io.loadPgConnect = async () => { throw new SyntaxError("Unexpected token in pg-connect.mjs"); };
+    const code = await main(["install", "--archive", "a", "--signature", "s", "--operator", "Op", "--report", join(APP, "tests", "never-written.json")], w.io);
+    expect(code).toBe(1);
+    expect(w.output()).toMatch(/the installer's database helper did not load: Unexpected token in pg-connect\.mjs/);
+    expect(w.output()).not.toMatch(/npm ci/);
+    expect(w.calls.connect).toBe(0);
+    // the helper file itself missing: npm ci would not bring it back, so it is named as it is
+    const gone = world();
+    gone.io.loadPgConnect = async () => { throw Object.assign(new Error("Cannot find module '/x/installer/pg-connect.mjs'"), { code: "ERR_MODULE_NOT_FOUND" }); };
+    expect(await main(["install", "--archive", "a", "--signature", "s", "--operator", "Op", "--report", join(APP, "tests", "never-written.json")], gone.io)).toBe(1);
+    expect(gone.output()).toMatch(/did not load: Cannot find module/);
+    expect(gone.output()).not.toMatch(/npm ci/);
+  });
 });

@@ -125,7 +125,11 @@ export async function main(argv, io = {}) {
     // (1) preflight: no connection. First the installer's own dependency (`pg`, installer/package.json): its absence is
     // named before anything else runs
     try { await (io.loadPgConnect ?? loadPgConnect)(); }
-    catch { throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first"); }
+    catch (e) {   // only a missing module means npm ci was not run; any other failure is named as it is (review L1 of PR #375)
+      // and only `pg` missing: a missing installer file is not something npm ci can fix (2026-11 local review)
+      if ((e?.code !== "ERR_MODULE_NOT_FOUND" && e?.code !== "MODULE_NOT_FOUND") || !/['"]pg['"]/.test(String(e?.message))) throw new PreflightError(`the installer's database helper did not load: ${e?.message ?? e}`);
+      throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first");
+    }
     let archive, signature;
     try { archive = readFileSync(opts.archive); signature = readFileSync(opts.signature); }
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
