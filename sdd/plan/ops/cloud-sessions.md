@@ -3,7 +3,7 @@ id: OPS-CLOUD-001
 title: Cloud Claude Code sessions — environment and working rules
 version: 0.1
 status: living annex — never holds secrets
-derives_from: DEC-078; DEC-079; C-37; DEC-169; DEC-170; DEC-066; DEC-069 as amended by DEC-078
+derives_from: DEC-078; DEC-079; C-37; DEC-169; DEC-170; DEC-176; DEC-066; DEC-069 as amended by DEC-078
 ---
 
 # Cloud Claude Code sessions

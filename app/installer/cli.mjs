@@ -126,7 +126,8 @@ export async function main(argv, io = {}) {
     // named before anything else runs
     try { await (io.loadPgConnect ?? loadPgConnect)(); }
     catch (e) {   // only a missing module means npm ci was not run; any other failure is named as it is (review L1 of PR #375)
-      if (e?.code !== "ERR_MODULE_NOT_FOUND" && e?.code !== "MODULE_NOT_FOUND") throw new PreflightError(`the installer's database helper did not load: ${e?.message ?? e}`);
+      // and only `pg` missing: a missing installer file is not something npm ci can fix (2026-11 local review)
+      if ((e?.code !== "ERR_MODULE_NOT_FOUND" && e?.code !== "MODULE_NOT_FOUND") || !/['"]pg['"]/.test(String(e?.message))) throw new PreflightError(`the installer's database helper did not load: ${e?.message ?? e}`);
       throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first");
     }
     let archive, signature;
