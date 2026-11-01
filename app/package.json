@@ -2,7 +2,7 @@
   "name": "cyberos-app",
   "version": "0.0.1",
   "private": true,
-  "description": "CyberOS SDD first usable GUI \u2014 first wave (Gate 1 package 2da52a92, DEC-039; implementer DEC-041)",
+  "description": "CyberOS SDD first usable GUI — first wave (Gate 1 package 2da52a92, DEC-039; implementer DEC-041)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
