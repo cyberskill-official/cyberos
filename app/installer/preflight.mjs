@@ -4,6 +4,7 @@
 // allow-list, same link rules, same size bounds). compareMigrations is the version comparison with the target database;
 // the caller reads the database's applied migrations only after everything else here has passed.
 import { createHash } from "node:crypto";
+import { TextDecoder } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { verifySshsig } from "./signature.mjs";
 
@@ -61,7 +62,7 @@ export function checkTools(run, nodeVersion = process.versions.node) {
 const NAME = "[A-Za-z0-9_@()\\[\\]+,=~-][A-Za-z0-9_@()\\[\\]+.,=~-]*";
 const OUTPUT = "[^/\\x00-\\x1f\\x7f]+";
 const ALLOW = [
-  "app/(config|builds|flags)\\.json", `app/(static|functions|diagnostics)(/${OUTPUT})+`,
+  "app/(config|builds|flags)\\.json", `app/(static|functions|diagnostics)(/${OUTPUT})+`, `app-files(/${OUTPUT})+`,
   "migrations/\\d{4}_[a-z0-9_]+\\.sql", `installer(/${NAME})+`,
   "schema\\.snapshot\\.sql", "privilege-catalog\\.json", "kit\\.json", "guide/operator\\.md",
   "release-notes\\.md", "licence-notice\\.md", "release\\.json",
@@ -207,7 +208,32 @@ export function verifyRelease(archive, signature, signer) {
   }
   const under = [...files.keys(), ...links.keys()].sort().find((n) => n.split("/").some((_, i, p) => i > 0 && links.has(p.slice(0, i).join("/"))));
   if (under) throw new PreflightError(`${under} lies beneath a symlink member`);
+  // the functions' traced project files travel in app-files/, exactly those the filePathMaps name (sdd_release.traced_mismatch)
+  const need = tracedPaths(files);
+  const have = new Set([...files.keys()].filter((n) => n.startsWith("app-files/")).map((n) => n.slice("app-files/".length)));
+  const missing = [...need].filter((p) => !have.has(p)).sort(), extra = [...have].filter((p) => !need.has(p)).sort();
+  if (missing.length || extra.length)
+    throw new PreflightError(`the functions' traced files and app-files/ differ: missing ${missing.slice(0, 3).join(", ") || "none"}, extra ${extra.slice(0, 3).join(", ") || "none"}`);
   return { manifest, files, links };
+}
+
+/** The project paths the prebuilt functions name in their filePathMap (sdd_release.traced_paths): a refused path throws. */
+export function tracedPaths(files) {
+  const out = new Set();
+  for (const [name, data] of files) {
+    if (!name.startsWith("app/functions/") || !name.endsWith("/.vc-config.json")) continue;
+    let cfg;
+    try { cfg = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data)); } catch { cfg = null; }
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) throw new PreflightError(`${name} is not a JSON object`);
+    const map = cfg.filePathMap ?? {};
+    if (typeof map !== "object" || Array.isArray(map)) throw new PreflightError(`${name}: filePathMap is not an object`);
+    for (const v of Object.values(map)) {
+      const why = typeof v === "string" && v ? pathRefusal(`app-files/${v}`) : "is not a path";
+      if (why) throw new PreflightError(`${name}: filePathMap names ${JSON.stringify(v)}, which ${why}`);
+      out.add(v);
+    }
+  }
+  return out;
 }
 
 // ---------- version comparison ----------

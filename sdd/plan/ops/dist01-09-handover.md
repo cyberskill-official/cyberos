@@ -4,7 +4,7 @@ kind: operational-plan
 status: reported complete; the rehearsal has not run
 date: 2026-10-31
 authority: DEC-183 (test installation), DEC-184 (Vercel team), DEC-185 (candidate signer), DEC-186 (Jay installs, Demo assesses),
-  DEC-187 (Google setup)
+  DEC-187 (Google setup), DEC-188 (Vercel seat, Stephen observes), DEC-189 (Jay keeps access for a rerun)
 ---
 
 # T-DIST01-09 install rehearsal: hand-over
@@ -51,8 +51,8 @@ A5; the archive's SHA-256 and the signer's fingerprint go by voice, phone or in 
      `shasum -a 256 sdd-1.0.0.tar.gz` before opening the archive, and the fingerprint against the signer key in guide section 4,
      and stops if either differs;
    - part B of this file. Jay reads the guide from the archive (`guide/operator.md`), not from the repository.
-6. **The observer.** Agree who keeps the question log during the run (part B, rule 3). The observer answers only with a
-   pointer into the guide and never takes the keyboard.
+6. **The observer.** Stephen keeps the question log during the run (part B, rule 3; DEC-188). The observer answers only
+   with a pointer into the guide and never takes the keyboard.
 
 ## Part B. For Jay
 
@@ -112,10 +112,12 @@ there: that is a result too.
   Demo's assessment, not the installer's or the agent's.
 - Demo assesses AC-DIST-01 on this run's evidence (DEC-067, DEC-068, DEC-186), and AC-DIST-02 on its report. Demo weighs that
   Stephen, not Jay, created the Supabase and Vercel projects (DEC-183), that the database password was shared, not set by Jay,
-  and that the Workspace and Jay's work account already existed (DEC-187). AC-DIST-07 evidence from this installation tells
-  CyberSkill's domain as a sign-in value apart from a call to a CyberSkill host.
-- Right after the run, Stephen removes Jay from both `sdd-test-installation` organizations and from the test Google Cloud
-  project, has Jay's Vercel token revoked, and revokes the earlier token `sdd-dist01-09 installer` (PRG-1374).
+  that the Workspace and Jay's work account already existed (DEC-187), that the observer is the approver who drives the
+  sessions and provisioned the installation (DEC-188), and, for a rerun, that it is Jay's second pass (DEC-189). AC-DIST-07
+  evidence from this installation tells CyberSkill's domain as a sign-in value apart from a call to a CyberSkill host.
+- Right after the first run, Stephen revokes the earlier token `sdd-dist01-09 installer` (PRG-1374), which is not Jay's.
+  Right after the rerun (DEC-189), Stephen removes Jay from both `sdd-test-installation` organizations and from the test
+  Google Cloud project, and has Jay's Vercel token revoked.
 - Jay has held every secret of the installation. The installation keeps running only while Demo needs it (the AC-DIST-01
   assessment, any AC-DIST-07 capture); then, together, Stephen deletes the Supabase project, the Blob store and the test
   Google Cloud project with its OAuth client, which ends those secrets, no later than 2026-11-13 (`dist01-09-teardown`,

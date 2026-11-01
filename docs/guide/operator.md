@@ -28,7 +28,11 @@ sends no telemetry, no licence check and no update ping. A second organization n
 - The Vercel CLI at exactly version 58.5.1 (`vercel --version`).
 - `tar`.
 
-The installer refuses to start when a version differs, and names the tool.
+The installer refuses to start when a version differs, and names the tool. To install the two CLIs at exactly these versions:
+
+```bash
+npm install -g supabase@2.119.0 vercel@58.5.1
+```
 
 **The release**: two files you receive through the private channel your licence grant names: the archive `sdd-X.Y.Z.tar.gz`
 and its signature `sdd-X.Y.Z.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
@@ -44,20 +48,26 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    organization is billed for its compute; a Free organization costs nothing). On the create screen: generate the database
    password and keep it in your password manager; under Region choose *Need a specific region?* and the exact region you want;
    keep *Enable Data API* on; turn *Automatically expose new tables* **off** (the release grants exactly what the application
-   needs, and verify refuses anything more); turn *Enable automatic RLS* **on**. From the project's settings, collect:
-   - the project URL (`https://<ref>.supabase.co`);
-   - the public key (anon or publishable);
-   - the service-role or secret key (*secret*);
+   needs, and verify refuses anything more); turn *Enable automatic RLS* **on**. Then collect:
+   - the project URL (`https://<ref>.supabase.co`): Project Settings → Data API;
+   - the public key (anon or publishable): Project Settings → API Keys;
+   - the service-role or secret key (*secret*): Project Settings → API Keys;
    - the database connection string of the session pooler, port 5432, with the database password filled in (*secret*;
-     the password must be at least 12 characters, so set a long one when you create the project);
-   - the CA certificate: Project Settings → Database → SSL Configuration → Download certificate. Save it as a file on the
-     installer machine.
-2. **Google OAuth client.** In Google Cloud → APIs & Services → Credentials, create an OAuth client of type *Web application*.
-   Add the authorized redirect URI `https://<ref>.supabase.co/auth/v1/callback` (your Supabase project URL). Collect the client
-   ID and the client secret (*secret*). On the OAuth consent screen, choose *Internal* so only your Workspace domain can sign in.
+     the password must be at least 12 characters, so set a long one when you create the project): the **Connect** button
+     in the project's top bar → Session pooler;
+   - the CA certificate: Database (in the left sidebar) → Settings → SSL Configuration → Download certificate. Save it as
+     a file on the installer machine.
+2. **Google OAuth client.** In Google Cloud, open **Google Auth Platform** for your project. A new project first asks you to
+   set it up (**Get started**): give the app a name and a support email, choose the audience **Internal** so only your
+   Workspace domain can sign in, and give a contact email. Then, under **Clients**, create a client of type *Web
+   application* and add the authorized redirect URI `https://<ref>.supabase.co/auth/v1/callback` (your Supabase project URL).
+   Collect the client ID and the client secret (*secret*).
 3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
    and secret, and turn off every other provider, email sign-up and anonymous sign-ins. Under Authentication → URL
-   Configuration, set the Site URL to your application's origin (step 4) and add `<origin>/auth/callback` to the redirect URLs.
+   Configuration, set the Site URL to your application's origin and add `<origin>/auth/callback` to the redirect URLs. The
+   origin is the address people will open: `https://<project>.vercel.app`, where `<project>` is the name you give the Vercel
+   project in step 4 (Vercel adds a suffix when that name is taken, so check the project's Settings → Domains after step 4
+   and correct it here if it differs), or a domain you will attach to that project.
 4. **Vercel project.** In the Vercel team that will own the installation, check Settings → Billing first: a payment method on
    file means a trial turns into a paid plan when it ends, and Spend Management can pause projects at a budget. Create an access
    token (Account Settings → Tokens), scoped to that team, with an expiry (*secret*; keep it in your password manager). The
@@ -76,23 +86,26 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 
    (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash run `read -rsp "Paste the token, then Enter: " VERCEL_TOKEN && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1` instead.) If the CLI offers to
    install a plugin for another tool, answer no. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
-   project ID (`prj_...`); the team ID is under the team's Settings → General. Close that terminal (or run
-   `unset VERCEL_TOKEN`) when you are done, so the token does not stay in its environment. Decide the application's origin: the
-   project's `https://<project>.vercel.app` address or a domain you attach to it. Connect a Blob store to the project
-   (Storage → Create → Blob); Vercel adds `BLOB_READ_WRITE_TOKEN` to its environment.
+   project ID (`prj_...`). The team ID (`team_...`) is on the **team's** Settings → General (switch to the team first; the
+   project's Settings → General shows the project ID instead). Close that terminal (or run `unset VERCEL_TOKEN`) when you
+   are done, so the token does not stay in its environment. Connect a Blob store to the project (Storage → Create → Blob):
+   choose access **Private** (the exports hold your database and attachments), the region nearest your Supabase project,
+   and tick **Add a read-write token env var to this connection**, which is off by default; only then does Vercel add
+   `BLOB_READ_WRITE_TOKEN` to the project's environment.
 5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
-   environment, set:
+   environment, set the variables below. Each one has a **Type**: choose **Secret** for `SUPABASE_SERVICE_ROLE_KEY`,
+   `CRON_SECRET` and `ALERT_WEBHOOK_URL` (a webhook address lets anyone who has it post), and **Config** for the others (Vercel refuses Secret for a variable whose name starts with NEXT_PUBLIC, and Secret is the default).
 
    | Variable | Value |
    |---|---|
    | `NEXT_PUBLIC_SUPABASE_URL` | the Supabase project URL |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the Supabase public key |
-   | `SUPABASE_SERVICE_ROLE_KEY` | the Supabase service-role or secret key (mark it Sensitive) |
-   | `APP_ORIGIN` | the application's origin from step 4, `https://<host>` with no path |
+   | `SUPABASE_SERVICE_ROLE_KEY` | the Supabase service-role or secret key (Type Secret) |
+   | `APP_ORIGIN` | the application's origin from step 3, `https://<host>` with no path |
    | `GOOGLE_WORKSPACE_DOMAIN` | your Workspace domain, e.g. `example.org` |
    | `ORGANIZATION_NAME` | your organization's name as people should see it |
    | `FIRST_OWNER_EMAIL` | the work email of the person who becomes the organization's first owner (section 5) |
-   | `CRON_SECRET` | a random value of at least 16 characters (mark it Sensitive); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, health check, nightly journal check) |
+   | `CRON_SECRET` | a random value of at least 16 characters, for example the output of `openssl rand -hex 32` (Type Secret); Vercel's scheduler presents it to the scheduled jobs (export, attachment mirror, health check, nightly journal check) |
    | `ALERT_WEBHOOK_URL` | optional: an https address that receives alerts as JSON `{text}` (a chat webhook); without it alerts reach only the function log |
    | `BLOB_READ_WRITE_TOKEN` | set by Vercel when you connected the Blob store in step 4 |
 
@@ -324,7 +337,7 @@ security on every table, and the privilege catalog. These settings are outside t
 - **Sign-in settings.** Google is the only sign-in provider; email sign-up, password sign-in and anonymous sign-ins stay off;
   the OAuth consent screen stays *Internal* to your domain; the redirect URLs list only your application.
 - **Hosting access.** Keep Vercel and Supabase team membership to the people who operate the installation, with two-factor
-  authentication; mark secret environment variables Sensitive; never expose the service-role key to a browser or a script
+  authentication; keep secret environment variables of type Secret; never expose the service-role key to a browser or a script
   outside the installer.
 - **Row-level security by default.** Keep row-level security enabled on every table, and create no tables, functions or
   grants in the database yourself: the next verify fails on anything the release did not declare.

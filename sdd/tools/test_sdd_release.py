@@ -158,6 +158,42 @@ class Builder(unittest.TestCase):
             self.assertTrue(tar.getmember("app/functions/api/v1/health.rsc.func").issym())
         self.assertIn("app/static/.well-known/security.txt", files)
 
+    def test_the_functions_traced_project_files_travel_in_app_files(self):
+        # T-DIST01-09 first run (PRG-1402): vercel build names each function's node_modules and .next files by their
+        # project path (filePathMap), outside the output; the archive must carry them or vercel deploy --prebuilt refuses it
+        proj = self.d / "proj"; shutil.copytree(self.app, proj / ".vercel" / "output"); self.app = proj / ".vercel" / "output"
+        f = self.app / "functions" / "api.func"; f.mkdir(parents=True)
+        cfg = {"handler": "index.js", "filePathMap": {"node_modules/dep/index.js": "node_modules/dep/index.js", ".next/server/app/page.js": ".next/server/app/page.js"}}
+        (f / ".vc-config.json").write_text(json.dumps(cfg) + "\n"); (f / "index.js").write_text("module.exports = 1\n")
+        (proj / "node_modules" / "dep").mkdir(parents=True); (proj / "node_modules" / "dep" / "index.js").write_text("module.exports = 2\n")
+        (proj / ".next" / "server" / "app").mkdir(parents=True); (proj / ".next" / "server" / "app" / "page.js").write_text("export default 3\n")
+        files, _ = self.build()
+        self.assertEqual(files["app-files/node_modules/dep/index.js"][0], b"module.exports = 2\n")
+        self.assertEqual({n for n in files if n.startswith("app-files/")}, {"app-files/node_modules/dep/index.js", "app-files/.next/server/app/page.js"})
+        self.assertIsNone(sdd_release.traced_mismatch({n: d for n, (d, _) in files.items()}))
+        lacking = {n: d for n, (d, _) in files.items() if n != "app-files/.next/server/app/page.js"}
+        self.assertRegex(sdd_release.traced_mismatch(lacking), r"missing \['\.next/server/app/page\.js'\]")
+        (proj / ".next" / "server" / "app" / "page.js").unlink()
+        with self.assertRaisesRegex(ReleaseError, r"not a file in the project"): self.build()
+        # the Vercel Next builder adds the project's top-level .env files to every function: taken out, never carried
+        (proj / ".env.example").write_text("SUPABASE_SERVICE_ROLE_KEY=\n")
+        with_env = dict(cfg, filePathMap={**cfg["filePathMap"], ".env.example": ".env.example"})
+        (proj / ".next" / "server" / "app" / "page.js").write_text("export default 3\n")
+        (f / ".vc-config.json").write_text(json.dumps(with_env) + "\n")
+        files, _ = self.build()
+        self.assertNotIn(".env.example", json.loads(files["app/functions/api.func/.vc-config.json"][0])["filePathMap"])
+        self.assertFalse([n for n in files if ".env" in n])
+        (proj / ".next" / "server" / "app" / "page.js").unlink()
+        (proj / ".env.production").write_text("X=1\n")   # one Next.js would read: never dropped silently, refused
+        (f / ".vc-config.json").write_text(json.dumps(dict(cfg, filePathMap={".env.production": ".env.production"})) + "\n")
+        with self.assertRaisesRegex(ReleaseError, "an .env file"): self.build()
+        for bad, why in (("../outside.js", "not a plain relative path"), ("config/.env", "an .env file")):
+            (f / ".vc-config.json").write_text(json.dumps({"filePathMap": {"x": bad}}) + "\n")
+            with self.assertRaisesRegex(ReleaseError, why): self.build()
+        (f / ".vc-config.json").write_text(json.dumps(cfg) + "\n")
+        loose = self.d / "loose"; shutil.copytree(self.app, loose)
+        with self.assertRaisesRegex(ReleaseError, r"<project>/\.vercel/output"): self.build(app_build=loose)
+
     def test_a_stale_build_output_is_refused(self):
         import os, time
         old = time.time() - 3600

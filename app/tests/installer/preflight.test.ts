@@ -84,6 +84,15 @@ describe("AC-DIST-05: refused before any connection", () => {
     const r = release({ edit: (x) => x.files.set("installer/extra.mjs", Buffer.from("// extra\n")) });
     refusedWithoutConnection(await run(install, archiveOf(r)), /release\.json and the archive differ: installer\/extra\.mjs/);
   });
+  it("functions whose traced project files (filePathMap) the archive lacks, or that name a path outside it", async () => {
+    const relist = (x: Release) => {
+      x.manifest.files = [...x.files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+    };
+    const lacking = release({ edit: (x) => { x.files.delete("app-files/node_modules/dep/index.js"); relist(x); } });
+    refusedWithoutConnection(await run(install, archiveOf(lacking)), /traced files and app-files\/ differ: missing node_modules\/dep\/index\.js/);
+    const escaping = release({ edit: (x) => { x.files.set("app/functions/api.func/.vc-config.json", Buffer.from('{"filePathMap":{"x":"../x"}}\n')); relist(x); } });
+    refusedWithoutConnection(await run(install, archiveOf(escaping)), /filePathMap names "\.\.\/x", which is not a plain relative path/);
+  });
   it("a symlink the manifest does not list", async () => {
     const r = release({ edit: (x) => x.links.set("app/static/alias.html", "index.html") });
     refusedWithoutConnection(await run(install, archiveOf(r)), /symlinks differ/);
