@@ -13,6 +13,9 @@ import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { asRole, open, openLocal, seed, U, type Db } from "./db";
+// these tests time the export against budgets of tens of milliseconds, which measure the code only on PGlite: a hosted
+// database adds network round trips to every call (staging run 2026-11-02), so they run locally only
+const TIMED = it.skipIf(!!process.env.STAGING_DATABASE_URL);
 import { MemoryExportStore, rpcClient } from "./mirror-fakes";
 import { buildExport, exportId, exportReportAlert, exportWriteTimeoutMs, idTime, planRetention, runExport, SCHEMA_MIGRATION, type Manifest, type Snapshot } from "@/domain/export";
 import { DomainError } from "@/domain/errors";
@@ -190,7 +193,7 @@ describe("the export job (in-memory Blob store)", () => {
     expect([...store.files.keys()].some((p) => p.endsWith("manifest.json"))).toBe(false);
   });
 
-  it("a store that stops answering: the run stops at its deadline without a manifest", async () => {
+  TIMED("a store that stops answering: the run stops at its deadline without a manifest", async () => {
     const store = new MemoryExportStore();
     store.beforeWrite = () => new Promise(() => undefined);
     await expect(runExport(client, store, { identity: IDENTITY, now: clock, deadlineMs: 200 })).rejects.toThrow(/deadline reached/);
@@ -399,20 +402,20 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(idTime(a.export_id)).toBe(Date.UTC(2026, 9, 22, 13, 0, 0, 0));
   });
 
-  it("the snapshot may use the run's remaining deadline, not the per-call store timeout", async () => {
+  TIMED("the snapshot may use the run's remaining deadline, not the per-call store timeout", async () => {
     const r = await runExport(wrapped("export_snapshot", { delayMs: 150 }), new MemoryExportStore(),
       { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 14)), callTimeoutMs: 50, deadlineMs: 10_000 });
     expect(r.verified).toBe(true);
   });
 
-  it("a snapshot taking more than half the deadline warns (what fits is time as much as size)", async () => {
+  TIMED("a snapshot taking more than half the deadline warns (what fits is time as much as size)", async () => {
     const r = await runExport(wrapped("export_snapshot", { delayMs: 300 }), new MemoryExportStore(),
       { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 15)), deadlineMs: 500 });
     expect(r.warnings.join("\n")).toMatch(/snapshot took \d+ ms, more than half/);
     expect(exportReportAlert(r)).toMatchObject({ severity: "warning" });
   });
 
-  it("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
+  TIMED("L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads", async () => {
     const store = new MemoryExportStore(); const read = store.read.bind(store); const hints: Array<number | undefined> = [];
     store.read = async (p: string, size?: number) => { hints.push(size); await new Promise((r) => setTimeout(r, 150)); return read(p); };
     const r = await runExport(client, store, { identity: IDENTITY, now: () => new Date(Date.UTC(2026, 9, 22, 16)), callTimeoutMs: 50, deadlineMs: 60_000 });

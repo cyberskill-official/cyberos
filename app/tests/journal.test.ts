@@ -47,11 +47,13 @@ const store: JournalStore = {
 };
 const recorder = () => { const sent: Alert[] = []; const n: Notifier = { notify: async (a) => { sent.push(a); } }; return { sent, n }; };
 /** Change a decision row behind the immutability trigger, as only the database owner could (the corruption the check exists for). */
+// hosted Supabase lets the test role switch off only its own triggers, not Postgres's foreign-key ones (staging run 2026-11-02)
+const TRIGGERS = process.env.STAGING_DATABASE_URL ? "user" : "all";
 const tamper = (sql: string) => db.exec(`alter table decisions disable trigger decisions_immutable; ${sql}; alter table decisions enable trigger decisions_immutable;`);
 /** As tamper, with every trigger off (the foreign keys' too), as the database owner can: any column can then take any value. */
-const tamperAll = (sql: string) => db.exec(`alter table decisions disable trigger all; ${sql}; alter table decisions enable trigger all;`);
+const tamperAll = (sql: string) => db.exec(`alter table decisions disable trigger ${TRIGGERS}; ${sql}; alter table decisions enable trigger ${TRIGGERS};`);
 /** Empty the journal behind its triggers, as only the database owner could. */
-const emptyJournal = () => db.exec(`alter table journal disable trigger all; delete from journal; alter table journal enable trigger all;`);
+const emptyJournal = () => db.exec(`alter table journal disable trigger ${TRIGGERS}; delete from journal; alter table journal enable trigger ${TRIGGERS};`);
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
@@ -191,7 +193,8 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
   });
   for (const [col, value] of [["override_id", "gen_random_uuid()"], ["submission_id", "gen_random_uuid()"],
     ["generated_scope", `'{"applies": true, "condition": "overridden", "coverage_version": "${"c".repeat(64)}"}'::jsonb`], ["rationale", "'rewritten'"]] as const) {
-    it(`a change to ${col} behind the trigger is reported as a break`, async () => {
+    // a random override or submission id breaks a foreign key, which only a superuser can switch off: PGlite runs these two
+    it.skipIf(TRIGGERS === "user" && (col === "override_id" || col === "submission_id"))(`a change to ${col} behind the trigger is reported as a break`, async () => {
       await withRollback(db, async () => {
         const [first] = await store.decisions();
         await tamperAll(`update decisions set ${col} = ${value} where id = '${first.id}'`);
@@ -439,7 +442,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
       });
       await withRollback(db, async () => {   // an entry removed from the middle: a gap and a broken link
         await db.exec(`alter table decisions rename column id to id_renamed`);
-        await db.exec(`alter table journal disable trigger all; delete from journal where seq = 2; alter table journal enable trigger all;`);
+        await db.exec(`alter table journal disable trigger ${TRIGGERS}; delete from journal where seq = 2; alter table journal enable trigger ${TRIGGERS};`);
         const r = await runJournalCheck(store, recorder().n, at(20), heads);
         expect(r.breaks.map((b) => [b.kind, b.seq])).toEqual([["seq_gap", 3], ["prev_mismatch", 3]]);
       });

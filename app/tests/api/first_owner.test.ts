@@ -10,6 +10,8 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, makeSession } from "./_ha
 import { asRole, open, type Db } from "../db";
 import { GET as callback } from "@/app/auth/callback/route";
 import { GET as signin } from "@/app/auth/signin/route";
+// PGlite only, as tests/first_owner.test.ts: several accounts of one email on purpose, which Supabase Auth does not allow
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
 
 const ORIGIN = "https://sdd.example.test";
 let db: Db;
@@ -70,6 +72,7 @@ const recorded = async () => (await db.query<{ a: number; d: number; u: number }
   (select count(*)::int from installation_decisions) d, (select count(*)::int from users where admitted_at is not null) u`)).rows[0];
 
 beforeAll(async () => {
+  if (REMOTE) return;
   authEnv();
   db = await open();
   await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
@@ -80,10 +83,10 @@ beforeAll(async () => {
   process.env.GOOGLE_WORKSPACE_DOMAIN = "example.test";   // these identities sign in from the configured Workspace domain
 });
 afterEach(() => vi.unstubAllGlobals());
-afterAll(async () => { process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN; await db.close?.(); });
+afterAll(async () => { process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN; await db?.close?.(); });
 const SAVED_DOMAIN = process.env.GOOGLE_WORKSPACE_DOMAIN;
 
-describe("AC-DIST-08 through the sign-in callback", () => {
+describe.skipIf(REMOTE)("AC-DIST-08 through the sign-in callback", () => {
   it("another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing", async () => {
     const before = await recorded();
     for (const who of [await identity("someone@example.test"), await identity("owner@example.test", { verified: false }),
@@ -131,7 +134,7 @@ describe("AC-DIST-08 through the sign-in callback", () => {
   });
 });
 
-describe("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
+describe.skipIf(REMOTE)("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
   it("an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner", async () => {
     const before = await recorded();
     const who = await identity("owner@elsewhere.test");
