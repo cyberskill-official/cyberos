@@ -65,7 +65,7 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
         enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
+import datetime, hashlib, itertools, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -448,24 +448,34 @@ if not open_items: print("  none tagged")
 # (0 = off) the row that resolves it names its source, readback-source:screenshot|api|cli, and cites that output
 READBACK = CFG["enforcement"]["readback_from_prg"]
 if READBACK:
-    # rows in time order (their real times, zone included), so a marker counts only from the row that writes it; within one
-    # minute progress rows first, where markers are written; a decision row is held from the cut-over row's time, a progress
-    # row from its number, and a decision row whose time cannot be read is held too (2026-11 local review M2, M3; PR #406
-    # review 5729099372 L1, L2)
+    # rows in time order (their real times, zone included), so a marker counts only from the minute it is written in; every
+    # marker of a minute counts for every row of that minute, whichever log it is in. A progress row is held from its number,
+    # a decision row from the cut-over row's time, and when either time cannot be read it is held (2026-11 local reviews;
+    # PR #406 review 5729099372 L1, L2)
     FAR = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
     start = next((when(c[1]) for i, c, _ in prg if num(i) == READBACK), None)
     SOURCE = re.compile(r"(?<![\w-])readback-source:(?:screenshot|api|cli)(?![\w-])")
-    marked = set()
-    for i, c, line in sorted(decs + prg, key=lambda r: (when(r[1][1]) or FAR, not r[0].startswith("PRG-"), num(r[0]))):
-        marked.update(re.findall(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line))
-        held = num(i) >= READBACK if i.startswith("PRG-") else start is not None and (when(c[1]) or FAR) >= start
-        closes = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "resolves"]
-        if held and not SOURCE.search(line):
-            for k in closes:
-                if k in marked:
-                    fail(f"{i} resolves {k}, which needs a read-back (readback:{k}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
-        # a resolve ends the marker: an item re-opened later needs its own readback:<id> (PR #406 review L4)
-        marked.difference_update(k for k in closes if not re.search(rf"(?<![\w-])readback:{re.escape(k)}(?![\w.-])", line))
+    MARK = re.compile(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+    minute = lambda r: when(r[1][1]) or FAR
+    # a row whose time cannot be read cannot be placed, so its markers count from the start (strict, local review L3)
+    marked = {k for i, c, line in decs + prg if when(c[1]) is None for k in MARK.findall(line)}
+    # within a minute the progress rows go in their own order, and a decision row's markers count from the minute's start:
+    # the two logs cannot be ordered inside one minute, so a decision there never lets a progress row close an item plainly
+    for _, group in itertools.groupby(sorted(decs + prg, key=lambda r: (minute(r), not r[0].startswith("PRG-"), num(r[0]))), key=minute):
+        group = list(group)
+        for i, _, line in group:
+            if not i.startswith("PRG-"): marked.update(MARK.findall(line))
+        for i, c, line in group:
+            marked.update(MARK.findall(line))
+            held = num(i) >= READBACK if i.startswith("PRG-") else start is None or (when(c[1]) or FAR) >= start
+            closes = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "resolves"]
+            if held and not SOURCE.search(line):
+                for k in closes:
+                    if k in marked:
+                        fail(f"{i} resolves {k}, which needs a read-back (readback:{k}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
+            # a resolve ends the marker, unless the same row re-opens the item with it (PR #406 review L4)
+            reopened = {m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "pending"} & set(MARK.findall(line))
+            marked -= {k for k in closes if k not in reopened}
 # REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
 # re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
 # warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
