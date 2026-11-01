@@ -601,8 +601,9 @@ if last_end >= 0 and branch and working and branch not in ("HEAD", working) and 
                      or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
     if mine and not named:
         warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
-             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from another branch, "
-             "run with --fetch first")
+             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from the working branch "
+             "and origin/<working> is stale, run with --fetch; if it came from another feature branch this one started from or "
+             "merged, end this branch's session with its own row")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
 # default branch only on merge): look at remote branches committed within the live window for an open session:start
