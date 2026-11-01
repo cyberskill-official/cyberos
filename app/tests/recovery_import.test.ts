@@ -132,6 +132,16 @@ describe("integrity and completeness refusals (nothing written)", () => {
     a.files[dec.path].verdict = "reject";
     await refuses(a, /ERR_UNPROCESSABLE: .*does not match its manifest digest/);
   });
+  it("a record file that is not a JSON object, and a history time the calendar has no such day for, refuse as 422 (2026-11 review, 0097)", async () => {
+    for (const body of [42, "text", [1, 2], null]) {
+      const a = archiveOf(e); a.files[e.manifest.records[0].path] = body;
+      await refuses(a, /ERR_UNPROCESSABLE: .*(is not a JSON object|missing and not declared missing)/);
+    }
+    for (const at of ["2026-02-30T10:00:00Z", "2026-10-01T25:00:00Z", "2026-10-01T10:00:00+99:00"]) {
+      const a = archiveOf(e); a.history[0].at = at;
+      await refuses(a, /ERR_UNPROCESSABLE: a history event's time is not a real time/);
+    }
+  });
   it("a record file that is missing and not declared missing refuses", async () => {
     const a = archiveOf(e); delete a.files[e.manifest.records[0].path];
     await refuses(a, /ERR_UNPROCESSABLE: .*missing and not declared missing/);

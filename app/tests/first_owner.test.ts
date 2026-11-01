@@ -50,7 +50,7 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
 async function freshInstallation() {
   await db.exec(`
     create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
-      is_anonymous boolean not null default false, role text default 'authenticated');
+      is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null);`);
 }
@@ -204,6 +204,18 @@ describe("PR #364 review: the configured email and the provider's verification",
     });
   });
 
+  it("an account that carries a password, with no email identity (made through the admin API), is refused (2026-11 review, 0097)", async () => {
+    await withRollback(db, async () => {
+      await setEmail("pw-owner@example.test");
+      const before = await recorded();
+      const withPassword = await person("pw-owner@example.test");
+      await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [withPassword, "$2a$10$" + "x".repeat(53)]);
+      expect(await firstOwner(withPassword)).toEqual({ status: "refused", reason: "other-identity" });
+      expect(await recorded()).toEqual(before);
+      await db.query(`update auth.users set encrypted_password = '' where id = $1`, [withPassword]);   // a Google-only account keeps it empty
+      expect((await firstOwner(withPassword)).status).toBe("admitted");
+    });
+  });
   it("low 3: an S from before this migration (no decision row), now ended, keeps the step closed for good", async () => {
     await withRollback(db, async () => {
       await setEmail("owner@example.test");

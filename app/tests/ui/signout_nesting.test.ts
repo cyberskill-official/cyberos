@@ -40,7 +40,7 @@ function formParents(html: string): string[][] {
 
 describe("the sign-out form is never inside phrasing content (home-signout-nesting)", () => {
   it("on the home page", async () => {
-    const forms = formParents(renderToStaticMarkup(await Home()));
+    const forms = formParents(renderToStaticMarkup(await Home({})));
     expect(forms).toHaveLength(1);
     expect(forms[0]).toEqual([]);
   });

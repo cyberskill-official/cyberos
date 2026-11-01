@@ -22,7 +22,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 
 describe("home: complete queues (AC-47)", () => {
   it("links each last action that names a record, and lists a blocked revision as blocked", async () => {
-    const html = renderToStaticMarkup(await Home());
+    const html = renderToStaticMarkup(await Home({}));
     expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d1">submit delivery \(/);
     expect(html).toContain("old operation (");
     expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/revisions\/r1">Blocked — 1 unresolved blocking finding/);

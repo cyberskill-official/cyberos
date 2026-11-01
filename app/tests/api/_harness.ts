@@ -113,6 +113,8 @@ export class FakeAuth {
     return s;
   }
   revoked = new Set<string>();
+  /** the callback's users upsert fails, as with the public schema not exposed in the Data API */
+  usersFail = false;
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -141,7 +143,7 @@ export class FakeAuth {
       if (s) this.revoked.add(s.sid);
       return new Response(null, { status: 204 });
     }
-    if (url.pathname.startsWith("/rest/v1/users")) return json([], 201);
+    if (url.pathname.startsWith("/rest/v1/users")) return this.usersFail ? json({ message: "permission denied for schema public" }, 403) : json([], 201);
     // the callback's first-owner step (0094): these installations already have an S (tests/api/first_owner.test.ts runs it for real)
     if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);

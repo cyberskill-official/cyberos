@@ -40,9 +40,10 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   return (
     <div>
       <p>Draft version {version}</p>
-      <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.{" "}
-        <button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
-        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}</div>
+      {/* the notice in the status region, its buttons outside it, so they are not read out as part of it (PR #350 review N-6) */}
+      <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
+      {recovered !== null && <p><button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
+        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
       <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
       {s.region}
