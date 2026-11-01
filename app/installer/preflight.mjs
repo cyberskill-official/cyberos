@@ -38,7 +38,8 @@ export function ambientRefusals(env) {
     else if (name === "NODE_TLS_REJECT_UNAUTHORIZED" && v !== "1") out.push(`${name} turns off certificate verification`);
     else if (name === "NODE_EXTRA_CA_CERTS" || name === "SSL_CERT_FILE" || name === "SSL_CERT_DIR") out.push(`${name} adds trusted certificate authorities`);
     else if (name === "OPENSSL_CONF" || name === "OPENSSL_MODULES") out.push(`${name} changes how OpenSSL checks certificates`);
-    else if (name === "NODE_OPTIONS" && NODE_OPTIONS_REFUSED.test(v)) out.push(`${name} weakens TLS`);
+    // Node accepts underscores for dashes in option names (review L-1 of PR #369)
+    else if (name === "NODE_OPTIONS" && NODE_OPTIONS_REFUSED.test(v.replace(/_/g, "-"))) out.push(`${name} weakens TLS`);
   }
   return out;
 }

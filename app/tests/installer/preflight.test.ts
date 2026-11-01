@@ -108,6 +108,9 @@ describe("AC-DIST-05: refused before any connection", () => {
     ["NODE_OPTIONS", "--use-openssl-ca", /NODE_OPTIONS weakens TLS/],
     ["NODE_OPTIONS", "--tls-min-v1.0", /NODE_OPTIONS weakens TLS/],
     ["NODE_OPTIONS", "--use-system-ca", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--use_system_ca", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--tls_min_v1.0", /NODE_OPTIONS weakens TLS/],
+    ["NODE_OPTIONS", "--openssl_config=/tmp/x.cnf", /NODE_OPTIONS weakens TLS/],
     ["OPENSSL_CONF", "/tmp/openssl.cnf", /OPENSSL_CONF changes how OpenSSL checks certificates/],
   ])("the ambient variable %s", async (name, value, reason) => {
     const r = await run(install, archiveOf(release()), { env: { [name]: value } });
