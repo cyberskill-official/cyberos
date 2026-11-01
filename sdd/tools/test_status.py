@@ -252,7 +252,8 @@ class StatusCheck(unittest.TestCase):
         self.assertFails(r"is a staging check that cites no stored report")
 
     def test_the_lost_staging_reports_of_prg470_and_prg511_fail_as_new_rows(self):   # review 6130228167 M6
-        ledger = (REPO / "sdd/records/progress.md").read_text(encoding="utf-8")
+        # the live log and its monthly archives (DEC-155): PRG-470 and PRG-511 are October rows
+        ledger = "".join(f.read_text(encoding="utf-8") for f in [*sorted((REPO / "sdd/records/archive").glob("progress-*.md")), REPO / "sdd/records/progress.md"])
         for rid in ("PRG-470", "PRG-511"):
             with self.subTest(rid):
                 line = next(l for l in ledger.splitlines() if l.startswith(f"| {rid} |"))
@@ -793,7 +794,8 @@ class StatusCheck(unittest.TestCase):
         self.archive_records(standing=True)
         code, out = run(self.root)   # the generated blocks stay current: sdd_docs.py reads the archive too
         self.assertEqual((code0, code), (0, 0), out[-3000:])
-        self.assertRegex(out, r"Records archive \(sdd/records/archive/MANIFEST.md\): 2 file\(s\), \d+ archived progress rows, SHA-256 OK")
+        files = sum(1 for l in (self.root / "sdd/records/archive/MANIFEST.md").read_text(encoding="utf-8").splitlines() if re.match(r"\| \S+\.md \| ", l))
+        self.assertRegex(out, rf"Records archive \(sdd/records/archive/MANIFEST.md\): {files} file\(s\), \d+ archived progress rows, SHA-256 OK")
         for name in ("Open items", "Task board", "Untracked caveats", "Metrics", "Check summary"):
             self.assertEqual(self.section(out, name), self.section(out0, name), name)
         self.assertNotIn("id sequence has gaps", out)
@@ -826,17 +828,18 @@ class StatusCheck(unittest.TestCase):
         man.write_text(man.read_text(encoding="utf-8").replace(old, hashlib.sha256(f.read_bytes()).hexdigest()), encoding="utf-8")
 
     def test_an_archived_row_edited_with_its_hash_rewritten_fails(self):   # M1 (a), (c)
-        f = self.archive_records()
-        self.rehash(f, re.sub(r"(?m)^(\| PRG-001 \| [^|]*\| )", r"\1edited: ", f.read_text(encoding="utf-8"), count=1))
-        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} \(PRG-001 to PRG-\d+, SHA-256 [0-9a-f]+…\), which MANIFEST.md does not list")
-        self.assertFails(rf"FAIL — records archive: MANIFEST.md lists {f.name} \(PRG-001 to PRG-\d+, SHA-256 [0-9a-f]+…\), but no carry row")
+        f = self.archive_records(); first = re.search(r"(?m)^\| (PRG-\d+) \|", f.read_text(encoding="utf-8")).group(1)
+        self.rehash(f, re.sub(rf"(?m)^(\| {first} \| [^|]*\| )", r"\1edited: ", f.read_text(encoding="utf-8"), count=1))
+        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} \({first} to PRG-\d+, SHA-256 [0-9a-f]+…\), which MANIFEST.md does not list")
+        self.assertFails(rf"FAIL — records archive: MANIFEST.md lists {f.name} \({first} to PRG-\d+, SHA-256 [0-9a-f]+…\), but no carry row")
 
     def test_swapped_archived_rows_fail(self):   # M1 (b)
         f = self.archive_records(); lines = f.read_text(encoding="utf-8").split("\n")
-        k = next(n for n, l in enumerate(lines) if l.startswith("| PRG-500 |"))
+        k = next(n for n, l in enumerate(lines) if l.startswith("| PRG-") and lines[n + 1].startswith("| PRG-"))
+        a, b = (re.match(r"\| (PRG-\d+) ", lines[k + i]).group(1) for i in (0, 1))
         lines[k], lines[k + 1] = lines[k + 1], lines[k]
         self.rehash(f, "\n".join(lines))
-        self.assertFails(r"FAIL — records archive: PRG ids do not increase across the archives \(manifest order\) and the progress log: PRG-500 after PRG-501")
+        self.assertFails(rf"FAIL — records archive: PRG ids do not increase across the archives \(manifest order\) and the progress log: {a} after {b}")
 
     def second_month(self):   # a second archived month: the live log's next month, its rows dated after the carry row
         self.archive_records()
