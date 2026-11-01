@@ -1089,8 +1089,20 @@ class StatusCheck(unittest.TestCase):
         p = self.prg("archive: fixture prose that begins like a carry row", "reported complete", "Claude", "detail " * 120)
         self.assertFails(rf"FAIL — {p} is \d+ characters, over enforcement.row_chars_fail 800")
 
+    def test_an_item_marked_readback_closes_only_with_its_source(self):   # DEC-191, LSN-023
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: an item closed on read-back output", "reported complete", "Claude", "pending:fixture-rb1 owner Stephen due now readback:fixture-rb1")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-rb1 readback-source:screenshot (Stephen's screenshot in session)")
+        self.prg("Fixture: an unmarked item", "reported complete", "Claude", "pending:fixture-plain owner Claude due now")
+        self.prg("Fixture: closed in prose", "reported complete", "Claude", "resolves:fixture-plain")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.prg("Fixture: another marked item", "reported complete", "Claude", "pending:fixture-rb2 owner Stephen due now readback:fixture-rb2")
+        bad = self.prg("Fixture: closed on someone's word", "reported complete", "Claude", "resolves:fixture-rb2 readback-source:memory")
+        self.assertFails(rf"FAIL — {bad} resolves fixture-rb2, which needs a read-back \(readback:fixture-rb2\), without readback-source")
+
     def test_a_records_diet_cut_over_past_the_last_row_fails(self):   # REC-AUDIT-004 F-066 for the DEC-155 keys
-        for key in ("session_row_from_prg", "row_chars_from_prg"):
+        for key in ("session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):
             with self.subTest(key):
                 try:
                     self.set_enforcement(**{key: 100000})

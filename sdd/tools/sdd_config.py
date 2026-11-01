@@ -66,7 +66,10 @@ KIT_DEFAULTS = {
                     # session_row_from_prg: from this row on a session is one row written at its end (`session:end -
                     # <kind> session, started YYYY-MM-DD HH:MM +ZZ…`) and a session:start row fails; row_chars_from_prg:
                     # from this row on a progress row longer than row_chars_warn characters warns, than row_chars_fail fails
-                    "session_row_from_prg": 0, "row_chars_from_prg": 0, "row_chars_warn": 400, "row_chars_fail": 800},
+                    "session_row_from_prg": 0, "row_chars_from_prg": 0, "row_chars_warn": 400, "row_chars_fail": 800,
+                    # readback_from_prg (DEC-191, LSN-023), 0 = off: from this row on, a resolves: of an item marked
+                    # readback:<id> names its source with readback-source:screenshot|api|cli
+                    "readback_from_prg": 0},
     # governed: the paths SDD governs besides [implementation] dir (directories, or files at the root); a change that
     # adds or modifies a file anywhere else fails governed_paths.py (REC-AUDIT-004 F-002, F-064; DEC-116)
     "repository": {"governed": ["sdd", ".sdd", "docs", ".github", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md", ".gitignore"]},
