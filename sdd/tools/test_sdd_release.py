@@ -56,6 +56,7 @@ class Builder(unittest.TestCase):
             (self.app / "builds.json").write_text(failed)
             with self.assertRaisesRegex(ReleaseError, "failed vercel build|not JSON"): self.build()
         (self.app / "builds.json").write_text('{"builds": [{"use": "@vercel/next"}]}')
+        self.build()   # a successful build's record passes (review 5726966986 L6)
         self.assertIn("app/static/page.js", files)
         for bad in ("app/builds.json", "app/diagnostics/x", "app/static/_next/__private/trace"):
             self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
