@@ -3985,7 +3985,7 @@ begin
     -- a time the pattern admits but the calendar does not (2026-02-30, 25:00) is a named refusal, not an internal error
     -- (PR #363 review 6446387074 low 6)
     begin v_at := (r ->> 'at')::timestamptz;
-    exception when datetime_field_overflow or invalid_datetime_format then
+    exception when data_exception then   -- 22008 out of range, 22009 an offset such as +99:00, 22007 a format the pattern let through
       raise exception 'ERR_UNPROCESSABLE: a history event''s time is not a real time: %', left(r ->> 'at', 40) using errcode = 'P0001';
     end;
     if v_rid = any(v_rids) then

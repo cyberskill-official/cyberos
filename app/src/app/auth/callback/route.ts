@@ -41,7 +41,12 @@ export async function GET(req: Request) {
   // First sign-in creates the users row WITHOUT admission (admitted_at stays null until S admits — REQ-ACC-01).
   const service = transitionClient();
   const { error: upsertError } = await service.from("users").upsert({ id: data.user.id, email: data.user.email ?? "", display_name: data.user.user_metadata?.full_name ?? null }, { onConflict: "id", ignoreDuplicates: true });
-  if (upsertError) { console.error("auth/callback: users upsert failed:", upsertError.message, "(is the public schema exposed in Data API settings?)"); return withCookies(NextResponse.redirect(`${url.origin}/?signin=users-row-failed`)); }
+  if (upsertError) {
+    console.error("auth/callback: users upsert failed:", upsertError.message, "(is the public schema exposed in Data API settings?)");
+    // signed out here, or the next request finds a session with no last-use marker and says it expired (2026-11 local review)
+    await supabase.auth.signOut({ scope: "local" });
+    return withCookies(NextResponse.redirect(`${url.origin}/?signin=users-row-failed`));
+  }
   let landing = "/";
   try {
     const r = await firstOwner(service, { userId: data.user.id, requestId: crypto.randomUUID(), configuredEmail: configuredFirstOwner() });

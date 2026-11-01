@@ -137,7 +137,7 @@ describe("integrity and completeness refusals (nothing written)", () => {
       const a = archiveOf(e); a.files[e.manifest.records[0].path] = body;
       await refuses(a, /ERR_UNPROCESSABLE: .*(is not a JSON object|missing and not declared missing)/);
     }
-    for (const at of ["2026-02-30T10:00:00Z", "2026-10-01T25:00:00Z"]) {
+    for (const at of ["2026-02-30T10:00:00Z", "2026-10-01T25:00:00Z", "2026-10-01T10:00:00+99:00"]) {
       const a = archiveOf(e); a.history[0].at = at;
       await refuses(a, /ERR_UNPROCESSABLE: a history event's time is not a real time/);
     }
