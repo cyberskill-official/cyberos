@@ -1,0 +1,21 @@
+# T-DIST01-09 Install Step Log (Second Run — sdd 1.0.1 candidate)
+
+- `2026-11-01 10:52 +07` — Checked `shasum -a 256 sdd-1.0.1.tar.gz` (`8e5865fdbe6edef18b83a58830de5886dad948ef5d2d32b20319945214ce4f76`) before opening the archive, then extracted `guide/operator.md` (`tar -xzf sdd-1.0.1.tar.gz guide/operator.md`) and read Sections 1–5.
+- `2026-11-01 10:53 +07` — Section 1 (What you need): Verified local tools (`node` `v24.20.0`, `supabase` `2.119.0`, `vercel` `58.5.1`, `tar` `bsdtar 3.5.3`). Confirmed that all 8 first-run guide gaps in Sections 1 and 2 are now explicitly addressed in `guide/operator.md`.
+- `2026-11-01 10:53 +07` — Section 4 (Unpack the installer): Created `run/`, copied `sdd-1.0.1.tar.gz`, `sdd-1.0.1.tar.gz.sig`, and `prod-ca-2021.crt` into `run/`, verified `installer/signer.pub` fingerprint (`SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4`) and `Good "sdd-release" signature`, unpacked `installer/` and ran `npm ci --omit=dev --ignore-scripts` (0 vulnerabilities).
+- `2026-11-01 11:06 +07` — Section 2 & 3 (Account preparation & `run/install.env`):
+  - Created a Web application OAuth client in Google Cloud project `sdd-dist01-09-test` (`Google Auth Platform → Clients`) with redirect URI `https://tkzbzxizfjqoeuweesim.supabase.co/auth/v1/callback`.
+  - Enabled Google sign-in on Supabase project `sdd-dist01-09-run2` (`tkzbzxizfjqoeuweesim`), disabled email/anonymous/other providers, and set Site URL `https://sdd-dist01-09.vercel.app` and Redirect URL `https://sdd-dist01-09.vercel.app/auth/callback`.
+  - Updated Vercel Production environment variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` as `Config`; `SUPABASE_SERVICE_ROLE_KEY` as `Secret`) on `sdd-dist01-09` to point to `sdd-dist01-09-run2`.
+  - Populated `run/install.env` (`chmod 600`).
+- `2026-11-01 11:06 +07` — Section 5 (Install — attempt 1): Ran `node installer/cli.mjs install --archive sdd-1.0.1.tar.gz --signature sdd-1.0.1.tar.gz.sig --operator "Jay" --config install.env`. Refused at configuration (`SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL`) because `SDD_DATABASE_URL` still held the first run's project ref (`kdnxeeeyhqgmkwmarxsb`). Updated `SDD_DATABASE_URL` to `sdd-dist01-09-run2`'s session pooler URI (`postgres.tkzbzxizfjqoeuweesim`).
+- `2026-11-01 11:08 +07` — Section 5 (Install — attempt 2): Re-ran `node installer/cli.mjs install`. Refused at configuration (`VERCEL_TOKEN cannot read VERCEL_PROJECT_ID in VERCEL_ORG_ID (HTTP 403)`) because the token from the first run had been revoked. Created a new Vercel token scoped to `sdd-test-installation` and updated `VERCEL_TOKEN` in `run/install.env`.
+- `2026-11-01 11:10 +07` — Section 5 (Install — attempt 3): Re-ran `node installer/cli.mjs install --archive sdd-1.0.1.tar.gz --signature sdd-1.0.1.tar.gz.sig --operator "Jay" --config install.env`:
+  - Preflight verified `sdd 1.0.1` (`schema 0096, 660 files`).
+  - Configuration verified all 14 values.
+  - Database verified at `none` (`96 migrations pending`) and pushed `0001` to `0096`.
+  - First owner email (`jay@cyberskill.world`) set.
+  - Prebuilt application deployed to Vercel production (`https://sdd-dist01-09.vercel.app`).
+  - All 6 post-install verification checks (`migrations`, `row-level security`, `privilege catalog`, `anon executes nothing beyond the catalog`, `first owner`, `sign-in`) passed (`ok`).
+  - Wrote `install-report.json` (SHA-256 `d2fc29ff11328b4f3473c61a70e7faf9079e5e67b3becca4570119e00da4f2f6`) and exited `0` with: `installed: database verified and application deployed (sdd 1.0.1)`.
+- `2026-11-01 11:16 +07` — Section 5 (First owner and first project): Opened `https://sdd-dist01-09.vercel.app`, signed in with `jay@cyberskill.world`, verified admission as first organization owner `jay@cyberskill.world (S)` (AI profiles off, 0 profiles in catalog), and created first project `"Jay first project"` with approver `jay@cyberskill.world` under Organization administration. Deleted `run/install.env`.
