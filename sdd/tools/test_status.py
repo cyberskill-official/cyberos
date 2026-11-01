@@ -55,7 +55,7 @@ class StatusCheck(unittest.TestCase):
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
         # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml)
         cfg = cls.root / "sdd/sdd.toml"
-        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
