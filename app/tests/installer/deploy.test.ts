@@ -38,7 +38,7 @@ describe("the build output", () => {
     const r = release({ edit: (x) => {
       x.files.set("app/functions/mw.func/.vc-config.json", Buffer.from(JSON.stringify({ runtime: "edge", environment: keys }) + "\n"));
       x.files.set("app-files/.next/server/server-reference-manifest.json", Buffer.from(`{"encryptionKey":"${keys.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`));
-      x.files.set("app-files/.next/prerender-manifest.json", Buffer.from(`{"previewModeId":"${keys.__NEXT_PREVIEW_MODE_ID}","x":"é"}`));
+      x.files.set("app-files/.next/prerender-manifest.json", Buffer.from(`{"preview":{"previewModeId":"${keys.__NEXT_PREVIEW_MODE_ID}","previewModeSigningKey":"${keys.__NEXT_PREVIEW_MODE_SIGNING_KEY}","previewModeEncryptionKey":"${keys.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY}"},"x":"é"}`));
       x.files.set("app/config.json", Buffer.from(`{"version":3,"routes":[{"has":[{"type":"cookie","value":"${keys.__NEXT_PREVIEW_MODE_ID}"}]}]}`));
     } });
     const install = () => {
@@ -57,7 +57,7 @@ describe("the build output", () => {
       expect(a.env[k]).not.toBe(b.env[k]);   // never shared between two installations
     }
     expect(a.manifest).toBe(`{"encryptionKey":"${a.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`);
-    expect(a.prerender).toBe(`{"previewModeId":"${a.env.__NEXT_PREVIEW_MODE_ID}","x":"é"}`);   // other bytes unchanged
+    expect(a.prerender).toBe(`{"preview":{"previewModeId":"${a.env.__NEXT_PREVIEW_MODE_ID}","previewModeSigningKey":"${a.env.__NEXT_PREVIEW_MODE_SIGNING_KEY}","previewModeEncryptionKey":"${a.env.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY}"},"x":"é"}`);   // other bytes unchanged
     const cfg = readFileSync(join(tmpOut(r), "config.json"), "utf8");
     expect(cfg).not.toContain(keys.__NEXT_PREVIEW_MODE_ID);   // the routing rule that names the preview id too
     expect(buildKeySwaps(release().files).size).toBe(0);   // a build without them is written as it is
@@ -68,6 +68,9 @@ describe("the build output", () => {
         previewModeSigningKey: keys.__NEXT_PREVIEW_MODE_SIGNING_KEY, previewModeEncryptionKey: keys.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY } }))],
     ]);
     expect([...buildKeySwaps(manifestsOnly).keys()].sort()).toEqual(Object.values(keys).sort());
+    // keys a Next upgrade moved: refused, never deployed shared (review 5726958278 L1)
+    expect(() => buildKeySwaps(new Map([["app-files/.next/prerender-manifest.json", Buffer.from('{"previewKeys":{}}')]]))).toThrow(/does not hold Next's build keys/);
+    expect(() => buildKeySwaps(new Map([["app-files/.next/server/server-reference-manifest.json", Buffer.from("not json")]]))).toThrow(DeployError);
   });
   it("reads the production URL from the CLI's output", () => {
     expect(deploymentUrl("Inspect: https://vercel.com/a/b\nProduction: https://sdd-x-1.vercel.app [2s]")).toBe("https://sdd-x-1.vercel.app");

@@ -51,6 +51,11 @@ class Builder(unittest.TestCase):
         (self.app / "static" / "_next" / "__private").mkdir(parents=True); (self.app / "static" / "_next" / "__private" / "trace").write_text("[]\n")
         files, _ = self.build()
         self.assertFalse([n for n in files if n.startswith(("app/builds.json", "app/diagnostics/", "app/static/_next/__private/"))])
+        # a failed vercel build still writes config.json; builds.json is where it says so (review 5726958278 M1)
+        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json"):
+            (self.app / "builds.json").write_text(failed)
+            with self.assertRaisesRegex(ReleaseError, "failed vercel build|not JSON"): self.build()
+        (self.app / "builds.json").write_text('{"builds": [{"use": "@vercel/next"}]}')
         self.assertIn("app/static/page.js", files)
         for bad in ("app/builds.json", "app/diagnostics/x", "app/static/_next/__private/trace"):
             self.assertIsNotNone(sdd_release.path_refusal(bad), bad)

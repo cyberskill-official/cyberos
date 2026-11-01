@@ -35,7 +35,7 @@ const MANIFEST_KEYS = [
     ["__NEXT_PREVIEW_MODE_SIGNING_KEY", m?.preview?.previewModeSigningKey], ["__NEXT_PREVIEW_MODE_ENCRYPTION_KEY", m?.preview?.previewModeEncryptionKey]]],
 ];
 
-const json = (data) => { try { return JSON.parse(data.toString("utf8")); } catch { return undefined; } };   // preflight parsed the configs
+const json = (data) => { try { return JSON.parse(data.toString("utf8")); } catch { return undefined; } };
 
 /** {build value: this installation's value} for the build keys a function's .vc-config.json environment or Next's
  *  manifests hold, so the swap does not depend on the middleware staying an edge function. */
@@ -47,7 +47,13 @@ export function buildKeySwaps(files) {
       for (const key of Object.keys(BUILD_KEYS)) found.push([key, env?.[key]]);
     }
   }
-  for (const [name, read] of MANIFEST_KEYS) if (files.has(name)) found.push(...read(json(files.get(name))));
+  for (const [name, read] of MANIFEST_KEYS) {
+    if (!files.has(name)) continue;
+    const pairs = read(json(files.get(name)));
+    // a manifest whose keys are not where this Next keeps them (an upgrade moved them): never deploy them shared
+    if (!pairs.every(([, v]) => typeof v === "string" && v.length >= 16)) throw new DeployError(`${name} does not hold Next's build keys where this installer looks for them`);
+    found.push(...pairs);
+  }
   const swaps = new Map();
   for (const [key, v] of found) if (typeof v === "string" && v.length >= 16 && !swaps.has(v)) swaps.set(v, BUILD_KEYS[key]());
   return swaps;
