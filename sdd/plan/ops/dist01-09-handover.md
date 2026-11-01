@@ -123,9 +123,9 @@ skipped and a new Web client created with run2's callback, the first client left
   evidence from this installation tells CyberSkill's domain as a sign-in value apart from a call to a CyberSkill host.
 - Right after the first run, Stephen revokes the earlier token `sdd-dist01-09 installer` (PRG-1374), which is not Jay's.
   Right after the rerun (DEC-189), Stephen removes Jay from both `sdd-test-installation` organizations and from the test
-  Google Cloud project, and has Jay's Vercel token revoked.
+  Google Cloud project, and has Jay's Vercel tokens revoked (the first run's, reported revoked by Jay, and the second run's).
 - Jay has held every secret of the installation. The installation keeps running only while Demo needs it (the AC-DIST-01
-  assessment, any AC-DIST-07 capture); then, together, Stephen deletes the Supabase project, the Blob store and the test
+  assessment, any AC-DIST-07 capture); then, together, Stephen deletes both Supabase projects (`sdd-dist01-09` and `sdd-dist01-09-run2`, DEC-190), the Blob store and the test
   Google Cloud project with its OAuth client, which ends those secrets, no later than 2026-11-13 (`dist01-09-teardown`,
   `dist01-09-google-cleanup`).
 - A secret that shows in the recording is replaced at once, before the recording is kept, where it lives: the database
