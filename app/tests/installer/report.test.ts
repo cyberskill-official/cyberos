@@ -88,6 +88,9 @@ describe("plan §6 DIST-02: the scan over every report the tests produce", () =>
     const s = scanReports([seeded]);
     expect(s.findings.length).toBeGreaterThanOrEqual(HAS_GITLEAKS ? 2 : 1);
   });
+  it("in CI the gitleaks rules run, never only the configured-value scan (ci-gitleaks-reports)", () => {
+    if (process.env.GITHUB_ACTIONS === "true") expect(HAS_GITLEAKS).toBe(true);
+  });
   it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
     const s = scanReports();
     expect(s.reports).toBeGreaterThan(0);

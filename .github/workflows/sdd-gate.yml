@@ -7,7 +7,8 @@
 #                      runner: only git, the gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data.
 #   then, each needing secret-preflight (no job runs repository code before the scan passed), in parallel:
 #   app              — dependency audit, ESLint and the schema snapshot always (T-QUAL01-01, T-QUAL01-02); typecheck,
-#                      Vitest (PGlite) and the SHA-bound report only when the change touches app/ or this workflow.
+#                      Vitest (PGlite, the checksum-verified gitleaks on PATH) and the SHA-bound report only when the
+#                      change touches app/ or this workflow.
 #   records          — backup files, ignore rules, records check, generated docs, stored reports, then the eight tool
 #                      test modules on the runner's python3 with the checksum-verified gitleaks on PATH.
 #   tools-py310      — the records check on Python 3.10, the kit's floor (LSN-015), and the same eight modules there
@@ -230,6 +231,9 @@ jobs:
     needs: [secret-preflight]
     runs-on: ubuntu-24.04   # pinned: the ubuntu-latest label moves to Ubuntu 26 on 2026-10-19
     timeout-minutes: 15
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
@@ -272,6 +276,16 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: app
         run: npm run schema:check   # stale → regenerate with `npm run schema:snapshot` and commit
+      # the installer tests scan every install report they write with the gate's gitleaks rules (plan §6 DIST-02);
+      # without gitleaks on PATH that scan was local only (ci-gitleaks-reports, EV-DIST01-01)
+      - name: gitleaks for the report scan (checksum-verified release binary), when the change touches app/ or this workflow
+        if: ${{ !cancelled() && steps.changes.outputs.app == 'true' }}
+        run: |
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"; mkdir -p "$RUNNER_TEMP/gitleaks"; cd "$RUNNER_TEMP/gitleaks"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${f}"
+          echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -
+          tar xzf "${f}" gitleaks && ./gitleaks version
+          echo "$RUNNER_TEMP/gitleaks" >> "$GITHUB_PATH"
       - name: Typecheck and Vitest (PGlite), when the change touches app/ or this workflow
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.changes.outputs.app == 'true' }}
         working-directory: app
