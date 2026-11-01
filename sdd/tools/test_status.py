@@ -794,7 +794,8 @@ class StatusCheck(unittest.TestCase):
         self.archive_records(standing=True)
         code, out = run(self.root)   # the generated blocks stay current: sdd_docs.py reads the archive too
         self.assertEqual((code0, code), (0, 0), out[-3000:])
-        files = sum(1 for l in (self.root / "sdd/records/archive/MANIFEST.md").read_text(encoding="utf-8").splitlines() if re.match(r"\| \S+\.md \| ", l))
+        # counted on disk, not from MANIFEST.md, which status.py counts too (#403 review L1)
+        files = sum(1 for f in (self.root / "sdd/records/archive").glob("*.md") if f.name != "MANIFEST.md")
         self.assertRegex(out, rf"Records archive \(sdd/records/archive/MANIFEST.md\): {files} file\(s\), \d+ archived progress rows, SHA-256 OK")
         for name in ("Open items", "Task board", "Untracked caveats", "Metrics", "Check summary"):
             self.assertEqual(self.section(out, name), self.section(out0, name), name)
