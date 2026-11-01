@@ -1143,6 +1143,28 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
+    def test_readback_open_and_close_in_one_row_ends_the_marker(self):   # PR #407 review 5729337492 L1
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: opened and read back at once", "reported complete", "Claude", "pending:fixture-oc owner Stephen due now readback:fixture-oc resolves:fixture-oc readback-source:cli (output cited)")
+        self.prg("Fixture: re-opened, nothing to read back", "reported complete", "Claude", "pending:fixture-oc owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-oc")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_readback_a_row_that_closes_and_re_opens_with_the_marker_keeps_it(self):   # PR #407 review L2
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-rk owner Stephen due now readback:fixture-rk")
+        self.prg("Fixture: closed and re-opened, still to read back", "reported complete", "Claude", "resolves:fixture-rk readback-source:api (output) pending:fixture-rk owner Stephen due now readback:fixture-rk")
+        p = self.prg("Fixture: closed plainly", "reported complete", "Claude", "resolves:fixture-rk")
+        self.assertFails(rf"FAIL — {p} resolves fixture-rk, which needs a read-back")
+
+    def test_readback_holds_a_decision_whose_own_time_cannot_be_read(self):   # PR #407 review L2
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-ut owner Stephen due now readback:fixture-ut", t="2099-01-01 10:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ut owner tester due now", t="2099-01-01 10:01 +07")
+        d = self.dec("Fixture decision resolves:fixture-ut", t="Jan 1 2099, late")
+        self.assertFails(rf"FAIL — {d} resolves fixture-ut, which needs a read-back")
+
     def test_a_re_opened_item_without_its_marker_closes_plainly(self):   # PR #406 review 5729099372 L4
         n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
         self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-ro owner Stephen due now readback:fixture-ro")
