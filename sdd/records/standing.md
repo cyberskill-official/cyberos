@@ -94,6 +94,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **Gate 2 path** (DEC-118): revision v0.8 to Gate 1, then the preview environment (its own authorization), the candidate and delivery manifest (T-READY01-01), Demo's evidence review, then the first Gate 2; T-PORT01-03 is outside its scope (F-01 answered no; spec-debt-DEC-118 paid by revision v0.8, PRG-922). Open: gate2-governing-revision, gate2-generated-scope, preview-environment.
 - **Before the first outside release, not now:** licence terms (DEC-192); the release channel, signing key and CI release build, and CyberSkill's switch to releases (DEC-193). Test installations use candidates (DEC-185).
 - **After the first Gate 2:** the AI model evaluation (T-PLAN03-04, -07 to -09); AI stays off by default meanwhile - DEC-194.
+- **First Gate 2 scope** leaves AC-06 and AC-27 to a later Gate 2, after the evaluation - DEC-195 (open: spec-debt-DEC-195).
 - REC-AUDIT-004's **completion gate** (section 6, G1 to G10) is confirmed and batches A to D are authorized; each fix one commit with a failing-first regression test, in implementer sessions - DEC-119.
 - The **attachment path** uses a private Storage bucket created by migration, staging first, main under DEC-066 - DEC-120.
 - REC-AUDIT-004's spec gaps (accessibility, pairing limits, pre-admission reads, reject verdict, kit as a product) go into **revision v0.8**; fixes needing no approved text go ahead now - DEC-121 (v08-audit4-gaps done: draft text in revision-v0.8.md section 6, PRG-754; each item awaiting Gate 1).
