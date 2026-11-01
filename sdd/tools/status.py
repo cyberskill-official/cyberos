@@ -448,18 +448,24 @@ if not open_items: print("  none tagged")
 # (0 = off) the row that resolves it names its source, readback-source:screenshot|api|cli, and cites that output
 READBACK = CFG["enforcement"]["readback_from_prg"]
 if READBACK:
-    # rows in time order, so a marker counts only from the row that writes it; a decision row is held to the rule from the
-    # cut-over row's time, as a progress row from its number (2026-11 local review, M2 and M3)
-    start = next((c[1][:16] for i, c, _ in prg if num(i) == READBACK), None)
+    # rows in time order (their real times, zone included), so a marker counts only from the row that writes it; within one
+    # minute progress rows first, where markers are written; a decision row is held from the cut-over row's time, a progress
+    # row from its number, and a decision row whose time cannot be read is held too (2026-11 local review M2, M3; PR #406
+    # review 5729099372 L1, L2)
+    FAR = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+    start = next((when(c[1]) for i, c, _ in prg if num(i) == READBACK), None)
     SOURCE = re.compile(r"(?<![\w-])readback-source:(?:screenshot|api|cli)(?![\w-])")
     marked = set()
-    for i, c, line in sorted(decs + prg, key=lambda r: (r[1][1][:16], r[0].startswith("PRG-"), num(r[0]))):
+    for i, c, line in sorted(decs + prg, key=lambda r: (when(r[1][1]) or FAR, not r[0].startswith("PRG-"), num(r[0]))):
         marked.update(re.findall(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line))
-        held = num(i) >= READBACK if i.startswith("PRG-") else start is not None and c[1][:16] >= start
-        if not held or SOURCE.search(line): continue
-        for m in TOKEN.finditer(line):
-            if m.group(1) == "resolves" and m.group(2) in marked:
-                fail(f"{i} resolves {m.group(2)}, which needs a read-back (readback:{m.group(2)}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
+        held = num(i) >= READBACK if i.startswith("PRG-") else start is not None and (when(c[1]) or FAR) >= start
+        closes = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "resolves"]
+        if held and not SOURCE.search(line):
+            for k in closes:
+                if k in marked:
+                    fail(f"{i} resolves {k}, which needs a read-back (readback:{k}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
+        # a resolve ends the marker: an item re-opened later needs its own readback:<id> (PR #406 review L4)
+        marked.difference_update(k for k in closes if not re.search(rf"(?<![\w-])readback:{re.escape(k)}(?![\w.-])", line))
 # REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
 # re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
 # warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
