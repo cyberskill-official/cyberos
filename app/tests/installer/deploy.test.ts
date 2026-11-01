@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DeployError, deployBuild, deployedDetail, deploymentUrl, writeBuildOutput } from "../../installer/deploy.mjs";
+import { DeployError, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, writeBuildOutput } from "../../installer/deploy.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
 
@@ -31,6 +31,43 @@ describe("the build output", () => {
     expect(() => writeBuildOutput(intoVercel.files, intoVercel.links, tmp())).toThrow(/inside \.vercel/);
     const nobuild = release({ edit: (x) => x.files.delete("app/config.json") });
     expect(() => writeBuildOutput(nobuild.files, new Map(), tmp())).toThrow(/no application build/);
+  });
+  it("gives each installation its own Next build keys, in every file that holds them (dist01-09-build-host)", () => {
+    const keys = { NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: "A".repeat(43) + "=", __NEXT_PREVIEW_MODE_ID: "4".repeat(32),
+      __NEXT_PREVIEW_MODE_SIGNING_KEY: "b".repeat(64), __NEXT_PREVIEW_MODE_ENCRYPTION_KEY: "d".repeat(64) };
+    const r = release({ edit: (x) => {
+      x.files.set("app/functions/mw.func/.vc-config.json", Buffer.from(JSON.stringify({ runtime: "edge", environment: keys }) + "\n"));
+      x.files.set("app-files/.next/server/server-reference-manifest.json", Buffer.from(`{"encryptionKey":"${keys.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`));
+      x.files.set("app-files/.next/prerender-manifest.json", Buffer.from(`{"previewModeId":"${keys.__NEXT_PREVIEW_MODE_ID}","x":"é"}`));
+      x.files.set("app/config.json", Buffer.from(`{"version":3,"routes":[{"has":[{"type":"cookie","value":"${keys.__NEXT_PREVIEW_MODE_ID}"}]}]}`));
+    } });
+    const install = () => {
+      const dir = tmp(); writeBuildOutput(r.files, r.links, dir);
+      return {
+        env: JSON.parse(readFileSync(join(dir, ".vercel", "output", "functions", "mw.func", ".vc-config.json"), "utf8")).environment,
+        manifest: readFileSync(join(dir, ".next", "server", "server-reference-manifest.json"), "utf8"),
+        prerender: readFileSync(join(dir, ".next", "prerender-manifest.json"), "utf8"),
+      };
+    };
+    const tmpOut = (rel: typeof r) => { const dir = tmp(); return writeBuildOutput(rel.files, rel.links, dir); };
+    const [a, b] = [install(), install()];
+    for (const [k, v] of Object.entries(keys)) {
+      expect(a.env[k]).not.toBe(v);
+      expect(a.env[k]).toHaveLength(v.length);
+      expect(a.env[k]).not.toBe(b.env[k]);   // never shared between two installations
+    }
+    expect(a.manifest).toBe(`{"encryptionKey":"${a.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY}"}`);
+    expect(a.prerender).toBe(`{"previewModeId":"${a.env.__NEXT_PREVIEW_MODE_ID}","x":"é"}`);   // other bytes unchanged
+    const cfg = readFileSync(join(tmpOut(r), "config.json"), "utf8");
+    expect(cfg).not.toContain(keys.__NEXT_PREVIEW_MODE_ID);   // the routing rule that names the preview id too
+    expect(buildKeySwaps(release().files).size).toBe(0);   // a build without them is written as it is
+    // a middleware that is no longer an edge function: the keys are still found in Next's manifests
+    const manifestsOnly = new Map([
+      ["app-files/.next/server/server-reference-manifest.json", Buffer.from(JSON.stringify({ encryptionKey: keys.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY }))],
+      ["app-files/.next/prerender-manifest.json", Buffer.from(JSON.stringify({ preview: { previewModeId: keys.__NEXT_PREVIEW_MODE_ID,
+        previewModeSigningKey: keys.__NEXT_PREVIEW_MODE_SIGNING_KEY, previewModeEncryptionKey: keys.__NEXT_PREVIEW_MODE_ENCRYPTION_KEY } }))],
+    ]);
+    expect([...buildKeySwaps(manifestsOnly).keys()].sort()).toEqual(Object.values(keys).sort());
   });
   it("reads the production URL from the CLI's output", () => {
     expect(deploymentUrl("Inspect: https://vercel.com/a/b\nProduction: https://sdd-x-1.vercel.app [2s]")).toBe("https://sdd-x-1.vercel.app");

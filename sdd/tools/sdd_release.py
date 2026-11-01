@@ -73,7 +73,7 @@ NAME = r"[A-Za-z0-9_@()\[\]+,=~-][A-Za-z0-9_@()\[\]+.,=~-]*"
 # .well-known, spaces and percent signs (PR #367 re-review H1); the forbidden names below still apply inside it
 OUTPUT = r"[^/\x00-\x1f\x7f]+"
 ALLOW = [re.compile(p) for p in (
-    rf"app/(config|builds|flags)\.json", rf"app/(static|functions|diagnostics)(/{OUTPUT})+", rf"{TRACED}(/{OUTPUT})+",
+    rf"app/(config|flags)\.json", rf"app/(static|functions)(/{OUTPUT})+", rf"{TRACED}(/{OUTPUT})+",
     r"migrations/\d{4}_[a-z0-9_]+\.sql",
     rf"installer(/{NAME})+",
     r"schema\.snapshot\.sql", r"privilege-catalog\.json", r"kit\.json", r"guide/operator\.md",
@@ -106,6 +106,7 @@ def path_refusal(path):
     if any(x.startswith(".env") for x in lparts): return "is an .env file"
     if ".vercel" in lparts: return "is a deployment's project link (.vercel)"
     if "/sdd/records/" in "/" + low + "/": return "is from sdd/records/"
+    if BUILD_RECORDS.fullmatch(path): return "is a record of the build, not part of the application"
     if any(("/" + a) in ("/" + low) for a in APPROVED): return "is an approved-subject file"
     if not any(p.fullmatch(path) for p in ALLOW): return "is outside the release allow-list"
     return None
@@ -341,6 +342,17 @@ def drop_env_files(app):
     return gone
 
 
+# vercel build's own records of the build, which vercel deploy --prebuilt does not need (builds.json is optional to it):
+# they name the build host's paths and command line (__private/trace more than a thousand times; dist01-09-build-host)
+BUILD_RECORDS = re.compile(r"app/(builds\.json|diagnostics/.*|static/_next/__private/.*)")
+
+
+def drop_build_records(app, links):
+    """Remove BUILD_RECORDS members from `app` and `links` in place."""
+    for m in (app, links):
+        for name in [n for n in m if BUILD_RECORDS.fullmatch(n)]: del m[name]
+
+
 def traced_files(app_build, items):
     """{app-files/<path>: (bytes, executable)} for the traced_paths of `items`, read from the build's project directory
     (the parent of <project>/.vercel/output); a path missing there, or resolving outside it, is refused."""
@@ -452,7 +464,12 @@ def members(version, rev, app_build, catalog, notes, candidate=False, not_before
     files["privilege-catalog.json"] = (catalog_json(catalog), False)
     files["release-notes.md"] = (notes, False)
     app, links = app_output(app_build, not_before)
+    drop_build_records(app, links)
     drop_env_files(app)
+    # the output names the directory it was built in: a release (not a candidate) is built on CI, never on a person's
+    # machine, so it carries the runner's path rather than someone's home directory (dist01-09-build-host)
+    if not candidate and os.environ.get("GITHUB_ACTIONS") != "true":
+        raise ReleaseError("a release that is not a candidate is built on CI (GITHUB_ACTIONS=true), not on a person's machine")
     files.update(app)
     files.update(traced_files(app_build, ((n, d) for n, (d, _) in app.items())))
     check(files, links)   # before the manifest, so a refused file never gets a digest
