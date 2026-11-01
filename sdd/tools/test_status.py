@@ -1112,6 +1112,46 @@ class StatusCheck(unittest.TestCase):
         d = self.dec("Fixture decision closing it resolves:fixture-dm with no-readback-source:cli-ish", t="2099-01-01 10:03 +07")   # M2, L4
         self.assertFails(rf"FAIL — {d} resolves fixture-dm, which needs a read-back")
 
+    def test_readback_uses_real_times_and_a_resolve_ends_the_marker(self):   # PR #406 review 5729099372 L1, L2, L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-z owner Stephen due now readback:fixture-z", t="2099-01-01 22:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-z owner tester due now", t="2099-01-01 22:00 +07")
+        # L1: 15:30 +00 is 22:30 +07, after the cut-over, though its text sorts before it
+        d = self.dec("Fixture decision resolves:fixture-z", t="2099-01-01 15:30 +00")
+        self.assertFails(rf"FAIL — {d} resolves fixture-z, which needs a read-back")
+
+    def test_readback_a_decision_marker_counts_for_its_whole_minute(self):   # 2026-11 local review L1
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-m owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("Fixture decision opens pending:fixture-m readback:fixture-m", t="2099-01-01 10:02 +07")
+        p = self.prg("Fixture: closed in the same minute", "reported complete", "Claude", "resolves:fixture-m", t="2099-01-01 10:02 +07")
+        self.assertFails(rf"FAIL — {p} resolves fixture-m, which needs a read-back")
+
+    def test_readback_holds_a_decision_whose_time_or_the_cut_overs_cannot_be_read(self):   # local review L2, L3
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row, its time unreadable", "reported complete", "Claude", "pending:fixture-u owner Stephen due now readback:fixture-u", t="1 Jan 2099 10:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-u owner tester due now", t="2099-01-01 10:01 +07")
+        d = self.dec("Fixture decision resolves:fixture-u", t="2099-01-01 10:05 +07")
+        self.assertFails(rf"FAIL — {d} resolves fixture-u, which needs a read-back")
+
+    def test_a_resolving_row_that_quotes_the_marker_still_ends_it(self):   # local review L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-q owner Stephen due now readback:fixture-q")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-q readback-source:api (the item carried readback:fixture-q)")
+        self.prg("Fixture: re-opened", "reported complete", "Claude", "pending:fixture-q owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-q")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_re_opened_item_without_its_marker_closes_plainly(self):   # PR #406 review 5729099372 L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-ro owner Stephen due now readback:fixture-ro")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-ro readback-source:api (gh api output)")
+        self.prg("Fixture: re-opened, nothing to read back now", "reported complete", "Claude", "pending:fixture-ro owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-ro")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
     def test_a_records_diet_cut_over_past_the_last_row_fails(self):   # REC-AUDIT-004 F-066 for the DEC-155 keys
         for key in ("session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):
             with self.subTest(key):
