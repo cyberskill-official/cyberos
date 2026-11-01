@@ -23,10 +23,24 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
  *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
  *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. */
-export const Gate = ({ state, role = false }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean }) => {
+export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
-  return <main>{state === "signed-out" ? <SignInPrompt /> : <p>Something went wrong.</p>}</main>;
+  return <main>{state === "signed-out" ? <><SignInReason reason={signin} /><SignInPrompt /></> : <p>Something went wrong.</p>}</main>;
+};
+/** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
+ *  per known value, never the value itself, so the address cannot put words on the page. */
+const SIGNIN_REASONS: Record<string, string> = {
+  expired: "Your session expired after 7 days without use. Sign in again.",
+  "missing-code": "Sign-in did not finish. Try again.",
+  failed: "Sign-in did not finish. Try again.",
+  "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",
+  "not-configured": "Sign-in is not set up on this installation yet. Tell the person who runs it.",
+  "users-row-failed": "Your account could not be recorded. Tell the person who runs this installation.",
+};
+const SignInReason = ({ reason }: { reason?: string }) => {
+  const text = reason ? SIGNIN_REASONS[reason] : undefined;
+  return text ? <p role="alert">{text}</p> : null;
 };
 /** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
  *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
@@ -34,7 +48,7 @@ const SignInPrompt = () => {
   let name: string | null;
   try { name = organizationName(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
-    return <p>Sign in to continue. <a href="/auth/signin">Sign in with your Google work account</a> <span role="note">(the organization name is not configured: {e.message})</span></p>;
+    return <p>Sign in to continue. <a href="/auth/signin">Sign in with your Google work account</a> <span role="note">(the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"})</span></p>;
   }
   return <p>Sign in to continue. <a href="/auth/signin">Sign in with your {name} Google account</a></p>;
 };

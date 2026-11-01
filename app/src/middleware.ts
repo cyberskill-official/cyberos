@@ -25,7 +25,12 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     // a missing or malformed NEXT_PUBLIC_SUPABASE_URL, or a malformed APP_ORIGIN when set (T-DIST01-01): every response is refused 503 naming the variable,
     // with the same headers and a connect-src of the application only, never a bare 500
     if (!(e instanceof InstallationConfigError)) throw e;
-    const res = NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });
+    // a browser asking for a page gets a short page naming the variable, an API client the JSON (PR #361 review N2)
+    const page = !path.startsWith("/api/") && (req.headers.get("accept") ?? "").includes("text/html");
+    const res = page
+      ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>Not configured</title><p>This application is not configured yet: ${e.variable} is ${e.reason === "missing" ? "not set" : "malformed"}. Tell the person who runs it.</p>`,
+          { status: 503, headers: { "content-type": "text/html; charset=utf-8" } })
+      : NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });
     for (const [k, v] of Object.entries(securityHeaders({ nonce: newNonce(), host, dev, connect: [] }))) res.headers.set(k, v);
     return res;
   }

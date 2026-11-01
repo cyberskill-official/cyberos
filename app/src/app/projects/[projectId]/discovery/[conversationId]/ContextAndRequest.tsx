@@ -121,11 +121,12 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
                 : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
                 : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
               {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
-              {(job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <>{" "}<button onClick={() => void cancel()}>Cancel request</button></>}
               {" "}Manual editing stays fully available.
             </p>
           )}
       </div>
+      {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
+      {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
   );
 }

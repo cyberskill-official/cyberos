@@ -7,9 +7,9 @@ import { ItemList, when, type Item } from "@/ui/ItemList";
 
 type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[] }> }) {
   const actorId = await currentUserId();
-  if (!actorId) return <Gate state="signed-out" />;
+  if (!actorId) { const signin = (await searchParams)?.signin; return <Gate state="signed-out" signin={typeof signin === "string" ? signin : undefined} />; }
   const db = transitionClient();
   const { data, error } = await db.rpc("my_projects", { p_actor: actorId });
   if (error) console.error("home: my_projects failed:", error.message);

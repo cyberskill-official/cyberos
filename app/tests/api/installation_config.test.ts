@@ -179,6 +179,28 @@ describe("a missing configuration value refuses by name instead of failing the r
     expect(html).toContain(ENV.organizationName);
     expect(html).toContain('href="/auth/signin"');   // sign-in needs only the sign-in domain, so the way in stays
     expect(html).not.toContain("Example Organization");
+    expect(html).not.toContain("installation configuration:");   // the variable's name, not the whole error text (PR #361 review N4)
+  });
+
+  it("the signed-out page says why the last sign-in ended, in fixed words, never echoing the address (PR #364 review L1)", () => {
+    process.env[ENV.organizationName] = "Example Organization";
+    expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "wrong-domain" }))).toContain("not in this organization&#x27;s domain");
+    expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "expired" }))).toContain("Your session expired");
+    const odd = renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "<b>pwned</b>" }));
+    expect(odd).not.toContain("pwned");
+    expect(odd).not.toContain('role="alert"');
+  });
+
+  it("a browser asking for a page gets a short page naming the variable, an API client the JSON (PR #361 review N2)", async () => {
+    delete process.env[ENV.supabaseUrl];
+    const page = await middleware(new NextRequest("https://sdd.example.org/", { headers: { host: "sdd.example.org", accept: "text/html,application/xhtml+xml" } }));
+    expect(page.status).toBe(503);
+    expect(page.headers.get("content-type")).toContain("text/html");
+    const html = await page.text();
+    expect(html).toContain(`${ENV.supabaseUrl} is not set`);
+    expect(page.headers.get("x-content-type-options")).toBe(NOSNIFF);
+    const api = await middleware(new NextRequest("https://sdd.example.org/api/v1/projects", { headers: { host: "sdd.example.org", accept: "text/html" } }));
+    expect((await api.json()).error).toBe("CONFIGURATION");
   });
 
   it("a malformed APP_ORIGIN is refused 503 by name in the middleware; an unset one is not", async () => {
