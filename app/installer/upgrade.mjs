@@ -188,7 +188,8 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
 
 /**
  * Restore an upgrade's backup onto a new, empty database: the release it was taken from is applied without the first-owner
- * step, then the backup is loaded and the installation verified. Returns {steps, checks, outcome}.
+ * step, then the backup is loaded and the installation verified. Returns {steps, checks, lost, outcome}: `lost` holds the
+ * hash of every stored file accepted as lost with acceptMissing (review L-b of PR #384).
  */
 export async function restore({ release, values, catalog, connect, runCli, runVercel, fetch, backupDir, manifestSha256, objectsDir = null, acceptMissing = null, log = () => {}, ambient = process.env }) {
   const ca = (await import("node:fs")).readFileSync(values.SDD_DATABASE_CA_FILE, "utf8");
