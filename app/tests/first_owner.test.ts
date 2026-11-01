@@ -56,15 +56,13 @@ async function freshInstallation() {
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null);`);
 }
 
-// the first-owner step happens once per installation: it runs on PGlite, never on shared staging, where a run leaves an
-// immutable decision and an S (staging run 2026-11-02); on real Supabase it is shown by the install rehearsal (T-DIST01-09 run 2)
-beforeAll(async () => { if (REMOTE) return; db = await open(); await freshInstallation(); });
+beforeAll(async () => { db = await open(); await freshInstallation(); });
 afterAll(async () => {
   if (REMOTE && ids.length) await db.query(`delete from auth.users where id = any($1::uuid[])`, [ids]);
-  await db?.close?.();
+  await db.close?.();
 });
 
-describe.skipIf(REMOTE)("installation settings (ADR-009 Decision 4: readable by no client role)", () => {
+describe("installation settings (ADR-009 Decision 4: readable by no client role)", () => {
   it("is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions", async () => {
     const t = (await db.query<{ relname: string; rls: boolean; policies: number }>(`
       select c.relname::text, c.relrowsecurity as rls, (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
@@ -111,7 +109,7 @@ describe.skipIf(REMOTE)("installation settings (ADR-009 Decision 4: readable by 
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
+describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
   it("another email, an unverified email, an AI or service identity, a person without a users row", async () => {
     const before = await recorded();
     expect(await firstOwner(await person("someone.else@example.test"))).toEqual({ status: "refused", reason: "other-email" });
@@ -138,7 +136,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 refusals record nothing (plan section 6 DIST
   });
 });
 
-describe.skipIf(REMOTE)("existing installations (CyberSkill's main and pilot already have an S)", () => {
+describe("existing installations (CyberSkill's main and pilot already have an S)", () => {
   it("an installation with a current S is closed, configured or not, and records nothing", async () => {
     await withRollback(db, async () => {
       await seed(db);   // Stephen is S, as on main and pilot since the SQL-editor bootstrap
@@ -154,7 +152,7 @@ describe.skipIf(REMOTE)("existing installations (CyberSkill's main and pilot alr
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
+describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
   it("the function serializes the step: the settings table lock is taken before any state is read", () => {
     const src = readFileSync(join(__dirname, "..", "supabase", "migrations", "0094_first_owner.sql"), "utf8");
     const body = src.slice(src.indexOf("create or replace function first_owner("));
@@ -178,7 +176,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins yield one S", 
   });
 });
 
-describe.skipIf(REMOTE)("PR #364 review: the configured email and the provider's verification", () => {
+describe("PR #364 review: the configured email and the provider's verification", () => {
   it("medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses", async () => {
     await withRollback(db, async () => {
       await db.query(`delete from installation_settings`);
@@ -245,7 +243,7 @@ describe.skipIf(REMOTE)("PR #364 review: the configured email and the provider's
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision", () => {
+describe("AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision", () => {
   let owner: string; let first: Json; let req: string;
 
   it("admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log", async () => {
@@ -312,7 +310,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 the first verified sign-in of the configured
   });
 });
 
-describe.skipIf(REMOTE)("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
+describe("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
   it("no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value", () => {
     const dir = join(__dirname, "..", "supabase", "migrations");
     for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql"))) expect(readFileSync(join(dir, f), "utf8"), f).not.toMatch(/bootstrap-s/);
@@ -320,9 +318,9 @@ describe.skipIf(REMOTE)("bootstrap-s.sql stays out of the release (ADR-009 Decis
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins on staging (remote mode only; last, as it resets the branch)", () => {
+describe("AC-DIST-08 two concurrent first sign-ins on staging (remote mode only; last, as it resets the branch)", () => {
   it.skipIf(!REMOTE)("B's first sign-in waits for A's open transaction, then sees A's S and is refused", async () => {
-    await db?.close?.(); db = await open(); await freshInstallation();   // the staging reset: no S, no decision, no settings row
+    await db.close?.(); db = await open(); await freshInstallation();   // the staging reset: no S, no decision, no settings row
     await setEmail("owner@example.test");
     // B signs in with another email (hosted Supabase Auth keeps one account per email); the lock is taken and "closed" is
     // checked before the email, so B still waits for A and is refused as closed
