@@ -444,6 +444,22 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
+# LSN-023, DEC-191: an item marked readback:<id> closes only on read-back output, so from enforcement.readback_from_prg on
+# (0 = off) the row that resolves it names its source, readback-source:screenshot|api|cli, and cites that output
+READBACK = CFG["enforcement"]["readback_from_prg"]
+if READBACK:
+    # rows in time order, so a marker counts only from the row that writes it; a decision row is held to the rule from the
+    # cut-over row's time, as a progress row from its number (2026-11 local review, M2 and M3)
+    start = next((c[1][:16] for i, c, _ in prg if num(i) == READBACK), None)
+    SOURCE = re.compile(r"(?<![\w-])readback-source:(?:screenshot|api|cli)(?![\w-])")
+    marked = set()
+    for i, c, line in sorted(decs + prg, key=lambda r: (r[1][1][:16], r[0].startswith("PRG-"), num(r[0]))):
+        marked.update(re.findall(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line))
+        held = num(i) >= READBACK if i.startswith("PRG-") else start is not None and c[1][:16] >= start
+        if not held or SOURCE.search(line): continue
+        for m in TOKEN.finditer(line):
+            if m.group(1) == "resolves" and m.group(2) in marked:
+                fail(f"{i} resolves {m.group(2)}, which needs a read-back (readback:{m.group(2)}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
 # REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
 # re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
 # warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
@@ -1000,7 +1016,7 @@ for k, v in starts_cfg:
 # the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
 last_dec = max((num(i) for i, _, _ in decs), default=0)
 for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec",
-          "session_row_from_prg", "row_chars_from_prg"):   # DEC-155's two: 0 (off) passes
+          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):   # DEC-155's two and DEC-191's: 0 (off) passes
     v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
     if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
 # standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)

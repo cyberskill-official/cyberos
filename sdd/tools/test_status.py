@@ -55,7 +55,7 @@ class StatusCheck(unittest.TestCase):
         # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
         # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml)
         cfg = cls.root / "sdd/sdd.toml"
-        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
+        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
@@ -1089,8 +1089,31 @@ class StatusCheck(unittest.TestCase):
         p = self.prg("archive: fixture prose that begins like a carry row", "reported complete", "Claude", "detail " * 120)
         self.assertFails(rf"FAIL — {p} is \d+ characters, over enforcement.row_chars_fail 800")
 
+    def test_an_item_marked_readback_closes_only_with_its_source(self):   # DEC-191, LSN-023
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: an item closed on read-back output", "reported complete", "Claude", "pending:fixture-rb1 owner Stephen due now readback:fixture-rb1")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-rb1 readback-source:screenshot (Stephen's screenshot in session)")
+        self.prg("Fixture: an unmarked item", "reported complete", "Claude", "pending:fixture-plain owner Claude due now")
+        self.prg("Fixture: closed in prose", "reported complete", "Claude", "resolves:fixture-plain")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.prg("Fixture: another marked item", "reported complete", "Claude", "pending:fixture-rb2 owner Stephen due now readback:fixture-rb2")
+        bad = self.prg("Fixture: closed on someone's word", "reported complete", "Claude", "resolves:fixture-rb2 readback-source:memory")
+        self.assertFails(rf"FAIL — {bad} resolves fixture-rb2, which needs a read-back \(readback:fixture-rb2\), without readback-source")
+
+    def test_readback_holds_decision_rows_and_reads_rows_in_time_order(self):   # DEC-191; 2026-11 local review M2, M3, L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-dm owner Stephen due now readback:fixture-dm", t="2099-01-01 10:00 +07")
+        self.prg("Fixture: an unmarked item closed", "reported complete", "Claude", "resolves:fixture-late", t="2099-01-01 10:01 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-rb owner tester due now", t="2099-01-01 10:02 +07")
+        self.dec("Fixture decision naming readback:fixture-late after it closed", t="2099-01-01 10:02 +07")   # M3: no failure for the earlier row
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        d = self.dec("Fixture decision closing it resolves:fixture-dm with no-readback-source:cli-ish", t="2099-01-01 10:03 +07")   # M2, L4
+        self.assertFails(rf"FAIL — {d} resolves fixture-dm, which needs a read-back")
+
     def test_a_records_diet_cut_over_past_the_last_row_fails(self):   # REC-AUDIT-004 F-066 for the DEC-155 keys
-        for key in ("session_row_from_prg", "row_chars_from_prg"):
+        for key in ("session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):
             with self.subTest(key):
                 try:
                     self.set_enforcement(**{key: 100000})
