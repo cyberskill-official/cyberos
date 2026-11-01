@@ -139,7 +139,8 @@ describe("AC-DIST-05: refused before any connection", () => {
   });
   it("an archive member outside the allow-list or with a parent path", async () => {
     for (const [name, reason] of [["../outside.sql", /not a plain relative path/], ["sdd/records/progress.md", /sdd\/records/], ["app/.env", /\.env file/],
-      ["installer/.hidden", /outside the release allow-list/]] as const) {
+      ["installer/.hidden", /outside the release allow-list/], ["app/builds.json", /record of the build/],
+      ["app/static/_next/__private/trace", /record of the build/], ["app/diagnostics/trace", /record of the build/]] as const) {
       const archive = tarGz([{ name, data: Buffer.from("x") }]);
       refusedWithoutConnection(await run(install, archive), reason);
     }

@@ -4,7 +4,8 @@
 The archive's list equals the allow-list; a seeded sdd/records/ file, approved-subject file, .env file, .git directory or
 deny-listed value fails the build; release.json's digests match the files; a test key signs, the verifier accepts, and a
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
-import gzip, hashlib, io, json, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+import gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +43,25 @@ class Builder(unittest.TestCase):
         files, links = sdd_release.members(**args)
         self.links = links
         return files, sdd_release.archive_bytes(files, links)
+
+    def test_the_build_records_stay_out_and_a_release_is_built_on_ci(self):
+        # dist01-09-build-host: vercel build's records name the build host's paths and command line
+        (self.app / "builds.json").write_text('{"argv": ["/Users/someone/.nvm/bin/node"]}\n')
+        (self.app / "diagnostics").mkdir(); (self.app / "diagnostics" / "cli_traces.json").write_text("[]\n")
+        (self.app / "static" / "_next" / "__private").mkdir(parents=True); (self.app / "static" / "_next" / "__private" / "trace").write_text("[]\n")
+        files, _ = self.build()
+        self.assertFalse([n for n in files if n.startswith(("app/builds.json", "app/diagnostics/", "app/static/_next/__private/"))])
+        # a failed vercel build still writes config.json; builds.json is where it says so (review 5726958278 M1)
+        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json"):
+            (self.app / "builds.json").write_text(failed)
+            with self.assertRaisesRegex(ReleaseError, "failed vercel build|not JSON"): self.build()
+        (self.app / "builds.json").write_text('{"builds": [{"use": "@vercel/next"}]}')
+        self.assertIn("app/static/page.js", files)
+        for bad in ("app/builds.json", "app/diagnostics/x", "app/static/_next/__private/trace"):
+            self.assertIsNotNone(sdd_release.path_refusal(bad), bad)
+        with mock.patch.dict(os.environ, clear=False) as env:
+            env.pop("GITHUB_ACTIONS", None)
+            with self.assertRaisesRegex(ReleaseError, "built on CI"): self.build(candidate=False)
 
     def test_the_archive_list_equals_the_allow_list_and_release_json(self):
         files, data = self.build()
@@ -289,6 +309,7 @@ class Builder(unittest.TestCase):
             sdd_release.git = real
 
     def test_only_a_candidate_may_lack_the_installer_and_operator_guide(self):
+        ci = mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}); ci.start(); self.addCleanup(ci.stop)
         self.build(candidate=False)   # both committed (T-DIST01-08): a release builds
         real = sdd_release.GUIDE
         try:

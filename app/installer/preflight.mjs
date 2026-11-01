@@ -62,7 +62,7 @@ export function checkTools(run, nodeVersion = process.versions.node) {
 const NAME = "[A-Za-z0-9_@()\\[\\]+,=~-][A-Za-z0-9_@()\\[\\]+.,=~-]*";
 const OUTPUT = "[^/\\x00-\\x1f\\x7f]+";
 const ALLOW = [
-  "app/(config|builds|flags)\\.json", `app/(static|functions|diagnostics)(/${OUTPUT})+`, `app-files(/${OUTPUT})+`,
+  "app/(config|flags)\\.json", `app/(static|functions)(/${OUTPUT})+`, `app-files(/${OUTPUT})+`,
   "migrations/\\d{4}_[a-z0-9_]+\\.sql", `installer(/${NAME})+`,
   "schema\\.snapshot\\.sql", "privilege-catalog\\.json", "kit\\.json", "guide/operator\\.md",
   "release-notes\\.md", "licence-notice\\.md", "release\\.json",
@@ -79,6 +79,8 @@ export function pathRefusal(path) {
   if (lparts.some((x) => x.startsWith(".env"))) return "is an .env file";
   if (lparts.includes(".vercel")) return "is a deployment's project link (.vercel)";
   if (`/${low}/`.includes("/sdd/records/")) return "is from sdd/records/";
+  // vercel build's records of the build (sdd_release.py BUILD_RECORDS, dist01-09-build-host)
+  if (/^app\/(builds\.json|diagnostics\/.*|static\/_next\/__private\/.*)$/s.test(path)) return "is a record of the build, not part of the application";
   if (APPROVED.some((a) => `/${low}`.includes(`/${a}`))) return "is an approved-subject file";
   if (!ALLOW.some((re) => re.test(path))) return "is outside the release allow-list";
   return null;
