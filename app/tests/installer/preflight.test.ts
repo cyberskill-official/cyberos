@@ -153,6 +153,14 @@ describe("AC-DIST-05: refused before any connection", () => {
     refusedWithoutConnection(await run(install, archiveOf(out)), /symlink/);
     const loop = release({ edit: (x) => { x.links.set("app/static/a", "b"); x.links.set("app/static/b", "a"); x.manifest.links = [...x.links].sort().map(([path, target]) => ({ path, target })); } });
     refusedWithoutConnection(await run(install, archiveOf(loop)), /link cycle|does not resolve/);
+    // a loop through two directory links, neither pointing above itself, as sdd_release.py refuses it (review 6450259306 L1)
+    const two = release({ edit: (x) => {
+      x.files.set("app/functions/a/x.func/index.js", Buffer.from("1\n")); x.files.set("app/functions/b.func/index.js", Buffer.from("2\n"));
+      x.links.set("app/functions/a/l", "../b.func"); x.links.set("app/functions/b.func/m", "../a");
+      x.manifest.files = [...x.files].sort(([p], [q]) => (p < q ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length }));
+      x.manifest.links = [...x.links].sort().map(([path, target]) => ({ path, target }));
+    } });
+    refusedWithoutConnection(await run(install, archiveOf(two)), /loop of directory links/);
   });
   it("a signature with the wrong namespace (a kit signature is not a release signature)", () => {
     const archive = archiveOf(release());

@@ -124,7 +124,23 @@ function linkRefusal(name, target, links, files) {
   let out;
   try { out = resolveLink(name, links, files); } catch (e) { return `is a symlink that does not resolve inside the release (${e.message})`; }
   if (out !== top && !out.startsWith(`${top}/`)) return `is a symlink out of ${top}/`;
+  if (!files.has(out) && dirLinkLoop(name, links, files)) return "is a symlink in a loop of directory links";
   return null;
+}
+
+/** sdd_release.py _dir_link_loop: the directory link `name` shows, at any depth through other links, a link leading back to
+ *  it, so a walker following directory links would never end (PR #367 review 6450259306 L1: a loop through two links). */
+function dirLinkLoop(name, links, files) {
+  const targetDir = (l) => { let o; try { o = resolveLink(l, links, files); } catch { return null; } return files.has(o) ? null : o; };
+  const seen = new Set(); const todo = [name];
+  while (todo.length) {
+    const o = targetDir(todo.pop());
+    if (o === null) continue;
+    for (const m of links.keys()) {
+      if (m.startsWith(`${o}/`) && !seen.has(m)) { if (m === name) return true; seen.add(m); todo.push(m); }
+    }
+  }
+  return false;
 }
 
 // ---------- archive reading (gzip tar, USTAR as the release tool writes it) ----------
