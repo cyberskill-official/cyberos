@@ -49,7 +49,7 @@ Sources are cited by row ID. Owner names follow the ledger: implementer = Claude
 
 ## Monthly review
 
-When: first working day of each month (next: Monday 2026-11-02). Who: Stephen and Demo. Input: `python3 sdd/tools/status.py`, run at the current head of impl/first-wave.
+When: first working day of each month (next: Tuesday 2026-12-01). Who: Stephen and Demo. Input: `python3 sdd/tools/status.py`, run at the current head of impl/first-wave.
 
 Agenda
 1. Metrics from status.py, each compared with the previous review:
@@ -97,3 +97,13 @@ Record each review leaves
 - 2026-11-01: LSN-025 to LSN-033 entered by the 2026-11 monthly review (D4, Stephen's answer in session: "Yes, all nine").
 - 2026-11-01: LSN-029 — closed. Control: AGENTS.md's remediation-wave conventions state that test data is synthetic and low-entropy (c82858d3), with gitleaks in sdd/tools/precheck.sh and the gate's secret preflight as the backstop.
 - 2026-11-01: LSN-031 — closed. Control: AGENTS.md's remediation-wave conventions state DEC-182, one gate run per task (c82858d3).
+- 2026-11-02: LSN-025 — correction (PR #407 review 5729337492 L4): the values were split wrongly by the agent's first script, not by hand (PRG-1398); the lesson and its control stand.
+- 2026-11-02: LSN-029 — correction (review L5): its source is PR #402's description, which records the real build key used as test data and the gitleaks catch; PRG-1438 to PRG-1443 record the pull request, not the incident.
+- 2026-11-02: LSN-031 — correction (review L6): the AGENTS.md bullet carries DEC-182's full wording from cdab1c96; c82858d3 added it.
+- 2026-11-02: LSN-009 — closed by the 2026-11 monthly review (D5): its control, agenda item 4's monthly sample of gate and evidence reviews, ran (PRG-1479); RV5 (5410125939) and RV6 (5416947297) judged thin and logged as historical, no action; Demo agreed (reply relayed by Stephen).
+- 2026-11-02: LSN-013 — closed by the review (D5) on its controls (archive_evidence.py, the gate's verify step, status.py §9g), with Demo's condition (as relayed by Stephen): the backfill of the stored reports of SDD-PILOT-01, SDD-PLAN-02's code tasks and SDD-DIST-01, and their [evidence] configuration, is tracked as evidence-backfill (PRG-1480).
+- 2026-11-02: LSN-019 — closed (D5). Control: docs/guide/reviewer.md's own hash run and personal statement, with C-36; the human part stays in LSN-009's monthly sample.
+- 2026-11-02: LSN-021 — closed (D5). Control: batching under C-37 v0.6, one branch and one pull request per feature (AGENTS.md remediation-wave conventions).
+- 2026-11-02: LSN-023 — closed (D5). Control: DEC-191's read-back token, enforced by status.py from PRG-1463 with its tests (PR #406, PR #407). Demo's note (as relayed): a one-off fact written without opening an item still rests on the AGENTS.md rule and review.
+- 2026-11-02: LSN-024 — closed (D5). Control: the .sdd/session.lock arrival rule and status.py's possibly-live warning; no recurrence since PRG-1084.
+- 2026-11-02: LSN-031 — Demo's note (D4, as relayed by Stephen): the pack's control also proposed reporting gate runs per pull request as a monthly metric; it is tracked as gate-runs-metric (PRG-1480), not part of the closed control.

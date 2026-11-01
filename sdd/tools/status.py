@@ -474,7 +474,10 @@ if READBACK:
                     if k in marked:
                         fail(f"{i} resolves {k}, which needs a read-back (readback:{k}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
             # a resolve ends the marker, unless the same row re-opens the item with it (PR #406 review L4)
-            reopened = {m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "pending"} & set(MARK.findall(line))
+            # re-opened means a pending:<id> after the row's last resolves:<id>, as the open-items pass reads it (PR #407 review L1)
+            last = {}
+            for m in TOKEN.finditer(line): last[m.group(2)] = m.group(1)
+            reopened = {k for k, kind in last.items() if kind == "pending"} & set(MARK.findall(line))
             marked -= {k for k in closes if k not in reopened}
 # REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
 # re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
