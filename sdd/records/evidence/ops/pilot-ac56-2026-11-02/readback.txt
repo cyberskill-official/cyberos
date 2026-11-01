@@ -1,0 +1,3 @@
+read 2026-11-01T22:16:23.014Z pilot draft versions of the last 3 hours:
+{"email":"thai-anh.trinh@cyberskill.world","project":"CyberOS — SDD (first project)","draft":"test","version":1,"kind":"accepted","content":{"a":1},"created_at_plus07":"2026-11-02 05:10:26"}
+{"email":"demo@cyberskill.world","project":"CyberOS — SDD (first project)","draft":"test","version":2,"kind":"accepted","content":{"a":1,"b":2},"created_at_plus07":"2026-11-02 05:15:39"}
