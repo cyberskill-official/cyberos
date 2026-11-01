@@ -48,6 +48,7 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
 
 /** The auth.users stand-in on PGlite (Supabase has the real table; there the statement does nothing). */
 async function freshInstallation() {
+  if (REMOTE) return;   // hosted Supabase has the real tables and grants no CREATE in auth (staging run 2026-11-02)
   await db.exec(`
     create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
       is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);

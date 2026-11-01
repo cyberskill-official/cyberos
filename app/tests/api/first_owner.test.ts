@@ -72,7 +72,8 @@ const recorded = async () => (await db.query<{ a: number; d: number; u: number }
 beforeAll(async () => {
   authEnv();
   db = await open();
-  await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+  // the stand-in tables on PGlite only: hosted Supabase has the real ones and grants no CREATE in auth (staging run 2026-11-02)
+  if (!process.env.STAGING_DATABASE_URL) await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
     is_anonymous boolean not null default false, role text default 'authenticated');
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
