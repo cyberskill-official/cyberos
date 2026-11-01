@@ -448,10 +448,15 @@ if not open_items: print("  none tagged")
 # (0 = off) the row that resolves it names its source, readback-source:screenshot|api|cli, and cites that output
 READBACK = CFG["enforcement"]["readback_from_prg"]
 if READBACK:
+    # rows in time order, so a marker counts only from the row that writes it; a decision row is held to the rule from the
+    # cut-over row's time, as a progress row from its number (2026-11 local review, M2 and M3)
+    start = next((c[1][:16] for i, c, _ in prg if num(i) == READBACK), None)
+    SOURCE = re.compile(r"(?<![\w-])readback-source:(?:screenshot|api|cli)(?![\w-])")
     marked = set()
-    for i, c, line in decs + prg:
+    for i, c, line in sorted(decs + prg, key=lambda r: (r[1][1][:16], r[0].startswith("PRG-"), num(r[0]))):
         marked.update(re.findall(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)", line))
-        if not i.startswith("PRG-") or num(i) < READBACK or re.search(r"readback-source:(?:screenshot|api|cli)\b", line): continue
+        held = num(i) >= READBACK if i.startswith("PRG-") else start is not None and c[1][:16] >= start
+        if not held or SOURCE.search(line): continue
         for m in TOKEN.finditer(line):
             if m.group(1) == "resolves" and m.group(2) in marked:
                 fail(f"{i} resolves {m.group(2)}, which needs a read-back (readback:{m.group(2)}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
