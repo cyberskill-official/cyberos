@@ -97,3 +97,6 @@ Record each review leaves
 - 2026-11-01: LSN-025 to LSN-033 entered by the 2026-11 monthly review (D4, Stephen's answer in session: "Yes, all nine").
 - 2026-11-01: LSN-029 — closed. Control: AGENTS.md's remediation-wave conventions state that test data is synthetic and low-entropy (c82858d3), with gitleaks in sdd/tools/precheck.sh and the gate's secret preflight as the backstop.
 - 2026-11-01: LSN-031 — closed. Control: AGENTS.md's remediation-wave conventions state DEC-182, one gate run per task (c82858d3).
+- 2026-11-02: LSN-025 — correction (PR #407 review 5729337492 L4): the values were split wrongly by the agent's first script, not by hand (PRG-1398); the lesson and its control stand.
+- 2026-11-02: LSN-029 — correction (review L5): its source is PR #402's description, which records the real build key used as test data and the gitleaks catch; PRG-1438 to PRG-1443 record the pull request, not the incident.
+- 2026-11-02: LSN-031 — correction (review L6): the AGENTS.md bullet carries DEC-182's full wording from cdab1c96; c82858d3 added it.
