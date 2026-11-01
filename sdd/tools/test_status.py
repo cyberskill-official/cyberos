@@ -204,8 +204,8 @@ class StatusCheck(unittest.TestCase):
 
     def test_binding_row_satisfies_the_check(self):   # a task outside [evidence] packages: binding alone, no stored report
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
@@ -214,26 +214,26 @@ class StatusCheck(unittest.TestCase):
     # (rows from enforcement.checks_from_prg on)
     def test_binding_without_checks_fails(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
-        self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
+        self.assertFails(r"task:T-PLAN02-07 reported complete but neither its row nor its binding row names the checks run")
 
     def test_a_placeholder_checks_value_fails(self):   # review 6130228167 lows: checks:x names no checks
         for value in ("x", "x.", "tbd"):
             with self.subTest(value):
                 try:
                     self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-                    self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-                    self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:{value}")
+                    self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+                    self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:{value}")
                     self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
-                    self.assertFails(r"task:T-PLAN02-05 reported complete but neither its row nor its binding row names the checks run")
+                    self.assertFails(r"task:T-PLAN02-07 reported complete but neither its row nor its binding row names the checks run")
                 finally:
                     self.tearDown()
 
     def test_an_empty_completion_field_fails(self):
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
-        self.assertFails(r"task:T-PLAN02-05 reported complete with an empty `deviations:`")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
+        self.assertFails(r"task:T-PLAN02-07 reported complete with an empty `deviations:`")
 
     def test_binding_to_an_unknown_commit_fails(self):
         self.prg("Binding — fixture", "reported complete", "Claude", "commit:0123456789abcdef0123456789abcdef01234567 for:T-GUI01-01")
@@ -336,9 +336,9 @@ class StatusCheck(unittest.TestCase):
 
     def test_hyphenated_end_marker_does_not_end_the_binding_window(self):   # review 6229660737 nit 3: ends_after
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
         self.prg("session:end-of-day note, fixture", "in progress", "Claude (implementer)", "notes")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
@@ -512,7 +512,7 @@ class StatusCheck(unittest.TestCase):
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
-        self.completion("T-PLAN02-05")   # SDD-PLAN-02 is not in [evidence] packages
+        self.completion("T-PLAN02-07")   # SDD-PLAN-02 is not in [evidence] packages, nor T-PLAN02-07 in its tasks
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
@@ -533,6 +533,12 @@ class StatusCheck(unittest.TestCase):
         self.completion("T-PLAN03-06")
         self.assertFails(r"task:T-PLAN03-06 reported complete without a stored report")
 
+    # evidence-backfill (PRG-1479): SDD-PILOT-01, SDD-DIST-01 and T-PLAN02-05, -06, -08 are enforced from PRG-1486
+    def test_backfilled_scope_completion_without_a_stored_report_fails(self):
+        for tid in ("T-PILOT01-10", "T-DIST01-10", "T-PLAN02-06"):
+            self.completion(tid)
+            self.assertFails(rf"task:{tid} reported complete without a stored report")
+
     def test_package_start_for_an_unlisted_package_fails(self):
         toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
         try:
@@ -550,8 +556,8 @@ class StatusCheck(unittest.TestCase):
             for edit, needle in (
                 (("SDD-GUI-01 = 522", "SDD-GUI-01 = 999999"), r"evidence.package_from_prg.SDD-GUI-01 = 999999 lies past the last progress row"),
                 (('"SDD-GUI-01", "SDD-GUI-02"', '"SDD-GUI-1", "SDD-GUI-02"'), r"evidence.packages names SDD-GUI-1, which no work-package heading"),
-                (('tasks = ["T-PLAN03-06", "T-PLAN03-08"]', 'tasks = ["T-PLAN03-6", "T-PLAN03-08"]'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
-                (("tasks_from_prg = 529", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
+                (('tasks = ["T-PLAN03-06", "T-PLAN03-08"', 'tasks = ["T-PLAN03-6", "T-PLAN03-08"'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
+                (("tasks_from_prg = 1486", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
                 self.assertIn(edit[0], saved)
                 toml.write_text(saved.replace(*edit), encoding="utf-8")
                 self.assertFails(needle)
@@ -681,14 +687,14 @@ class StatusCheck(unittest.TestCase):
         self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
         toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {self.next_id('PRG')}", saved), encoding="utf-8")
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", f"files: {files}. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit} for:T-PLAN02-05 checks:status 1 file / 1 test passed")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", f"files: {files}. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_a_files_path_absent_from_the_bound_commit_fails(self):
         a, b, c = self.side_commits()
         self.bound_completion("sdd/fx-ghost.md, sdd/fx-other.md", c)
-        self.assertFails(rf"task:T-PLAN02-05 names files that its bound commit {c[:8]} does not hold or change: sdd/fx-ghost.md(?!,)")
+        self.assertFails(rf"task:T-PLAN02-07 names files that its bound commit {c[:8]} does not hold or change: sdd/fx-ghost.md(?!,)")
 
     def test_a_files_path_in_or_changed_by_the_bound_commit_passes(self):
         a, b, c = self.side_commits()
@@ -987,8 +993,8 @@ class StatusCheck(unittest.TestCase):
     def test_well_formed_one_row_sessions_pass(self):   # DEC-155 (b): the span of a one-row session is [started, row time]
         self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
         # an implementer session: its completion is bound before the session row ends it (ends_after)
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none", t="2099-01-01 09:10 +07")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05 checks:status 1 file / 1 test passed", t="2099-01-01 09:20 +07")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none", t="2099-01-01 09:10 +07")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed", t="2099-01-01 09:20 +07")
         # a row that names no kind (a main push's author cell admits no "(implementer" label, LSN-010) sits in any session
         self.prg("Fixture push", "reported complete", "Stephen Cheng (authorization); Claude (record)", "notes", t="2099-01-01 09:25 +07")
         self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 09:30 +07", actor="Claude (implementer per DEC-041)")

@@ -103,14 +103,18 @@ from_prg = 251                                      # the first row after T-EVID
 # feeds the generated-scope condition of Gate 2 (T-EVID01-01)
 packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01",
             "SDD-GUI-01", "SDD-GUI-02", "SDD-GUI-03", "SDD-GUI-04", "SDD-PORT-01", "SDD-ADAPT-01", "SDD-AI-PORT-01",
-            "SDD-GOD-01", "SDD-SOURCE-01"]
+            "SDD-GOD-01", "SDD-SOURCE-01", "SDD-PILOT-01", "SDD-DIST-01"]
 # single tasks outside those packages whose work is code or connector tests: T-PLAN03-06 built the evaluation harness
 # on the connector's job path (connector/eval.ts, cli.ts, worker.ts); T-PLAN03-08 runs the candidates with the negative
 # tests of plan §4.6, which are connector tests, for the AC-06/AC-27 evidence. Not listed: T-PLAN03-01, -04, -05, -07 and
 # -09 are decisions, a threshold contract and attestations; T-PLAN03-02 authored the fixtures and T-PLAN03-03 ran the dry
-# run, both recorded under sdd/plan/eval (reviews on PR #265: finding 1, N5)
-tasks = ["T-PLAN03-06", "T-PLAN03-08"]
-tasks_from_prg = 529
+# run, both recorded under sdd/plan/eval (reviews on PR #265: finding 1, N5). T-PLAN02-05, -06 and -08 (mirror and
+# parity sweeper, logical export, probe and journal check) are code too, added by evidence-backfill (PRG-1479, Demo's
+# condition of the 2026-11 review); tasks_from_prg moved from 529 to their joining row 1486, which unenforces no
+# completion (T-PLAN03-06's only one is PRG-389, T-PLAN03-08 has none); their reports are cited by the custody row
+# PRG-1486. Not listed: T-PLAN02-01 to -04, -07 and -09 (decisions, spend, provisioning, runbook, drill)
+tasks = ["T-PLAN03-06", "T-PLAN03-08", "T-PLAN02-05", "T-PLAN02-06", "T-PLAN02-08"]
+tasks_from_prg = 1486
 
 [evidence.package_from_prg]
 # packages added after T-EVID01-02 are enforced from the row where they joined: a report can only be cited before the
@@ -125,6 +129,11 @@ SDD-ADAPT-01 = 522
 SDD-AI-PORT-01 = 522
 SDD-GOD-01 = 522
 SDD-SOURCE-01 = 522
+# evidence-backfill (PRG-1479): the completions of SDD-PILOT-01 (PRG-1048 to 1056) and SDD-DIST-01 (PRG-1291 to 1422)
+# predate their joining row; the reports of the merge commits holding T-PILOT01-01..09 and T-DIST01-01 are cited by the
+# custody row PRG-1486, T-DIST01-02..08 cite theirs already, T-DIST01-09 (a manual rehearsal) is bound to its evidence
+SDD-PILOT-01 = 1486
+SDD-DIST-01 = 1486
 
 [review]
 # Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
