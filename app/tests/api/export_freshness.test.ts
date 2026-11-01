@@ -71,6 +71,18 @@ describe("GET /api/v1/health: the export check (M-1)", () => {
     expect(r.body.checks).not.toHaveProperty("export");
   });
 
+  it("N-8: EXPORT_EXPECTED of 0, false or empty does not switch the check on; 1 or true does", async () => {
+    await clearRuns();
+    for (const v of ["0", "false", ""]) {
+      process.env.EXPORT_EXPECTED = v;
+      expect((await res(health())).body.checks, v).not.toHaveProperty("export");
+    }
+    for (const v of ["1", "TRUE"]) {
+      process.env.EXPORT_EXPECTED = v;
+      expect(await res(health()), v).toMatchObject({ status: 503, body: { checks: { export: "fail" } } });
+    }
+  });
+
   it("M-2: a missing Blob token does not switch the check off: production, EXPORT_EXPECTED or any recorded export make it fail", async () => {
     await clearRuns();
     process.env.VERCEL_ENV = "production";
