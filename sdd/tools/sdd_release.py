@@ -373,7 +373,10 @@ def drop_build_records(app, links):
     5726958278 M1)."""
     try: rec = json.loads(app["app/builds.json"][0]) if "app/builds.json" in app else {}
     except ValueError: raise ReleaseError("app/builds.json is not JSON: is this a finished vercel build?") from None
-    if not isinstance(rec, dict) or rec.get("error") or any(isinstance(b, dict) and b.get("error") for b in rec.get("builds") or []):
+    # any "error" key, even empty, and a builds that is not a list are refused (review 5726966986 L7)
+    builds = rec.get("builds") if isinstance(rec, dict) else None
+    if not isinstance(rec, dict) or "error" in rec or not isinstance(builds, (list, type(None))) or \
+            any(isinstance(b, dict) and "error" in b for b in builds or []):
         raise ReleaseError("app/builds.json records a failed vercel build: build again before a release")
     for m in (app, links):
         for name in [n for n in m if BUILD_RECORDS.fullmatch(n)]: del m[name]

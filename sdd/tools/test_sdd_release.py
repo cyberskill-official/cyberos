@@ -52,7 +52,8 @@ class Builder(unittest.TestCase):
         files, _ = self.build()
         self.assertFalse([n for n in files if n.startswith(("app/builds.json", "app/diagnostics/", "app/static/_next/__private/"))])
         # a failed vercel build still writes config.json; builds.json is where it says so (review 5726958278 M1)
-        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json"):
+        for failed in ('{"error": {"message": "x"}}', '{"builds": [{"use": "@vercel/next", "error": {"message": "x"}}]}', "not json",
+                       '{"error": {}}', '{"builds": {"x": {"error": 1}}}'):   # an empty error, a builds that is not a list (review 5726966986 L7)
             (self.app / "builds.json").write_text(failed)
             with self.assertRaisesRegex(ReleaseError, "failed vercel build|not JSON"): self.build()
         (self.app / "builds.json").write_text('{"builds": [{"use": "@vercel/next"}]}')
