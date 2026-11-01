@@ -236,7 +236,26 @@ def link_refusal(name, target, names, links=None, files=None):
     try: out = resolve_link(name, links, files)
     except ReleaseError as e: return f"is a symlink that does not resolve inside the release ({e})"
     if out != top and not out.startswith(top + "/"): return f"is a symlink out of {top}/"
+    if out not in files and _dir_link_loop(name, links, files): return "is a symlink in a loop of directory links"
     return None
+
+
+def _dir_link_loop(name, links, files):
+    """True when the directory link `name` shows, at any depth through other links, a link that leads back to `name`: a
+    walker following directory links would never end (PR #367 review 6450259306 L1: a loop through two links)."""
+    def target_dir(l):
+        try: o = resolve_link(l, links, files)
+        except ReleaseError: return None   # refused on its own
+        return None if o in files else o
+    seen, todo = set(), [name]
+    while todo:
+        o = target_dir(todo.pop())
+        if o is None: continue
+        for m in links:
+            if m.startswith(o + "/") and m not in seen:
+                if m == name: return True
+                seen.add(m); todo.append(m)
+    return False
 
 
 def beneath_link(names, links):

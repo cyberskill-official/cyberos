@@ -262,6 +262,12 @@ class Builder(unittest.TestCase):
         self.assertTrue(refused({"app/static/s": "../../app/static/index.html"}))                                       # out of app/ and back
         self.assertTrue(refused({"app/static/b": "."}))                                                                 # a loop
         self.assertTrue(refused({"app/functions/f.func/up": ".."}))
+        # a loop through two links, neither pointing above itself (review 6450259306 L1)
+        files3 = {"app/functions/a/x.func/index.js", "app/functions/b.func/index.js"}
+        two = {"app/functions/a/l": "../b.func", "app/functions/b.func/m": "../a"}
+        self.assertTrue(any(sdd_release.link_refusal(n, t, files3 | set(two), two, files3) for n, t in two.items()))
+        one = {"app/functions/a/l": "../b.func", "app/functions/b.func/m": "index.js"}   # the inner link ends at a file: no loop
+        self.assertFalse(any(sdd_release.link_refusal(n, t, files3 | set(one), one, files3) for n, t in one.items()))
         files2 = files | {"app/functions/g.func/x.js"}
         self.assertTrue(sdd_release.beneath_link(list(files2 | {"app/functions/g.func"}), {"app/functions/g.func": "f.func"}))
 
