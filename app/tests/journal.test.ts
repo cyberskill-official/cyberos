@@ -309,9 +309,9 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
         expect(r.breaks, label).toEqual([]);
         expect(r.ok, label).toBe(false);
         if ((KEY_COLUMNS as readonly string[]).includes(col)) {
-          expect(r, label).toMatchObject({ key_columns_gone: [col], checked: 3, appended: 0 });
+          expect(r, label).toMatchObject({ key_columns_gone: [col], checked: 0, appended: 0 });   // N-10: no entry was verified
           expect(sent, label).toHaveLength(1);
-          expect(sent[0], label).toMatchObject({ severity: "critical", details: { key_columns_gone: [col], head_seq: 3 } });
+          expect(sent[0], label).toMatchObject({ severity: "critical", details: { key_columns_gone: [col], head_seq: 3, checked: 0 } });
           expect(sent[0].summary, label).toBe(`key column ${col} of decisions is gone; the journal check cannot run; restore it (runbook section 3)`);
           expect(blob.writes, label).toEqual([]);   // no head is stored by a run that did not check
         } else {

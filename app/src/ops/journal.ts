@@ -233,7 +233,8 @@ export async function runJournalCheck(store: JournalStore, notifier: Notifier, n
     const headOf = (e: JournalEntry | null): JournalHead | null => (e ? { seq: Number(e.seq), chain_sha256: e.chain_sha256 } : null);
     const columns = await store.decisionColumns();
     const keyGone = columns.length ? KEY_COLUMNS.filter((k) => !columns.includes(k)) : [];
-    if (keyGone.length) return await keyColumnsGone(keyGone, { ok: false, checked: entries.length, appended: 0, pending: 0, breaks: [], head: headOf(last),
+    // checked 0: no entry was verified on this path (PR #351 review 6345669940 N-10)
+    if (keyGone.length) return await keyColumnsGone(keyGone, { ok: false, checked: 0, appended: 0, pending: 0, breaks: [], head: headOf(last),
       previous_head: previous, key_columns_gone: keyGone });
     const decisions = await store.decisions();
     const checked = checkJournal(entries, decisions);
