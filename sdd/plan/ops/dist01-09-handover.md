@@ -104,6 +104,12 @@ there: that is a result too.
 - a short note: how long it took, each place you were unsure or stuck, and anything the guide got wrong;
 - never `install.env` or any secret. Delete `install.env` and the secrets you stored for this test when you are done.
 
+**Second run (DEC-189, DEC-190).** Jay received this sheet again with these changes only: the archive `sdd-1.0.1.tar.gz` and
+its signature (new SHA-256 by voice, same fingerprint); the new, empty Supabase project `sdd-dist01-09-run2` instead of
+`sdd-dist01-09`, which stays untouched, with its own database password; the Blob store and the Vercel environment variables
+from the first run reused (every variable set again for run2, editing the existing ones); in Google Cloud, *Get started*
+skipped and a new Web client created with run2's callback, the first client left; Jay's own Vercel token, or a new one.
+
 ## Part C. After the rehearsal
 
 - The observer's question log, Jay's note and the report are each read back and recorded in a progress row, with the
