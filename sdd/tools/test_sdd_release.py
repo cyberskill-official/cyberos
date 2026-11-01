@@ -198,6 +198,9 @@ class Builder(unittest.TestCase):
             link()
             with self.assertRaisesRegex(ReleaseError, "symlink or hard link"): self.build()
             page.unlink()
+        page.write_text("export default 3\n"); (proj / ".next").rename(proj / "real-next"); (proj / ".next").symlink_to("real-next")
+        with self.assertRaisesRegex(ReleaseError, "symlink or hard link"): self.build()   # a linked parent directory
+        (proj / ".next").unlink(); (proj / "real-next").rename(proj / ".next")
         loose = self.d / "loose"; shutil.copytree(self.app, loose)
         with self.assertRaisesRegex(ReleaseError, r"<project>/\.vercel/output"): self.build(app_build=loose)
 
