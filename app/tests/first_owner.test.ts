@@ -274,7 +274,8 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
   it("any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email", async () => {
     const before = await recorded();
     expect(await firstOwner(owner)).toEqual({ status: "refused", reason: "closed" });
-    expect(await firstOwner(await person("OWNER@example.test"))).toEqual({ status: "refused", reason: "closed" });
+    // a second account with the configured email exists only on PGlite: hosted Supabase Auth keeps one account per email
+    if (!REMOTE) expect(await firstOwner(await person("OWNER@example.test"))).toEqual({ status: "refused", reason: "closed" });
     expect(await recorded()).toEqual(before);
   });
 
@@ -321,7 +322,9 @@ describe("AC-DIST-08 two concurrent first sign-ins on staging (remote mode only;
   it.skipIf(!REMOTE)("B's first sign-in waits for A's open transaction, then sees A's S and is refused", async () => {
     await db.close?.(); db = await open(); await freshInstallation();   // the staging reset: no S, no decision, no settings row
     await setEmail("owner@example.test");
-    const a = await person("owner@example.test"); const b = await person("Owner@Example.test");
+    // B signs in with another email (hosted Supabase Auth keeps one account per email); the lock is taken and "closed" is
+    // checked before the email, so B still waits for A and is refused as closed
+    const a = await person("owner@example.test"); const b = await person("second.person@example.test");
     await withSessions(db, 2, async ([sa, sb]) => {
       await sa.query("begin");
       const ra = (await sa.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r;

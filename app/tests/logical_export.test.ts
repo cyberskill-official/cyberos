@@ -421,7 +421,7 @@ describe("PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), dupl
     expect(r.verified).toBe(true);
     expect(hints.length).toBe(r.tables + 1);
     expect(hints.every((h) => typeof h === "number")).toBe(true);
-  }, 60_000);
+  }, 60_000 * SLOW);
 
   it("a Blob write's timeout grows with its size", () => {
     expect(exportWriteTimeoutMs(0)).toBe(120_000);
