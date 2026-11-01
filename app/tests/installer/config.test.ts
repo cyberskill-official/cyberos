@@ -60,11 +60,11 @@ describe("each malformed value is named", () => {
     ["NEXT_PUBLIC_SUPABASE_URL", "http://abcdefghijklmnopqrst.supabase.co"],
     ["NEXT_PUBLIC_SUPABASE_ANON_KEY", jwt({ role: "service_role" })], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "sb_secret_abcdefghijkl"], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "nonsense"],
     ["SUPABASE_SERVICE_ROLE_KEY", jwt({ role: "anon" })], ["SUPABASE_SERVICE_ROLE_KEY", "sb_publishable_abcdefghijkl"],
-    ["SDD_DATABASE_URL", "mysql://u:p@db.example.org/x"], ["SDD_DATABASE_URL", "postgresql://u:p@localhost:5432/postgres"],
+    ["SDD_DATABASE_URL", `mysql://u:${DB_PASSWORD}@db.example.org/x`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@localhost:5432/postgres`],
     ["SDD_DATABASE_URL", "postgresql://postgres@db.example.org/postgres"],
-    ["SDD_DATABASE_URL", "postgresql://u:p@127.0.0.2:5432/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@0.0.0.0:5432/postgres"],
-    ["SDD_DATABASE_URL", "postgresql://u:p@127.1:5432/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@[::ffff:127.0.0.1]:5432/postgres"],
-    ["SDD_DATABASE_URL", "postgresql://u:p@db.example.org/postgres?host=127.0.0.2"], ["SDD_DATABASE_URL", "postgresql://u%zz:p@db.example.org/postgres"], ["SDD_DATABASE_URL", "postgresql://u:p@db.example.org/postgres?sslmode=" + "prefer"],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.0.0.2:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@0.0.0.0:5432/postgres`],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.1:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@[::ffff:127.0.0.1]:5432/postgres`],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=127.0.0.2`], ["SDD_DATABASE_URL", `postgresql://u%zz:${DB_PASSWORD}@db.example.org/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=` + "prefer"],
     ["SDD_DATABASE_CA_FILE", "/nonexistent/ca.pem"], ["SDD_DATABASE_CA_FILE", join(__dirname, "config.test.ts")],
     ["GOOGLE_OAUTH_CLIENT_ID", "client-id"], ["GOOGLE_OAUTH_CLIENT_SECRET", "has a space"],
   ];
@@ -75,11 +75,25 @@ describe("each malformed value is named", () => {
     expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
     expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
   });
+  // the cases above carry a 12-character password, so each is refused by its own rule, not the length rule; without its
+  // trigger the same URL is accepted (review L1 of PR #373)
+  it("accepts each SDD_DATABASE_URL case above without its trigger", () => {
+    const check = FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check;
+    for (const url of [`postgresql://u:${DB_PASSWORD}@db.example.org:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres`,
+      `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=db.example.org`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=verify-full`])
+      expect(check(url, values()), url).toBe(url);
+  });
   it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
     const short = `postgresql://postgres:${"2026"}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
     const p = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: short } }));
     expect(p.some((x) => x.includes("SDD_DATABASE_URL is malformed") && x.includes("12 characters or more"))).toBe(true);
   });
+  // the boundary, on the decoded password: "%2B" is one character (review L2 of PR #373)
+  it.each([["a".repeat(11), false], ["a".repeat(12), true], ["%2B".repeat(4) + "a".repeat(7), false], ["%2B".repeat(4) + "a".repeat(8), true]])(
+    "password length case %#: 11 or 12 characters, decoded", (pw, ok) => {
+      const url = `postgresql://postgres:${pw}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
+      expect(FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check(url, values())).toBe(ok ? url : null);
+    });
   it("accepts the new key formats (sb_publishable_, sb_secret_)", async () => {
     expect(await problems(loadConfig({ file: { ...values(), NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijkl", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" } }))).toEqual([]);
   });
