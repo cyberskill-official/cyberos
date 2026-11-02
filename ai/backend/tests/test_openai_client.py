@@ -1,4 +1,5 @@
 import pytest
+
 from cyberos_ai.infrastructure.openai_client import (
     build_embedding_client,
     build_openai_client,
@@ -48,8 +49,10 @@ def test_local_inference_urls_are_accepted(url):
     ],
 )
 def test_non_local_or_cloud_endpoints_are_rejected(url, target_name):
-    with pytest.raises(ValueError, match=f"target '{target_name}' is not an allowed local inference endpoint \\(DEC-116\\)"):
+    expected = f"target '{target_name}' is not an allowed local inference endpoint \\(DEC-116\\)"
+    with pytest.raises(ValueError, match=expected):
         build_openai_client(settings(openai_base_url=url))
+
 
 
 def test_non_http_schemes_are_rejected():

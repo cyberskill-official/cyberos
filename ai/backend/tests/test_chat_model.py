@@ -1,3 +1,5 @@
+import pytest
+
 from cyberos_ai.infrastructure.chat_model import build_chat_model, build_thorough_chat_model
 from tests.conftest import make_settings
 
@@ -33,3 +35,18 @@ def test_both_models_ask_for_token_usage_while_streaming():  # tokens and cost o
 
     assert build_chat_model(settings).stream_usage is True
     assert build_thorough_chat_model(settings).stream_usage is True
+
+
+def test_chat_models_reject_missing_or_cloud_base_url():
+    with pytest.raises(ValueError, match="OPENAI_BASE_URL must be explicitly configured"):
+        build_chat_model(make_settings(openai_base_url=None))
+
+    with pytest.raises(ValueError, match="is not an allowed local inference endpoint"):
+        build_chat_model(make_settings(openai_base_url="https://api.openai.com/v1"))
+
+    with pytest.raises(ValueError, match="OPENAI_BASE_URL must be explicitly configured"):
+        build_thorough_chat_model(make_settings(llm_model_thorough="qwen3:14b", openai_base_url=None))
+
+    with pytest.raises(ValueError, match="is not an allowed local inference endpoint"):
+        build_thorough_chat_model(make_settings(llm_model_thorough="qwen3:14b", openai_base_url="https://api.deepseek.com/v1"))
+

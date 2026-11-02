@@ -80,5 +80,6 @@ def test_every_published_port_binds_to_loopback():
         compose = yaml.safe_load(file_path.read_text(encoding="utf-8"))
         for sname, service in compose.get("services", {}).items():
             for port in service.get("ports", []):
-                assert port.startswith("127.0.0.1:"), f"{filename} service '{sname}' port '{port}' must bind to 127.0.0.1"
+                msg = f"{filename} service '{sname}' port '{port}' must bind to 127.0.0.1"
+                assert port.startswith("127.0.0.1:"), msg
 
