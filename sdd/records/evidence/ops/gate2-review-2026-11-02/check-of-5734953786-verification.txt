@@ -1,0 +1,37 @@
+# Agent run of the review's verification commands at 734c8624, 2026-11-02 17:1x +07 (compare with the block in review-5734953786.md: identical output)
+
+$ git rev-parse HEAD
+734c86244585d121befc55fca9988a32b185f886
+
+$ x
+231acddf01ce4336783855faf7c568025ee29a427e436d19939530cc5a97585e 12363
+
+$ x
+76 stored report(s) verified; 0 problem(s)
+
+$ x
+candidate-in-history
+
+$ x
+j-05/04-accepted-gate2.png: OK
+j-05/05-capability-overlap-reconciled.a11y.json: OK
+j-05/05-capability-overlap-reconciled.png: OK
+
+$ x
+project-archive-7f96fc27-811c-49c2-8816-32f4a0817d38.zip: OK
+task-bundle-26a903aa-9628-44fa-925c-ee3b5401b677.zip: OK
+README.md: OK
+
+$ x
+ad9bffbfeaaeb47090a074a972bbf309c9eb50d26c41bfa3f1b7ce151d985d7c  sdd/records/coverage-inventory-v1.md
+
+$ x
+d929cb9cc3d890483893b0ced4da14c8f66dc5da19af389b253d34cf87972722  sdd/records/evidence/ops/walkthrough-ac01-2026-11-02/README.md
+d946a93390299746b3f9e6608949a8a4496d89a027e4eb15a1cc16b2328dd6dc  sdd/records/evidence/ops/walkthrough-ac01-2026-11-02/SHA256SUMS
+276b8f5fd8eae21a9ef41e7c743abc8625ca633344486953e99beacd1172b62c  sdd/records/evidence/ops/ac26-handoff-2026-11-02/comparison.md
+7af7bac2695d33a32e66ab18e0f4e4a23998cf76f0c419913cc6bb1bae4f13fe  sdd/records/evidence/ops/pilot-ac56-2026-11-02/readback.txt
+
+$ x
+090c16baa36c9b42cf798fdaddbd814c113f7cff
+090c16baa36c9b42cf798fdaddbd814c113f7cff
+090c16baa36c9b42cf798fdaddbd814c113f7cff
