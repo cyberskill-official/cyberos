@@ -7,6 +7,11 @@ from cyberos_ai.infrastructure.tracing import TracedOpenAI, Tracing
 
 
 def build_openai_client(settings: Settings, tracing: Tracing | None = None) -> AsyncOpenAI | TracedOpenAI:
+    if not settings.openai_base_url:
+        raise ValueError(
+            "OPENAI_BASE_URL must be explicitly configured to an allowed local inference endpoint (DEC-116); "
+            "silent cloud provider fallback is forbidden."
+        )
     # max_retries=0: services/openai_retry.py is the only retry layer
     client = AsyncOpenAI(
         api_key=settings.openai_api_key.get_secret_value(),

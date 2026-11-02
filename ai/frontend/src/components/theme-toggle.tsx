@@ -8,9 +8,9 @@ export function ThemeToggle() {
   const [theme, setTheme] = React.useState<"light" | "dark">("dark")
 
   React.useEffect(() => {
+    const stored = typeof window !== "undefined" ? localStorage.getItem("theme") : null;
     const prefersDark = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)")?.matches;
-    const isDark = document.documentElement.classList.contains("dark") || 
-      (!("theme" in localStorage) && !!prefersDark);
+    const isDark = stored === "dark" || (!stored && (document.documentElement.classList.contains("dark") || !!prefersDark));
     if (isDark) {
       document.documentElement.classList.add("dark")
       setTheme("dark")

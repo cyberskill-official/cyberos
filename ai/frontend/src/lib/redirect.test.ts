@@ -8,7 +8,17 @@ describe("pathOnThisSite", () => {
   });
 
   it("refuses anything that leaves the site, and an empty value", () => {
-    for (const next of ["//evil.example", "/\\evil.example", "https://evil.example", "javascript:alert(1)", "", null]) {
+    for (const next of [
+      "//evil.example",
+      "/\\evil.example",
+      "/\n/evil.example",
+      "/\r/evil.example",
+      "/\t/evil.example",
+      "https://evil.example",
+      "javascript:alert(1)",
+      "",
+      null,
+    ]) {
       expect(pathOnThisSite(next)).toBe("/");
     }
   });

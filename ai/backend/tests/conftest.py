@@ -33,6 +33,7 @@ def _isolate_app_settings(monkeypatch):
 def make_settings(**overrides) -> Settings:
     values = {
         "openai_api_key": "sk-test",
+        "openai_base_url": "http://localhost:11434/v1",
         "qdrant_url": "http://unused",
         "neo4j_uri": "bolt://unused:7687",
         "neo4j_password": "unused",
