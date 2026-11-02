@@ -1,9 +1,9 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.12
+version: 0.13
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
-derives_from: SPEC-SDD-001 v0.8; PLAN-SDD-001 v0.12; BASELINE-SDD-001 v0.3 accepted subject sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165), extending v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.9; PLAN-SDD-001 v0.13; BASELINE-SDD-001 v0.3 accepted subject sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165), extending v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
@@ -35,6 +35,7 @@ owner: Stephen Cheng
 | Resume view items and non-member exclusion tested (v0.3 package) | REQ-J01-04, AC-36 | T-GUI01-05 checks |
 | v0.4 package: constitution v0.4 adopted; spec debt DEC-062 and DEC-068 stated in the specification (so `spec-debt-DEC-062` and `spec-debt-DEC-068` are resolved before the verdict); AC-37…AC-42 each mapped to a task of §18–§20 with its deciding check and planned files; readiness, review and verdict records carry one sign-off line per role, naming its holder | C-31, C-34, C-40; spec §15; REV-SDD-004 §1, §3; REC-AUDIT-002 F-05, F-07 | DEC entry recording adoption; `resolves:spec-debt-*` rows; §18–§20 of this file; per-role sign-off lines in the readiness, RV4 and Gate 1 entries |
 | v0.12 package: baseline v0.3 cited and its custody intact; D-027 to D-035 stated in spec §18 and AC-DIST-01 to 09 in spec §15, each mapped to a task of §22 with its deciding check and planned files and to a row of plan §6; U-11 listed as open with its owner and what it blocks, no licence term stated; ADR-009 consistent with spec §18 and ADR-008; RV11-01 restated (ADR-007 Decision 2, §17, spec and plan constitution lines) | baseline v0.3 §12, §15 step 3; C-11, C-13, C-27; RV11-01 (PRG-1201) | REV-SDD-012 sections 1 to 6; RV12 by the evidence reviewer with its own hash run |
+| v0.13 package: restatements only, nothing added or removed beyond the recorded decisions; spec debt DEC-181 stated in spec §18 (REQ-DIST-07) and DEC-195 in T-READY01-01 (§14), so `spec-debt-DEC-181` and `spec-debt-DEC-195` are resolved before any gate verdict; T-READY01-01 restated to DEC-196, DEC-197 and DEC-203; plan §6 row 46 restated to the test that exists (EV1-05) | DEC-181, DEC-195, DEC-196, DEC-197, DEC-203; DEC-204 EV1-05 | revision-v0.13.md; RV13 |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
@@ -166,7 +167,7 @@ owner: Stephen Cheng
 
 | ID | Task | Depends on | Deciding evidence | Judge |
 |---|---|---|---|---|
-| T-READY01-01 | Integrated first-GUI candidate in an isolated environment with test records; all first-wave criteria exercised | all GUI/PORT/ADAPT/AI-PORT tasks except T-PORT01-03 (trusted recovery import, outside the first Gate 2, DEC-118), and T-PILOT01-01 to -10 (DEC-161) | AC-01–18, AC-22–31, AC-44–56; test records of AC-19/20 | A (Gate 2) |
+| T-READY01-01 | Integrated first-GUI candidate in an isolated environment with test records; all first-wave criteria exercised | all GUI/PORT/ADAPT/AI-PORT tasks except T-PORT01-03 (trusted recovery import, outside the first Gate 2, DEC-118), T-PILOT01-01 to -10 (DEC-161), and SDD-GOD-01, SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01 (DEC-196); T-AIPORT01-02 to -04 are delivered but judged at a later Gate 2 (DEC-203) | AC-01–05, AC-07–18, AC-22–26, AC-28–31, AC-34–42, AC-44–56 (AC-06 and AC-27 at a later Gate 2, DEC-195; AC-23 without its forged-authority part, which stays with T-PORT01-03, DEC-197); test records of AC-19/20 | A (Gate 2) |
 | T-READY01-02 | Loader and provenance rules demonstrated with isolated records; stable/preview arrangement demonstrated | T-READY01-01 | AC-19/AC-20 test parts | A |
 | T-READY01-03 | Recovery drill passed (T-PLAN02-09) and slice proof complete (T-SOURCE01-03/04) before live use | — | AC-21, AC-32, AC-33 | QA → A |
 | T-SETUP01-01 | Explicit deployment authorization of the accepted release (**manual**) | T-READY01-03 | DEC entry | S |

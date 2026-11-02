@@ -50,6 +50,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **Gate 1, revision v0.10** — DEC-164 approves package `d71bb8f3` (restatements only: spec v0.7 §13 badge wording, plan v0.10 §6 rows 47 to 56, tasks v0.10 §21 Files and T-READY01-01 per DEC-161; C-11 review RV10 by Demo with its own hash run, review 5583515306, 0 findings; tag gate1-v010-d71bb8f3 created, PRG-1137). Revision v0.10 governs all authorized work from its Gate 1.
 - **Gate 1, revision v0.11** — DEC-172 approves package `b2001c5c` (constitution v0.8 adopted DEC-171, C-37 agent delivery per DEC-169 and DEC-170; C-11 review RV11 by Demo with its own hash run, review 5609292563, PRG-1201; RV11-01 restated by revision v0.12; readiness PRG-1200). No work package added or widened.
 - **Gate 1, revision v0.12** — DEC-180 approves package `ef1722a7` (SDD 1.0 self-hosted distribution: baseline v0.3 in spec v0.8 §18 and AC-DIST-01 to 09, plan v0.12 §12, ADR-009, tasks v0.12 §22; adds SDD-DIST-01; RV11-01 restated; C-11 review RV12 by Demo with its own hash run, review 5619485257, PRG-1285; RV12-01, RV12-02 pending; readiness PRG-1283). Governs all authorized work. U-11 open (licence-terms-u11); test installations, the release channel and spend need their own authorizations.
+- **Gate 1, revision v0.13** — DEC-205 approves package `246d2d18` (restatements only: DEC-181 in spec v0.9 §18, T-READY01-01 per DEC-195/196/197/203 in tasks v0.13, plan v0.13 row 46; C-11 review RV13 by Demo, review 5737383199, 0 findings). Governs all authorized work.
 - **No Gate 2 has been recorded.** Everything under `app/` is *reported complete*, not accepted (C-15).
 
 ## 3. Working mode and standing authorizations
@@ -94,7 +95,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **Gate 2 path** (DEC-118): revision v0.8 to Gate 1, then the preview environment (its own authorization), the candidate and delivery manifest (T-READY01-01), Demo's evidence review, then the first Gate 2; T-PORT01-03 is outside its scope (F-01 answered no; spec-debt-DEC-118 paid by revision v0.8, PRG-922). Open: preview-environment. v0.12 governs every task (DEC-199); AC-42 not applicable with a recorded inventory (DEC-200).
 - **Before the first outside release, not now:** licence terms (DEC-192); the release channel, signing key and CI release build, and CyberSkill's switch to releases (DEC-193). Test installations use candidates (DEC-185).
 - **After the first Gate 2:** the AI model evaluation (T-PLAN03-04, -07 to -09); AI stays off by default meanwhile - DEC-194.
-- **First Gate 2 scope** leaves AC-06 and AC-27 to a later Gate 2, after the evaluation - DEC-195 (open: spec-debt-DEC-195).
+- **First Gate 2 scope** leaves AC-06 and AC-27 to a later Gate 2, after the evaluation - DEC-195 (spec-debt-DEC-195 paid by revision v0.13, DEC-205).
 - **First Gate 2 evidence and C-11 review** by Demo on digest 231acddf: blocking findings 0 - DEC-204.
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
 - **Walk-through findings** W1 to W4 are fixed after the first Gate 2 and listed in its manifest - DEC-202.
