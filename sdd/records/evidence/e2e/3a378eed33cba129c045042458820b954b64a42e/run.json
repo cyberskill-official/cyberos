@@ -1,0 +1,168 @@
+{
+  "task": "T-QUAL01-04; accessibility reports T-QUAL01-06",
+  "commit": "3a378eed33cba129c045042458820b954b64a42e",
+  "dirty": [],
+  "mode": "staging",
+  "target": "app at http://127.0.0.1:3107 against the staging branch",
+  "browser": "chromium",
+  "started": "2026-11-02T06:49:01.097Z",
+  "finished": "2026-11-02T06:50:18.117Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan: a clean seeded page reports nothing",
+      "status": "passed",
+      "durationMs": 462,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled input",
+      "status": "passed",
+      "durationMs": 313,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded input named only by its placeholder",
+      "status": "passed",
+      "durationMs": 304,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled select and textarea",
+      "status": "passed",
+      "durationMs": 326,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded status message outside a live region",
+      "status": "passed",
+      "durationMs": 331,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus: back on the triggering control passes; on the message when the control is gone passes",
+      "status": "passed",
+      "durationMs": 306,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus fails when the app never reports the action settled (no result announced)",
+      "status": "passed",
+      "durationMs": 1149,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded refusal sentence outside a live region (no detail to recognize it by)",
+      "status": "passed",
+      "durationMs": 328,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus fails on a seeded action that leaves focus on the page body",
+      "status": "passed",
+      "durationMs": 272,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard reports a seeded violation",
+      "status": "passed",
+      "durationMs": 90,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard per page: assertNone() fails on a seeded violation",
+      "status": "passed",
+      "durationMs": 83,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 14382,
+      "csp": "enforced on every document",
+      "a11y": "8 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 11570,
+      "csp": "enforced on every document",
+      "a11y": "7 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 12225,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 5/5; announced 5/5",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 16619,
+      "csp": "enforced on every document",
+      "a11y": "6 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 16436,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 6/6; announced 6/6",
+      "error": null
+    }
+  ],
+  "screenshots": 31,
+  "a11y": {
+    "reports": 31,
+    "violations": 0,
+    "unannounced": 0,
+    "focusChecks": 28,
+    "focusFailures": 0,
+    "announcements": 28,
+    "notAnnounced": 0
+  },
+  "sha256sums_sha256": "2fee4694465c1a549a97e15fee12514e8e74bf18d7dcc15355eeae344fdd4191"
+}

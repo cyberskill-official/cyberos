@@ -1,0 +1,3 @@
+x-robots-tag: noindex, nofollow
+x-vercel-id: sin1::sin1::t6szw-1793602898592-7f004aefd243
+connect-src 'self' https://aizqfuyuyghzzwgyiffm.supabase.co
