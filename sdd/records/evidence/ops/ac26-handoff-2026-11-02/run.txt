@@ -1,0 +1,6 @@
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'playwright' test e2e/ac26.smoke.spec.ts --reporter=line
+Running 1 test using 1 worker
+[1/1] e2e/ac26.smoke.spec.ts:8:5 › AC-26 handoff between two Claude Code sessions
+  1 passed (1.1m)
+exit 0

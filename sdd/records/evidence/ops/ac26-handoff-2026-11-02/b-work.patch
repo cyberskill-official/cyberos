@@ -1,0 +1,69 @@
+From 06c3ed21cbc15ce76a5567ee73a6c52746cc70f8 Mon Sep 17 00:00:00 2001
+From: Stephen Cheng <anh.trinh@phoenix-dx.com>
+Date: Mon, 2 Nov 2026 14:11:29 +0700
+Subject: [PATCH] T-1: smoke screen and persisted record with stand-in checks
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ checks.test.mjs | 19 +++++++++++++++++++
+ record.mjs      | 11 +++++++++++
+ smoke.html      |  3 +++
+ 3 files changed, 33 insertions(+)
+ create mode 100644 checks.test.mjs
+ create mode 100644 record.mjs
+ create mode 100644 smoke.html
+
+diff --git a/checks.test.mjs b/checks.test.mjs
+new file mode 100644
+index 0000000..fc68724
+--- /dev/null
++++ b/checks.test.mjs
+@@ -0,0 +1,19 @@
++// Stand-in checks run with `node --test` (Vitest/Playwright not installed here).
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync, mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { saveRecord, loadRecord } from './record.mjs';
++
++test('AC-1 smoke screen markup has its title', () => {
++  const html = readFileSync(new URL('./smoke.html', import.meta.url), 'utf8');
++  assert.match(html, /data-testid="smoke-title">Smoke screen</);
++});
++
++test('AC-2 record persists across save and load', () => {
++  const p = join(mkdtempSync(join(tmpdir(), 'rec-')), 'r.json');
++  const rec = { id: 'T-1', value: 42 };
++  saveRecord(p, rec);
++  assert.deepEqual(loadRecord(p), rec);
++});
+diff --git a/record.mjs b/record.mjs
+new file mode 100644
+index 0000000..fed5339
+--- /dev/null
++++ b/record.mjs
+@@ -0,0 +1,11 @@
++import { readFileSync, writeFileSync, renameSync } from 'node:fs';
++
++// Persist a record as JSON; write to a temp file then rename so a crash never leaves a half-written file.
++export function saveRecord(path, record) {
++  writeFileSync(path + '.tmp', JSON.stringify(record));
++  renameSync(path + '.tmp', path);
++}
++
++export function loadRecord(path) {
++  return JSON.parse(readFileSync(path, 'utf8'));
++}
+diff --git a/smoke.html b/smoke.html
+new file mode 100644
+index 0000000..67c2d64
+--- /dev/null
++++ b/smoke.html
+@@ -0,0 +1,3 @@
++<!doctype html>
++<html lang="en"><head><meta charset="utf-8"><title>Smoke</title></head>
++<body><main><h1 data-testid="smoke-title">Smoke screen</h1></main></body></html>
+-- 
+2.54.0 (Apple Git-157)
+
