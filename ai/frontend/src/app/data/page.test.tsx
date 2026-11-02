@@ -99,7 +99,7 @@ describe("DataManagementHubPage (/data)", () => {
       owner: "Ryan Truong",
       status: "APPROVED",
       content: "# SPC-1 Spec Markdown Content",
-      content_hash: "hash_pkb_01",
+      content_hash: "hash_cyberos_01",
     });
   });
 
@@ -247,8 +247,8 @@ describe("DataManagementHubPage (/data)", () => {
     expect(screen.getByText("Đặc tả Tính lương Mock")).toBeTruthy();
 
     // Verify project badges exist
-    const pkbBadges = screen.getAllByText("CyberOS");
-    expect(pkbBadges.length).toBeGreaterThanOrEqual(1);
+    const cyberosBadges = screen.getAllByText("CyberOS");
+    expect(cyberosBadges.length).toBeGreaterThanOrEqual(1);
 
     // Click project tab "CyberOS-Mock"
     const mockTab = screen.getByRole("button", { name: /CyberOS-Mock/i });

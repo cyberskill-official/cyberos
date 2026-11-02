@@ -10,7 +10,7 @@ vi.mock("@/lib/config", () => ({
 import { getAccessToken, signInDev, signOut } from "@/lib/auth";
 
 const DEV_KEY = "cyberos.devToken";
-const LEGACY_KEY = "personalkb.devToken";
+const LEGACY_KEY = "cyberos_ai.devToken";
 
 describe("auth dev token handling", () => {
   beforeEach(() => {

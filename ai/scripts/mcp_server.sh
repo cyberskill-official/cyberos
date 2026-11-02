@@ -9,7 +9,7 @@ export PYTHONUNBUFFERED=1
 
 CONTAINER=$(docker ps --filter "label=com.docker.compose.service=ai-backend" --format '{{.Names}}' 2>/dev/null | head -n 1 || true)
 if [ -z "$CONTAINER" ]; then
-  CONTAINER=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E "^(cyberos-ai-ai-backend|kb-backend|cyberos-ai-personal-backend)" | head -n 1 || true)
+  CONTAINER=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E "^cyberos-ai-ai-backend" | head -n 1 || true)
 fi
 
 if [ -n "$CONTAINER" ]; then

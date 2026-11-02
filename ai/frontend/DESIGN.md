@@ -1,4 +1,4 @@
-# Personal Knowledge Base — Design System & Engineering UI Guardrails
+# CyberOS AI Chat — Design System & Engineering UI Guardrails
 
 > **Strict Non-Negotiable Rules for All AI Agents and Developers**  
 > *Philosophy: Developer Ergonomics, Information Density, High Signal-to-Noise, Linear / Midday / Dub.co Aesthetic.*

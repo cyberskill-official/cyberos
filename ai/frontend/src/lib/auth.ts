@@ -7,7 +7,7 @@ import { API_URL, DEV_LOGIN, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/confi
 export class AuthError extends Error {}
 
 const DEV_TOKEN_KEY = "cyberos.devToken";
-const LEGACY_DEV_TOKEN_KEY = "personalkb.devToken";
+const LEGACY_DEV_TOKEN_KEY = "cyberos_ai.devToken";
 let supabase: SupabaseClient | null = null;
 
 export function supabaseClient(): SupabaseClient | null {
