@@ -38,3 +38,15 @@ Not changed: `sdd/constitution.md` (v0.8), `sdd/plan/architecture.md`, `sdd/plan
 4. The first Gate 2: v0.13 then governs, so the v0.12 manifest is superseded (AC-14). A new delivery manifest names v0.13, with the same delivered commit and the same evidence; Demo confirms it in a short review on that digest; Stephen gives the Gate 2 verdict.
 
 Until the Gate 1 verdict names the package commit, `status.py --check` on this branch reports the approved files as edited; that is expected for a package candidate.
+
+## 4. Package candidate 1 (2026-11-02)
+
+Commit `246d2d187dff8bafbb779b9bae21fc23827e6eb5` on `rev/v0.13-2026-11-02`, from `impl/first-wave` f6a4ac80. Subject SHA-256 at that commit (RV13 recomputes them):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (unchanged, v0.8) | `76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62` |
+| `sdd/specs/sdd-first-gui/spec.md` | `08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370` |
+| `sdd/plan/plan.md` | `e9c961e51d9c0f8c1ede4eb07152e41735f107e10660bad8918bca8f6045c2d4` |
+| `sdd/plan/architecture.md` (unchanged) | `2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029` |
+| `sdd/tasks/tasks.md` | `c8d122aa5960679ddf502c5a4c96bd5a00d29feac3ed5e116aec3153e53e5c30` |
