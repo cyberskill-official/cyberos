@@ -63,6 +63,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | `281203c071f2fa3838337e454db149ca014df586` | yes | 2026-10-22T18:46:21Z | 39833737163 | 12450156945 | `ef031cef84627bfc4bed1564ce63a2a16cbc5eefc6c7dfbc03355029deee019f` | 975 | 966 | 0 | True |
 | `ba96f149b19ab12cf8dd78527805b23b743f1c48` | yes | 2026-10-27T15:38:32Z | 40532293782 | 12746613442 | `e363f7ad74452e2b51f5723062a7734a555896612358ce05c3e436a8c0dc0b81` | 996 | 987 | 0 | True |
 | `4a4d95a0217feea13863c55367757e16bbcb5cf9` | yes | 2026-11-01T18:15:58Z | 41335284577 | 13094424936 | `a0b3bad6965a34058b40f5933c6a4c8d8bdf2d6cf3ba1cba59f15c42c75a6ee9` | 1306 | 1296 | 0 | True |
+| `3fcaf8b35d532e0cbcd0e0fb392871c03c69fbed` | yes | 2026-11-01T21:55:27Z | 41353954727 | 13102262516 | `ef2068a8e02e05e9b2bb41210bb415fe59573e7f93dee6f8b6fac188f06ac76f` | 1306 | 1296 | 0 | True |
 
 ## Staging-branch runs (remote mode, run on Stephen's machine)
 
@@ -83,6 +84,7 @@ Downloaded 2026-10-04 from the GitHub Actions artifacts `vitest-report-<commit>`
 | npm test in remote mode against staging at 0085, 2026-10-19 09:40:46-09:48:48 +07, exit 0 | `efee5bf4a830be61c681521bf3f28e54d74c86e4` | `../staging/efee5bf4a830be61c681521bf3f28e54d74c86e4/vitest.json` | `1e8eae0d34e5d1c97cff6d4cb079deecdcbb7c15716cec601131d2a975550342` | 797 | 796 | 0 | PRG-1075 |
 | npm test in remote mode against staging at 0087, 2026-10-22 00:24-00:51 +07; 4 failed by the 60 s limit, passed alone at 240 s (OPS-STAGING-0086-0087-20261022) | `c14ccc6cd88232759fc043868ab9dc62e5a5101f` | `../staging/c14ccc6cd88232759fc043868ab9dc62e5a5101f/vitest.json` | `2b4b800cd4776ece7659b0e681158c2ec06db7df36ef753271e2167aa11fcc67` | 819 | 814 | 4 | PRG-1181 |
 | npm test in remote mode against staging at 0097, 2026-11-02; 145 files passed, 2 local-only skipped (OPS-STAGING-0089-0097-20261102) | `a44243ce2ceb9ed168816ff2b9fe2c63497f267a` | `../staging/a44243ce2ceb9ed168816ff2b9fe2c63497f267a/vitest.json` | `2bc294d542d401bb013ccb7d32019b45165a81681f6c2119fa8d769d70aa8915` | 1306 | 1272 | 0 | PRG-1499 |
+| 2026-11-02 13:27-13:48 +07, remote suite on staging (guard-suite.py) | `3a378eed33cba129c045042458820b954b64a42e` | `../staging/3a378eed33cba129c045042458820b954b64a42e/vitest.json` | `a7de1d7d942c3cb931073433b3061dbb93d67deedb9bbd837cc13c072973f4be` | 1306 | 1272 | 0 | PRG-1515 |
 
 Other staging runs (PRG-085 … PRG-162) were recorded by counts only; their reports were overwritten on Stephen's machine and are not recoverable — a limit of the evidence before RW-ENF-04, stated here rather than reconstructed (C-17).
 

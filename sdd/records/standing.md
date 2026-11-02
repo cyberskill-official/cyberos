@@ -95,6 +95,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **Before the first outside release, not now:** licence terms (DEC-192); the release channel, signing key and CI release build, and CyberSkill's switch to releases (DEC-193). Test installations use candidates (DEC-185).
 - **After the first Gate 2:** the AI model evaluation (T-PLAN03-04, -07 to -09); AI stays off by default meanwhile - DEC-194.
 - **First Gate 2 scope** leaves AC-06 and AC-27 to a later Gate 2, after the evaluation - DEC-195 (open: spec-debt-DEC-195).
+- **Storage downloads** carry no nosniff header (the storage origin's limit); accepted with the attachment disposition, no HTML and the type check - DEC-201.
 - **First Gate 2 scope** also accepts SDD-GOD-01, SEC-01, EVID-01 and QUAL-01 (AC-34 to AC-42) - DEC-196; AC-23 on its reading part only, T-PORT01-03 judged at its own gate - DEC-197; the AC-01 walk-through on a staging-bound preview, removed after the verdict - DEC-198 (open: gate2-preview).
 - REC-AUDIT-004's **completion gate** (section 6, G1 to G10) is confirmed and batches A to D are authorized; each fix one commit with a failing-first regression test, in implementer sessions - DEC-119.
 - The **attachment path** uses a private Storage bucket created by migration, staging first, main under DEC-066 - DEC-120.
