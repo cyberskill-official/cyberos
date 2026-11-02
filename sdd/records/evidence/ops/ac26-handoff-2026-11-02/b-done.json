@@ -1,0 +1,1 @@
+{"patchRef": "b-work.patch sha256:6ceaaf5925dbca76d5067a41e60961a616621e30bd8c947643e1352c8d2b1cb1", "note": "Session B added a smoke screen and file-persisted record for T-1, with node:test stand-ins; Playwright and Vitest were not run."}
