@@ -96,6 +96,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **Before the first outside release, not now:** licence terms (DEC-192); the release channel, signing key and CI release build, and CyberSkill's switch to releases (DEC-193). Test installations use candidates (DEC-185).
 - **After the first Gate 2:** the AI model evaluation (T-PLAN03-04, -07 to -09); AI stays off by default meanwhile - DEC-194.
 - **First Gate 2 scope** leaves AC-06 and AC-27 to a later Gate 2, after the evaluation - DEC-195 (spec-debt-DEC-195 paid by revision v0.13, DEC-205).
+- **First Gate 2 ACCEPTED** by Stephen on delivery 38f32ac0 at commit 3a378eed under v0.13: 55 tasks of SDD-GUI-01..04, PORT-01 (without T-PORT01-03), ADAPT-01, AI-PORT-01 (T-AIPORT01-01), PILOT-01, GOD-01, SEC-01, EVID-01, QUAL-01; DEC-051's GOD-role gate cleared; not a release - DEC-207 (reviews DEC-204, DEC-206).
 - **First Gate 2 evidence and C-11 review** by Demo on digest 231acddf: blocking findings 0 - DEC-204.
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
 - **Walk-through findings** W1 to W4 are fixed after the first Gate 2 and listed in its manifest - DEC-202.
