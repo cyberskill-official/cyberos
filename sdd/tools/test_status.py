@@ -745,13 +745,14 @@ class StatusCheck(unittest.TestCase):
             for p, t in saved.items(): (self.root / p).write_text(t, encoding="utf-8")
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn(f"DEC-{n:03d} Gate 2 accept → {self.head[:8]}", out)
-        self.assertIn("Gate 2 verdicts: 1", out)
+        self.assertIn("Gate 2 verdicts: 2", out)   # the fixture's, after the real ledger's DEC-207
         self.assertNotIn(f"DEC-{n:03d} has", out)   # the template's alternatives are escaped: the row has exactly 5 cells
 
-    def test_real_ledger_reports_no_gate2_verdict_and_the_dry_run_has_no_gate_token(self):
+    def test_real_ledger_reports_the_first_gate2_verdict_and_the_dry_run_has_no_gate_token(self):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
-        self.assertIn("Gate 2 verdicts: 0", out); self.assertNotRegex(out, r"Gate 2 (accept|reject|accepted|rejected) →")
+        # DEC-207 is the only Gate 2 verdict; the dry run's rehearsed one must never count as a second
+        self.assertIn("Gate 2 verdicts: 1", out); self.assertIn("DEC-207 Gate 2 accept → 3a378eed", out)
         dry = (self.root / "sdd/records/gate2-dry-run.md").read_text(encoding="utf-8")
         self.assertIn("DRY RUN", dry.splitlines()[2])
         self.assertNotRegex(dry, r"gate:[12]|verdict:|GATE [12] —")
