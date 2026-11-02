@@ -1,6 +1,6 @@
 # CyberOS AI core — the handover stack (issue 4.3). From this directory, with a .env made from .env.example:
 #   docker compose up -d --build        then open http://localhost:3000
-# Only the chat UI (3000) and the API it calls (8000) are published; the databases sit on an internal network.
+# Only the chat UI (3000) and the API it calls (8000) are published (bound to 127.0.0.1); the databases sit on an internal network.
 # Development adds docker-compose.dev.yml (COMPOSE_FILE=docker-compose.yml:docker-compose.dev.yml in .env).
 name: cyberos-ai
 
@@ -24,7 +24,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway" # Linux; Docker Desktop resolves it already
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     networks: [data, web]
     depends_on:
       vector-db:
@@ -61,7 +61,7 @@ services:
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
         NEXT_PUBLIC_DEV_LOGIN: ${NEXT_PUBLIC_DEV_LOGIN:-}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     networks: [web]
     depends_on:
       ai-backend:
@@ -168,7 +168,7 @@ services:
     profiles: [ollama]
     image: ollama/ollama:latest
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     networks: [data, web]

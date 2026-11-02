@@ -30,7 +30,7 @@ def test_compose_supports_b4_postgres_and_ollama_profiles():
     # Verify optional ollama container
     ollama = services["ollama"]
     assert ollama.get("profiles") == ["ollama"]
-    assert "11434:11434" in ollama.get("ports", [])
+    assert "127.0.0.1:11434:11434" in ollama.get("ports", [])
     assert "ollama_data" in stack.get("volumes", {})
     assert "healthcheck" in ollama
     assert ollama["healthcheck"]["test"] == ["CMD", "ollama", "list"]

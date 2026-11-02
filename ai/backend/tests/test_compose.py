@@ -71,3 +71,14 @@ def test_the_runtime_image_holds_every_tokenizer_the_code_loads():
     dockerfile = (AI / "backend" / "Dockerfile.backend").read_text(encoding="utf-8")
 
     assert used and all(f"'{name}'" in dockerfile for name in used), used
+
+
+def test_every_published_port_binds_to_loopback():
+    for filename in ("docker-compose.yml", "docker-compose.dev.yml"):
+        file_path = AI / filename
+        assert file_path.exists(), filename
+        compose = yaml.safe_load(file_path.read_text(encoding="utf-8"))
+        for sname, service in compose.get("services", {}).items():
+            for port in service.get("ports", []):
+                assert port.startswith("127.0.0.1:"), f"{filename} service '{sname}' port '{port}' must bind to 127.0.0.1"
+
