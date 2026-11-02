@@ -1,0 +1,164 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api, rid, type ApiResult } from "@/ui/api";
+import { useActionStatus } from "@/ui/announce";
+import { refusal } from "@/ui/refusal";
+
+export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
+
+/** Runs one action and announces its result, refreshing the page on success (organization administration, REC-AUDIT-004 F-053;
+ *  live region and focus return, T-QUAL01-06). `run(p, ok)`: `ok` is the result sentence. */
+function useAction() {
+  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
+  const run = async (p: Promise<ApiResult>, ok: string) => {
+    s.begin(); setBusy(true);
+    try { const r = await p; if (r.ok) s.say(ok, { refresh: true }); else s.fail(refusal(r, "Not done: ")); return r; }
+    catch { s.fail(refusal(null, "Not done: ")); return null; }
+    finally { setBusy(false); }
+  };
+  return { run, region: s.region, busy };
+}
+
+/** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
+ *  refreshed page, so the result is announced, and focused, outside the rows. */
+export function AdmissionList({ pending }: { pending: Array<{ user_id: string; email: string; signedIn: string }> }) {
+  const { run, region, busy } = useAction();
+  return (
+    <div>
+      <ul>{pending.map((u) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
+        <button aria-label={`Admit ${u.email}`} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit</button></li>)}</ul>
+      {region}
+    </div>
+  );
+}
+
+export function GodToggle({ userId, email, isGod }: { userId: string; email: string; isGod: boolean }) {
+  const { run, region, busy } = useAction();
+  return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
+}
+
+export function CreateProjectForm({ users }: { users: AdminUser[] }) {
+  const { run, region, busy } = useAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
+  return (
+    <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/projects", { name, approverId: approver, requestId: rid() }), `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
+      <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
+      <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
+      <button type="submit" disabled={busy || !name.trim() || !approver}>Create project</button>{region}
+    </form>
+  );
+}
+
+export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
+  projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
+}) {
+  const { run, region, busy } = useAction(); const [approver, setApprover] = useState(approverId); const [reviewer, setReviewer] = useState(reviewerId);
+  return (
+    <div>
+      <label>Approver <select aria-label={`Approver of ${name}`} value={approver} onChange={(e) => setApprover(e.target.value)}>
+        {!approverId && <option value="">(none)</option>}{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
+      <button disabled={busy || !approver || approver === approverId} onClick={() => void run(api(`/api/v1/projects/${projectId}/approver`, { userId: approver, requestId: rid() }), `Approver of ${name} appointed.`)}>Appoint approver</button>{" · "}
+      <label>Evidence reviewer <select aria-label={`Evidence reviewer of ${name}`} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
+        {!reviewerId && <option value="">(none designated)</option>}{members.filter((m) => m.user_id !== approverId).map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select></label>{" "}
+      <button disabled={busy || !reviewer || reviewer === reviewerId} onClick={() => void run(api(`/api/v1/projects/${projectId}/evidence-reviewer`, { userId: reviewer, requestId: rid() }), `Evidence reviewer of ${name} designated.`)}>Designate evidence reviewer</button>
+      {region}
+    </div>
+  );
+}
+
+/** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
+ *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
+export function MaintenanceControl({ active }: { active: boolean }) {
+  const { run, region, busy } = useAction(); const [reason, setReason] = useState("");
+  const send = (on: boolean) => void run(api("/api/v1/admin/maintenance", { active: on, reason: reason.trim() || null, requestId: rid() }), on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
+  return (
+    <div>
+      <input aria-label={active ? "Note on ending recovery" : "Recovery reason"} value={reason} onChange={(e) => setReason(e.target.value)}
+        placeholder={active ? "note (optional, kept in the history)" : "reason (shown to every user)"} />{" "}
+      {active
+        ? <button disabled={busy} onClick={() => send(false)}>End recovery</button>
+        : <button disabled={busy || !reason.trim()} onClick={() => send(true)}>Start recovery (read-only)</button>}
+      {region}
+    </div>
+  );
+}
+
+/** The approver's controls on the project page: members and AI pause (REQ-J01-02; spec section 13 paused state). */
+export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
+  projectId: string; members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>;
+  ai: { paused: boolean; reason: string | null; updated_by: string | null };
+}) {
+  const { run, region, busy } = useAction(); const [add, setAdd] = useState(candidates[0]?.user_id ?? ""); const [reason, setReason] = useState("");
+  return (
+    <div>
+      <ul>{members.map((m) => <li key={m.user_id}>{m.email}{m.is_approver ? " (approver)" : <> <button aria-label={`Remove ${m.email}`} disabled={busy} onClick={() => void run(api(`/api/v1/projects/${projectId}/members/${m.user_id}?requestId=${rid()}`, undefined, "DELETE"), `${m.email} removed from the project.`)}>Remove</button></>}</li>)}</ul>
+      <p><select aria-label="Add member" value={add} onChange={(e) => setAdd(e.target.value)}>{candidates.length === 0 && <option value="">(no admitted user to add)</option>}{candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select>{" "}
+        <button disabled={busy || !add} onClick={() => void run(api(`/api/v1/projects/${projectId}/members`, { userId: add, requestId: rid() }), `${candidates.find((c) => c.user_id === add)?.email ?? "Member"} added to the project.`)}>Add member</button></p>
+      <p>AI assistance: {ai.paused ? `paused (${ai.reason ?? "no reason given"})${ai.updated_by ? ` by ${ai.updated_by}` : ""}` : "active"}{" "}
+        {ai.paused
+          ? <button disabled={busy} onClick={() => void run(api(`/api/v1/projects/${projectId}/ai-pause`, { paused: false, requestId: rid() }), "AI assistance resumed.")}>Resume AI</button>
+          : <><input aria-label="Pause reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="reason (shown to members)" />{" "}
+              <button disabled={busy || !reason.trim()} onClick={() => void run(api(`/api/v1/projects/${projectId}/ai-pause`, { paused: true, reason, requestId: rid() }), "AI assistance paused.")}>Pause AI</button></>}</p>
+      {region}
+    </div>
+  );
+}
+
+/** The zip file's bytes as base64, for the JSON body (chunked: String.fromCharCode takes a bounded number of arguments). */
+async function base64Of(f: File): Promise<string> {
+  const b = new Uint8Array(await f.arrayBuffer()); let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** S's trusted recovery import of one project archive into its own project (T-PORT01-03; REQ-EXP-04, AC-23): the zip exactly as
+ *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
+ *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
+export function RecoveryImportForm({ projects, users }: { projects: Array<{ project_id: string; name: string }>; users: AdminUser[] }) {
+  const { run, region, busy } = useAction();
+  const [projectId, setProjectId] = useState(projects[0]?.project_id ?? ""); const [file, setFile] = useState<File | null>(null);
+  const [origin, setOrigin] = useState(""); const [map, setMap] = useState("");
+  const submit = async () => {
+    const identityMap: Record<string, string> = {};
+    for (const line of map.split("\n").map((l) => l.trim()).filter(Boolean)) {
+      const [id, email] = line.split(/\s+/); const u = users.find((x) => x.email === email);
+      if (!id || !u) {   // refused here, announced in the form's one result region like a server refusal
+        await run(Promise.resolve({ ok: false, status: 422, data: { error: "UNPROCESSABLE", message: `identity map line "${line}" needs an archive actor id and the email of an admitted user` } }), "");
+        return;
+      }
+      identityMap[id] = u.user_id;
+    }
+    if (!file) return;
+    const name = projects.find((p) => p.project_id === projectId)?.name ?? "the project";
+    await run(api("/api/v1/admin/recovery-imports", { projectId, archive: await base64Of(file), identityMap, origin: origin.trim() || null, requestId: rid() }),
+      `Archive imported into ${name} as claims only; they grant no permission, role, approval or verdict.`);
+  };
+  return (
+    <form aria-label="Recovery import" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <p><label>Project <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>{projects.map((p) => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}</select></label>{" "}
+        <label>Archive (zip) <input type="file" accept=".zip,application/zip" onChange={(e) => setFile(e.target.files?.[0] ?? null)} /></label></p>
+      <p><label>Origin (required when this installation did not record the export) <input value={origin} onChange={(e) => setOrigin(e.target.value)} maxLength={500} size={60} /></label></p>
+      <p><label>Identity map (optional; one &quot;archive-actor-id email&quot; per line) <textarea value={map} onChange={(e) => setMap(e.target.value)} rows={3} cols={60} /></label></p>
+      <button type="submit" disabled={busy || !projectId || !file}>Import archive as claims</button>{region}
+    </form>
+  );
+}
+
+/** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
+ *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
+export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
+  const { run, region, busy } = useAction(); const [confirmed, setConfirmed] = useState(false);
+  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/enablement`, { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null, requestId: rid() }),
+    on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
+  // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read
+  return (
+    <div>
+      {enabled ? <button disabled={busy} onClick={() => send(false)}>Disable {name}</button> : <>
+        <p id={`conditions-${profileId}`}>{conditions}</p>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={`conditions-${profileId}`} />{" "}
+          I have checked the provider&apos;s configuration and confirm these conditions for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(true)}>Enable {name}</button></>}
+      {region}
+    </div>
+  );
+}

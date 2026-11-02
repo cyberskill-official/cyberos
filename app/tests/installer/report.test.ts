@@ -1,0 +1,99 @@
+// Install report (T-DIST01-05; AC-DIST-02, plan §6 DIST-02): the report lists release version, file digests, schema version
+// and configuration digest; it is secret-scanned before it is written, and a seeded secret stops the write; it is never
+// overwritten. Fixtures shaped like credentials are assembled here at run time and never appear in a test title.
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "../../installer/report.mjs";
+import { release } from "./_release";
+import { DB_PASSWORD, HAS_GITLEAKS, jwt, scanReports, tmp, values } from "./_world";
+
+const base = () => {
+  const r = release();
+  return buildReport({ mode: "install", outcome: "installed", operator: "Test Operator", startedAt: "2026-10-29T00:00:00.000Z", finishedAt: "2026-10-29T00:01:00.000Z",
+    manifest: r.manifest as never, archiveSha256: "a".repeat(64), schemaVersion: "0003", values: values(),
+    steps: [{ step: "push", result: "ok", detail: "3 migrations applied", at: "2026-10-29T00:00:30.000Z" }], checks: [{ name: "migrations", ok: true, detail: "3 applied" }] });
+};
+const secrets = () => ({ SUPABASE_SERVICE_ROLE_KEY: values().SUPABASE_SERVICE_ROLE_KEY, SDD_DATABASE_URL: values().SDD_DATABASE_URL,
+  GOOGLE_OAUTH_CLIENT_SECRET: values().GOOGLE_OAUTH_CLIENT_SECRET, password: DB_PASSWORD });
+
+describe("the report's fields (AC-DIST-02)", () => {
+  it("names the release, every file's digest, the schema version, the configuration digest, the steps, the checks and the operator", () => {
+    const rep = base();
+    expect(rep.format).toBe(REPORT_FORMAT);
+    expect(rep.release).toEqual({ version: "1.0.0", candidate: true, commit: "0".repeat(40), schema_version: "0003", archive_sha256: "a".repeat(64) });
+    expect(rep.schema_version).toBe("0003");
+    expect(rep.configuration_digest).toMatch(/^[0-9a-f]{64}$/);
+    expect(rep.files.length).toBe(release().files.size);
+    expect(rep.files.every((f) => /^[0-9a-f]{64}$/.test(f.sha256))).toBe(true);
+    expect(rep.operator).toBe("Test Operator");
+    expect(rep.configuration).toContain("SDD_DATABASE_URL");
+    expect(JSON.stringify(rep)).not.toContain(values().ORGANIZATION_NAME);
+  });
+  it("the configuration digest changes with a non-secret value and not with a secret one", () => {
+    const d = configDigest(values());
+    expect(configDigest(values())).toBe(d);
+    expect(configDigest({ ...values(), APP_ORIGIN: "https://other.example.org" })).not.toBe(d);
+    expect(configDigest({ ...values(), SUPABASE_SERVICE_ROLE_KEY: "sb_secret_differentvalue" })).toBe(d);
+    expect(configDigest({ ...values(), GOOGLE_OAUTH_CLIENT_SECRET: "another-client-secret" })).toBe(d);
+  });
+});
+
+describe("secret scan before the write", () => {
+  it("a clean report is written, and its digest is that of the written bytes", async () => {
+    const p = join(tmp(), "install-report.json");
+    const digest = writeReport(p, base(), secrets());
+    const { createHash } = await import("node:crypto");
+    expect(createHash("sha256").update(readFileSync(p)).digest("hex")).toBe(digest);
+    expect(secretFindings(readFileSync(p, "utf8"), secrets())).toEqual([]);
+  });
+  const seeded: [string, () => string, RegExp][] = [
+    ["a configured secret", () => values().GOOGLE_OAUTH_CLIENT_SECRET, /the value of GOOGLE_OAUTH_CLIENT_SECRET/],
+    ["the database password", () => DB_PASSWORD, /the value of password/],
+    ["a JWT", () => jwt({ role: "service_role", ref: "unconfigured" }), /a JWT/],
+    ["a Supabase secret key", () => ["sb", "secret", "abcdefghijklmnop"].join("_"), /a Supabase secret key/],
+    ["a database URL with a password", () => `postgresql://someone:${"pw" + "1234"}@db.example.org/postgres`, /a database URL with a password/],
+    ["a private key", () => `-----BEGIN ${"PRIVATE"} KEY-----\nMIIB\n-----END ${"PRIVATE"} KEY-----`, /a private key/],
+    ["a Google OAuth client secret", () => ["GOCSPX", "abcdefghijklmn"].join("-"), /a Google OAuth client secret/],
+  ];
+  it.each(seeded.map(([label], i) => [label, i] as const))("stops the write when the report would carry %s", (_label, i) => {
+    const [, value, reason] = seeded[i];
+    const rep = base();
+    rep.steps.push({ step: "seeded", result: "failed", detail: `carried ${value()}`, at: rep.finished_at });
+    const p = join(tmp(), "install-report.json");
+    let err: unknown;
+    try { writeReport(p, rep, secrets()); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(ReportError);
+    expect((err as Error).message).toMatch(reason);
+    expect((err as Error).message).not.toContain(value());
+    expect(existsSync(p)).toBe(false);
+  });
+  it("never overwrites an earlier report", () => {
+    const p = join(tmp(), "install-report.json");
+    writeFileSync(p, "earlier\n");
+    expect(() => writeReport(p, base(), secrets())).toThrow(/already exists; a report is never overwritten/);
+    expect(readFileSync(p, "utf8")).toBe("earlier\n");
+  });
+  it("finds a configured secret written escaped by JSON (a quote or backslash in the value)", () => {
+    const value = 'abc"def\\ghi-secret';
+    expect(secretFindings(JSON.stringify({ x: value }), { GOOGLE_OAUTH_CLIENT_SECRET: value })).toEqual(["the value of GOOGLE_OAUTH_CLIENT_SECRET"]);
+  });
+});
+
+describe("plan §6 DIST-02: the scan over every report the tests produce", () => {
+  it("catches a report that carries a secret (the scanner works)", () => {
+    const seeded = mkdtempSync(join(tmpdir(), "sdd-installer-seeded-"));
+    writeFileSync(join(seeded, "install-report.json"), JSON.stringify({ leaked: values().SUPABASE_SERVICE_ROLE_KEY }));
+    const s = scanReports([seeded]);
+    expect(s.findings.length).toBeGreaterThanOrEqual(HAS_GITLEAKS ? 2 : 1);
+  });
+  it("in CI the gitleaks rules run, never only the configured-value scan (ci-gitleaks-reports)", () => {
+    if (process.env.GITHUB_ACTIONS === "true") expect(HAS_GITLEAKS).toBe(true);
+  });
+  it("every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
+  });
+});

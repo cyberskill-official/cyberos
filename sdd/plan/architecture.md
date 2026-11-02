@@ -1,12 +1,12 @@
 ---
 id: PLAN-ARCH-001
 title: PLAN-01 detailed architecture proposals (T-PLAN01-01 … 08)
-version: 0.1-draft
-status: engineering proposals for Gate 1 review — nothing here is selected until the package is approved
+version: 0.2
+approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header and the title line
 derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024
 ---
 
-# PLAN-01 detailed architecture proposals v0.1 (draft)
+# PLAN-01 detailed architecture proposals v0.2
 
 Labels: **B** accepted outcome · **P** proposed · **U** unresolved · **UF** unverified feasibility. Every proposal names at least one alternative. A proposal that would change a B outcome needs a product decision instead.
 

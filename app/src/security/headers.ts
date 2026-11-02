@@ -5,21 +5,26 @@
 //
 // Content-Security-Policy: scripts only from the own origin, inline scripts only with the per-request nonce (Next.js
 // puts it on its own inline scripts when the request carries the policy); connections only to the application and the
-// declared Supabase origin; no framing, plugins or foreign base URIs. Named exceptions:
+// configured Supabase origin (installation configuration, T-DIST01-01; ADR-009 point 5); no framing, plugins or foreign base URIs. Named exceptions:
 //   - style-src 'unsafe-inline': the UI uses inline style attributes (React `style={…}`), which a nonce cannot cover;
 //     scripts are not affected.
 //   - development only (`next dev`): script-src 'unsafe-eval' and connect-src ws: for React's debugging and hot reload.
+// X-Robots-Tag: noindex, nofollow on every response (DEC-158).
 // Strict-Transport-Security: one year, no preload (DEC-072), on every deployed origin, never on localhost.
+
+// relative, not "@/": next.config.ts loads this file, and its loader does not resolve the alias from here
+import { supabaseOrigin } from "../config/installation";
 
 export const HSTS = "max-age=31536000";
 export const REFERRER_POLICY = "strict-origin-when-cross-origin";
 export const NOSNIFF = "nosniff";
+/** An internal tool: no page, API answer or asset is indexed or followed (T-PILOT01-10, DEC-158 preview). */
+export const ROBOTS = "noindex, nofollow";
 
-/** Origins the browser may connect to besides the application itself: the project's Supabase API (Auth, Data API). */
+/** Origins the browser may connect to besides the application itself: the installation's configured Supabase API (Auth,
+ *  Data API) and nothing else. A missing or malformed NEXT_PUBLIC_SUPABASE_URL is refused by name (T-DIST01-01). */
 export function declaredConnectOrigins(env: Record<string, string | undefined> = process.env): string[] {
-  const u = env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!u) return [];
-  try { return [new URL(u).origin]; } catch { return []; }
+  return [supabaseOrigin(env)];
 }
 
 export function isLocalHost(host: string): boolean {
@@ -53,6 +58,7 @@ export function securityHeaders(opts: { nonce: string; host: string; dev?: boole
     "Content-Security-Policy": contentSecurityPolicy(opts.nonce, opts),
     "X-Content-Type-Options": NOSNIFF,
     "Referrer-Policy": REFERRER_POLICY,
+    "X-Robots-Tag": ROBOTS,
     ...(isLocalHost(opts.host) ? {} : { "Strict-Transport-Security": HSTS }),
   };
 }
@@ -65,7 +71,7 @@ export function newNonce(): string {
 
 /** next.config.ts headers() for paths the middleware does not run on (static assets). HSTS by host: never localhost. */
 export function staticAssetHeaderRules() {
-  const base = [{ key: "Content-Security-Policy", value: STATIC_CSP }, { key: "X-Content-Type-Options", value: NOSNIFF }, { key: "Referrer-Policy", value: REFERRER_POLICY }];
+  const base = [{ key: "Content-Security-Policy", value: STATIC_CSP }, { key: "X-Content-Type-Options", value: NOSNIFF }, { key: "Referrer-Policy", value: REFERRER_POLICY }, { key: "X-Robots-Tag", value: ROBOTS }];
   const local = "(localhost|127\\.0\\.0\\.1|\\[::1\\]|.+\\.localhost)(:\\d+)?";
   return ["/_next/static/:path*", "/_next/image", "/favicon.ico"].flatMap((source) => [
     { source, headers: base },

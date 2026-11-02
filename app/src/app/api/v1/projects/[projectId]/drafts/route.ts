@@ -1,4 +1,4 @@
-// GET /api/v1/projects/:id/drafts — member-only list (403 otherwise); POST — create a draft (member-only).
+// GET /api/v1/projects/:id/drafts — member-only list (404 otherwise); POST — create a draft (member-only).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { createDraft } from "@/domain/drafts";

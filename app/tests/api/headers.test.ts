@@ -5,7 +5,8 @@
 // localhost Host, present when the same server is addressed by a deployed host name. The check on a real deployed
 // origin (preview or production build) is a separate check row once the first deployment exists (milestone F):
 // run this file with HEADERS_TEST_BASE_URL=https://<origin> and NEXT_PUBLIC_SUPABASE_URL=<that deployment's project URL>
-// (no build, no local server).
+// (no build, no local server). The connection origins are the installation's configured ones only (T-DIST01-01): the built
+// app runs with a fictitious installation configuration, and a deployed run reads the deployment's from the environment.
 // HEADERS_TEST_NO_BUILD=1 reuses an existing .next build.
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -14,7 +15,7 @@ import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
-import { HSTS, NOSNIFF, REFERRER_POLICY, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
+import { HSTS, NOSNIFF, REFERRER_POLICY, ROBOTS, STATIC_CSP, contentSecurityPolicy, declaredConnectOrigins } from "@/security/headers";
 import { FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
 import { middleware } from "@/middleware";
 
@@ -24,10 +25,12 @@ const ENV = {
   NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-key-for-tests",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-key-for-tests",
+  GOOGLE_WORKSPACE_DOMAIN: "example.org",
+  ORGANIZATION_NAME: "Example Organization",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 const REMOTE = process.env.HEADERS_TEST_BASE_URL;
-const DEPLOYED_HOST = "cyberos.cyberskill.world";
+const DEPLOYED_HOST = "sdd.example.org";
 let base = ""; let server: ChildProcess | null = null;
 
 const freePort = () => new Promise<number>((resolve, reject) => {
@@ -88,6 +91,7 @@ function assertHeaders(r: Res, deployed: boolean) {
   expect(csp.split("; ").find((d) => d.startsWith("connect-src "))).toBe(`connect-src 'self' ${connect[0]}`);   // declared origins only
   expect(r.headers["x-content-type-options"]).toBe(NOSNIFF);
   expect(r.headers["referrer-policy"]).toBe(REFERRER_POLICY);
+  expect(r.headers["x-robots-tag"]).toBe("noindex, nofollow");   // T-PILOT01-10, DEC-158: nothing is indexed
   if (deployed) expect(r.headers["strict-transport-security"]).toBe(HSTS);
   else expect(r.headers["strict-transport-security"]).toBeUndefined();
   return nonce;
@@ -95,18 +99,19 @@ function assertHeaders(r: Res, deployed: boolean) {
 
 const SHA = "9".repeat(64);
 const routeClasses: Array<[string, () => Promise<Res>, (r: Res) => void]> = [
-  ["HTML page /", () => get("/", { host: localHost() }), (r) => { expect(r.status).toBe(200); expect(r.headers["content-type"]).toMatch(/text\/html/); }],
+  ["HTML page /", () => get("/", { host: localHost() }), (r) => { expect(r.status).toBe(200); expect(r.headers["content-type"]).toMatch(/text\/html/);
+    if (!REMOTE) expect(r.body).toContain(`Sign in with your <!-- -->${ENV.ORGANIZATION_NAME}<!-- --> Google account`); }],   // configured name, no other
   ["HTML page /projects/:id", () => get("/projects/00000000-0000-4000-8000-000000000099", { host: localHost() }), (r) => expect(r.status).toBe(200)],
   ["API GET /api/v1/projects (401)", () => get("/api/v1/projects", { host: localHost() }), (r) => { expect(r.status).toBe(401); expect(r.headers["content-type"]).toMatch(/json/); }],
   ["attachment download POST /api/v1/objects/:sha/access", () => get(`/api/v1/objects/${SHA}/access`, { method: "POST", host: localHost(), body: JSON.stringify({ projectId: "00000000-0000-4000-8000-000000000099" }) }), (r) => expect(r.status).toBe(401)],
   ["error: unknown page (404)", () => get("/no-such-page", { host: localHost() }), (r) => expect(r.status).toBe(404)],
   ["redirect: /auth/callback without code", () => get("/auth/callback", { host: localHost() }), (r) => { expect([302, 303, 307, 308]).toContain(r.status); expect(r.headers.location).toMatch(/\?signin=missing-code$/); }],
-  ["redirect: /auth/signout", () => get("/auth/signout", { host: localHost() }), (r) => expect([302, 303, 307, 308]).toContain(r.status)],
+  ["redirect: POST /auth/signout", () => get("/auth/signout", { method: "POST", host: localHost() }), (r) => expect([302, 303, 307, 308]).toContain(r.status)],
 ];
 
 describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin ${REMOTE}` : "built app on localhost"})`, () => {
   for (const [label, fetchIt, statusCheck] of routeClasses) {
-    it(`${label}: CSP, nosniff, Referrer-Policy; HSTS ${REMOTE ? "present (deployed)" : "absent on localhost"}`, async () => {
+    it(`${label}: CSP, nosniff, Referrer-Policy, X-Robots-Tag; HSTS ${REMOTE ? "present (deployed)" : "absent on localhost"}`, async () => {
       const r = await fetchIt(); statusCheck(r);
       assertHeaders(r, !!REMOTE && !REMOTE.includes("localhost"));
     });
@@ -125,7 +130,7 @@ describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin 
     expect(nonceOf(String((await get("/", { host: localHost() })).headers["content-security-policy"]))).not.toBe(nonce);
   });
 
-  it("a static asset carries nosniff, Referrer-Policy and the static CSP (next.config rules from the same module)", async () => {
+  it("a static asset carries nosniff, Referrer-Policy, X-Robots-Tag and the static CSP (next.config rules from the same module)", async () => {
     const html = (await get("/", { host: localHost() })).body;
     const asset = /<script\b[^>]*\bsrc="(\/_next\/static\/[^"]+)"/.exec(html)?.[1];
     expect(asset).toBeTruthy();
@@ -134,6 +139,7 @@ describe(`AC-38 security headers on real responses (${REMOTE ? `deployed origin 
     expect(r.headers["content-security-policy"]).toBe(STATIC_CSP);
     expect(r.headers["x-content-type-options"]).toBe(NOSNIFF);
     expect(r.headers["referrer-policy"]).toBe(REFERRER_POLICY);
+    expect(r.headers["x-robots-tag"]).toBe(ROBOTS);
     if (!REMOTE) expect(r.headers["strict-transport-security"]).toBeUndefined();
   });
 
@@ -163,6 +169,7 @@ describe("AC-38 responses the middleware itself produces (idle-session redirect 
           expect(csp).toBe(contentSecurityPolicy(nonceOf(csp), { connect: [new URL(ENV.NEXT_PUBLIC_SUPABASE_URL).origin] }));
           expect(r.headers.get("x-content-type-options")).toBe(NOSNIFF);
           expect(r.headers.get("referrer-policy")).toBe(REFERRER_POLICY);
+          expect(r.headers.get("x-robots-tag")).toBe(ROBOTS);
           expect(r.headers.get("strict-transport-security")).toBe(deployed ? HSTS : null);
         }
       }

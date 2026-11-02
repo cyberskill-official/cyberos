@@ -1,0 +1,3 @@
+before 2026-11-01T20:37:12.602Z {"test_auth_users":5,"first_owner_decisions":0,"current_s":1,"configured_email":null}
+deleted auth accounts at example.test: 5
+after 2026-11-01T20:37:12.716Z {"test_auth_users":0,"first_owner_decisions":0,"current_s":1,"configured_email":null}

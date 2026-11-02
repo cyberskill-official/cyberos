@@ -2,7 +2,9 @@
 // Supabase provides the `auth` schema; here it is shimmed so auth.uid() reads a session setting.
 // Real-branch runs (Vitest against a Supabase branch, architecture §1) replace this file's `open()` only.
 import { PGlite } from "@electric-sql/pglite";
-import { readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
 import { connectPool } from "../scripts/pg-connect.mjs";
@@ -12,28 +14,62 @@ export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<
 
 const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may truncate
 
-/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency.
+/** Remote mode: STAGING_DATABASE_URL (session pooler, port 5432). Each query takes a pool connection → real concurrency,
+ *  except inside asRole and withRollback, which pin one.
  *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
   if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
   const pool = connectPool(url, { max: 8 });
   let pinned: PoolClient | null = null;
-  const db: Db & { pin: (fn: () => Promise<void>) => Promise<void> } = {
+  const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
     exec: async (sql) => (pinned ? pinned.query(sql) : pool.query(sql)),
-    pin: async (fn) => { pinned = await pool.connect(); try { await fn(); } finally { pinned.release(); pinned = null; } },
+    // re-entrant: inside withRollback, asRole's pin keeps the transaction's connection. A client whose work failed is
+    // destroyed, never pooled: its role, claim or transaction may not have been reset (PRG-804 L4)
+    pin: async (fn) => {
+      if (pinned) return fn();
+      const client = pinned = await pool.connect();
+      let failure: Error | undefined;
+      try { await fn(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); throw e; }
+      finally { pinned = null; client.release(failure); }
+    },
+    session: () => pool.connect(),   // withSessions: a dedicated connection per racing transaction
     close: () => pool.end(),
   };
   // synthetic data only: wipe public tables before the run (branch only, guarded above)
   const t = await pool.query<{ tablename: string }>(`select tablename from pg_tables where schemaname = 'public' and tablename <> 'schema_migrations'`);
-  if (t.rows.length) await pool.query(`truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade`);
+  // the immutable tables refuse TRUNCATE (0064) except in this reset: the migration role, one transaction, the setting on
+  if (t.rows.length) await pool.query(`begin; set local cyberos.staging_reset = 'on'; truncate ${t.rows.map((r) => `public."${r.tablename}"`).join(", ")} restart identity cascade; commit;`);
   await pool.query(`insert into org_policy (id) values (1) on conflict (id) do nothing`);
   // No harness grants: the privileges under test are exactly those the migrations declare (T-SEC01-04, ADR-008).
   return db;
 }
 
+/** Per-test limit for the few tests that make hundreds of sequential calls: over the staging pooler they need minutes
+ *  (137 s and 83 s on 2026-10-22), locally the config's 60 s holds (pending:remote-suite-slow-tests). */
+export const REMOTE_SLOW = process.env.STAGING_DATABASE_URL ? 300_000 : undefined;
+
 export async function open(): Promise<Db> {
   if (process.env.STAGING_DATABASE_URL) return openRemote(process.env.STAGING_DATABASE_URL);
+  return migrated();
+}
+/** In-process PGlite with every migration applied, in either mode: a database of its own (the logical export's restore proof
+ *  restores into one; tests/logical_export.test.ts). */
+export const openLocal = (): Promise<PGlite> => migrated();
+/** In-process PGlite with the migrations up to `version` (e.g. "0092") applied: an installation of an earlier release, for the
+ *  installer's upgrade tests (T-DIST01-06). */
+export const openLocalAt = (version: string): Promise<PGlite> => migrated(version);
+
+/** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
+ *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */
+async function migrated(upTo?: string): Promise<PGlite> {
+  const dir = join(__dirname, "..", "supabase", "migrations");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".sql") && (!upTo || f.slice(0, 4) <= upTo)).sort();
+  const key = createHash("sha256").update(readFileSync(__filename)).update(readFileSync(join(__dirname, "..", "package-lock.json"))).update(`upTo:${upTo ?? "all"}\0`);
+  for (const f of files) key.update(`${f}\0`).update(readFileSync(join(dir, f))).update("\0");
+  const cache = join(tmpdir(), `cyberos-pglite-${key.digest("hex").slice(0, 32)}.tar`);
+  const load = async (tar: Buffer) => { const db = new PGlite({ loadDataDir: new Blob([new Uint8Array(tar)]) }); await db.query("select 1"); return db; };
+  try { return await load(readFileSync(cache)); } catch { /* none yet, or unreadable (cut short): built again below */ }
   const db = new PGlite();
   await db.exec(`
     create schema if not exists auth;
@@ -43,12 +79,38 @@ export async function open(): Promise<Db> {
     create role service_role nologin bypassrls;
     create role anon nologin;
     grant usage on schema public to authenticated;
+    -- the hosted platform's default privileges for objects the migration role creates in public: without them a table a
+    -- migration forgets to revoke from service_role passed here and failed only on staging (0080, scope-binding-lows)
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+    alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
   `);
-  const dir = join(__dirname, "..", "supabase", "migrations");
-  for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
-    await db.exec(readFileSync(join(dir, f), "utf8"));
-  }
-  return db;
+  // Supabase Storage stand-in: the tables, the helper and the grants migration 0051 relies on (storage.buckets,
+  // storage.objects with row-level security, storage.foldername()), shaped like the platform's (REC-AUDIT-004 F-052, DEC-120).
+  await db.exec(`
+    create schema if not exists storage;
+    create table storage.buckets (id text primary key, name text not null unique, owner uuid, public boolean default false,
+      file_size_limit bigint, allowed_mime_types text[], created_at timestamptz default now(), updated_at timestamptz default now());
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid,
+      created_at timestamptz default now(), updated_at timestamptz default now(), metadata jsonb, unique (bucket_id, name));
+    alter table storage.objects enable row level security;
+    create or replace function storage.foldername(name text) returns text[] language plpgsql immutable as
+      $$ declare _parts text[]; begin select string_to_array(name, '/') into _parts; return _parts[1:array_length(_parts, 1) - 1]; end $$;
+    grant usage on schema storage to authenticated, anon, service_role;
+    grant all on storage.objects to authenticated, anon, service_role;
+    grant select on storage.buckets to authenticated, anon;
+    grant all on storage.buckets to service_role;
+    grant execute on function storage.foldername(text) to authenticated, anon, service_role;
+  `);
+  for (const f of files) await db.exec(readFileSync(join(dir, f), "utf8"));
+  const tar = Buffer.from(await (await db.dumpDataDir("none")).arrayBuffer()); await db.close();
+  // builds a day old or more go first, about 35 MB each; a newer one may be another checkout's, in use
+  const dayAgo = Date.now() - 86_400_000;
+  for (const f of readdirSync(tmpdir()).filter((f) => f.startsWith("cyberos-pglite-")))
+    try { if (statSync(join(tmpdir(), f)).mtimeMs < dayAgo) rmSync(join(tmpdir(), f)); } catch { /* gone already, or not ours */ }
+  const part = `${cache}.${process.pid}`;   // written whole, then renamed: a parallel worker never loads half a file
+  writeFileSync(part, tar); renameSync(part, cache);
+  return load(tar);   // a loaded copy, as every later open gets (the build's own session differs, e.g. client_min_messages)
 }
 
 /** The client-facing database roles a test may assume (plus the server's service role). */
@@ -59,19 +121,71 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Run `fn` under one database role — the ONLY place in the tests that changes role (T-SEC01-04, ADR-008 §5;
  *  privileges.test.ts fails on a role change anywhere else). `sub` sets the JWT subject that auth.uid() reads.
  *  Remote mode pins one pooled connection so the role, the claim and the probes share it (PRG-085, PRG-122);
- *  PGlite is a single connection anyway. The role and the claim are reset even when `fn` throws. */
+ *  PGlite is a single connection anyway. The role and the claim are reset even when `fn` throws; inside withRollback
+ *  the rollback restores them when a failed statement leaves the transaction unable to run the reset, and `fn`'s
+ *  error is the one reported. Not nestable and not concurrent on one db: the inner reset would drop the outer role,
+ *  and the pinned connection is shared, so either is refused. */
 export async function asRole<T>(db: Db, role: DbRole, fn: () => Promise<T>, opts: { sub?: string | null } = {}): Promise<T> {
   if (!DB_ROLES.includes(role)) throw new Error(`asRole: unknown role ${JSON.stringify(role)}`);
   const sub = opts.sub ?? "";
   if (sub && !UUID_RE.test(sub)) throw new Error(`asRole: sub must be a uuid, got ${JSON.stringify(sub)}`);
+  if (inRole.has(db)) throw new Error("asRole: already inside asRole on this db (nested or concurrent)");
   let out!: T;
   const run = async () => {
     await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub', '${sub}', false);`);
-    try { out = await fn(); } finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+    let failed = false, error: unknown;
+    try { out = await fn(); } catch (e) { failed = true; error = e; }
+    try { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
+    catch (e) { if (!failed) throw e; }   // an aborted transaction refuses the reset; keep fn's error
+    if (failed) throw error;
   };
   const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
-  if (pin) await pin(run); else await run();
+  inRole.add(db);
+  try { if (pin) await pin(run); else await run(); } finally { inRole.delete(db); }
   return out;
+}
+const inRole = new WeakSet<Db>();
+
+/** Runs fn in one transaction that is always rolled back, on one connection in remote mode: for fixtures the staging
+ *  reset cannot remove (it truncates public only), such as rows in storage.buckets and storage.objects, where direct
+ *  deletes are refused by the platform's protect_objects_delete trigger. A statement expected to fail inside fn needs a
+ *  savepoint, since an error aborts the transaction. Not nestable and not concurrent on one db: a nested begin is a
+ *  no-op and the inner rollback would end the outer transaction, so what the outer fn does next would commit (PRG-806).
+ *  When the rollback itself fails (a broken connection), fn's error is the one reported. */
+export async function withRollback(db: Db, fn: () => Promise<void>) {
+  if (inTx.has(db)) throw new Error("withRollback: already inside withRollback on this db (nested or concurrent)");
+  const run = async () => {
+    await db.exec("begin");
+    let failed = false, error: unknown;
+    try { await fn(); } catch (e) { failed = true; error = e; }
+    try { await db.exec("rollback"); } catch (e) { if (!failed) throw e; }
+    if (failed) throw error;
+  };
+  const pin = (db as any).pin as undefined | ((f: () => Promise<void>) => Promise<void>);
+  inTx.add(db);
+  try { if (pin) await pin(run); else await run(); } finally { inTx.delete(db); }
+}
+const inTx = new WeakSet<Db>();
+
+/** A connection of its own, for races: it holds its own transaction while another session waits on its locks. */
+export type Session = { pid: number; query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }> };
+
+/** Remote mode only (PGlite is one connection, so nothing interleaves there): `n` dedicated pool connections for race tests
+ *  (REC-AUDIT-004 F-088 to F-091, audit4-db-staging). They run as the login role, as the other tests' function calls do (the
+ *  functions authorize by their actor argument), and are destroyed afterwards, never pooled, since a race may leave a
+ *  transaction open. */
+export async function withSessions(db: Db, n: number, fn: (sessions: Session[]) => Promise<void>) {
+  const connect = (db as any).session as undefined | (() => Promise<PoolClient>);
+  if (!connect) throw new Error("withSessions: remote mode only (STAGING_DATABASE_URL)");
+  const clients: PoolClient[] = [];
+  try {
+    for (let i = 0; i < n; i++) clients.push(await connect());
+    const sessions = await Promise.all(clients.map(async (c) => ({
+      pid: (await c.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0].pid,
+      query: (sql: string, params?: unknown[]) => c.query(sql, params as any[]) as any,
+    })));
+    await fn(sessions);
+  } finally { for (const c of clients) c.release(true); }
 }
 
 /** A signed-in user's session: role authenticated with auth.uid() = userId (RLS reads). */

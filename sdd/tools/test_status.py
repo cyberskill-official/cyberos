@@ -4,7 +4,7 @@ ledger must pass. Runs against a throw-away clone, never the working repository.
 
   python3 -m unittest sdd/tools/test_status.py
 """
-import os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, datetime, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -31,6 +31,31 @@ class StatusCheck(unittest.TestCase):
             elif src.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(src, dst)
         cls.head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        # a session open in the working tree (the one running these tests) is closed in the copy, so a fixture's session
+        # never meets it: since C-35 is enforced both ways, an open implementer session failed every analyst fixture (PRG-1015).
+        # A marker counts only at the start of the subject cell, as in status.py; the end row takes the last row's time.
+        log = cls.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
+        marks = re.findall(r"^\| (PRG-\d+) \|[^|]*\|\s*session:(start|end)(?![\w-])", text, re.M)
+        # DEC-155 (b): a live one-row session has no row yet, only the lock, which the copy lacks: it gets its end row
+        lock = REPO / ".sdd/session.lock"
+        live = re.fullmatch(r"kind=(analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d \+07) .*", lock.read_text(encoding="utf-8").strip()) if lock.is_file() else None
+        n = max(int(x) for x in re.findall(r"^\| PRG-(\d+) ", text, re.M)) + 1
+        last = re.findall(r"^\| PRG-\d+ \| ([^|]+) \|", text, re.M)[-1].strip()
+        # the closing row names the branch, so the hand-over rule (DEC-167) holds for it on a feature branch too
+        nxt = "next: none, " + subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=cls.root, capture_output=True, text=True).stdout.strip()
+        with open(log, "a", encoding="utf-8") as f:
+            if marks and marks[-1][1] == "start":   # closed in the one-row form, valid on both sides of the DEC-155 cut-over
+                row = re.search(rf"^\| {marks[-1][0]} \| ([^|]+?) \| ([^|]*)", text, re.M)
+                kind = next((k for k in ("analyst", "implementer") if f"{k} session" in row[2]), "other")
+                f.write(f"| PRG-{n:03d} | {last} | session:end - {kind} session, started {row[1]}: test copy closes {marks[-1][0]}"
+                        f" | reported complete | Claude{'' if kind == 'other' else f' ({kind})'} | {nxt} |\n")
+            elif live:   # ponytail: max() of "YYYY-MM-DD HH:MM +07" strings, so the lock is read only in that zone
+                f.write(f"| PRG-{n:03d} | {max(last, live[2])} | session:end - {live[1]} session, started {live[2]}: test copy closes the live session"
+                        f" | reported complete | Claude{'' if live[1] == 'other' else f' ({live[1]})'} | {nxt} |\n")
+        # DEC-155's opt-in keys are set by the tests of them; every other fixture writes rows in the format before the
+        # cut-over (session:start rows, long rows), so the copy runs without them (test_00 runs on the real sdd.toml)
+        cfg = cls.root / "sdd/sdd.toml"
+        cfg.write_text(re.sub(r"(?m)^(?:session_row_from_prg|row_chars_from_prg|row_chars_warn|row_chars_fail|readback_from_prg)\s*=.*\n", "", cfg.read_text(encoding="utf-8")), encoding="utf-8")
 
     @classmethod
     def tearDownClass(cls):
@@ -38,10 +63,17 @@ class StatusCheck(unittest.TestCase):
 
     def setUp(self):
         self.saved = {p: (self.root / p).read_text(encoding="utf-8") for p in
-                      ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md", "README.md")}
+                      ("sdd/records/progress.md", "sdd/records/decisions.md", "sdd/records/standing.md", "README.md", "sdd/sdd.toml")}
+        arch = self.root / "sdd/records/archive"   # DEC-155 fixtures add to the archive and write a session lock
+        self.saved_archive = {p: p.read_bytes() for p in arch.iterdir()} if arch.is_dir() else None
 
     def tearDown(self):
         for p, s in self.saved.items(): (self.root / p).write_text(s, encoding="utf-8")
+        arch = self.root / "sdd/records/archive"; shutil.rmtree(arch, ignore_errors=True)
+        if self.saved_archive is not None:
+            arch.mkdir(parents=True)
+            for p, b in self.saved_archive.items(): p.write_bytes(b)
+        (self.root / ".sdd/session.lock").unlink(missing_ok=True)
 
     def next_id(self, prefix):
         text = (self.root / f"sdd/records/{'progress' if prefix == 'PRG' else 'decisions'}.md").read_text(encoding="utf-8")
@@ -67,17 +99,33 @@ class StatusCheck(unittest.TestCase):
         self.assertRegex(out, needle)
 
     def test_secret_scan_runs_before_any_pull_request_code(self):   # R-L1, review 6056200062
-        """The gate's first step after checkout is the secret scan, and it runs no repository code: only git, the
-        gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data."""
+        """The secret scan runs in the secret-preflight job, right after its checkout, and runs no repository code:
+        only git, the gitleaks release and an isolated python3 -I reading sdd/sdd.toml as data. Every other job that
+        runs code of the repository needs that job (the gate split of 2026-10-19), and gate needs and asserts it."""
         wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-        gate = wf[wf.index("\n  gate:\n"):]
+        jobs = job_texts(wf)
+        gate = jobs["gate"]
+        # review 6138206684 M1: gate's first step reads the governed-paths job's result, with no repository on the runner;
+        # it reads the secret preflight's there too
         steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", gate)
+        self.assertEqual(steps[0][0], "Every required job succeeded", steps[:3])
+        first = step_text(gate, "Every required job succeeded")
+        self.assertNotIn("sdd/tools", first); self.assertNotIn("python3", first); self.assertIn("needs.governed-paths.result", first)
+        self.assertIn("PREFLIGHT: ${{ needs.secret-preflight.result }}", first); self.assertIn('check secret-preflight "$PREFLIGHT"', first)
+        self.assertRegex(gate, r"\n    needs: \[[^\]]*\bsecret-preflight\b")
+        pre = jobs["secret-preflight"]
+        self.assertIn("\n    needs: [governed-paths]\n", pre)
+        steps = re.findall(r"\n      - (?:name: ([^\n]+)|uses: ([^\n]+))", pre)
+        self.assertEqual(len(steps), 2, steps)   # the checkout, then the scan, nothing else on this runner
         self.assertTrue(steps[0][1].startswith("actions/checkout@"), steps[:2])
         self.assertTrue(steps[1][0].startswith("Secret scan"), steps[:2])
-        scan = gate[gate.index("- name: Secret scan"):gate.index("\n      - ", gate.index("- name: Secret scan") + 1)]
+        for name, text in jobs.items():   # every job that checks the repository out, but the two before it, waits for it
+            if name not in ("governed-paths", "secret-preflight", "gate"):
+                self.assertRegex(text, r"\n    needs: \[[^\]]*\bsecret-preflight\b", name)
+        scan = step_text(pre, "Secret scan")
         self.assertNotIn("sdd/tools", scan)
         self.assertIn("python3 -I", scan)
-        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', gate[:gate.index("steps:")])
+        self.assertIn('GIT_NO_REPLACE_OBJECTS: "1"', pre[:pre.index("steps:")])
         # S-M1, review 6057732754: gitleaks reads no configuration from the pull request's tree
         self.assertIn("git clone -q --bare --no-local . ", scan)
         for flag in ("--config", "--gitleaks-ignore-path", "--ignore-gitleaks-allow"): self.assertIn(flag, scan)
@@ -108,10 +156,17 @@ class StatusCheck(unittest.TestCase):
             self.assertIn('git -C "$scan/r.git" log --diff-merges=first-parent --name-only --format=\'%H%n%an <%ae>%n%cn <%ce>%n%B\' ${tip:+"${tip}..HEAD"}; }', text)
             self.assertIn('(b"\\xff\\xfe", b"\\xfe\\xff")', text)
         self.assertIn("set -o pipefail", scan[:scan.index('f="gitleaks_')])
-        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")   # T-1, review 6083604295
-        self.assertIn('run: PATH="$PWD:$PATH" python3 -m unittest sdd/tools/test_status.py', wf)
+        # T-1, review 6083604295: both Python jobs run the scan tests with the checksum-verified gitleaks on PATH
+        for job, runner in (("records", "python3"), ("tools-py310", '"${{ steps.py310.outputs.python-path }}"')):
+            self.assertRegex(jobs[job], r'(?m)^ +(?:SDD_TEST_SHARD=\S+ )?PATH="\$RUNNER_TEMP/gitleaks:\$PATH" ' + re.escape(runner) + r' -m unittest [^\n]*sdd/tools/test_status\.py')
+        # one gitleaks pin across the workflow (precheck.sh reads the first)
+        self.assertEqual(len(set(re.findall(r"GITLEAKS_VERSION: (\S+)", wf))), 1)
+        self.assertEqual(len(set(re.findall(r"GITLEAKS_SHA256: (\S+)", wf))), 1)
+        for job in ("records", "tools-py310"):
+            self.assertIn('echo "${GITLEAKS_SHA256}  ${f}" | sha256sum -c -', jobs[job])
 
-    def test_00_real_ledger_passes(self):
+    def test_00_real_ledger_passes(self):   # on the real sdd.toml, DEC-155's keys included
+        shutil.copy2(REPO / "sdd/sdd.toml", self.root / "sdd/sdd.toml")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
@@ -124,6 +179,23 @@ class StatusCheck(unittest.TestCase):
                  "files: app/src/nowhere/ghost.tsx. deviations: none. docs: none")
         self.assertFails(r"names files that never existed in git: app/src/nowhere/ghost.tsx")
 
+    def test_files_known_to_git_follow_the_logs_rename_detection(self):
+        """9b knows the paths `git log --all --name-only` prints: a path only a merge brought in, renamed by a later
+        commit, is not one of them (that log prints the new name only); one the later commit deleted is."""
+        g, body = self.plumb, "fixture body, the same in both names\n" * 4
+        side = g("commit-tree", f"{self.head}^{{tree}}", "-p", self.head, "-m", "fixture")
+        g("read-tree", self.head)
+        for path, data in (("sdd/fx-evil.md", body), ("sdd/fx-kept.md", "kept\n")):
+            g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=data)},{path}")
+        merge = g("commit-tree", g("write-tree"), "-p", self.head, "-p", side, "-m", "fixture")
+        g("update-index", "--force-remove", "sdd/fx-evil.md"); g("update-index", "--force-remove", "sdd/fx-kept.md")
+        g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=body)},sdd/fx-renamed.md")
+        g("update-ref", "refs/heads/fx-evil", g("commit-tree", g("write-tree"), "-p", merge, "-m", "fixture"))
+        self.addCleanup(g, "update-ref", "-d", "refs/heads/fx-evil")
+        self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
+                 "files: sdd/fx-evil.md, sdd/fx-kept.md, sdd/fx-renamed.md. deviations: none. docs: none")
+        self.assertFails(r"names files that never existed in git: sdd/fx-evil.md(?!,)")
+
     def test_completion_must_be_bound_to_a_commit_before_session_end(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
@@ -132,11 +204,36 @@ class StatusCheck(unittest.TestCase):
 
     def test_binding_row_satisfies_the_check(self):   # a task outside [evidence] packages: binding alone, no stored report
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
-        self.prg("task:T-PLAN02-05 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-05")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
+
+    # REC-AUDIT-004 F-075: the check row names checks: as AGENTS.md requires, and no completion field is left empty
+    # (rows from enforcement.checks_from_prg on)
+    def test_binding_without_checks_fails(self):
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        self.assertFails(r"task:T-PLAN02-07 reported complete but neither its row nor its binding row names the checks run")
+
+    def test_a_placeholder_checks_value_fails(self):   # review 6130228167 lows: checks:x names no checks
+        for value in ("x", "x.", "tbd"):
+            with self.subTest(value):
+                try:
+                    self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+                    self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+                    self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:{value}")
+                    self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+                    self.assertFails(r"task:T-PLAN02-07 reported complete but neither its row nor its binding row names the checks run")
+                finally:
+                    self.tearDown()
+
+    def test_an_empty_completion_field_fails(self):
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: docs: none")
+        self.assertFails(r"task:T-PLAN02-07 reported complete with an empty `deviations:`")
 
     def test_binding_to_an_unknown_commit_fails(self):
         self.prg("Binding — fixture", "reported complete", "Claude", "commit:0123456789abcdef0123456789abcdef01234567 for:T-GUI01-01")
@@ -146,10 +243,131 @@ class StatusCheck(unittest.TestCase):
         self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen", "resolves:T-GUI01-01-staging")
         self.assertFails(r"staging check that does not name the tested commit")
 
+    # REC-AUDIT-004 F-077: a staging check names its report by a stored digest (rows from enforcement.staging_report_from_prg)
+    STAGED = ("9f2b8f971b2d92aa75ed671857894af9cddece9d", "cad9267c9a139299e00a2990688234822303280190b79634612f971ed23cc057")
+
+    def test_staging_row_with_a_digest_kept_off_the_records_fails(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging tests/reports/vitest.json SHA-256 {'1' * 64} (kept on the Mac)")
+        self.assertFails(r"is a staging check that cites no stored report")
+
+    def test_the_lost_staging_reports_of_prg470_and_prg511_fail_as_new_rows(self):   # review 6130228167 M6
+        # the live log and its monthly archives (DEC-155): PRG-470 and PRG-511 are October rows
+        ledger = "".join(f.read_text(encoding="utf-8") for f in [*sorted((REPO / "sdd/records/archive").glob("progress-*.md")), REPO / "sdd/records/progress.md"])
+        for rid in ("PRG-470", "PRG-511"):
+            with self.subTest(rid):
+                line = next(l for l in ledger.splitlines() if l.startswith(f"| {rid} |"))
+                c = [x.strip() for x in line.strip().strip("|").split(" | ")]
+                self.assertEqual(len(c), 6, rid)
+                self.assertNotIn("remote suite", c[2].lower()); self.assertNotIn("-staging", line)   # the shape F-077 missed
+                try:
+                    new = self.prg(c[2], c[3], c[4], c[5])
+                    self.assertFails(rf"{new} is a staging check that cites no stored report")
+                finally:
+                    self.tearDown()
+
+    def test_a_staging_check_named_in_the_status_cell_fails_without_a_report(self):
+        self.prg("Fixture run", "reported complete (staging check, remote mode)", "Stephen", f"commit:{self.STAGED[0]}")
+        self.assertFails(r"is a staging check that cites no stored report")
+
+    def test_a_row_that_only_opens_a_staging_run_is_no_staging_check(self):
+        # a pending item asking for a remote-suite run is not the run (PRG-756 false positive)
+        self.prg("Fixture batch merged", "reported complete", "Claude (implementer)",
+                 f"commit:{self.STAGED[0]} pending:fx-staging Stephen pushes and runs the remote suite in remote mode as a staging check, owner tester due now")
+        code, out = run(self.root)
+        self.assertNotIn("is a staging check that cites no stored report", out)
+
+    def test_staging_row_citing_a_stored_report_passes(self):
+        self.prg("Staging check — fixture: remote suite 1 file / 1 test pass", "reported complete", "Stephen",
+                 f"commit:{self.STAGED[0]} resolves:T-GUI01-01-staging report-sha256:{self.STAGED[1]}")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
     def test_decision_inside_an_implementer_session_fails(self):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
         self.assertFails(r"written inside implementer session")
+
+    def test_an_unclosed_analyst_session_does_not_hide_a_later_implementer_decision(self):   # PRG-926: PRG-918 had no session:end
+        # an analyst session left open used to stay open for good, so every later decision counted as inside it
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.assertFails(r"written inside implementer session")
+        code, out = run(self.root)
+        self.assertRegex(out, rf"treated as ended at the next session:start: [^\n]*{a} \(ended by {i}\)")   # AR-01, review 6196392456: the fixture's own ids
+
+    def test_analyst_then_implementer_with_no_session_end_fails(self):   # AR-02, review 6196392456: C-35 needs the end
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"analyst session {a} has no session:end before implementer session {i}")
+
+    def test_implementer_then_analyst_with_no_session_end_fails(self):   # review 6221245537 low 1: C-35 needs the end both ways
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_session_end_in_prose_does_not_close_a_session(self):   # review 6224162249 low 3: PRG-1006 quoted "no session:end"
+        i = self.prg("session:start — implementer session, fixture: the last row had no session:end", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("fixture work: a session:end comes later", "in progress", "Claude (implementer)", "notes quote session:end", t="2099-01-01 09:30 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_session_start_in_prose_opens_no_session(self):   # review 6224162249 low 3: only a subject that begins with the marker
+        p = self.prg("fixture: quotes session:start — implementer session in prose", "in progress", "Claude (implementer)", "notes quote session:start", t="2099-01-01 09:00 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotRegex(out, rf"session {p}\b")
+        self.assertRegex(out, rf"session {a} started -?[\d.]+ h ago")
+
+    def test_hyphenated_markers_open_and_close_nothing(self):   # review 6229660737 low 2: session:end-of-day, session:start-up
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("session:end-of-day note, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:30 +07")
+        self.prg("session:start-up note, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:45 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before analyst session {a}")
+
+    def test_hyphenated_markers_at_the_other_readers(self):   # review 6229660737 nit 3: the staging and owner/due readers
+        p = self.prg("session:start-up note: staging check, fixture", "in progress", "Claude (implementer)", "pending:fx-u", t="2099-01-01 09:00 +07")
+        self.assertFails(rf"{p} is a staging check that does not name the tested commit")
+        code, out = run(self.root)
+        self.assertRegex(out, rf"{p} opens fx-u without naming an owner and a due point")
+
+    def test_hyphenated_end_marker_does_not_end_the_binding_window(self):   # review 6229660737 nit 3: ends_after
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
+        self.prg("session:end-of-day note, fixture", "in progress", "Claude (implementer)", "notes")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_implementer_other_analyst_with_no_session_end_fails(self):   # review 6229660737 low 2b, PRG-1024: a session of kind other is no way around C-35
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        o = self.prg("session:start — note, fixture", "in progress", "Claude", "pending:fx-o owner tester due now", t="2099-01-01 09:30 +07")
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"implementer session {i} has no session:end before other session {o}")
+        code, out = run(self.root)
+        self.assertRegex(out, rf"other session {o} has no session:end before analyst session {a}")
+
+    def test_other_then_implementer_with_no_session_end_fails(self):   # review 6229660737 low 2b
+        o = self.prg("session:start — note, fixture", "in progress", "Claude", "pending:fx-o owner tester due now", t="2099-01-01 09:00 +07")
+        i = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"other session {o} has no session:end before implementer session {i}")
+
+    def test_analyst_then_analyst_with_no_session_end_only_warns(self):   # AR-02: same kind stays a warning
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        b = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-b owner tester due now", t="2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"{a} \(ended by {b}\)")
+
+    def test_a_session_ended_at_an_unparsable_time_is_not_listed_as_ended(self):   # AR-03, review 6196392456
+        a = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-a owner tester due now", t="2099-01-01 09:00 +07")
+        b = self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-b owner tester due now", t="sometime")
+        code, out = run(self.root)
+        self.assertNotRegex(out, rf"{a} \(ended by {b}\)")
 
     def test_decision_inside_an_analyst_session_passes(self):
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
@@ -290,11 +508,11 @@ class StatusCheck(unittest.TestCase):
     def completion(self, tid, binding_note="", commit=None):
         self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
         self.prg(f"task:{tid} — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none")
-        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} {binding_note}".rstrip())
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit or self.head} for:{tid} checks:vitest 1 file / 1 test passed {binding_note}".rstrip())
         self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
 
     def test_completion_outside_the_evidence_packages_needs_no_stored_report(self):
-        self.completion("T-PLAN02-05")   # SDD-PLAN-02 is not in [evidence] packages
+        self.completion("T-PLAN02-07")   # SDD-PLAN-02 is not in [evidence] packages, nor T-PLAN02-07 in its tasks
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
 
@@ -315,6 +533,12 @@ class StatusCheck(unittest.TestCase):
         self.completion("T-PLAN03-06")
         self.assertFails(r"task:T-PLAN03-06 reported complete without a stored report")
 
+    # evidence-backfill (PRG-1479): SDD-PILOT-01, SDD-DIST-01 and T-PLAN02-05, -06, -08 are enforced from PRG-1486
+    def test_backfilled_scope_completion_without_a_stored_report_fails(self):
+        for tid in ("T-PILOT01-10", "T-DIST01-10", "T-PLAN02-06"):
+            self.completion(tid)
+            self.assertFails(rf"task:{tid} reported complete without a stored report")
+
     def test_package_start_for_an_unlisted_package_fails(self):
         toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
         try:
@@ -332,13 +556,161 @@ class StatusCheck(unittest.TestCase):
             for edit, needle in (
                 (("SDD-GUI-01 = 522", "SDD-GUI-01 = 999999"), r"evidence.package_from_prg.SDD-GUI-01 = 999999 lies past the last progress row"),
                 (('"SDD-GUI-01", "SDD-GUI-02"', '"SDD-GUI-1", "SDD-GUI-02"'), r"evidence.packages names SDD-GUI-1, which no work-package heading"),
-                (('tasks = ["T-PLAN03-06", "T-PLAN03-08"]', 'tasks = ["T-PLAN03-6", "T-PLAN03-08"]'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
-                (("tasks_from_prg = 529", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
+                (('tasks = ["T-PLAN03-06", "T-PLAN03-08"', 'tasks = ["T-PLAN03-6", "T-PLAN03-08"'), r"evidence.tasks names T-PLAN03-6, which is not a task"),
+                (("tasks_from_prg = 1486", "tasks_from_prg = 999999"), r"evidence.tasks_from_prg = 999999 lies past the last progress row")):
                 self.assertIn(edit[0], saved)
                 toml.write_text(saved.replace(*edit), encoding="utf-8")
                 self.assertFails(needle)
         finally:
             toml.write_text(saved, encoding="utf-8")
+
+    # REC-AUDIT-004 F-066: an enforcement cut-over past the last row would switch the ledger checks off with a green check
+    def test_an_enforcement_cut_over_past_the_last_row_fails(self):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        try:
+            for old, key, table in (("from_prg = 178 ", "from_prg", "progress"), ("from_dec = 66 ", "from_dec", "decision"),
+                                    ("main_push_from_prg = 184 ", "main_push_from_prg", "progress"),
+                                    ("quoted_time_from_prg = 474 ", "quoted_time_from_prg", "progress"),
+                                    ("quoted_time_from_dec = 76 ", "quoted_time_from_dec", "decision"),
+                                    ("checks_from_prg = 753 ", "checks_from_prg", "progress"),
+                                    ("staging_report_from_prg = 753 ", "staging_report_from_prg", "progress")):
+                self.assertEqual(saved.count("\n" + old), 1, old)
+                toml.write_text(saved.replace("\n" + old, "\n" + old.split("=")[0] + "= 100000 "), encoding="utf-8")
+                self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last {table} row .*so nothing is enforced")
+            # files_at_commit_from_prg may run ahead of the ledger by at most 50 rows, with a warning (audit4-F013)
+            self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+            last = self.next_id("PRG") - 1
+            for v, needle in ((100000, r"FAIL — configuration: enforcement.files_at_commit_from_prg = 100000 lies more than 50 rows past"),
+                              (last + 51, rf"WARNING: enforcement.files_at_commit_from_prg = {last + 51}: completions are checked")):
+                toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {v}", saved), encoding="utf-8")
+                code, out = run(self.root)
+                self.assertRegex(out, needle); self.assertEqual(code, 1 if v == 100000 else 0, out[-3000:])
+        finally:
+            toml.write_text(saved, encoding="utf-8")
+
+    # REC-AUDIT-004 F-016: the standing register calls an item "open" that the ledger has resolved. A warning while the
+    # register's last change-log row is older than enforcement.standing_open_from, a failure from that date on
+    def stale_open_item(self):
+        self.prg("Fixture opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        closer = self.prg("Fixture closes fx-stale", "reported complete", "Claude (implementer)", "resolves:fx-stale")
+        return closer
+
+    def set_standing_open_from(self, date):
+        # pin the F-016 cut-over in the fixture, so a test never depends on the date of the real register's last row
+        cfg = self.root / "sdd/sdd.toml"
+        cfg.write_text(re.sub(r'standing_open_from = "[^"]*"', f'standing_open_from = "{date}"', cfg.read_text(encoding="utf-8")), encoding="utf-8")
+
+    def append_standing(self, text):   # the end of the register: its change log
+        with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(text)
+
+    def in_section(self, text, before="\n## 6."):   # a line in sections 1-7 (section 5 by default)
+        p = self.root / "sdd/records/standing.md"; st = p.read_text(encoding="utf-8"); at = st.index(before)
+        p.write_text(st[:at].rstrip("\n") + "\n" + text + st[at:], encoding="utf-8")
+
+    SOON = (datetime.date.today() + datetime.timedelta(days=10)).isoformat()   # a cut-over ahead, within the bound
+
+    def test_standing_open_mention_of_a_resolved_item_warns_before_the_cut_over(self):
+        self.set_standing_open_from(self.SOON)
+        closer = self.stale_open_item()
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale, fx-other)\n")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+        self.assertNotRegex(out, r"calls fx-other open")   # an id the ledger never opened is not judged here
+
+    def test_standing_open_mention_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        self.in_section("- fixture rule - DEC-001 (open: `fx-stale`)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    # review 6130228167 lows: the rule reads sections 1-7 only (the change log and section 8 are history), its date is
+    # the change log's latest, and a cut-over set far ahead fails like the other F-066 bounds
+    def test_history_that_calls_a_resolved_item_open_is_not_judged(self):
+        self.stale_open_item()
+        self.in_section("- fixture history (open: fx-stale)\n", before="\n## Change log")   # section 8
+        self.append_standing("| 2099-01-01 | fixture: fx-stale was open: fx-stale | Tester |\n")
+        code, out = run(self.root)
+        self.assertNotIn("calls fx-stale open", out)
+
+    def test_an_old_dated_change_log_row_keeps_the_rule_failing(self):
+        closer = self.stale_open_item()
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n| 2000-01-01 | fixture back-dated row | Tester |\n")
+        self.assertFails(rf"FAIL — sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_a_standing_cut_over_far_ahead_fails(self):
+        self.set_standing_open_from("2999-01-01")
+        self.assertFails(r"configuration: enforcement.standing_open_from = '2999-01-01' lies more than 30 days past today")
+
+    def test_standing_open_decisions_table_row_of_a_resolved_item_fails_from_the_cut_over(self):
+        closer = self.stale_open_item()
+        p = self.root / "sdd/records/standing.md"; st = p.read_text(encoding="utf-8")
+        at = st.index("\n## 7.")
+        p.write_text(st[:at].rstrip("\n") + "\n| P99-1, fx-stale | Fixture decision | PRG-001 |\n" + st[at:]
+                     + "| 2099-01-01 | fixture change | Tester |\n", encoding="utf-8")
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+
+    def test_standing_open_mention_of_a_reopened_item_passes(self):
+        self.stale_open_item()
+        self.prg("Fixture re-opens fx-stale", "in progress", "Claude (implementer)", "pending:fx-stale owner tester due now")
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n")
+        code, out = run(self.root)
+        self.assertNotIn("calls fx-stale open", out)
+
+    # REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, each files: path of a
+    # completion must be in the commit its binding row names (or changed by it), not merely somewhere in history
+    def plumb(self, *a, inp=None):   # git plumbing on a side index, the working tree untouched
+        who = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@x",
+               "GIT_INDEX_FILE": str(self.tmp / "fx-index")}
+        return subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True, input=inp,
+                              env={**os.environ, **who}).stdout.strip()
+
+    def side_commits(self):
+        """Commits A (adds sdd/fx-ghost.md), B (removes it) and C (adds sdd/fx-other.md) on a side ref, the working
+        tree untouched: the ghost exists in history but not in C, and C does not touch it."""
+        g = self.plumb
+        def commit(parent, drop=(), add=()):
+            g("read-tree", parent)
+            for path in drop: g("update-index", "--force-remove", path)
+            for path in add: g("update-index", "--add", "--cacheinfo", f"100644,{g('hash-object', '-w', '--stdin', inp=path)},{path}")
+            return g("commit-tree", g("write-tree"), "-p", parent, "-m", "fixture")
+        a = commit(self.head, add=["sdd/fx-ghost.md"]); b = commit(a, drop=["sdd/fx-ghost.md"]); c = commit(b, add=["sdd/fx-other.md"])
+        g("update-ref", "refs/heads/fx-side", c)
+        self.addCleanup(g, "update-ref", "-d", "refs/heads/fx-side")
+        return a, b, c
+
+    def bound_completion(self, files, commit):
+        toml = self.root / "sdd/sdd.toml"; saved = toml.read_text(encoding="utf-8")
+        self.addCleanup(toml.write_text, saved, encoding="utf-8")
+        self.assertEqual(saved.count("\nfiles_at_commit_from_prg = "), 1)
+        toml.write_text(re.sub(r"\nfiles_at_commit_from_prg = \d+", f"\nfiles_at_commit_from_prg = {self.next_id('PRG')}", saved), encoding="utf-8")
+        self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-s owner tester due now")
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", f"files: {files}. deviations: none. docs: none")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{commit} for:T-PLAN02-07 checks:status 1 file / 1 test passed")
+        self.prg("session:end — fixture", "reported complete", "Claude (implementer)", "resolves:fx-s next: none")
+
+    def test_a_files_path_absent_from_the_bound_commit_fails(self):
+        a, b, c = self.side_commits()
+        self.bound_completion("sdd/fx-ghost.md, sdd/fx-other.md", c)
+        self.assertFails(rf"task:T-PLAN02-07 names files that its bound commit {c[:8]} does not hold or change: sdd/fx-ghost.md(?!,)")
+
+    def test_a_files_path_in_or_changed_by_the_bound_commit_passes(self):
+        a, b, c = self.side_commits()
+        for files, commit in (("sdd/fx-other.md, sdd/records", c), ("sdd/fx-ghost.md", b), ("sdd/fx-ghost.md", a)):
+            with self.subTest(files=files, commit=commit[:8]):
+                self.bound_completion(files, commit)
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+            self.tearDown()   # the records as they were, for the next case
+
+    # REC-AUDIT-004 F-106: status.py reads a row with an unescaped pipe through the shared parser and says so
+    def test_an_unescaped_pipe_is_joined_into_the_last_cell_with_a_warning(self):
+        i = self.prg("Fixture row", "reported complete", "Claude (implementer)", "a | b")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: sdd/records/progress.md:\d+ {i} has 7 cells, expected 6 .*surplus joined into the last cell")
 
     # T-EVID01-04 (REC-AUDIT-002 F-06 "T-BOOT-05 done"): the Gate 2 verdict line of the record format parses as a Gate 2
     # verdict in a fixture ledger, while the real ledger reports none and the dry-run annex carries no gate token
@@ -354,6 +726,7 @@ class StatusCheck(unittest.TestCase):
         return re.sub(r"<[^<>]*>", "x", row)
 
     def test_gate2_verdict_line_of_the_record_format_parses(self):
+        self.set_standing_open_from(self.SOON)   # the fixture resolves spec debt the real register still names (F-016 is tested above)
         self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
         # a verdict needs spec debt 0: the fixture's revision states whatever the real ledger still has open
         text = (self.root / "sdd/records/progress.md").read_text(encoding="utf-8") + (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")
@@ -388,14 +761,515 @@ class StatusCheck(unittest.TestCase):
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
 
+    # DEC-155 (records diet): the archive, one row per session, the session lock and the row length. Each new
+    # [enforcement] key is written into the copy's sdd/sdd.toml by the test; without them nothing changes (test_00)
+    def set_enforcement(self, **kv):
+        cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
+        self.assertEqual(text.count("\n[enforcement]\n"), 1)
+        cfg.write_text(text.replace("\n[enforcement]\n", "\n[enforcement]\n" + "".join(f"{k} = {v}\n" for k, v in kv.items())), encoding="utf-8")
+
+    def archive_records(self, progress=True, standing=False):
+        """Move records into sdd/records/archive with records_archive.py, as DEC-155 (a) and (d) do: the progress rows of
+        the live log's first month verbatim plus a carry row, and the register's change log, each file's SHA-256 in
+        MANIFEST.md; the clock is the first of the month after the last row's. Returns the progress archive file."""
+        sys.path.insert(0, str(TOOL.parent)); import records_archive
+        months = re.findall(r"^\| PRG-\d+ \| (\d{4})-(\d\d)", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"), re.M)
+        month, (y, m) = "-".join(months[0]), map(int, months[-1])
+        now = datetime.datetime(y + m // 12, m % 12 + 1, 1, 9, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
+        arch, st = self.root / "sdd/records/archive", self.root / "sdd/records/standing.md"
+        for f in sorted(arch.glob("standing-changelog-*.md")) if standing else []:
+            # the real register's change log is archived already (cf214bb2): the copy gets it back, its archive file and
+            # MANIFEST.md row dropped, so the move below really runs (review 6236401287 low 1)
+            pointer = f"Archived to sdd/records/archive/{f.name} (DEC-155); later changes are in git history."
+            text = st.read_text(encoding="utf-8"); self.assertIn(pointer, text)
+            st.write_text(text.replace(pointer, "\n".join(f.read_text(encoding="utf-8").split("\n")[4:-1])), encoding="utf-8")
+            man = arch / "MANIFEST.md"
+            man.write_text("".join(l for l in man.read_text(encoding="utf-8").splitlines(True) if not l.startswith(f"| {f.name} |")), encoding="utf-8")
+            f.unlink()
+        for argv in ([["progress", "--month", month, "--actor", "Claude (implementer)"]] if progress else []) + ([["standing-changelog", "--month", month]] if standing else []):
+            with contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                code = records_archive.main(argv, root=self.root, now=now)
+            self.assertEqual(code, 0, out.getvalue())
+        return self.root / f"sdd/records/archive/progress-{month}.md"
+
+    def section(self, out, name):
+        return out.split(f"\n== {name}", 1)[1].split("\n== ", 1)[0]
+
+    def test_archived_rows_count_for_every_check(self):   # DEC-155 (a)
+        code0, out0 = run(self.root)
+        self.archive_records(standing=True)
+        code, out = run(self.root)   # the generated blocks stay current: sdd_docs.py reads the archive too
+        self.assertEqual((code0, code), (0, 0), out[-3000:])
+        # counted on disk, not from MANIFEST.md, which status.py counts too (#403 review L1)
+        files = sum(1 for f in (self.root / "sdd/records/archive").glob("*.md") if f.name != "MANIFEST.md")
+        self.assertRegex(out, rf"Records archive \(sdd/records/archive/MANIFEST.md\): {files} file\(s\), \d+ archived progress rows, SHA-256 OK")
+        for name in ("Open items", "Task board", "Untracked caveats", "Metrics", "Check summary"):
+            self.assertEqual(self.section(out, name), self.section(out0, name), name)
+        self.assertNotIn("id sequence has gaps", out)
+        self.assertRegex(out, r"last register change: \d{4}-\d\d-\d\d")
+        # id continuity: an id the archive holds is a duplicate in the live log
+        with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f:
+            f.write("| PRG-005 | 2099-01-01 10:00 +07 | Fixture reuses an archived id | reported complete | Claude | notes |\n")
+        self.assertFails(r"duplicate PRG ids .*'PRG-005'")
+
+    def test_sdd_docs_reads_an_archived_main_schema_row(self):   # DEC-155 (a): the archive precedes progress.md here too
+        self.archive_records()
+        self.assertNotIn("main-schema:", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"))
+        r = subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py"), "--check"], env={**os.environ, "SDD_ROOT": str(self.root)},
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)   # the same block, main schema and its row included
+
+    def test_a_records_archive_that_does_not_match_its_manifest_fails(self):   # DEC-155 (a): custody like the baselines
+        f = self.archive_records()
+        with open(f, "a", encoding="utf-8") as fh: fh.write("\n")
+        self.assertFails(rf"FAIL — records archive: {f.name}: SHA-256 [0-9a-f]+… does not match MANIFEST.md")
+        f.unlink()
+        self.assertFails(rf"FAIL — records archive: {f.name} is listed in MANIFEST.md but missing")
+
+    # review 6236401287 M1: MANIFEST.md attests only to itself; the carry rows in the progress log pin each moved month,
+    # and PRG ids increase across the archives (manifest order) and the progress log
+    def rehash(self, f, text):   # an archived file rewritten with its MANIFEST.md SHA-256, as a deliberate edit would
+        man = f.parent / "MANIFEST.md"; old = hashlib.sha256(f.read_bytes()).hexdigest()
+        self.assertNotEqual(f.read_text(encoding="utf-8"), text)
+        f.write_text(text, encoding="utf-8")
+        man.write_text(man.read_text(encoding="utf-8").replace(old, hashlib.sha256(f.read_bytes()).hexdigest()), encoding="utf-8")
+
+    def test_an_archived_row_edited_with_its_hash_rewritten_fails(self):   # M1 (a), (c)
+        f = self.archive_records(); first = re.search(r"(?m)^\| (PRG-\d+) \|", f.read_text(encoding="utf-8")).group(1)
+        self.rehash(f, re.sub(rf"(?m)^(\| {first} \| [^|]*\| )", r"\1edited: ", f.read_text(encoding="utf-8"), count=1))
+        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} \({first} to PRG-\d+, SHA-256 [0-9a-f]+…\), which MANIFEST.md does not list")
+        self.assertFails(rf"FAIL — records archive: MANIFEST.md lists {f.name} \({first} to PRG-\d+, SHA-256 [0-9a-f]+…\), but no carry row")
+
+    def test_swapped_archived_rows_fail(self):   # M1 (b)
+        f = self.archive_records(); lines = f.read_text(encoding="utf-8").split("\n")
+        k = next(n for n, l in enumerate(lines) if l.startswith("| PRG-") and lines[n + 1].startswith("| PRG-"))
+        a, b = (re.match(r"\| (PRG-\d+) ", lines[k + i]).group(1) for i in (0, 1))
+        lines[k], lines[k + 1] = lines[k + 1], lines[k]
+        self.rehash(f, "\n".join(lines))
+        self.assertFails(rf"FAIL — records archive: PRG ids do not increase across the archives \(manifest order\) and the progress log: {a} after {b}")
+
+    def second_month(self):   # a second archived month: the live log's next month, its rows dated after the carry row
+        self.archive_records()
+        # the carry row is stamped the first of the month after the live log's last row, so the fixture rows follow it in
+        # that month whatever month the real records have reached (a fixed 2026-11 date broke once November had rows)
+        day = re.findall(r"^\| PRG-\d+ \| (\d{4}-\d\d)", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8"), re.M)[-1]
+        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t=f"{day}-02 10:00 +07")
+        self.prg(f"session:end - implementer session, started {day}-02 09:00 +07: fixture", "reported complete", "Claude (implementer)", "next: none", t=f"{day}-02 11:00 +07")
+        return self.archive_records()
+
+    def test_a_removed_or_reordered_archive_month_fails(self):   # M1 (a), (b)
+        for case in ("removed", "reordered"):
+            with self.subTest(case):
+                try:
+                    f = self.second_month(); man = f.parent / "MANIFEST.md"; text = man.read_text(encoding="utf-8")
+                    self.assertEqual(run(self.root)[0], 0)   # the control: two moved months verify
+                    if case == "removed":
+                        f.unlink(); man.write_text(re.sub(rf"(?m)^\| {f.name} \|.*\n", "", text), encoding="utf-8")
+                        self.assertFails(rf"FAIL — records archive: carry row PRG-\d+ names {f.name} .*which MANIFEST.md does not list")
+                    else:
+                        a, b = (re.search(rf"(?m)^\| progress-2026-{m}\.md \|.*\n", text).group(0) for m in ("10", "11"))
+                        man.write_text(text.replace(a, "\0").replace(b, a).replace("\0", b), encoding="utf-8")
+                        self.assertFails(r"FAIL — records archive: PRG ids do not increase .*: PRG-001 after PRG-\d+")
+                finally:
+                    self.tearDown()
+
+    def test_an_archived_standing_change_log_keeps_the_register_checks(self):   # DEC-155 (d)
+        closer = self.stale_open_item()
+        self.in_section("- fixture rule - DEC-001 (open: fx-stale)\n")
+        self.append_standing("| 2099-01-01 | fixture change | Tester |\n")
+        self.archive_records(progress=False, standing=True)
+        self.assertFails(rf"sdd/records/standing.md calls fx-stale open \(line \d+\), but {closer} resolved it")
+        code, out = run(self.root)
+        self.assertIn("last register change: 2099-01-01", out)
+
+    def one_row(self, kind, started, t, actor=None, rest=": fixture"):
+        return self.prg(f"session:end - {kind} session, started {started}{rest}", "reported complete", actor or f"Claude ({kind})", "next: none", t=t)
+
+    def test_a_session_start_from_the_one_row_cut_over_fails(self):   # DEC-155 (b)
+        n = self.next_id("PRG"); self.set_enforcement(session_row_from_prg=n)
+        s = self.prg("session:start - implementer session, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:00 +07")
+        self.assertFails(rf"{s} is a session:start row: one row per session from PRG-{n:03d}, written at its end \(DEC-155\)")
+        code, out = run(self.root)
+        self.assertNotRegex(out, rf"session {s} started .* POSSIBLY LIVE")   # rows after the cut-over no longer read as live
+
+    def test_a_one_row_session_without_its_start_fails(self):   # DEC-155 (b)
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        e = self.prg("session:end - implementer session: fixture", "reported complete", "Claude (implementer)", "next: none", t="2099-01-01 10:00 +07")
+        self.assertFails(rf"{e} is a session:end row without `<kind> session, started YYYY-MM-DD HH:MM \+ZZ`")
+
+    def test_overlapping_one_row_sessions_are_reported_as_parallel(self):   # DEC-155 (b), DEC-104: parallel sessions on separate branches
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        a = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+        b = self.one_row("implementer", "2099-01-01 09:30 +07", "2099-01-01 11:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-2000:])
+        self.assertRegex(out, rf"WARNING: {b} started 2099-01-01 09:30, before the previous session row {a} \(2099-01-01 10:00\): parallel sessions")
+        c = self.one_row("implementer", "2099-01-01 12:30 +07", "2099-01-01 12:00 +07")
+        self.assertFails(rf"{c} started 2099-01-01 12:30, after its own time 2099-01-01 12:00")
+
+    def git_checkout_saved(self):
+        """The fixture's checkout as git can restore it: the branch, or the commit when detached (CI; #325 review L-3)."""
+        g = lambda *a: subprocess.run(["git", *a], cwd=self.root, capture_output=True, text=True, check=True).stdout.strip()
+        ref = g("rev-parse", "--abbrev-ref", "HEAD")
+        return g, (["--detach", g("rev-parse", "HEAD")] if ref == "HEAD" else [ref])
+
+    def own_commit(self, g):   # a branch carries work only once it has a commit of its own
+        g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "--no-verify", "-m", "fixture work")
+
+    def test_a_session_ending_off_the_working_branch_names_its_branch_or_pull_request(self):   # hand-over rule (DEC-167)
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        g, before = self.git_checkout_saved()
+        start = g("rev-parse", "HEAD")
+        was = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/impl/first-wave"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        g("checkout", "-q", "-B", "feat/handover-fixture")
+        commit_log = lambda: g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--no-verify", "-m", "rows", "--only", "sdd/records/progress.md")
+        try:
+            # a row inherited from the working branch was written for other work: not this branch's hand-over (#325 L-1)
+            inherited = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            commit_log(); g("update-ref", "refs/remotes/origin/impl/first-wave", "HEAD")
+            code, out = run(self.root)
+            self.assertNotIn(f"{inherited} ends a session on branch", out)
+            # a row this branch adds is checked, committed or not, whatever its commit date (#327 M-1; a rebase is not exercised, N-2)
+            silent = self.one_row("implementer", "2099-01-01 11:00 +07", "2099-01-01 12:00 +07")
+            code, out = run(self.root)
+            self.assertEqual(code, 0, out[-2000:])
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture, but its next: names neither that branch nor a pull request", out)
+            commit_log(); code, out = run(self.root)   # the branch's single commit carries the row
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
+            g("config", "color.ui", "always"); code, out = run(self.root); g("config", "--unset", "color.ui")   # #327 re-review N-1
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
+            g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--amend", "--no-edit", "--date=2000-01-01T00:00:00Z")   # dates do not matter
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {silent} ends a session on branch feat/handover-fixture", out)
+            for nxt, named in (("next: Stephen pushes feat/handover-fixture", True), ("next: review #324 first", True),
+                               ("next: open PR #5", True), ("next: fix finding #2", False), ("next: push feat/handover-fixture-old", False),
+                               ("next: push feat/handover", False), ("next: Stephen pushes feat/handover-fixture.", True),
+                               ("next: open pr #5", True), ("next: open pull request #7", True)):
+                with self.subTest(nxt):
+                    row = self.prg("session:end - implementer session, started 2099-01-02 11:00 +07: fixture", "reported complete", "Claude (implementer)", nxt, t="2099-01-02 12:00 +07")
+                    code, out = run(self.root)
+                    (self.assertNotIn if named else self.assertIn)(f"WARNING: {row} ends a session on branch", out)
+        finally:   # a repository with no remote is not checked: test_kit's fresh project covers it
+            g("reset", "-q", start)   # the fixture's own commits go; the working tree stays for tearDown to restore
+            g("checkout", "-q", *before)
+            g("update-ref", "refs/remotes/origin/impl/first-wave", was) if was else g("update-ref", "-d", "refs/remotes/origin/impl/first-wave")
+
+    def test_without_a_configured_working_branch_the_hand_over_check_uses_origins_default(self):   # DEC-167, kit projects
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        cfg = self.root / "sdd/sdd.toml"; text = cfg.read_text(encoding="utf-8")
+        self.assertEqual(text.count('\nbranch = "impl/first-wave"'), 1)
+        cfg.write_text(text.replace('\nbranch = "impl/first-wave"', '\nbranch = ""'), encoding="utf-8")
+        g, before = self.git_checkout_saved()
+        head = subprocess.run(["git", "symbolic-ref", "-q", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()   # CI's checkout has none
+        g("checkout", "-q", "-B", "trunk-fixture"); g("update-ref", "refs/remotes/origin/trunk-fixture", "HEAD")
+        try:
+            g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk-fixture")
+            row = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+            code, out = run(self.root)
+            self.assertNotIn(f"{row} ends a session on branch", out)   # origin's default branch is the working one
+            g("checkout", "-q", "-B", "feat/kit-fixture"); self.own_commit(g)
+            code, out = run(self.root)
+            self.assertIn(f"WARNING: {row} ends a session on branch feat/kit-fixture", out)
+            g("symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+            code, out = run(self.root)
+            self.assertNotIn(f"{row} ends a session on branch", out)   # neither configured nor known: no check
+        finally:
+            if head: g("symbolic-ref", "refs/remotes/origin/HEAD", head)
+            else: subprocess.run(["git", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD"], cwd=self.root, capture_output=True)
+            g("checkout", "-q", *before); g("update-ref", "-d", "refs/remotes/origin/trunk-fixture")
+
+    def test_a_one_row_session_kind_must_match_its_actor(self):   # session-kind-actor (PRG-1031, Stephen's "2 ok")
+        for kind, actor, needle in (("analyst", "Claude (implementer per DEC-041)", "analyst session, but its actor cell names implementer"),
+                                    ("review", "Claude (analyst)", "other session, but its actor cell names analyst"),
+                                    ("implementer", "Claude", "implementer session, but its actor cell names neither analyst nor implementer")):
+            with self.subTest(kind):
+                try:
+                    self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+                    e = self.one_row(kind, "2099-01-01 09:00 +07", "2099-01-01 10:00 +07", actor=actor)
+                    self.assertFails(rf"{e} is an? {needle}")
+                finally:
+                    self.tearDown()
+
+    def test_well_formed_one_row_sessions_pass(self):   # DEC-155 (b): the span of a one-row session is [started, row time]
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        # an implementer session: its completion is bound before the session row ends it (ends_after)
+        self.prg("task:T-PLAN02-07 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md. deviations: none. docs: none", t="2099-01-01 09:10 +07")
+        self.prg("Binding — fixture", "reported complete", "Claude (implementer)", f"commit:{self.head} for:T-PLAN02-07 checks:status 1 file / 1 test passed", t="2099-01-01 09:20 +07")
+        # a row that names no kind (a main push's author cell admits no "(implementer" label, LSN-010) sits in any session
+        self.prg("Fixture push", "reported complete", "Stephen Cheng (authorization); Claude (record)", "notes", t="2099-01-01 09:25 +07")
+        self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 09:30 +07", actor="Claude (implementer per DEC-041)")
+        # an analyst session: a decision inside its span was written inside an analyst session; then a session of kind other
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.one_row("analyst", "2099-01-01 10:00 +07", "2099-01-01 10:10 +07")
+        o = self.one_row("review", "2099-01-01 10:10 +07", "2099-01-01 10:20 +07", actor="Claude")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn(f"last session closed: {o}", out)
+
+    # review 6236401287 M2: a session that has not written its row is visible after the cut-over too (C-35, F-11)
+    def test_work_rows_closed_by_a_session_row_of_another_kind_fail(self):   # the review's probe
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        w = self.prg("Fixture work", "in progress", "Claude (implementer per DEC-041)", "pending:fx-hidden owner tester due now", t="2099-01-01 18:00 +07")
+        e = self.one_row("analyst", "2099-01-01 18:30 +07", "2099-01-01 19:00 +07")
+        self.assertFails(rf"FAIL — {w} names implementer in its actor cell, but the session row that closes it, {e}, is an analyst session")
+
+    def test_rows_before_the_start_of_the_session_row_after_them_warn(self):   # a same-kind session stopped without its row
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        w = self.prg("Fixture work", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:00 +07")
+        e = self.one_row("implementer", "2099-01-01 10:00 +07", "2099-01-01 11:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: {w} is earlier than 2099-01-01 10:00, when {e} that closes it started: a session stopped without its row")
+
+    def test_rows_after_the_last_session_row_without_a_live_lock_warn(self):
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%Y-%m-%d %H:%M +07")
+        w = self.prg("Fixture work", "in progress", "Claude (implementer)", "notes", t=now)
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(self.section(out, "Sessions and direction"), rf"WARNING: 1 row\(s\) after the last session row with no live session lock:"
+                         rf" a session is open here or in another clone \({w}, the latest [\d.]+ h ago\) — POSSIBLY LIVE")
+        self.lock(f"kind=implementer started={now} branch=records/x what=fixture")   # the lock of this clone's live session covers them
+        code, out = run(self.root)
+        self.assertNotIn("after the last session row", out)
+
+    def test_rows_after_the_last_session_row_on_another_branch_are_reported(self):   # F-11 after the cut-over
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        log = self.root / "sdd/records/progress.md"; text = log.read_text(encoding="utf-8")
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime("%Y-%m-%d %H:%M +07")
+        w = self.prg("Fixture work of a cloud session", "in progress", "Claude (implementer)", "notes", t=now)
+        blob = self.plumb("hash-object", "-w", "--stdin", inp=log.read_text(encoding="utf-8")); log.write_text(text, encoding="utf-8")
+        self.plumb("read-tree", self.head); self.plumb("update-index", "--add", "--cacheinfo", f"100644,{blob},sdd/records/progress.md")
+        self.plumb("update-ref", "refs/remotes/origin/fx-elsewhere", self.plumb("commit-tree", self.plumb("write-tree"), "-p", self.head, "-m", "fixture"))
+        self.addCleanup(self.plumb, "update-ref", "-d", "refs/remotes/origin/fx-elsewhere")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertRegex(out, rf"WARNING: branch origin/fx-elsewhere has 1 row\(s\) after its last session row \({w}, the latest [\d.]+ h ago\) — POSSIBLY LIVE elsewhere")
+        self.assertNotIn("after the last session row with no", out)   # not on this branch
+
+    def test_the_cut_over_crossing_is_one_session(self):   # review 6236401287 nit 1: "PRG-1034 (ended by PRG-1038)"
+        s = self.prg("session:start — implementer session, fixture", "in progress", "Claude (implementer)", "notes", t="2099-01-01 09:00 +07")
+        self.set_enforcement(session_row_from_prg=self.next_id("PRG"))
+        self.prg("Fixture work", "reported complete", "Claude (implementer)", "notes", t="2099-01-01 09:30 +07")
+        e = self.one_row("implementer", "2099-01-01 09:00 +07", "2099-01-01 10:00 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotIn(f"{s} (ended by {e})", out)
+        self.assertIn(f"last session closed: {e}", out)
+
+    def lock(self, line):
+        p = self.root / ".sdd/session.lock"; p.parent.mkdir(exist_ok=True); p.write_text(line + "\n", encoding="utf-8")
+
+    def test_the_session_lock_is_reported(self):   # DEC-155 (b): a lock marks a live session
+        now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7)))
+        for started, needle in ((now, r"WARNING: session lock: analyst session since \S+ \S+ \+07 \([\d.]+ h\) — POSSIBLY LIVE: coordinate before writing"),
+                                (now - datetime.timedelta(days=2), r"WARNING: stale session lock: analyst session since \S+ \S+ \+07 \(4\d h\b"),
+                                (None, r"WARNING: session lock \.sdd/session\.lock is malformed")):
+            with self.subTest(needle):
+                self.lock(f"kind=analyst started={started:%Y-%m-%d %H:%M} +07 branch=records/x what=fixture" if started else "kind=reviewer started=yesterday")
+                code, out = run(self.root)
+                self.assertEqual(code, 0, out[-3000:])
+                self.assertRegex(self.section(out, "Sessions and direction"), needle)
+
+    def test_a_decision_after_the_last_session_row_inside_an_analyst_lock_passes(self):   # DEC-155 (b)
+        d = self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        self.assertFails(rf"{d} written outside any analyst session")   # the control: no lock
+        self.lock("kind=analyst started=2099-01-01 10:00 +07 branch=records/x what=fixture")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.lock("kind=implementer started=2099-01-01 10:00 +07 branch=records/x what=fixture")
+        self.assertFails(rf"{d} written outside any analyst session")
+
+    def test_row_length_from_the_cut_over(self):   # DEC-155 (c)
+        n = self.next_id("PRG"); self.set_enforcement(row_chars_from_prg=n)
+        self.archive_records(); a = f"PRG-{n:03d}"   # records_archive.py's carry row lists every open id: no length bound
+        self.assertGreater(len(re.search(rf"(?m)^\| {a} \|.*$", (self.root / "sdd/records/progress.md").read_text(encoding="utf-8")).group(0)), 400)
+        w = self.prg("Fixture long row", "reported complete", "Claude", "detail " * 70)
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertNotRegex(out, rf"{a} is \d+ characters")
+        self.assertRegex(out, rf"WARNING: {w} is \d+ characters, over enforcement.row_chars_warn 400")
+        f = self.prg("Fixture longer row", "reported complete", "Claude", "detail " * 120)
+        self.assertFails(rf"FAIL — {f} is \d+ characters, over enforcement.row_chars_fail 800")
+        # review 6236401287 low 3: only the carry row's own form is exempt, not any subject that begins with archive:
+        p = self.prg("archive: fixture prose that begins like a carry row", "reported complete", "Claude", "detail " * 120)
+        self.assertFails(rf"FAIL — {p} is \d+ characters, over enforcement.row_chars_fail 800")
+
+    def test_an_item_marked_readback_closes_only_with_its_source(self):   # DEC-191, LSN-023
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: an item closed on read-back output", "reported complete", "Claude", "pending:fixture-rb1 owner Stephen due now readback:fixture-rb1")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-rb1 readback-source:screenshot (Stephen's screenshot in session)")
+        self.prg("Fixture: an unmarked item", "reported complete", "Claude", "pending:fixture-plain owner Claude due now")
+        self.prg("Fixture: closed in prose", "reported complete", "Claude", "resolves:fixture-plain")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.prg("Fixture: another marked item", "reported complete", "Claude", "pending:fixture-rb2 owner Stephen due now readback:fixture-rb2")
+        bad = self.prg("Fixture: closed on someone's word", "reported complete", "Claude", "resolves:fixture-rb2 readback-source:memory")
+        self.assertFails(rf"FAIL — {bad} resolves fixture-rb2, which needs a read-back \(readback:fixture-rb2\), without readback-source")
+
+    def test_readback_holds_decision_rows_and_reads_rows_in_time_order(self):   # DEC-191; 2026-11 local review M2, M3, L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-dm owner Stephen due now readback:fixture-dm", t="2099-01-01 10:00 +07")
+        self.prg("Fixture: an unmarked item closed", "reported complete", "Claude", "resolves:fixture-late", t="2099-01-01 10:01 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-rb owner tester due now", t="2099-01-01 10:02 +07")
+        self.dec("Fixture decision naming readback:fixture-late after it closed", t="2099-01-01 10:02 +07")   # M3: no failure for the earlier row
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        d = self.dec("Fixture decision closing it resolves:fixture-dm with no-readback-source:cli-ish", t="2099-01-01 10:03 +07")   # M2, L4
+        self.assertFails(rf"FAIL — {d} resolves fixture-dm, which needs a read-back")
+
+    def test_readback_uses_real_times_and_a_resolve_ends_the_marker(self):   # PR #406 review 5729099372 L1, L2, L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-z owner Stephen due now readback:fixture-z", t="2099-01-01 22:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-z owner tester due now", t="2099-01-01 22:00 +07")
+        # L1: 15:30 +00 is 22:30 +07, after the cut-over, though its text sorts before it
+        d = self.dec("Fixture decision resolves:fixture-z", t="2099-01-01 15:30 +00")
+        self.assertFails(rf"FAIL — {d} resolves fixture-z, which needs a read-back")
+
+    def test_readback_a_decision_marker_counts_for_its_whole_minute(self):   # 2026-11 local review L1
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-m owner tester due now", t="2099-01-01 10:00 +07")
+        self.dec("Fixture decision opens pending:fixture-m readback:fixture-m", t="2099-01-01 10:02 +07")
+        p = self.prg("Fixture: closed in the same minute", "reported complete", "Claude", "resolves:fixture-m", t="2099-01-01 10:02 +07")
+        self.assertFails(rf"FAIL — {p} resolves fixture-m, which needs a read-back")
+
+    def test_readback_holds_a_decision_whose_time_or_the_cut_overs_cannot_be_read(self):   # local review L2, L3
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row, its time unreadable", "reported complete", "Claude", "pending:fixture-u owner Stephen due now readback:fixture-u", t="1 Jan 2099 10:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-u owner tester due now", t="2099-01-01 10:01 +07")
+        d = self.dec("Fixture decision resolves:fixture-u", t="2099-01-01 10:05 +07")
+        self.assertFails(rf"FAIL — {d} resolves fixture-u, which needs a read-back")
+
+    def test_a_resolving_row_that_quotes_the_marker_still_ends_it(self):   # local review L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-q owner Stephen due now readback:fixture-q")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-q readback-source:api (the item carried readback:fixture-q)")
+        self.prg("Fixture: re-opened", "reported complete", "Claude", "pending:fixture-q owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-q")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_readback_open_and_close_in_one_row_ends_the_marker(self):   # PR #407 review 5729337492 L1
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: opened and read back at once", "reported complete", "Claude", "pending:fixture-oc owner Stephen due now readback:fixture-oc resolves:fixture-oc readback-source:cli (output cited)")
+        self.prg("Fixture: re-opened, nothing to read back", "reported complete", "Claude", "pending:fixture-oc owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-oc")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_readback_a_row_that_closes_and_re_opens_with_the_marker_keeps_it(self):   # PR #407 review L2
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-rk owner Stephen due now readback:fixture-rk")
+        self.prg("Fixture: closed and re-opened, still to read back", "reported complete", "Claude", "resolves:fixture-rk readback-source:api (output) pending:fixture-rk owner Stephen due now readback:fixture-rk")
+        p = self.prg("Fixture: closed plainly", "reported complete", "Claude", "resolves:fixture-rk")
+        self.assertFails(rf"FAIL — {p} resolves fixture-rk, which needs a read-back")
+
+    def test_readback_holds_a_decision_whose_own_time_cannot_be_read(self):   # PR #407 review L2
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: the cut-over row", "reported complete", "Claude", "pending:fixture-ut owner Stephen due now readback:fixture-ut", t="2099-01-01 10:00 +07")
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-ut owner tester due now", t="2099-01-01 10:01 +07")
+        d = self.dec("Fixture decision resolves:fixture-ut", t="Jan 1 2099, late")
+        self.assertFails(rf"FAIL — {d} resolves fixture-ut, which needs a read-back")
+
+    def test_a_re_opened_item_without_its_marker_closes_plainly(self):   # PR #406 review 5729099372 L4
+        n = self.next_id("PRG"); self.set_enforcement(readback_from_prg=n)
+        self.prg("Fixture: marked", "reported complete", "Claude", "pending:fixture-ro owner Stephen due now readback:fixture-ro")
+        self.prg("Fixture: read back", "reported complete", "Claude", "resolves:fixture-ro readback-source:api (gh api output)")
+        self.prg("Fixture: re-opened, nothing to read back now", "reported complete", "Claude", "pending:fixture-ro owner Claude due now")
+        self.prg("Fixture: closed", "reported complete", "Claude", "resolves:fixture-ro")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+
+    def test_a_records_diet_cut_over_past_the_last_row_fails(self):   # REC-AUDIT-004 F-066 for the DEC-155 keys
+        for key in ("session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):
+            with self.subTest(key):
+                try:
+                    self.set_enforcement(**{key: 100000})
+                    self.assertFails(rf"configuration: enforcement.{key} = 100000 lies past the last progress row")
+                finally:
+                    self.tearDown()
+
+    def test_without_the_records_diet_keys_nothing_changes(self):   # DEC-155 is opt-in: a kit project without the keys
+        self.prg("session:start - implementer session, fixture", "in progress", "Claude (implementer)", "pending:fx-i owner tester due now", t="2099-01-01 09:00 +07")
+        self.prg("Fixture long row", "in progress", "Claude (implementer)", "detail " * 150, t="2099-01-01 09:10 +07")
+        self.prg("session:end - implementer session: fixture", "reported complete", "Claude (analyst)", "resolves:fx-i next: none", t="2099-01-01 09:20 +07")
+        # a one-row session is still read as one, so a copy run without the keys sees the real ledger's spans
+        self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        e = self.one_row("analyst", "2099-01-01 10:00 +07", "2099-01-01 10:10 +07")
+        self.prg("Fixture work after the last session row", "in progress", "Claude (implementer)", "notes", t="2099-01-01 10:20 +07")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out[-3000:])
+        self.assertIn(f"last session closed: {e}", out)
+        for needle in (r"characters, over enforcement", r"session lock", r"one row per session", r"session:end row without", r"actor cell names",
+                       r"after the last session row", r"in its actor cell, but", r"a session stopped without its row"):
+            self.assertNotRegex(out, needle)
+
+
+def job_texts(wf):
+    """{job id: its text} of a workflow, from each `  <id>:` line under jobs: to the next."""
+    body = wf[wf.index("\njobs:\n") + 6:]
+    heads = list(re.finditer(r"(?m)^  ([\w-]+):\n", body))
+    return {m.group(1): body[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(body)] for i, m in enumerate(heads)}
+
+
+def step_text(text, name):
+    """The step `- name: <name>…` of a job's text, to the next line indented no deeper than a step (the next step,
+    a comment between jobs, the next job)."""
+    i = text.index(f"- name: {name}")
+    m = re.compile(r"\n(?! {7,}| *\n)").search(text, i)   # blank lines inside a run block belong to the step
+    return text[i:m.start() if m else len(text)]
+
 
 def scan_command(start, end):
-    """The text of the gate's secret-scan step from `start` to the end of `end`, with the YAML indentation removed."""
+    """The text of the secret-scan step from `start` to the end of `end`, with the YAML indentation removed."""
     wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
-    i = wf.index("- name: Secret scan")
-    script = "\n".join(l[10:] for l in wf[wf.index("run: |\n", i) + 7:wf.index("\n      - ", i + 1)].split("\n"))
+    step = step_text(wf, "Secret scan")
+    script = "\n".join(l[10:] for l in step[step.index("run: |\n") + 7:].split("\n"))
     a = script.index(start)
     return script[a:script.index(end, a) + len(end)]
+
+
+class RecordCells(unittest.TestCase):
+    """REC-AUDIT-004 F-106: one record-table cell parser (sdd_config.cells), shared by every tool that reads the logs,
+    so a row with an unescaped '|' reads the same everywhere: surplus cells of a DEC (5) or PRG (6) row are joined
+    into its last cell, '\\|' stays a literal pipe."""
+    TOOLS = Path(__file__).resolve().parent
+    FIXTURE = ["| PRG-001 | 2026-01-01 10:00 +07 | a \\| b | done | Claude | notes |",
+               "| DEC-033 | 2026-01-01 10:00 +07 | text | Stephen | x | y |",          # unescaped pipe: 6 cells, 5 expected
+               "| PRG-002 | 2026-01-01 10:01 +07 | s | done | Claude | n | m | o |"]  # 8 cells, 6 expected
+    WANT = [["PRG-001", "2026-01-01 10:00 +07", "a \\| b", "done", "Claude", "notes"],
+            ["DEC-033", "2026-01-01 10:00 +07", "text", "Stephen", "x | y"],
+            ["PRG-002", "2026-01-01 10:01 +07", "s", "done", "Claude", "n | m | o"]]
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(cls.TOOLS))
+
+    def test_the_shared_parser(self):
+        import sdd_config
+        self.assertEqual([sdd_config.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual(sdd_config.cells("| a | b \\| c | d |"), ["a", "b \\| c", "d"])   # not a record row: no join
+        self.assertEqual(sdd_config.cells("| PRG-003 | x | y |"), ["PRG-003", "x", "y"])   # too few: as read
+
+    def test_each_tool_parses_the_fixture_identically(self):
+        import sdd_docs, release_notes, sdd_view, archive_evidence
+        from unittest import mock
+        text = "\n".join(self.FIXTURE)
+        notes = {**release_notes.table_rows(text, "PRG"), **release_notes.table_rows(text, "DEC")}
+        self.assertEqual([notes[w[0]][0] for w in self.WANT], self.WANT)
+        self.assertEqual([archive_evidence.cells(l) for l in self.FIXTURE], self.WANT)
+        self.assertEqual([sdd_view.cells(l) for l in self.FIXTURE], [[c.replace("\\|", "|") for c in w] for w in self.WANT])   # shown unescaped
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "log.md"; log.write_text(text + "\n", encoding="utf-8")
+            with mock.patch.dict(sdd_docs.CFG["paths"], {"progress": str(log), "decisions": str(log)}):
+                self.assertEqual(sdd_docs._rows("progress", "PRG") + sdd_docs._rows("decisions", "DEC"),
+                                 [(w[0], self.FIXTURE[k]) for k, w in sorted(enumerate(self.WANT), key=lambda kw: kw[1][0][:3] != "PRG")])
+        # status.py runs as a script: its rows() and the remote-session reader call the shared parser, and the split
+        # pattern itself lives in sdd_config.py only (the audit's verification)
+        self.assertGreaterEqual((self.TOOLS / "status.py").read_text(encoding="utf-8").count("sdd_config.cells("), 2)
+        for p in sorted(self.TOOLS.glob("*.py")):
+            if p.name != "sdd_config.py" and not p.name.startswith("test_"):
+                self.assertNotIn('re.split(r"(?<!\\\\)\\|"', p.read_text(encoding="utf-8"), p.name)
 
 
 class SecretScanCommands(unittest.TestCase):
@@ -436,7 +1310,11 @@ class SecretScanCommands(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         version = subprocess.run([exe, "version"], capture_output=True, text=True).stdout.strip()
         if version == "8.30.1":   # the fixture really is one the sniff skips: without the prefix nothing is found
-            r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
+            # likely cause: gitleaks sniffs the first bytes it reads, and under load a pipe can hand it fewer than "ustar" at 257
+            # needs, so it scans (gitleaks-tar-test-flaky); one skipping run of three shows the stream is one it can skip
+            for _ in range(3):
+                r = self.bash(cmd.replace("printf '%0999d\\n' $(seq 101)", ":"))
+                if "no leaks found" in r.stdout + r.stderr: break
             # gitleaks stops reading a stream it skips, so a writer still running may get SIGPIPE (141 under pipefail)
             self.assertIn(r.returncode, (0, 141), r.stdout + r.stderr); self.assertIn("no leaks found", r.stdout + r.stderr)
 
@@ -520,6 +1398,137 @@ class SecretScanCommands(unittest.TestCase):
         r = self.bash(cmd, tip=base)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr); self.assertIn("w.ps1: UTF-16", r.stdout)
 
+
+class Precheck(unittest.TestCase):
+    """REC-AUDIT-004 F-069: precheck.sh never reports a pass after skipping a scanner, refuses a scanner that cannot run
+    or is not the gate's version, and runs the gate's steps."""
+    PRE = REPO / "sdd/tools/precheck.sh"
+
+    def run_pre(self, *args, **env):
+        env = {**os.environ, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", **env}   # never the whole rehearsal: it runs these tests
+        return subprocess.run(["bash", str(self.PRE), *args], cwd=REPO, env=env, capture_output=True, text=True, timeout=60)
+
+    def stub(self, d, name, body):
+        p = Path(d) / name; p.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8"); p.chmod(0o755); return str(p)
+
+    def test_a_missing_scanner_is_no_pass(self):
+        r = self.run_pre("--skip-app", SEMGREP="no-such-semgrep-xyz", GITLEAKS="no-such-gitleaks-xyz")
+        out = r.stdout + r.stderr
+        self.assertEqual(r.returncode, 2, out[-2000:])
+        self.assertIn("semgrep", out); self.assertIn("gitleaks", out); self.assertNotIn("precheck passed —", out)
+
+    def test_a_scanner_that_cannot_run_or_is_another_version_fails(self):
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            broken = self.stub(d, "broken", "echo 'cannot start' >&2; exit 3")
+            sem_ok, leaks_ok = self.stub(d, "sem", f"echo {semgrep_pin}"), self.stub(d, "leaks", f"echo v{gitleaks_pin}")
+            for env, needle in (({"SEMGREP": broken, "GITLEAKS": leaks_ok}, "semgrep exists but cannot run"),
+                                ({"SEMGREP": sem_ok, "GITLEAKS": broken}, "gitleaks exists but cannot run"),
+                                ({"SEMGREP": self.stub(d, "old", "echo 1.0.0"), "GITLEAKS": leaks_ok}, f"not the gate's {semgrep_pin}")):
+                r = self.run_pre("--skip-app", **env)
+                self.assertEqual(r.returncode, 1, (env, r.stdout[-2000:], r.stderr[-2000:])); self.assertIn(needle, r.stdout + r.stderr)
+            r = self.run_pre("--skip-app", SEMGREP=sem_ok, GITLEAKS=leaks_ok)   # the control: the gate's versions pass
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = self.run_pre("--skip-app", "--allow-partial", SEMGREP="no-such-semgrep-xyz", GITLEAKS=leaks_ok)
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:]); self.assertIn("semgrep: no, gitleaks: yes", r.stdout)
+
+    def pins(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        return re.search(r"SEMGREP_VERSION: (\S+)", wf).group(1), re.search(r"GITLEAKS_VERSION: (\S+)", wf).group(1)
+
+    def test_setup_scanners_pins_gitleaks_for_every_platform_at_the_gates_version(self):   # #326 re-review L-1
+        _, gitleaks_pin = self.pins()
+        script = (REPO / "sdd/tools/setup_scanners.sh").read_text(encoding="utf-8")
+        for plat in ("darwin_arm64", "darwin_x64", "linux_arm64"):
+            self.assertRegex(script, rf'"{re.escape(gitleaks_pin)} {plat}"\) +echo [0-9a-f]{{64}} ;;', f"no pin for gitleaks {gitleaks_pin} on {plat}: raise it with the gate's version")
+        self.assertIn('"$GITLEAKS_VERSION linux_x64") echo "$GATE_PIN" ;;', script)   # linux x64 is the gate's own pin
+
+    def test_the_pinned_scanners_are_found_in_the_setup_cache(self):   # sdd/tools/setup_scanners.sh, DEC-168
+        semgrep_pin, gitleaks_pin = self.pins()
+        with tempfile.TemporaryDirectory() as d:
+            sem = Path(d) / f"semgrep-{semgrep_pin}/bin"; sem.mkdir(parents=True)
+            leaks = Path(d) / f"gitleaks-{gitleaks_pin}"; leaks.mkdir()
+            (sem / "semgrep").write_text(f"#!/bin/sh\necho {semgrep_pin}\n"); (sem / "semgrep").chmod(0o755)
+            (leaks / "gitleaks").write_text(f"#!/bin/sh\necho {gitleaks_pin}\n"); (leaks / "gitleaks").chmod(0o755)
+            env = {k: v for k, v in os.environ.items() if k not in ("SEMGREP", "GITLEAKS")}
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": d, "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 0, r.stdout[-2000:] + r.stderr[-2000:]); self.assertIn("semgrep: yes, gitleaks: yes", r.stdout)
+            r = subprocess.run(["bash", str(self.PRE), "--skip-app"], cwd=REPO, capture_output=True, text=True, timeout=60,
+                               env={**env, "SDD_PRECHECK_PREFLIGHT_ONLY": "1", "SDD_TOOLS_CACHE": str(Path(d) / "none"), "PATH": "/usr/bin:/bin"})
+            self.assertEqual(r.returncode, 2, r.stdout[-2000:]); self.assertIn("run sdd/tools/setup_scanners.sh once on this machine", r.stdout)
+
+    def test_precheck_runs_the_gates_steps(self):
+        wf = (REPO / ".github/workflows/sdd-gate.yml").read_text(encoding="utf-8")
+        pre = self.PRE.read_text(encoding="utf-8")
+        tests = lambda t: sorted({m for l in re.findall(r"python3 -m unittest[^\n]*", t) for m in re.findall(r"sdd/tools/test_\w+\.py", l)})   # the gate's halves, precheck's groups
+        self.assertEqual(tests(pre), tests(wf))   # the same tool tests
+        # its groups run at once, and any group's failure fails the rehearsal (#318 review L4)
+        groups = re.findall(r"(?m)^(?:SDD_TEST_SHARD=\S+ )?python3 -m unittest -q [^\n]*", pre)
+        self.assertTrue(groups[-1].endswith(" || bad=1"), groups[-1])
+        slices = sorted(re.match(r"SDD_TEST_SHARD=(\S+) ", g)[1] for g in groups if "sdd/tools/test_status.py" in g)
+        self.assertEqual(slices, ["0/2", "1/2"])   # both halves of test_status.py, each once (review 3 L4)
+        self.assertIn('for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done\nif [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi\n', pre)
+        self.assertEqual(len(groups), 4); self.assertEqual(sum(f"& t{i}=$!" in g for g in groups[:3] for i in (1, 2, 3)), 3)   # three in the background, one in front
+        for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
+                     "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
+                     "-name '*.bak' -o -name '*.bak[0-9]*'"):
+            self.assertIn(step, pre, step); self.assertIn(step, wf, step)
+        self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
+
+
+
+
+class DocsFacts(unittest.TestCase):   # CO-01, review 5538874549: DEC-148 writes "CONSTITUTION v0.7 - ADOPTED" with a hyphen
+    def test_an_adoption_or_verdict_heading_counts_with_a_hyphen_as_with_an_em_dash(self):
+        sys.path.insert(0, str(TOOL.parent))
+        import sdd_docs
+        from unittest import mock
+        rows = [("DEC-001", "| DEC-001 | t | **CONSTITUTION v0.1 — ADOPTED.** | S | x |"),
+                ("DEC-002", "| DEC-002 | t | **CONSTITUTION v0.2 - ADOPTED.** | S | x |"),
+                ("DEC-003", "| DEC-003 | t | **GATE 1 - APPROVED.** " + "a" * 40 + " | S | x |")]
+        with mock.patch.object(sdd_docs, "_rows", lambda name, prefix: rows if name == "decisions" else []):
+            const, gates, *_ = sdd_docs.facts()
+        self.assertEqual(const, ("0.2", "DEC-002"))
+        self.assertEqual([g[:3] for g in gates], [("DEC-003", "1", "approved")])
+
+
+# The gate and precheck name their test files; the archive tool's tests run with these (records-diet, DEC-155)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_records_archive import Archive  # noqa: E402,F401
+from test_status_perf import BatchExists  # noqa: E402,F401  (status.py batched git lookups)
+
+
+def shard(tests, spec):
+    """The tests SDD_TEST_SHARD="<i>[,<j>…]/<n>" keeps: those whose position in id order is i (or j …) modulo n. The gate
+    runs this module in slices on a two-core runner; together they are every test once (ShardSplit). No spec: all."""
+    if not spec: return tests
+    m = re.fullmatch(r"(\d+(?:,\d+)*)/(\d+)", spec)
+    keep, n = ({int(x) for x in m[1].split(",")}, int(m[2])) if m else (set(), 0)
+    if not m or not n or any(k >= n for k in keep): raise ValueError(f"SDD_TEST_SHARD={spec!r} is not <i>[,<j>…]/<n> with each i below n")
+    def flat(s):
+        for t in s: yield from (flat(t) if isinstance(t, unittest.TestSuite) else [t])
+    return unittest.TestSuite(t for i, t in enumerate(sorted(flat(tests), key=lambda t: t.id())) if i % n in keep)
+
+
+def load_tests(loader, tests, pattern):
+    spec = os.environ.get("SDD_TEST_SHARD", "")
+    if spec: print(f"test_status.py: only the slice SDD_TEST_SHARD={spec}", file=sys.stderr)   # never silent (review 3 N2)
+    return shard(tests, spec)
+
+
+class ShardSplit(unittest.TestCase):
+    def test_the_gates_slices_are_every_test_once(self):
+        # every test case class of the module, loaded without load_tests (which would apply this run's own slice)
+        mod = sys.modules[__name__]; loader = unittest.TestLoader()   # not the default one, which -k filters
+        whole = unittest.TestSuite(loader.loadTestsFromTestCase(c) for c in vars(mod).values()
+                                   if isinstance(c, type) and issubclass(c, unittest.TestCase))
+        ids = lambda spec: [t.id() for t in shard(whole, spec)]
+        everything = sorted(ids("0/1")); self.assertGreater(len(everything), 100)
+        for slices in (["0/3", "1,2/3"], ["0/2", "1/2"]):
+            self.assertEqual(sorted(i for s in slices for i in ids(s)), everything, slices)   # every test, none twice
+        for bad in ("1/1", "0/0", "x/2", "0,/2", "3/3", "0/2 "):
+            with self.assertRaises(ValueError, msg=bad): shard(whole, bad)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,240 @@
+// Installer configuration (T-DIST01-04; AC-DIST-05 configuration part, REQ-DIST-05): every value is required and has no
+// default; each missing or invalid value is named and stops the run; the values are verified (HTTPS origin, keys accepted,
+// database over verified TLS, email inside the sign-in domain); no secret reaches stdout or stderr. The installer agrees
+// with the application's own configuration module (T-DIST01-01) on every value they share.
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { installationConfig } from "@/config/installation";
+import { main } from "../../installer/cli.mjs";
+import { ConfigError, FIELDS, loadConfig, parseConfigFile, readConfigFile, verifyConfig } from "../../installer/config.mjs";
+import { archiveOf, makeSigner, release, sshsig } from "./_release";
+import { DB_PASSWORD, SECRET_NAMES, configFile, jwt, scanReports, tmp, values, world } from "./_world";
+
+async function problems(p: Promise<unknown>): Promise<string[]> {
+  try { await p; } catch (e) { if (e instanceof ConfigError) return e.message.split("; "); throw e; }
+  return [];
+}
+
+describe("every value is required, with no default", () => {
+  it("lists exactly the installation values and the installer's own", () => {
+    expect(FIELDS.map((f) => f.name)).toEqual([
+      "APP_ORIGIN", "GOOGLE_WORKSPACE_DOMAIN", "ORGANIZATION_NAME", "FIRST_OWNER_EMAIL", "NEXT_PUBLIC_SUPABASE_URL",
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "SDD_DATABASE_URL", "SDD_DATABASE_CA_FILE",
+      "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "VERCEL_TOKEN", "VERCEL_ORG_ID", "VERCEL_PROJECT_ID"]);
+    expect(FIELDS.filter((f) => f.secret).map((f) => f.name)).toEqual(SECRET_NAMES);
+  });
+  it("accepts the full set", async () => {
+    expect(await problems(loadConfig({ file: values() }))).toEqual([]);
+  });
+  it.each(FIELDS.map((f) => f.name))("names %s when it is missing (and when it is blank)", async (name) => {
+    const v = values();
+    delete v[name];
+    expect((await problems(loadConfig({ file: v }))).some((p) => p.includes(`${name} is not set`))).toBe(true);
+    expect((await problems(loadConfig({ file: { ...values(), [name]: "   " } }))).some((p) => p.includes(`${name} is not set`))).toBe(true);
+  });
+  it("names every missing value at once, not only the first", async () => {
+    expect(await problems(loadConfig({}))).toHaveLength(FIELDS.length);
+  });
+  it("asks for a missing value when a terminal is there, and takes the answer", async () => {
+    const v = values();
+    delete v.ORGANIZATION_NAME;
+    const asked: string[] = [];
+    const got = await loadConfig({ file: v, ask: async (f) => { asked.push(f.name); return "Asked Organization"; } });
+    expect(asked).toEqual(["ORGANIZATION_NAME"]);
+    expect(got.ORGANIZATION_NAME).toBe("Asked Organization");
+  });
+  it("reads from the environment, and refuses a value set differently in the file and the environment", async () => {
+    expect(await problems(loadConfig({ env: values() }))).toEqual([]);
+    const p = await problems(loadConfig({ file: values(), env: { APP_ORIGIN: "https://other.example.org" } }));
+    expect(p).toEqual(["configuration: APP_ORIGIN is set in both the file and the environment, differently"]);
+  });
+});
+
+describe("each malformed value is named", () => {
+  const cases: [string, string][] = [
+    ["APP_ORIGIN", "http://sdd.example.org"], ["APP_ORIGIN", "https://sdd.example.org/path"], ["APP_ORIGIN", "https://u:p@sdd.example.org"],
+    ["GOOGLE_WORKSPACE_DOMAIN", "nodotdomain"], ["GOOGLE_WORKSPACE_DOMAIN", "-bad.example.org"],
+    ["ORGANIZATION_NAME", "Line\nbreak"], ["ORGANIZATION_NAME", "x".repeat(201)],
+    ["FIRST_OWNER_EMAIL", "owner@other.example"], ["FIRST_OWNER_EMAIL", "not-an-email"], ["FIRST_OWNER_EMAIL", ".owner@example.org"],
+    ["NEXT_PUBLIC_SUPABASE_URL", "http://abcdefghijklmnopqrst.supabase.co"],
+    ["NEXT_PUBLIC_SUPABASE_ANON_KEY", jwt({ role: "service_role" })], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "sb_secret_abcdefghijkl"], ["NEXT_PUBLIC_SUPABASE_ANON_KEY", "nonsense"],
+    ["SUPABASE_SERVICE_ROLE_KEY", jwt({ role: "anon" })], ["SUPABASE_SERVICE_ROLE_KEY", "sb_publishable_abcdefghijkl"],
+    ["SDD_DATABASE_URL", `mysql://u:${DB_PASSWORD}@db.example.org/x`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@localhost:5432/postgres`],
+    ["SDD_DATABASE_URL", "postgresql://postgres@db.example.org/postgres"],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.0.0.2:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@0.0.0.0:5432/postgres`],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@127.1:5432/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@[::ffff:127.0.0.1]:5432/postgres`],
+    ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=127.0.0.2`], ["SDD_DATABASE_URL", `postgresql://u%zz:${DB_PASSWORD}@db.example.org/postgres`], ["SDD_DATABASE_URL", `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=` + "prefer"],
+    ["SDD_DATABASE_CA_FILE", "/nonexistent/ca.pem"], ["SDD_DATABASE_CA_FILE", join(__dirname, "config.test.ts")],
+    ["GOOGLE_OAUTH_CLIENT_ID", "client-id"], ["GOOGLE_OAUTH_CLIENT_SECRET", "has a space"],
+  ];
+  // the title names the case by number, never by value: a test report is stored as evidence and secret-scanned, and a
+  // fixture shaped like a key (a JWT) in a title would read as a leaked credential
+  it.each(cases)("%s, malformed case %#", async (name, value) => {
+    const p = await problems(loadConfig({ file: { ...values(), [name]: value } }));
+    expect(p.some((x) => x.includes(`${name} is malformed`))).toBe(true);
+    expect(p.join(" ")).not.toContain(value.length >= 4 ? value : "\u0000");
+  });
+  // the cases above carry a 12-character password, so each is refused by its own rule, not the length rule; without its
+  // trigger the same URL is accepted (review L1 of PR #373)
+  it("accepts each SDD_DATABASE_URL case above without its trigger", () => {
+    const check = FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check;
+    for (const url of [`postgresql://u:${DB_PASSWORD}@db.example.org:5432/postgres`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres`,
+      `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?host=db.example.org`, `postgresql://u:${DB_PASSWORD}@db.example.org/postgres?sslmode=verify-full`])
+      expect(check(url, values()), url).toBe(url);
+  });
+  it("refuses a database password shorter than 12 characters (the report's scan would match it by chance)", async () => {
+    const short = `postgresql://postgres:${"2026"}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
+    const p = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: short } }));
+    expect(p.some((x) => x.includes("SDD_DATABASE_URL is malformed") && x.includes("12 characters or more"))).toBe(true);
+  });
+  // the boundary, on the decoded password: "%2B" is one character (review L2 of PR #373)
+  it.each([["a".repeat(11), false], ["a".repeat(12), true], ["%2B".repeat(4) + "a".repeat(7), false], ["%2B".repeat(4) + "a".repeat(8), true]])(
+    "password length case %#: 11 or 12 characters, decoded", (pw, ok) => {
+      const url = `postgresql://postgres:${pw}@db.${values().NEXT_PUBLIC_SUPABASE_URL.slice(8, 28)}.supabase.co:5432/postgres`;
+      expect(FIELDS.find((f) => f.name === "SDD_DATABASE_URL")!.check(url, values())).toBe(ok ? url : null);
+    });
+  it("accepts the new key formats (sb_publishable_, sb_secret_)", async () => {
+    expect(await problems(loadConfig({ file: { ...values(), NEXT_PUBLIC_SUPABASE_ANON_KEY: "sb_publishable_abcdefghijkl", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" } }))).toEqual([]);
+  });
+  it("refuses a database or key of another Supabase project than NEXT_PUBLIC_SUPABASE_URL", async () => {
+    const other = "zyxwvutsrqponmlkjihg";
+    const p1 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres:${DB_PASSWORD}@db.${other}.supabase.co:5432/postgres` } }));
+    expect(p1).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
+    const p2 = await problems(loadConfig({ file: { ...values(), SDD_DATABASE_URL: `postgresql://postgres.${other}:${DB_PASSWORD}@aws-0-eu-west-1.pooler.supabase.com:5432/postgres` } }));
+    expect(p2).toEqual(["configuration: SDD_DATABASE_URL names another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
+    const p3 = await problems(loadConfig({ file: { ...values(), SUPABASE_SERVICE_ROLE_KEY: jwt({ role: "service_role", ref: other }) } }));
+    expect(p3).toEqual(["configuration: SUPABASE_SERVICE_ROLE_KEY belongs to another Supabase project than NEXT_PUBLIC_SUPABASE_URL"]);
+  });
+});
+
+describe("agrees with the application's configuration module (T-DIST01-01)", () => {
+  const app = (v: Record<string, string>) => {
+    try { return installationConfig({ APP_ORIGIN: v.APP_ORIGIN, GOOGLE_WORKSPACE_DOMAIN: v.GOOGLE_WORKSPACE_DOMAIN, ORGANIZATION_NAME: v.ORGANIZATION_NAME,
+      FIRST_OWNER_EMAIL: v.FIRST_OWNER_EMAIL, NEXT_PUBLIC_SUPABASE_URL: v.NEXT_PUBLIC_SUPABASE_URL }); } catch { return null; }
+  };
+  const shared: [string, string][] = [
+    ["GOOGLE_WORKSPACE_DOMAIN", "Example.ORG"], ["GOOGLE_WORKSPACE_DOMAIN", "a.b.example.org"], ["GOOGLE_WORKSPACE_DOMAIN", "example.o"],
+    ["GOOGLE_WORKSPACE_DOMAIN", "exa_mple.org"], ["ORGANIZATION_NAME", "Ünïcode Org"], ["ORGANIZATION_NAME", "tab\there"],
+    ["FIRST_OWNER_EMAIL", "Owner@Example.org"], ["FIRST_OWNER_EMAIL", "a..b@example.org"], ["FIRST_OWNER_EMAIL", "owner@sub.example.org"],
+    ["APP_ORIGIN", "https://sdd.example.org:8443"], ["APP_ORIGIN", "https://sdd.example.org/?x"],
+  ];
+  it.each(shared)("%s = %j: both accept or both refuse, with the same normalized value", async (name, value) => {
+    const v = { ...values(), [name]: value };
+    const mine = await loadConfig({ file: v }).catch(() => null);
+    const theirs = app(v);
+    expect(mine === null).toBe(theirs === null);
+    if (mine && theirs) {
+      expect(mine.GOOGLE_WORKSPACE_DOMAIN).toBe(theirs.signInDomain);
+      expect(mine.FIRST_OWNER_EMAIL).toBe(theirs.firstOwnerEmail);
+      expect(mine.APP_ORIGIN).toBe(theirs.appOrigin);
+    }
+  });
+});
+
+describe("the configuration file", () => {
+  it("refuses an unknown key, a repeated key and a line that is not KEY=VALUE, by name", () => {
+    expect(() => parseConfigFile("APP_ORIGN=https://x.example.org\n")).toThrow(/APP_ORIGN is not a configuration value the installer knows/);
+    expect(() => parseConfigFile("APP_ORIGIN=a\nAPP_ORIGIN=b\n")).toThrow(/APP_ORIGIN is set twice/);
+    expect(() => parseConfigFile("just text\n")).toThrow(/line 1 is not KEY=VALUE/);
+    expect(parseConfigFile('# comment\n\nORGANIZATION_NAME="Quoted Org"\n')).toEqual({ ORGANIZATION_NAME: "Quoted Org" });
+  });
+  it("refuses a file others can read (it holds secrets)", () => {
+    const p = configFile(tmp());
+    expect(() => readConfigFile(p)).not.toThrow();
+    chmodSync(p, 0o644);
+    expect(() => readConfigFile(p)).toThrow(/others can read; chmod 600 it/);
+    expect(() => readConfigFile(join(tmp(), "absent.env"))).toThrow(/cannot be read/);
+  });
+});
+
+describe("the values are verified against the world", () => {
+  it("passes when the origin answers over HTTPS, both keys are accepted and the database accepts a verified connection", async () => {
+    const w = world();
+    await verifyConfig(values(), { fetch: w.io.fetch!, connect: w.io.connect! });
+    expect(w.calls.fetch).toEqual(["https://sdd.example.org", `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`,
+      `${values().NEXT_PUBLIC_SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1`,
+      `https://api.vercel.com/v9/projects/${values().VERCEL_PROJECT_ID}?teamId=${values().VERCEL_ORG_ID}`]);
+    expect(w.calls.headers[3]).toEqual({ Authorization: `Bearer ${values().VERCEL_TOKEN}` });
+    expect(w.calls.headers[1].apikey).toBe(values().NEXT_PUBLIC_SUPABASE_ANON_KEY);
+    expect(w.calls.headers[2].apikey).toBe(values().SUPABASE_SERVICE_ROLE_KEY);
+    expect(w.calls.connect).toBe(1);
+    expect(w.calls.queries).toEqual(["select 1"]);
+  });
+  it("sends an sb_ key as apikey only (it is not a JWT bearer)", async () => {
+    const w = world();
+    await verifyConfig({ ...values(), SUPABASE_SERVICE_ROLE_KEY: "sb_secret_abcdefghijkl" }, { fetch: w.io.fetch!, connect: w.io.connect! });
+    expect(w.calls.headers[2]).toEqual({ apikey: "sb_secret_abcdefghijkl" });
+  });
+  it("names the keys the project did not accept", async () => {
+    const w = world({ status: 401 });
+    const p = await problems(verifyConfig(values(), { fetch: w.io.fetch!, connect: w.io.connect! }));
+    expect(p.join("; ")).toMatch(/NEXT_PUBLIC_SUPABASE_ANON_KEY was not accepted .*\(HTTP 401\)/);
+    expect(p.join("; ")).toMatch(/SUPABASE_SERVICE_ROLE_KEY was not accepted .*\(HTTP 401\)/);
+  });
+  it("names an origin that does not answer over verified HTTPS, and a database that refuses the verified connection", async () => {
+    const w = world({ connectError: Object.assign(new Error("self-signed certificate in certificate chain"), { code: "SELF_SIGNED_CERT_IN_CHAIN" }) });
+    const failing = (async (url: string | URL) => { if (String(url) === "https://sdd.example.org") throw new TypeError("fetch failed"); return w.io.fetch!(url); }) as typeof fetch;
+    const p = (await problems(verifyConfig(values(), { fetch: failing, connect: w.io.connect! }))).join("; ");
+    expect(p).toMatch(/APP_ORIGIN is not reachable over HTTPS with a verified certificate/);
+    expect(p).toMatch(/SDD_DATABASE_URL did not accept a connection verified against SDD_DATABASE_CA_FILE, SELF_SIGNED_CERT_IN_CHAIN/);
+  });
+});
+
+describe("no secret in stdout or stderr", () => {
+  const SIGNER = makeSigner();
+  async function runAll(w: ReturnType<typeof world>, vals = values()) {
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    const report = join(dir, "install-report.json");
+    const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir, vals), "--operator", "Test Operator", "--report", report], w.io);
+    return { code, out: w.output(), report: existsSync(report) ? readFileSync(report, "utf8") : "" };
+  }
+  const secrets = () => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD, "service-secret-marker"];
+  it("on success, in the output, the report and the Supabase CLI's arguments", async () => {
+    const w = world();
+    const r = await runAll(w);
+    expect(r.code).toBe(0);
+    expect(r.report).toMatch(/"outcome": "installed"/);
+    for (const s of secrets()) {
+      expect(r.out).not.toContain(s);
+      expect(r.report).not.toContain(s);
+      for (const c of w.calls.cli) expect(c.args.join(" ")).not.toContain(s);
+    }
+    expect(w.calls.cli.every((c) => c.env.PGPASSWORD === DB_PASSWORD)).toBe(true);
+  });
+  it("when the database refuses with a message that quotes the password", async () => {
+    const r = await runAll(world({ connectError: new Error(`password ${DB_PASSWORD} rejected for postgres`) }));
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/SDD_DATABASE_URL did not accept a connection/);
+    for (const s of secrets()) expect(r.out).not.toContain(s);
+  });
+  it("when an unexpected error carries a secret in its message", async () => {
+    const w = world();
+    w.io.connect = () => { throw new Error(`boom ${values().SDD_DATABASE_URL}`); };
+    const r = await runAll(w);
+    expect(r.code).toBe(1);
+    for (const s of secrets()) expect(r.out).not.toContain(s);
+  });
+  it("when every value is malformed", async () => {
+    const bad = Object.fromEntries(Object.entries(values()).map(([k, v]) => [k, `${v} x`]));
+    const r = await runAll(world(), bad);
+    expect(r.code).toBe(1);
+    for (const s of secrets()) expect(r.out).not.toContain(s);
+  });
+  it("when an error quotes the database password alone", async () => {
+    const w = world();
+    w.io.connect = () => { throw new Error(`auth failed with ${DB_PASSWORD}`); };
+    const r = await runAll(w);
+    expect(r.out).not.toContain(DB_PASSWORD);
+  });
+  it("plan §6 DIST-02: every report this file wrote passes the gitleaks rules and the configured-value scan", () => {
+    const s = scanReports();
+    expect(s.reports).toBeGreaterThan(0);
+    expect(s.findings).toEqual([]);
+  });
+});

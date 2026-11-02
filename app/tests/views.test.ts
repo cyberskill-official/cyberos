@@ -12,6 +12,6 @@ describe("GUI read views re-check membership per call", () => {
     const kv = await rpc("package_view", [pkg, U.stephen]); expect(kv.is_approver).toBe(true); expect(kv.authorization).toBe("active"); expect(kv.revisions[0].rev).toBe(1);
     const rv = await rpc("revision_view", [r.revision_id, U.demo]);
     expect(rv.revision.content_sha256).toBe(r.content_sha256); expect(rv.readiness_blockers).toContain("policy version missing");
-    for (const [fn, id] of [["project_view", project], ["package_view", pkg], ["revision_view", r.revision_id]]) await expect(rpc(fn, [id, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    for (const [fn, id] of [["project_view", project], ["package_view", pkg], ["revision_view", r.revision_id]]) await expect(rpc(fn, [id, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });

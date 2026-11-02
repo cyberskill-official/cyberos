@@ -26,6 +26,12 @@ Verified for this ledger (2026-10-08 02:51–03:10 +07):
 - `status.py` lists untracked caveats but does not fail on them;
 - LSN-008 closed at PRG-418, though its control text still describes the v0.4 ruleset (1 approval, code-owner review).
 
+Dated notes on the verified list (REC-AUDIT-004 F-014):
+
+- 2026-10-12: "status.py lists untracked caveats but does not fail on them" is no longer true. Since PR #275 (merged acac4fa6, PRG-591) `status.py --check` fails an untracked strong caveat on an enforced row; lessons.md closes LSN-003 on 2026-10-08.
+- 2026-10-12: the LSN-008 bullet is superseded. Its control text was restated for revision v0.6 on 2026-10-08 (PRG-589; lessons.md row LSN-008, "restated 2026-10-08").
+- 2026-10-12: "`sdd-gate.yml` has ... no Python 3.10 job" still holds at 7396e998 (LSN-015, open).
+
 ## 1. REC-AUDIT-001 (2026-10-03, SDD process)
 
 | Finding | Status | Evidence / what remains | Work |
@@ -50,6 +56,11 @@ Verified for this ledger (2026-10-08 02:51–03:10 +07):
 | F-15 timestamps from memory | partly | row order checked (5 historical anomalies kept); times quoted inside cells unchecked (LSN-017) | P |
 | F-16 tool bugs | resolved | status.py v2 and later | — |
 
+Dated notes on section 1:
+
+- 2026-10-12, portability row (REC-AUDIT-001 section 3): stays partly, with less remaining (REC-AUDIT-004 F-014). Done since this ledger: tool messages without CyberOS clause ids and `legacy_tip` read from sdd/sdd.toml in CI (kit-hardening, PRG-589, bound in PRG-590); the read-only view (kit-viewer, PRG-594); the release channel (kit-release-channel, PRG-598, DEC-105); the installer (kit-install, PRG-646); the first release kit-v0.1.2, pushed and read back (PRG-727). Remaining: `kit-pilot` (open; DEC-123 makes it wait on kit-licence, kit-key-custody and kit-token-replace) and `kit-channel-setup` (open). REC-AUDIT-004 F-006, the kit as a product without criteria or a gate, goes into revision v0.8 under DEC-121 (v08-audit4-gaps).
+- 2026-10-12, F-15: partly -> resolved, one residual (REC-AUDIT-004 F-014). Times quoted inside cells are checked since LSN-017 closed on 2026-10-08 (PR #275, merged acac4fa6). Residual: the `enforcement` cut-overs in sdd/sdd.toml have no upper bound, so one edit can silence the check (REC-AUDIT-004 F-066).
+
 ## 2. REC-AUDIT-002 (2026-10-04, benchmark)
 
 | Finding | Status | Evidence / what remains | Work |
@@ -69,6 +80,14 @@ Verified for this ledger (2026-10-08 02:51–03:10 +07):
 | F-13 not reusable as a kit | partly | see REC-AUDIT-001 §3 | K |
 | Matrix 12.9–12.11, 12.13 (PR review practice) | judgment | PRs bundle tasks by design (DEC-086); file-level review is the agent review's; evidence review by Demo not yet exercised (first Gate 2) | J |
 
+Dated notes on section 2:
+
+- 2026-10-12, F-02: resolved -> partly (REC-AUDIT-004 F-013). The row's own text names the residual, and DEC-097 says anyone who can push a branch can make the review check pass in their own pull request and merge without an approval, so "resolved" overstated it. Since this ledger: PRG-701 found that a writer's workflow could approve as github-actions[bot] (H-1, fixed in PR #281, PRG-702); DEC-117 (2026-10-12) records from a collaborators read-back that nine accounts besides zintaen held push, so DEC-097 (4) was not in force, and moves every account except zintaen and cyberskill-demo to Triage (read-back token d117-write-readback); DEC-116 adds a gate path allow-list (audit4-F002, audit4-F064). F-02 is resolved only when the v0.8 code-owner rule is active and read back and the DEC-117 roles are read back.
+- 2026-10-12, F-04: resolved -> partly (REC-AUDIT-004 F-013). REC-AUDIT-003 section 3 called it partly because binding checks that a commit exists, not what it contains. That still holds at 7396e998: status.py builds its set of known paths from every commit on every ref plus the index (`git log --all --name-only` and `git ls-files`, status.py line 578), so a `files:` path passes if it ever existed anywhere, not because the bound commit contains it. The stored-report rule of PR #265 (the bound commit must hold the report commit in its history) answers the "that its checks ran" half. F-04 is resolved when status.py checks each `files:` path against the bound commit, with a seeded test.
+- 2026-10-12, F-09: partly -> resolved (REC-AUDIT-004 F-101). The remaining part, LSN-004's one role helper, was already in place when this ledger was written: app/tests/privileges.test.ts lines 203-230 (added in 4095908c, 2026-10-04) fail the required `app` check on any role change outside app/tests/db.ts and the listed e2e stand-in. lessons.md closes LSN-004 on 2026-10-12.
+- 2026-10-12, F-07: status unchanged; the count in the row is stale (REC-AUDIT-004 F-014). Open spec debt at 7396e998 (status.py open items): DEC-093, DEC-094, DEC-096, DEC-097, DEC-118 and DEC-122.
+- 2026-10-12, F-13: as the section 1 note on the portability row.
+
 ## 3. REC-AUDIT-003 (2026-10-05, re-audit)
 
 | Correction | Status | Evidence / what remains | Work |
@@ -81,6 +100,11 @@ Verified for this ledger (2026-10-08 02:51–03:10 +07):
 | 6 stored evidence covers three packages | resolved | evidence-scope (PRG-524): first Gate 2 packages added | — |
 | 7 record-keeping grows faster than control | judgment | proposal: move delivery logistics (C-34…C-41 detail) from the constitution into an operations annex in revision v0.8, and keep rows short (`long_row` warnings PRG-509/510/514) (`records-growth`) | J/R |
 | Smaller drift | resolved, one residual | register lines corrected (PRG-398); ADR-007 "no bypass actor" true since PRG-417; `sast-semgrep` closed; residual: `architecture.md` header (F-2 above) | R |
+
+Dated notes on section 3:
+
+- 2026-10-12, correction 5: still open, now placed (REC-AUDIT-004 F-014). DEC-118 puts the first Gate 2 after the Gate 1 of revision v0.8; `preview-environment` follows that Gate 1 and needs its own authorization.
+- 2026-10-12, correction 4: still open on its due date; REC-AUDIT-004 F-080 found the production keys and the CLI token still in the cloud environment on 2026-10-11 (`cloud-secrets`).
 
 ## 4. Open lessons (sdd/records/lessons.md)
 
@@ -103,6 +127,15 @@ The lessons register is the authority for these; it already names owner and due.
 | LSN-023 | automated comparison of merge rows with the GitHub API | P | 2026-11-02 |
 | LSN-008 (closed) | control text still describes the v0.4 ruleset; restate it with the v0.6 controls (DEC-086, PRG-417) | P (text only) | with the next lessons edit |
 
+Dated notes on section 4:
+
+- 2026-10-12, LSN-004: closed, not open (REC-AUDIT-004 F-101). The check that `set role` appears only in the helper exists since 4095908c (app/tests/privileges.test.ts lines 203-230) and runs in the required `app` check; lessons.md records the closure on 2026-10-12.
+- 2026-10-12, LSN-003: closed 2026-10-08 (lessons.md Status changes; PR #275, merged acac4fa6; tests `test_an_untracked_strong_caveat_fails_until_a_row_takes_it` and `test_caveat_tracking_rules`) (REC-AUDIT-004 F-014).
+- 2026-10-12, LSN-017: closed 2026-10-08 (lessons.md Status changes; PR #275; tests `test_quoted_times_without_a_date_or_in_iso_form`, `test_a_quoted_time_before_the_cut_over_is_reported_only`, `test_an_impossible_quoted_date_fails_with_its_row`) (REC-AUDIT-004 F-014).
+- 2026-10-12, LSN-010: closed 2026-10-09 (lessons.md Status changes; PR #279 and PR #280; tests `test_main_push_authorization_must_be_the_approvers_and_not_withheld` and `test_an_agent_name_that_reads_as_a_retraction_does_not_authorize`). Its other half, no production key in the development environment, stays with `cloud-secrets` (REC-AUDIT-004 F-014).
+- 2026-10-12, LSN-008 (closed): the control text was restated for v0.6 on 2026-10-08 (PRG-589); nothing remains (REC-AUDIT-004 F-014).
+- 2026-10-12: with these notes nine lessons are open: LSN-002, -009, -013, -015, -016, -019, -020, -021 and -023.
+
 ## 5. Order of the SDD work (DEC-101)
 
 1. **K: kit hardening.** `pr271-review2-findings`; tool messages without CyberOS clause ids; `LEGACY_TIP` read from sdd.toml in CI. One pull request, with an agent review.
@@ -115,6 +148,16 @@ The lessons register is the authority for these; it already names owner and due.
 
 Not SDD, kept on their own dates: `cloud-secrets` (2026-10-12), `preview-environment`, LSN-004, LSN-013. LSN-016 and LSN-020 are about hand-over practice, so they sit in step 2 only because the kit will carry the rule to other projects.
 
+Dated notes on section 5 (REC-AUDIT-004 F-014):
+
+- 2026-10-12, step 1: done. kit-hardening and `pr271-review2-findings` resolved at PRG-590 (commit 0e4605e7), including tool messages without CyberOS clause ids and `legacy_tip` read from sdd.toml in CI (PRG-589).
+- 2026-10-12, step 2: partly done. LSN-003 and LSN-017 closed 2026-10-08, LSN-010 closed 2026-10-09; LSN-015, LSN-002, F-11 and LSN-023 remain.
+- 2026-10-12, step 3: done (kit-viewer, PRG-594).
+- 2026-10-12, step 4: the release channel is done (DEC-105, PRG-598; kit-install PRG-646; kit-v0.1.2 read back PRG-727); `kit-licence` is still open and DEC-123 adds kit-key-custody and kit-token-replace before kit-pilot.
+- 2026-10-12, step 5: `kit-pilot` waits on the DEC-123 items.
+- 2026-10-12, step 6: revision v0.8 now also carries DEC-118's answer to F-01 (spec-debt-DEC-118), the REC-AUDIT-004 spec gaps of DEC-121 (v08-audit4-gaps) and spec-debt-DEC-122; DEC-118 places the first Gate 2 after the v0.8 Gate 1.
+- 2026-10-12: LSN-004 is closed (section 4 note), so it leaves the "not SDD" list.
+
 ## 6. Totals
 
 Of the 41 findings and corrections:
@@ -125,3 +168,8 @@ Of the 41 findings and corrections:
 - **1** delivered and waiting for Gate 2.
 
 13 lessons are open; 1 closed lesson needs only its control text restated.
+
+Dated note on section 6 (REC-AUDIT-004 F-014):
+
+- 2026-10-12: after the notes of 2026-10-12 above (F-15 and F-09 to resolved, F-02 and F-04 to partly) the counts are unchanged in total: 24 resolved, 1 accepted, 8 partly, 2 open, 5 judgment, 1 delivered. Nine lessons are open and none needs its control text restated. REC-AUDIT-004 (sdd/records/audit-2026-10-11-sdd.md) holds the findings of 2026-10-11; any session that resolves an item this ledger names adds the dated note here in the same session.
+- 2026-10-14, release-readiness inventory (sdd/records/release-readiness-2026-10-14.md, PRG-817): section 4 lessons LSN-002, LSN-016 and LSN-020 closed and LSN-015's control in place (lessons.md, status changes of 2026-10-14). Section 5 step 2 now leaves LSN-015 (until its CI run), F-11 and LSN-023. F-11 stays partly: a claim that 8eaf4646 resolved it was checked and rejected, since that change reads open sessions on other remote branches and cloud sessions reach the remote only on merge. F-04 is not changed here; its 2026-10-12 note rests on REC-AUDIT-004 F-013, whose fix the inventory verified (files_at_commit_from_prg with its test), so the next review of this ledger can move it to resolved for rows from that point on.

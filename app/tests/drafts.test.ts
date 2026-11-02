@@ -62,19 +62,19 @@ describe("AC-08 draft persistence with version/base-version conflict", () => {
 });
 
 describe("AC-02 denial subset (direct calls)", () => {
-  it("non-member save is refused with ERR_FORBIDDEN", async () => {
+  it("non-member save is refused with ERR_NOT_FOUND", async () => {
     const d = (await createDraft(U.stephen)).draft_id;
-    await expect(save(d, 0, { goal: "x" }, U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(save(d, 0, { goal: "x" }, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("authenticated but not admitted member is refused", async () => {
     const d = (await createDraft(U.stephen)).draft_id;
-    await expect(save(d, 0, { goal: "x" }, U.pending)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(save(d, 0, { goal: "x" }, U.pending)).rejects.toThrow(/ERR_NOT_FOUND/);
   });
   it("removed member (effective_to set) can no longer save", async () => {
     const d = (await createDraft(U.stephen)).draft_id;
     await db.query(`update memberships set effective_to = now() where user_id = $1`, [U.demo]);
-    await expect(save(d, 0, { goal: "x" }, U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
-    await db.query(`update memberships set effective_to = null where user_id = $1`, [U.demo]);
+    await expect(save(d, 0, { goal: "x" }, U.demo)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await db.query(`insert into memberships (project_id, user_id, created_by) select distinct project_id, user_id, $2::uuid from memberships where user_id = $1`, [U.demo, U.stephen]);   // re-added: an ended range is never reopened (0056)
   });
   it("RLS: a non-member reads zero drafts; a member reads them", async () => {
     await createDraft(U.stephen);

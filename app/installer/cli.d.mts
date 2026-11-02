@@ -1,0 +1,23 @@
+// Types for installer/cli.mjs (T-DIST01-04), so TypeScript tests can import it.
+import type { Connect, DbClient, Field } from "./config.mjs";
+import type { Migration, ToolRun } from "./preflight.mjs";
+export type Io = {
+  env?: Record<string, string | undefined>;
+  stdout?: { write(s: string): unknown };
+  stderr?: { write(s: string): unknown };
+  run?: ToolRun;
+  runCli?: import("./apply.mjs").CliRun;
+  loadPgConnect?: () => Promise<unknown>;
+  runVercel?: import("./apply.mjs").CliRun;
+  fetch?: typeof fetch;
+  connect?: Connect;
+  ask?: ((field: Field) => Promise<string | undefined>) | null;
+  signer?: string;
+  /** In place of installer/signer.pub (tests): the file pinnedSigner reads when `signer` is not given. */
+  signerFile?: string;
+  nodeVersion?: string;
+};
+export declare const cliResult: (r: import("node:child_process").SpawnSyncReturns<string>) => import("./apply.mjs").CliResult;
+export declare function readAppliedMigrations(client: DbClient): Promise<Migration[]>;
+export declare function main(argv: string[], io?: Io): Promise<number>;
+export declare function parseArgs(argv: string[]): Record<string, string> | null;

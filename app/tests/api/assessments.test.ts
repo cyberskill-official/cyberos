@@ -38,7 +38,7 @@ beforeAll(async () => {
 });
 
 describe("assessment, finding and resolution routes", () => {
-  it("201/412/422/403/401/404 for assessments; findings and resolutions likewise", async () => {
+  it("201/412/422/403/404/401/404 for assessments; findings and resolutions likewise", async () => {
     const assess = (b: Record<string, unknown>, id = submissionId) => res(assessPost(req("POST", { submissionSha256: sha, criterionId: "AC-16", verdict: "satisfied", rationale: "ok", requestId: rid(), ...b }), ctx({ submissionId: id })));
     as(R); expect((await assess({})).status).toBe(403);                              // no evidence reviewer designated yet
     as(U.stephen); expect((await designate()).status).toBe(200);                    // S designates R
@@ -48,7 +48,7 @@ describe("assessment, finding and resolution routes", () => {
     expect((await assess({ verdict: "maybe" })).status).toBe(422);
     expect((await assess({ rationale: "" })).status).toBe(422);
     expect((await assess({}, randomUUID())).status).toBe(404);
-    as(U.outsider); expect((await assess({})).status).toBe(403);
+    as(U.outsider); expect((await assess({})).status).toBe(404);
     as(null); expect((await assess({})).status).toBe(401);
     as(U.stephen); expect((await assess({})).status).toBe(403);                     // the approver
     as(U.demo); expect((await assess({})).status).toBe(403);                        // the contributor and submitter
@@ -69,7 +69,7 @@ describe("assessment, finding and resolution routes", () => {
 });
 
 describe("T-EVID01-05 evidence-reviewer designation route (DEC-073)", () => {
-  it("POST: 403 the approver who is not S · 403 a member · 422 approver / non-member / bad id · 200 S, unchanged on repeat · GET history 200 member, 403 non-member · 401", async () => {
+  it("POST: 403 the approver who is not S · 403 a member · 422 approver / non-member / bad id · 200 S, unchanged on repeat · GET history 200 member, 404 non-member · 401", async () => {
     as(U.stephen); await q("appoint_approver", [state.project, U.demo, U.stephen, rid()]);   // A ≠ S for this check
     as(U.demo); expect((await designate({ userId: R2 })).status).toBe(403);
     as(R); expect((await designate({ userId: R2 })).status).toBe(403);
@@ -85,7 +85,7 @@ describe("T-EVID01-05 evidence-reviewer designation route (DEC-073)", () => {
     const h = await res(erGet(req("GET"), ctx({ projectId: state.project })));
     expect(h.status).toBe(200); expect(h.body.current.email).toBe("member@cyberskill.world");
     expect(h.body.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["member@cyberskill.world", true], ["reviewer@cyberskill.world", false]]);
-    as(U.outsider); expect((await res(erGet(req("GET"), ctx({ projectId: state.project })))).status).toBe(403);
+    as(U.outsider); expect((await res(erGet(req("GET"), ctx({ projectId: state.project })))).status).toBe(404);
     as(null); expect((await designate()).status).toBe(401); expect((await res(erGet(req("GET"), ctx({ projectId: state.project })))).status).toBe(401);
     as(U.stephen);
   });
@@ -96,7 +96,7 @@ describe("T-EVID01-05 the delivery view shows who may assess (AC-41 via GUI)", (
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId, deliveryId }) }));
     as(U.stephen); await designate({ userId: R });
     as(R); const asReviewer = await page();
-    expect(asReviewer).toContain("Who may assess (REQ-ACC-07):"); expect(asReviewer).toContain("reviewer@cyberskill.world (you)");
+    expect(asReviewer).toContain("Who may assess:"); expect(asReviewer).toContain("reviewer@cyberskill.world (you)");
     expect(asReviewer).toContain('placeholder="rationale against the evidence"');
     for (const [who, reason] of [[U.stephen, "Only the project&#x27;s evidence reviewer records criterion assessments."], [U.demo, "Only the project&#x27;s evidence reviewer records criterion assessments."],
       [R2, "Only the project&#x27;s evidence reviewer records criterion assessments."]] as const) {

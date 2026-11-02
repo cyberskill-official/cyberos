@@ -1,0 +1,145 @@
+// T-DIST01-02 deciding evidence, route part (AC-DIST-08; plan section 6 DIST-08; REQ-DIST-07; ADR-009 Decision 4).
+// The real sign-in callback runs with the real @supabase/ssr and supabase-js clients; `fetch` is stubbed with the fake Supabase
+// Auth of the harness, whose PKCE exchange is made to return the identity under test, and with a PostgREST stand-in that runs
+// the callback's users upsert and rpc against PGlite with the real migrations (the rpc as service_role, as on the platform).
+// The configured email's first verified sign-in lands on the admin page as S (where the first project is created); every
+// other sign-in completes as before, unadmitted, and records nothing; a failing first-owner step never blocks the sign-in.
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, makeSession } from "./_harness";
+import { asRole, open, type Db } from "../db";
+import { GET as callback } from "@/app/auth/callback/route";
+import { GET as signin } from "@/app/auth/signin/route";
+// PGlite only, as tests/first_owner.test.ts: several accounts of one email on purpose, which Supabase Auth does not allow
+const REMOTE = !!process.env.STAGING_DATABASE_URL;
+
+const ORIGIN = "https://sdd.example.test";
+let db: Db;
+type Identity = { id: string; email: string; verified: boolean; anonymous?: boolean };
+let next: Identity;
+
+/** Fake Auth (harness) with its PKCE exchange answering `next`, plus PostgREST for the callback's users upsert and rpc. */
+function stubNetwork() {
+  const auth = new FakeAuth();
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : {};
+    const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
+    if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
+      const s = makeSession(next.id, randomUUID());
+      s.user = { ...s.user, email: next.email, email_confirmed_at: next.verified ? "2026-10-22T00:00:00Z" : null, is_anonymous: !!next.anonymous };
+      return json(s);
+    }
+    if (url.pathname === "/rest/v1/users" && init?.method === "POST") {
+      for (const r of Array.isArray(body) ? body : [body])
+        await db.query(`insert into users (id, email, display_name) values ($1, $2, $3) on conflict (id) do nothing`, [r.id, r.email, r.display_name]);
+      return new Response(null, { status: 201 });
+    }
+    const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(url.pathname);
+    if (rpc) {
+      const keys = Object.keys(body);
+      try {
+        const r = await asRole(db, "service_role", () => db.query<{ r: unknown }>(`select ${rpc[1]}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`, keys.map((k) => body[k])));
+        return json(r.rows[0].r);
+      } catch (e) { return json({ code: "P0001", message: (e as Error).message, details: null, hint: null }, 400); }
+    }
+    return auth.fetch(input, init);
+  };
+  vi.stubGlobal("fetch", fetch);
+}
+
+/** Supabase Auth's own record of the identity (the function reads verification from it, not from the request). */
+async function identity(email: string, o: { verified?: boolean; anonymous?: boolean } = {}): Promise<Identity> {
+  const id = randomUUID(); const verified = o.verified ?? true;
+  await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, $2, $3, $4)`, [id, email, verified ? new Date().toISOString() : null, !!o.anonymous]);
+  await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+    [`g-${id}`, id, JSON.stringify({ email, email_verified: verified })]);
+  return { id, email, verified, anonymous: o.anonymous };
+}
+/** The browser's round trip: the sign-in route writes the PKCE verifier cookies, the provider returns to the callback with a code. */
+async function signIn(who: Identity) {
+  next = who; stubNetwork();
+  const start = await signin(new Request(`${ORIGIN}/auth/signin`));
+  const verifier = start.headers.getSetCookie().map((l) => l.split(";")[0])
+    .map((p) => ({ name: p.slice(0, p.indexOf("=")), value: decodeURIComponent(p.slice(p.indexOf("=") + 1)) }))
+    .filter((c) => c.name.startsWith(AUTH_COOKIE) && c.value);
+  expect(verifier.length).toBeGreaterThan(0);
+  const res = await callback(new Request(`${ORIGIN}/auth/callback?code=test-code`, { headers: { cookie: cookieHeader(verifier) } }));
+  expect(res.status).toBe(307);
+  return res.headers.get("location");
+}
+const recorded = async () => (await db.query<{ a: number; d: number; u: number }>(`select (select count(*)::int from org_admins) a,
+  (select count(*)::int from installation_decisions) d, (select count(*)::int from users where admitted_at is not null) u`)).rows[0];
+
+beforeAll(async () => {
+  if (REMOTE) return;
+  authEnv();
+  db = await open();
+  await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+    is_anonymous boolean not null default false, role text default 'authenticated');
+    create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+      user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
+  await db.query(`select set_first_owner_email('owner@example.test')`);
+  process.env.GOOGLE_WORKSPACE_DOMAIN = "example.test";   // these identities sign in from the configured Workspace domain
+});
+afterEach(() => vi.unstubAllGlobals());
+afterAll(async () => { process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN; await db?.close?.(); });
+const SAVED_DOMAIN = process.env.GOOGLE_WORKSPACE_DOMAIN;
+
+describe.skipIf(REMOTE)("AC-DIST-08 through the sign-in callback", () => {
+  it("another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing", async () => {
+    const before = await recorded();
+    for (const who of [await identity("someone@example.test"), await identity("owner@example.test", { verified: false }),
+      await identity("Owner@example.test", { anonymous: true })]) {
+      expect(await signIn(who)).toBe(`${ORIGIN}/`);
+      expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0]).toEqual({ admitted_at: null });
+    }
+    expect(await recorded()).toEqual(before);
+  });
+
+  it("a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing", async () => {
+    const before = await recorded();
+    const op = await identity("op@example.test");
+    await db.query(`insert into users (id, email) values ($1, $2)`, [op.id, op.email]);
+    await db.query(`insert into maintenance_windows (reason, started_by) values ('drill', $1)`, [op.id]);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await signIn(await identity("OWNER@example.test"))).toBe(`${ORIGIN}/`);
+      expect(errors.mock.calls.flat().join(" ")).toMatch(/first-owner step failed: Recovery in progress/);
+    } finally {
+      errors.mockRestore();
+      await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where ended_at is null`);
+    }
+    expect(await recorded()).toEqual(before);
+  });
+
+  let owner: Identity;
+  it("the configured email's first verified sign-in (any case) is admitted as S, recorded, and lands on the admin page", async () => {
+    const before = await recorded();
+    owner = await identity("Owner@Example.Test");
+    expect(await signIn(owner)).toBe(`${ORIGIN}/admin`);
+    expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) and is_admitted($1) as ok`, [owner.id])).rows[0].ok).toBe(true);
+    const d = (await db.query<{ method: string; actor_id: string; decided_at: string }>(`select method, actor_id, decided_at from installation_decisions`)).rows;
+    expect(d).toHaveLength(1); expect(d[0]).toMatchObject({ method: "first-owner", actor_id: owner.id }); expect(d[0].decided_at).toBeTruthy();
+    expect(await recorded()).toEqual({ a: before.a + 1, d: 1, u: before.u + 1 });
+  });
+
+  it("any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing", async () => {
+    const before = await recorded();
+    expect(await signIn(owner)).toBe(`${ORIGIN}/`);
+    const twin = await identity("owner@EXAMPLE.TEST");
+    expect(await signIn(twin)).toBe(`${ORIGIN}/`);
+    expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) as ok`, [twin.id])).rows[0].ok).toBe(false);
+    expect(await recorded()).toEqual(before);
+  });
+});
+
+describe.skipIf(REMOTE)("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
+  it("an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner", async () => {
+    const before = await recorded();
+    const who = await identity("owner@elsewhere.test");
+    expect(await signIn(who)).toBe(`${ORIGIN}/?signin=wrong-domain`);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from users where id = $1`, [who.id])).rows[0].n).toBe(0);
+    expect(await recorded()).toEqual(before);
+  });
+});

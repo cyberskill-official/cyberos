@@ -2,6 +2,7 @@ import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
+import { TraceView, type Trace } from "@/ui/TraceView";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
@@ -10,9 +11,10 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const c = v.content as RevisionContent;
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
+  const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: `/projects/${projectId}/packages/${packageId}`, label: "Package" }, { label: `Revision #${v.revision.rev}` }]}>
-      <h1>Revision #{v.revision.rev} — <span style={{ textTransform: "uppercase" }}>{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}</h1>
+      <h1>Revision #{v.revision.rev} — <span style={{ textTransform: "uppercase" }}>{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}{v.revision.out_of_date ? " — Out of date (superseded scope: its predecessor is no longer the current approved revision)" : ""}</h1>
       <p>Subject digest: <code>{v.revision.content_sha256}</code><br />Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
       <Panel title="Package content (immutable)">
         <details open><summary>Specification</summary><pre>{JSON.stringify(c.spec_set, null, 2)}</pre></details>
@@ -22,6 +24,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
         <details><summary>Tasks</summary><pre>{JSON.stringify(c.tasks, null, 2)}</pre></details>
         {(c.open_inputs ?? []).length > 0 && <details><summary>Open inputs</summary><pre>{JSON.stringify(c.open_inputs, null, 2)}</pre></details>}
       </Panel>
+      {"data" in tr && <Panel title="Trace"><details open><summary>Each criterion with its tasks, deliveries, evidence, assessments and verdicts</summary><TraceView trace={tr.data} projectId={projectId} /></details></Panel>}
       <RevisionActions projectId={projectId} packageId={packageId} view={v} actorId={l.actorId} />
       {"data" in pj && <ProjectionsPanel revisionId={revisionId} status={v.revision.status} view={pj.data} />}
     </Shell>

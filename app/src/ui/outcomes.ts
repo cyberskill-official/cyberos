@@ -1,0 +1,144 @@
+// What the screens say about refusals and failures (spec section 13 states; REC-AUDIT-004 F-055 to F-061, F-097). Pure functions,
+// shared by client components and server pages, so each state is tested without a browser. Refusals are worded by @/ui/refusal
+// (T-PILOT01-09, AC-55): one sentence saying what to do, the code in a detail.
+import type { ReactNode } from "react";
+import { refusal } from "@/ui/refusal";
+
+// ---------- AI unavailable states (F-055) ----------
+export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
+const NO_PROFILE = "no evaluated profile is enabled for this project (shared cap USD 0)";
+
+/** The reason sentence for a refused AI request. */
+export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
+  if (reason === "paused") return `AI assistance is paused by the project's approver${pausedReason ? `: ${pausedReason}` : " (no reason given)"}`;
+  if (reason === "cap") return "the shared allowance cap would be exceeded";
+  if (reason === "profile_unavailable") return "no enabled profile is eligible for this project";
+  return null;
+}
+
+/** The discovery screen's AI banner from the project's settings row (no profile is enabled in this wave: DEC-021, ADR-005). */
+export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: string | null } | null): { available: false; reason: string } {
+  if (settings?.ai_paused) return { available: false, reason: aiRefusalText("paused", settings.paused_reason)! };
+  return { available: false, reason: NO_PROFILE };
+}
+
+// ---------- draft saves (F-097) ----------
+/** Session-storage key of a draft's unsaved text (this browser tab only; cleared by a successful save). */
+export const unsavedKey = (draftId: string) => `cyberos:draft:${draftId}:unsaved`;
+export function saveOutcome<C = unknown>(r: Resp): { kind: "saved"; version: number } | { kind: "conflict"; conflict: C } | { kind: "message"; message: ReactNode } {
+  const kept = " Your text is still here and kept in this tab.";
+  if (!r) return { kind: "message", message: refusal(r, "Not saved: ", kept) };
+  const d = r.data as Record<string, unknown> | null;
+  if (r.status === 409 && d && d.status === "conflict") return { kind: "conflict", conflict: d as C };
+  if (r.ok && d && typeof d.version === "number") return { kind: "saved", version: d.version };
+  return { kind: "message", message: refusal(r, "Not saved: ", kept) };
+}
+
+// ---------- context selections (F-061): a removal is not optimistic ----------
+export function applyRemoval<S extends { id: string }>(selections: S[], id: string, r: Resp): { selections: S[]; message: ReactNode } {
+  if (r?.ok) return { selections: selections.filter((x) => x.id !== id), message: "" };
+  return { selections, message: refusal(r, "Not removed: ", " It is still part of the context.") };
+}
+
+// ---------- Gate 2 refusals (F-057): the same states as Gate 1 ----------
+export type Gate2Refusal = { kind: "stale"; message: string; cited: string; current: string | null } | { kind: "decided"; message: string } | { kind: "message"; message: ReactNode };
+export function gate2Refusal(r: Resp, cited: string, current: string | null): Gate2Refusal {
+  if (r?.status === 412) return { kind: "stale", message: field(r.data, "message") ?? "the subject changed", cited, current };
+  if (r?.status === 409) {
+    const d = r.data;
+    return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by ${field(d, "actor_id") ?? "the approver"} at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
+  }
+  return { kind: "message", message: refusal(r, "Not accepted: ") };
+}
+
+// ---------- responses the client must classify before rendering (F-056) ----------
+/** A route response as the shared api() helper returns it (null: the request itself failed). */
+export type Resp = { ok: boolean; status: number; data: unknown } | null;
+const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
+
+/** A captured inference request body (202 queued, 402 cap, 423 unavailable or paused) carries the request and the allowance. */
+function isCaptured(d: unknown): boolean {
+  if (!d || typeof d !== "object") return false;
+  const o = d as Record<string, unknown>;
+  return typeof o.request_sha256 === "string" && !!o.allowance && typeof o.allowance === "object";
+}
+
+export function composeOutcome<T = unknown>(r: Resp): { kind: "result"; result: T } | { kind: "message"; message: ReactNode } {
+  if (!r) return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+  if (r.status === 409) return { kind: "message", message: "An AI request for this conversation is already waiting or running." };
+  if ([202, 402, 423].includes(r.status) && isCaptured(r.data)) return { kind: "result", result: r.data as T };
+  return { kind: "message", message: refusal(r, "Not sent: ", " Your text is still here.") };
+}
+
+/** The draft "Start discovery" uses: the one picked if it is still listed, else the first listed (j02-draft-selector:
+ *  the selection was set once from the first render, so a draft created afterwards left the button disabled). */
+export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string }>): string {
+  return drafts.some((d) => d.id === picked) ? picked : (drafts[0]?.id ?? "");
+}
+
+/** "Apply to draft" is off while an apply is in flight (REC-AUDIT-004 F-090 residual: a double click proposed and applied twice
+ *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
+export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
+
+/** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
+ *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the
+ *  scope blockers as their own field (0079), so nothing is recognized by the wording of a message (release-readiness-lows). */
+export function splitBlockers(acceptance: readonly string[], scope: readonly string[]): { scope: string[]; evidence: string[] } {
+  const s = new Set(scope);
+  return { scope: [...scope], evidence: acceptance.filter((b) => !s.has(b)) };
+}
+
+/** Same reading as the database's units_overlap: the same path, or one contains the other. */
+export const overlap = (a: string, b: string): boolean => {
+  const x = a.trim().replace(/\/+$/, ""), y = b.trim().replace(/\/+$/, "");
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+};
+
+// the whitespace the database's trim_commit removes around a commit (0081): JavaScript's \s plus the zero-width characters
+const EDGE_SPACE = /^[\s\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]+|[\s\u00a0\u1680\u180e\u2000-\u200d\u2028\u2029\u202f\u205f\u2060\u3000\ufeff]+$/g;
+
+/** A commit as DEC-135 compares a named run's with the delivered version's (norm_commit, 0081): any edge whitespace trimmed, lower case. */
+export const normCommit = (c: string | null | undefined): string => (c ?? "").replace(EDGE_SPACE, "").toLowerCase();
+
+/** same_commit (0079, 0081): equal after normCommit, or both hexadecimal of 7 to 64 characters and one a prefix of the other. */
+export function sameCommit(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a == null || b == null) return false;
+  const x = normCommit(a), y = normCommit(b), hex = /^[0-9a-f]{7,64}$/;
+  return x === y || (hex.test(x) && hex.test(y) && (x.startsWith(y) || y.startsWith(x)));
+}
+
+/** How the delivery page labels a run of the delivered output: only a named run can be cited (DEC-133). */
+export const runStanding = (r: { id: string; named: boolean }, citedRunId: string | null | undefined): "named" | "cited" | "unnamed" =>
+  r.named ? "named" : citedRunId === r.id ? "cited" : "unnamed";
+
+/** The runs the approver must still acknowledge before accepting (DEC-136, 0082): uncounted out-of-scope runs not yet ticked. */
+export const unacknowledged = (runs: readonly { id: string; to_acknowledge: boolean }[], acked: readonly string[]): string[] =>
+  runs.filter((r) => r.to_acknowledge && !acked.includes(r.id)).map((r) => r.id);
+
+/** Whether the page warns that no run can be cited: none of the listed runs is named, though some may match by prefix. */
+export const noNamedRun = (runs: readonly { named: boolean }[]): boolean => !runs.some((r) => r.named);
+
+/** A run as delivery_generated_scope lists it (0026, 0079). */
+export type ScopeRun = { id: string; contract_id: string; contract_sha256: string; kind: string; output_commit: string | null; outputs: string[];
+  all_checks_passed: boolean; source_matches: boolean; named: boolean; to_acknowledge: boolean; recorded_by: string; out_of_scope_tasks: string[];
+  assessment: { verdict: string; assessor: string; at: string } | null };
+
+/** What the generated-scope proof would refuse for the attached contract and run, so the approver sees it before deciding
+ *  (release-readiness-lows: with both attached the panel treated the proof as present even when it would fail). Mirrors
+ *  generated_scope_proof and gate2_accept's run checks (0026, 0079); the database decides. */
+export function proofBlockers(o: { changed: readonly string[]; contract: { id: string; contract_sha256: string } | null; run: ScopeRun | null; outputRef: string }): string[] {
+  if (!o.contract) return ["no generation manifest is attached"];
+  // a version cites only a run it names (DEC-133): a run recorded for this output but not named needs a new version that names it
+  if (!o.run) return [`no regeneration run is attached for the delivered output ${o.outputRef} (only a run this version names can be cited; a new version can name one)`];
+  const r = o.run; const out: string[] = [];
+  if (!r.named) out.push("the run is not one this version names");
+  if (r.contract_id !== o.contract.id || r.contract_sha256 !== o.contract.contract_sha256) out.push("the run used another generation contract than the attached manifest");
+  if (!r.source_matches) out.push("the run did not start from the approved revision");
+  if (normCommit(r.output_commit) !== normCommit(o.outputRef)) out.push(`the run is for another output (${r.output_commit ?? "none"})`);
+  // each changed unit once, trimmed like the database's array_agg(distinct btrim(x))
+  else for (const u of [...new Set(o.changed.map((c) => c.replace(/^ +| +$/g, "")))]) if (!r.outputs.some((x) => overlap(x, u))) out.push(`code-only patch: ${u} changed but the run did not produce it`);
+  if (!r.all_checks_passed) out.push("not every approved deciding check of the run passed");
+  if (!r.assessment) out.push("the run's checks lack an independent assessment by the evidence reviewer");
+  else if (r.assessment.verdict !== "pass") out.push("the independent assessment of the run failed");
+  return out;
+}

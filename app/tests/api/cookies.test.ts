@@ -10,7 +10,7 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_
 import { LAST_USE_COOKIE, SESSION_IDLE_SECONDS, sessionCookieOptions, signLastUse } from "@/db/server";
 import { GET as signin } from "@/app/auth/signin/route";
 import { GET as callback } from "@/app/auth/callback/route";
-import { GET as signout } from "@/app/auth/signout/route";
+import { POST as signout } from "@/app/auth/signout/route";
 import { middleware } from "@/middleware";
 
 const ORIGINS = ["http://localhost:3000", "https://cyberos.cyberskill.world"] as const;
@@ -85,12 +85,20 @@ for (const origin of ORIGINS) {
       expect(cs.find((c) => c.name === `${AUTH_COOKIE}-code-verifier`)?.attrs.get("max-age")).toBe("0");
       expect(cs.find((c) => c.name === LAST_USE_COOKIE)?.value).toMatch(/^v1\./);
     });
+    it("callback: a failed users row signs the browser out, so the home page names that and not an expired session", async () => {
+      fresh(); auth.usersFail = true;
+      const res = await callback(new Request(`${origin}/auth/callback?code=test-code`, { headers: { cookie: cookieHeader([verifier]) } }));
+      expect(res.headers.get("location")).toBe(`${origin}/?signin=users-row-failed`);
+      expect(auth.calls).toContain("POST /auth/v1/logout");
+      const cs = checkAll(res, origin);
+      expect(cs.find((c) => c.name === LAST_USE_COOKIE)?.value ?? "").not.toMatch(/^v1\./);
+    });
     it("sign-out: removals of the session cookie and the marker", async () => {
       fresh();
       const s = auth.issue(DEMO, "22222222-2222-4222-8222-222222222222");
       const marker = { name: LAST_USE_COOKIE, value: await signLastUse("22222222-2222-4222-8222-222222222222", Date.now()) };
-      const res = await signout(new Request(`${origin}/auth/signout`, { headers: { cookie: cookieHeader([sessionCookie(s), marker]) } }));
-      expect(res.status).toBe(307);
+      const res = await signout(new Request(`${origin}/auth/signout`, { method: "POST", headers: { cookie: cookieHeader([sessionCookie(s), marker]) } }));
+      expect(res.status).toBe(303);
       expect(auth.calls).toContain("POST /auth/v1/logout");
       const cs = checkAll(res, origin);
       for (const name of [AUTH_COOKIE, LAST_USE_COOKIE]) expect(cs.find((c) => c.name === name)?.attrs.get("max-age")).toBe("0");

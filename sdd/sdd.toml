@@ -45,6 +45,15 @@ required = false
 sha256 = "2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba"
 bytes = 102176
 
+[[custody.baselines]]
+version = "v0.3"
+path = "docs/product/baseline-v0.3.md"
+tag = "baseline-v0.3-accepted"
+marker_id = "BASELINE-SDD-001"
+required = false
+sha256 = "aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da"
+bytes = 137500
+
 [implementation]
 dir = "app"                              # "" when the repository has no implementation yet
 migrations = "app/supabase/migrations"   # *.sql files counted in the status and the generated block; "" for none
@@ -54,6 +63,12 @@ schema_snapshot = "app/supabase/schema.snapshot.sql"   # schema dump compared be
 [repository]
 default_branch_note = "legacy main — T-BOOT-06"   # appended to the default-branch warning
 legacy_tip = "8ea47c620bb1c3b124c732c3118faf2d38206454"   # secret scan range legacy_tip..HEAD (precheck.sh); "" = whole history
+# The paths SDD governs besides [implementation] dir: the gate fails a change that adds or modifies a file anywhere else
+# (governed_paths.py; REC-AUDIT-004 F-002, F-064; DEC-116: ai/ is an experiment in its own repository). The list is read
+# from the base commit, so widening it is a pull request of its own. "CODEOWNERS" stays listed although the root file was
+# removed (REV-SDD-008 section 2 step 1): a root CODEOWNERS added again stays a governed change, and GitHub would read
+# .github/CODEOWNERS first anyway (agent review 6199187322 AR-01).
+governed = ["sdd", "docs", ".github", ".claude", ".actrc", ".gitignore", "AGENTS.md", "CLAUDE.md", "CODEOWNERS", "README.md"]
 
 [ids]
 package_prefix = "SDD"   # work packages SDD-<KEY>[-<KEY>…]-nn, KEY = [A-Z][A-Z0-9]* (SDD-AI-PORT-01, SDD-GATE2-01)
@@ -66,6 +81,13 @@ long_row = 2500           # characters; longer progress rows draw a warning
 main_push_from_prg = 184  # main-push rows name authorization, file SHA-256s and config digest (LSN-010); PRG-183 is a backfill pointer
 quoted_time_from_prg = 474  # a time quoted in a row later than the row fails from here on (LSN-017); PRG-473 is reported
 quoted_time_from_dec = 76   # … and from DEC-076 on; DEC-072..074 (the lesson's source rows) and DEC-075 are reported
+checks_from_prg = 753           # a completion names checks:<suite: files/tests passed> and leaves no field empty (REC-AUDIT-004 F-075)
+staging_report_from_prg = 753   # a staging-check row cites its report as a stored report-sha256:<digest> (REC-AUDIT-004 F-077)
+files_at_commit_from_prg = 776  # a completion's files: are in its bound commit (REC-AUDIT-002 F-04, REC-AUDIT-004 F-013); 20 past PRG-756 so the rows that record this work, bound before it, pass
+standing_open_from = "2026-10-13"   # from the register's first change-log row of this date, an "open" mention of a resolved item fails (REC-AUDIT-004 F-016)
+session_row_from_prg = 1035   # one row per session, written at its end with its start time; a .sdd/session.lock marks a live one (DEC-155 b)
+row_chars_from_prg = 1035     # rows over row_chars_warn (400) warn, over row_chars_fail (800) fail (DEC-155 c)
+readback_from_prg = 1463      # a resolves: of an item marked readback:<id> names readback-source:screenshot|api|cli (DEC-191, LSN-023)
 
 [evidence]
 # Stored test reports (ADR-007 §8, plan §3.1a; T-EVID01-02). Rows cite a report as report-sha256:<digest>; the records
@@ -81,14 +103,18 @@ from_prg = 251                                      # the first row after T-EVID
 # feeds the generated-scope condition of Gate 2 (T-EVID01-01)
 packages = ["SDD-SEC-01", "SDD-EVID-01", "SDD-QUAL-01",
             "SDD-GUI-01", "SDD-GUI-02", "SDD-GUI-03", "SDD-GUI-04", "SDD-PORT-01", "SDD-ADAPT-01", "SDD-AI-PORT-01",
-            "SDD-GOD-01", "SDD-SOURCE-01"]
+            "SDD-GOD-01", "SDD-SOURCE-01", "SDD-PILOT-01", "SDD-DIST-01"]
 # single tasks outside those packages whose work is code or connector tests: T-PLAN03-06 built the evaluation harness
 # on the connector's job path (connector/eval.ts, cli.ts, worker.ts); T-PLAN03-08 runs the candidates with the negative
 # tests of plan §4.6, which are connector tests, for the AC-06/AC-27 evidence. Not listed: T-PLAN03-01, -04, -05, -07 and
 # -09 are decisions, a threshold contract and attestations; T-PLAN03-02 authored the fixtures and T-PLAN03-03 ran the dry
-# run, both recorded under sdd/plan/eval (reviews on PR #265: finding 1, N5)
-tasks = ["T-PLAN03-06", "T-PLAN03-08"]
-tasks_from_prg = 529
+# run, both recorded under sdd/plan/eval (reviews on PR #265: finding 1, N5). T-PLAN02-05, -06 and -08 (mirror and
+# parity sweeper, logical export, probe and journal check) are code too, added by evidence-backfill (PRG-1479, Demo's
+# condition of the 2026-11 review); tasks_from_prg moved from 529 to their joining row 1486, which unenforces no
+# completion (T-PLAN03-06's only one is PRG-389, T-PLAN03-08 has none); their reports are cited by the custody row
+# PRG-1486. Not listed: T-PLAN02-01 to -04, -07 and -09 (decisions, spend, provisioning, runbook, drill)
+tasks = ["T-PLAN03-06", "T-PLAN03-08", "T-PLAN02-05", "T-PLAN02-06", "T-PLAN02-08"]
+tasks_from_prg = 1486
 
 [evidence.package_from_prg]
 # packages added after T-EVID01-02 are enforced from the row where they joined: a report can only be cited before the
@@ -103,16 +129,23 @@ SDD-ADAPT-01 = 522
 SDD-AI-PORT-01 = 522
 SDD-GOD-01 = 522
 SDD-SOURCE-01 = 522
+# evidence-backfill (PRG-1479): the completions of SDD-PILOT-01 (PRG-1048 to 1056) and SDD-DIST-01 (PRG-1291 to 1422)
+# predate their joining row; the reports of the merge commits holding T-PILOT01-01..09 and T-DIST01-01 are cited by the
+# custody row PRG-1486, T-DIST01-02..08 cite theirs already, T-DIST01-09 (a manual rehearsal) is bound to its evidence
+SDD-PILOT-01 = 1486
+SDD-DIST-01 = 1486
 
 [review]
 # Pull requests opened by these GitHub accounts pass the required check `review-evidence` without an approval; a human
-# review happens when the author requests one (C-37 v0.6, DEC-086). Every other author, Dependabot included, still needs
-# an approval by someone other than the author on the head commit. Read from the base branch by review_evidence.py.
+# review happens when the author requests one (C-37 v0.7, DEC-086). Every other author, Dependabot included, needs an
+# approval on the head commit by an account under approvers below, other than the author. Read from the base branch by
+# review_evidence.py. Separately, a pull request that changes /.github/ needs a code owner's approval of its current
+# head commit (.github/CODEOWNERS, ruleset, DEC-150), the exempt authors' included; see review-evidence.yml's header for
+# what the ruleset does not yet enforce.
 approval_optional_authors = ["zintaen"]
-# Only approvals by these accounts count for review-evidence; [] = any account other than the author (C-36 v0.6).
-# DEC-099: ["zintaen", "cyberskill-demo"] is set when revision v0.8 is approved at Gate 1, not before (C-36 v0.6 counts
-# any non-author approval until then).
-approvers = []
+# Only approvals by these accounts count for review-evidence (C-36 v0.7, DEC-099, DEC-100); [] would count any account
+# other than the author. Set after the revision v0.8 Gate 1 (DEC-149, REV-SDD-008 section 2 step 2).
+approvers = ["zintaen", "cyberskill-demo"]
 
 [roles]
 # The designated approver signs Gate 1 and Gate 2 verdicts (DEC-010); the evidence reviewer is the second person at the

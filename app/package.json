@@ -11,6 +11,7 @@
     "lint": "eslint --max-warnings=0 .",
     "schema:snapshot": "node scripts/schema-snapshot.mjs",
     "schema:check": "node scripts/schema-snapshot.mjs --check",
+    "privilege-catalog:json": "node scripts/privilege-catalog-json.mjs",
     "test": "vitest run --reporter=verbose --reporter=json --outputFile=tests/reports/vitest.json",
     "test:e2e": "playwright test",
     "connector": "node connector/cli.ts"
@@ -18,11 +19,13 @@
   "dependencies": {
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",
+    "@vercel/blob": "^2.8.1",
     "next": "^15.3.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@electric-sql/pglite": "^0.3.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.56.0",
@@ -34,11 +37,13 @@
     "pg": "^8.23.1",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.71.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "next": {
       "postcss": "^8.5.28"
-    }
+    },
+    "zod": "^4.6.6",
+    "minimatch": "^11.0.3"
   }
 }

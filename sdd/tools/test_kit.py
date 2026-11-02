@@ -483,13 +483,16 @@ class Kit(unittest.TestCase):
     def test_an_agent_name_that_reads_as_a_retraction_does_not_authorize(self):   # nit A, review 6084721324
         import sdd_init
         toml = self.root / "sdd/sdd.toml"; keep_toml = toml.read_text(encoding="utf-8")
-        toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", "Retracted", "Voided", "Superseded"]}}), encoding="utf-8")
         log = self.root / "sdd/records/progress.md"; keep = log.read_text(encoding="utf-8")
         row = f"| PRG-003 | {T0.format(1)} | Main migrated: 0001_init.sql SHA-256 {'a' * 64}, configuration digest {'b' * 64} | reported complete | {{}} | main-schema:0001_init |\n"
         try:
-            for cell, expect in (("Kit Tester (authorization); Retracted (record)", 1), ("Kit Tester (authorization); Voided (record)", 1),
-                                 ("Kit Tester (authorization); Superseded (record)", 1), ("Kit Tester (authorization); Claude (record)", 0)):
+            # status.py's HELD words still stop these; an inflected form ("Retracting") as an agent name is an accepted residual,
+            # visible because a [roles] change needs [gate-change] (choices B and A, PRG-1013, PRG-1018; L-1 of review 6086357463)
+            for name, expect in (("Retracted", 1), ("Voided", 1), ("Superseded", 1), ("Claude", 0),
+                                 ("Retracting", 0)):   # the accepted residual, pinned (pr309-lows nit 3)
+                cell = f"Kit Tester (authorization); {name} (record)"
                 with self.subTest(cell=cell):
+                    toml.write_text(sdd_init.set_keys(keep_toml, {"roles": {"agents": ["Claude", name]}}), encoding="utf-8")
                     self.append("sdd/records/progress.md", row.format(cell))
                     code, out = tool("status.py", self.root, "--check")
                     log.write_text(keep, encoding="utf-8")
@@ -703,6 +706,16 @@ class Kit(unittest.TestCase):
         cfg = {**sdd_config.CONFIG, "implementation": {**sdd_config.CONFIG["implementation"], "dir": "app", "schema_snapshot": "db/schema.sql"}}
         self.assertIn("implementation.schema_snapshot db/schema.sql lies outside implementation.dir", sdd_config.check_values(cfg)[1])
 
+    def test_agent_names_are_one_capitalized_word_with_no_word_list(self):   # pr308-lows, Stephen's choice B (PRG-1013)
+        def refused(name):
+            cfg = {**sdd_config.CONFIG, "roles": {**sdd_config.CONFIG["roles"], "agents": [name]}}
+            return [p for p in sdd_config.check_values(cfg)[0] if p.startswith("roles.agents:")]
+        for name in ("Void", "Retire", "Recall", "Denigma", "Awaitility", "Unity", "Discord", "Claude", "Codex", "Cursor"):
+            with self.subTest(name=name): self.assertEqual(refused(name), [])   # real tool names: no word list refuses them
+        for name in ("claude", "Retracted by Stephen", "Kit Tester"):
+            with self.subTest(name=name):
+                self.assertEqual(refused(name), [f"roles.agents: {name!r} is not one word starting with a capital"])
+
     def test_package_prefix_is_a_project_value(self):   # nit 7
         self.edit("sdd/sdd.toml", 'package_prefix = "SDD"', "")
         self.check(1, r"missing ids\.package_prefix")
@@ -863,8 +876,10 @@ class TomlFallback(unittest.TestCase):
                                                        "boolean in an array", "nested array"):
                     with self.assertRaises(tomllib.TOMLDecodeError): tomllib.loads(text)   # invalid TOML, not only outside the subset
 
-    @unittest.skipIf(os.environ.get("SDD_FORCE_TOML_FALLBACK") == "1", "already running with the subset parser")
-    def test_kit_and_records_check_with_the_subset_parser(self):
+    # sdd_config picks the subset parser both under the flag and where tomllib is missing (3.10), so either way this
+    # run already is the forced-fallback suite and the nested rerun would repeat it
+    @unittest.skipIf(sdd_config.TOML_PARSER == "subset", "already running with the subset parser (flag set or no tomllib)")
+    def test_kit_with_the_subset_parser(self):
         env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
         r = subprocess.run([sys.executable, "-B", "-c", "import sdd_config; print(sdd_config.TOML_PARSER)"], cwd=HERE,
                            env=env, capture_output=True, text=True)
@@ -872,6 +887,10 @@ class TomlFallback(unittest.TestCase):
         r = subprocess.run([sys.executable, "-B", "-m", "unittest", "-q", str(HERE / "test_kit.py")], cwd=HERE.parents[1],
                            env=env, capture_output=True, text=True, timeout=600)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-3000:])
+
+    # not skipped with the rerun above: on 3.10 this is the only status.py --check of the real records (#318 review L1)
+    def test_records_check_with_the_subset_parser(self):
+        env = {**{k: v for k, v in os.environ.items() if k != "SDD_ROOT"}, "SDD_FORCE_TOML_FALLBACK": "1"}
         r = subprocess.run([sys.executable, "-B", str(HERE / "status.py"), "--check"], env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         self.assertNotIn("configuration:", r.stdout)

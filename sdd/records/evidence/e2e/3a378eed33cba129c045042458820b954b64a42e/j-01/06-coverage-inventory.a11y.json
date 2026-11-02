@@ -1,0 +1,27 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "coverage-inventory",
+  "screenshot": "06-coverage-inventory.png",
+  "url": "http://127.0.0.1:3107/projects/cac50e5f-d9e8-45e8-a35c-fe9917b47c7b/coverage",
+  "at": "2026-11-02T06:49:17.213Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

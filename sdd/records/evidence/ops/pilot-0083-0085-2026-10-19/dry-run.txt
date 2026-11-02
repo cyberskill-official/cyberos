@@ -1,0 +1,20 @@
+2026-10-19 11:35:07 +0700
+GUARD PASSED: HEAD efee5bf4a830be61c681521bf3f28e54d74c86e4; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+eacad3b7cfffb593b973ba93db6c36d6a8d98f45c02fe66d255616cf86f49358  0083_findings_converge.sql
+595e2ccd5b270ffbca46c0a8410d56d4165f60bc873aa9911237eafe4f841357  0084_complete_queues.sql
+db1a8e35fac33fb133a4d24c1f73e9dad6b43dd3a0a5342903488c4a483439f9  0085_discovery_history.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0083_findings_converge.sql
+ • 0084_complete_queues.sql
+ • 0085_discovery_history.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v2.121.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 3/3 reviewed files, correct order
+exit=0
+2026-10-19 11:35:12 +0700

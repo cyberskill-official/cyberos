@@ -1,0 +1,1 @@
+authorized 2026-11-02 04:49:52 +0700: Stephen answered "Yes, push to pilot" to: push exactly 0089_object_mirror.sql to 0097_journey_lows.sql (nine files, SHA-256s as in guard.py, the same as staging) from impl/first-wave 3fcaf8b3 to the pilot branch fyqovubdjxlukxogjwoj through the pinned guard

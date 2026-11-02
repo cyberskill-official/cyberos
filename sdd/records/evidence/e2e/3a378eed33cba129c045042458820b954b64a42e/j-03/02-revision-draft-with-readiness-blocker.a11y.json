@@ -1,0 +1,27 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "revision-draft-with-readiness-blocker",
+  "screenshot": "02-revision-draft-with-readiness-blocker.png",
+  "url": "http://127.0.0.1:3107/projects/28fc26f8-3d4a-4c58-b71f-f38df579fc19/packages/b60dd6d5-d2b8-4f80-bcbb-0cfcfe99a3b1/revisions/f354763e-9b32-4cad-9897-27004b9db4a6",
+  "at": "2026-11-02T06:49:38.361Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": []
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

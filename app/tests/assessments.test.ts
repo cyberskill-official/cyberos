@@ -75,9 +75,9 @@ describe("AC-16 assessments, findings and resolutions (versioned; block acceptan
     await expect(assess("AC-99", "satisfied")).rejects.toThrow(/not in the revision/);
     await expect(assess("AC-15", "maybe")).rejects.toThrow(/verdict must be/);
     await expect(assess("AC-15", "satisfied", R, sub.content_sha256, "  ")).rejects.toThrow(/rationale/);
-    await expect(assess("AC-15", "satisfied", U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(assess("AC-15", "satisfied", U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(rpc("raise_finding", [sub.submission_id, sub.content_sha256, "urgent", null, "x", U.demo, randomUUID()])).rejects.toThrow(/severity/);
-    await expect(rpc("raise_finding", [sub.submission_id, sub.content_sha256, "blocking", null, "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("raise_finding", [sub.submission_id, sub.content_sha256, "blocking", null, "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 
   it("records are immutable, retries return the same answer, and nothing here accepts or changes the submission", async () => {
@@ -124,7 +124,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     await expect(assessOn(byDemo, U.demo)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);      // contributor and submitter, not E
     await expect(assessOn(byDemo, U.stephen)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);   // the approver
     await expect(assessOn(byDemo, R2)).rejects.toThrow(/ERR_FORBIDDEN: only the project's evidence reviewer/);          // another member
-    await expect(assessOn(byDemo, U.outsider)).rejects.toThrow(/ERR_FORBIDDEN/);                                        // a non-member
+    await expect(assessOn(byDemo, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);                                        // a non-member
     const ok = await assessOn(byDemo, R);
     expect(ok).toMatchObject({ status: "assessed", version: 1 });
     expect((await db.query<any>(`select assessor_id from assessments where id = $1`, [ok.assessment_id])).rows[0].assessor_id).toBe(R);   // attributed
@@ -165,13 +165,11 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     expect(h.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["reviewer2@cyberskill.world", true], ["reviewer@cyberskill.world", false]]);
     expect(h.history[1].ended_by).toBe("thai-anh.trinh@cyberskill.world");
     expect(await rpc("evidence_reviewer_at", [project, new Date(before.getTime() - 1).toISOString()])).toBe(R);           // effective-time history
-    await expect(rpc("evidence_reviewer_history", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("evidence_reviewer_history", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     for (const sql of [`update evidence_reviewer_designations set user_id = '${U.demo}' where user_id = '${R}'`, `delete from evidence_reviewer_designations`])
       await expect(db.exec(sql)).rejects.toThrow(/never deleted|only ever ended/);
-    // the designated reviewer later appointed approver is refused as approver
-    await rpc("appoint_approver", [project, R2, U.stephen, randomUUID()]);
-    await expect(assessOn(s, R2)).rejects.toThrow(/approver does not assess/);
-    await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+    // the designated reviewer cannot be appointed approver while designated (REC-AUDIT-004 F-047, migration 0045)
+    await expect(rpc("appoint_approver", [project, R2, U.stephen, randomUUID()])).rejects.toThrow(/evidence reviewer cannot be the approver/);
     await designate(R);
   });
 
@@ -198,7 +196,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
       const f = await rpc("raise_finding", [sub.submission_id, sub.content_sha256, "blocking", null, `raised by ${raiser}`, raiser, randomUUID()]);
       const others = [U.demo, R, R2].filter((x) => x !== raiser);
       for (const o of others) await expect(rpc("resolve_finding", [f.finding_id, "resolved", "by another member", o, randomUUID()])).rejects.toThrow(/only the approver or the member who raised/);
-      await expect(rpc("resolve_finding", [f.finding_id, "resolved", "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+      await expect(rpc("resolve_finding", [f.finding_id, "resolved", "x", U.outsider, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
       expect((await rpc("resolve_finding", [f.finding_id, "resolved", "fixed", raiser, randomUUID()])).status).toBe("resolved");     // the raiser
       expect((await rpc("resolve_finding", [f.finding_id, "reopened", "not fixed", U.stephen, randomUUID()])).status).toBe("reopened"); // the approver
       for (const o of others.filter((x) => x !== U.stephen)) await expect(rpc("resolve_finding", [f.finding_id, "resolved", "x", o, randomUUID()])).rejects.toThrow(/only the approver or the member who raised/);

@@ -1,21 +1,25 @@
 // Smoke fixtures (T-QUAL01-04): synthetic users and their sessions, seeding through the Supabase APIs with the
 // service role (the same calls in local and staging mode — no test-only route in the app), screenshots stored as
 // evidence, and the CSP guard every spec runs under (AC-38: a reported CSP violation fails the spec; the guard itself is
-// e2e/csp-guard.ts of T-SEC01-02, installed here on every page of the test's browser context).
-import { test as base, expect, type BrowserContext, type Page, type TestInfo } from "@playwright/test";
+// e2e/csp-guard.ts of T-SEC01-02, installed here on every page of the test's browser context), and the accessibility checks
+// of T-QUAL01-06 (AC-45; e2e/a11y.ts): a scan of every screenshot state, stored beside it, and focus after each refreshing action.
+import { test as base, expect, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { E2E } from "./support/env";
+import { act, announced, focusAfter, focusKept, problems, scan, type FocusCheck } from "./a11y";
 import { consoleViolation, installCspGuardOnContext, isCspConsoleReport, pageViolations, type CspViolation } from "./csp-guard";
 
 // ---- synthetic users ----------------------------------------------------------------------------------------------
+// the person waiting for admission is new on every run: J-01 admits them, so a fixed one would already be admitted next run
+const RUN = Date.now().toString(36);
 export const PEOPLE = {
   approver: { email: "e2e-approver@cyberos.test", admitted: true, orgAdmin: true },    // S and designated approver
   reviewer: { email: "e2e-reviewer@cyberos.test", admitted: true, orgAdmin: false },   // evidence reviewer / second reviewer
   developer: { email: "e2e-developer@cyberos.test", admitted: true, orgAdmin: false }, // member who submits deliveries
-  pending: { email: "e2e-pending@cyberos.test", admitted: false, orgAdmin: false },    // signed in, not yet admitted
+  pending: { email: `e2e-pending-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // signed in, not yet admitted
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };
@@ -76,6 +80,10 @@ function lastUseCookie(s: Session, url: string) {
 // ---- the harness ----------------------------------------------------------------------------------------------------
 export class Harness {
   private n = 0;
+  // focus and announcement checks made since the last screenshot, stored in that state's accessibility report
+  private focus: FocusCheck[] = []; private messages: Array<{ text: string; inLiveRegion: boolean }> = [];
+  /** Accessibility totals of the test, for its annotation. */
+  readonly a11y = { states: 0, problems: 0, focusChecks: 0, focusFailures: 0, messages: 0, unannounced: 0 };
   constructor(private context: BrowserContext, private info: TestInfo, private baseURL: string) {}
 
   id(who: Person) { const v = ids.get(who); if (!v) throw new Error(`${who} has not signed in yet`); return v; }
@@ -116,7 +124,8 @@ export class Harness {
     return { packageId: pkg.package_id, revisionId: rev.revision_id, sha: rev.content_sha256 };
   }
 
-  /** Screenshot of the current screen state, stored as evidence (plan §3.1a) and attached to the report. */
+  /** Screenshot of the current screen state, stored as evidence (plan §3.1a) and attached to the report, with its accessibility
+   *  report beside it (AC-45): the scan of this state and the focus and announcement checks made since the previous state. */
   async shot(page: Page, state: string) {
     await page.waitForLoadState("networkidle");
     const journey = this.info.titlePath[1]?.split(" ")[0]?.toLowerCase() ?? "misc";
@@ -125,6 +134,39 @@ export class Harness {
     mkdirSync(dir, { recursive: true });
     const body = await page.screenshot({ path: join(dir, file), fullPage: true, animations: "disabled", caret: "hide" });
     await this.info.attach(`${journey}/${file}`, { body, contentType: "image/png" });
+
+    const report = { task: "T-QUAL01-06", state, screenshot: file, ...(await scan(page)), focus: this.focus, announcements: this.messages };
+    this.focus = []; this.messages = [];
+    const json = JSON.stringify(report, null, 2) + "\n"; const name = file.replace(/\.png$/, ".a11y.json");
+    writeFileSync(join(dir, name), json);
+    await this.info.attach(`${journey}/${name}`, { body: Buffer.from(json), contentType: "application/json" });
+    const found = problems(report); this.a11y.states++; this.a11y.problems += found.length;
+    expect.soft(found, `accessibility scan of ${journey}/${state}: controls without a name, status messages outside a live region`).toEqual([]);
+  }
+
+  /** Click the control of a refreshing action, remembered as its trigger; pass the result to focusReturned once the outcome shows. */
+  act(page: Page, control: Locator) { return act(page, control); }
+  /** DEC-146: focus is on the triggering control or, when it is gone, on the message announcing the result; never the body. With
+   *  `message`, also that the result is announced through a live region. */
+  async focusReturned(page: Page, a: Awaited<ReturnType<typeof act>>, action: string, message?: string | RegExp) {
+    const c = await focusAfter(page, a, action);
+    this.focus.push(c); this.a11y.focusChecks++; if (!c.ok) this.a11y.focusFailures++;
+    expect.soft(c, c.settled ? `focus after "${action}": expected the ${c.expected === "trigger" ? "triggering control" : "message announcing the result"}`
+      : `"${action}" never settled: no result was announced`).toMatchObject({ ok: true });
+    if (message !== undefined) await this.announced(page, message);
+  }
+  /** The person moved focus to `where` during a slow action: once it settled, focus is still there (DEC-146 restores lost focus only). */
+  async focusKept(page: Page, a: Awaited<ReturnType<typeof act>>, action: string, where: Locator, message?: string | RegExp) {
+    const c = await focusKept(page, a, action, where);
+    this.focus.push(c); this.a11y.focusChecks++; if (!c.ok) this.a11y.focusFailures++;
+    expect.soft(c, c.settled ? `focus after "${action}": expected it to stay where the person moved it` : `"${action}" never settled: no result was announced`).toMatchObject({ ok: true });
+    if (message !== undefined) await this.announced(page, message);
+  }
+  /** The message an action produced is on the screen inside a live region (REQ-UI-01). */
+  async announced(page: Page, text: string | RegExp) {
+    const ok = await announced(page, text);
+    this.messages.push({ text: String(text), inLiveRegion: ok }); this.a11y.messages++; if (!ok) this.a11y.unannounced++;
+    expect.soft(ok, `"${String(text)}" is announced through a live region`).toBe(true);
   }
 }
 
@@ -147,7 +189,10 @@ export const test = base.extend<{ harness: Harness; cspGuard: { console: CspViol
     expect(consoleCsp, "CSP violations reported on the console").toEqual([]);
   }, { auto: true }],
   harness: async ({ context, baseURL }, use, info) => {
-    await use(new Harness(context, info, baseURL ?? E2E.baseURL));
+    const h = new Harness(context, info, baseURL ?? E2E.baseURL);
+    await use(h);
+    const a = h.a11y;   // the run's summary (evidence-reporter.ts) reads this annotation
+    info.annotations.push({ type: "a11y", description: `${a.states} states scanned, ${a.problems} problem(s); focus ${a.focusChecks - a.focusFailures}/${a.focusChecks}; announced ${a.messages - a.unannounced}/${a.messages}` });
   },
 });
 export { expect };

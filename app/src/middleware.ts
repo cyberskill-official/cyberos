@@ -13,11 +13,27 @@ import {
   authCookieName, checkSessionIdle, cookieClient, sessionCookieOptions, signLastUse, LAST_USE_COOKIE, type CookieOptions, type CookieSink,
 } from "@/db/server";
 import { newNonce, securityHeaders } from "@/security/headers";
+import { InstallationConfigError, configuredAppOrigin } from "@/config/installation";
 
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const origin = req.nextUrl.origin;
   const path = req.nextUrl.pathname;
-  const sec = securityHeaders({ nonce: newNonce(), host: req.headers.get("host") ?? req.nextUrl.host, dev: process.env.NODE_ENV === "development" });
+  const host = req.headers.get("host") ?? req.nextUrl.host;
+  const dev = process.env.NODE_ENV === "development";
+  let sec: Record<string, string>;
+  try { sec = securityHeaders({ nonce: newNonce(), host, dev }); configuredAppOrigin(); } catch (e) {
+    // a missing or malformed NEXT_PUBLIC_SUPABASE_URL, or a malformed APP_ORIGIN when set (T-DIST01-01): every response is refused 503 naming the variable,
+    // with the same headers and a connect-src of the application only, never a bare 500
+    if (!(e instanceof InstallationConfigError)) throw e;
+    // a browser asking for a page gets a short page naming the variable, an API client the JSON (PR #361 review N2)
+    const page = !path.startsWith("/api/") && (req.headers.get("accept") ?? "").includes("text/html");
+    const res = page
+      ? new NextResponse(`<!doctype html><meta charset="utf-8"><title>Not configured</title><p>This application is not configured yet: ${e.variable} is ${e.reason === "missing" ? "not set" : "malformed"}. Tell the person who runs it.</p>`,
+          { status: 503, headers: { "content-type": "text/html; charset=utf-8" } })
+      : NextResponse.json({ error: "CONFIGURATION", message: `the application is not configured: ${e.message}` }, { status: 503 });
+    for (const [k, v] of Object.entries(securityHeaders({ nonce: newNonce(), host, dev, connect: [] }))) res.headers.set(k, v);
+    return res;
+  }
   const queued: Array<[string, string, CookieOptions]> = [];
   // writes go to the response (Set-Cookie) and to the request seen by the page or route handler downstream
   const sink: CookieSink = { set: (n, v, o) => { queued.push([n, v, o]); if (o.maxAge === 0) req.cookies.delete(n); else req.cookies.set(n, v); } };

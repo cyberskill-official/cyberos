@@ -1,7 +1,10 @@
 // J-01 Enter and administer (spec §3 REQ-J01-01, REQ-J01-02, REQ-J01-04; §13): signed-out gate, a signed-in user who is
 // not admitted yet, S's resume view listing that user for admission, the projects a user is assigned to, the project
-// home and the coverage inventory it links to, and a member's home.
+// home and the coverage inventory it links to, and a member's home. S admits the person waiting, the last one in a fresh local
+// run: the admission list leaves the refreshed page with its button, and the result is still announced and focused (AC-45, M-1).
+import { randomUUID } from "node:crypto";
 import { test, expect, PEOPLE } from "./fixtures";
+import { E2E } from "./support/env";
 
 test("J-01 enter and administer", async ({ page, harness }) => {
   const project = await harness.project("J-01 smoke project", ["reviewer"]);
@@ -9,7 +12,7 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await harness.signOut();
   await page.goto("/");
   await expect(page.getByText("Sign in to continue.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Sign in with your CyberSkill Google account" })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Sign in with your ${E2E.organizationName} Google account` })).toBeVisible();
   await harness.shot(page, "signed-out");
 
   await harness.signInAs("pending");
@@ -26,10 +29,21 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await expect(link).toBeVisible();
   await harness.shot(page, "home-resume-view-and-projects");
 
+  await page.goto("/admin");
+  const admit = page.getByRole("button", { name: `Admit ${PEOPLE.pending.email}` });
+  const a = await harness.act(page, admit);
+  await expect(page.getByText(`${PEOPLE.pending.email} admitted.`)).toBeVisible();
+  await expect(admit).toHaveCount(0);
+  if (E2E.mode === "local") await expect(page.getByText("Nobody is waiting for admission.")).toBeVisible();   // the list is gone
+  await harness.focusReturned(page, a, "admit the last waiting person", `${PEOPLE.pending.email} admitted.`);
+  await harness.shot(page, "admin-last-waiting-admitted");
+
   await page.goto(`/projects/${project}`);
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();
-  await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toBeVisible();
-  await expect(page.getByText(PEOPLE.reviewer.email)).toBeVisible();
+  // the summary line lists the members; the approver also sees them in the members panel (audit4-F053)
+  await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
+  const membersPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Members and AI assistance (approver)" }) });
+  await expect(membersPanel.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
   await harness.shot(page, "project-home");
 
   await page.getByRole("link", { name: "Coverage inventory" }).click();
@@ -41,4 +55,13 @@ test("J-01 enter and administer", async ({ page, harness }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: /J-01 smoke project/ }).last()).toBeVisible();
   await harness.shot(page, "member-home");
+
+  // refused pages answer with their HTTP status (DEC-160): a member without the organization-admin role gets 403 on
+  // /admin; a project the person is not a member of answers 404, exactly as one that does not exist (#321 review L-3)
+  expect((await page.goto("/admin"))?.status()).toBe(403);
+  expect((await page.goto(`/projects/${randomUUID()}`))?.status()).toBe(404);
+  await harness.signInAs("developer");
+  expect((await page.goto(`/projects/${project}`))?.status()).toBe(404);
+  await expect(page.getByText("Not found.")).toBeVisible();
+  await harness.shot(page, "refused-pages");
 });

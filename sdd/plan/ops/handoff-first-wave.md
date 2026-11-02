@@ -24,7 +24,7 @@ This is the hand-written form of the handoff bundle the GUI will later produce (
 
 - **Writable:** `app/**` only (new top-level directory). Suggested shape: Next.js App Router + TypeScript per architecture §1; `app/supabase/migrations/**` for schema v0 (architecture §2) and the `SECURITY DEFINER` transition functions (§3); `app/tests/**` for Vitest and Playwright.
 - **Read-only:** everything under `sdd/**` (the approved subject is immutable — AGENTS.md); `docs/**`.
-- **Append-only, implementer may write:** `sdd/records/progress.md` (PRG rows with `pending:`/`resolves:` tokens; one `session:start` and one `session:end … next:` per session). The implementer never writes `sdd/records/decisions.md`; a needed decision is raised to Stephen as one question.
+- **Append-only, implementer may write:** `sdd/records/progress.md` (PRG rows with `pending:`/`resolves:` tokens; one session row per session, `session:end - <kind> session, started …` with `next:`, from PRG-1035 (DEC-155)). The implementer never writes `sdd/records/decisions.md`; a needed decision is raised to Stephen as one question.
 - **Tasks in scope (first wave, tasks.md §§6–8, 10, 13):**
   - SDD-GUI-01: T-GUI01-01, -02, -03, -04
   - SDD-GUI-02 **manual paths only:** T-GUI02-01, -02; T-GUI02-03 unavailable/paused/capped states and manual fallback; T-GUI02-04 with cap USD 0 (DEC-021). No inference profile is enabled in this wave (ADR-005).

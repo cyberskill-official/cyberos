@@ -3,16 +3,16 @@ id: OPS-CLOUD-001
 title: Cloud Claude Code sessions — environment and working rules
 version: 0.1
 status: living annex — never holds secrets
-derives_from: DEC-078; DEC-079; C-37; DEC-066; DEC-069 as amended by DEC-078
+derives_from: DEC-078; DEC-079; C-37; DEC-169; DEC-170; DEC-176; DEC-066; DEC-069 as amended by DEC-078
 ---
 
 # Cloud Claude Code sessions
 
-A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one, with one difference fixed by C-37 (constitution v0.5, DEC-081): the agent commits on the session's branch and pushes that branch; Stephen opens the pull request himself on GitHub, from the compare link the agent gives, and, until constitution v0.6 is adopted, Demo approves it as for every other pull request; afterwards it merges on the required checks, with an independent agent review first when it changes code (C-37 v0.6, DEC-086). (DEC-078's no-push route failed: Create PR is only offered for a pushed branch, PRG-319.)
+A cloud session (claude.ai/code, the Claude app, `claude --cloud`) works on this repository like a local one. Since constitution v0.8 (C-37, DEC-169 to DEC-172) the agent carries its own work through delivery in a cloud session as in a local one: push its branch, open the pull request, follow and fix the checks, merge when the conditions hold, delete the branch (AGENTS.md, "Delivery"). Its GitHub access is the session's own GitHub connection, which the cloud proxy supplies on every request (DEC-170 as restated by DEC-176); the proxy refuses GraphQL and deleting a branch, so Stephen deletes the merged branch. Earlier rules (C-37 v0.5 to v0.7: the agent pushed only its session branch and Stephen opened and merged) are superseded.
 
 ## Working rules
 
-- Commit on the session branch, one task per commit as AGENTS.md says. At the end of the work, run the checks in a single-branch clone (PRG-324), then push the session branch only: `git push -u origin <session branch>`. Never push `impl/first-wave` or any other branch, never push a tag, never force-push, never open, approve or merge a pull request. End the session's report with the compare link: "Pushed <branch>; Stephen: open the PR at https://github.com/cyberskill-official/cyberos/compare/impl/first-wave...<branch>?expand=1". Do not rely on the app's Create PR button: Stephen has not seen it in the desktop app, even for a pushed branch (PRG-337).
+- Commit on the session branch, one task per commit as AGENTS.md says. At the end of the work, run the checks in a single-branch clone (PRG-324), then push the session branch (`git push -u origin <session branch>`) and carry it through pull request and merge as AGENTS.md "Delivery" says. Never push `impl/first-wave`, a tag or another session's branch, never force-push, never approve a pull request or review your own work. End the session's report with the pull request link and whether it merged.
 - Everything else in AGENTS.md applies unchanged: the arrival protocol, per-action authorization for consequential steps, staging before main, migrations to main only under DEC-066 per-push authorization, no test run against main.
 - The environment holds the production connection string and service-role key (Stephen's choice in DEC-078). Since DEC-079 an Anthropic-hosted cloud session does no database work at all — read-only checks, dry runs and main pushes run in Remote Control on Stephen's Mac — so a cloud session never uses them. Removing them and the Supabase CLI token from the environment is open as `cloud-secrets` (PRG-399). *(Corrected 2026-10-05, REC-AUDIT-003: this line used to allow their use, contradicting DEC-079.)*
 - Only `STAGING_DATABASE_URL` points the test suite at a database, and `app/tests/db.ts` refuses any database other than the staging branch.
@@ -42,6 +42,8 @@ PRODUCTION_DATABASE_URL=
 SUPABASE_ACCESS_TOKEN=
 ```
 
+No `GH_TOKEN`: the proxy replaces any token a request carries, so it was never used and is removed (DEC-176, superseding DEC-170's token).
+
 **Setup script** (runs as root on Ubuntu 24.04 before Claude Code starts; cached for about seven days when it finishes within five minutes):
 
 ```bash
@@ -59,7 +61,7 @@ Run these in the first session and record the results in a progress row:
 
 1. `cd app && node scripts/readonly-checks.mjs STAGING_DATABASE_URL`. Cloud sessions send outbound traffic through Anthropic's HTTP/HTTPS security proxy; whether a Postgres connection to `*.pooler.supabase.com:5432` gets through is not documented. "RESULT: privileges and RLS as expected" means the database steps (remote runs, staging pushes, read-only checks) can run in the cloud. A hang or connection error means they stay on Stephen's machine.
 2. `supabase --version`. The CLI's installer downloads from GitHub releases, which the cloud proxy may refuse; if it is missing, CLI steps stay local.
-3. Commit a records-only change, then Stephen uses **Create PR**: confirm it pushes the session's commits and opens the pull request without the agent pushing. If it does not, stop: C-37 needs a different route (a constitution revision, or Stephen pushing from his machine).
+3. `gh api repos/cyberskill-official/cyberos --jq '.full_name, .permissions.push'`: the session reaches the repository with push access, so the agent can open and merge its pull request (C-37 v0.8, DEC-170). If it does not, stop and tell Stephen. Do not use `gh auth status` here: it checks the token over GraphQL, which the cloud proxy refuses with 403 ("GitHub GraphQL is not available from Claude Code sessions"), and `gh` reports that as an invalid token. The proxy also replaces whatever token a request carries with the session's own GitHub credential (a made-up `GH_TOKEN` answers as zintaen), so a cloud session cannot test `GH_TOKEN` itself (PRG-1235, DEC-176).
 
 ### Results of the first cloud session (2026-10-05, PRG-310)
 
@@ -83,7 +85,7 @@ Start it (once per working stretch):
 
 Already in a Claude Code session on the Mac? `/remote-control` (or `/rc`) connects that session instead. Ctrl+C stops the server; `claude remote-control` in the same folder brings its sessions back for about four hours.
 
-Rules: it is a local session, so AGENTS.md applies as on the Mac. The agent commits on the working branch and never pushes (C-37, DEC-069); main pushes keep DEC-066 per-push authorization. If the Mac sleeps or drops off the network, the session reconnects when it is back; nothing runs while it is away. Keep one writing session per clone: do not run a cloud session and a Remote Control session on the same branch at the same time.
+Rules: it is a local session, so AGENTS.md applies as on the Mac. The agent carries its own work through delivery as AGENTS.md "Delivery" says (C-37 v0.8); main pushes keep DEC-066 per-push authorization. If the Mac sleeps or drops off the network, the session reconnects when it is back; nothing runs while it is away. Keep one writing session per clone: do not run a cloud session and a Remote Control session on the same branch at the same time.
 
 What goes where:
 

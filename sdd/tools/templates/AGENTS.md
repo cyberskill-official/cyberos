@@ -25,8 +25,10 @@ Lifecycle: **Constitution → Specification → Plan → Tasks → Gate 1 → ex
 1. Run `python3 sdd/tools/status.py` (read-only) and read all of its output: git state, custody, latest decisions, gate verdicts, approved-content drift, standing-register coverage, task board, open items, sessions and the last `next:`. `--check` exits non-zero on failures (CI runs it).
 2. Read `sdd/records/standing.md` and the progress rows since the last `session:end`. Decisions the log resolves are settled; do not re-ask them.
 3. If the tool reports a failed integrity check or approved-content drift, stop and report. If it reports a possibly live session, coordinate before writing: one writing session per clone.
-4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit.
+4. Append a `session:start` row to `sdd/records/progress.md` (say `analyst session` or `implementer session`); append rows as work progresses; before stopping append `session:end` with `next:<step>`, then commit. The subject cell begins with the marker (`session:start - …`); a marker later in a row opens or closes nothing, and a change of session kind needs a `session:end` first. **Hand-over:** a later session, possibly on another machine, knows only what the records say, so before you stop record what it needs that they do not show: in `next:`, the branch (by its full name) or pull request (written `PR #n`) the work is on and the order of the next steps; as `pending:` items, an action that was blocked and who does it instead, and an option offered but not yet decided; as a decision row, a working preference to keep. `status.py` warns when a session ends off the working branch without naming it or a pull request.
 5. Continue from the task board, the open items or the last `next:`, or ask exactly one question.
+
+**Guided mode.** Work with the person you work for one step at a time: end every reply with the single next step that is theirs — a command, a click, a push or merge, or one decision — and nothing else asked of them at once. A decision comes as one question with its options, the main trade-off of each and a recommendation. Work you can do yourself (in batches, with parallel sub-agents) runs between their steps.
 
 Copy-ready kickoff prompt for a fresh session (any agent, any clone or cloud checkout):
 
@@ -35,8 +37,8 @@ Work in the root of your clone of this repository (the directory that contains A
 working branch (implementation.branch in sdd/sdd.toml). Read AGENTS.md; if sdd/kit.py exists, run
 `python3 sdd/kit.py install`; run `python3 sdd/tools/status.py` and read its whole output, then read
 sdd/records/standing.md and the progress rows since the last session:end it shows. Report the current
-status in a few lines, then continue the highest-priority open item within your authority or ask me
-exactly one question. Do not re-ask resolved decisions, edit approved files, push, deploy, provision or
+status in a few lines, then continue from the last next: or the highest-priority open item within your
+authority, guiding me one step at a time (one next step or one decision per reply). Do not re-ask resolved decisions, edit approved files, push, deploy, provision or
 spend without my explicit authorization.
 ```
 
@@ -53,4 +55,5 @@ Conventions the status tool depends on:
 
 - Append to the logs; never edit or delete an earlier entry. Never edit an approved file: a change is a new revision needing renewed Gate 1.
 - Consequential actions (push, merge, deploy, spend, provision, delete) need explicit authorization from the owner for that action.
+- The one standing authorization the kit brings: the owner who installs `.github/workflows/kit-update.yml` (installed projects) authorizes that workflow, and nothing else, to push a new `sdd-kit/…` branch holding a verified kit update, to open a pull request from it, and to delete that branch when the pull request cannot be opened. It never merges: its author is `github-actions[bot]`, which can never be exempt from approval, so a person approves every new `sdd/kit.py` before it merges.
 - When input is needed, ask exactly one question with options and a recommendation.

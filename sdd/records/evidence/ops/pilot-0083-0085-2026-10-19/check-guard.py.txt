@@ -1,0 +1,83 @@
+"""Offline refusal checks: fake credential and temporary local git repository only."""
+from pathlib import Path
+import importlib.util
+import os
+import shutil
+import subprocess
+import tempfile
+
+spec = importlib.util.spec_from_file_location('guard', Path(__file__).with_name('guard.py'))
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+real_root = guard.ROOT
+base_url = 'postgresql://postgres.fyqovubdjxlukxogjwoj:offline-probe@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres'
+passed = []
+
+with tempfile.TemporaryDirectory(prefix='cyberos-pilot-guard-offline-') as directory:
+    root = Path(directory)
+    for relative in [*(f'app/supabase/migrations/{n}' for n in guard.FILES),
+                     *(f'app/{r}' for r in guard.PINNED)]:
+        dest = root / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(real_root / relative, dest)
+    (root / '.gitignore').write_text('.env.local\n')
+    def git(*args):
+        return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.DEVNULL, text=True).strip()
+    git('init', '-b', guard.EXPECTED_BRANCH)
+    git('add', '.')
+    git('-c', 'user.name=Offline Guard Check', '-c', 'user.email=guard@example.test',
+        '-c', 'core.hooksPath=/dev/null', 'commit', '-m', 'offline fixture')
+    guard.EXPECTED_HEAD = git('rev-parse', 'HEAD')
+    guard.EXPECTED_TREE = git('rev-parse', 'HEAD:app')
+    env_file = root / 'app/.env.local'
+    env_file.write_text('PILOT_DATABASE_URL=' + base_url + '\n')
+    guard.validate(root, {})
+    passed.append('baseline accepts exact pilot fixture')
+    def refuses(name, mutate, restore, ambient=None):
+        mutate()
+        try:
+            try:
+                guard.validate(root, {} if ambient is None else ambient)
+            except guard.Refusal:
+                passed.append(name)
+            else:
+                raise AssertionError('unexpected acceptance: ' + name)
+        finally:
+            restore()
+    for name in ['DATABASE_URL', 'PRODUCTION_DATABASE_URL', 'STAGING_DATABASE_URL', 'PILOT_DATABASE_URL', 'PGHOST', 'PGPASSWORD', 'SUPABASE_CA_FILE', 'NODE_TLS_REJECT_UNAUTHORIZED']:
+        refuses('reject ambient ' + name, lambda: None, lambda: None, {name: 'offline'})
+    for name, raw in [
+        ('main username', base_url.replace('fyqovubdjxlukxogjwoj', 'prkbpllelbuiuqntyelk')),
+        ('staging username', base_url.replace('fyqovubdjxlukxogjwoj', 'aizqfuyuyghzzwgyiffm')),
+        ('other region', base_url.replace('ap-southeast-1', 'us-east-1')),
+        ('other key only', None),
+        ('transaction port', base_url.replace(':5432/', ':6543/')),
+        ('wrong host', base_url.replace('aws-0-ap-southeast-1.pooler.supabase.com', 'example.test')),
+        ('query parameters', base_url + '?sslmode=verify-full'),
+        ('fragment', base_url + '#fake'),
+        ('wrong database', base_url.replace('/postgres', '/other')),
+        ('duplicate assignment', base_url + '\nPILOT_DATABASE_URL=' + base_url),
+        ('missing password', base_url.replace(':offline-probe', '')),
+    ]:
+        refuses('reject ' + name, lambda raw=raw: env_file.write_text(('PILOT_DATABASE_URL=' + raw if raw else 'STAGING_DATABASE_URL=' + base_url) + '\n'),
+                lambda: env_file.write_text('PILOT_DATABASE_URL=' + base_url + '\n'))
+    for relative in ['app/supabase/migrations/0083_findings_converge.sql',
+                     *(f'app/{r}' for r in guard.PINNED)]:
+        path = root / relative
+        old = path.read_bytes()
+        refuses('reject changed ' + relative, lambda: path.write_bytes(old + b'\n'), lambda: path.write_bytes(old))
+    for relative in ['app/untracked.tmp', 'app/supabase/migrations/0086_extra.sql']:
+        path = root / relative
+        refuses('reject ' + relative, lambda: path.write_text('offline'), lambda: path.unlink())
+    original = guard.EXPECTED_HEAD
+    refuses('reject wrong HEAD', lambda: setattr(guard, 'EXPECTED_HEAD', '0' * 40),
+            lambda: setattr(guard, 'EXPECTED_HEAD', original))
+    original_tree = guard.EXPECTED_TREE
+    refuses('reject wrong app tree', lambda: setattr(guard, 'EXPECTED_TREE', '0' * 40),
+            lambda: setattr(guard, 'EXPECTED_TREE', original_tree))
+    guard.validate(root, {})
+    passed.append('baseline still accepts after all refusals')
+for result in passed:
+    print('PASS ' + result)
+print(f'RESULT: {len(passed)} offline checks passed; no remote connection attempted')
+assert any('aws-1' in h for h in guard.HOSTS)

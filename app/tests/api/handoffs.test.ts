@@ -25,7 +25,7 @@ beforeAll(async () => {
 });
 
 describe("Handoff routes", () => {
-  it("201 exported · 412 not the current approved revision · 422 bad body / unknown task · 403 · 401; GET files, verify and list", async () => {
+  it("201 exported · 412 not the current approved revision · 422 bad body / unknown task · 404 non-member · 401; GET files, verify and list", async () => {
     const post = (rev = approved, b: Record<string, unknown> = {}) => res(handoffPost(req("POST", { taskIds: ["T-1"], baseRef: "main@abc", toAgent: "Cursor", requestId: rid(), ...b }), ctx({ revisionId: rev })));
     as(U.demo); const ok = await post(); expect(ok.status).toBe(201); expect(ok.body.files).toBe(9);
     expect((await post(draft)).status).toBe(412);
@@ -36,7 +36,7 @@ describe("Handoff routes", () => {
     expect(files.body.files.find((f: any) => f.path === "HANDOFF.md").content).toContain("http://test.local/projects/");
     const v = await res(verifyGet(req("GET"), ctx({ handoffId: ok.body.handoff_id }))); expect(v.status).toBe(200); expect(v.body.may_continue).toBe(true);
     const list = await res(listGet(req("GET"), ctx({ packageId: pkg }))); expect(list.status).toBe(200); expect(list.body).toHaveLength(1);
-    as(U.outsider); expect((await post()).status).toBe(403); expect((await res(verifyGet(req("GET"), ctx({ handoffId: ok.body.handoff_id })))).status).toBe(403);
+    as(U.outsider); expect((await post()).status).toBe(404); expect((await res(verifyGet(req("GET"), ctx({ handoffId: ok.body.handoff_id })))).status).toBe(404);
     as(null); expect((await post()).status).toBe(401);
   });
 });

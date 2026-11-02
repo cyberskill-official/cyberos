@@ -1,0 +1,48 @@
+GUARD PASSED: HEAD 8f819ca9cbb552a4ec6ec1ba0d1a50f26e5d7f34; app clean; MAIN prkbpllelbuiuqntyelk via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+eacad3b7cfffb593b973ba93db6c36d6a8d98f45c02fe66d255616cf86f49358  0083_findings_converge.sql
+595e2ccd5b270ffbca46c0a8410d56d4165f60bc873aa9911237eafe4f841357  0084_complete_queues.sql
+db1a8e35fac33fb133a4d24c1f73e9dad6b43dd3a0a5342903488c4a483439f9  0085_discovery_history.sql
+50f6801b42a4883a0d7f04e2719e7ca4973146bc517ed2b0b34f7b1375e89ea9  0086_nonmember_not_found.sql
+ef25aa23f1914fb7ec4f306770d8c245026ecfe290a390e00b59c7fe1de9a47f  0087_export_archive_nonmember.sql
+database: project ref prkbpllelbuiuqntyelk (from PRODUCTION_DATABASE_URL)
+migrations applied: 87, latest 0087
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 62 tables, non-empty only):
+  answers: 1
+  approver_assignments: 1
+  assumptions: 1
+  authorizations: 1
+  context_selections: 1
+  conversations: 1
+  device_attestations: 2
+  devices: 3
+  draft_versions: 2
+  drafts: 1
+  evidence_reviewer_designations: 1
+  inference_jobs: 1
+  memberships: 2
+  org_admins: 1
+  org_policy: 1
+  package_revisions: 1
+  packages: 1
+  pairing_codes: 3
+  projects: 1
+  proposals: 1
+  questions: 2
+  request_log: 25
+  users: 2
+  total rows: 56
+project names: "CyberOS — SDD (first project)"
+
+RESULT: privileges and RLS as expected

@@ -12,14 +12,14 @@ import type { ReactElement } from "react";
 import { boot, as, req, ctx, res, state, serverMock } from "./_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { GET, POST } from "@/app/api/v1/projects/[projectId]/coverage/route";
 import CoveragePage from "@/app/projects/[projectId]/coverage/page";
 
 beforeAll(async () => { await boot(); });
 
 describe("AC-31 coverage routes", () => {
-  it("201 records a unit and GET lists it · 422 bad classification or missing rationale · 403 non-member · 401 signed out", async () => {
+  it("201 records a unit and GET lists it · 422 bad classification or missing rationale · 404 non-member · 401 signed out", async () => {
     const post = (b: Record<string, unknown> = {}) => res(POST(req("POST", { unit: "app/src/domain/source.ts", classification: "transitional", rationale: "hand-written until the slice proof", requestId: randomUUID(), ...b }), ctx({ projectId: state.project })));
     as(U.stephen);
     const ok = await post(); expect(ok.status).toBe(201); expect(ok.body.status).toBe("recorded");
@@ -27,7 +27,7 @@ describe("AC-31 coverage routes", () => {
     expect(list.status).toBe(200); expect(list.body.map((u: any) => u.unit)).toContain("app/src/domain/source.ts");
     expect((await post({ classification: "whatever" })).status).toBe(422);
     expect((await post({ rationale: "" })).status).toBe(422);
-    as(U.outsider); expect((await post()).status).toBe(403); expect((await res(GET(req("GET"), ctx({ projectId: state.project })))).status).toBe(403);
+    as(U.outsider); expect((await post()).status).toBe(404); expect((await res(GET(req("GET"), ctx({ projectId: state.project })))).status).toBe(404);
     as(null); expect((await post()).status).toBe(401);
   });
 });
@@ -81,9 +81,8 @@ describe("T-EVID01-03 coverage page (AC-31): kept — the linked route serves me
 
   it("a non-member is denied and sees no unit; a signed-out visitor is sent to sign in", async () => {
     as(U.outsider);
-    const denied = await renderPage(state.project);
-    expect(denied).toContain("You are not a current member of this project.");
-    expect(denied).not.toContain("app/src/domain/drafts.ts"); expect(denied).not.toContain("Coverage inventory (Spec-as-Source");
+    // 404, the same answer as for a project that does not exist (denial-page-status, 1A): nothing of the page is rendered
+    await expect(renderPage(state.project)).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
     as(null);
     expect(await renderPage(state.project)).toContain("Sign in to continue.");
     as(U.stephen);

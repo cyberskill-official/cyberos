@@ -1,0 +1,15 @@
+GUARD PASSED: HEAD 7d2c126a6b4a961c4d1cef9d4bee375056a939ff; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+50f6801b42a4883a0d7f04e2719e7ca4973146bc517ed2b0b34f7b1375e89ea9  0086_nonmember_not_found.sql
+ef25aa23f1914fb7ec4f306770d8c245026ecfe290a390e00b59c7fe1de9a47f  0087_export_archive_nonmember.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0086_nonmember_not_found.sql
+ • 0087_export_archive_nonmember.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v2.121.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 2/2 reviewed files, correct order

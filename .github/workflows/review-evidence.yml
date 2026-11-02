@@ -1,9 +1,16 @@
 # Required check `review-evidence`: a pull request whose author is listed
-# under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when
-# someone other than its author has approved its current head commit. The rule and the list run from the BASE
-# branch's copies of sdd/tools/review_evidence.py and sdd/sdd.toml.
-# A pull request cannot change the rule that judges it, short of editing this workflow itself (protect /.github/
-# with CODEOWNERS). It runs only for pull requests into the working branch, and again when
+# under [review] approval_optional_authors in sdd/sdd.toml passes without an approval; any other passes only when an
+# account listed under [review] approvers, other than its author, has approved its current head commit (constitution
+# v0.7 C-36, DEC-099). The rule and the lists run from the BASE branch's copies of sdd/tools/review_evidence.py and
+# sdd/sdd.toml. A pull request cannot change the rule that judges it, short of editing this workflow itself. Against
+# that, protect-impl-first-wave requires code-owner review (DEC-150, active since its read-back, PRG-947) and
+# .github/CODEOWNERS owns /.github/, so a pull request that edits this file is to need the approval of a code owner other
+# than its author (DEC-097, ADR-007 Decision 4). Residuals, not closed: (1) that GitHub enforces it with 0 required
+# approvals is shown only by the REV-SDD-008 step 4 probe (v08-probe); (2) the ruleset neither dismisses stale approvals
+# on push nor requires approval of the last push, so a code owner's approval of an earlier commit may survive a later
+# push that edits this file, although C-37 asks for approval of the current head commit; (3) whether a workflow on an
+# unmerged branch can create a check run of this name through the Checks API is not verified. It runs only for pull requests into the working
+# branch, and again when
 # a pull request is edited, so a changed base is judged again. Before an approval it fails on purpose ("waiting for …").
 # It runs only on pull-request events; each edit adds one more run on the same head commit, and
 # review-evidence-rerun.yml re-runs every pull-request run of the head when a review is submitted, edited or

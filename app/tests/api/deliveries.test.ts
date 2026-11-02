@@ -15,7 +15,7 @@ const rid = () => randomUUID();
 beforeAll(boot);
 
 describe("POST /packages/:id/deliveries", () => {
-  it("201 submitted · 422 bad body / unapproved / contradictory · 412 stale digest · 403 non-member · 401 signed out · 404 unknown package", async () => {
+  it("201 submitted · 422 bad body / unapproved / contradictory · 412 stale digest · 404 non-member · 401 signed out · 404 unknown package", async () => {
     as(U.stephen);
     const p = await res(packagesPost(req("POST", { title: "D", requestId: rid() }), ctx({ projectId: state.project })));
     const packageId = p.body.package_id;
@@ -39,8 +39,15 @@ describe("POST /packages/:id/deliveries", () => {
     expect((await post(body({ revisionSha256: "f".repeat(64) }))).status).toBe(412);
     expect((await post(body({ declarations: [{ human_id: U.demo, role: "contributor" }, { human_id: U.demo, role: "contributor" }] }))).status).toBe(422);
     expect((await post(body({ evidence: "not an array" }))).status).toBe(422);
+    const badTime = await post(body({ evidence: [{ criterion_id: "AC-15", result: "pass", summary: "ok", observed_at: "yesterday" }] }));   // audit4-F050
+    expect(badTime.status).toBe(422); expect(badTime.body.message).toMatch(/observed_at must be an ISO 8601 time/);
+    // DEC-133: the named runs reach the transition, which checks them; a malformed list is refused before it
+    expect((await post(body({ runs: "run-1" }))).status).toBe(422);
+    expect((await post(body({ runs: ["run-1"] }))).body.message).toMatch(/runs\[0\]/);
+    const unknownRun = await post(body({ runs: [randomUUID()] }));
+    expect(unknownRun.status).toBe(422); expect(unknownRun.body.message).toMatch(/is not a run manifest of this project/);
     expect((await post(body(), randomUUID())).status).toBe(404);
-    as(U.outsider); expect((await post(body())).status).toBe(403);
+    as(U.outsider); expect((await post(body())).status).toBe(404);
     as(null); expect((await post(body())).status).toBe(401);
   });
 });

@@ -36,9 +36,12 @@ describe("AC-02 attachment access is re-checked per retrieval", () => {
   });
   it("an object bound to another project is not reachable through this one; tombstoned bindings are gone", async () => {
     expect(await access("b".repeat(64), project, U.stephen)).toEqual({ allowed: false, reason: "not_found" });
-    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1`, [SHA]);
-    expect((await access(SHA, project, U.stephen)).reason).toBe("not_found");
-    await db.query(`update object_bindings set tombstoned_at = null where sha256 = $1`, [SHA]);
+    const gone = "e".repeat(64);   // its own object: a tombstone is never reversed (0051, 0056)
+    await db.query(`insert into objects (sha256, size_bytes, mime, storage_path, created_by) values ($1, 1, 'text/plain', $2, $3)`, [gone, `evidence/${project}/${gone}`, U.stephen]);
+    await db.query(`insert into object_bindings (sha256, project_id, created_by) values ($1, $2, $3)`, [gone, project, U.stephen]);
+    expect((await access(gone, project, U.stephen)).allowed).toBe(true);
+    await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1`, [gone]);
+    expect((await access(gone, project, U.stephen)).reason).toBe("not_found");
   });
 });
 
@@ -50,7 +53,7 @@ describe("project-scoped record reads", () => {
   });
   it("project_drafts refuses non-members and lists drafts for members", async () => {
     await rpc("create_draft", [project, "D1", U.stephen, randomUUID()]);
-    await expect(db.query(`select * from project_drafts($1, $2)`, [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(db.query(`select * from project_drafts($1, $2)`, [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     const r = await db.query<{ title: string }>(`select * from project_drafts($1, $2)`, [project, U.demo]);
     expect(r.rows.map((x) => x.title)).toContain("D1");
   });

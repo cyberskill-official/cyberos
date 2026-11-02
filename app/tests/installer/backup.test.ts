@@ -1,0 +1,45 @@
+// Installer backup (T-DIST01-06): on PGlite, a backup taken by the installer restores into a fresh database with every
+// table equal; its files are those the logical export writes (src/domain/export.ts buildExport, parity checked); the
+// fingerprint sees a write that lands after the backup.
+import { randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
+import { openLocal, seed, U } from "../db";
+import { buildBackup, changedTables, fingerprint, takeBackup } from "../../installer/backup.mjs";
+import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
+import { tableRows } from "./_installed";
+import { tmp } from "./_world";
+
+describe("the installer's backup", () => {
+  it("restores into a fresh database with every table equal", async () => {
+    const db = await openLocal();
+    await seed(db);
+    const dir = join(tmp(), "backup");
+    const b = await takeBackup(db, { dir, migration: "0094" });
+    expect(b.rows).toBeGreaterThan(0);
+    const target = await openLocal();
+    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    expect(await tableRows(target)).toEqual(await tableRows(db));
+  });
+  it("writes the files the logical export writes (buildExport parity)", async () => {
+    const db = await openLocal();
+    await seed(db);
+    const snap = (await db.query<{ s: Snapshot }>("select export_snapshot() as s")).rows[0].s;
+    const meta = { identity: "x", exportId: "20261029T000000000Z", startedAt: "2026-10-29T00:00:00.000Z" };
+    const mine = buildBackup(snap, { ...meta, migration: SCHEMA_MIGRATION, store: "s" });
+    const theirs = buildExport(snap, meta);
+    expect(mine.files.map((f) => [f.path, Buffer.from(f.bytes).toString("hex")])).toEqual(theirs.files.map((f) => [f.path.slice(`exports/x/${meta.exportId}/`.length), Buffer.from(f.bytes).toString("hex")]));
+    expect({ ...mine.manifest, store: theirs.manifest.store }).toEqual(theirs.manifest);
+  });
+  it("its fingerprint sees a write after the backup, and not the flag's own writes", async () => {
+    const db = await openLocal();
+    await seed(db);
+    const before = await fingerprint(db);
+    await db.query(`select set_maintenance(true, 'upgrade', $1, $2)`, [U.stephen, randomUUID()]);
+    expect(changedTables(before, await fingerprint(db))).toEqual([]);
+    await db.query(`select set_maintenance(false, null, $1, $2)`, [U.stephen, randomUUID()]);
+    await db.exec(`insert into projects (name, created_by) values ('Late project', '${U.stephen}')`);
+    expect(changedTables(before, await fingerprint(db))).toEqual(["projects"]);
+  });
+});

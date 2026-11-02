@@ -1,0 +1,7 @@
+# signed URL from the dashboard (no download parameter):
+HTTP/2 200 
+content-type: text/plain
+# the same URL with &download= as the app creates it (createSignedUrl {download:true}, src/domain/readpaths.ts:28):
+HTTP/2 200 
+content-type: text/plain
+content-disposition: attachment;

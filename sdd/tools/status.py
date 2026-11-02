@@ -21,6 +21,10 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
                                      so an item can be re-opened)
   - task status rows carry:          task:<T-ID> in the subject cell; the status cell is the task's status
   - session rows carry tokens:       session:start  session:end  next:<free text to end of cell>
+                                     a marker counts only at the start of the subject cell, followed by a space or
+                                     dash-space (the tool rejects only a word character or hyphen there, so
+                                     session:start-up and session:end-of-day are no markers);
+                                     every change of session kind (analyst, implementer, other) needs a session:end (C-35)
   - GOD override rows (D-026, C-32) carry tokens:  override:<rule>  subject:<digest>  (e.g. override:C-11 subject:4e4dee1f…)
     An override is a human decision recorded in the GUI or the decision log; agents never invoke, assume or anticipate one.
   - sdd/records/standing.md (living register) must mention every DEC id exactly as written in the log and may carry
@@ -36,8 +40,32 @@ Standard library only, Python 3.10+ (sdd.toml is read with tomllib where present
     cites is stored under the evidence directory with that digest in its manifest; every stored file still has its
     manifest digest and a manifest row; a task of an [evidence] package reported complete (rows from evidence.from_prg
     on) cites a stored report on its row or a binding row before its session ends
+  - records diet (DEC-155), opt-in: new [enforcement] keys default to 0 (off) and the archive and the lock are files a
+    project without them does not have, so such a project is checked as before:
+    (a) archive: sdd/records/archive/MANIFEST.md is a table | File | Rows | First | Last | SHA-256 | Moved | (File
+        relative to the archive); a listed file missing or with another SHA-256 fails (custody, like the baselines);
+        the PRG rows of its progress-*.md files precede progress.md's, in manifest order, for every check and view.
+        The carry row records_archive.py appends (subject exactly `archive: PRG-<a> to PRG-<b> moved verbatim to
+        <archive>/progress-YYYY-MM.md (SHA-256 <hex>, DEC-155)`, notes `open: <ids>`) pins its month in the
+        append-only log: a carry row naming a file, range or SHA-256 MANIFEST.md does not list, or a progress-*.md
+        row with no such carry row, fails; so does a PRG id not above the one before it across the archives and
+        progress.md. A carry row has no length bound, is no caveat and belongs to no session
+    (b) a session:end row whose subject begins `session:end - <kind> session, started YYYY-MM-DD HH:MM +ZZ` is a
+        one-row session spanning [started, the row's time]; from enforcement.session_row_from_prg on every session is
+        one: a session:start row, an end without `started`, a start after its own row, or a kind (analyst,
+        implementer, other) its actor cell does not name ("(analyst", "(implementer", neither) fails; a start before
+        the previous session row is reported as parallel sessions (DEC-104). Every other row from there on is the
+        session's that the next session row closes: one whose actor cell names another kind fails (C-35), one earlier than that session's start warns, and rows after the
+        last session row warn as possibly live (here unless a live lock covers them, or on a recent remote branch).
+        A live session is marked by .sdd/session.lock, one line `kind=<analyst|implementer|other>
+        started=YYYY-MM-DD HH:MM +ZZ branch=<name> what=<text>`: reported possibly live within live_session_hours,
+        else stale; a decision after the last session row is inside an analyst lock started before it
+    (c) from enforcement.row_chars_from_prg on a progress row longer than row_chars_warn characters warns, longer
+        than row_chars_fail fails (before it, long_row warns)
+    (d) standing.md may lose its "## Change log": the rows of the archived standing-changelog-*.md files count for
+        enforcement.standing_open_from, and the last register change falls back to the file's last commit date
 """
-import datetime, hashlib, json, os, re, subprocess, sys, unicodedata
+import datetime, hashlib, itertools, json, os, re, subprocess, sys, unicodedata
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_docs  # generated status blocks (RW-ENF-06)
@@ -63,15 +91,44 @@ FAILS, WARNS = [], []
 LIVE_SESSION_HOURS = CFG["enforcement"]["live_session_hours"]
 ENFORCE_PRG, ENFORCE_DEC = CFG["enforcement"]["from_prg"], CFG["enforcement"]["from_dec"]   # rows from these ids on are held to the remediation-wave conventions (PLAN-RW-001)
 LONG_ROW = CFG["enforcement"]["long_row"]   # characters; longer rows belong in a dated annex the row cites
+# records diet (DEC-155), each 0 = off: one row per session (b) and row length (c) from these PRG rows on
+SESSION_ROW, ROW_CHARS = CFG["enforcement"]["session_row_from_prg"], CFG["enforcement"]["row_chars_from_prg"]
+ROW_WARN, ROW_FAIL = CFG["enforcement"]["row_chars_warn"], CFG["enforcement"]["row_chars_fail"]
+ARCHIVE = PROGRESS.parent / "archive"; MANIFEST = ARCHIVE / "MANIFEST.md"   # DEC-155 (a)
+LOCK = ROOT / ".sdd/session.lock"   # DEC-155 (b): marks a live session
 TID = r"T-[A-Z]+\d*-\d+[a-z]?"
 
-def git(*args, raw=False):
+def git(*args, raw=False, stdin=None):
     try:
-        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV)
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
+                           input=None if stdin is None else stdin.encode())
         if r.returncode != 0: return None
         return r.stdout if raw else r.stdout.decode("utf-8", "replace").strip()
     except Exception:
         return None
+
+# Object existence (what `git cat-file -e <spec>` answers) for `<sha>^{commit}` and `<sha>:<path>` specs: immutable
+# objects, so one `cat-file --batch-check` process answers many of them and the answers are memoized for this run only.
+# Never persisted; a ref (HEAD) is resolved once per run, like the rest of the run's view of the repository.
+_objects, _oids = {}, {}
+FOUND = re.compile(r"([0-9a-f]{40,64}) \w+ \d+")   # "<oid> <type> <size>"; else "<spec> missing" or "<spec> ambiguous"
+def prefetch(specs):
+    new = [s for s in dict.fromkeys(specs) if s not in _objects and "\n" not in s and "\r" not in s]   # one spec per line
+    if not new: return
+    try:
+        r = subprocess.run(["git", "cat-file", "--batch-check"], cwd=ROOT, capture_output=True, timeout=30, env=ENV,
+                           input="".join(s + "\n" for s in new).encode())
+        out = r.stdout.decode("utf-8", "replace").splitlines() if r.returncode == 0 else []
+    except Exception:
+        out = []
+    if len(out) == len(new):
+        for s, o in zip(new, out):
+            m = FOUND.fullmatch(o); _objects[s] = bool(m)
+            if m: _oids[s] = m[1]
+def exists(spec):
+    prefetch([spec])
+    if spec not in _objects: _objects[spec] = git("cat-file", "-e", spec) is not None   # batch failed: ask one by one
+    return _objects[spec]
 
 def sha256(b): return hashlib.sha256(b).hexdigest()
 def h(t): print(f"\n== {t} ==")
@@ -82,6 +139,29 @@ def short(t, n=150):
     return t if len(t) <= n else t[:n - 1] + "…"
 def num(i):
     m = re.search(r"(\d+)$", i); return int(m.group(1)) if m else -1
+def mark(c):
+    """'start' or 'end' when a progress row's subject cell begins with session:start or session:end, else None: a
+    marker quoted in prose opens or closes nothing (review 6224162249 low 3: PRG-1006 closed itself by quoting one), nor
+    does one a word character or hyphen follows (review 6229660737 low 2: session:start-up, session:end-of-day)"""
+    m = re.match(r"\s*session:(start|end)(?![\w-])", c[2]) if len(c) > 2 else None
+    return m.group(1) if m else None
+ONE_ROW = re.compile(r"\s*session:end(?![\w-])\s*[-—–]\s*(?:([\w-]+) )?session, started (\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d(?::?\d\d)?)(?!\d)")
+def one_row(c):
+    """DEC-155 (b): (kind, started) when a session:end row's subject begins `session:end - <kind> session, started
+    YYYY-MM-DD HH:MM +ZZ` (a one-row session spanning [started, the row's time]; started None for an impossible date),
+    else None. Read in any row, so a copy run without the keys still sees the spans; enforced from session_row_from_prg"""
+    m = ONE_ROW.match(c[2]) if mark(c) == "end" else None
+    return (m.group(1) if m.group(1) in ("analyst", "implementer") else "other", when(m.group(2))) if m else None
+def after_cut(i): return bool(SESSION_ROW) and num(i) >= SESSION_ROW   # DEC-155 (b): one row per session from here on
+CARRY = re.compile(r"archive: (PRG-\d+) to (PRG-\d+) moved verbatim to " + re.escape(ARCHIVE.relative_to(ROOT).as_posix())
+                   + r"/(progress-\d{4}-\d\d\.md) \(SHA-256 ([0-9a-f]{64}), DEC-155\)")
+def carry(c):
+    """(file, first, last, SHA-256) when the subject cell is exactly records_archive.py's carry row, as MANIFEST.md
+    columns File, First, Last, SHA-256; else None: a subject that only begins with archive: is no carry row (review
+    6236401287 low 3)"""
+    m = CARRY.fullmatch(c[2]) if len(c) > 2 else None
+    return (m.group(3), m.group(1), m.group(2), m.group(4)) if m else None
+def work_row(i, c): return after_cut(i) and not mark(c) and not carry(c)   # DEC-155 (b): a row the next session row closes
 def when(cell):
     """Row time from the leading 'YYYY-MM-DD HH:MM [+07]' of a time cell; None if unparsable."""
     m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)(?:[^+\-]*([+-]\d\d)(?::?(\d\d))?)?", cell)
@@ -101,10 +181,10 @@ def rows(path, prefix, cells_expected):
     if not path.is_file(): return out
     for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if not line.startswith(f"| {prefix}-"): continue
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-        if len(cells) > cells_expected:
-            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
-            cells = cells[:cells_expected - 1] + [" | ".join(cells[cells_expected - 1:])]
+        read = len(sdd_config.raw_cells(line))
+        cells = sdd_config.cells(line, cells_expected)   # the parser every tool shares (REC-AUDIT-004 F-106)
+        if read > cells_expected:
+            warn(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {read} cells, expected {cells_expected} — an unescaped '|' inside a cell (write it as \\|); surplus joined into the last cell")
         elif len(cells) < cells_expected:
             fail(f"{path.relative_to(ROOT)}:{n} {cells[0]} has {len(cells)} cells, expected {cells_expected} — malformed row")
         out.append((cells[0], cells, line))
@@ -139,6 +219,7 @@ if KIT_PIN["package"] and not sdd_config.kit_problems(KIT_PIN):
     elif any(kit_rec.get(k) != KIT_PIN[k] for k in ("package", "version", "sha256")): have = kit_name(kit_rec)
     else: have = None
     if have: warn(f"the installed kit (.sdd/kit) is {have}, the pin is {kit_name(KIT_PIN)}: run python3 sdd/kit.py install")
+    for drift in sdd_config.scaffold_drift(CFG, ROOT): warn(drift)   # audit4-F132; sdd_init.py verify fails the same
 branch = git("rev-parse", "--abbrev-ref", "HEAD")
 print("branch:", branch, "| HEAD:", git("log", "-1", "--format=%h %ad %s", "--date=format:%Y-%m-%d %H:%M"))
 up = git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
@@ -194,10 +275,32 @@ for bl in CFG["custody"]["baselines"]:
             if pinned != recorded: fail(f"baseline {ver}: record says {k} {recorded[:16]}, sdd/sdd.toml pins {pinned[:16]} — STOP AND REPORT")
     else: fail(f"baseline {ver}: markers or frontmatter fields missing; STOP AND REPORT")
     if tag: print(f"  custody tag {tag} →", (git("rev-parse", "--verify", "-q", f"{tag}^{{commit}}") or "missing locally")[:8])
+# DEC-155 (a), (d): records moved verbatim by records_archive.py, each file's SHA-256 in MANIFEST.md (custody like the
+# baselines). The PRG rows of the progress archives precede progress.md's, in manifest order, for every check and view
+# below; the dates of an archived standing change log count as the register's change log
+archived, archived_log, moved_months = [], [], []   # moved_months: (File, First, Last, SHA-256) of each progress-*.md row
+if MANIFEST.is_file():
+    listed, sha_bad = 0, 0
+    for line in MANIFEST.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("| ") or line.startswith("| File "): continue
+        c = sdd_config.cells(line); listed += 1; f_ = ARCHIVE / c[0]
+        if len(c) != 6 or not re.fullmatch(r"[0-9a-f]{64}", c[4]):
+            fail(f"records archive: MANIFEST.md row {short(line, 80)!r} is not | File | Rows | First | Last | SHA-256 | Moved |"); continue
+        if re.fullmatch(r"progress-\d{4}-\d\d\.md", c[0]): moved_months.append((c[0], c[2], c[3], c[4]))   # checked against the carry rows below
+        if not f_.is_file(): sha_bad += 1; fail(f"records archive: {c[0]} is listed in MANIFEST.md but missing; STOP AND REPORT"); continue
+        got = sha256(f_.read_bytes())
+        if got != c[4]: sha_bad += 1; fail(f"records archive: {c[0]}: SHA-256 {got[:16]}… does not match MANIFEST.md {c[4][:16]}…; STOP AND REPORT")
+        if re.fullmatch(r"progress-\d{4}-\d\d\.md", c[0]):
+            rs = rows(f_, "PRG", 6); archived += rs; held = [str(len(rs)), rs[0][0] if rs else "-", rs[-1][0] if rs else "-"]
+            if held != c[1:4]: fail(f"records archive: {c[0]} holds {held[0]} rows {held[1]} to {held[2]}, MANIFEST.md says {c[1]} rows {c[2]} to {c[3]}")
+        elif re.fullmatch(r"standing-changelog-\d{4}-\d\d\.md", c[0]):
+            archived_log += re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", f_.read_text(encoding="utf-8"), re.M)
+    print(f"Records archive ({MANIFEST.relative_to(ROOT).as_posix()}): {listed} file(s), {len(archived)} archived progress rows, "
+          + ("SHA-256 OK" if not sha_bad else f"SHA-256 MISMATCH in {sha_bad} file(s); STOP AND REPORT"))
 
 # 3. Logs
 h("Decision log")
-decs = rows(DECISIONS, "DEC", 5); prg = rows(PROGRESS, "PRG", 6)
+decs = rows(DECISIONS, "DEC", 5); prg = archived + rows(PROGRESS, "PRG", 6)   # DEC-155 (a): the archive first
 print(f"{len(decs)} entries; latest:")
 for i, c, _ in decs[-6:]: print(f"  {i} [{c[1].split(' (')[0][:22]}] {short(c[2])}")
 for name, rs in (("DEC", decs), ("PRG", prg)):
@@ -205,6 +308,17 @@ for name, rs in (("DEC", decs), ("PRG", prg)):
     if dup: fail(f"duplicate {name} ids (parallel sessions?) — renumber the later one before pushing: {dup}")
     gaps = [f"{name}-{n:03d}" for n in range(1, max((num(i) for i in ids), default=0)) if f"{name}-{n:03d}" not in ids]
     if gaps: warn(f"{name} id sequence has gaps: {gaps[:8]}{'…' if len(gaps) > 8 else ''}")
+# DEC-155 (a), review 6236401287 M1: MANIFEST.md attests only to itself, so each moved month is pinned by its carry row in
+# the append-only log (an edited, rehashed or removed month then means editing that row, which shows in the diff), and
+# PRG ids increase across the archives, in manifest order, and the log (a swapped row or a reordered manifest fails)
+carried = [(i, carry(c)) for i, c, _ in prg if carry(c)]
+for i, x in carried:
+    if x not in moved_months: fail(f"records archive: carry row {i} names {x[0]} ({x[1]} to {x[2]}, SHA-256 {x[3][:16]}…), which MANIFEST.md does not list identically; STOP AND REPORT")
+for x in moved_months:
+    if x not in {y for _, y in carried}: fail(f"records archive: MANIFEST.md lists {x[0]} ({x[1]} to {x[2]}, SHA-256 {x[3][:16]}…), but no carry row in the progress log names it identically; STOP AND REPORT")
+if MANIFEST.is_file() or carried:
+    back = [f"{i} after {j}" for (j, _, _), (i, _, _) in zip(prg, prg[1:]) if num(i) <= num(j)]
+    if back: fail(f"records archive: PRG ids do not increase across the archives (manifest order) and the progress log: {', '.join(back[:8])}{'…' if len(back) > 8 else ''}; STOP AND REPORT")
 
 # 4. Gate verdicts (tokens first, legacy phrase as fallback)
 h("Gate verdicts")
@@ -212,7 +326,7 @@ verdicts = []
 for i, c, line in decs:
     m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})", line)
     if m: verdicts.append((i, m.group(1), m.group(2), m.group(3), c[1][:16], line)); continue
-    m = re.search(r"GATE ([12]) — (APPROVED|ACCEPTED|REJECTED)", line)
+    m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)   # em dash or hyphen (CO-01)
     if m:
         sha = re.search(r"\b([0-9a-f]{40})\b", line)
         verdicts.append((i, m.group(1), m.group(2).lower(), sha.group(1) if sha else "?", c[1][:16], line))
@@ -251,7 +365,9 @@ else:
     if unknown: warn(f"standing register cites ids the log does not have: {unknown}")
     for m in re.finditer(r"^authorized-packages:\s*(.+?)\s*—\s*(DEC-\d{3})", st, re.M):
         for p in sdd_config.package_ids(m.group(1)): authorized.setdefault(p, m.group(2))
-    upd = re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", st, re.M)
+    # DEC-155 (d): once the change log is archived (its heading and a pointer line stay), the later of the file's last
+    # commit and the archived log's latest row
+    upd = re.findall(r"^\| (\d{4}-\d\d-\d\d) \|", st, re.M) or sorted(filter(None, [git("log", "-1", "--format=%cs", "--", STANDING.relative_to(ROOT).as_posix()), *archived_log]))
     print("  last register change:", upd[-1] if upd else "(no change-log rows)")
     print("  → read it after this output; it replaces reading the whole decision log on arrival")
 if authorized: print("  authorized work packages:", ", ".join(f"{p} ({src})" for p, src in sorted(authorized.items())))
@@ -328,6 +444,74 @@ for k in open_items:
     extra = f"  ← a variant id was closed ({', '.join(variants)}): confirm {k} is really still open" if variants else ""
     print(f"  {k:28} open {age_txt:>4}  since {i} — {short(subj, 70)}{extra}")
 if not open_items: print("  none tagged")
+# LSN-023, DEC-191: an item marked readback:<id> closes only on read-back output, so from enforcement.readback_from_prg on
+# (0 = off) the row that resolves it names its source, readback-source:screenshot|api|cli, and cites that output
+READBACK = CFG["enforcement"]["readback_from_prg"]
+if READBACK:
+    # rows in time order (their real times, zone included), so a marker counts only from the minute it is written in; every
+    # marker of a minute counts for every row of that minute, whichever log it is in. A progress row is held from its number,
+    # a decision row from the cut-over row's time, and when either time cannot be read it is held (2026-11 local reviews;
+    # PR #406 review 5729099372 L1, L2)
+    FAR = datetime.datetime.max.replace(tzinfo=datetime.timezone.utc)
+    start = next((when(c[1]) for i, c, _ in prg if num(i) == READBACK), None)
+    SOURCE = re.compile(r"(?<![\w-])readback-source:(?:screenshot|api|cli)(?![\w-])")
+    MARK = re.compile(r"(?<![\w-])readback:([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+    minute = lambda r: when(r[1][1]) or FAR
+    # a row whose time cannot be read cannot be placed, so its markers count from the start (strict, local review L3)
+    marked = {k for i, c, line in decs + prg if when(c[1]) is None for k in MARK.findall(line)}
+    # within a minute the progress rows go in their own order, and a decision row's markers count from the minute's start:
+    # the two logs cannot be ordered inside one minute, so a decision there never lets a progress row close an item plainly
+    for _, group in itertools.groupby(sorted(decs + prg, key=lambda r: (minute(r), not r[0].startswith("PRG-"), num(r[0]))), key=minute):
+        group = list(group)
+        for i, _, line in group:
+            if not i.startswith("PRG-"): marked.update(MARK.findall(line))
+        for i, c, line in group:
+            marked.update(MARK.findall(line))
+            held = num(i) >= READBACK if i.startswith("PRG-") else start is None or (when(c[1]) or FAR) >= start
+            closes = [m.group(2) for m in TOKEN.finditer(line) if m.group(1) == "resolves"]
+            if held and not SOURCE.search(line):
+                for k in closes:
+                    if k in marked:
+                        fail(f"{i} resolves {k}, which needs a read-back (readback:{k}), without readback-source:screenshot|api|cli and the output it cites (DEC-191, LSN-023)")
+            # a resolve ends the marker, unless the same row re-opens the item with it (PR #406 review L4)
+            # re-opened means a pending:<id> after the row's last resolves:<id>, as the open-items pass reads it (PR #407 review L1)
+            last = {}
+            for m in TOKEN.finditer(line): last[m.group(2)] = m.group(1)
+            reopened = {k for k, kind in last.items() if kind == "pending"} & set(MARK.findall(line))
+            marked -= {k for k in closes if k not in reopened}
+# REC-AUDIT-004 F-016: the standing register must not call an item open that the ledger has closed (resolved and not
+# re-opened): "(open: <id>, <id>)" in the text, or an id in the first cell of a section 6 row (open decisions). A
+# warning while the register's last change-log row is older than enforcement.standing_open_from, a failure from it on
+if STANDING.is_file():
+    OPEN_FROM = CFG["enforcement"]["standing_open_from"]
+    if OPEN_FROM and not re.fullmatch(r"\d{4}-\d\d-\d\d", OPEN_FROM):
+        fail(f"configuration: enforcement.standing_open_from = {OPEN_FROM!r} is not a date YYYY-MM-DD")
+    st_lines = STANDING.read_text(encoding="utf-8").splitlines()
+    # the date is the latest row of the change log only, so a table row elsewhere or an appended back-dated row does
+    # not move it (review 6130228167 lows)
+    log_at = next((n_ for n_, l_ in enumerate(st_lines) if re.match(r"## Change log\b", l_)), len(st_lines))
+    log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m] + archived_log   # DEC-155 (d)
+    st_enforced = not OPEN_FROM or bool(log_dates and max(log_dates) >= OPEN_FROM)
+    closed_by = {}   # id -> the row that last resolved it
+    for i, c, line in decs + prg:
+        for m in TOKEN.finditer(line):
+            if m.group(1) == "resolves": closed_by[m.group(2)] = i
+    ID_ = r"`?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`?"
+    section = None
+    for n_, l_ in enumerate(st_lines, 1):
+        if l_.startswith("## "): section = re.match(r"## (\d+)\.", l_).group(1) if re.match(r"## (\d+)\.", l_) else None
+        # sections 1-7 say what is in force; section 8 and the change log are history and keep what they said
+        if section not in ("1", "2", "3", "4", "5", "6", "7"): continue
+        said = []
+        for m in re.finditer(r"\bopen:\s*" + ID_ + r"((?:\s*,\s*" + ID_ + r")*)", l_):
+            said += [m.group(1)] + re.findall(ID_, m.group(2))
+        if section == "6" and l_.startswith("| ") and not re.match(r"\|\s*(?:Id\b|-)", l_):
+            said += [x.strip(" `") for x in l_.split("|")[1].split(",")]   # an id cell holds no pipe
+        for k in dict.fromkeys(said):
+            if k in closed_by and not state.get(k):
+                (fail if st_enforced else warn)(f"{STANDING.relative_to(ROOT)} calls {k} open (line {n_}), but {closed_by[k]} resolved it"
+                                                 " — write it as done with that row" + ("" if st_enforced else
+                                                 f" (a failure once the register's change log reaches enforcement.standing_open_from {OPEN_FROM})"))
 if SPEC is not None and SPEC.is_file():
     spec_text = SPEC.read_text(encoding="utf-8")
     m = re.search(r"Still open:(.*?)\n\n", spec_text, re.S)
@@ -339,6 +523,7 @@ handled = {m for _, _, line in prg for m in re.findall(r"caveat:(PRG-\d+)\b", li
 cav = 0
 STRONG = re.compile(r"not in scope|has no page|returns? 404|\bTODO\b|follow-up needed", re.I)   # flagged even when the row opens other items
 for i, c, line in prg:
+    if carry(c): continue   # records_archive.py's carry row: its notes list open ids, not prose (DEC-155 (a))
     caveat = "(" in c[3] or re.search(r"\b(deferred|revisit)\b", c[5], re.I)
     opens = re.search(r"\bpending:[A-Za-z0-9]", line)   # a token, not the word in prose
     strong = bool(STRONG.search(c[2] + " " + c[5])) and i not in handled and not opens   # a row that opens an item tracks its own caveat
@@ -390,7 +575,19 @@ if not ovs: print("  none recorded in the logs (GUI-recorded overrides live in t
 for i, rule, sub, t in ovs: print(f"  {i} {rule} overridden by GOD → subject {sub} ({t})")
 
 h("Sessions and direction")
-starts = [(i, c) for i, c, line in prg if "session:start" in line]; ends = [(i, c) for i, c, line in prg if "session:end" in line]
+# DEC-155 (b): from session_row_from_prg on a session is one row written at its end, so a session:start there opens
+# nothing live (9a fails it); .sdd/session.lock marks the live session instead
+starts = [(i, c) for i, c, line in prg if mark(c) == "start" and not after_cut(i)]; ends = [(i, c) for i, c, line in prg if mark(c) == "end"]
+locked = None   # (kind, started) of a well-formed session lock
+if LOCK.is_file():
+    lk = LOCK.read_text(encoding="utf-8", errors="replace").strip()
+    m = re.fullmatch(r"kind=(analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d\d(?::?\d\d)?) branch=(\S+) what=(.*)", lk)
+    if not (m and when(m.group(2))):
+        warn(f"session lock {LOCK.relative_to(ROOT).as_posix()} is malformed (one line: kind=<analyst|implementer|other> started=YYYY-MM-DD HH:MM +ZZ branch=<name> what=<text>): {short(lk, 80)!r}")
+    else:
+        locked = (m.group(1), when(m.group(2))); age = (NOW - locked[1]).total_seconds() / 3600
+        if age < LIVE_SESSION_HOURS: warn(f"session lock: {m.group(1)} session since {m.group(2)} ({age:.1f} h) — POSSIBLY LIVE: coordinate before writing (branch {m.group(3)}: {short(m.group(4), 80)})")
+        else: warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {m.group(3)}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}")
 if starts:
     last_s = starts[-1]; last_e = ends[-1] if ends else None
     if not last_e or num(last_e[0]) < num(last_s[0]):
@@ -402,9 +599,46 @@ if starts:
     else: print(f"  last session closed: {last_e[0]}")
 elif ends: print(f"  last session closed: {ends[-1][0]} (no start row — pre-convention session)")
 else: print("  no session rows yet")
+# review 6236401287 M2: after the cut-over a session writes its row only at its end, so rows after the last session row
+# are a session open here (its lock covers them) or in another clone, or one that stopped without its row
+def tail_text(tail):   # "PRG-a[ to PRG-b], the latest x h ago" and that age in hours (None when unparsable)
+    t = max(filter(None, (when(c[1]) for _, c in tail)), default=None); hours = (NOW - t).total_seconds() / 3600 if t else None
+    return f"{tail[0][0]}{f' to {tail[-1][0]}' if len(tail) > 1 else ''}, " + (f"the latest {hours:.1f} h ago" if hours is not None else "times unparsable"), hours
+last_end = max((n for n, (i, c, _) in enumerate(prg) if mark(c) == "end"), default=-1)
+tail = [(i, c) for i, c, _ in prg[last_end + 1:] if work_row(i, c)]
+if tail and not (locked and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600):
+    txt, hours = tail_text(tail)
+    warn(f"{len(tail)} row(s) after the last session row with no live session lock: a session is open here or in another clone ({txt})"
+         + (" — POSSIBLY LIVE: coordinate before writing (one writing session per clone)" if hours is not None and hours < LIVE_SESSION_HOURS
+            else " — it may have stopped mid-work without its row; check the working tree and unpushed commits"))
 nexts = [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in prg if re.search(r"next:", line)] \
      or [re.search(r"next:(.*)$", line).group(1).strip(" |") for i, c, line in decs if re.search(r"next:", line)]
 print("  last recorded next step:", short(nexts[-1], 300) if nexts else "(none recorded)")
+# hand-over (DEC-167): a session that ends on another branch than the working one names that branch or its pull request
+# in next:, so the next session, on any machine, finds the work; detached checkouts (CI) and the working branch skip it.
+# The working branch is implementation.branch, else origin's default (a kit project may leave it unset); neither: no check
+# Without a remote nothing reaches another machine, so a repository with none (a fresh kit project) is skipped. Only a
+# session row this branch added counts (the progress log against where the branch left the working branch, working tree
+# included): a row inherited from the base was written for other work (#325 review L-1, #327 review M-1); no clock is read.
+# The branch must be named as a whole word (punctuation may follow it), a pull request as PR #n or pull request #n in any
+# case, or #nn (a bare one-digit #2 reads as "finding #2"). Known limit (#327 re-review L-A): only the working branch is a
+# base, so a row from another feature branch this one started from or merged, or from a working branch newer than a stale
+# origin/<working>, counts as added; the warning says so. Colour and textconv are off so a user's git config cannot hide the
+# row (N-1), and the id cell may carry padding (N-3).
+working = CFG["implementation"]["branch"] or (default.split("/", 1)[1] if default and "/" in default else "")
+if last_end >= 0 and branch and working and branch not in ("HEAD", working) and git("remote"):
+    end_id, _, end_line = prg[last_end]
+    base = git("merge-base", f"origin/{working}", "HEAD") or git("merge-base", working, "HEAD")
+    added = git("diff", "--no-ext-diff", "--no-color", "--no-textconv", "--unified=0", base, "--", PROGRESS.relative_to(ROOT).as_posix()) if base else None
+    mine = added is None or re.search(rf"(?m)^\+\|\s*{re.escape(end_id)}\s*\|", added) is not None   # base unknown: checked
+    nxt = re.search(r"next:(.*)$", end_line)
+    named = nxt and (re.search(rf"(?<![\w./-]){re.escape(branch)}(?![\w/-]|\.\w)", nxt.group(1))
+                     or re.search(r"(?i)\b(?:PR|pull request) ?#\d+|(?<![\w#])#\d{2,}\b", nxt.group(1)))
+    if mine and not named:
+        warn(f"{end_id} ends a session on branch {branch}, but its next: names neither that branch nor a pull request (PR #n): "
+             "a session on another machine cannot find the work (hand-over rule, AGENTS.md); if the row came from the working branch "
+             "and origin/<working> is stale, run with --fetch; if it came from another feature branch this one started from or "
+             "merged, end this branch's session with its own row")
 
 # F-11: a writing session on another branch is invisible above (cloud sessions push their own branch and reach the
 # default branch only on merge): look at remote branches committed within the live window for an open session:start
@@ -426,18 +660,28 @@ if recent:
             if kind == "blob": blobs.setdefault(oid, []).append(ref)
     except Exception:
         blobs = {}
-live = {}   # open session row -> branches
+live = {}   # open session row, or the rows after a branch's last session row (review 6236401287 M2) -> branches
 for oid, refs in blobs.items():
-    open_s = None
+    open_s, rest = None, []
     for row in (git("cat-file", "blob", oid) or "").splitlines():
-        if row.startswith("| PRG-") and "session:start" in row: open_s = row
-        elif row.startswith("| PRG-") and "session:end" in row: open_s = None
+        c_ = sdd_config.cells(row) if row.startswith("| PRG-") else None
+        k = mark(c_) if c_ else None
+        if k == "start" and not after_cut(c_[0]): open_s = row   # DEC-155 (b): a start from the cut-over on opens nothing live
+        elif k == "end": open_s, rest = None, []   # a one-row session is a session:end row
+        elif c_ and work_row(c_[0], c_): rest.append((row, c_))
+    rest = tuple((c_[0], tuple(c_)) for row, c_ in rest if row not in here)   # hashable: the key of live
     if open_s and open_s not in here: live.setdefault(open_s, []).extend(refs)
+    elif rest: live.setdefault(rest, []).extend(refs)
 for open_s, refs in live.items():
-    cells = [x.strip() for x in re.split(r"(?<!\\)\|", open_s.strip().strip("|"))]
+    where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
+    if isinstance(open_s, tuple):
+        txt, hours = tail_text(open_s)
+        if hours is not None and hours < LIVE_SESSION_HOURS:
+            warn(f"{where} has {len(open_s)} row(s) after its last session row ({txt}) — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
+        continue
+    cells = sdd_config.cells(open_s)
     t = when(cells[1]) if len(cells) > 1 else None
     if t and (NOW - t).total_seconds() < LIVE_SESSION_HOURS * 3600:
-        where = f"branch {refs[0]}" + (f" and {len(refs) - 1} other branch(es)" if len(refs) > 1 else "")
         warn(f"{where} has an open session {cells[0]} started {(NOW - t).total_seconds() / 3600:.1f} h ago — POSSIBLY LIVE elsewhere: coordinate before writing the same records")
 
 h("Time sanity (append-only rows should not travel back in time)")
@@ -556,16 +800,60 @@ hist = []   # historical observations: printed, never failed
 
 # 9a. sessions, and who wrote each decision
 sessions = []   # [start id, start time, kind, end time]
+unclosed = []   # sessions a later session:start ended because they had no session:end of their own (PRG-926)
+prev_row = None   # (id, time) of the last session row: a one-row session starts no earlier (DEC-155 (b))
+work = []   # (id, cells) of the rows since the last session row, which the next one-row session row closes (DEC-155 (b))
+def kinds(cell): return [x for x in ("analyst", "implementer") if f"({x}" in cell.casefold()]   # the kinds an actor cell names
 for i, c, line in prg:
-    if "session:start" in line:
-        kind = "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
-        sessions.append([i, when(c[1]), kind, None])
-    if "session:end" in line and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+    k, one = mark(c), one_row(c)
+    if after_cut(i):   # DEC-155 (b): one row per session, written at its end
+        if k == "start": fail(f"{i} is a session:start row: one row per session from PRG-{SESSION_ROW:03d}, written at its end (DEC-155)")
+        elif k == "end" and not (one and one[1]):
+            fail(f"{i} is a session:end row without `<kind> session, started YYYY-MM-DD HH:MM +ZZ` at the start of its subject — one row per session from PRG-{SESSION_ROW:03d} (DEC-155)")
+        elif one:
+            t = when(c[1])
+            if t and one[1] > t: fail(f"{i} started {one[1]:%Y-%m-%d %H:%M}, after its own time {t:%Y-%m-%d %H:%M} (DEC-155)")
+            if prev_row and prev_row[1] and one[1] < prev_row[1]:
+                # parallel sessions on separate branches are allowed (DEC-104) and meet here once both merge (#316, #317):
+                # an overlap is reported, not failed; one clone still writes one session at a time (the lock)
+                warn(f"{i} started {one[1]:%Y-%m-%d %H:%M}, before the previous session row {prev_row[0]} ({prev_row[1]:%Y-%m-%d %H:%M}): parallel sessions, each on its own branch (DEC-104)")
+            # session-kind-actor (PRG-1031, Stephen's "2 ok"): the actor cell's label agrees with the session's kind
+            want = [] if one[0] == "other" else [one[0]]
+            if kinds(c[4]) != want:
+                fail(f"{i} is an {one[0]} session, but its actor cell names {' and '.join(kinds(c[4])) or 'neither analyst nor implementer'} — the kind and the actor's label agree (session-kind-actor, DEC-155)")
+            # C-35 (review 6236401287 M2): the rows a session row closes are its session's, so a row naming another kind is
+            # a session that stopped without its row, or mixed kinds; a row naming none (a main push's author cell admits no
+            # kind label, LSN-010) sits in any session. A row before the session's start belongs to no session
+            for j, cj in work:
+                if kinds(cj[4]) and kinds(cj[4]) != want:
+                    fail(f"{j} names {' and '.join(kinds(cj[4]))} in its actor cell, but the session row that closes it, {i}, is an {one[0]} session — a session stopped without its row, or kinds mixed (C-35, DEC-155)")
+            early = [j for j, cj in work if when(cj[1]) and when(cj[1]) < one[1]]
+            if early: warn(f"{', '.join(early)} {'is' if len(early) == 1 else 'are'} earlier than {one[1]:%Y-%m-%d %H:%M}, when {i} that closes {'it' if len(early) == 1 else 'them'} started: a session stopped without its row (DEC-155)")
+    if k == "end": work = []
+    elif work_row(i, c): work.append((i, c))
+    if k: prev_row = (i, when(c[1]))
+    if k == "start" or (one and one[1]):   # a one-row session spans [started, its row's time]
+        kind = one[0] if one else "implementer" if "implementer session" in c[2] else "analyst" if "analyst session" in c[2] else "other"
+        start_t = one[1] if one else when(c[1])
+        if one and sessions and sessions[-1][3] is None and sessions[-1][1:3] == [start_t, kind]:
+            sessions[-1][3] = when(c[1])   # nit 1, review 6236401287: the session:start it began with (the cut-over crossing)
+            continue
+        if sessions and sessions[-1][3] is None:   # an open session ends where the next one starts, never later
+            sessions[-1][3] = start_t
+            if num(sessions[-1][0]) >= ENFORCE_PRG:
+                if sessions[-1][3]: unclosed.append(f"{sessions[-1][0]} (ended by {i})")   # AR-03, review 6196392456: only an end that parsed
+                if sessions[-1][2] != kind:   # AR-02, review 6221245537; review 6229660737 low 2b, PRG-1024: C-35 needs a session end at every change of kind, other included
+                    fail(f"{sessions[-1][2]} session {sessions[-1][0]} has no session:end before {kind} session {i} — C-35 needs a session end between them")
+        sessions.append([i, start_t, kind, when(c[1]) if one else None])
+    elif k == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
+if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
+# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started
+spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]] if locked and locked[0] == "analyst" else [])
 for i, c, line in decs:
     t = when(c[1])
     if t is None or first_session is None or t < first_session: continue
-    inside = [x for x in sessions if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
+    inside = [x for x in spans if x[1] and x[1] <= t and (x[3] is None or t <= x[3])]
     # minute-resolution times: several sessions can share the decision's minute; any analyst session containing it suffices
     if any(x[2] == "analyst" for x in inside): continue
     impl = [x for x in inside if x[2] == "implementer"]
@@ -575,7 +863,24 @@ for i, c, line in decs:
     else: hist.append(f"{i} {why}")
 
 # 9b. files named by rows exist in git (any commit) or the working tree
-known = set((git("log", "--all", "--format=", "--name-only") or "").splitlines()) | set((git("ls-files") or "").splitlines())
+def logged_paths():
+    """The paths `git log --all --format= --name-only` prints, without its rename detection over every commit (most of
+    its time). An added or modified path prints in both modes; a deleted one may be a rename source there, so only the
+    commits deleting a path never added or modified are asked again with rename detection, as that log would."""
+    sure, unsure, commit = set(), {}, None
+    for line in (git("log", "--all", "--format=%x00%H", "--name-status", "--no-renames") or "").splitlines():
+        if line.startswith("\0"): commit = line[1:]
+        elif "\t" in line:
+            s, p = line.split("\t", 1)
+            if s in ("A", "M"): sure.add(p)
+            else: unsure.setdefault(p, set()).add(commit)
+    unsure = {p: cs for p, cs in unsure.items() if p not in sure}
+    commits = sorted(set().union(*unsure.values()))
+    if not commits: return sure
+    again = git("log", "--no-walk=unsorted", "--stdin", "--format=", "--name-only", stdin="".join(c + "\n" for c in commits))
+    if again is None: return set((git("log", "--all", "--format=", "--name-only") or "").splitlines())
+    return sure | (set(unsure) & set(again.splitlines()))
+known = logged_paths() | set((git("ls-files") or "").splitlines())
 dirs = {"/".join(k.split("/")[:n]) for k in known for n in range(1, k.count("/") + 1)}
 def listed_files(note):
     m = re.search(r"files:(.*?)(?=\b(?:deviations|docs|checks|commit|for|resolves|pending|next|caveat):|$)", note, re.S)
@@ -596,13 +901,23 @@ for i, c, line in prg:
 
 # 9c. task rows: deviations/docs fields and commit binding; staging rows name their commit
 bound = {}
+prefetch(f"{x}^{{commit}}" for i, c, line in prg if num(i) >= ENFORCE_PRG for x in re.findall(r"commit:([0-9a-f]{7,40})\b", line))
 for i, c, line in prg:
     shas = re.findall(r"commit:([0-9a-f]{7,40})\b", line)
     for f_ in re.finditer(r"for:(" + TID + r"(?:," + TID + r")*)", line):
         for tid in f_.group(1).split(","): bound.setdefault(tid, []).extend((i, x) for x in shas)
     for x in shas:
-        if num(i) >= ENFORCE_PRG and git("cat-file", "-e", f"{x}^{{commit}}") is None: fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
-ends_after = lambda n: next((num(j) for j, c_, l_ in prg if "session:end" in l_ and num(j) > n), None)
+        if num(i) >= ENFORCE_PRG and not exists(f"{x}^{{commit}}"): fail(f"{i} cites commit {x} that is not in this repository (fetch, or fix the id in a new row)")
+CHECKS_FROM = CFG["enforcement"]["checks_from_prg"]   # completion fields filled in and checks: named (REC-AUDIT-004 F-075)
+FIELD_TOKENS = r"(?:files|deviations|docs|checks|commit|for|resolves|pending|next|caveat|report-sha256):"
+EMPTY_FIELD = r"\s*(?:$|[.;,]?\s*" + FIELD_TOKENS + r")"   # nothing, or straight on to the next field
+FILLED = r"[ \t]*(?!" + FIELD_TOKENS + r")[^\s|.;,]"     # some text before the next field
+def names_checks(line):
+    """True when a checks: value, up to the next field or cell, names a count (a suite with files/tests passed); a
+    placeholder such as checks:x or checks:tbd does not (review 6130228167 lows)"""
+    return any(re.search(r"\d", m.group(1)) and re.search(r"[A-Za-z]", m.group(1))
+               for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
+ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
 complete_tasks = {}
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
@@ -612,20 +927,62 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):
         if field not in c[5]: fail(f"{i} task:{tid} reported complete without `{field}`")
+        elif num(i) >= CHECKS_FROM and re.search(re.escape(field) + EMPTY_FIELD, c[5]): fail(f"{i} task:{tid} reported complete with an empty `{field}` — write `none` when there is nothing to name")
     e = ends_after(num(i))
     if e is not None and not any(num(j) <= e for j, _ in bound.get(tid, []) if num(j) > num(i)):
         fail(f"{i} task:{tid} reported complete but no row before its session ended binds it to a commit (`commit:<sha> for:{tid}`)")
+    # AGENTS.md: the check row names checks:<suite: files/tests passed> (REC-AUDIT-004 F-075), on the task row or a
+    # binding row of the task before its session ends
+    elif e is not None and num(i) >= CHECKS_FROM:
+        window = [l_ for j, c_, l_ in prg if num(i) <= num(j) <= e and (j == i or re.search(r"for:(?:" + TID + r",)*" + re.escape(tid) + r"(?![\w-])", l_))]
+        if not any(names_checks(l_) for l_ in window):
+            fail(f"{i} task:{tid} reported complete but neither its row nor its binding row names the checks run (`checks:<suite: files/tests passed>`)")
+# REC-AUDIT-002 F-04, REC-AUDIT-004 F-013: from enforcement.files_at_commit_from_prg on, every files: path of a completion
+# is in a commit its row or a binding row before its session ended names (commit:<sha>), or is changed by that commit
+# (a deleted file); 9b alone accepts a path that existed in any commit on any ref
+FILES_FROM = CFG["enforcement"]["files_at_commit_from_prg"]
+def at_commit(commit, path):
+    return exists(f"{commit}:{path}") or bool(git("diff", "--name-only", f"{commit}^", commit, "--", path))
+files_todo = []   # (row id, task id, bound commits in the window, files:) — collected first so one batch checks them all
 for i, c, line in prg:
-    if num(i) >= ENFORCE_PRG and re.search(r"resolves:\S*-staging|remote suite", line) and not re.search(r"commit:[0-9a-f]{7,40}", line):
+    m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
+    if not m or num(i) < FILES_FROM or not c[3].startswith("reported complete"): continue
+    e = ends_after(num(i))
+    files_todo.append((i, m.group(1), {x for j, x in bound.get(m.group(1), []) if num(j) >= num(i) and (e is None or num(j) <= e)}, listed_files(c[5])))
+prefetch(f"{x}^{{commit}}" for _, _, xs, _ in files_todo for x in xs)
+prefetch(f"{x}:{q}" for _, _, xs, qs in files_todo for x in xs if exists(f"{x}^{{commit}}") for q in qs)
+for i, tid, xs, paths in files_todo:
+    shas = sorted(x for x in xs if exists(f"{x}^{{commit}}"))
+    if not shas: continue   # unbound, or bound to an unknown commit: reported above
+    absent = [q for q in paths if not any(at_commit(x, q) for x in shas)]
+    if absent: fail(f"{i} task:{tid} names files that its bound commit{'s' if len(shas) > 1 else ''} {', '.join(x[:8] for x in shas)}"
+                       f" {'do' if len(shas) > 1 else 'does'} not hold or change: {', '.join(absent[:6])}")
+# a staging check: a resolves: of a staging item, or a subject or status cell that names the run ("remote suite",
+# "staging check", "remote mode": PRG-470 and PRG-511 read "Staging check of ... npm test in remote mode", review
+# 6130228167 M6). Not read: the notes cell, and any session:start or session:end row (PRG-507, PRG-512). So a pending:
+# that only asks for a run is not a staging check, and a staging run recorded only in a notes cell or a session row is
+# not checked either: such a row may omit commit:<sha> and still pass (by design; review 6131483403 low 6)
+STAGING_WORDS = re.compile(r"remote suite|staging check|remote mode", re.I)
+def staging_check(c, line):
+    if re.search(r"resolves:\S*-staging", line): return True
+    return not mark(c) and bool(STAGING_WORDS.search(c[2]) or STAGING_WORDS.search(c[3]))
+for i, c, line in prg:
+    if num(i) >= ENFORCE_PRG and (re.search(r"resolves:\S*-staging|remote suite", line) or staging_check(c, line)) and not re.search(r"commit:[0-9a-f]{7,40}", line):
         fail(f"{i} is a staging check that does not name the tested commit (`commit:<sha>`)")
 
 # 9d. hygiene warnings for new rows: owner and due point for opened items, row length
 for i, c, line in prg:
+    is_carry = carry(c)   # records_archive.py's carry row lists every open id: no length bound (DEC-155 (a))
+    rule_c = bool(ROW_CHARS) and num(i) >= ROW_CHARS and not is_carry
+    over = "fail" if len(line) > ROW_FAIL else "warn" if len(line) > ROW_WARN else None
+    if rule_c and over:   # DEC-155 (c): a row keeps to what the next session needs
+        (fail if over == "fail" else warn)(f"{i} is {len(line)} characters, over enforcement.row_chars_{over} {ROW_FAIL if over == 'fail' else ROW_WARN}"
+                                           " — keep the row to what the next session needs; detail goes in the delivery or annex it cites (DEC-155)")
     if num(i) < ENFORCE_PRG: continue
     opens = [k for k in re.findall(r"pending:([A-Za-z0-9_.-]+)", line)]
-    if opens and "session:start" not in c[2] and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
+    if opens and mark(c) != "start" and not (re.search(r"\bowner\b", line) and re.search(r"\bdue\b", line)):
         warn(f"{i} opens {', '.join(opens[:4])} without naming an owner and a due point")
-    if len(line) > LONG_ROW: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
+    if len(line) > LONG_ROW and not rule_c and not is_carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
 
 # 9e. spec debt blocks gate verdicts
 events = sorted(((when(c[1]) or NOW), n_, i, line) for n_, (i, c, line) in enumerate(decs + prg))
@@ -651,6 +1008,13 @@ for i, c, line in prg:
     if num(i) < ENFORCE_PRG: continue
     for d in REPORT_TOKEN.findall(line):
         if d not in ev_index: fail(f"{i} cites report-sha256:{d[:16]}… that is not stored under {EVID['dir']} with that digest — store it with python3 {TOOLS_REL}/archive_evidence.py")
+# a staging check names its report by a stored digest (REC-AUDIT-004 F-077, LSN-013): a SHA-256 in prose, "kept on the
+# Mac", escapes the rule above, and the next run overwrites the file
+STAGING_FROM = CFG["enforcement"]["staging_report_from_prg"]
+for i, c, line in prg:
+    # the run is the row's subject or status, or a resolves: of a staging item; a run only asked for in a pending: is not one
+    if EVID["manifest"] and num(i) >= STAGING_FROM and staging_check(c, line) and not REPORT_TOKEN.search(line):
+        fail(f"{i} is a staging check that cites no stored report — store the run's report with python3 {TOOLS_REL}/archive_evidence.py archive --kind staging and cite it as report-sha256:<digest>")
 # each package is enforced from the row where it joined the list (package_from_prg), else from from_prg: a package added
 # later does not make completions recorded before it fail, since a report can only be cited before their session ended.
 # `tasks` adds single tasks outside the listed packages that deliver code, enforced from tasks_from_prg. A configuration
@@ -668,6 +1032,23 @@ starts_cfg = [("from_prg", EVID["from_prg"]), *((f"package_from_prg.{k}", v) for
 if EVID["tasks"]: starts_cfg.append(("tasks_from_prg", EVID["tasks_from_prg"]))
 for k, v in starts_cfg:
     if v > last_prg + 1: fail(f"configuration: evidence.{k} = {v} lies past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+# the same bound for the ledger's own cut-overs (REC-AUDIT-004 F-066): one edit of sdd.toml must not switch them off quietly
+last_dec = max((num(i) for i, _, _ in decs), default=0)
+for k in ("from_prg", "main_push_from_prg", "quoted_time_from_prg", "checks_from_prg", "staging_report_from_prg", "from_dec", "quoted_time_from_dec",
+          "session_row_from_prg", "row_chars_from_prg", "readback_from_prg"):   # DEC-155's two and DEC-191's: 0 (off) passes
+    v, (table, last, pfx) = CFG["enforcement"][k], (("decision", last_dec, "DEC") if k.endswith("_dec") else ("progress", last_prg, "PRG"))
+    if v > last + 1: fail(f"configuration: enforcement.{k} = {v} lies past the last {table} row ({pfx}-{last:03d}), so nothing is enforced")
+# standing_open_from is a date: one far ahead would keep the F-016 rule a warning for good (review 6130228167 lows)
+DATE_AHEAD = 30
+v = CFG["enforcement"]["standing_open_from"]
+if re.fullmatch(r"\d{4}-\d\d-\d\d", v or "") and v > (NOW + datetime.timedelta(days=DATE_AHEAD)).date().isoformat():
+    fail(f"configuration: enforcement.standing_open_from = {v!r} lies more than {DATE_AHEAD} days past today, so the register rule is never enforced")
+# files_at_commit_from_prg may be set a little ahead of the ledger on purpose, so that the rows recording the change that
+# introduces the rule (bound before it) pass; while it is ahead it is a warning, never silent, and at most AHEAD rows
+AHEAD = 50
+v = CFG["enforcement"]["files_at_commit_from_prg"]
+if v > last_prg + 1 + AHEAD: fail(f"configuration: enforcement.files_at_commit_from_prg = {v} lies more than {AHEAD} rows past the last progress row (PRG-{last_prg:03d}), so nothing is enforced")
+elif v > last_prg + 1: warn(f"enforcement.files_at_commit_from_prg = {v}: completions are checked against their bound commit only from PRG-{v:03d} on (the ledger is at PRG-{last_prg:03d})")
 ev_from = {}   # task id -> the first row whose completion of that task must cite a stored report
 for pk, _, tasks in packages:
     starts = [EVID["package_from_prg"].get(p_, EVID["from_prg"]) for p_ in pk if p_ in EVID["packages"]]
@@ -688,12 +1069,36 @@ if ev_manifest is not None and ev_manifest.is_file():
             if kind == "staging" and len(u) >= 7 and u[6] == "0": usable.add(u[3])
 report_commits = {d: {p_.parent.name for p_ in paths if re.fullmatch(r"[0-9a-f]{7,40}", p_.parent.name)} for d, paths in ev_index.items()}
 COMMIT_TOKEN = re.compile(r"\bcommit:([0-9a-f]{7,40})\b")
-_holds = {}
+# `merge-base --is-ancestor` answered from one `rev-list --parents --all HEAD`: a report commit in that graph has every
+# ancestor in it too. Anything else (a commit no ref reaches, a lookup the batch could not answer) still asks git.
+_holds, _graph, _ancestors = {}, None, {}
+def ancestors(oid):
+    global _graph
+    if _graph is None:
+        _graph = {}
+        for line in (git("rev-list", "--parents", "--all", "HEAD") or "").splitlines():
+            first, *parents = line.split(); _graph[first] = parents
+    if oid not in _graph: return None
+    if oid not in _ancestors:
+        seen, todo = set(), [oid]
+        while todo:
+            c = todo.pop()
+            if c not in seen: seen.add(c); todo.extend(_graph.get(c, ()))
+        _ancestors[oid] = seen
+    return _ancestors[oid]
 def holds(report_commit, bound_commit):
     k = (report_commit, bound_commit)
-    if k not in _holds: _holds[k] = git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
+    if k not in _holds:
+        r, b = (f"{report_commit}^{{commit}}", f"{bound_commit}^{{commit}}")
+        prefetch([r, b, report_commit, bound_commit])
+        # merge-base refuses a short id that also names another object; ^{commit} alone would pick the commit
+        plain = _objects.get(report_commit) and _objects.get(bound_commit)
+        anc = ancestors(_oids[r]) if plain and r in _oids and b in _oids else None
+        _holds[k] = _oids[b] in anc if anc is not None else git("merge-base", "--is-ancestor", bound_commit, report_commit) is not None
     return _holds[k]
 def in_history(commit): return holds("HEAD", commit)   # the commit is HEAD or an ancestor of it
+_ids = ["HEAD", *(rc for v in report_commits.values() for rc in v), *(x for _, _, l_ in prg for x in COMMIT_TOKEN.findall(l_))]
+prefetch([*_ids, *(f"{x}^{{commit}}" for x in _ids)])   # both forms holds() asks for, in one batch (#318 review 3 L2)
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m or m.group(1) not in ev_from or num(i) < ev_from[m.group(1)] or not c[3].startswith("reported complete"): continue
@@ -843,7 +1248,7 @@ for r in ("Status is what the logs say; there is no handoff file. Append, never 
           "Every new DEC row is reflected in sdd/records/standing.md in the same session (this tool fails otherwise).",
           "pending:<id> opens exactly one id (a task id, F-nn, P0x-n or a slug defined in that row); resolves:<id> closes the same id.",
           "One writing session per clone at a time. Read-only sessions run git with GIT_OPTIONAL_LOCKS=0.",
-          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session.",
+          "Consequential actions (push, spend, provision, deploy, delete, enable a profile) need explicit authorization in this session, except what the constitution grants standing.",
           "Before stopping: append a session:end row with next:<step>, commit, and push."):
     print("-", r)
 

@@ -33,7 +33,7 @@ describe("AC-31 coverage inventory", () => {
     const inv = await rpc("coverage_inventory", [project, U.stephen]);
     expect(inv.map((x: any) => x.classification).sort()).toEqual(["excluded", "external-dependency", "generated", "governing-input", "transitional"]);
     expect(inv.find((x: any) => x.unit === "app/src/ui/Shell.tsx")).toMatchObject({ rationale: "still hand-maintained; UI slice not yet proven", versions: 2 });
-    await expect(rpc("coverage_inventory", [project, U.outsider])).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(rpc("coverage_inventory", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
   });
 });
 

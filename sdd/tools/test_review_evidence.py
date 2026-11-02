@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review_evidence.verdict, decide and review_config (DEC-070, DEC-077, DEC-086, DEC-099)."""
-import sys, unittest
+import re, sys, unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import contextlib, io
@@ -11,6 +11,13 @@ def quiet(f):   # review_config explains a refused configuration on stdout; keep
     return g
 optional_authors, review_config = quiet(review_evidence.optional_authors), quiet(review_evidence.review_config)
 from review_evidence import decide, verdict
+
+
+def with_approvers(toml_text, value):   # the fixtures set the list whatever the repository's own value is (REV-SDD-008 step 2)
+    lines = re.findall(r"^approvers = .*$", toml_text, flags=re.M)
+    if len(lines) != 1:   # agent review 6199187322 AR-03: refuse a missing or duplicated line, and not by assert (-O)
+        raise ValueError(f"sdd.toml has {len(lines)} approvers lines, expected 1")
+    return re.sub(r"^approvers = .*$", f"approvers = {value}", toml_text, flags=re.M)
 REPO_TOML = Path(__file__).resolve().parents[1] / "sdd.toml"
 
 H, OLD = "a" * 40, "b" * 40
@@ -91,10 +98,30 @@ class Decide(unittest.TestCase):   # DEC-086: approval optional for the configur
             full = REPO_TOML.read_text(encoding="utf-8")
             p.write_text(full, encoding="utf-8")
             self.assertEqual(optional_authors(p), ["zintaen"])                         # complete file, explicit list
-            p.write_text(full.replace('approvers = []', 'approvers = ["cyberskill-demo"]'), encoding="utf-8")
+            p.write_text(with_approvers(full, '["cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), ([], []))                               # invalid: the exempt author is not an approver
-            p.write_text(full.replace('approvers = []', 'approvers = ["zintaen", "cyberskill-demo"]'), encoding="utf-8")
+            p.write_text(with_approvers(full, '["zintaen", "cyberskill-demo"]'), encoding="utf-8")
             self.assertEqual(review_config(p), (["zintaen"], ["zintaen", "cyberskill-demo"]))
+
+    def test_a_problem_outside_review_keeps_the_approvers(self):   # REC-AUDIT-004 F-137: fail closed, never wider
+        import tempfile
+        full = with_approvers(REPO_TOML.read_text(encoding="utf-8"), '["zintaen", "cyberskill-demo"]')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sdd.toml"
+            for edit in (('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'),   # a bad value elsewhere
+                         ('[docs]', '[docs]\nsurplus = 1'),                                        # an unknown key elsewhere
+                         ('name = "CyberOS"\n', '')):                                               # a missing project value
+                self.assertIn(edit[0], full)
+                p.write_text(full.replace(*edit, 1), encoding="utf-8")
+                self.assertEqual(review_config(p), ([], ["zintaen", "cyberskill-demo"]), edit)   # exemptions off, approvers kept
+            for edit in (('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = ["not a login"]'),
+                         ('approvers = ["zintaen", "cyberskill-demo"]', 'approvers = "zintaen"')):
+                p.write_text(full.replace(*edit, 1), encoding="utf-8")
+                self.assertEqual(review_config(p), ([], []), edit)   # [review] itself is broken: nothing to keep
+            out = io.StringIO()
+            p.write_text(full.replace('constitution_id = "CONST-SDD-001"', 'constitution_id = "not-an-id"'), encoding="utf-8")
+            with contextlib.redirect_stdout(out): review_evidence.review_config(p)
+            self.assertIn("docs.constitution_id", out.getvalue()); self.assertIn("approvers kept", out.getvalue())
 
 
 class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an empty list counts any non-author
@@ -121,8 +148,8 @@ class Approvers(unittest.TestCase):   # DEC-099: only listed approvers count, an
     def test_exempt_author_passes_whatever_the_list(self):
         passed, _ = decide([], "zintaen", H, ["zintaen"], self.LIST); self.assertTrue(passed)
 
-    def test_repository_list_is_empty_until_the_v08_gate(self):
-        self.assertEqual(review_config(), (["zintaen"], []))
+    def test_repository_list_is_set_after_the_v08_gate(self):   # DEC-099, DEC-149: REV-SDD-008 section 2 step 2
+        self.assertEqual(review_config(), (["zintaen"], ["zintaen", "cyberskill-demo"]))
 
 
 class Bots(unittest.TestCase):   # H-1, review 6086357463

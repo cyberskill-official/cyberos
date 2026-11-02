@@ -8,12 +8,12 @@ CyberOS is CyberSkill's new internal working platform, rebuilt from scratch. SDD
 - **Governing records, derived** (constitution, gate verdicts, implementation, main database — regenerated from the logs, never edited by hand):
 
 <!-- BEGIN GENERATED STATUS — written by sdd/tools/sdd_docs.py --write; status.py --check fails when stale -->
-- Constitution: CONST-SDD-001 v0.6, adopted DEC-087.
-- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`; DEC-088 approve `1d7e7b9a`; DEC-090 approve `3c9db733`.
-- Governing approved subject: `3c9db733` (DEC-090); approval state lives in these rows, never in file headers.
+- Constitution: CONST-SDD-001 v0.8, adopted DEC-171.
+- Gate 1 verdicts: DEC-039 approved `2da52a92`; DEC-051 approve `a04a9795`; DEC-061 approve `4d33b530` (scope SDD-GUI-01, SDD-GUI-02, SDD-GUI-03, SDD-PORT-01, SDD-SOURCE-01, SDD-GOD-01, SDD-GUI-04); DEC-063 approve `4d33b530` (scope SDD-ADAPT-01, SDD-AI-PORT-01, SDD-PLAN-02, SDD-PLAN-03, SDD-READY-01); DEC-075 approve `8b8f8de8` (scope SDD-SEC-01, SDD-EVID-01, SDD-QUAL-01); DEC-082 approve `2bd486b4`; DEC-088 approve `1d7e7b9a`; DEC-090 approve `3c9db733`; DEC-149 approve `a13fd967` (scope SDD-QUAL-01); DEC-156 approve `7d66c364` (scope SDD-PILOT-01); DEC-164 approve `d71bb8f3` (scope SDD-PILOT-01); DEC-172 approve `b2001c5c`; DEC-180 approve `ef1722a7` (scope SDD-DIST-01).
+- Governing approved subject: `ef1722a7` (DEC-180); approval state lives in these rows, never in file headers.
 - Gate 2 verdicts: none yet — nothing is accepted; implementation is *reported complete* only.
-- Implementation: `app/` with 35 migrations (latest `0035_member_source_manual.sql`).
-- Main Supabase project schema: `0035_member_source_manual` (PRG-514); pushes only with Stephen's per-push authorization — see the standing register.
+- Implementation: `app/` with 97 migrations (latest `0097_journey_lows.sql`).
+- Main Supabase project schema: `0088_connector_renew_held_first` (PRG-1221); pushes only with Stephen's per-push authorization — see the standing register.
 - CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
@@ -37,7 +37,9 @@ sdd/specs/               versioned specification sets
 sdd/plan/                engineering plan, architecture, ADRs; ops/ and eval/ living annexes
 sdd/tasks/               bounded tasks and deciding evidence
 sdd/records/             decision log, progress log, standing register, dated records
-sdd/tools/               read-only status tool
+sdd/tools/               SDD tools: status and records checks, generated docs, stored evidence,
+                         review evidence, the kit (installer, release, read-only view), precheck.sh
 app/                     implementation (Next.js + Supabase), branch impl/first-wave
-.github/workflows/       tests-only CI for app/, records check for sdd/
+.github/workflows/       sdd-gate.yml (the required gate: its steps are the list, precheck.sh
+                         rehearses them), review-evidence, kit-release
 ```

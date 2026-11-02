@@ -9,6 +9,7 @@ dist/
 !.env.example
 .sdd/runs/
 .sdd/cache/
+.sdd/session.lock
 
 # Python bytecode from sdd/tools
 __pycache__/
@@ -23,3 +24,5 @@ __pycache__/
 /.sdd-view/
 # kit release archives built locally by sdd/tools/kit_release.py build
 /.sdd-release/
+# T-DIST01-09 names this evidence path; the dist/ rule above is for build output
+!sdd/records/evidence/dist/

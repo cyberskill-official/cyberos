@@ -1,0 +1,42 @@
+// One-off AC-26 run (T-READY01-01, not committed): Claude Code session A hands T-1 off, a fresh Claude Code session B
+// continues from the handoff files alone, and B's work comes back as a continuation handoff.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { test, expect, content } from "./fixtures";
+
+const OUT = "/private/tmp/claude-503/-Users-anhtrinh-Projects-cyberos/5a891e1b-df3c-41f3-b7e1-c4440136c085/scratchpad/ac26";
+test.setTimeout(45 * 60_000);
+test("AC-26 handoff between two Claude Code sessions", async ({ page, harness }) => {
+  const project = await harness.project("AC-26 handoff run", ["reviewer"]);
+  const { packageId, revisionId, sha } = await harness.approvedRevision(project, "reviewer", content("AC-26 neutral task"));
+  writeFileSync(`${OUT}/ids.json`, JSON.stringify({ project, packageId, revisionId, sha }, null, 2));
+  await harness.signInAs("approver");
+  await page.goto(`/projects/${project}/packages/${packageId}`);
+  await page.getByLabel(/T-1/).check();
+  await page.getByLabel("Base (required)").fill("impl/first-wave@3a378eed");
+  await page.getByLabel("From agent").fill("Claude Code (session A)");
+  await page.getByLabel("To agent").fill("Claude Code (session B)");
+  await page.getByRole("button", { name: "Export handoff" }).click();
+  await expect(page.getByText(/Handoff exported/)).toBeVisible();
+  let dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).first().click();
+  await (await dl).saveAs(`${OUT}/handoff-1.zip`);
+  writeFileSync(`${OUT}/a-ready`, "");
+  while (!existsSync(`${OUT}/b-done.json`)) await page.waitForTimeout(5000);
+  const b = JSON.parse(readFileSync(`${OUT}/b-done.json`, "utf8")) as { patchRef: string; note: string };
+  await page.reload();
+  await page.getByPlaceholder("Task id (T-…)").fill("T-1");
+  await page.getByPlaceholder("Evidence / note").fill(b.note);
+  await page.getByRole("button", { name: "Report", exact: true }).click();
+  await expect(page.getByText("Progress reported.")).toBeVisible();
+  await page.getByLabel(/T-1/).check();
+  await page.getByLabel("Base (required)").fill("impl/first-wave@3a378eed");
+  await page.getByLabel("Work so far").fill(b.patchRef);
+  await page.getByLabel("From agent").fill("Claude Code (session B)");
+  await page.getByLabel("To agent").fill("Claude Code (session A)");
+  await page.getByRole("button", { name: "Export handoff" }).click();
+  await expect(page.getByText("continues an earlier handoff")).toBeVisible();
+  dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).first().click();
+  await (await dl).saveAs(`${OUT}/handoff-2.zip`);
+  await page.screenshot({ path: `${OUT}/package-after.png`, fullPage: true });
+});

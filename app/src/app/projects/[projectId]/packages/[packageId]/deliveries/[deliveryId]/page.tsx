@@ -2,23 +2,26 @@ import Link from "next/link";
 import { loadView } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
+import { EvidenceLink } from "@/ui/EvidenceLink";
 import type { GeneratedScope } from "@/domain/deliveries";
 import type { EvidenceReviewer } from "@/domain/membership";
+import { noNamedRun, runStanding } from "@/ui/outcomes";
+import { Plain, findingLabel } from "@/ui/refusal";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
-  criteria: string[]; acceptance_blockers: string[]; approver_contributed: boolean; is_latest: boolean;
+  criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; approver_contributed: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
-  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null } | null;
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
   assessment_refusal: string | null;
   findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string; can_resolve: boolean;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
-type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean;
+type View = { delivery: { id: string; project_id: string; title: string; created_at: string }; package: { id: string; title: string }; is_approver: boolean; can_add_version: boolean;
   evidence_reviewer: EvidenceReviewer; is_evidence_reviewer: boolean;
   is_god: boolean; override_rules: string[]; submissions: Sub[] };
 // Generated scope (AC-42, T-EVID01-01): the condition Gate 2 checks, shown before the decision (inventory version, generated units,
@@ -27,17 +30,26 @@ type View = { delivery: { id: string; project_id: string; title: string; created
 function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeContext; decided: GeneratedScope | null; outputRef: string }) {
   return (
     <div>
-      <p><strong>Generated scope (AC-42)</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</p>
-      {decided ? <p>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — overridden by GOD (C-12)"}</strong>{" "}
+      <p><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</p>
+      {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — evidence sufficiency overridden"}</strong>{" "}
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
           {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
-          {decided.overridden_conditions.length > 0 && <> · overridden: {decided.overridden_conditions.join("; ")}</>}</p>
+          {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
         : <p><em>Gate 2 is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
-      {!decided && gs.generated_units.length > 0 && (gs.runs.length === 0 ? <p>Blocker if generated scope applies: <strong>no regeneration run is recorded for output {outputRef}</strong>.</p>
-        : <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}: checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
-            {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>)}
+      {/* only a named run can be cited (DEC-133): a run that matches the output only by a short or full id is listed below but cannot be */}
+      {!decided && gs.generated_units.length > 0 && noNamedRun(gs.runs) && <p>Blocker if generated scope applies: <strong>no regeneration run this version names is recorded for output {outputRef}</strong>
+        {gs.runs.length > 0 && <> (the runs below match it but are not named; Gate 2 cites only a named run, and a new version can name one)</>}.</p>}
+      {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
+      {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
+            {runStanding(r, decided?.run_manifest_id) === "named" ? "named by this version" : runStanding(r, decided?.run_manifest_id) === "cited" ? "cited by the decision"
+              : <em>not named by this version (counted only if its submitter or a declared human recorded it before the submission)</em>};{" "}
+            {r.to_acknowledge && <><strong>not counted, and the approver acknowledges it before accepting</strong>;{" "}</>}
+            {decided?.acknowledged_runs?.includes(r.id) && <><strong>acknowledged by the decision, not counted</strong>;{" "}</>}
+            {r.out_of_scope_tasks.length > 0 ? <strong>tasks outside the approved revision: {r.out_of_scope_tasks.join(", ")}</strong> : "tasks within the approved revision"};{" "}
+            checks {r.all_checks_passed ? "all passed" : <strong>not all passed</strong>}; produced {r.outputs.join(", ") || "nothing"};{" "}
+            {r.assessment ? <>independent assessment <strong>{r.assessment.verdict}</strong> by {r.assessment.assessor}</> : <strong>no independent assessment</strong>}</li>)}</ul>}
     </div>
   );
 }
@@ -51,18 +63,19 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
-      <p><strong>Who may assess (REQ-ACC-07):</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {new Date(v.evidence_reviewer.since).toLocaleString()} — never a declared contributor, the submitter or the approver.</>
+      <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {new Date(v.evidence_reviewer.since).toLocaleString()} — never a declared contributor, the submitter or the approver.</>
         : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
-      <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link></p>
+      <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link>
+        : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {v.submissions.map((s) => (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
-          {s.decision && <p><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact subject {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} /> A later version inherits nothing from this decision.</p>}
+          {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact content {sha(s.decision.subject_sha256)}.{" "}
+            <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
           <p>Submitted by {s.submitter} on {new Date(s.at).toLocaleString()} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
           <table><thead><tr><th>criterion</th><th>claimed result</th><th>summary</th><th>check</th><th>attachment</th></tr></thead><tbody>
-            {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{sha(e.object_sha256)}</td></tr>)}
+            {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{e.object_sha256 ? <EvidenceLink projectId={v.delivery.project_id} sha={e.object_sha256} criterion={e.criterion_id} /> : "—"}</td></tr>)}
           </tbody></table>
           <p><strong>Assessments</strong> (current version per criterion; every earlier version is kept)</p>
           <table><thead><tr><th>criterion</th><th>verdict</th><th>rationale</th><th>by</th><th>version</th></tr></thead><tbody>
@@ -70,18 +83,18 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               return <tr key={c}><td>{c}</td><td>{a ? a.verdict.replace("_", " ") : <em>not yet assessed</em>}</td><td>{a?.rationale ?? ""}</td><td>{a?.assessor ?? ""}</td><td>{a ? `${a.version} of ${a.versions}` : ""}</td></tr>; })}
           </tbody></table>
           {s.findings.length > 0 && <><p><strong>Findings</strong></p><ul>{s.findings.map((f) => (
-            <li key={f.id}>{f.code} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
+            <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({new Date(h.at).toLocaleString()})</small></li>)}</ul>}</li>))}</ul></>}
-          {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}>{b}</li>)}</ul></>
+          {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
             : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
-          {s.approver_contributed && <p><strong>Own-contribution review (C-11):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
+          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
-          {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`GOD overrides on version ${s.version}`} />}
-          <ReviewActions submissionId={s.id} submissionSha={s.content_sha256} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
+          {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} />}
+          <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} attachments={s.evidence} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
-            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers}
+            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && s.is_latest && s.is_current_revision && !s.decision} overrideRules={v.override_rules}
             reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} />

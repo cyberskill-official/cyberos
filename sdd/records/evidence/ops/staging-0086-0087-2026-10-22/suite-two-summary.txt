@@ -1,0 +1,9 @@
+ FAIL  tests/audit4_maintenance.test.ts > DEC-126 maintenance flag (spec section 13 'Recovery in progress') > every write function refuses while it is set, whatever its arguments (the guard runs first)
+Error: Test timed out in 60000ms.
+ FAIL  tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > past the ceiling (1000 wrong guesses in 10 minutes) a wrong guess is answered 'locked', a valid code still redeems, and nothing is expired
+Error: Test timed out in 60000ms.
+ FAIL  tests/review4_pairing.test.ts > review4 M7: wrong codes never stop a valid code > a malformed value is refused without a lookup and not counted; old rows are pruned
+AssertionError: expected 5 to be 1 // Object.is equality
+ Test Files  2 failed (2)
+      Tests  3 failed | 13 passed (16)
+   Duration  168.42s (transform 23ms, setup 0ms, import 77ms, tests 168.05s, environment 0ms)

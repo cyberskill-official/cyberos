@@ -1,0 +1,10 @@
+// Fingerprints of every public function on a fresh database with migrations 0001..0082 (PLAN-MAIN-PUSH-002 4.2 check 2).
+import { PGlite } from "@electric-sql/pglite";
+import { readdirSync, readFileSync } from "node:fs";
+const db = new PGlite();
+const src = readFileSync("tests/db.ts", "utf8");   // the harness's own shims (auth, roles, storage), as the tests build them
+for (const m of src.matchAll(/await db\.exec\(`([\s\S]*?)`\);/g)) if (!m[1].includes("${")) await db.exec(m[1]);   // the two setup blocks, not role switches
+const dir = "supabase/migrations";
+for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql") && f < "0083").sort()) await db.exec(readFileSync(`${dir}/${f}`, "utf8"));
+const r = await db.query(`select p.oid::regprocedure::text as fn, md5(pg_get_functiondef(p.oid)) as md5 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.prokind = 'f' order by 1`);
+console.log(JSON.stringify(r.rows));

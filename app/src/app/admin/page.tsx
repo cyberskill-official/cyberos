@@ -1,0 +1,91 @@
+import { loadView } from "@/ui/load";
+import { Gate, Panel, Shell } from "@/ui/Shell";
+import type { ProfileCatalog } from "@/domain/inference";
+import type { MaintenanceState } from "@/domain/maintenance";
+import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+export const dynamic = "force-dynamic";
+
+type View = {
+  pending: Array<{ user_id: string; email: string; created_at: string }>;
+  users: AdminUser[];
+  projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
+    members: Array<{ user_id: string; email: string }> }>;
+};
+type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
+  records: { claim: number }; events: { claim: number }; actors: { unmapped: string[] }; imported_by: string; created_at: string };
+const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Saigon", dateStyle: "medium", timeStyle: "short" });
+
+// Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
+// route whose transition function checks the role again; this page only reads org_admin_view (S only).
+export default async function AdminPage() {
+  const l = await loadView<View>("org_admin_view", {});
+  if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
+  const v = l.data;
+  const m = await loadView<MaintenanceState>("maintenance_view", {});
+  const maint = "data" in m ? m.data : null;
+  const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
+  const imports = "data" in ri ? ri.data.imports : null;
+  const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
+  const catalog = "data" in pc ? pc.data : null;
+  return (
+    <Shell crumbs={[{ label: "Organization administration" }]}>
+      <h1>Organization administration</h1>
+      <p>Administration shows no project content: names, roles and members only.</p>
+      <section id="admission">
+        <Panel title={`Admission — ${v.pending.length} waiting`}>
+          {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
+            <AdmissionList pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at) }))} />)}
+        </Panel>
+      </section>
+      <Panel title="Create a project">
+        <CreateProjectForm users={v.users} />
+      </Panel>
+      <Panel title="Projects: approver and evidence reviewer">
+        {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (
+          <section key={p.project_id}>
+            <h3>{p.name}</h3>
+            <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page.</small></p>
+            <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
+              users={v.users} members={p.members} />
+          </section>))}
+      </Panel>
+      <section id="maintenance">
+        <Panel title="Recovery in progress (maintenance)">
+          {!maint ? <p>The maintenance state is unavailable right now.</p> : <>
+            <p>{maint.active
+              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it.</>
+              : <>Not in progress. Starting it makes every page read-only and refuses every write, for every user, until you end it (runbook section 1).</>}</p>
+            <MaintenanceControl active={maint.active} />
+            {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (
+              <li key={h.window_id}>{when(h.started_at)} by {h.started_by}: {h.reason}{h.ended_at ? ` — ended ${when(h.ended_at)} by ${h.ended_by}${h.end_reason ? `: ${h.end_reason}` : ""}` : " — open"}</li>))}</ul></details>}
+          </>}
+        </Panel>
+      </section>
+      <section id="recovery-import">
+        <Panel title="Recovery import (one project archive)">
+          <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
+            What the archive asserts (decisions, approvals, verdicts, roles) is kept as claims: read-only history that grants nothing.</p>
+          {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}
+          {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
+            <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
+              {i.complete ? "" : ", incomplete"}; {i.records.claim} records and {i.events.claim} events claimed; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
+        </Panel>
+      </section>
+      <section id="ai-profiles">
+        <Panel title="AI profiles">
+          {!catalog ? <p>The profile catalog is unavailable right now.</p> : catalog.profiles.every((p) => !p.enabled)
+            ? <p>AI is off: no profile is enabled. Discovery works manually; a profile is used only after you enable it here.</p>
+            : <p>{catalog.profiles.filter((p) => p.enabled).length} of {catalog.profiles.length} profiles enabled.</p>}
+          {catalog && (catalog.profiles.length === 0 ? <p>No profile is in the catalog.</p> : <ul>{catalog.profiles.map((p) => (
+            <li key={p.profile_id}>{p.name} ({p.route_class}, {p.runtime}, model {p.model_id}{p.paid ? ", paid" : ""}) — {p.enabled ? "enabled" : "not enabled"}
+              {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
+              <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
+        </Panel>
+      </section>
+      <Panel title="Rule overrides (who may record an override of a process rule)">
+        <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
+        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
+      </Panel>
+    </Shell>
+  );
+}

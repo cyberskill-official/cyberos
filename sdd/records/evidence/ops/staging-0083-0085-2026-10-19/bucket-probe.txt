@@ -1,0 +1,16 @@
+started: 2026-10-19T09:49:29+07:00
+GUARD PASSED: HEAD efee5bf4a830be61c681521bf3f28e54d74c86e4; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+eacad3b7cfffb593b973ba93db6c36d6a8d98f45c02fe66d255616cf86f49358  0083_findings_converge.sql
+595e2ccd5b270ffbca46c0a8410d56d4165f60bc873aa9911237eafe4f841357  0084_complete_queues.sql
+db1a8e35fac33fb133a4d24c1f73e9dad6b43dd3a0a5342903488c4a483439f9  0085_discovery_history.sql
+{"at":"2026-10-19T02:49:32.548Z","event":"opened-and-refused","memberHttp":200,"nonMemberStatus":403,"expiresAt":"2026-10-19T02:50:32.000Z"}
+{"at":"2026-10-19T02:49:47.551Z","event":"waiting-for-real-token-expiry","remainingSeconds":48}
+{"at":"2026-10-19T02:50:02.552Z","event":"waiting-for-real-token-expiry","remainingSeconds":33}
+{"at":"2026-10-19T02:50:17.553Z","event":"waiting-for-real-token-expiry","remainingSeconds":18}
+{"at":"2026-10-19T02:50:32.553Z","event":"waiting-for-real-token-expiry","remainingSeconds":3}
+{"at":"2026-10-19T02:50:35.002Z","event":"waiting-for-real-token-expiry","remainingSeconds":0}
+{"at":"2026-10-19T02:50:35.905Z","event":"expired-as-expected","httpStatus":400,"objectStillPresent":true}
+{"at":"2026-10-19T02:50:36.437Z","event":"probe-finished","success":true,"checks":5,"cleanup":{"publicTransactionRolledBack":true,"remainingFixtureRows":{"users":0,"projects":0,"objects":0},"storageProbeRemoved":true,"storagePathAbsent":true}}
+finished: 2026-10-19T09:50:36+07:00
+exit: 0

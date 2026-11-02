@@ -5,10 +5,11 @@ same release, commits no tools and passes its records check with the installed t
 
   python3 -m unittest sdd/tools/test_kit_release.py
 """
-import hashlib, io, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+import hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+REPO_ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 import kit, kit_release, sdd_config
 from test_kit_install import Fake, keygen, sign, SSH_KEYGEN, TOKEN, REPO
@@ -69,17 +70,32 @@ class Release(unittest.TestCase):
             stray.unlink()
 
     def test_the_signer_key_must_be_committed_and_replace_refs_are_ignored(self):   # review 6078274992, nit-c-R
-        key = HERE / "kit-signer.pub"
-        if subprocess.run(["git", "-C", str(HERE), "ls-files", "--error-unmatch", "kit-signer.pub"], capture_output=True).returncode == 0:
-            self.skipTest("the signer key is committed in this tree")
-        self.assertFalse(key.exists())
-        try:
-            key.write_text(self.pub + "\n")   # present in the working tree, not in git
-            with self.assertRaisesRegex(SystemExit, "not committed"):
-                kit_release.main(["build", "--version", "0.1.0", "--out", str(self.tmp)])
-        finally:
-            key.unlink()
+        # REC-AUDIT-004 F-073: the key is committed here, so the refusal is tested in a clone whose last commit removes
+        # it from git while the file stays in the working tree; the clone runs this tree's copy of the release tool
+        clone = self.tmp / "clone"
+        subprocess.run(["git", "clone", "-q", str(REPO_ROOT), str(clone)], env=GIT_ENV, check=True, capture_output=True)
+        for name in ("kit_release.py", "kit.py", "sdd_init.py", "sdd_config.py"): shutil.copy2(HERE / name, clone / "sdd/tools" / name)
+        key = clone / "sdd/tools/kit-signer.pub"
+        if key.exists():
+            subprocess.run(["git", "-C", str(clone), "rm", "-q", "--cached", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
+            subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key leaves git"], env=GIT_ENV, check=True)
+        key.write_text(self.pub + "\n")   # present in the working tree, not in git
+        build = [sys.executable, str(clone / "sdd/tools/kit_release.py"), "build", "--version", kit_release.declared_version(), "--out", str(self.tmp / "out")]   # the version the tree declares (F-129)
+        r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr); self.assertIn("not committed", r.stdout + r.stderr)
+        self.assertFalse((self.tmp / "out").exists() and any((self.tmp / "out").iterdir()))
+        # the control: committed again, the same build succeeds, so the refusal above is the key's absence from git
+        subprocess.run(["git", "-C", str(clone), "add", "sdd/tools/kit-signer.pub"], env=GIT_ENV, check=True)
+        subprocess.run(["git", "-C", str(clone), "commit", "-q", "-m", "fixture: the signer key is committed"], env=GIT_ENV, check=True)
+        r = subprocess.run(build, cwd=clone, env=GIT_ENV, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn('"--no-replace-objects"', (HERE / "kit_release.py").read_text())
+
+    def test_the_tree_declares_the_release_it_builds(self):   # audit4-F129: 0.2.0 is the release that accepts '.' (DEC-115, DEC-123; MINOR: PRG-808)
+        self.assertEqual(kit_release.declared_version(), "0.2.0")   # sdd/tools/kit-version, as committed
+        with self.assertRaisesRegex(SystemExit, r"--version 0\.1\.2 is not the version this tree declares \(sdd/tools/kit-version: 0\.2\.0\)"):
+            kit_release.main(["build", "--version", "0.1.2", "--out", str(self.tmp)])
+        self.assertEqual(list(self.tmp.iterdir()), [])
 
     def test_the_first_release_creates_the_package(self):   # run 38022388249: tags/list is 404 before the first push
         self.fake.missing = True
@@ -99,6 +115,16 @@ class Release(unittest.TestCase):
         self.fake.tags.append("0.1.0")
         with self.assertRaisesRegex(kit.KitError, "already published"):
             kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+
+    def test_a_version_the_registry_holds_is_refused_even_when_its_tag_list_omits_it(self):   # audit4-F127
+        # a tag list can lag, be cut short or be paginated badly; the manifest under the tag is asked for directly
+        kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+        self.assertEqual(self.fake.tags, [])   # the stub's tag list does not show it
+        first = self.fake.manifests["0.1.0"]
+        with self.assertRaisesRegex(kit.KitError, "0.1.0 is already published"):
+            kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub, "another revision")
+        self.assertEqual(self.fake.manifests["0.1.0"], first)   # never replaced
+        self.assertTrue(self.reg.has_manifest("0.1.0")); self.assertFalse(self.reg.has_manifest("0.9.9"))
 
     def test_an_installed_release_scaffolds_a_project_that_installs_it(self):
         kit_release.publish(self.reg, "0.1.0", self.archive, self.sig, self.pub)
@@ -259,6 +285,45 @@ class Release(unittest.TestCase):
         # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch (review 6087815755, M-1)
         self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', build)
 
+    def test_the_job_that_can_write_packages_runs_only_the_verified_release(self):   # audit4-F067
+        root = HERE.parents[1]
+        rel = (root / ".github/workflows/kit-release.yml").read_text()
+        jobs = rel[rel.index("\njobs:\n"):]
+        pub = jobs[jobs.index("\n  publish:\n"):]
+        self.assertIn("      packages: write", pub)
+        # no checkout of the repository's code: one data file, the signer key the release is verified against
+        self.assertIn("sparse-checkout: sdd/tools/kit-signer.pub", pub); self.assertIn("sparse-checkout-cone-mode: false", pub)
+        self.assertNotIn("kit_release.py", pub); self.assertNotIn("sdd/tools/kit.py push", pub)
+        self.assertNotRegex(pub, r"(?m)^\s+python3 ")   # only /usr/bin/python3 -I, and only on the verified installer
+        run = pub[pub.index("ssh-keygen -Y verify"):]
+        self.assertIn("/usr/bin/ssh-keygen -Y verify", pub); self.assertIn("needs.build.outputs.sha256", pub)
+        self.assertLess(pub.index("/usr/bin/ssh-keygen -Y verify"), pub.index("/usr/bin/tar -xzf"))
+        self.assertLess(pub.index("/usr/bin/tar -xzf"), pub.index("/usr/bin/python3 -I"))
+        self.assertIn("kit.publish_release(", run)
+        # the read before each tag covers everything the key signs or runs beside, not only the workflow files
+        for text in (rel, (root / "docs/guide/kit-maintainers.md").read_text()):
+            self.assertIn("-- .github/workflows/ sdd/tools/ docs/guide/kit.md`", text)
+
+    def test_publish_release_lives_in_the_installer_the_signature_covers(self):   # audit4-F067
+        other, _ = keygen(self.tmp, "other")
+        with self.assertRaises(kit.KitError):
+            kit.publish_release(self.reg, "0.1.0", self.archive, sign(self.tmp, other, self.archive), self.pub)
+        digest = kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub, revision="abc", source="https://example.invalid/kit")
+        m = json.loads(self.fake.manifests["0.1.0"])
+        self.assertEqual(digest, "sha256:" + hashlib.sha256(self.fake.manifests["0.1.0"]).hexdigest())
+        self.assertEqual((m["annotations"]["org.opencontainers.image.version"], m["annotations"]["org.opencontainers.image.revision"]), ("0.1.0", "abc"))
+        with self.assertRaisesRegex(kit.KitError, "already published"):
+            kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+
+    def test_a_concurrent_publish_that_replaces_the_tag_is_reported(self):   # review4-lows-rest-2: atomic kit publish
+        # a manifest PUT under a tag overwrites; another publisher landing after the check is seen on the read-back
+        real = self.reg.push_manifest
+        def raced(tag, manifest):
+            real(tag, manifest); self.fake.manifests[tag] = manifest.replace(b'"sdd-kit"', b'"other"')
+        self.reg.push_manifest = raced
+        with self.assertRaisesRegex(kit.KitError, "0.1.0 under the tag is not the manifest just pushed"):
+            kit.publish_release(self.reg, "0.1.0", self.archive, self.sig, self.pub)
+
     def test_the_installer_sets_no_mode_wider_than_the_owner_needs_on_directories(self):
         import re
         src = (HERE / "kit.py").read_text()   # review 6066329394 B1: Semgrep insecure-file-permissions blocks the gate
@@ -289,15 +354,13 @@ class Release(unittest.TestCase):
         self.assertIn("Tool tests", gate); self.assertNotIn("SDD_KIT_TOKEN", gate)
 
     def test_a_kit_update_proposes_only_verified_files_on_a_fresh_branch(self):   # kit-docs-audit 6 and its security review
-        if subprocess.run(["python3", "-I", "-c", "import tomllib"], capture_output=True).returncode:
-            self.skipTest("the step reads sdd.toml with tomllib (python3 >= 3.11, as on ubuntu-24.04)")
-        import json
+        import json   # no tomllib needed: the step reads [kit] as Python 3.10 can (audit4-F074)
         text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
         step = text[text.index("      - name: Open the pull request"):]
         step = step[step.index("        run: |\n") + len("        run: |\n"):]
-        # gh is a shell function standing in for the GitHub CLI: it logs each call; `api user` answers $GH_ME (or fails,
-        # as for the workflow token), `pr list` prints $GH_PRS, and `pr create` succeeds only when $GH_CREATE is ok
-        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "api user") [ -n "$GH_ME" ] && echo "$GH_ME" ;; "pr list") printf "%s" "$GH_PRS" ;; '
+        # gh is a shell function standing in for the GitHub CLI: it logs each call; `pr list` prints $GH_PRS, and
+        # `pr create` succeeds only when $GH_CREATE is ok
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "pr list") printf "%s" "$GH_PRS" ;; '
                   '"pr create") [ "$GH_CREATE" = ok ] || { echo "GitHub Actions is not permitted to create or approve pull requests" >&2; return 1; } ;; esac; }\n'
                   + "\n".join(l[10:] for l in step.splitlines()) + "\n")
         g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
@@ -315,13 +378,13 @@ class Release(unittest.TestCase):
         def pr(num, state, ref, login="app/github-actions", cross=False, commits=1):
             return {"number": num, "state": state, "headRefName": ref, "author": {"login": login}, "isCrossRepository": cross,
                     "commits": [{}] * commits}
-        def run(prs=(), create="ok", me="", edit=None, run_id=None):
+        def run(prs=(), create="ok", edit=None, run_id=None):
             work = self.tmp / "work"; shutil.rmtree(work, ignore_errors=True)
             g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
             if edit: edit(work)
             log = self.tmp / "gh.log"; log.write_text("")
             env = {**GIT_ENV, "RUNNER_TEMP": str(temp), "GH_LOG": str(log), "GH_PRS": json.dumps(list(prs)), "GH_CREATE": create,
-                   "GH_ME": me, "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
+                   "GITHUB_RUN_ID": str(run_id or next(runs)), "GITHUB_RUN_ATTEMPT": "1"}
             r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr, log.read_text()
         branches = lambda: sorted(b.strip(" *+") for b in g(origin, "branch", "--list", "sdd-kit/*").splitlines())
@@ -329,7 +392,7 @@ class Release(unittest.TestCase):
         code, out, calls = run(create="fail")
         self.assertEqual(code, 1, out)
         self.assertIn("::error::could not open the pull request for kit 0.2.0", out)
-        self.assertIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
+        self.assertNotIn("SDD_KIT_PR_TOKEN", out); self.assertIn("allow GitHub Actions to create pull requests", out)
         self.assertEqual(branches(), [])
         # someone else's branch and pull requests of the expected names neither stop the update nor are reused
         g(origin, "branch", "sdd-kit/0.2.0"); g(origin, "branch", prefix + "7-1")
@@ -356,11 +419,9 @@ class Release(unittest.TestCase):
         # a pull request of ours that was closed (declined): not proposed again
         code, out, calls = run(prs=[pr(7, "CLOSED", ours)])
         self.assertEqual(code, 0, out); self.assertIn("was closed: not proposed again", out); self.assertNotIn("pr create", calls)
-        # with SDD_KIT_PR_TOKEN the account is the token's owner: the bot's pull request is then not ours
-        code, out, calls = run(prs=[pr(7, "CLOSED", ours)], me="kit-bot")
-        self.assertEqual(code, 0, out); self.assertIn("pr create", calls)
-        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")], me="kit-bot")
-        self.assertEqual(code, 0, out); self.assertNotIn("pr create", calls)
+        # only the workflow token's bot counts: a person's closed pull request of that name declines nothing (audit4-F071)
+        code, out, calls = run(prs=[pr(7, "CLOSED", ours, login="kit-bot")])
+        self.assertEqual(code, 0, out); self.assertIn("pr create", calls); self.assertNotIn("api user", calls)
         # still only the two files may change
         code, out, calls = run(edit=lambda w: (w / "README.md").write_text("changed\n"))
         self.assertEqual(code, 1, out); self.assertIn("::error::only sdd/sdd.toml and sdd/kit.py may change (README.md did)", out)
@@ -371,6 +432,107 @@ class Release(unittest.TestCase):
         code, out, calls = run(run_id=555)
         self.assertNotEqual(code, 0, out); self.assertNotIn("pr create", calls)
         self.assertEqual(g(origin, "rev-parse", prefix + "555-1"), g(origin, "rev-parse", "main"))
+
+    def test_the_kit_update_workflow_asks_for_no_personal_token(self):   # audit4-F071
+        # a repository secret reaches every workflow any writer pushes on any branch: the template uses the job's own
+        # token only, and nothing in the kit tells a project to store a personal access token for it
+        upd = (HERE / "templates/kit-update.yml").read_text()
+        self.assertNotIn("SDD_KIT_PR_TOKEN", upd)
+        self.assertEqual(re.findall(r"secrets\.(\w+)", upd), ["SDD_KIT_TOKEN"])   # the registry's read token, in `check` only
+        propose = upd.split("\n  propose:\n")[1]
+        self.assertEqual(re.findall(r"GH_TOKEN: (.*)", propose), ["${{ github.token }}"])
+        self.assertNotIn("secrets.", propose)
+        self.assertNotIn("SDD_KIT_PR_TOKEN", (HERE.parents[1] / "docs/guide/kit.md").read_text())
+
+    def test_scaffolded_workflows_carry_the_kit_version_and_verify_reports_drift(self):   # audit4-F132
+        import sdd_init
+        values = {"name": "Stamped", "owner": "Owner One", "approver": "Owner One", "evidence_reviewer": "Reviewer Two",
+                  "god": "none", "approvers": "any", "exempt": "none", "branch": "main", "impl_dir": "none", "migrations": "none"}
+        quiet = lambda *a: None
+        rel = {"package": "ghcr.io/" + REPO, "version": "0.1.0", "sha256": "a" * 64, "signer": self.pub}
+        b, _ = sdd_init.init(self.tmp / "installed", values, release=rel, out=quiet)
+        flows = ("sdd-gate.yml", "review-evidence.yml", "review-evidence-rerun.yml", "kit-update.yml")
+        for name in flows:   # every workflow the kit writes names the release it was written from, on its first line
+            self.assertEqual((b / ".github/workflows" / name).read_text().split("\n", 1)[0],
+                             "# sdd-kit-scaffold: 0.1.0 (the kit release this file was written from; sdd_init.py verify compares it with [kit])", name)
+        said = []
+        self.assertEqual(sdd_init.verify(b, out=said.append), 0, said)
+        toml = b / "sdd/sdd.toml"   # an update moves the pin; the workflows keep the release they were written from
+        toml.write_text(toml.read_text().replace('version = "0.1.0"', 'version = "0.2.0"'))
+        said = []
+        self.assertEqual(sdd_init.verify(b, out=said.append), len(flows), said)
+        self.assertIn("  PROBLEM: .github/workflows/sdd-gate.yml was written by kit 0.1.0; the pinned kit is 0.2.0: compare it with "
+                      "the templates of 0.2.0 (.sdd/kit/sdd/tools/templates/ after python3 sdd/kit.py install), apply what changed, "
+                      "then set its first line to '# sdd-kit-scaffold: 0.2.0 …'", said)
+        gate = b / ".github/workflows/sdd-gate.yml"
+        gate.write_text(gate.read_text().split("\n", 1)[1])   # a file written before the stamp existed
+        self.assertTrue(any(m.startswith(".github/workflows/sdd-gate.yml carries no kit stamp")
+                            for m in sdd_config.scaffold_drift(sdd_config.load(toml)[0], b)))
+        v, _ = sdd_init.init(self.tmp / "vendored", values, release=None, out=quiet)   # the source tree's declared release
+        self.assertTrue((v / ".github/workflows/sdd-gate.yml").read_text().startswith("# sdd-kit-scaffold: 0.2.0 "))
+        self.assertEqual(sdd_config.scaffold_drift(sdd_config.load(v / "sdd/sdd.toml")[0], v), [])   # no pin: nothing to compare
+
+    def test_the_guides_print_the_committed_signer_fingerprint(self):   # audit4-F136: first contact compares it
+        import base64
+        line = (HERE / "kit-signer.pub").read_text().split()
+        fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(line[1])).digest()).decode().rstrip("=")
+        for guide in ("kit.md", "kit-maintainers.md", "kit-signing-key.md"):   # the last: audit4-F128
+            text = (HERE.parents[1] / "docs/guide" / guide).read_text()
+            self.assertIn(f"`{fp}`", text, guide)
+            if guide != "kit-signing-key.md": self.assertIn("second channel", text, guide)
+
+    def test_no_bot_is_exempt_so_a_new_installer_needs_a_person(self):   # audit4-F131
+        import copy
+        cfg = copy.deepcopy(sdd_config.DEFAULTS)
+        cfg["review"]["approval_optional_authors"] = ["owner-one", "github-actions[bot]"]
+        bad = [p for p in sdd_config.check_values(cfg)[0] if "github-actions[bot]" in p]
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn("a bot cannot be exempt from approval", bad[0]); self.assertIn("kit-update", bad[0])
+        cfg["review"]["approval_optional_authors"] = ["owner-one"]
+        self.assertEqual([p for p in sdd_config.check_values(cfg)[0] if "bot" in p], [])
+        # the scaffold's rules name the workflow's standing authorization, and that it never merges
+        agents = (HERE / "templates/AGENTS.md").read_text()
+        self.assertIn("`.github/workflows/kit-update.yml`", agents)
+        self.assertIn("standing authorization", agents); self.assertIn("never merges", agents)
+
+    def test_the_update_pull_request_step_runs_without_tomllib(self):   # audit4-F074: the kit promises Python 3.10
+        shim = self.tmp / "py310"; shim.mkdir()   # python3 as on 3.10: no tomllib; handles -I, -c CODE, - (stdin) and FILE
+        (shim / "python3").write_text(f"""#!{sys.executable} -I
+import runpy, sys
+class NoTomllib:
+    def find_spec(self, name, path=None, target=None):
+        if name == "tomllib": raise ModuleNotFoundError("No module named 'tomllib' (Python 3.10)")
+sys.meta_path.insert(0, NoTomllib())
+args = [a for a in sys.argv[1:] if a != "-I"]
+if args[0] == "-c": sys.argv = ["-c", *args[2:]]; exec(compile(args[1], "<string>", "exec"), {{"__name__": "__main__"}})
+elif args[0] == "-": sys.argv = ["-", *args[1:]]; exec(compile(sys.stdin.read(), "<stdin>", "exec"), {{"__name__": "__main__"}})
+else: sys.argv = args; runpy.run_path(args[0], run_name="__main__")
+""")
+        (shim / "python3").chmod(0o700)
+        self.assertNotEqual(subprocess.run([str(shim / "python3"), "-I", "-c", "import tomllib"], capture_output=True).returncode, 0)
+        text = (HERE / "templates/kit-update.yml").read_text().replace("@@BRANCH@@", "main")
+        step = text[text.index("      - name: Open the pull request"):]
+        step = step[step.index("        run: |\n") + len("        run: |\n"):]
+        script = ('gh() { echo "$*" >> "$GH_LOG"; case "$1 $2" in "pr list") printf "[]" ;; esac; }\n'
+                  + "\n".join(l[10:] for l in step.splitlines()) + "\n")
+        g = lambda cwd, *a: subprocess.run(["git", *a], cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True).stdout.strip()
+        origin = self.tmp / "origin"; (origin / "sdd").mkdir(parents=True)
+        g(origin, "init", "-q", "-b", "main")
+        (origin / "sdd/sdd.toml").write_text('[kit]\nversion = "0.1.0"\n'); (origin / "sdd/kit.py").write_text("# 0.1.0\n")
+        g(origin, "add", "-A"); g(origin, "commit", "-q", "-m", "base")
+        sha = "cd" * 32
+        temp = self.tmp / "runner"; (temp / "kit-update/sdd").mkdir(parents=True)
+        (temp / "kit-update/sdd/sdd.toml").write_text(f'[project]\nname = "x"\n\n[kit]  # pinned\npackage = "ghcr.io/o/sdd-kit"\n'
+                                                      f'version = "0.2.0"\nsha256 = "{sha}"\nsigner = "ssh-ed25519 AAAA k"\n\n[docs]\nversion = "9.9.9"\n')
+        (temp / "kit-update/sdd/kit.py").write_text("# 0.2.0\n"); (temp / "kit-update/update.txt").write_text("0.2.0\n")
+        work = self.tmp / "work"; g(self.tmp, "clone", "-q", "--branch", "main", origin.as_uri(), str(work))
+        log = self.tmp / "gh.log"; log.write_text("")
+        env = {**GIT_ENV, "PATH": f"{shim}{os.pathsep}{os.environ['PATH']}", "RUNNER_TEMP": str(temp), "GH_LOG": str(log),
+               "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1"}
+        r = subprocess.run(["bash", "-c", script], cwd=work, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn(f"pr create --base main --head sdd-kit/0.2.0-{sha[:12]}-7-1", log.read_text())
+        self.assertNotIn("tomllib", text)
 
     def test_the_adopting_pull_request_installs_its_own_pin(self):   # kit-docs-audit 5: run the fallback step for real
         text = (HERE / "templates/review-evidence-installed.yml").read_text()

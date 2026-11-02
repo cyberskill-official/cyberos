@@ -522,6 +522,13 @@ class Registry:
             _check_digest(body, ref, what="manifest")
         return body
 
+    def has_manifest(self, ref: str) -> bool:
+        """Whether the registry serves a manifest under `ref` (200) or none (404); any other answer is an error. The
+        release tool asks before a push: a tag list can lag or be cut short, the manifest under the tag cannot."""
+        status, _, _ = self._call("GET", f"/v2/{self.repo}/manifests/{ref}", cap=MANIFEST_MAX,
+                                  headers={"Accept": MANIFEST_MEDIA_TYPE}, ok=(200, 404))
+        return status == 200
+
     def get_blob(self, descriptor: dict, cap: int) -> bytes:
         size = descriptor.get("size")
         if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= cap:
@@ -551,8 +558,6 @@ class Registry:
                 return tags
             target = urllib.parse.urljoin(self.base + target if "://" not in target else target, m.group(1))
         raise KitError("tag list has too many pages")
-
-    tags = list_tags   # name the release tool imports
 
     def blob_exists(self, digest: str) -> bool:
         status, _, _ = self._call("HEAD", f"/v2/{self.repo}/blobs/{digest}", ok=(200, 404))
@@ -587,6 +592,30 @@ def push_release(reg: Registry, version: str, archive: bytes, signature: bytes, 
     manifest = build_manifest(archive, signature, annotations)
     reg.push_manifest(version, manifest)
     return "sha256:" + _sha256(manifest)
+
+
+def publish_release(reg: Registry, version: str, archive: bytes, signature: bytes, signer: str, revision: str = "",
+                    source: str = "") -> str:
+    """Verify `signature` over `archive` with `signer`, refuse a version the registry already holds (in its tag list or
+    as a manifest under the tag: a release is never replaced), then push; returns the manifest digest. The release
+    workflow runs this from the installer inside the archive it has just verified, so the job that may write packages
+    runs no other code of the repository (audit4-F067). The registry's package permissions remain the last line.
+
+    Not atomic (review4-lows-rest-2): the blobs go first and the manifest PUT under the tag is the one step that makes a
+    release, so a publish cut short leaves no tag and a rerun completes it. But the registry offers no create-only PUT:
+    a second publisher of the same version between the check and the PUT replaces the tag. The workflow's concurrency
+    group serializes releases; the read-back after the PUT reports a replacement it sees, not one landing later."""
+    if not VERSION_RE.fullmatch(version):
+        raise KitError(f"{version!r} is not X.Y.Z")
+    verify_sshsig(archive, signature, signer)
+    if version in reg.list_tags(missing_ok=True) or reg.has_manifest(version):
+        raise KitError(f"{version} is already published; a release is never replaced")
+    digest = push_release(reg, version, archive, signature, {
+        "org.opencontainers.image.version": version, "org.opencontainers.image.source": source,
+        "org.opencontainers.image.revision": revision, "org.opencontainers.image.title": "sdd-kit"})
+    if "sha256:" + _sha256(reg.get_manifest(version)) != digest:
+        raise KitError(f"{version} under the tag is not the manifest just pushed ({digest}); a concurrent publish replaced it")
+    return digest
 
 
 def _fetch(reg: Registry, version: str, signer: str, pin_sha256: str | None):

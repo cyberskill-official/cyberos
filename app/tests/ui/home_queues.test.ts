@@ -1,0 +1,31 @@
+// T-PILOT01-07 (AC-47, REQ-J01-05): on the home page each "last action" links to its record, and a blocked revision is shown with
+// its blocked label (the queue items come from resume_view, tests/complete_queues.test.ts).
+import { describe, it, expect, vi } from "vitest";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+vi.mock("@/db/server", () => {
+  const rpc: Record<string, unknown> = {
+    my_projects: [], is_org_admin: false,
+    resume_view: { admission: [], projects: [{ project_id: "p1", name: "Project", is_approver: true,
+      waiting: [{ kind: "blocked", label: "Blocked — 1 unresolved blocking finding (the raiser or you resolve each): P — revision #1", href: "/projects/p1/packages/k1/revisions/r1", at: null }],
+      recent: [{ operation: "submit_delivery", at: "2026-10-18T00:00:00Z", href: "/projects/p1/packages/k1/deliveries/d1" }, { operation: "old_operation", at: "2026-10-17T00:00:00Z" }] }] },
+  };
+  const client = {
+    rpc: async (fn: string) => ({ data: rpc[fn] ?? null, error: null }),
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { email: "s@example.test", admitted_at: "2026-10-01T00:00:00Z" } }) }) }) }),
+  };
+  return { currentUserId: async () => "00000000-0000-4000-8000-000000000001", transitionClient: () => client };
+});
+import Home from "@/app/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+
+describe("home: complete queues (AC-47)", () => {
+  it("links each last action that names a record, and lists a blocked revision as blocked", async () => {
+    const html = renderToStaticMarkup(await Home({}));
+    expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d1">submit delivery \(/);
+    expect(html).toContain("old operation (");
+    expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/revisions\/r1">Blocked — 1 unresolved blocking finding/);
+    expect(html).not.toContain("Ready for your Gate 1 decision");
+  });
+});

@@ -1,0 +1,33 @@
+GUARD PASSED: HEAD c14ccc6cd88232759fc043868ab9dc62e5a5101f; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+50f6801b42a4883a0d7f04e2719e7ca4973146bc517ed2b0b34f7b1375e89ea9  0086_nonmember_not_found.sql
+ef25aa23f1914fb7ec4f306770d8c245026ecfe290a390e00b59c7fe1de9a47f  0087_export_archive_nonmember.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'vitest' run --no-file-parallelism --testTimeout=240000 tests/review4_pairing.test.ts tests/audit4_maintenance.test.ts
+
+ RUN  v4.1.11 /Users/anhtrinh/Projects/cyberos/app
+
+ ✓ tests/review4_pairing.test.ts (5 tests) 159096ms
+     ✓ a pairing code is 20 hex characters (80 bits); grouped or lower-case input of it redeems  445ms
+     ✓ 30 simulated minutes, one attacker guess and one legitimate issue-and-redeem a minute: 30 legitimate successes  16210ms
+     ✓ guesses aimed at a code's own prefix do not lock it; it redeems and is never expired by them  2697ms
+     ✓ past the ceiling (1000 wrong guesses in 10 minutes) a wrong guess is answered 'locked', a valid code still redeems, and nothing is expired  136878ms
+     ✓ a malformed value is refused without a lookup and not counted; old rows are pruned  1008ms
+ ✓ tests/audit4_maintenance.test.ts (11 tests) 103080ms
+     ✓ matches every form of a write, which the first pattern missed  655ms
+     ✓ only S may set it; a member is refused and nothing is recorded  1441ms
+     ✓ S sets it with a reason; the window records reason, actor and time; the call is replayed for S alone  2622ms
+     ✓ while it is set a member's write is refused with ERR_MAINTENANCE naming the time, not the reason (0061); S's writes too  1653ms
+     ✓ every write function refuses while it is set, whatever its arguments (the guard runs first)  83282ms
+     ✓ reads keep working while it is set  1150ms
+     ✓ a member cannot clear it; S clears it, recorded once; writes work again  1993ms
+     ✓ the history is not rewritable: a window is ended once, never edited or deleted, whatever the role  3184ms
+     ✓ every write function carries the guard as its first statement; the exemptions are exactly the two named  488ms
+     ✓ the switch and the guard are server-only functions  631ms
+     ✓ an unadmitted user sees that recovery is in progress and since when, never the reason or who started it  3642ms
+
+ Test Files  2 passed (2)
+      Tests  16 passed (16)
+   Start at  00:54:55
+   Duration  262.54s (transform 23ms, setup 0ms, import 79ms, tests 262.18s, environment 0ms)
+

@@ -60,7 +60,8 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
     await q("record_assessment", [s.submission_id, s.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);
     await q("record_coverage_unit", [state.project, "app/src/gen", "generated", "generated scope", "{}", "eligible", U.stephen, rid()]);
     const version = () => q("coverage_inventory_version", [state.project]);
-    const accept = (generatedScope: unknown) => res(acceptPost(req("POST", { submissionSha256: s.content_sha256, requestId: rid(), ...(generatedScope === undefined ? {} : { generatedScope }) }), ctx({ submissionId: s.submission_id })));
+    const accept = (generatedScope: unknown, sub: { submission_id: string; content_sha256: string } = s) =>
+      res(acceptPost(req("POST", { submissionSha256: sub.content_sha256, requestId: rid(), ...(generatedScope === undefined ? {} : { generatedScope }) }), ctx({ submissionId: sub.submission_id })));
     as(U.stephen);
     const silent = await accept(undefined); expect(silent.status).toBe(422); expect(silent.body.message).toMatch(/silent on generated scope/);
     expect((await accept({ applies: "no", changedUnits: ["x"] })).status).toBe(422);
@@ -72,15 +73,22 @@ describe("T-EVID01-01 Gate 2 route: the generated-scope condition (AC-42)", () =
     const k = await q("create_generation_contract", [state.project, rev.revision_id, "gen", "e".repeat(64), "[]", "{}", "{}", "[]", JSON.stringify([{ check: "c1", criterion: "AC-17" }]), U.stephen, rid()]);
     const run = await q("record_run_manifest", [k.contract_id, k.contract_sha256, "clean-regeneration", JSON.stringify({ package: rev.content_sha256 }), "{}", "[]", "{}", "gen", "ws", "{}", "commit G",
       JSON.stringify({ "app/src/gen/a.ts": "a".repeat(64) }), JSON.stringify([{ check: "c1", criterion: "AC-17", outcome: "pass" }]), "[]", "[]", U.stephen, rid()]);
+    // DEC-133: version 1 names no run, so it cannot cite this one; version 2 names it
+    const unnamed = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: await version(), contractId: k.contract_id, runManifestId: run.run_manifest_id });
+    expect(unnamed.status).toBe(422); expect(unnamed.body.message).toMatch(/not one this version names/);
+    const s2 = await q("submit_delivery", [pkg, s.delivery_id, null, rev.revision_id, rev.content_sha256, "commit G", null, null, JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
+      JSON.stringify([{ criterion_id: "AC-17", result: "pass", summary: "ok" }]), null, U.demo, rid(), JSON.stringify([run.run_manifest_id])]);
+    await q("record_assessment", [s2.submission_id, s2.content_sha256, "AC-17", "satisfied", "ok", R, rid()]);
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: s.delivery_id }) }));
     const before = await page();                                                   // the condition and its blocker are on the delivery view
-    expect(before).toContain("Generated scope (AC-42)"); expect(before).toContain("app/src/gen");
-    expect(before).toContain("for commit G: checks all passed; produced app/src/gen/a.ts;"); expect(before).toContain("no independent assessment");
-    const unassessed = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: await version(), contractId: k.contract_id, runManifestId: run.run_manifest_id });
+    expect(before).toContain("<strong>Generated scope</strong>"); expect(before).toContain("app/src/gen");
+    expect(before).toContain("named by this version"); expect(before).toContain("not named by this version");
+    expect(before).toContain("checks all passed; produced app/src/gen/a.ts;"); expect(before).toContain("no independent assessment");
+    const unassessed = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: await version(), contractId: k.contract_id, runManifestId: run.run_manifest_id }, s2);
     expect(unassessed.status).toBe(422); expect(unassessed.body.message).toMatch(/independent assessment/);
     await q("record_proof", [run.run_manifest_id, "pass", "re-ran the checks", "[]", R, rid()]);
     const v = await version();
-    const ok = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: v, contractId: k.contract_id, runManifestId: run.run_manifest_id });
+    const ok = await accept({ applies: true, changedUnits: ["app/src/gen/a.ts"], coverageVersion: v, contractId: k.contract_id, runManifestId: run.run_manifest_id }, s2);
     expect(ok.status).toBe(200); expect(ok.body.generated_scope).toMatchObject({ applies: true, condition: "proof", coverage_version: v, run_manifest_id: run.run_manifest_id });
     const after = await page();
     expect(after).toContain("applicable — proved"); expect(after).toContain("ACCEPTED (Gate 2)");

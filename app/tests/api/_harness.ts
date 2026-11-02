@@ -3,12 +3,49 @@
 // Replaces: Supabase session cookie (actor is set per test), supabase-js rpc (named-notation call into PGlite),
 // Storage signed URLs (a fake URL carrying the path and TTL), and the small `from(...)` reads used by pages.
 import { stringToBase64URL } from "@supabase/ssr";
-import { open, seed, U, type Db } from "../db";
+import { asRole, open, seed, U, type Db } from "../db";
 
-export const state: { db: Db | null; actor: string | null; project: string } = { db: null, actor: null, project: "" };
+export const state: { db: Db | null; actor: string | null; project: string; blobs: Map<string, Uint8Array<ArrayBuffer>>;
+  signedUploads: Map<string, { upsert?: boolean } | undefined>; blobTypes: Map<string, string> } = { db: null, actor: null, project: "", blobs: new Map(), signedUploads: new Map(), blobTypes: new Map() };
 
-function fakeClient() {
+/** The browser's PUT to a signed upload URL (key bucket/path), modelled on storage-api: a path that was never signed is
+ *  refused; an existing object is replaced only when the URL was signed with upsert true or, when the server stated no
+ *  upsert option at signing, when the uploader sends x-upsert itself (the unverified case of agent review 6130228167 medium 3). */
+export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpsert = false, contentType = "text/plain"): { error: { message: string } | null } {
+  if (!state.signedUploads.has(key)) return { error: { message: "invalid signature" } };
+  const opts = state.signedUploads.get(key);
+  if (state.blobs.has(key) && !(opts?.upsert ?? xUpsert)) return { error: { message: "The resource already exists" } };
+  state.blobs.set(key, bytes); state.blobTypes.set(key, contentType); return { error: null };
+}
+
+/** Table reads the way pages make them (a select of plain columns or "*", eq filters, maybeSingle): under RLS as the
+ *  signed-in user for the session client, as the database owner for the others, so a page that read with another client
+ *  than the session one would show a non-member what RLS hides (#321 review L-2). A row RLS hides reads as absent
+ *  ({ data: null, error: null }), as in supabase-js; more than one row returns an error, as maybeSingle does. Any query
+ *  error (a wrong column, a permission error, concurrent reads tripping asRole) throws: it is a test bug, and returning it
+ *  would read as "RLS hid it" to pages that ignore `error` (#324 review L-2). Embedded relations (`rel(...)`, `a:rel(...)`,
+ *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
+function fromTable(rls: boolean) {
+  return (table: string) => {
+    let cols = "*"; const where: Array<[string, unknown]> = [];
+    const maybeSingle = async () => {
+      const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
+      const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${where.map(([c], i) => `"${c}" = $${i + 1}`).join(" and ") || "true"} limit 2`;
+      const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
+      let r: { rows: Record<string, unknown>[] };
+      try { r = rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q(); }
+      catch (e) { throw new Error(`harness from("${table}"): ${(e as Error).message} (query: ${sql})`, { cause: e }); }
+      return r.rows.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r.rows[0] ?? null, error: null };
+    };
+    const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b), maybeSingle,
+      upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
+    return b;
+  };
+}
+
+function fakeClient(rls = false) {
   return {
+    from: fromTable(rls),
     rpc: async (fn: string, args: Record<string, unknown>) => {
       const keys = Object.keys(args);
       const sql = `select ${fn}(${keys.map((k, i) => `${k} => $${i + 1}`).join(", ")}) as r`;
@@ -16,15 +53,22 @@ function fakeClient() {
       try { const r = await state.db!.query<{ r: unknown }>(sql, vals); return { data: r.rows[0]?.r ?? null, error: null }; }
       catch (e) { return { data: null, error: { message: (e as Error).message } }; }
     },
-    storage: { from: (bucket: string) => ({ createSignedUrl: async (path: string, ttl: number) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}` }, error: null }) }) },
-    from: (table: string) => ({ upsert: async () => ({ error: null }), select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }), maybeSingle: async () => ({ data: null }) }) }), _table: table }),
+    storage: { from: (bucket: string) => ({
+      createSignedUrl: async (path: string, ttl: number, opts?: { download?: boolean | string }) => ({ data: { signedUrl: `https://storage.test/${bucket}/${path}?ttl=${ttl}${opts?.download ? `&download=${opts.download === true ? "" : encodeURIComponent(opts.download)}` : ""}` }, error: null }),
+      // stage and bind (F-052): signed upload URLs and the stored bytes the bind route reads back (state.blobs, keyed bucket/path)
+      createSignedUploadUrl: async (path: string, opts?: { upsert?: boolean }) => (state.signedUploads.set(`${bucket}/${path}`, opts), { data: { signedUrl: `https://storage.test/upload/sign/${bucket}/${path}?token=t-${path.length}`, token: `t-${path.length}`, path }, error: null }),
+      download: async (path: string) => {
+        const b = state.blobs.get(`${bucket}/${path}`);
+        return b ? { data: new Blob([b], { type: state.blobTypes.get(`${bucket}/${path}`) ?? "" }), error: null } : { data: null, error: { message: "Object not found" } };
+      },
+    }) },
   };
 }
 /** Pass to vi.mock("@/db/server", serverMock) in each test file (vi.mock is hoisted per test file). */
 export const serverMock = () => ({
   currentUserId: async () => state.actor,
   transitionClient: () => fakeClient(),
-  sessionClient: async () => fakeClient(),
+  sessionClient: async () => fakeClient(true),
   authClient: async () => fakeClient(),
 });
 
@@ -37,7 +81,7 @@ export async function res(r: Response | Promise<Response>) { const x = await r; 
 
 // ---------- fake Supabase Auth (T-SEC01-01): the real @supabase/ssr server client runs against it ----------
 // Stub `fetch` with `auth.fetch`; it answers the Auth endpoints the routes and the middleware call (PKCE code exchange,
-// refresh-token grant, /user, /logout) and the PostgREST users upsert of the callback. Tokens are opaque test JWTs.
+// refresh-token grant, /user, /logout) and the PostgREST users upsert and first-owner rpc of the callback. Tokens are opaque test JWTs.
 export const SUPA = { url: "https://abcdefghijklmnopqrst.supabase.co", ref: "abcdefghijklmnopqrst" };
 export const AUTH_COOKIE = `sb-${SUPA.ref}-auth-token`;
 export function authEnv() {
@@ -52,7 +96,7 @@ export function makeSession(userId: string, sessionId: string, opts: { expiresIn
   const now = Math.floor(Date.now() / 1000); const exp = now + (opts.expiresInSec ?? 3600); const n = ++tokenSeq;
   const access_token = `${b64json({ alg: "HS256", typ: "JWT" })}.${b64json({ sub: userId, session_id: sessionId, iat: now, exp, aud: "authenticated", role: "authenticated", n })}.sig${n}`;
   return { access_token, token_type: "bearer", expires_in: exp - now, expires_at: exp, refresh_token: `rt-${n}`,
-    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@cyberskill.world`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
+    user: { id: userId, aud: "authenticated", role: "authenticated", email: `${userId.slice(-4)}@example.org`, app_metadata: { provider: "google" }, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" } };
 }
 /** The cookie @supabase/ssr writes for a session (base64url encoding, one chunk). */
 export const sessionCookie = (s: TestSession) => ({ name: AUTH_COOKIE, value: `base64-${b64json(s)}` });
@@ -69,6 +113,8 @@ export class FakeAuth {
     return s;
   }
   revoked = new Set<string>();
+  /** the callback's users upsert fails, as with the public schema not exposed in the Data API */
+  usersFail = false;
   fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
@@ -97,7 +143,9 @@ export class FakeAuth {
       if (s) this.revoked.add(s.sid);
       return new Response(null, { status: 204 });
     }
-    if (url.pathname.startsWith("/rest/v1/users")) return json([], 201);
+    if (url.pathname.startsWith("/rest/v1/users")) return this.usersFail ? json({ message: "permission denied for schema public" }, 403) : json([], 201);
+    // the callback's first-owner step (0094): these installations already have an S (tests/api/first_owner.test.ts runs it for real)
+    if (ep === "POST /rest/v1/rpc/first_owner") return json({ status: "refused", reason: "closed" });
     return json({ msg: `fake auth: unhandled ${ep}` }, 404);
   };
 }

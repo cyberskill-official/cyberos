@@ -1,0 +1,22 @@
+{
+  "schema": "sdd-result/1",
+  "package_id": "3ff46eea-fef8-46c4-9a98-98894fa19a39",
+  "revision_id": "44bc0cae-cfe1-4039-80a1-295b3ee82ade",
+  "revision_sha256": "1a0002b8f8752e593ddefda2569995555f64873541db0d3193da00289e9a6a96",
+  "delivered_commit": "06c3ed21cbc15ce76a5567ee73a6c52746cc70f8",
+  "output_sha256": "6ceaaf5925dbca76d5067a41e60961a616621e30bd8c947643e1352c8d2b1cb1",
+  "tool": "Claude Code (session B)",
+  "runs": [],
+  "evidence": [
+    {
+      "criterion_id": "AC-1",
+      "result": "not-applicable",
+      "summary": "Required check (Playwright smoke) NOT run: Playwright is not installed and installing needs network. Stand-in node --test check that smoke.html contains the smoke-title heading passed; no browser render was observed."
+    },
+    {
+      "criterion_id": "AC-2",
+      "result": "not-applicable",
+      "summary": "Required check (Vitest) NOT run: Vitest is not installed and installing needs network. Stand-in node --test check that a record saved by record.mjs loads back deep-equal passed (1 of 1)."
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 // POST /api/v1/exports {kind, scope:{revisionId, taskIds?} | {projectId}, requestId} (architecture §3).
-// task-bundle: any member, approved revision only · project-archive: current approver only (403 otherwise, U-04).
+// task-bundle: any member, approved revision only · project-archive: current approver only (404 a non-member, as for an unknown project, DEC-160; 403 a member, U-04).
 // The response is the identified export: manifest + files, readable with generic tools; a download header is set.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

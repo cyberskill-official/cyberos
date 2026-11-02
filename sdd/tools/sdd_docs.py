@@ -19,7 +19,7 @@ from sdd/sdd.toml (sdd_config.py; project values have no defaults, a missing one
 import re, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import sdd_config
+import sdd_config, records_archive
 
 ROOT = sdd_config.ROOT
 CFG = sdd_config.CONFIG
@@ -31,26 +31,23 @@ END = "<!-- END GENERATED STATUS -->"
 
 def _rows(key, prefix):
     p = ROOT / CFG["paths"][key]
-    if not p.is_file(): return []
-    out = []
-    for line in p.read_text(encoding="utf-8").splitlines():
-        if line.startswith(f"| {prefix}-"):
-            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
-            out.append((cells[0], line))
-    return out
+    # DEC-155 (a): the progress rows records_archive.py moved precede progress.md's, in MANIFEST.md order (as status.py)
+    lines = records_archive.ledger(p.parent / "archive", {})[1] if key == "progress" else []
+    if p.is_file(): lines += p.read_text(encoding="utf-8").splitlines()
+    return [(sdd_config.cells(l)[0], l) for l in lines if l.startswith(f"| {prefix}-")]
 
 
 def facts():
     decs, prg = _rows("decisions", "DEC"), _rows("progress", "PRG")
     const = None
     for i, line in decs:
-        m = re.search(r"CONSTITUTION v(\d+\.\d+) — ADOPTED", line)
+        m = re.search(r"CONSTITUTION v(\d+\.\d+) [—-] ADOPTED", line)   # em dash or hyphen (CO-01, DEC-148)
         if m: const = (m.group(1), i)
     gates = []
     for i, line in decs:
         m = re.search(r"gate:([12])\s+verdict:(\w+)\s+subject:([0-9a-f]{7,40})(?:\s+scope:([A-Za-z0-9,_-]+))?", line)
         if m: gates.append((i, m.group(1), m.group(2), m.group(3)[:8], m.group(4) or "")); continue
-        m = re.search(r"GATE ([12]) — (APPROVED|ACCEPTED|REJECTED)", line)
+        m = re.search(r"GATE ([12]) [—-] (APPROVED|ACCEPTED|REJECTED)", line)
         if m:
             sha = re.search(r"\b([0-9a-f]{40})\b", line)
             gates.append((i, m.group(1), m.group(2).lower(), sha.group(1)[:8] if sha else "?", ""))

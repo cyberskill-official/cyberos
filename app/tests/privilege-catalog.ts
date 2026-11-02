@@ -1,13 +1,15 @@
 // Declared privilege catalog — the single authoritative allow-list of what PUBLIC, `anon` and `authenticated` may hold
 // in schema public (ADR-008 §5, REQ-SEC-03, AC-39). The catalog sweep in privileges.test.ts imports this file and fails
 // on any privilege or default privilege those grantees hold that is not declared here, and on any declared entry that
-// the database does not hold. Change it only through a reviewed pull request; every entry names grantee, object,
+// the database does not hold. service_role is outside this catalog: it holds UPDATE and DELETE on every table (0011), and
+// the immutability of history and log tables against it is enforced by triggers, not grants (0016 onward, 0039, 0056; TRUNCATE revoked and refused by a statement trigger since 0064,
+// tests/audit4_immutability.test.ts, tests/audit4_history.test.ts). Change it only through a reviewed pull request; every entry names grantee, object,
 // privilege and the reason it is granted. Migration 0025 (T-SEC01-05) re-grants exactly the non-platform entries.
 //
 // Object names:
 //   table / view / sequence  public.<relation>
 //   column                   public.<relation>.<column>
-//   function                 public.<name>(<argument types>)       e.g. public.is_current_member(uuid, uuid)
+//   function                 public.<name>(<argument types>)       e.g. public.is_member_here(uuid)
 //   default                  default:<owner role>:<schema | *>:<tables | sequences | functions>   (* = all schemas)
 
 export type Grantee = "PUBLIC" | "anon" | "authenticated";
@@ -51,6 +53,8 @@ const RLS_READ_TABLES: Array<[table: string, migration: string]> = [
   ["adapter_migrations", "0023"],
   ["handoffs", "0024"],
   ["evidence_reviewer_designations", "0027"],
+  ["submission_runs", "0079"],
+  ["review_finding_resolutions", "0083"],
 ];
 
 // ---------- platform defaults (Supabase) ----------
@@ -64,11 +68,34 @@ const PLATFORM_DEFAULTS: CatalogEntry[] = (["tables", "sequences", "functions"] 
 
 export const PRIVILEGE_CATALOG: readonly CatalogEntry[] = [
   ...RLS_READ_TABLES.map(([t, m]): CatalogEntry => ({ grantee: "authenticated", kind: "table", object: `public.${t}`, privilege: "SELECT", reason: `${RLS_READ}; granted since ${m}`, since: m })),
-  { grantee: "authenticated", kind: "function", object: "public.is_current_member(uuid, uuid)", privilege: "EXECUTE",
-    reason: "RLS policies evaluate is_current_member() as the calling role (0012); security definer, stable, membership-scoped, grants nothing by itself", since: "0012" },
+  { grantee: "authenticated", kind: "function", object: "public.is_member_here(uuid)", privilege: "EXECUTE",
+    reason: "RLS policies evaluate is_member_here() as the calling role; security definer, stable, answers only for auth.uid() (0047, REC-AUDIT-004 F-037; replaces the 0012 grant on is_current_member(uuid, uuid), whose user argument was the caller's choice)", since: "0047" },
   ...PLATFORM_DEFAULTS,
 ];
 
 /** Tables `authenticated` may read under RLS (kept here, its one location). Migration 0025 re-grants those granted up to 0024;
  *  a table added after 0025 is granted by its own migration (`since`). */
 export const RLS_READ_TABLE_NAMES: readonly string[] = RLS_READ_TABLES.map(([t]) => t);
+
+// ---------- declared client-inaccessible: no client role holds anything on these (service role only) ----------
+// Objects whose absence from the catalog above is a requirement, not an omission: no PUBLIC, anon or authenticated privilege
+// may be declared for them (the sweep then fails any grant), and their own tests assert it with has_*_privilege.
+export type NoClientEntry = { kind: "table" | "function"; object: string; reason: string; since: string };
+export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
+  { kind: "table", object: "public.installation_settings", since: "0094",
+    reason: "the installation's first owner's email, readable by no client role (ADR-009 Decision 4, REQ-DIST-07); written only by set_first_owner_email" },
+  { kind: "table", object: "public.installation_decisions", since: "0094",
+    reason: "the first-owner decision (actor, time, method); history, written only by first_owner (REQ-DIST-07, AC-DIST-08)" },
+  { kind: "function", object: "public.first_owner(uuid, uuid, text)", since: "0094",
+    reason: "called by the sign-in callback as the service role only (app/src/app/auth/callback/route.ts); a client call would choose its own actor" },
+  { kind: "function", object: "public.set_first_owner_email(text)", since: "0094",
+    reason: "written by the installer as the service role only (T-DIST01-05); no client configures the first owner" },
+  { kind: "table", object: "public.profile_enablements", since: "0095",
+    reason: "history of profile enable and disable with the D-022 conditions S confirmed (REQ-DIST-08); written only by set_profile_enabled" },
+  { kind: "function", object: "public.profile_conditions()", since: "0095",
+    reason: "the D-022 conditions text, read by set_profile_enabled and profile_catalog_view as the service role" },
+  { kind: "function", object: "public.set_profile_enabled(uuid, boolean, text, uuid, uuid)", since: "0095",
+    reason: "S's transition, called by the route as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "function", object: "public.profile_catalog_view(uuid)", since: "0095",
+    reason: "S's read of the catalog, called by the admin page as the service role (per-call check)" },
+];

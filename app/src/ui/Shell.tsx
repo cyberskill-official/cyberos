@@ -1,21 +1,57 @@
 import Link from "next/link";
+import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
+import { ruleName } from "@/ui/refusal";
+import { PageStatus } from "@/ui/announce";
+import { InstallationConfigError, organizationName } from "@/config/installation";
+/** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
+export const SignOut = () => (
+  <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
+);
 export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; label: string }>; children: ReactNode }) {
   return (
     <main>
       <nav aria-label="Breadcrumb" style={{ fontSize: ".9rem", marginBottom: "1rem" }}>
         <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
-        {/* a plain link: next/link prefetches in production builds, and prefetching this route handler signs the user out */}
-        <span style={{ float: "right" }}><a href="/auth/signout">Sign out</a></span>
+        <div style={{ float: "right" }}><SignOut /></div>
       </nav>
-      {children}
+      {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
+      <PageStatus>{children}</PageStatus>
     </main>
   );
 }
-export const Gate = ({ state }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR" }) => (
-  <main>{state === "signed-out" ? <p>Sign in to continue. <a href="/auth/signin">Sign in with your CyberSkill Google account</a></p>
-    : state === "FORBIDDEN" ? <p>You are not a current member of this project.</p> : state === "NOT_FOUND" ? <p>Not found.</p> : <p>Something went wrong.</p>}</main>
-);
+/** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
+ *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
+ *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. */
+export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string }) => {
+  if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
+  if (state === "FORBIDDEN") forbidden();
+  return <main>{state === "signed-out" ? <><SignInReason reason={signin} /><SignInPrompt /></> : <p>Something went wrong.</p>}</main>;
+};
+/** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
+ *  per known value, never the value itself, so the address cannot put words on the page. */
+const SIGNIN_REASONS: Record<string, string> = {
+  expired: "Your session expired after 7 days without use. Sign in again.",
+  "missing-code": "Sign-in did not finish. Try again.",
+  failed: "Sign-in did not finish. Try again.",
+  "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",
+  "not-configured": "Sign-in is not set up on this installation yet. Tell the person who runs it.",
+  "users-row-failed": "Your account could not be recorded. Tell the person who runs this installation.",
+};
+const SignInReason = ({ reason }: { reason?: string }) => {
+  const text = reason ? SIGNIN_REASONS[reason] : undefined;
+  return text ? <p role="alert">{text}</p> : null;
+};
+/** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
+ *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
+const SignInPrompt = () => {
+  let name: string | null;
+  try { name = organizationName(); } catch (e) {
+    if (!(e instanceof InstallationConfigError)) throw e;
+    return <p>Sign in to continue. <a href="/auth/signin">Sign in with your Google work account</a> <span role="note">(the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"})</span></p>;
+  }
+  return <p>Sign in to continue. <a href="/auth/signin">Sign in with your {name} Google account</a></p>;
+};
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginBottom: "1rem" }}><h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>{title}</h2>{children}</section>
 );
@@ -27,15 +63,16 @@ export type Override = { id: string; rule_id: string; subject_kind?: string; sub
 export const OverrideBadge = ({ decision, o }: { decision: string; o: Override | null | undefined }) => o ? (
   <details style={{ display: "inline-block", verticalAlign: "middle" }}>
     <summary style={{ cursor: "pointer", background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem", listStyle: "none" }}>
-      {decision} — {o.rule_id} overridden by GOD {o.actor_email} ({new Date(o.at).toLocaleString()})</summary>
+      {decision} — {ruleName(o.rule_id)} overridden by {o.actor_email} ({new Date(o.at).toLocaleString()})</summary>
     <div style={{ fontSize: ".85rem", padding: ".25rem .5rem" }}>Rationale: {o.rationale}</div>
+    <div style={{ fontSize: ".85rem", padding: "0 .5rem" }}><small>Rule {o.rule_id}, recorded under the GOD role</small></div>
   </details>) : null;
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
-export const OverrideList = ({ overrides, title = "GOD overrides" }: { overrides: Override[]; title?: string }) => (
-  <Panel title={`${title} (${overrides.length}) — recorded, immutable, process rules only (C-32)`}>
+export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
+  <Panel title={`${title} (${overrides.length}) — recorded, never changed, process rules only`}>
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
-      <strong>{o.rule_id}</strong> overridden by GOD {o.actor_email} at {new Date(o.at).toLocaleString()}
+      <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {new Date(o.at).toLocaleString()}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}
-      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Override {o.id}</small></details></li>)}</ul>}
+      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small></details></li>)}</ul>}
   </Panel>
 );

@@ -10,6 +10,7 @@
 import { createServerClient, combineChunks, stringFromBase64URL } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
+import { configuredAppOrigin, runtimeEnv } from "@/config/installation";
 
 /** Idle bound: a session unused this long needs a new sign-in (DEC-072, AC-37). */
 export const SESSION_IDLE_SECONDS = 7 * 24 * 60 * 60;
@@ -42,8 +43,8 @@ export function writeSessionCookies(sink: CookieSink, origin: string | URL, cs: 
   for (const c of cs) sink.set(c.name, c.value, sessionCookieOptions(origin, { remove: c.options?.maxAge === 0 || c.value === "" }));
 }
 
-const supabaseUrl = () => process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anonKey = () => process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const supabaseUrl = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_URL")!;   // by name: never the build's value (runtimeEnv)
+const anonKey = () => runtimeEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")!;
 
 /** A server client over a cookie source and sink, every write through the shared options. */
 export function cookieClient(source: CookieSource, sink: CookieSink, origin: string | URL): SupabaseClient {
@@ -52,12 +53,20 @@ export function cookieClient(source: CookieSource, sink: CookieSink, origin: str
   });
 }
 
-/** The request's origin as the server sees it (for the Secure decision): forwarded host first, then Host. */
-async function requestOrigin(): Promise<string> {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
-  const proto = h.get("x-forwarded-proto") ?? (isLocalhost(host) ? "http" : "https");
+/** The request's origin for the Secure decision (AC-37; REC-AUDIT-004 F-041). Client-supplied forwarded headers are never trusted
+ *  on their own: a configured APP_ORIGIN wins (read through the installation configuration, so a malformed one is refused by name); X-Forwarded-Host/-Proto count only behind a proxy that sets them itself (Vercel, or
+ *  TRUST_PROXY_HEADERS=1 for a self-hosted proxy that strips client copies); otherwise the Host header, https unless localhost. */
+export function requestOriginFrom(h: { get(name: string): string | null }, env: Record<string, string | undefined> = process.env): string {
+  const configured = configuredAppOrigin(env);
+  if (configured) return configured;
+  const trusted = env.VERCEL === "1" || env.TRUST_PROXY_HEADERS === "1";
+  const host = (trusted ? h.get("x-forwarded-host") : null) ?? h.get("host") ?? "localhost";
+  const fwdProto = trusted ? h.get("x-forwarded-proto") : null;
+  const proto = fwdProto === "http" || fwdProto === "https" ? fwdProto : isLocalhost(host) ? "http" : "https";
   return `${proto}://${host}`;
+}
+async function requestOrigin(): Promise<string> {
+  return requestOriginFrom(await headers());
 }
 
 /** Session client for pages and route handlers. It may write refreshed cookies where Next allows (route handlers);

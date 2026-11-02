@@ -3,12 +3,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
-import { requireSha } from "./packages";
+import { optionalRationale, requireSha } from "./packages";
 
 export type Declaration = { human_id: string; role: "contributor" | "operator"; agent_label: string | null };
 export type Evidence = { criterion_id: string; result: "pass" | "fail" | "not_run"; summary: string; check_ref?: string | null; object_sha256?: string | null; performer?: string | null; observed_at?: string | null };
 export type SubmitInput = { packageId: string; deliveryId: string | null; title: string | null; revisionId: string; revisionSha256: string; outputRef: string;
-  outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string };
+  outputSha256: string | null; toolLabel: string | null; declarations: Declaration[]; evidence: Evidence[]; note: string | null; actorId: string; requestId: string;
+  /** The run manifests that produced the delivered version (DEC-133); the transition checks project and output commit. */
+  runs: string[] };
 
 const opt = (v: unknown, name: string, max = 500): string | null => {
   if (v == null || v === "") return null;
@@ -19,6 +21,26 @@ const arr = (v: unknown, name: string): Record<string, unknown>[] => {
   if (!Array.isArray(v) || v.some((x) => !x || typeof x !== "object" || Array.isArray(x))) throw new DomainError("UNPROCESSABLE", `${name} must be an array of objects`);
   return v as Record<string, unknown>[];
 };
+
+/** Evidence items: shape only, plus an ISO 8601 observation time when one is given (a malformed time is a domain 422, not a
+ *  database cast error; REC-AUDIT-004 F-050). Whether performer and time are required is the transition's rule (0052). */
+function evidenceItems(v: unknown): Evidence[] {
+  const items = arr(v, "evidence");
+  for (const e of items) {
+    const t = e.observed_at;
+    if (t == null || t === "") { e.observed_at = null; continue; }
+    if (typeof t !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(t) || Number.isNaN(Date.parse(t)))
+      throw new DomainError("UNPROCESSABLE", "observed_at must be an ISO 8601 time with a time zone, e.g. 2026-10-12T09:30:00Z");
+  }
+  return items as unknown as Evidence[];
+}
+
+/** Named runs: absent means none; otherwise up to 100 run manifest ids. */
+function runIds(v: unknown): string[] {
+  if (v == null) return [];
+  if (!Array.isArray(v) || v.length > 100) throw new DomainError("UNPROCESSABLE", "runs must be an array of up to 100 run manifest ids");
+  return v.map((x, i) => requireUuid(x, `runs[${i}]`));
+}
 
 /** Validates the request body shape; the transition function checks authority, references, declarations and evidence. */
 export function parseSubmission(b: Record<string, unknown>, packageId: string, actorId: string): SubmitInput {
@@ -34,9 +56,10 @@ export function parseSubmission(b: Record<string, unknown>, packageId: string, a
     outputSha256: b.outputSha256 == null || b.outputSha256 === "" ? null : requireSha(b.outputSha256, "outputSha256"),
     toolLabel: opt(b.toolLabel, "toolLabel", 200),
     declarations: arr(b.declarations, "declarations") as unknown as Declaration[],
-    evidence: arr(b.evidence, "evidence") as unknown as Evidence[],
+    evidence: evidenceItems(b.evidence),
     note: opt(b.note, "note", 2000),
     requestId: requireUuid(b.requestId, "requestId"),
+    runs: runIds(b.runs),
   };
 }
 
@@ -44,7 +67,7 @@ export async function submitDelivery(db: SupabaseClient, a: SubmitInput) {
   const { data, error } = await db.rpc("submit_delivery", {
     p_package: a.packageId, p_delivery: a.deliveryId, p_title: a.title, p_revision: a.revisionId, p_revision_sha256: a.revisionSha256,
     p_output_ref: a.outputRef, p_output_sha256: a.outputSha256, p_tool_label: a.toolLabel, p_declarations: a.declarations, p_evidence: a.evidence,
-    p_note: a.note, p_actor: a.actorId, p_request_id: a.requestId });
+    p_note: a.note, p_actor: a.actorId, p_request_id: a.requestId, p_runs: a.runs });
   if (error) throw fromPostgres(error);
   return data as { status: "submitted"; package_id: string; delivery_id: string; submission_id: string; version: number; content_sha256: string; blockers: string[] };
 }
@@ -86,22 +109,26 @@ export const recordSubmissionReview = (db: SupabaseClient, submissionId: string,
 /** The generated-scope statement every Gate 2 decision carries (AC-42; T-EVID01-01, migration 0026). */
 export type GeneratedScope = { applies: boolean; condition: "proof" | "not_applicable" | "overridden"; coverage_version: string; changed_units: string[];
   generated_units: string[]; generated_changes: string[]; contract_id: string | null; run_manifest_id: string | null; proof_id: string | null;
-  override_id: string | null; overridden_conditions: string[] };
+  override_id: string | null; overridden_conditions: string[]; acknowledged_runs?: string[] };
 /** Shape check only; whether the statement holds against the coverage inventory, and the proof, are the database's (gate2_accept).
  *  An absent statement is passed on as absent, so the refusal of a decision silent on generated scope comes from one place. */
 export function parseGeneratedScope(v: unknown): Record<string, unknown> | null {
   if (v == null) return null;
-  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "generatedScope must be an object {applies, changedUnits, coverageVersion, contractId?, runManifestId?}");
+  if (typeof v !== "object" || Array.isArray(v)) throw new DomainError("UNPROCESSABLE", "generatedScope must be an object {applies, changedUnits, coverageVersion, contractId?, runManifestId?, acknowledgedRuns?}");
   const g = v as Record<string, unknown>;
   if (typeof g.applies !== "boolean") throw new DomainError("UNPROCESSABLE", "generatedScope.applies must be true or false");
   if (!Array.isArray(g.changedUnits) || g.changedUnits.length === 0 || g.changedUnits.length > 500
       || g.changedUnits.some((u) => typeof u !== "string" || !u.trim() || u.length > 500))
     throw new DomainError("UNPROCESSABLE", "generatedScope.changedUnits must list the units the delivery changes (paths or components)");
   const id = (x: unknown, name: string) => (x == null || x === "" ? null : requireUuid(x, name));
+  // DEC-136: the uncounted out-of-scope runs of the delivered output the approver acknowledges; which ones is the database's
+  if (g.acknowledgedRuns != null && (!Array.isArray(g.acknowledgedRuns) || g.acknowledgedRuns.length > 200))
+    throw new DomainError("UNPROCESSABLE", "generatedScope.acknowledgedRuns must list run manifest ids");
+  const acknowledged = g.acknowledgedRuns == null ? {} : { acknowledged_runs: (g.acknowledgedRuns as unknown[]).map((x, i) => requireUuid(x, `generatedScope.acknowledgedRuns[${i}]`)) };
   return { applies: g.applies, changed_units: g.changedUnits.map((u: string) => u.trim()),
     // the version is checked by the database (missing or stale is refused there with the reason)
     coverage_version: g.coverageVersion == null || g.coverageVersion === "" ? null : requireSha(g.coverageVersion, "generatedScope.coverageVersion"),
-    contract_id: id(g.contractId, "generatedScope.contractId"), run_manifest_id: id(g.runManifestId, "generatedScope.runManifestId") };
+    contract_id: id(g.contractId, "generatedScope.contractId"), run_manifest_id: id(g.runManifestId, "generatedScope.runManifestId"), ...acknowledged };
 }
 export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<string, unknown>, actorId: string) =>
   call<{ status: "accepted" | "already_decided"; decision_id: string; subject_sha256?: string; verdict?: string; actor_id?: string; decided_at?: string;
@@ -110,4 +137,5 @@ export const gate2Accept = (db: SupabaseClient, submissionId: string, b: Record<
     // T-GOD-02b: a recorded GOD override on this exact delivered version that stands in for C-11 (review) or C-12 (evidence sufficiency)
     p_override: b.overrideId == null || b.overrideId === "" ? null : requireUuid(b.overrideId, "overrideId"),
     // T-EVID01-01 (AC-42): the generated-scope statement; required — the database refuses a decision silent on it
-    p_generated_scope: parseGeneratedScope(b.generatedScope) });
+    p_generated_scope: parseGeneratedScope(b.generatedScope),
+    p_rationale: optionalRationale(b.rationale) });   // REQ-J03-07: one line, stored with the decision
