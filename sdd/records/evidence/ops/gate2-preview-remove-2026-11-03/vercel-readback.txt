@@ -1,0 +1,7 @@
+2026-11-03T04:33:00Z
+$ curl -sI https://cyberos-gate2.vercel.app
+HTTP/2 404 
+x-vercel-error: DEPLOYMENT_NOT_FOUND
+$ curl -sI https://cyberos-preview.vercel.app (pilot, must stay)
+HTTP/2 200 
+connect-src 'self' https://fyqovubdjxlukxogjwoj.supabase.co

@@ -101,7 +101,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
 - **Walk-through findings** W1 to W4 are fixed after the first Gate 2 and listed in its manifest - DEC-202.
 - **Storage downloads** carry no nosniff header (the storage origin's limit); accepted with the attachment disposition, no HTML and the type check - DEC-201.
-- **First Gate 2 scope** also accepts SDD-GOD-01, SEC-01, EVID-01 and QUAL-01 (AC-34 to AC-42) - DEC-196; AC-23 on its reading part only, T-PORT01-03 judged at its own gate - DEC-197; the AC-01 walk-through on a staging-bound preview, removed after the verdict - DEC-198 (open: gate2-preview-remove).
+- **First Gate 2 scope** also accepts SDD-GOD-01, SEC-01, EVID-01 and QUAL-01 (AC-34 to AC-42) - DEC-196; AC-23 on its reading part only, T-PORT01-03 judged at its own gate - DEC-197; the AC-01 walk-through on a staging-bound preview, removed after the verdict - DEC-198 (preview removed, PRG-1561).
 - REC-AUDIT-004's **completion gate** (section 6, G1 to G10) is confirmed and batches A to D are authorized; each fix one commit with a failing-first regression test, in implementer sessions - DEC-119.
 - The **attachment path** uses a private Storage bucket created by migration, staging first, main under DEC-066 - DEC-120.
 - REC-AUDIT-004's spec gaps (accessibility, pairing limits, pre-admission reads, reject verdict, kit as a product) go into **revision v0.8**; fixes needing no approved text go ahead now - DEC-121 (v08-audit4-gaps done: draft text in revision-v0.8.md section 6, PRG-754; each item awaiting Gate 1).
@@ -176,7 +176,6 @@ authorized-packages: SDD-DIST-01 — DEC-180
 | member-write-access | No account but zintaen and cyberskill-demo holds push until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then, for existing members too (DEC-097, DEC-117; in force for team core since PRG-791; DattruongRyan1912 and the two organization owners are DEC-130's residual, d130-residual) | PRG-547 |
 | ai-repo-move | Stephen creates the ai/ experiment's repository, moves the epic branches and pull requests there and closes #272, #277, #284, #286 in cyberos with a pointer to DEC-116; waits for Stephen's review of the ai/ work, #289 included (DEC-129, audit4-pr289) | PRG-749 |
 | d130-residual | Three accounts beyond zintaen and cyberskill-demo still hold push on cyberos: DattruongRyan1912 (write, until Stephen has reviewed his ai/ work, DEC-129) and the organization owners duc-minhpham and quang-luu-cyberskill (until the v0.8 code-owner rule is active and read back); DEC-130 | PRG-791 |
-| gate2-preview-remove | Remove the staging-bound preview cyberos-gate2 and its staging redirect after the first Gate 2 verdict, guided (DEC-198) | PRG-1537 |
 | kit-key-custody | Signing-key custody, rotation and revocation procedure for the kit, before kit-pilot (DEC-123) | PRG-750 |
 | kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
 
