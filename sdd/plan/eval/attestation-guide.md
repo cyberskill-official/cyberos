@@ -13,7 +13,7 @@ date: 2026-11-03
 
 **Why again:** Stephen's attestations of PRG-393 lapse on 2026-11-04 10:28 UTC (30 days, DEC-083). The Ollama one had already lapsed when Ollama updated itself (DR-2). Demo's device was never attested (`attest-demo-workstation`). Every evaluated device needs a current T2 attestation on the run date (EVAL-CONTRACT §2, routing assurance).
 
-**Where:** the server named in decision 4 of EVAL-CONTRACT-v0.1-draft. The recommendation is the pilot preview `https://cyberos-preview.vercel.app`. The steps below use `<SERVER>` for it. Until a GUI page exists for pairing and attestation (open item `pairing-attestation-gui`), steps 6 and 8 use the browser console on that site, as PRG-393 did.
+**Where:** DEC-084 records attestations on main, through the app run locally on Stephen's Mac (`npm run dev`, then `<SERVER>` is `http://localhost:3000`). Demo's connector cannot reach that, so decision 4 of EVAL-CONTRACT-v0.1-draft asks whether all three routes move to the pilot preview `https://cyberos-preview.vercel.app` instead. The steps below use `<SERVER>` for whichever is decided. Until a GUI page exists for pairing and attestation (open item `pairing-attestation-gui`), steps 6 and 8 use the browser console on that site, as PRG-393 did.
 
 Do one route at a time, from step 1 to step 9. Each step says how to tell it worked. If a step does not show that, stop and send the agent the output.
 
@@ -49,7 +49,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    It worked if it prints `runtime API token for http://127.0.0.1:1234 stored in the protected store`. The token is never printed.
 5. **Inspect the route.**
    ```bash
-   npm run connector -- inspect
+   cd ~/Projects/cyberos/app && npm run connector -- inspect
    ```
    It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10).
 6. **Issue a pairing code.** Sign in at `<SERVER>`, open the browser's developer console (⌥⌘J in Chrome) and paste:
@@ -59,7 +59,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    It worked if it shows `{status: "issued", code: "…", expires_in_seconds: 600}`. The code is valid for 10 minutes.
 7. **Pair the device.**
    ```bash
-   npm run connector -- pair <code>
+   cd ~/Projects/cyberos/app && npm run connector -- pair <code>
    ```
    It worked if it prints `paired device <device id> (<route>) with <SERVER>`. Note the device id.
 8. **Affirm the statements and record the attestation.** Read every statement in `attestation-T2.md` for this runtime and confirm each one is true on this machine now. Then, in the same console, replace `<device id>` and `<config_sha256>` with the values from steps 7 and 5, and paste the block for the runtime.
@@ -75,5 +75,5 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
 
 ## After the attestation
 
-- Re-attest (steps 5, 6 skipped if the device is still paired, then 8) on any runtime, model or settings change and before 30 days have passed. Delete runtime logs that can hold prompt text at least every 7 days and at each re-attestation (DEC-020).
+- Re-attest by running step 5 (for the new `config_sha256`) and then step 8. Steps 6 and 7 are needed only if the device is no longer paired. Do this on any runtime, model or settings change and before 30 days have passed. Delete runtime logs that can hold prompt text at least every 7 days and at each re-attestation (DEC-020).
 - If a device is lost or compromised, report it as an incident and revoke the device on the server.
