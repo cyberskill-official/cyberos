@@ -68,11 +68,11 @@ end $$;
 create or replace function bootstrap_at(p text, p_where text) returns timestamptz
 language plpgsql stable set search_path = public set timezone = 'UTC' as $$
 begin
-  if p is null or p !~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' then
+  if p is null or p !~ '^\d{4}-\d{2}-\d{2}[T ]([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,6})?)?(Z|[+-](0\d|1[0-4])(:?[0-5]\d)?)$' then
     raise exception 'ERR_UNPROCESSABLE: % needs a time in ISO 8601 with Z or an offset, not %', p_where, coalesce(p, '(none)') using errcode = 'P0001';
   end if;
   return p::timestamptz;
-exception when invalid_datetime_format or datetime_field_overflow then
+exception when invalid_datetime_format or datetime_field_overflow or invalid_time_zone_displacement_value then
   raise exception 'ERR_UNPROCESSABLE: % has an unreadable time %', p_where, p using errcode = 'P0001';
 end $$;
 
@@ -123,6 +123,7 @@ begin
     insert into memberships (project_id, user_id, effective_from, created_by) values (v_proj, v_id, v_at, v_who) returning id into v_id;
     perform bootstrap_prov(v_load, v_proj, 'memberships', v_id, 'project.members', v_who, v_at, p_actor, v_now);
   end loop;
+  if not (select created_by from projects where id = v_proj) = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the project was created by a non-member' using errcode = 'P0001'; end if;
   v_approver := bootstrap_person(p_bundle#>>'{project,approver}', 'project.approver');
   if not v_approver = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the approver % is not a project member', p_bundle#>>'{project,approver}' using errcode = 'P0001'; end if;
   insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_at, v_who) returning id into v_id;
@@ -135,6 +136,7 @@ begin
     end if;
     v_keys := v_keys || (v_p->>'key');
     v_who := bootstrap_person(v_p->>'created_by', 'package ' || (v_p->>'key'));
+    if not v_who = any(v_members) then raise exception 'ERR_UNPROCESSABLE: package % was created by a non-member', v_p->>'key' using errcode = 'P0001'; end if;
     v_at := bootstrap_at(v_p->>'created_at', 'package ' || (v_p->>'key'));
     insert into packages (project_id, title, created_at, created_by) values (v_proj, v_p->>'title', v_at, v_who) returning id into v_pkg;
     perform bootstrap_prov(v_load, v_proj, 'packages', v_pkg, v_p->>'key', v_who, v_at, p_actor, v_now);
@@ -148,15 +150,15 @@ begin
       v_who := bootstrap_person(v_r->>'created_by', v_where);
       if not v_who = any(v_members) then raise exception 'ERR_UNPROCESSABLE: % was created by a non-member', v_where using errcode = 'P0001'; end if;
       v_rev_at := bootstrap_at(v_r->>'created_at', v_where);
+      if v_prev_rev is not null and v_rev_at < (select created_at from package_revisions where id = v_prev_rev) then
+        raise exception 'ERR_UNPROCESSABLE: % is dated before the revision it follows', v_where using errcode = 'P0001';
+      end if;
       v_sha_c := canonical_sha256(v_r->'content');
       v_g := v_r->'gate1';
       if v_g is not null and jsonb_typeof(v_g) <> 'null' and v_g->>'verdict' is distinct from 'approve' then
         raise exception 'ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)', v_where, v_g->>'verdict' using errcode = 'P0001';
       end if;
       v_status := case when v_g is not null and jsonb_typeof(v_g) = 'object' then 'approved' else 'draft' end;
-      if v_status = 'approved' and v_prev_rev is not null and v_prev_status <> 'approved' then
-        raise exception 'ERR_UNPROCESSABLE: % is approved on a predecessor that was never approved', v_where using errcode = 'P0001';
-      end if;
       insert into package_revisions (package_id, project_id, rev, predecessor_id, content, content_sha256, status, created_at, created_by)
         values (v_pkg, v_proj, (v_r->>'rev')::int, v_prev_rev, v_r->'content', v_sha_c, 'draft', v_rev_at, v_who) returning id into v_rev;
       perform bootstrap_prov(v_load, v_proj, 'package_revisions', v_rev, v_where, v_who, v_rev_at, p_actor, v_now);
@@ -195,8 +197,8 @@ begin
           raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has a review with a blocking finding: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
         end if;
         if exists (select 1 from contributions where revision_id = v_rev and human_id = v_who)
-           and not exists (select 1 from reviews where revision_id = v_rev and reviewer_id <> v_who) then
-          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has no review by another member, and its approver contributed: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
+           and not exists (select 1 from reviews where revision_id = v_rev and reviewer_id <> v_who and created_at <= v_at) then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has no review by another member dated by its time, and its approver contributed: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
         end if;
         update package_revisions set status = 'approved' where id = v_rev;
         insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, decided_at, request_id, rationale)
@@ -247,11 +249,17 @@ begin
         insert into submission_declarations (submission_id, project_id, human_id, role, agent_label) values (v_sub, v_proj, v_id, v_x->>'role', nullif(v_x->>'agent_label', '')) returning id into v_del;
         perform bootstrap_prov(v_load, v_proj, 'submission_declarations', v_del, v_src, v_id, v_rev_at, p_actor, v_now);
       end loop;
+      if exists (select 1 from submission_declarations where submission_id = v_sub and human_id = v_reviewer) then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % is reviewed by a declared contributor or operator (REQ-ACC-07)', v_src using errcode = 'P0001';
+      end if;
       for v_x in select * from jsonb_array_elements(v_g->'evidence') loop
         insert into evidence_items (submission_id, project_id, criterion_id, result, summary, check_ref)
           values (v_sub, v_proj, v_x->>'criterion_id', 'pass', v_x->>'summary', coalesce(v_x->>'check_ref', 'check') || ' report-sha256:' || (v_x->>'report_sha256')) returning id into v_del;
         perform bootstrap_prov(v_load, v_proj, 'evidence_items', v_del, v_src, v_submitter, v_rev_at, p_actor, v_now);
       end loop;
+      if bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) < v_rev_at or bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) > v_at then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : its delivery, review and verdict are not in that order in time', v_src using errcode = 'P0001';
+      end if;
       v_rev_at := bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src);
       insert into submission_reviews (submission_id, project_id, reviewer_id, subject_sha256, examined, request_id, created_at)
         values (v_sub, v_proj, v_reviewer, (select content_sha256 from submissions where id = v_sub), v_g#>>'{review,examined}', gen_random_uuid(), v_rev_at) returning id into v_del;
@@ -263,6 +271,7 @@ begin
         perform bootstrap_prov(v_load, v_proj, 'assessments', v_del, coalesce(v_g#>>'{review,source}', 'review'), v_reviewer, v_rev_at, p_actor, v_now);
       end loop;
       v_src := coalesce(v_g->>'source', v_p->>'key' || ' gate 2');
+      update packages set current_approved_revision = v_rev where id = v_pkg;   -- the revision current at the verdict's time (checked above)
       v_blockers := acceptance_blockers_unscoped(v_sub);
       if jsonb_array_length(v_blockers) > 0 then
         raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % fails the acceptance check as loaded: %', v_src, v_blockers using errcode = 'P0001';
@@ -272,6 +281,7 @@ begin
         returning id into v_id;
       perform bootstrap_prov(v_load, v_proj, 'decisions', v_id, v_src, v_who, v_at, p_actor, v_now);
     end loop;
+    if v_cur is not null then update packages set current_approved_revision = v_cur where id = v_pkg; end if;
   end loop;
 
   -- tasks: reported progress, never acceptance

@@ -1,6 +1,6 @@
 // Loads this product's seed once (T-SETUP01-02; AC-19; 0098 bootstrap_load; DEC-208, DEC-219: CyberOS-only, not in the release).
 // Usage, from app/, by S:  set -a && source <env file> && set +a && node scripts/bootstrap-load.mjs <ENV_VAR_WITH_DATABASE_URL> <bundle.json> <S email> --yes
-// Without --yes it only names the target project ref and the bundle digest's start, and loads nothing.
+// Without --yes it only names the project, the target database ref and the S email, and loads nothing (no connection).
 // The argument names the environment variable that holds the connection string; the string itself is never printed. The load is one
 // transaction in the database: a refusal writes nothing; the same bundle again prints the recorded result (safe retry).
 import { readFileSync } from "node:fs";

@@ -123,8 +123,21 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
+  it("accepts a historical Gate 2 on a revision later superseded; refuses evidence dated after its verdict and a reviewer who was declared (round 2: N1, N2, N3)", async () => {
+    const hist = bundle(); const g = hist.packages[0].gate2[0];
+    g.revision = 1; g.at = "2026-10-04T08:00:00Z"; g.delivery.submitted_at = "2026-10-03T08:00:00Z"; g.review.at = "2026-10-04T02:00:00Z";
+    await withRollback(db, async () => { expect(await load(hist)).toMatchObject({ status: "loaded" }); });
+    const late1 = bundle(); late1.packages[0].revisions[0].reviews[0].at = "2026-10-02T07:00:00Z";   // after the approval at 06:00
+    await expect(load(late1)).rejects.toThrow(/dated by its time/);
+    const late2 = bundle(); late2.packages[0].gate2[0].review.at = "2026-10-22T02:00:00Z";        // after the verdict on 10-20
+    await expect(load(late2)).rejects.toThrow(/not in that order in time/);
+    const declared = bundle(); declared.packages[0].gate2[0].delivery.declarations.push({ human: REVIEWER, role: "contributor", agent_label: "" });
+    await expect(load(declared)).rejects.toThrow(/declared contributor/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
   it("reads times as ISO 8601 with an offset, the same whatever the session's time zone (review M7)", async () => {
-    for (const t of ["now", "infinity", "2026-10-02 06:00"]) {
+    for (const t of ["now", "infinity", "2026-10-02 06:00", "2026-10-02T24:00:00Z", "2026-10-02T06:00:00+99"]) {
       const b = bundle(); b.packages[0].revisions[0].gate1!.at = t;
       await expect(load(b), t).rejects.toThrow(/ISO 8601/);
     }
