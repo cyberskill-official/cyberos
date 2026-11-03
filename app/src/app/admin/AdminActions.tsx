@@ -144,6 +144,29 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
   );
 }
 
+/** S adds a catalog entry with its evaluation record (T-PLAN03-09; REQ-AI-03, REQ-AI-04, AC-06; 0100). The entry starts disabled;
+ *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. */
+export function AddProfileForm() {
+  const { run, region, busy } = useAction();
+  const empty = { name: "", runtime: "lmstudio", modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
+  const [f, setF] = useState(empty);
+  const field = (k: keyof typeof empty, label: string, extra: Record<string, unknown> = {}) =>
+    <label>{label} <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></label>;
+  const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt;
+  return (
+    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { ...f, routeClass: "local",
+      modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z`, requestId: rid() }), `Profile ${f.name} added to the catalog, not enabled.`)
+      .then((r) => { if (r?.ok) setF(empty); }); }}>
+      <p>{field("name", "Name")}{" "}
+        <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
+        {field("modelId", "Model id")}{" "}{field("modelDigest", "Model digest")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
+      <p>{field("evaluationRef", "Evaluation report path", { size: 50 })}{" "}{field("evaluationSha256", "Report SHA-256", { size: 64, pattern: "[0-9a-f]{64}" })}{" "}
+        {field("evaluatedAt", "Evaluation date", { type: "date" })}</p>
+      <button type="submit" disabled={busy || !ready}>Add to catalog (not enabled)</button>{region}
+    </form>
+  );
+}
+
 /** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
 export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
