@@ -5,6 +5,9 @@
 // first verified sign-in and records the decision (actor, time, method `first-owner`) in the same transaction; any later attempt,
 // an unverified email, another email, and an AI or service identity are refused and record nothing; two concurrent first sign-ins
 // yield one S. Supabase provides auth.users; PGlite gets a stand-in with the columns the function reads (shim below).
+// It runs on PGlite and on a real empty Supabase database (remote mode, first-owner-real-db). Supabase Auth keeps one account per
+// email, so in remote mode each case's sign-in of the configured email gets a configured email of its own (ownerEmail); the two
+// cases that need two accounts of one email at once are PGlite only, each saying why.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -46,6 +49,17 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
   return id;
 }
 
+let fresh = 0;
+/** The configured email for a case's sign-in. PGlite: the case variant given (accounts may share an email there). Remote: a new
+ *  configured email for this case alone, so that no two auth accounts share an email; restoreOwner sets the usual one back. */
+async function ownerEmail(variant: string) {
+  if (!REMOTE) return variant;
+  const email = `owner.case${++fresh}.${randomUUID().slice(0, 8)}@example.test`;
+  await setEmail(email);
+  return email;
+}
+const restoreOwner = () => setEmail("owner@example.test");
+
 /** The auth.users stand-in on PGlite (Supabase has the real table; there the statement does nothing). */
 async function freshInstallation() {
   if (REMOTE) return;   // hosted Supabase has the real tables and grants no CREATE in auth (staging run 2026-11-02)
@@ -56,17 +70,14 @@ async function freshInstallation() {
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null);`);
 }
 
-// PGlite only: these tests make several accounts with one email on purpose (another identity, a second sign-in of the
-// configured email, the concurrent pair), and Supabase Auth keeps one account per email (staging runs of 2026-11-02).
-// A real installation's first owner is shown by the install rehearsal (T-DIST01-09 run 2, at 0096); 0097's refusal of an
-// account with a password is tracked as first-owner-real-db
-beforeAll(async () => { if (REMOTE) return; db = await open(); await freshInstallation(); });
+// remote mode: the run's reset leaves no S, no decision and no settings row (tests/db.ts), as on a new installation
+beforeAll(async () => { db = await open(); await freshInstallation(); });
 afterAll(async () => {
   if (REMOTE && ids.length) await db.query(`delete from auth.users where id = any($1::uuid[])`, [ids]);
   await db?.close?.();
 });
 
-describe.skipIf(REMOTE)("installation settings (ADR-009 Decision 4: readable by no client role)", () => {
+describe("installation settings (ADR-009 Decision 4: readable by no client role)", () => {
   it("is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions", async () => {
     const t = (await db.query<{ relname: string; rls: boolean; policies: number }>(`
       select c.relname::text, c.relrowsecurity as rls, (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies
@@ -113,34 +124,37 @@ describe.skipIf(REMOTE)("installation settings (ADR-009 Decision 4: readable by 
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
+describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
   it("another email, an unverified email, an AI or service identity, a person without a users row", async () => {
     const before = await recorded();
     expect(await firstOwner(await person("someone.else@example.test"))).toEqual({ status: "refused", reason: "other-email" });
-    expect(await firstOwner(await person("owner@example.test", { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
+    expect(await firstOwner(await person(await ownerEmail("owner@example.test"), { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
     // an AI or service identity: a principal with no human sign-in (no auth user), an anonymous auth user, a non-user auth role
     expect(await firstOwner(await person("owner@example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
     const svc = randomUUID(); ids.push(svc);
     await db.query(`insert into users (id, email) values ($1, 'agent@example.test')`, [svc]);   // a users row with no auth identity
     expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person("OWNER@example.test", { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person("Owner@Example.test", { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person("owner@EXAMPLE.test", { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
+    expect(await firstOwner(await person(await ownerEmail("OWNER@example.test"), { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+    expect(await firstOwner(await person(await ownerEmail("Owner@Example.test"), { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+    expect(await firstOwner(await person(await ownerEmail("owner@EXAMPLE.test"), { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
     expect(await recorded()).toEqual(before);
+    await restoreOwner();
   });
 
   it("while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing", async () => {
     const before = await recorded();
+    const owner = await person(await ownerEmail("Owner@example.TEST"));   // configured before the window: the setter is a write too
     const w = (await db.query<{ id: string }>(`insert into maintenance_windows (reason, started_by) values ('drill', $1) returning id`, [await person("op@example.test")])).rows[0].id;
     try {
-      await expect(firstOwner(await person("Owner@example.TEST"))).rejects.toThrow(/ERR_MAINTENANCE/);
+      await expect(firstOwner(owner)).rejects.toThrow(/ERR_MAINTENANCE/);
       await expect(setEmail("owner@example.test")).rejects.toThrow(/ERR_MAINTENANCE/);
     } finally { await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where id = $1`, [w]); }
     expect(await recorded()).toEqual(before);
+    await restoreOwner();
   });
 });
 
-describe.skipIf(REMOTE)("existing installations (CyberSkill's main and pilot already have an S)", () => {
+describe("existing installations (CyberSkill's main and pilot already have an S)", () => {
   it("an installation with a current S is closed, configured or not, and records nothing", async () => {
     await withRollback(db, async () => {
       await seed(db);   // Stephen is S, as on main and pilot since the SQL-editor bootstrap
@@ -156,7 +170,7 @@ describe.skipIf(REMOTE)("existing installations (CyberSkill's main and pilot alr
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
+describe("AC-DIST-08 two concurrent first sign-ins yield one S", () => {
   it("the function serializes the step: the settings table lock is taken before any state is read", () => {
     const src = readFileSync(join(__dirname, "..", "supabase", "migrations", "0094_first_owner.sql"), "utf8");
     const body = src.slice(src.indexOf("create or replace function first_owner("));
@@ -167,7 +181,9 @@ describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins yield one S", 
     expect(src).toMatch(/create unique index if not exists installation_decisions_one_first_owner on installation_decisions \(method\) where method = 'first-owner'/);
   });
 
-  it("the same person signing in twice at once (two callbacks) and two identities of the configured email: one S, one decision", async () => {
+  // PGlite only: two accounts of the configured email at once, which Supabase Auth does not allow; the real-database races at the
+  // end cover the same person's two callbacks
+  it.skipIf(REMOTE)("the same person signing in twice at once (two callbacks) and two identities of the configured email: one S, one decision", async () => {
     // PGlite runs one connection, so the calls queue rather than interleave; the staging race at the end proves the wait itself
     await withRollback(db, async () => {
       const a = await person("oWner@example.test"); const b = await person("owNer@example.test");
@@ -180,7 +196,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins yield one S", 
   });
 });
 
-describe.skipIf(REMOTE)("PR #364 review: the configured email and the provider's verification", () => {
+describe("PR #364 review: the configured email and the provider's verification", () => {
   it("medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses", async () => {
     await withRollback(db, async () => {
       await db.query(`delete from installation_settings`);
@@ -240,14 +256,14 @@ describe.skipIf(REMOTE)("PR #364 review: the configured email and the provider's
       const before = await recorded();
       const changed = await person("OWnER@example.test", { identityEmail: "someone.else@example.test" });   // updateUser({ email })
       expect(await firstOwner(changed)).toEqual({ status: "refused", reason: "unverified" });
-      const noIdentity = await person("OwNER@example.test", { identity: false });
+      const noIdentity = await person(await ownerEmail("OwNER@example.test"), { identity: false });
       expect(await firstOwner(noIdentity)).toEqual({ status: "refused", reason: "unverified" });
       expect(await recorded()).toEqual({ ...before, logged: before.logged });
     });
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision", () => {
+describe("AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision", () => {
   let owner: string; let first: Json; let req: string;
 
   it("admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log", async () => {
@@ -314,7 +330,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 the first verified sign-in of the configured
   });
 });
 
-describe.skipIf(REMOTE)("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
+describe("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
   it("no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value", () => {
     const dir = join(__dirname, "..", "supabase", "migrations");
     for (const f of readdirSync(dir).filter((f) => f.endsWith(".sql"))) expect(readFileSync(join(dir, f), "utf8"), f).not.toMatch(/bootstrap-s/);
@@ -322,13 +338,20 @@ describe.skipIf(REMOTE)("bootstrap-s.sql stays out of the release (ADR-009 Decis
   });
 });
 
-describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins on real Postgres (needs a database where two accounts may share an email)", () => {
+describe("AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one)", () => {
+  /** A new installation (the remote reset) with a configured email no other account in this run carries, and its person. */
+  async function newInstallation() {
+    await db?.close?.(); db = await open(); await freshInstallation();   // the reset: no S, no decision, no settings row
+    const email = `race.owner.${randomUUID().slice(0, 8)}@example.test`;
+    await setEmail(email);
+    return person(email);
+  }
+
   it.skipIf(!REMOTE)("B's first sign-in waits for A's open transaction, then sees A's S and is refused", async () => {
-    await db?.close?.(); db = await open(); await freshInstallation();   // the staging reset: no S, no decision, no settings row
-    await setEmail("owner@example.test");
-    // B signs in with another email (hosted Supabase Auth keeps one account per email); the lock is taken and "closed" is
-    // checked before the email, so B still waits for A and is refused as closed
-    const a = await person("owner@example.test"); const b = await person("second.person@example.test");
+    const a = await newInstallation();
+    // B signs in with another email (Supabase Auth keeps one account per email); the lock is taken and "closed" is checked
+    // before the email, so B still waits for A and is refused as closed
+    const b = await person(`second.person.${randomUUID().slice(0, 8)}@example.test`);
     await withSessions(db, 2, async ([sa, sb]) => {
       await sa.query("begin");
       const ra = (await sa.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r;
@@ -346,5 +369,20 @@ describe.skipIf(REMOTE)("AC-DIST-08 two concurrent first sign-ins on real Postgr
     });
     expect(await count(`org_admins where effective_to is null`)).toBe(1);
     expect(await count(`installation_decisions`)).toBe(1);
+  });
+
+  it.skipIf(!REMOTE)("the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds)", async () => {
+    for (let round = 0; round < 5; round++) {
+      const a = await newInstallation();
+      await withSessions(db, 2, async (sessions) => {
+        const rs = await Promise.all(sessions.map(async (s) =>
+          (await s.query<{ r: Json }>(call("first_owner", [a, randomUUID()]), [a, randomUUID()])).rows[0].r));
+        expect(rs.filter((r) => r.status === "admitted"), `round ${round}`).toHaveLength(1);
+        expect(rs.filter((r) => r.status === "refused"), `round ${round}`).toEqual([{ status: "refused", reason: "closed" }]);
+      });
+      expect(await count(`org_admins where effective_to is null`)).toBe(1);
+      expect(await count(`installation_decisions`)).toBe(1);
+      expect(await count(`users where admitted_at is not null`)).toBe(1);
+    }
   });
 });
