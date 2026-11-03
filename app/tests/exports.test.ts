@@ -146,10 +146,10 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
                     { criterion_id: "AC-02", result: "pass", summary: "deny ok", check_ref: "denial matrix" }]), null, U.demo, randomUUID(), ...(runs ? [JSON.stringify(runs)] : [])]);
 
   beforeAll(async () => {
-    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
     await rpc("add_member", [project, R, U.stephen, randomUUID()]);
     await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
-    await db.exec(`insert into users (id, email, admitted_at) values ('${W}', 'submitter@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${W}', 'submitter@example.test', now())`);
     await rpc("add_member", [project, W, U.stephen, randomUUID()]);
     const k = contract = await rpc("create_generation_contract", [project, rev.revision_id, "trace-slice", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.stephen, randomUUID()]);
     runIn = await runFor(k, "commit X", ["T-GUI01-03", "T-GUI01-04"]);
@@ -275,7 +275,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const v = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0];
     expect(v.runs).toEqual([hidden.run_manifest_id]);
     expect(v.scope_blockers).toEqual(v.acceptance_blockers);
-    expect(v.generated_scope.runs).toEqual([expect.objectContaining({ id: hidden.run_manifest_id, named: true, recorded_by: "reviewer@cyberskill.world",
+    expect(v.generated_scope.runs).toEqual([expect.objectContaining({ id: hidden.run_manifest_id, named: true, recorded_by: "reviewer@example.test",
       out_of_scope_tasks: ["T-ELSEWHERE-03"], source_matches: true })]);
   });
 
@@ -452,7 +452,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     expect((await again(first.delivery_id, R)).version).toBe(4);                   // R, declared on version 3, is now an owner
     // an owner who has left the project adds nothing (C-37 review of 7b6ecd62, nit 2)
     const Q = "00000000-0000-4000-8000-000000000009";
-    await db.exec(`insert into users (id, email, admitted_at) values ('${Q}', 'former@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${Q}', 'former@example.test', now())`);
     await rpc("add_member", [project, Q, U.stephen, randomUUID()]);
     expect((await again(first.delivery_id, U.demo, Q)).version).toBe(5);             // Q declared on version 5: an owner
     await rpc("remove_member", [project, Q, U.stephen, randomUUID()]);

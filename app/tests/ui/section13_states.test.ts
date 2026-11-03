@@ -59,7 +59,7 @@ const deliveryPage = (packageId: string, deliveryId: string) => page(DeliveryPag
 
 beforeAll(async () => {
   await boot();
-  await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await q("add_member", [state.project, R, U.stephen, rid()]);
   await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
   as(U.stephen);

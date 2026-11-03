@@ -5,8 +5,8 @@
 // origin but localhost (localhost without Secure passes). A cookie written without HttpOnly fails the same check.
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
-import { stringFromBase64URL } from "@supabase/ssr";
-import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie } from "./_harness";
+import { stringFromBase64URL, stringToBase64URL } from "@supabase/ssr";
+import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, sessionCookie, type TestSession } from "./_harness";
 import { LAST_USE_COOKIE, SESSION_IDLE_SECONDS, sessionCookieOptions, signLastUse } from "@/db/server";
 import { GET as signin } from "@/app/auth/signin/route";
 import { GET as callback } from "@/app/auth/callback/route";
@@ -97,6 +97,26 @@ for (const origin of ORIGINS) {
       expect(session.length).toBeGreaterThan(0);
       for (const c of session) expect(c.attrs.get("max-age")).toBe("0");
     });
+    // PR #425 review low 1: the other sign-out branches of the callback remove the session cookie the same way
+    for (const [why, reshape, landing] of [
+      ["a session with no session_id, sub or user id", (s: TestSession) => ({ ...s, access_token: `${s.access_token.split(".")[0]}.${stringToBase64URL(JSON.stringify({ aud: "authenticated" }))}.sig`, user: { ...s.user, id: undefined } }), "failed"],
+      ["an email outside the sign-in domain", (s: TestSession) => ({ ...s, user: { ...s.user, email: "someone@elsewhere.test" } }), "wrong-domain"],
+    ] as const) {
+      it(`callback: ${why} signs the browser out and removes every session cookie chunk`, async () => {
+        fresh();
+        vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+          const r = await auth.fetch(input, init);
+          return auth.calls.at(-1) === "POST /auth/v1/token?grant_type=pkce" && r.ok ? Response.json(reshape(await r.json())) : r;
+        });
+        const res = await callback(new Request(`${origin}/auth/callback?code=test-code`, { headers: { cookie: cookieHeader([verifier]) } }));
+        expect(res.headers.get("location")).toBe(`${origin}/?signin=${landing}`);
+        expect(auth.calls).toContain("POST /auth/v1/logout");
+        const cs = checkAll(res, origin);
+        const session = cs.filter((c) => c.name === AUTH_COOKIE || c.name.startsWith(`${AUTH_COOKIE}.`));
+        expect(session.length).toBeGreaterThan(0);
+        for (const c of session) expect(c.attrs.get("max-age")).toBe("0");
+      });
+    }
     it("sign-out: removals of the session cookie and the marker", async () => {
       fresh();
       const s = auth.issue(DEMO, "22222222-2222-4222-8222-222222222222");

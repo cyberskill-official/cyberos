@@ -27,7 +27,7 @@ describe("organization administration screens (audit4-F053)", () => {
     as(U.stephen);
     const html = await admin();
     expect(html).toContain('id="admission"');
-    expect(html).toMatch(/pending@cyberskill\.world[\s\S]*?<button[^>]*>Admit<\/button>/);
+    expect(html).toMatch(/pending@example\.test[\s\S]*?<button[^>]*>Admit<\/button>/);
     expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
     expect(html).toMatch(/aria-label="Approver of First project"/);
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
@@ -75,6 +75,6 @@ describe("organization administration screens (audit4-F053)", () => {
   it("the resume view's admission item links to the admission section (AC-36: every item links to its record)", async () => {
     const rv = await q("resume_view", [U.stephen]) as { admission: Item[] };
     expect(rv.admission.map((i) => i.kind)).toEqual(["admission"]);
-    expect(renderToStaticMarkup(ItemList({ items: rv.admission }))).toMatch(/<a href="\/admin#admission">Signed in, not yet admitted: pending@cyberskill\.world<\/a>/);
+    expect(renderToStaticMarkup(ItemList({ items: rv.admission }))).toMatch(/<a href="\/admin#admission">Signed in, not yet admitted: pending@example\.test<\/a>/);
   });
 });

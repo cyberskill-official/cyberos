@@ -7,7 +7,7 @@ import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
-import { when } from "@/ui/ItemList";
+import { ZONE, fromZoneInput, when } from "@/ui/ItemList";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -75,7 +75,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),
       evidence: ev.filter((e) => e.summary.trim()).map((e) => ({ criterion_id: e.criterion_id, result: e.result, summary: e.summary, check_ref: e.check_ref || null, object_sha256: e.object_sha256 || null,
-        performer: e.performer.trim() || null, observed_at: e.observed_at ? new Date(e.observed_at).toISOString() : null })),
+        performer: e.performer.trim() || null, observed_at: e.observed_at ? fromZoneInput(e.observed_at) : null })),
       runs: [...new Set([...named.filter((id) => forOutput.some((x) => x.id === id)), ...extraIds])], requestId });
     setBusy(false);
     if (!r.ok) { s.fail(refusal(r, "Not submitted: ")); return; }
@@ -135,7 +135,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               </td>
               <td>
                 <input value={e.performer} onChange={(x) => setE(i, { performer: x.target.value })} aria-label={`performer for ${e.criterion_id}`} placeholder="who observed it" />
-                <br /><input type="datetime-local" value={e.observed_at} onChange={(x) => setE(i, { observed_at: x.target.value })} aria-label={`observation time for ${e.criterion_id}`} />
+                <br /><input type="datetime-local" value={e.observed_at} onChange={(x) => setE(i, { observed_at: x.target.value })} aria-label={`observation time for ${e.criterion_id} (${ZONE})`} /> <small>{ZONE}</small>
               </td>
             </tr>))}
         </tbody></table>

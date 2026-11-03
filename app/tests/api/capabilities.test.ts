@@ -27,7 +27,7 @@ beforeAll(async () => {
   await boot(); const db = state.db!;
   q = async (fn, args) => (await db.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
   // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await q("add_member", [state.project, R, U.stephen, rid()]);
   await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
   const s = await approved("A");
