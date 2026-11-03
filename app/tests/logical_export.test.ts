@@ -12,7 +12,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { asRole, open, openLocal, seed, U, type Db } from "./db";
+import { asRole, open, openLocal, seed, U, withSessions, type Db } from "./db";
 // these tests time the export against budgets of tens of milliseconds, which measure the code only on PGlite: a hosted
 // database adds network round trips to every call (staging run 2026-11-02), so they run locally only
 const TIMED = it.skipIf(!!process.env.STAGING_DATABASE_URL);
@@ -87,6 +87,43 @@ describe("migration 0091: export_snapshot", () => {
     expect((await db.query<{ ok: boolean }>(`select has_function_privilege('service_role', 'export_snapshot()', 'EXECUTE') ok`)).rows[0].ok).toBe(true);
     expect((await db.query(`select provolatile, prosecdef from pg_proc where proname = 'export_snapshot'`)).rows).toEqual([{ provolatile: "s", prosecdef: true }]);
     await asRole(db, "authenticated", async () => { await expect(db.query(`select export_snapshot()`)).rejects.toThrow(/permission denied/); }, { sub: U.stephen });
+  });
+
+  // PR #357 review L-1 (snapshot-two-connection): PGlite is one session, so only a real database shows that every table is read
+  // in one snapshot. A table the test creates (and drops) sorts between projects and users; a third connection holds it locked,
+  // so the export waits there, after reading projects and before reading users, while a second connection commits a user and
+  // that user's project. (A sleeping row policy would not hold it: the function's owner bypasses row-level security.) The
+  // export must hold both rows or neither.
+  it.skipIf(!process.env.STAGING_DATABASE_URL)("real Postgres: a two-table write committed while the export runs is in both tables or in neither", async () => {
+    const id = randomUUID();
+    await db.exec(`create table public.snapshot_hook_probe (id int primary key)`);
+    try {
+      await withSessions(db, 3, async ([exporter, writer, locker]) => {
+        await locker.query(`begin`);
+        await locker.query(`lock table public.snapshot_hook_probe in access exclusive mode`);
+        const pending = exporter.query<{ r: Snapshot }>(`select export_snapshot() as r`);
+        const blocked = async () => (await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [locker.pid, exporter.pid])).rows[0].w;
+        for (let t = 0; !(await blocked()); t += 50) {   // the export waits at the probe table: projects read, users not yet
+          if (t > 20_000) throw new Error("the export never reached the probe table");
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await writer.query(`begin`);
+        await writer.query(`insert into users (id, email) values ($1, $2)`, [id, `snapshot.${id}@example.test`]);
+        await writer.query(`insert into projects (name, created_by) values ('Snapshot probe', $1)`, [id]);
+        await writer.query(`commit`);
+        expect(await blocked()).toBe(true);   // the write committed while the export was between the two tables
+        await locker.query(`commit`);
+        const snap = (await pending).rows[0].r;
+        const held = (name: string, col: string) => {
+          const t = snap.tables.find((x) => x.name === name)!; const i = t.columns.findIndex((c) => c.name === col);
+          return t.rows.filter((r) => r[i] === id).length;
+        };
+        const inUsers = held("users", "id"), inProjects = held("projects", "created_by");
+        expect([inUsers, inProjects], "users and projects rows of the concurrent write").toEqual(inUsers ? [1, 1] : [0, 0]);
+        expect(snap.tables.map((t) => t.name)).toContain("snapshot_hook_probe");
+      });
+    } finally { await db.exec(`drop table if exists public.snapshot_hook_probe`); }
+    expect((await db.query<{ n: number }>(`select count(*)::int n from pg_class where relname = 'snapshot_hook_probe'`)).rows[0].n).toBe(0);
   });
 
   it("lists every table of schema public by name, its columns in order and every row as text forms", async () => {

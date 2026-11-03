@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
-import { connectPool } from "../scripts/pg-connect.mjs";
+import { connectPool, isLocalHost } from "../scripts/pg-connect.mjs";
 
 /** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
 export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>; exec(sql: string): Promise<unknown>; close?: () => Promise<void> };
@@ -18,7 +18,11 @@ const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may t
  *  except inside asRole and withRollback, which pin one.
  *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
-  if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
+  // or a throwaway local Supabase stack, named host:port by THROWAWAY_DATABASE for that run only (never the shared local stack;
+  // local-realdb-2026-11-03): the reset below truncates every public table
+  const { hostname, port } = new URL(url);
+  const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(hostname) && `${hostname}:${port}` === process.env.THROWAWAY_DATABASE;
+  if (!url.includes(STAGING_REF) && !throwaway) throw new Error("refusing to run destructive tests against a non-staging database");
   const pool = connectPool(url, { max: 8 });
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
