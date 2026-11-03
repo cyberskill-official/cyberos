@@ -804,7 +804,8 @@ class StatusCheck(unittest.TestCase):
         # counted on disk, not from MANIFEST.md, which status.py counts too (#403 review L1)
         files = sum(1 for f in (self.root / "sdd/records/archive").glob("*.md") if f.name != "MANIFEST.md")
         self.assertRegex(out, rf"Records archive \(sdd/records/archive/MANIFEST.md\): {files} file\(s\), \d+ archived progress rows, SHA-256 OK")
-        ageless = lambda s: re.sub(r"\bopen +\d+d\b", "open", s)   # a run can cross an item's day boundary between the two
+        # a run can cross an item's day boundary between the two: Open items and Metrics both print ages
+        ageless = lambda s: re.sub(r"(median age|oldest) \d+ d", r"\1", re.sub(r"\bopen +\d+d\b", "open", s))
         for name in ("Open items", "Task board", "Untracked caveats", "Metrics", "Check summary"):
             self.assertEqual(ageless(self.section(out, name)), ageless(self.section(out0, name)), name)
         self.assertNotIn("id sequence has gaps", out)
