@@ -1853,8 +1853,9 @@ begin
   if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S adds a catalog entry (U-04)' using errcode = 'P0001'; end if;
   if coalesce(btrim(p_name), '') = '' or coalesce(btrim(p_model_id), '') = '' then
     raise exception 'ERR_UNPROCESSABLE: a catalog entry needs a name and a model id' using errcode = 'P0001'; end if;
-  if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') and p_runtime !~ '^cloud:[a-z0-9_-]+$' then
-    raise exception 'ERR_UNPROCESSABLE: runtime must be lmstudio, ollama or cloud:<provider>' using errcode = 'P0001'; end if;
+  -- Workstation runtimes only: a cloud entry needs its own cap, budget and cost (DEC-021: USD 0, no evaluation budget).
+  if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') then
+    raise exception 'ERR_UNPROCESSABLE: runtime must be lmstudio or ollama (a cloud profile needs its own cap and budget, DEC-021)' using errcode = 'P0001'; end if;
   if p_route_class is distinct from (case when p_runtime like 'cloud:%' then 'cloud' else 'local' end) then
     raise exception 'ERR_UNPROCESSABLE: route class must be local for a workstation runtime and cloud for a cloud provider' using errcode = 'P0001'; end if;
   if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluation_sha256 !~ '^[0-9a-f]{64}$' or p_evaluated_at is null then
