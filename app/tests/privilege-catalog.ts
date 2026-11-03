@@ -110,6 +110,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the seed load on the administration page, read by the server as the service role for S" },
   { kind: "function", object: "public.bootstrap_person(text, text)", since: "0098",
     reason: "resolves a recorded actor's email inside bootstrap_load" },
+  { kind: "function", object: "public.bootstrap_prov(uuid, uuid, text, uuid, text, uuid, timestamp with time zone, uuid, timestamp with time zone)", since: "0098",
+    reason: "writes one provenance row inside bootstrap_load" },
   { kind: "function", object: "public.bootstrap_at(text, text)", since: "0098",
     reason: "reads a recorded time inside bootstrap_load" },
 ];

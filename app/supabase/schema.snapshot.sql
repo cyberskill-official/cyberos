@@ -1759,7 +1759,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (206 names, 206 signatures): final definitions after all migrations
+-- Functions (207 names, 207 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2180,11 +2180,14 @@ GRANT EXECUTE ON FUNCTION public.bind_attachment(p_upload uuid, p_verified_size 
 CREATE OR REPLACE FUNCTION public.bootstrap_at(p text, p_where text)
  RETURNS timestamp with time zone
  LANGUAGE plpgsql
- IMMUTABLE
+ STABLE
  SET search_path TO 'public'
+ SET "TimeZone" TO 'UTC'
 AS $function$
 begin
-  if p is null or btrim(p) = '' then raise exception 'ERR_UNPROCESSABLE: % has no time', p_where using errcode = 'P0001'; end if;
+  if p is null or p !~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,6})?)?(Z|[+-]\d{2}(:?\d{2})?)$' then
+    raise exception 'ERR_UNPROCESSABLE: % needs a time in ISO 8601 with Z or an offset, not %', p_where, coalesce(p, '(none)') using errcode = 'P0001';
+  end if;
   return p::timestamptz;
 exception when invalid_datetime_format or datetime_field_overflow then
   raise exception 'ERR_UNPROCESSABLE: % has an unreadable time %', p_where, p using errcode = 'P0001';
@@ -2200,15 +2203,20 @@ CREATE OR REPLACE FUNCTION public.bootstrap_load(p_bundle jsonb, p_actor uuid, p
 AS $function$
 declare
   v_sha text; v_prev bootstrap_loads; v_load uuid := gen_random_uuid(); v_now timestamptz := now();
-  v_proj uuid; v_pkg uuid; v_rev uuid; v_prev_rev uuid; v_cur uuid; v_dec uuid; v_del uuid; v_sub uuid;
-  v_p jsonb; v_r jsonb; v_x jsonb; v_g jsonb; v_e jsonb; v_who uuid; v_at timestamptz; v_src text;
-  v_content_sha text; v_approver uuid; v_contrib boolean; v_ok boolean; v_n jsonb := '{}'::jsonb;
-  v_status text; v_crit text;
+  v_proj uuid; v_pkg uuid; v_rev uuid; v_prev_rev uuid; v_prev_status text; v_cur uuid; v_id uuid; v_del uuid; v_sub uuid;
+  v_p jsonb; v_r jsonb; v_x jsonb; v_g jsonb; v_who uuid; v_at timestamptz; v_src text; v_where text;
+  v_sha_c text; v_approver uuid; v_members uuid[] := '{}'; v_n jsonb; v_status text; v_crit text[]; v_ev text[];
+  v_keys text[] := '{}'; v_g1 jsonb; v_expect int; v_reviewer uuid; v_submitter uuid; v_blockers jsonb; v_rev_at timestamptz;
 begin
   perform maintenance_guard();
   lock table bootstrap_loads in exclusive mode;   -- one load at a time; a second waits and then sees the first
-  if p_bundle is null or jsonb_typeof(p_bundle) <> 'object' or p_bundle->>'schema' is distinct from 'sdd-seed/1' then
-    raise exception 'ERR_UNPROCESSABLE: the seed bundle must be an object of schema sdd-seed/1' using errcode = 'P0001';
+  if not is_org_admin(p_actor) then
+    raise exception 'ERR_FORBIDDEN: only an organization admin (S) loads the seed' using errcode = 'P0001';
+  end if;
+  if p_bundle is null or jsonb_typeof(p_bundle) <> 'object' or p_bundle->>'schema' is distinct from 'sdd-seed/1'
+     or jsonb_typeof(p_bundle->'project') is distinct from 'object' or jsonb_typeof(p_bundle->'packages') is distinct from 'array'
+     or coalesce(jsonb_typeof(p_bundle->'tasks'), 'array') <> 'array' or coalesce(btrim(p_bundle#>>'{project,name}'), '') = '' then
+    raise exception 'ERR_UNPROCESSABLE: the seed bundle must be an object of schema sdd-seed/1 with a named project, a packages array and a tasks array' using errcode = 'P0001';
   end if;
   v_sha := canonical_sha256(p_bundle);
   select * into v_prev from bootstrap_loads limit 1;
@@ -2216,141 +2224,183 @@ begin
     if v_prev.bundle_sha256 = v_sha then return v_prev.result || jsonb_build_object('status', 'already-loaded'); end if;
     raise exception 'ERR_CONFLICT: the seed is already loaded (bundle %); a load happens once', left(v_prev.bundle_sha256, 12) using errcode = 'P0001';
   end if;
-  if not is_org_admin(p_actor) then
-    raise exception 'ERR_FORBIDDEN: only an organization admin (S) loads the seed' using errcode = 'P0001';
-  end if;
 
-  -- the project, its members and its approver, as recorded
+  -- the project, its members and its approver, as recorded; every person named below must be one of these members
   v_who := bootstrap_person(p_bundle#>>'{project,created_by}', 'project.created_by');
   v_at := bootstrap_at(p_bundle#>>'{project,created_at}', 'project');
   insert into projects (name, created_at, created_by) values (p_bundle#>>'{project,name}', v_at, v_who) returning id into v_proj;
-  insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-    values (v_load, v_proj, 'projects', v_proj, coalesce(p_bundle->>'source_commit', 'seed'), v_who, v_at, p_actor, v_now);
-  for v_x in select * from jsonb_array_elements(coalesce(p_bundle#>'{project,members}', '[]'::jsonb)) loop
-    insert into memberships (project_id, user_id, effective_from, created_by)
-      values (v_proj, bootstrap_person(v_x #>> '{}', 'project.members'), v_at, v_who);
+  perform bootstrap_prov(v_load, v_proj, 'projects', v_proj, coalesce(p_bundle->>'source_commit', 'seed'), v_who, v_at, p_actor, v_now);
+  if coalesce(jsonb_typeof(p_bundle#>'{project,members}'), '') <> 'array' then
+    raise exception 'ERR_UNPROCESSABLE: project.members must list the members' using errcode = 'P0001';
+  end if;
+  for v_x in select * from jsonb_array_elements(p_bundle#>'{project,members}') loop
+    v_id := bootstrap_person(v_x #>> '{}', 'project.members');
+    if v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: project.members names % twice', v_x #>> '{}' using errcode = 'P0001'; end if;
+    v_members := v_members || v_id;
+    insert into memberships (project_id, user_id, effective_from, created_by) values (v_proj, v_id, v_at, v_who) returning id into v_id;
+    perform bootstrap_prov(v_load, v_proj, 'memberships', v_id, 'project.members', v_who, v_at, p_actor, v_now);
   end loop;
   v_approver := bootstrap_person(p_bundle#>>'{project,approver}', 'project.approver');
-  insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_at, v_who);
+  if not v_approver = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the approver % is not a project member', p_bundle#>>'{project,approver}' using errcode = 'P0001'; end if;
+  insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_at, v_who) returning id into v_id;
+  perform bootstrap_prov(v_load, v_proj, 'approver_assignments', v_id, 'project.approver', v_who, v_at, p_actor, v_now);
 
-  for v_p in select * from jsonb_array_elements(coalesce(p_bundle->'packages', '[]'::jsonb)) loop
-    v_who := bootstrap_person(v_p->>'created_by', 'package ' || coalesce(v_p->>'key', '?'));
-    v_at := bootstrap_at(v_p->>'created_at', 'package ' || coalesce(v_p->>'key', '?'));
+  for v_p in select * from jsonb_array_elements(p_bundle->'packages') loop
+    if coalesce(btrim(v_p->>'key'), '') = '' or v_p->>'key' = any(v_keys) or coalesce(btrim(v_p->>'title'), '') = ''
+       or jsonb_typeof(v_p->'revisions') is distinct from 'array' or coalesce(jsonb_typeof(v_p->'gate2'), 'array') <> 'array' then
+      raise exception 'ERR_UNPROCESSABLE: a package needs a unique key, a title, a revisions array and a gate2 array (%)', coalesce(v_p->>'key', '(no key)') using errcode = 'P0001';
+    end if;
+    v_keys := v_keys || (v_p->>'key');
+    v_who := bootstrap_person(v_p->>'created_by', 'package ' || (v_p->>'key'));
+    v_at := bootstrap_at(v_p->>'created_at', 'package ' || (v_p->>'key'));
     insert into packages (project_id, title, created_at, created_by) values (v_proj, v_p->>'title', v_at, v_who) returning id into v_pkg;
-    insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-      values (v_load, v_proj, 'packages', v_pkg, coalesce(v_p->>'key', 'seed'), v_who, v_at, p_actor, v_now);
-    v_prev_rev := null; v_cur := null;
-    for v_r in select * from jsonb_array_elements(coalesce(v_p->'revisions', '[]'::jsonb)) order by (value->>'rev')::int loop
-      v_who := bootstrap_person(v_r->>'created_by', format('%s rev %s', v_p->>'key', v_r->>'rev'));
-      v_at := bootstrap_at(v_r->>'created_at', format('%s rev %s', v_p->>'key', v_r->>'rev'));
-      v_content_sha := canonical_sha256(v_r->'content');
+    perform bootstrap_prov(v_load, v_proj, 'packages', v_pkg, v_p->>'key', v_who, v_at, p_actor, v_now);
+    v_prev_rev := null; v_prev_status := null; v_cur := null; v_g1 := '{}'::jsonb; v_expect := 1;
+    for v_r in select * from jsonb_array_elements(v_p->'revisions') order by (value->>'rev')::int loop
+      v_where := format('%s rev %s', v_p->>'key', v_r->>'rev');
+      if (v_r->>'rev')::int is distinct from v_expect or jsonb_typeof(v_r->'content') is distinct from 'object' then
+        raise exception 'ERR_UNPROCESSABLE: % : revisions are numbered 1, 2, … without gaps and each has its content', v_where using errcode = 'P0001';
+      end if;
+      v_expect := v_expect + 1;
+      v_who := bootstrap_person(v_r->>'created_by', v_where);
+      if not v_who = any(v_members) then raise exception 'ERR_UNPROCESSABLE: % was created by a non-member', v_where using errcode = 'P0001'; end if;
+      v_rev_at := bootstrap_at(v_r->>'created_at', v_where);
+      v_sha_c := canonical_sha256(v_r->'content');
       v_g := v_r->'gate1';
-      if v_g is not null and jsonb_typeof(v_g) = 'object' and v_g->>'verdict' = 'approve' then
-        v_src := coalesce(v_g->>'source', format('%s rev %s gate 1', v_p->>'key', v_r->>'rev'));
-        -- C-11 as recorded: an approver who contributed needs another member's review of the same content
-        v_contrib := exists (select 1 from jsonb_array_elements(coalesce(v_r->'contributions', '[]'::jsonb)) c
-                             where lower(c->>'human') = lower(v_g->>'actor'));
-        v_ok := exists (select 1 from jsonb_array_elements(coalesce(v_r->'reviews', '[]'::jsonb)) w
-                        where lower(w->>'reviewer') <> lower(v_g->>'actor') and coalesce((w->>'blocking')::int, 0) = 0);
-        if v_contrib and not v_ok then
-          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has no review by another member, and its approver contributed: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
-        end if;
-        v_status := 'approved';
-      else
-        v_status := 'draft';
+      if v_g is not null and jsonb_typeof(v_g) <> 'null' and v_g->>'verdict' is distinct from 'approve' then
+        raise exception 'ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)', v_where, v_g->>'verdict' using errcode = 'P0001';
+      end if;
+      v_status := case when v_g is not null and jsonb_typeof(v_g) = 'object' then 'approved' else 'draft' end;
+      if v_status = 'approved' and v_prev_rev is not null and v_prev_status <> 'approved' then
+        raise exception 'ERR_UNPROCESSABLE: % is approved on a predecessor that was never approved', v_where using errcode = 'P0001';
       end if;
       insert into package_revisions (package_id, project_id, rev, predecessor_id, content, content_sha256, status, created_at, created_by)
-        values (v_pkg, v_proj, (v_r->>'rev')::int, v_prev_rev, v_r->'content', v_content_sha, v_status, v_at, v_who) returning id into v_rev;
-      insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-        values (v_load, v_proj, 'package_revisions', v_rev, format('%s rev %s', v_p->>'key', v_r->>'rev'), v_who, v_at, p_actor, v_now);
+        values (v_pkg, v_proj, (v_r->>'rev')::int, v_prev_rev, v_r->'content', v_sha_c, 'draft', v_rev_at, v_who) returning id into v_rev;
+      perform bootstrap_prov(v_load, v_proj, 'package_revisions', v_rev, v_where, v_who, v_rev_at, p_actor, v_now);
       for v_x in select * from jsonb_array_elements(coalesce(v_r->'contributions', '[]'::jsonb)) loop
-        v_who := bootstrap_person(v_x->>'human', 'contribution ' || coalesce(v_x->>'source', '?'));
+        v_id := bootstrap_person(v_x->>'human', 'contribution ' || coalesce(v_x->>'source', v_where));
+        if not v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: contribution % names a non-member', coalesce(v_x->>'source', v_where) using errcode = 'P0001'; end if;
         insert into contributions (revision_id, project_id, human_id, kind, agent_label, subject_sha256, created_at, created_by)
-          values (v_rev, v_proj, v_who, v_x->>'kind', nullif(v_x->>'agent_label', ''), v_content_sha, v_at, v_who) returning id into v_dec;
-        insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-          values (v_load, v_proj, 'contributions', v_dec, coalesce(v_x->>'source', 'seed'), v_who, v_at, p_actor, v_now);
+          values (v_rev, v_proj, v_id, v_x->>'kind', nullif(v_x->>'agent_label', ''), v_sha_c, v_rev_at, v_id) returning id into v_del;
+        perform bootstrap_prov(v_load, v_proj, 'contributions', v_del, coalesce(v_x->>'source', v_where), v_id, v_rev_at, p_actor, v_now);
       end loop;
       for v_x in select * from jsonb_array_elements(coalesce(v_r->'reviews', '[]'::jsonb)) loop
-        v_who := bootstrap_person(v_x->>'reviewer', 'review ' || coalesce(v_x->>'source', '?'));
-        v_at := bootstrap_at(v_x->>'at', 'review ' || coalesce(v_x->>'source', '?'));
-        insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, blocking_count, examined, created_at)
-          values (v_rev, v_proj, v_who, v_content_sha, coalesce((v_x->>'blocking')::int, 0), v_x->>'examined', v_at) returning id into v_dec;
-        insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-          values (v_load, v_proj, 'reviews', v_dec, coalesce(v_x->>'source', 'seed'), v_who, v_at, p_actor, v_now);
+        v_src := coalesce(v_x->>'source', v_where || ' review');
+        v_id := bootstrap_person(v_x->>'reviewer', 'review ' || v_src);
+        if not v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: review % names a non-member', v_src using errcode = 'P0001'; end if;
+        if coalesce(v_x->>'blocking', '0') !~ '^\d+$' then raise exception 'ERR_UNPROCESSABLE: review % : blocking must be a count', v_src using errcode = 'P0001'; end if;
+        v_at := bootstrap_at(v_x->>'at', 'review ' || v_src);
+        insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined, created_at)
+          values (v_rev, v_proj, v_id, v_sha_c, coalesce(v_x->'findings', '[]'::jsonb), (coalesce(v_x->>'blocking', '0'))::int, v_x->>'examined', v_at) returning id into v_del;
+        perform bootstrap_prov(v_load, v_proj, 'reviews', v_del, v_src, v_id, v_at, p_actor, v_now);
       end loop;
       if v_status = 'approved' then
+        v_src := coalesce(v_g->>'source', v_where || ' gate 1');
         v_who := bootstrap_person(v_g->>'actor', 'Gate 1 ' || v_src);
         v_at := bootstrap_at(v_g->>'at', 'Gate 1 ' || v_src);
+        -- the evidence of a Gate 1 approval, as gate1_approve requires it: the designated approver, ready content with a declared
+        -- contribution, no review with a blocking finding, and another member's review when the approver contributed (C-09, C-11)
+        if v_who <> v_approver then raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is not by the designated approver', v_src using errcode = 'P0001'; end if;
+        if v_at < v_rev_at or v_at <= coalesce((select max((value)::timestamptz) from jsonb_each_text(v_g1)), '-infinity') then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is dated before its revision or before the package''s previous approval', v_src using errcode = 'P0001';
+        end if;
+        v_blockers := readiness_blockers(v_r->'content', v_rev);
+        if jsonb_array_length(v_blockers) > 0 then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is on content that was not ready: %', v_src, v_blockers using errcode = 'P0001';
+        end if;
+        if exists (select 1 from reviews where revision_id = v_rev and blocking_count > 0) then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has a review with a blocking finding: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
+        end if;
+        if exists (select 1 from contributions where revision_id = v_rev and human_id = v_who)
+           and not exists (select 1 from reviews where revision_id = v_rev and reviewer_id <> v_who) then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has no review by another member, and its approver contributed: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
+        end if;
+        update package_revisions set status = 'approved' where id = v_rev;
         insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, decided_at, request_id, rationale)
-          values (v_proj, v_pkg, v_rev, 1, 'approve', v_content_sha, v_who, v_at, gen_random_uuid(), nullif(btrim(coalesce(v_g->>'rationale', '')), ''))
-          returning id into v_dec;
-        insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-          values (v_load, v_proj, 'decisions', v_dec, v_src, v_who, v_at, p_actor, v_now);
+          values (v_proj, v_pkg, v_rev, 1, 'approve', v_sha_c, v_who, v_at, gen_random_uuid(), nullif(btrim(coalesce(v_g->>'rationale', '')), ''))
+          returning id into v_id;
+        perform bootstrap_prov(v_load, v_proj, 'decisions', v_id, v_src, v_who, v_at, p_actor, v_now);
         if v_cur is not null then update package_revisions set status = 'superseded' where id = v_cur; end if;
-        v_cur := v_rev;
+        v_cur := v_rev; v_g1 := v_g1 || jsonb_build_object(v_r->>'rev', v_at);
       end if;
-      v_prev_rev := v_rev;
+      v_prev_rev := v_rev; v_prev_status := v_status;
     end loop;
     if v_cur is not null then update packages set current_approved_revision = v_cur where id = v_pkg; end if;
 
-    -- Gate 2: the delivery, its one submission with its evidence, the reviewer's assessments, then the decision
+    -- Gate 2: the delivery, its submission with declarations, evidence and the evidence reviewer's review and assessments, then the
+    -- decision; the product's own acceptance check (acceptance_blockers_unscoped) must pass on what was loaded
     for v_g in select * from jsonb_array_elements(coalesce(v_p->'gate2', '[]'::jsonb)) loop
       v_src := coalesce(v_g->>'source', v_p->>'key' || ' gate 2');
-      select id, content_sha256 into v_rev, v_content_sha from package_revisions where package_id = v_pkg and rev = (v_g->>'revision')::int and status in ('approved', 'superseded');
-      if v_rev is null then
-        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % names a revision of % that is not approved', v_src, v_p->>'key' using errcode = 'P0001';
-      end if;
-      if coalesce(v_g#>>'{delivery,manifest_sha256}', '') !~ '^[0-9a-f]{64}$' or v_g->'review' is null
-         or lower(coalesce(v_g#>>'{review,reviewer}', '')) = lower(coalesce(v_g->>'actor', ''))
-         or exists (select 1 from jsonb_array_elements(coalesce((select content->'criteria' from package_revisions where id = v_rev), '[]'::jsonb)) c
-                    where not exists (select 1 from jsonb_array_elements(coalesce(v_g->'evidence', '[]'::jsonb)) e
-                                      where e->>'criterion_id' = c->>'id' and e->>'result' = 'pass' and coalesce(e->>'report_sha256', '') ~ '^[0-9a-f]{64}$')) then
-        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % lacks its evidence (a delivery manifest digest, passing evidence with a report digest for every criterion, a review by another member): an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
-      end if;
-      v_who := bootstrap_person(v_g#>>'{delivery,submitter}', 'delivery of ' || v_src);
-      v_at := bootstrap_at(v_g#>>'{delivery,submitted_at}', 'delivery of ' || v_src);
-      insert into deliveries (project_id, package_id, title, created_at, created_by) values (v_proj, v_pkg, v_g#>>'{delivery,title}', v_at, v_who) returning id into v_del;
-      insert into submissions (delivery_id, project_id, package_id, version, revision_id, revision_sha256, output_ref, tool_label, note, submitter_id, content_sha256, request_id, created_at)
-        values (v_del, v_proj, v_pkg, 1, v_rev, v_content_sha, v_g#>>'{delivery,commit}', 'seed', 'manifest ' || (v_g#>>'{delivery,manifest_sha256}'), v_who,
-                canonical_sha256(v_g->'delivery'), gen_random_uuid(), v_at) returning id into v_sub;
-      insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-        values (v_load, v_proj, 'deliveries', v_del, v_src, v_who, v_at, p_actor, v_now), (v_load, v_proj, 'submissions', v_sub, v_src, v_who, v_at, p_actor, v_now);
-      for v_e in select * from jsonb_array_elements(v_g->'evidence') loop
-        insert into evidence_items (submission_id, project_id, criterion_id, result, summary, check_ref)
-          values (v_sub, v_proj, v_e->>'criterion_id', v_e->>'result', v_e->>'summary',
-                  coalesce(v_e->>'check_ref', 'check') || ' report-sha256:' || (v_e->>'report_sha256')) returning id into v_dec;
-        insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-          values (v_load, v_proj, 'evidence_items', v_dec, v_src, v_who, v_at, p_actor, v_now);
-      end loop;
-      v_who := bootstrap_person(v_g#>>'{review,reviewer}', 'review of ' || v_src);
-      v_at := bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src);
-      for v_crit in select distinct e->>'criterion_id' from jsonb_array_elements(v_g->'evidence') e loop
-        insert into assessments (submission_id, project_id, criterion_id, version, verdict, rationale, assessor_id, request_id, created_at)
-          values (v_sub, v_proj, v_crit, 1, 'satisfied', 'as recorded in ' || coalesce(v_g#>>'{review,source}', 'the review'), v_who, gen_random_uuid(), v_at)
-          returning id into v_dec;
-        insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-          values (v_load, v_proj, 'assessments', v_dec, coalesce(v_g#>>'{review,source}', v_src), v_who, v_at, p_actor, v_now);
-      end loop;
-      v_who := bootstrap_person(v_g->>'actor', 'Gate 2 ' || v_src);
       v_at := bootstrap_at(v_g->>'at', 'Gate 2 ' || v_src);
+      select id, content_sha256 into v_rev, v_sha_c from package_revisions where package_id = v_pkg and rev = (v_g->>'revision')::int and status in ('approved', 'superseded');
+      -- current at the time of the verdict: approved before it, and no later revision approved by then (AC-14)
+      if v_rev is null or (v_g1->>(v_g->>'revision'))::timestamptz >= v_at
+         or exists (select 1 from jsonb_each_text(v_g1) e where e.key::int > (v_g->>'revision')::int and e.value::timestamptz <= v_at) then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % names a revision of % that was not the current approved one at its time', v_src, v_p->>'key' using errcode = 'P0001';
+      end if;
+      v_who := bootstrap_person(v_g->>'actor', 'Gate 2 ' || v_src);
+      v_submitter := bootstrap_person(v_g#>>'{delivery,submitter}', 'delivery of ' || v_src);
+      v_reviewer := bootstrap_person(v_g#>>'{review,reviewer}', 'review of ' || v_src);
+      v_crit := revision_criteria(v_rev);
+      select coalesce(array_agg(distinct e->>'criterion_id'), '{}') into v_ev from jsonb_array_elements(coalesce(v_g->'evidence', '[]'::jsonb)) e;
+      if v_who <> v_approver or not v_submitter = any(v_members) or not v_reviewer = any(v_members)
+         or v_reviewer in (v_who, v_submitter) or coalesce(v_g#>>'{delivery,manifest_sha256}', '') !~ '^[0-9a-f]{64}$'
+         or coalesce(btrim(v_g#>>'{review,examined}'), '') = '' or cardinality(v_crit) = 0
+         or not (v_crit <@ v_ev and v_ev <@ v_crit)
+         or exists (select 1 from jsonb_array_elements(v_g->'evidence') e where e->>'result' <> 'pass' or coalesce(e->>'report_sha256', '') !~ '^[0-9a-f]{64}$')
+         or jsonb_typeof(v_g#>'{delivery,declarations}') is distinct from 'array' then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % lacks its evidence (by the designated approver; a delivery manifest digest; declarations; passing evidence with a report digest for exactly the revision''s criteria; a review by a member who is neither the approver nor the submitter): an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
+      end if;
+      v_rev_at := bootstrap_at(v_g#>>'{delivery,submitted_at}', 'delivery of ' || v_src);
+      insert into deliveries (project_id, package_id, title, created_at, created_by) values (v_proj, v_pkg, v_g#>>'{delivery,title}', v_rev_at, v_submitter) returning id into v_del;
+      insert into submissions (delivery_id, project_id, package_id, version, revision_id, revision_sha256, output_ref, tool_label, note, submitter_id, content_sha256, request_id, created_at)
+        values (v_del, v_proj, v_pkg, 1, v_rev, v_sha_c, v_g#>>'{delivery,commit}', 'seed', 'manifest ' || (v_g#>>'{delivery,manifest_sha256}'), v_submitter,
+                canonical_sha256(v_g->'delivery'), gen_random_uuid(), v_rev_at) returning id into v_sub;
+      perform bootstrap_prov(v_load, v_proj, 'deliveries', v_del, v_src, v_submitter, v_rev_at, p_actor, v_now);
+      perform bootstrap_prov(v_load, v_proj, 'submissions', v_sub, v_src, v_submitter, v_rev_at, p_actor, v_now);
+      for v_x in select * from jsonb_array_elements(v_g#>'{delivery,declarations}') loop
+        v_id := bootstrap_person(v_x->>'human', 'declaration of ' || v_src);
+        if not v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: a declaration of % names a non-member', v_src using errcode = 'P0001'; end if;
+        insert into submission_declarations (submission_id, project_id, human_id, role, agent_label) values (v_sub, v_proj, v_id, v_x->>'role', nullif(v_x->>'agent_label', '')) returning id into v_del;
+        perform bootstrap_prov(v_load, v_proj, 'submission_declarations', v_del, v_src, v_id, v_rev_at, p_actor, v_now);
+      end loop;
+      for v_x in select * from jsonb_array_elements(v_g->'evidence') loop
+        insert into evidence_items (submission_id, project_id, criterion_id, result, summary, check_ref)
+          values (v_sub, v_proj, v_x->>'criterion_id', 'pass', v_x->>'summary', coalesce(v_x->>'check_ref', 'check') || ' report-sha256:' || (v_x->>'report_sha256')) returning id into v_del;
+        perform bootstrap_prov(v_load, v_proj, 'evidence_items', v_del, v_src, v_submitter, v_rev_at, p_actor, v_now);
+      end loop;
+      v_rev_at := bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src);
+      insert into submission_reviews (submission_id, project_id, reviewer_id, subject_sha256, examined, request_id, created_at)
+        values (v_sub, v_proj, v_reviewer, (select content_sha256 from submissions where id = v_sub), v_g#>>'{review,examined}', gen_random_uuid(), v_rev_at) returning id into v_del;
+      perform bootstrap_prov(v_load, v_proj, 'submission_reviews', v_del, coalesce(v_g#>>'{review,source}', v_src), v_reviewer, v_rev_at, p_actor, v_now);
+      foreach v_src in array v_crit loop
+        insert into assessments (submission_id, project_id, criterion_id, version, verdict, rationale, assessor_id, request_id, created_at)
+          values (v_sub, v_proj, v_src, 1, 'satisfied', 'as recorded in ' || coalesce(v_g#>>'{review,source}', 'the review'), v_reviewer, gen_random_uuid(), v_rev_at)
+          returning id into v_del;
+        perform bootstrap_prov(v_load, v_proj, 'assessments', v_del, coalesce(v_g#>>'{review,source}', 'review'), v_reviewer, v_rev_at, p_actor, v_now);
+      end loop;
+      v_src := coalesce(v_g->>'source', v_p->>'key' || ' gate 2');
+      v_blockers := acceptance_blockers_unscoped(v_sub);
+      if jsonb_array_length(v_blockers) > 0 then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % fails the acceptance check as loaded: %', v_src, v_blockers using errcode = 'P0001';
+      end if;
       insert into decisions (project_id, package_id, revision_id, gate, verdict, subject_sha256, actor_id, decided_at, request_id, submission_id, generated_scope, rationale)
-        values (v_proj, v_pkg, v_rev, 2, 'accept', v_content_sha, v_who, v_at, gen_random_uuid(), v_sub, v_g->'generated_scope', nullif(btrim(coalesce(v_g->>'rationale', '')), ''))
-        returning id into v_dec;
-      insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-        values (v_load, v_proj, 'decisions', v_dec, v_src, v_who, v_at, p_actor, v_now);
+        values (v_proj, v_pkg, v_rev, 2, 'accept', v_sha_c, v_who, v_at, gen_random_uuid(), v_sub, v_g->'generated_scope', nullif(btrim(coalesce(v_g->>'rationale', '')), ''))
+        returning id into v_id;
+      perform bootstrap_prov(v_load, v_proj, 'decisions', v_id, v_src, v_who, v_at, p_actor, v_now);
     end loop;
   end loop;
 
   -- tasks: reported progress, never acceptance
   for v_x in select * from jsonb_array_elements(coalesce(p_bundle->'tasks', '[]'::jsonb)) loop
-    select id into v_pkg from packages where project_id = v_proj and id in (select row_id from bootstrap_provenance where row_table = 'packages' and source_ref = v_x->>'package' and load_id = v_load);
+    select row_id into v_pkg from bootstrap_provenance where load_id = v_load and row_table = 'packages' and source_ref = v_x->>'package';
     if v_pkg is null then raise exception 'ERR_UNPROCESSABLE: task % names an unknown package %', v_x->>'id', v_x->>'package' using errcode = 'P0001'; end if;
     v_who := bootstrap_person(v_x->>'by', 'task ' || coalesce(v_x->>'id', '?'));
+    if not v_who = any(v_members) then raise exception 'ERR_UNPROCESSABLE: task % was reported by a non-member', v_x->>'id' using errcode = 'P0001'; end if;
     v_at := bootstrap_at(v_x->>'at', 'task ' || coalesce(v_x->>'id', '?'));
     insert into progress_reports (package_id, project_id, task_ref, status, note, created_at, created_by)
-      values (v_pkg, v_proj, v_x->>'id', v_x->>'status', v_x->>'note', v_at, v_who) returning id into v_dec;
-    insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
-      values (v_load, v_proj, 'progress_reports', v_dec, coalesce(v_x->>'source', v_x->>'id'), v_who, v_at, p_actor, v_now);
+      values (v_pkg, v_proj, v_x->>'id', v_x->>'status', v_x->>'note', v_at, v_who) returning id into v_id;
+    perform bootstrap_prov(v_load, v_proj, 'progress_reports', v_id, coalesce(v_x->>'source', v_x->>'id'), v_who, v_at, p_actor, v_now);
   end loop;
 
   select coalesce(jsonb_object_agg(row_table, n), '{}'::jsonb) into v_n
@@ -2395,6 +2445,18 @@ begin
   return v;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.bootstrap_person(p_email text, p_where text) TO service_role;
+
+-- bootstrap_prov
+CREATE OR REPLACE FUNCTION public.bootstrap_prov(p_load uuid, p_project uuid, p_table text, p_row uuid, p_source text, p_actor uuid, p_at timestamp with time zone, p_by uuid, p_now timestamp with time zone)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
+  values (p_load, p_project, p_table, p_row, p_source, p_actor, p_at, p_by, p_now);
+$function$;
+GRANT EXECUTE ON FUNCTION public.bootstrap_prov(p_load uuid, p_project uuid, p_table text, p_row uuid, p_source text, p_actor uuid, p_at timestamp with time zone, p_by uuid, p_now timestamp with time zone) TO service_role;
 
 -- bootstrap_provenance_of
 CREATE OR REPLACE FUNCTION public.bootstrap_provenance_of(p_project uuid, p_table text, p_row uuid, p_actor uuid)

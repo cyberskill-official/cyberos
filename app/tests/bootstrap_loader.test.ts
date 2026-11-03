@@ -35,10 +35,11 @@ const bundle = () => ({
         reviews: [{ reviewer: REVIEWER, examined: "SYNTHETIC: the v2 diff", blocking: 0, at: "2026-10-05T04:00:00Z", source: "DEC-910" }],
         gate1: { verdict: "approve", actor: APPROVER, at: "2026-10-05T06:00:00Z", rationale: null, source: "DEC-911" } }],
       gate2: [{ revision: 2, verdict: "accept", actor: APPROVER, at: "2026-10-20T08:00:00Z", rationale: "SYNTHETIC: evidence matches", source: "DEC-920",
-        delivery: { title: "SYNTHETIC delivery", commit: "d".repeat(40), manifest_sha256: H("e"), submitter: APPROVER, submitted_at: "2026-10-19T08:00:00Z" },
+        delivery: { title: "SYNTHETIC delivery", commit: "d".repeat(40), manifest_sha256: H("e"), submitter: APPROVER, submitted_at: "2026-10-19T08:00:00Z",
+          declarations: [{ human: APPROVER, role: "contributor", agent_label: "coding agent" }] },
         evidence: crit.map((c) => ({ criterion_id: c.id, result: "pass", summary: `SYNTHETIC: ${c.id} passed`, check_ref: "vitest", report_sha256: H("f") })),
         generated_scope: { applies: false, condition: "not_applicable", coverage_version: H("a"), changed_units: ["app/src"] },
-        review: { reviewer: REVIEWER, at: "2026-10-20T02:00:00Z", source: "DEC-919" } }] },
+        review: { reviewer: REVIEWER, examined: "SYNTHETIC: the delivery manifest and its evidence", at: "2026-10-20T02:00:00Z", source: "DEC-919" } }] },
     { key: "SYN-02", title: "SYNTHETIC package two (draft only)", created_at: "2026-10-03T03:00:00Z", created_by: APPROVER, revisions: [
       { rev: 1, content: content("SYNTHETIC draft"), created_at: "2026-10-03T04:00:00Z", created_by: APPROVER, contributions: [], reviews: [], gate1: null }],
       gate2: [] }],
@@ -82,6 +83,54 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
+  it("refuses gate verdicts not by the designated approver, and people who are not members (review H1)", async () => {
+    const outsiderEmail = (await db.query<{ email: string }>(`select email from users where id = $1`, [U.outsider])).rows[0].email;
+    const cases: Array<[string, (b: ReturnType<typeof bundle>) => void]> = [
+      ["gate 1 by an outsider", (b) => { b.packages[0].revisions[0].gate1!.actor = outsiderEmail; }],
+      ["gate 2 by the reviewer", (b) => { b.packages[0].gate2[0].actor = REVIEWER; }],
+      ["approver not a member", (b) => { b.project.members = [REVIEWER]; }],
+      ["review by a non-member", (b) => { b.packages[0].revisions[0].reviews[0].reviewer = outsiderEmail; }],
+    ];
+    for (const [name, cut] of cases) { const b = bundle(); cut(b); await expect(load(b), name).rejects.toThrow(/ERR_UNPROCESSABLE/); }
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("refuses an approval on content that was not ready or had no contribution, and an acceptance with no criteria (review H2)", async () => {
+    const noContrib = bundle(); noContrib.packages[0].revisions[0].contributions = []; noContrib.packages[0].revisions[0].reviews = [];
+    await expect(load(noContrib)).rejects.toThrow(/not ready: .*no contribution declared/);
+    const noCrit = bundle(); (noCrit.packages[0].revisions[0].content as Json).criteria = [];
+    await expect(load(noCrit)).rejects.toThrow(/not ready: .*no criteria/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("compares people, not email spellings; a blocking review stops the approval (review M1, M2)", async () => {
+    const spaced = bundle(); spaced.packages[0].revisions[0].reviews[0].reviewer = ` ${APPROVER.toUpperCase()} `;
+    await expect(load(spaced)).rejects.toThrow(/no review by another member/);
+    const blocking = bundle(); (blocking.packages[0].revisions[0].reviews as Json[]).push({ reviewer: REVIEWER, examined: "SYNTHETIC second look", blocking: 2, at: "2026-10-02T05:30:00Z", source: "DEC-903" });
+    await expect(load(blocking)).rejects.toThrow(/blocking finding/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("refuses an acceptance of a superseded revision, unknown or failed evidence, and a reviewer who submitted (review M3, M4, M6)", async () => {
+    const stale = bundle(); stale.packages[0].gate2[0].revision = 1;
+    await expect(load(stale)).rejects.toThrow(/not the current approved one/);
+    const extra = bundle(); (extra.packages[0].gate2[0].evidence as Json[]).push({ criterion_id: "AC-X", result: "pass", summary: "SYNTHETIC", check_ref: "x", report_sha256: H("f") });
+    await expect(load(extra)).rejects.toThrow(/lacks its evidence/);
+    const failed = bundle(); (failed.packages[0].gate2[0].evidence as Json[])[0].result = "fail";
+    await expect(load(failed)).rejects.toThrow(/lacks its evidence/);
+    const self = bundle(); self.packages[0].gate2[0].delivery.submitter = REVIEWER;
+    await expect(load(self)).rejects.toThrow(/lacks its evidence/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("reads times as ISO 8601 with an offset, the same whatever the session's time zone (review M7)", async () => {
+    for (const t of ["now", "infinity", "2026-10-02 06:00"]) {
+      const b = bundle(); b.packages[0].revisions[0].gate1!.at = t;
+      await expect(load(b), t).rejects.toThrow(/ISO 8601/);
+    }
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
   it("loads once: original actors and times kept, drafts stay drafts, the later approval supersedes, provenance for every row", async () => {
     const r = await load(bundle());
     expect(r).toMatchObject({ status: "loaded" });
@@ -99,11 +148,13 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("evidence_items e join submissions s on s.id = e.submission_id where s.project_id = $1", [pid])).toBe(2);
     expect(await count("assessments where project_id = $1 and verdict = 'satisfied' and assessor_id = $2", [pid, U.demo])).toBe(2);
     // every row the load wrote has its provenance, with the source, the original actor and time, and the loader
-    const missing = await count(`(select 'decisions' t, id from decisions where project_id = $1 union all select 'package_revisions', id from package_revisions where project_id = $1
-      union all select 'packages', id from packages where project_id = $1 union all select 'reviews', id from reviews where project_id = $1
-      union all select 'contributions', id from contributions where project_id = $1 union all select 'progress_reports', id from progress_reports where project_id = $1) x
-      where not exists (select 1 from bootstrap_provenance p where p.row_table = x.t and p.row_id = x.id)`, [pid]);
+    const tables = ["projects", "memberships", "approver_assignments", "packages", "package_revisions", "contributions", "reviews", "decisions",
+      "deliveries", "submissions", "submission_declarations", "submission_reviews", "evidence_items", "assessments", "progress_reports"];
+    const union = tables.map((t) => t === "projects" ? `select 'projects' t, id from projects where id = $1` : `select '${t}' t, id from ${t} where project_id = $1`).join(" union all ");
+    const missing = await count(`(${union}) x where not exists (select 1 from bootstrap_provenance p where p.row_table = x.t and p.row_id = x.id)`, [pid]);
     expect(missing).toBe(0);
+    const sub = (await db.query<{ id: string }>(`select submission_id as id from decisions where project_id = $1 and gate = 2`, [pid])).rows[0].id;
+    expect((await db.query<{ r: unknown[] }>(`select acceptance_blockers_unscoped($1) as r`, [sub])).rows[0].r).toEqual([]);
     const p = (await db.query<Json>(`select source_ref, original_actor, original_at, loaded_by from bootstrap_provenance where source_ref = 'DEC-911'`)).rows[0];
     expect(p).toMatchObject({ source_ref: "DEC-911", original_actor: U.stephen, loaded_by: U.stephen });
     expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-05T06:00:00.000Z");
