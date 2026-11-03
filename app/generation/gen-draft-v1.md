@@ -40,7 +40,10 @@ Write these three files into `/work/out`, with these exact names. Nothing else i
   `created_by uuid not null`, `created_at timestamptz not null default now()`. At most one accepted row per
   (`draft_id`, `version`), enforced by the schema. Every save inserts a row; rows are never updated or deleted.
 - Row-level security enabled on both tables; a `select` policy lets a caller read rows only when
-  `is_current_member(project_id, auth.uid())`. No policy allows direct writes. `auth.uid()` is provided by the platform.
+  `is_current_member(project_id, auth.uid())`. No policy allows direct writes. `auth.uid()` is provided by the platform,
+  which grants the table privileges to its client roles `anon` and `authenticated`, so row-level security is the control:
+  every other table the migration creates also has row-level security enabled, any view is created
+  `with (security_invoker = true)`, and `save_draft` is the only `security definer` function the migration creates.
 - Function `save_draft(p_project uuid, p_draft uuid, p_expected_version integer, p_content jsonb, p_actor uuid, p_request_id uuid) returns jsonb`,
   `security definer`, `set search_path = public`:
   - **Idempotent by request id:** a request id seen before returns the response recorded for it and writes nothing.

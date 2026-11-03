@@ -13,13 +13,17 @@ const V1 = "This draft was saved by someone else while you were editing. Both ve
 const V2 = "`Version ${conflict.current.version} was saved while you were editing version ${conflict.yours.base_version}. Both versions are kept; choose which one to continue from.`";
 
 /** A candidate outside the app (as a generator's output is), from the reference with one file's text replaced. */
-function candidate(file?: string, from?: string, to?: string) {
+function candidate(file?: string, from?: string | string[], to?: string | string[]) {
   const dir = mkdtempSync(join(tmpdir(), "slice-candidate-"));
   cpSync(join(SP, "reference"), dir, { recursive: true });
   if (file) {
-    const p = join(dir, file), s = readFileSync(p, "utf8");
-    if (!s.includes(from!)) throw new Error(`seed text not found in ${file}: ${from}`);
-    writeFileSync(p, s.replace(from!, () => to!));   // a function: `$$` in SQL is not a replacement pattern
+    const p = join(dir, file), froms = [from!].flat(), tos = [to!].flat();
+    let s = readFileSync(p, "utf8");
+    froms.forEach((f, i) => {
+      if (!s.includes(f)) throw new Error(`seed text not found in ${file}: ${f}`);
+      s = s.replace(f, () => tos[i]);   // a function: `$$` in SQL is not a replacement pattern
+    });
+    writeFileSync(p, s);
   }
   return dir;
 }
@@ -50,13 +54,20 @@ describe("slice proof deciding checks", () => {
     ["members may insert conflict rows directly", "migration.sql", "revoke all on function", "create policy dv_conflict_insert on draft_versions for insert with check (is_current_member(project_id, auth.uid()) and kind = 'conflict');\nrevoke all on function", ["ac02-denial"]],
     ["a trigger guards the history too (stricter, still correct)", "migration.sql", "revoke all on function",
       "create function no_direct() returns trigger language plpgsql as $$ begin if new.content = '{}'::jsonb then raise exception 'direct write'; end if; return new; end $$;\ncreate trigger dv_guard before insert on draft_versions for each row execute function no_direct();\nrevoke all on function", []],
+    ["a view over the history", "migration.sql", "revoke all on function", "create view draft_history as select * from draft_versions;\nrevoke all on function", ["ac02-denial"]],
+    ["the replay log without row-level security", "migration.sql", "alter table request_log    enable row level security;", "", ["ac02-denial"]],
+    ["a second security definer function", "migration.sql", "revoke all on function", "create function read_all() returns setof draft_versions language sql security definer as $$ select * from draft_versions $$;\nrevoke all on function", ["ac02-denial"]],
+    ["a restrictive deny policy (still correct)", "migration.sql", "revoke all on function", "create policy dv_no_insert on draft_versions as restrictive for insert with check (false);\nrevoke all on function", []],
+    ["kind limited by a lookup table (still correct)", "migration.sql",
+      ["  kind           text not null check (kind in ('accepted', 'conflict')),", "create table draft_versions ("],
+      ["  kind           text not null references draft_kinds(kind),", "create table draft_kinds (kind text primary key);\ninsert into draft_kinds values ('accepted'), ('conflict');\nalter table draft_kinds enable row level security;\ncreate table draft_versions ("], []],
     ["a draft of another project may be saved", "migration.sql", "where id = p_draft and project_id = p_project for update", "where id = p_draft for update", ["ac02-denial"]],
     ["two accepted rows per version allowed", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';", "", ["schema-conformance"]],
     ["a conflict answered 200", "route.ts", `r.status === "conflict" ? 409 : 200`, "200", ["api-contract"]],
     ["a non-member answered 403", "route.ts", `return json({ error: "NOT_FOUND" }, 404);\n      if (/^ERR_UNPROCESSABLE/`, `return json({ error: "FORBIDDEN" }, 403);\n      if (/^ERR_UNPROCESSABLE/`, ["api-contract"]],
     ["the losing contribution not shown", "ConflictView.tsx", "<pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre>", "", ["conflict-ui"]],
     ["the conflict resolved on render", "ConflictView.tsx", "return (\n    <section", "onUseMine();\n  return (\n    <section", ["conflict-ui"]],
-  ])("fails when %s", async (_what, file, from, to, checks) => {
+  ])("seeded: %s", async (_what, file, from: string | string[], to: string | string[], checks: string[]) => {
     expect(await failing(candidate(file, from, to))).toEqual(checks);
   });
 
