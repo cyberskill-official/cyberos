@@ -13,7 +13,7 @@ type View = {
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   records: { claim: number }; events: { claim: number }; actors: { unmapped: string[] }; imported_by: string; created_at: string };
-const when = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Saigon", dateStyle: "medium", timeStyle: "short" });
+import { when } from "@/ui/ItemList";
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
 // route whose transition function checks the role again; this page only reads org_admin_view (S only).

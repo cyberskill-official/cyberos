@@ -8,6 +8,7 @@ import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
+import { when } from "@/ui/ItemList";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
 type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };
 type Migration = { id: string; adapter: string; step: string; from_version: string; to_version: string; report_sha256: string; report: { ok?: boolean; summary?: Record<string, number> }; by: string; at: string };
@@ -57,7 +58,7 @@ export function AdapterSettings({ projectId, view: v }: { projectId: string; vie
       <ul>{v.adapters.map((c) => <Row key={c.adapter} projectId={projectId} c={c} isApprover={v.is_approver} shipped={v.shipped} migrations={v.migrations ?? []} />)}</ul>
       {!v.is_approver && <p><small>Only the designated approver changes adapter settings.</small></p>}
       {v.history.length > 0 && <details><summary>Configuration history ({v.history.length})</summary><ul>{v.history.map((h, i) =>
-        <li key={i}><small>{NAMES[h.adapter] ?? h.adapter} settings version {h.generation}: {h.enabled ? "enabled" : "off"}{h.compatible === false ? " (incompatible)" : ""} — {h.by}, {new Date(h.at).toLocaleString()}</small></li>)}</ul></details>}
+        <li key={i}><small>{NAMES[h.adapter] ?? h.adapter} settings version {h.generation}: {h.enabled ? "enabled" : "off"}{h.compatible === false ? " (incompatible)" : ""} — {h.by}, {when(h.at)}</small></li>)}</ul></details>}
     </Panel>
   );
 }

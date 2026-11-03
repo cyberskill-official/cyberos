@@ -7,6 +7,7 @@ import type { GeneratedScope } from "@/domain/deliveries";
 import type { EvidenceReviewer } from "@/domain/membership";
 import { noNamedRun, runStanding } from "@/ui/outcomes";
 import { Plain, findingLabel } from "@/ui/refusal";
+import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -63,16 +64,16 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
-      <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {new Date(v.evidence_reviewer.since).toLocaleString()} — never a declared contributor, the submitter or the approver.</>
+      <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
         : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {v.submissions.map((s) => (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
-          {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {new Date(s.decision.decided_at).toLocaleString()} — exact content {sha(s.decision.subject_sha256)}.{" "}
+          {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
-          <p>Submitted by {s.submitter} on {new Date(s.at).toLocaleString()} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
+          <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
           <table><thead><tr><th>criterion</th><th>claimed result</th><th>summary</th><th>check</th><th>attachment</th></tr></thead><tbody>
             {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{e.object_sha256 ? <EvidenceLink projectId={v.delivery.project_id} sha={e.object_sha256} criterion={e.criterion_id} /> : "—"}</td></tr>)}
@@ -84,7 +85,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           </tbody></table>
           {s.findings.length > 0 && <><p><strong>Findings</strong></p><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
-              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({new Date(h.at).toLocaleString()})</small></li>)}</ul>}</li>))}</ul></>}
+              {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
           {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
             : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />

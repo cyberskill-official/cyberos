@@ -3,7 +3,8 @@
 // (migration 0060) and the routes answer 503 with the same reason, which every action control shows as its refusal.
 import type { MaintenanceState } from "@/domain/maintenance";
 
-export const whenLocal = (at: string) => new Date(at).toLocaleString("en-GB", { timeZone: "Asia/Saigon", dateStyle: "medium", timeStyle: "short" });
+import { when as whenLocal } from "@/ui/ItemList";
+export { whenLocal };
 
 export function MaintenanceBanner({ state }: { state: MaintenanceState | null }) {
   if (!state?.active) return null;

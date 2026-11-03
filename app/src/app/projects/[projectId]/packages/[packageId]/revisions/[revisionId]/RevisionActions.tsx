@@ -12,6 +12,7 @@ import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/She
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
 import { Plain, refusal, ruleName } from "@/ui/refusal";
+import { when } from "@/ui/ItemList";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -70,7 +71,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       <Panel title="Readiness (checks add no gate)">
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
         {rev.status === "draft" && <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/ready`, { subjectSha256: subject, requestId: rid() }), "Marked ready.")} disabled={v.readiness_blockers.length > 0}>Mark ready for Gate 1</button>}
-        {rev.ready_at && <p>Ready since {new Date(rev.ready_at).toLocaleString()}</p>}
+        {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </Panel>
       <Panel title="Accountable contributors (humans; agent identity is not attribution)">
         {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
@@ -86,7 +87,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
         <ul>{v.reviews.map((r) => { const who = v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
-            {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${new Date(f.resolution.at).toLocaleString()}: ${f.resolution.text}`}</span>
+            {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
               : <strong>{f.severity === "blocking" ? "open (blocks Gate 1)" : "open"}</strong>}
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
@@ -111,7 +112,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
         </Panel>)}
       <Panel title="Gate 1">
         {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on this exact content once it is ready.</p>}
-        <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {new Date(d.decided_at).toLocaleString()} on {sha(d.subject_sha256)}{" "}
+        <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
           <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
