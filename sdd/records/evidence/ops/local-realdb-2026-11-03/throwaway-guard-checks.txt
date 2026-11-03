@@ -1,0 +1,10 @@
+commit tested: 479e9f22b46f3cfdc581aadf794f0ff0292a2073
+guard checks against 127.0.0.1:56422 (throwaway), tests/first_owner.test.ts as the probe
+----
+1. database not yet marked throwaway (cyberos.throwaway unset):
+refusing to reset a local database not marked throwaway (alter database postgres set cyberos.throwaway = 'on')
+2. URL with ?host=localhost override:
+refusing a throwaway database URL whose query names host, hostaddr or port
+3. URL with ?port=54322 override (the shared stack's port):
+refusing a throwaway database URL whose query names host, hostaddr or port
+setup step (as supabase_admin): alter database postgres set cyberos.throwaway = 'on' -> ALTER DATABASE

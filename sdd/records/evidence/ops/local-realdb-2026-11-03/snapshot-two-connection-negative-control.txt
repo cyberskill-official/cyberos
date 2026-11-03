@@ -1,18 +1,18 @@
-commit tested: bed97c38481898e66234f8c65efaa0e80f87447d (branch impl/realdb-checks)
-date: 2026-11-03T13:58:36Z
-database: throwaway local Supabase stack project_id cyberos-track1, db 127.0.0.1:55422 (redacted to host:port)
+commit tested: 479e9f22b46f3cfdc581aadf794f0ff0292a2073 (branch impl/realdb-checks)
+date: 2026-11-03T14:09:32Z
+database: throwaway local Supabase stack project_id cyberos-track2, db 127.0.0.1:56422 (redacted to host:port), marked cyberos.throwaway=on
 images: public.ecr.aws/supabase/postgres:17.11.0.002 public.ecr.aws/supabase/gotrue:v2.197.0 public.ecr.aws/supabase/storage-api:v1.79.28
 server: PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
 migrations applied (supabase db reset): 99 (0001..0099)
 supabase CLI: 2.119.0
-command: STAGING_DATABASE_URL=<127.0.0.1:55422> THROWAWAY_DATABASE=127.0.0.1:55422 npx vitest run --reporter=verbose tests/logical_export.test.ts -t two-table (negative control: export_snapshot altered to VOLATILE for this run; expected to fail)
+command: STAGING_DATABASE_URL=<127.0.0.1:56422> THROWAWAY_DATABASE=127.0.0.1:56422 npx vitest run --reporter=verbose tests/logical_export.test.ts -t two-table (negative control: export_snapshot altered to VOLATILE for this run; expected to fail)
 ----
 
  RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/agent-a64d67780d12c7acf/app
 
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER
- × tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 93ms
-   → users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ 1, 1 ]
+ × tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 88ms
+   → users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported
@@ -46,25 +46,25 @@ command: STAGING_DATABASE_URL=<127.0.0.1:55422> THROWAWAY_DATABASE=127.0.0.1:554
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
  FAIL  tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither
-AssertionError: users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ 1, 1 ]
+AssertionError: users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
 
 - Expected
 + Received
 
   [
-    1,
--   1,
-+   0,
+-   0,
++   1,
+    0,
   ]
 
- ❯ tests/logical_export.test.ts:122:90
-    120|         };
-    121|         const inUsers = held("users", "id"), inProjects = held("projec…
-    122|         expect([inUsers, inProjects], "users and projects rows of the …
+ ❯ tests/logical_export.test.ts:124:90
+    122|         const inUsers = held("users", "id"), inProjects = held("projec…
+    123|         // neither: the STABLE function reads every table in the calli…
+    124|         expect([inUsers, inProjects], "users and projects rows of the …
        |                                                                                          ^
-    123|         expect(snap.tables.map((t) => t.name)).toContain("snapshot_hoo…
-    124|       });
- ❯ withSessions tests/db.ts:191:5
+    125|         expect(snap.tables.map((t) => t.name)).toContain("snapshot_hoo…
+    126|       });
+ ❯ withSessions tests/db.ts:200:5
  ❯ tests/logical_export.test.ts:101:7
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
@@ -72,8 +72,8 @@ AssertionError: users and projects rows of the concurrent write: expected [ 1, +
 
  Test Files  1 failed (1)
       Tests  1 failed | 30 skipped (31)
-   Start at  20:58:37
-   Duration  454ms (transform 68ms, setup 0ms, import 113ms, tests 227ms, environment 0ms)
+   Start at  21:09:33
+   Duration  448ms (transform 64ms, setup 0ms, import 106ms, tests 223ms, environment 0ms)
 
 exit: 1
 ALTER FUNCTION
