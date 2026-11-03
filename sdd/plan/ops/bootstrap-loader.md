@@ -24,7 +24,6 @@ Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (wi
 { "schema": "sdd-seed/1", "source_commit": "<40-hex>",
   "project": { "name": "...", "created_at": "<time>", "created_by": "<email>", "approver": "<email>", "members": ["<email>", …],
                "evidence_reviewer": { "email": "<email>", "at": "<time>", "by": "<S email>", "source": "DEC-…" } },
-  "people": [ { "email": "...", "display_name": "..." } ],
   "packages": [ { "key": "SDD-GUI-01", "title": "...",
       "revisions": [ { "rev": 1, "predecessor": null | <rev>, "created_at": "<time>", "created_by": "<email>", "content": { ...package_revisions.content shape... },
           "approved_subject": { "commit": "<40-hex>", "files": { "<path>": "<sha256>" } },
@@ -38,7 +37,7 @@ Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (wi
           "assessments": [ { "criterion_id": "AC-..", "verdict": "satisfied", "rationale": "...", "at": "<time>", "source": "DEC-204" } ],
           "generated_scope": { "applies": false, "condition": "not_applicable", "coverage_version": "<64-hex>", "changed_units": [ … ] },
           "review": { "reviewer": "<email>", "examined": "...", "at": "<time>", "source": "DEC-204" } } ] } ],
-  "tasks": [ { "id": "T-…", "package": "SDD-…", "status": "reported complete|…", "completion": "PRG-…", "binding": "PRG-…", "commit": "<40-hex>" } ] }
+  "tasks": [ { "id": "T-…", "package": "SDD-…", "status": "reported complete|…", "note": "...", "at": "<time>", "by": "<email>", "source": "PRG-…" } ] }
 ```
 
 Tasks are carried as progress reports with their completion and binding rows (progress is reported, never accepted).

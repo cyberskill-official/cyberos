@@ -161,6 +161,19 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
+  it("follow-up review: the reviewer's latest word decides, assessments in time order; reviews and revisions not before their parent", async () => {
+    const lastNo = bundle(); const as = lastNo.packages[0].gate2[0].assessments as Json[];
+    as.unshift({ criterion_id: "AC-1", verdict: "not_satisfied", rationale: "SYNTHETIC: looked again", at: "2026-10-20T05:00:00Z", source: "DEC-919" });
+    await expect(load(lastNo)).rejects.toThrow(/lacks its evidence/);
+    const sameTime = bundle(); (sameTime.packages[0].gate2[0].assessments as Json[]).push({ criterion_id: "AC-1", verdict: "satisfied", rationale: "SYNTHETIC: twice", at: "2026-10-20T03:00:00Z", source: "DEC-919" });
+    await expect(load(sameTime)).rejects.toThrow(/two assessments of one criterion at one time/);
+    const early = bundle(); early.packages[0].revisions[0].reviews[0].at = "2026-10-01T00:00:00Z";
+    await expect(load(early)).rejects.toThrow(/before its revision/);
+    const revEarly = bundle(); revEarly.packages[0].revisions[0].created_at = "2026-10-01T03:01:00Z";
+    await expect(load(revEarly)).rejects.toThrow(/before its package/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
   it("reads times as ISO 8601 with an offset, the same whatever the session's time zone (review M7)", async () => {
     for (const t of ["now", "infinity", "2026-10-02 06:00", "2026-10-02T24:00:00Z", "2026-10-02T06:00:00+99"]) {
       const b = bundle(); b.packages[0].revisions[0].gate1!.at = t;

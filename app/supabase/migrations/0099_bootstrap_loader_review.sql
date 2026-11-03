@@ -9,6 +9,8 @@
 --   replaces the current approved revision directly, as gate1_approve requires (M4);
 -- - times: the records' own form "2026-10-01 03:18 +07" is read, nothing dated after the load, packages not before their project;
 --   generated scope must be "not applicable" against an inventory version (the only statement the seed carries).
+-- Follow-up review 5750000454: assessments are versioned in time order per criterion, and the latest must be satisfied (N1);
+-- a revision is not dated before its package, nor a review before its revision.
 -- tests/bootstrap_loader.test.ts.
 
 create or replace function bootstrap_at(p text, p_where text) returns timestamptz
@@ -105,6 +107,9 @@ begin
       v_who := bootstrap_person(v_r->>'created_by', v_where);
       if not v_who = any(v_members) then raise exception 'ERR_UNPROCESSABLE: % was created by a non-member', v_where using errcode = 'P0001'; end if;
       v_rev_at := bootstrap_at(v_r->>'created_at', v_where);
+      if v_rev_at < (select created_at from packages where id = v_pkg) then
+        raise exception 'ERR_UNPROCESSABLE: % is dated before its package', v_where using errcode = 'P0001';
+      end if;
       if v_prev_rev is not null and v_rev_at < (select created_at from package_revisions where id = v_prev_rev) then
         raise exception 'ERR_UNPROCESSABLE: % is dated before the revision it follows', v_where using errcode = 'P0001';
       end if;
@@ -140,6 +145,7 @@ begin
         if not v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: review % names a non-member', v_src using errcode = 'P0001'; end if;
         if coalesce(v_x->>'blocking', '0') !~ '^\d+$' then raise exception 'ERR_UNPROCESSABLE: review % : blocking must be a count', v_src using errcode = 'P0001'; end if;
         v_at := bootstrap_at(v_x->>'at', 'review ' || v_src);
+        if v_at < v_rev_at then raise exception 'ERR_UNPROCESSABLE: review % is dated before its revision', v_src using errcode = 'P0001'; end if;
         insert into reviews (revision_id, project_id, reviewer_id, subject_sha256, findings, blocking_count, examined, created_at)
           values (v_rev, v_proj, v_id, v_sha_c, coalesce(v_x->'findings', '[]'::jsonb),
                   -- as record_review counts it (0083): at least the findings listed as blocking
@@ -204,7 +210,8 @@ begin
          or exists (select 1 from jsonb_array_elements(v_g->'evidence') e where e->>'result' is distinct from 'pass' or coalesce(e->>'report_sha256', '') !~ '^[0-9a-f]{64}$')
          or v_g#>>'{generated_scope,condition}' is distinct from 'not_applicable' or coalesce(v_g#>>'{generated_scope,coverage_version}', '') !~ '^[0-9a-f]{64}$'
          or v_evrev is null or jsonb_typeof(v_g->'assessments') is distinct from 'array'
-         or exists (select 1 from unnest(v_crit) c where not exists (select 1 from jsonb_array_elements(v_g->'assessments') a where a->>'criterion_id' = c and a->>'verdict' = 'satisfied'))
+         or exists (select 1 from unnest(v_crit) c where coalesce((select a->>'verdict' from jsonb_array_elements(v_g->'assessments') a where a->>'criterion_id' = c
+                                                                    order by bootstrap_at(a->>'at', 'assessment of ' || v_src) desc limit 1), '') <> 'satisfied')
          or exists (select 1 from jsonb_array_elements(v_g->'assessments') a where not a->>'criterion_id' = any(v_crit))
          or jsonb_typeof(v_g#>'{delivery,declarations}') is distinct from 'array' then
         raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % lacks its evidence (by the designated approver; a delivery manifest digest; declarations; passing evidence with a report digest for exactly the revision''s criteria; a review by a member who is neither the approver nor the submitter; the designated evidence reviewer''s satisfied assessment of every criterion; generated scope not applicable against an inventory version): an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
@@ -241,7 +248,10 @@ begin
       if v_evrev in (v_who, v_submitter) or exists (select 1 from submission_declarations where submission_id = v_sub and human_id = v_evrev) then
         raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : the evidence reviewer is the approver, the submitter or declared (REQ-ACC-07)', v_src using errcode = 'P0001';
       end if;
-      for v_x in select * from jsonb_array_elements(v_g->'assessments') loop
+      if exists (select 1 from jsonb_array_elements(v_g->'assessments') a group by a->>'criterion_id', a->>'at' having count(*) > 1) then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % records two assessments of one criterion at one time', v_src using errcode = 'P0001';
+      end if;
+      for v_x in select value from jsonb_array_elements(v_g->'assessments') order by value->>'criterion_id', bootstrap_at(value->>'at', 'assessment of ' || v_src) loop
         v_at := bootstrap_at(v_x->>'at', 'assessment of ' || v_src);
         if v_at < (select created_at from submissions where id = v_sub) or v_at > bootstrap_at(v_g->>'at', 'Gate 2 ' || v_src) or v_at < v_ev_from then
           raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : an assessment is dated outside its delivery and verdict, or before the reviewer was designated', v_src using errcode = 'P0001';
