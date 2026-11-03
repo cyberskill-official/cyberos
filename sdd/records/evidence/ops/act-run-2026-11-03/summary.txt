@@ -1,0 +1,64 @@
+# act run of .github/workflows/sdd-gate.yml, job gate (all seven jobs), 2026-11-03
+start 2026-11-03T12:09:07+0700, end 2026-11-03T12:23:13+0700 (wall clock, Apple Silicon, OrbStack 29.8.2, linux/amd64 emulated per .actrc)
+act version 0.2.94
+command: DOCKER_HOST=unix://$HOME/.orbstack/run/docker.sock act pull_request -W .github/workflows/sdd-gate.yml -j gate -e event.json --env-file /dev/null --secret-file /dev/null --artifact-server-path=<dir>
+note: act ignores --artifact-server-path in the project .actrc ("this flag is not allowed in a project .actrc")
+
+[sdd gate/governed paths]   ✅  Success - Set up job
+[sdd gate/governed paths]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [1.901249958s]
+[sdd gate/governed paths]   ✅  Success - Main Governed paths (the change stays inside the paths SDD governs) [1.903196541s]
+[sdd gate/governed paths]   ✅  Success - Complete job
+[sdd gate/governed paths] 🏁  Job succeeded
+[sdd gate/secret preflight]   ✅  Success - Set up job
+[sdd gate/secret preflight]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [2.489416416s]
+[sdd gate/secret preflight]   ✅  Success - Main Secret scan (gitleaks, checksum-verified release binary) [17.305822375s]
+[sdd gate/secret preflight]   ✅  Success - Complete job
+[sdd gate/secret preflight] 🏁  Job succeeded
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Set up job
+[sdd gate/semgrep                  ]   ✅  Success - Set up job
+[sdd gate/records and tool tests   ]   ✅  Success - Set up job
+[sdd gate/app and quality checks   ]   ✅  Success - Set up job
+[sdd gate/records and tool tests   ]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [4.488540417s]
+[sdd gate/semgrep                  ]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [4.564688416s]
+[sdd gate/records and tool tests   ]   ✅  Success - Main gitleaks for the scan tests (checksum-verified release binary) [2.984948s]
+[sdd gate/records and tool tests   ]   ✅  Success - Main No backup files (T-QUAL01-03; the same find as sdd/tools/precheck.sh, REC-AUDIT-004 F-069) [98.214333ms]
+[sdd gate/records and tool tests   ]   ✅  Success - Main No tracked source file is matched by an ignore rule (LSN-002; precheck.sh also checks untracked ones) [153.766958ms]
+[sdd gate/records and tool tests   ]   ✅  Success - Main Records check [4.472642667s]
+[sdd gate/records and tool tests   ]   ✅  Success - Main Generated status blocks are current [227.236417ms]
+[sdd gate/records and tool tests   ]   ✅  Success - Main Stored test reports verify (ADR-007 §8, T-EVID01-02) [306.455791ms]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [3.142756625s]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Main gitleaks for the scan tests (checksum-verified release binary) [2.485176583s]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Main actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 [22.547532125s]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Main Did the change touch more than sdd/records/ or app/? [287.687375ms]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Main Records check on Python 3.10 [7.824371292s]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Post actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 [1.024322584s]
+[sdd gate/tool tests on Python 3.10]   ✅  Success - Complete job
+[sdd gate/tool tests on Python 3.10] 🏁  Job succeeded
+[sdd gate/app and quality checks   ]   ✅  Success - Main actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 [10.59385075s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main Did the change touch app/ or this workflow? [381.566875ms]
+[sdd gate/semgrep                  ]   ✅  Success - Main Semgrep (free OSS engine and community rules, no account; DEC-071; T-QUAL01-01) [1m51.432786834s]
+[sdd gate/semgrep                  ]   ✅  Success - Complete job
+[sdd gate/semgrep                  ] 🏁  Job succeeded
+[sdd gate/app and quality checks   ]   ✅  Success - Main actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 [17.619466667s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main Dependency audit (high and critical fail) [1.3390265s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main Install (one npm ci for every check below) [27.6247025s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main ESLint (warnings fail; T-QUAL01-01) [14.648089583s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main Schema snapshot is current (migrations on PGlite; T-QUAL01-02) [10.521423541s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main gitleaks for the report scan (checksum-verified release binary), when the change touches app/ or this workflow [3.215241792s]
+[sdd gate/app and quality checks   ]   |  Test Files  147 passed | 1 skipped (148)
+[sdd gate/app and quality checks   ]   |       Tests  1299 passed | 10 skipped (1309)
+[sdd gate/app and quality checks   ]   ✅  Success - Main Typecheck and Vitest (PGlite), when the change touches app/ or this workflow [3m28.751975542s]
+[sdd gate/app and quality checks   ]   ✅  Success - Main Report [340.23425ms]
+[sdd gate/app and quality checks   ]   ❗  ::error::Failed to CreateArtifact: Failed to make request after 5 attempts: Unexpected end of JSON input
+[sdd gate/app and quality checks   ]   ❌  Failure - Main actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a [29.294794417s]
+[sdd gate/app and quality checks   ]   ✅  Success - Complete job
+[sdd gate/app and quality checks   ] 🏁  Job failed
+[sdd gate/records and tool tests   ]   ✅  Success - Main Status-check, review-evidence, evidence, kit and release-note tests (seeded faults must fail) [12m25.721334875s]
+[sdd gate/records and tool tests   ]   ✅  Success - Complete job
+[sdd gate/records and tool tests   ] 🏁  Job succeeded
+[sdd gate/gate                     ]   ✅  Success - Set up job
+[sdd gate/gate                     ]   ❌  Failure - Main Every required job succeeded [52.453709ms]
+[sdd gate/gate                     ]   ✅  Success - Complete job
+[sdd gate/gate                     ] 🏁  Job failed
+Error: Job 'app and quality checks' failed
+act exit 1
