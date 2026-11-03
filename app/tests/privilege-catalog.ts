@@ -106,6 +106,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "S loads the seed once through the service role (app/scripts/bootstrap-load.mjs); a client call would choose its own actor" },
   { kind: "function", object: "public.bootstrap_provenance_of(uuid, text, uuid, uuid)", since: "0098",
     reason: "the GUI's provenance line, read by the server as the service role for a member or S" },
+  { kind: "function", object: "public.bootstrap_load_view(uuid)", since: "0098",
+    reason: "the seed load on the administration page, read by the server as the service role for S" },
   { kind: "function", object: "public.bootstrap_person(text, text)", since: "0098",
     reason: "resolves a recorded actor's email inside bootstrap_load" },
   { kind: "function", object: "public.bootstrap_at(text, text)", since: "0098",

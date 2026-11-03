@@ -50,7 +50,7 @@ beforeAll(async () => {
   await db.exec(`update users set email = '${APPROVER}' where id = '${U.stephen}'; update users set email = '${REVIEWER}' where id = '${U.demo}';
     insert into org_admins (user_id, created_by) select '${U.stephen}', '${U.stephen}' where not exists (select 1 from org_admins where user_id = '${U.stephen}');`);
 }, 120_000);
-afterAll(async () => { await db?.close(); });
+afterAll(async () => { await db?.close?.(); });
 
 describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => {
   it("refuses a non-S actor and a bundle of another schema, writing nothing", async () => {
@@ -118,6 +118,13 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("bootstrap_loads")).toBe(1);
   });
 
+  it("S reads the load on the administration page; anyone else is refused", async () => {
+    const v = (await db.query<{ r: Json }>(`select bootstrap_load_view($1) as r`, [U.stephen])).rows[0].r;
+    expect(v).toMatchObject({ loaded: true, project: "SYNTHETIC seed project", loaded_by: APPROVER });
+    expect((v.rows as Record<string, number>).decisions).toBe(3);
+    await expect(db.query(`select bootstrap_load_view($1)`, [U.demo])).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+
   it("provenance and loads are history: update and delete are refused", async () => {
     await withRollback(db, async () => {
       await expect(db.query(`update bootstrap_provenance set source_ref = 'X'`)).rejects.toThrow(/immutable/);
@@ -130,7 +137,7 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
       await withRollback(db, async () => {
         await expect(asRole(db, role, () => db.query(`select bootstrap_load('{}'::jsonb, '${U.stephen}', '${randomUUID()}')`))).rejects.toThrow(/permission denied/);
       });
-    for (const o of ["public.bootstrap_loads", "public.bootstrap_provenance", "public.bootstrap_load(jsonb, uuid, uuid)", "public.bootstrap_provenance_of(uuid, text, uuid, uuid)"])
+    for (const o of ["public.bootstrap_loads", "public.bootstrap_provenance", "public.bootstrap_load(jsonb, uuid, uuid)", "public.bootstrap_provenance_of(uuid, text, uuid, uuid)", "public.bootstrap_load_view(uuid)"])
       expect(NO_CLIENT_ACCESS.some((e) => e.object === o), o).toBe(true);
     expect(PRIVILEGE_CATALOG).toBeDefined();
     const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;

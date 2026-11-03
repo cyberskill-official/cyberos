@@ -1759,7 +1759,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (205 names, 205 signatures): final definitions after all migrations
+-- Functions (206 names, 206 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2361,6 +2361,23 @@ begin
   return jsonb_build_object('status', 'loaded', 'project_id', v_proj, 'bundle_sha256', v_sha, 'rows', v_n);
 end $function$;
 GRANT EXECUTE ON FUNCTION public.bootstrap_load(p_bundle jsonb, p_actor uuid, p_request_id uuid) TO service_role;
+
+-- bootstrap_load_view
+CREATE OR REPLACE FUNCTION public.bootstrap_load_view(p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v jsonb;
+begin
+  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only an organization admin (S) sees the seed load' using errcode = 'P0001'; end if;
+  select jsonb_build_object('loaded', true, 'bundle_sha256', l.bundle_sha256, 'source_commit', l.source_commit, 'project', p.name,
+                            'rows', l.result->'rows', 'loaded_at', l.loaded_at, 'loaded_by', u.email)
+    into v from bootstrap_loads l join projects p on p.id = l.project_id join users u on u.id = l.loaded_by limit 1;
+  return coalesce(v, jsonb_build_object('loaded', false));
+end $function$;
+GRANT EXECUTE ON FUNCTION public.bootstrap_load_view(p_actor uuid) TO service_role;
 
 -- bootstrap_person
 CREATE OR REPLACE FUNCTION public.bootstrap_person(p_email text, p_where text)

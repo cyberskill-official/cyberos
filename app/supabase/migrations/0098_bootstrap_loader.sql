@@ -248,9 +248,23 @@ language sql stable security definer set search_path = public as $$
      and (is_current_member(p_project, p_actor) or is_org_admin(p_actor));
 $$;
 
+-- the seed load as S sees it on the administration page: not loaded, or the load (digest, commit, rows per table, time, loader)
+create or replace function bootstrap_load_view(p_actor uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only an organization admin (S) sees the seed load' using errcode = 'P0001'; end if;
+  select jsonb_build_object('loaded', true, 'bundle_sha256', l.bundle_sha256, 'source_commit', l.source_commit, 'project', p.name,
+                            'rows', l.result->'rows', 'loaded_at', l.loaded_at, 'loaded_by', u.email)
+    into v from bootstrap_loads l join projects p on p.id = l.project_id join users u on u.id = l.loaded_by limit 1;
+  return coalesce(v, jsonb_build_object('loaded', false));
+end $$;
+
 revoke all on function bootstrap_person(text, text) from public, anon, authenticated;
 revoke all on function bootstrap_at(text, text) from public, anon, authenticated;
 revoke all on function bootstrap_load(jsonb, uuid, uuid) from public, anon, authenticated;
 revoke all on function bootstrap_provenance_of(uuid, text, uuid, uuid) from public, anon, authenticated;
+revoke all on function bootstrap_load_view(uuid) from public, anon, authenticated;
+grant execute on function bootstrap_load_view(uuid) to service_role;
 grant execute on function bootstrap_load(jsonb, uuid, uuid) to service_role;
 grant execute on function bootstrap_provenance_of(uuid, text, uuid, uuid) to service_role;

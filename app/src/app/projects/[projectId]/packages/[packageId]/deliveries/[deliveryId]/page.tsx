@@ -8,6 +8,7 @@ import type { EvidenceReviewer } from "@/domain/membership";
 import { noNamedRun, runStanding } from "@/ui/outcomes";
 import { Plain, findingLabel } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
+import { Provenance, loadProvenance } from "@/ui/Provenance";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -59,11 +60,13 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
 export default async function DeliveryPage({ params }: { params: Promise<{ projectId: string; packageId: string; deliveryId: string }> }) {
   const { projectId, packageId, deliveryId } = await params;
   const l = await loadView<View>("delivery_view", { p_delivery: deliveryId });
+  const prov = await loadProvenance(projectId, "deliveries", deliveryId);
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
+      <Provenance p={prov} />
       <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
         : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link>

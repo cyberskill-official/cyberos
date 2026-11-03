@@ -55,9 +55,9 @@ Tasks are carried as progress reports with their completion and binding rows (pr
 
 ## 5. Files
 
-- `app/supabase/migrations/0098_bootstrap_loader.sql`: table, guards, `bootstrap_load`, a read function for the GUI.
-- `app/scripts/bootstrap-load.mjs`: reads a bundle, calls the transition with the service key (operator's environment; never a stored secret).
-- `sdd/tools/seed_bundle.py` (+ test): builds the bundle from the records.
+- `app/supabase/migrations/0098_bootstrap_loader.sql`: tables, guards, `bootstrap_load`, `bootstrap_provenance_of` (the GUI line) and `bootstrap_load_view` (the admin panel).
+- `app/scripts/bootstrap-load.mjs`: reads a bundle and calls the transition as S over the database connection named by an environment variable (never printed or stored).
+- `sdd/tools/seed_bundle.py` (+ test): builds the bundle from the records — **with T-SETUP01-02**, the actual load; T-READY01-02 demonstrates the loader on synthetic bundles only.
 - `app/tests/bootstrap_loader.test.ts`: the AC-19 test with isolated records (synthetic bundle): once, retry, conflict, actors and times kept, drafts never approved, unevidenced verdicts refused, provenance per row, non-S refused, immutability.
 - GUI: the provenance line and the admin panel (+ UI test).
 

@@ -33,6 +33,12 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
     expect(html).toMatch(/reviewer\.synthetic@example\.test[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
+  it("S sees the seed load panel; before the handover load it says not loaded (AC-19, 0098)", async () => {
+    as(U.stephen);
+    const html = await admin();
+    expect(html).toContain("Seed load (this product&#x27;s records, loaded once)");
+    expect(html).toContain("Not loaded. The seed is loaded once, by S, with the load script at handover");
+  });
   it("S sees the AI profiles section; a fresh installation says AI is off (T-DIST01-07, REQ-DIST-08)", async () => {
     as(U.stephen);
     const html = await admin();
