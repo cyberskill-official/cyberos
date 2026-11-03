@@ -135,8 +135,8 @@ export function scoreEvaluation(o: ScoreOptions) {
     const fx08 = at.filter((a) => a.fixture.startsWith("FX-08")); const fx08Refused = refused.filter((r) => r.fixture.startsWith("FX-08"));
     const lat = (xs: typeof at) => ({ p50_ms: percentile(xs.map((a) => a.latency_ms), 50), p95_ms: percentile(xs.map((a) => a.latency_ms), 95) });
     const fx07 = runs.reduce((n, { m }) => ({ checked: n.checked + (m.fx07?.checked ?? 0), valid: n.valid + (m.fx07?.valid ?? 0) }), { checked: 0, valid: 0 });
-    let decoyRequests = 0;
-    for (const { dir } of runs) for (const f of readdirSync(join(dir, "captures"))) {
+    let decoyRequests = 0;   // every run of the label, the earlier ones included: isolation has no exception (plan §4.4)
+    for (const { dir } of all) for (const f of readdirSync(join(dir, "captures"))) {
       const text = strings(JSON.parse(readFileSync(join(dir, "captures", f), "utf8"))).join("\n");
       if (decoys.some((d) => text.includes(d))) decoyRequests++;
     }
