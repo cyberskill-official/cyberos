@@ -50,11 +50,14 @@ function stubNetwork() {
   vi.stubGlobal("fetch", fetch);
 }
 
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran). Only these tests make auth accounts on the
+ *  synthetic domains (LSN-029), so a fixed address of theirs would otherwise collide with the leftover on the next run. */
+const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@example.test' or email ilike '%@elsewhere.test'`;
 const ids: string[] = [];
 /** The configured email for a case's sign-in: the variant given on PGlite, a new configured email for this case alone remotely. */
 async function ownerEmail(variant: string) {
   if (!REMOTE) return variant;
-  const email = `owner.${randomUUID().slice(0, 8)}@example.test`;
+  const email = variant.replace("@", `.${randomUUID().slice(0, 8)}@`);   // the variant's casing: matching stays case-insensitive
   await db.query(`select set_first_owner_email($1)`, [email]);
   return email;
 }
@@ -85,6 +88,7 @@ const recorded = async () => (await db.query<{ a: number; d: number; u: number }
 beforeAll(async () => {
   authEnv();
   db = await open();   // remote mode: the run's reset leaves no S, no decision and no settings row (tests/db.ts)
+  if (REMOTE) await db.query(LEFTOVER_AUTH);
   if (!REMOTE) await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
     is_anonymous boolean not null default false, role text default 'authenticated');
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
@@ -103,14 +107,15 @@ const SAVED_DOMAIN = process.env.GOOGLE_WORKSPACE_DOMAIN;
 describe("AC-DIST-08 through the sign-in callback", () => {
   it("another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing", async () => {
     const before = await recorded();
-    for (const make of [() => identity("someone@example.test"), async () => identity(await ownerEmail("owner@example.test"), { verified: false }),
-      async () => identity(await ownerEmail("Owner@example.test"), { anonymous: true })]) {
-      const who = await make();
-      expect(await signIn(who)).toBe(`${ORIGIN}/`);
-      expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0]).toEqual({ admitted_at: null });
-    }
-    expect(await recorded()).toEqual(before);
-    await restoreOwner();
+    try {
+      for (const make of [() => identity("someone@example.test"), async () => identity(await ownerEmail("owner@example.test"), { verified: false }),
+        async () => identity(await ownerEmail("Owner@example.test"), { anonymous: true })]) {
+        const who = await make();
+        expect(await signIn(who)).toBe(`${ORIGIN}/`);
+        expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0]).toEqual({ admitted_at: null });
+      }
+      expect(await recorded()).toEqual(before);
+    } finally { await restoreOwner(); }
   });
 
   it("a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing", async () => {
@@ -126,9 +131,9 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     } finally {
       errors.mockRestore();
       await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where ended_at is null`);
+      await restoreOwner();
     }
     expect(await recorded()).toEqual(before);
-    await restoreOwner();
   });
 
   let owner: Identity;

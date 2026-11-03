@@ -49,12 +49,15 @@ async function person(email: string, o: { verified?: boolean; anonymous?: boolea
   return id;
 }
 
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran). Only these tests make auth accounts on the
+ *  synthetic domains (LSN-029), so a fixed address of theirs would otherwise collide with the leftover on the next run. */
+const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@example.test' or email ilike '%@elsewhere.test'`;
 let fresh = 0;
 /** The configured email for a case's sign-in. PGlite: the case variant given (accounts may share an email there). Remote: a new
  *  configured email for this case alone, so that no two auth accounts share an email; restoreOwner sets the usual one back. */
 async function ownerEmail(variant: string) {
   if (!REMOTE) return variant;
-  const email = `owner.case${++fresh}.${randomUUID().slice(0, 8)}@example.test`;
+  const email = variant.replace("@", `.case${++fresh}.${randomUUID().slice(0, 8)}@`);   // the variant's casing: matching stays case-insensitive
   await setEmail(email);
   return email;
 }
@@ -71,7 +74,7 @@ async function freshInstallation() {
 }
 
 // remote mode: the run's reset leaves no S, no decision and no settings row (tests/db.ts), as on a new installation
-beforeAll(async () => { db = await open(); await freshInstallation(); });
+beforeAll(async () => { db = await open(); await freshInstallation(); if (REMOTE) await db.query(LEFTOVER_AUTH); });
 afterAll(async () => {
   if (REMOTE && ids.length) await db.query(`delete from auth.users where id = any($1::uuid[])`, [ids]);
   await db?.close?.();
@@ -126,19 +129,20 @@ describe("installation settings (ADR-009 Decision 4: readable by no client role)
 
 describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
   it("another email, an unverified email, an AI or service identity, a person without a users row", async () => {
-    const before = await recorded();
-    expect(await firstOwner(await person("someone.else@example.test"))).toEqual({ status: "refused", reason: "other-email" });
-    expect(await firstOwner(await person(await ownerEmail("owner@example.test"), { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
-    // an AI or service identity: a principal with no human sign-in (no auth user), an anonymous auth user, a non-user auth role
-    expect(await firstOwner(await person("owner@example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-    const svc = randomUUID(); ids.push(svc);
-    await db.query(`insert into users (id, email) values ($1, 'agent@example.test')`, [svc]);   // a users row with no auth identity
-    expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person(await ownerEmail("OWNER@example.test"), { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person(await ownerEmail("Owner@Example.test"), { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
-    expect(await firstOwner(await person(await ownerEmail("owner@EXAMPLE.test"), { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
-    expect(await recorded()).toEqual(before);
-    await restoreOwner();
+    try {
+      const before = await recorded();
+      expect(await firstOwner(await person("someone.else@example.test"))).toEqual({ status: "refused", reason: "other-email" });
+      expect(await firstOwner(await person(await ownerEmail("owner@example.test"), { verified: false }))).toEqual({ status: "refused", reason: "unverified" });
+      // an AI or service identity: a principal with no human sign-in (no auth user), an anonymous auth user, a non-user auth role
+      expect(await firstOwner(await person("owner@example.test", { authRow: false, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+      const svc = randomUUID(); ids.push(svc);
+      await db.query(`insert into users (id, email) values ($1, 'agent@example.test')`, [svc]);   // a users row with no auth identity
+      expect(await firstOwner(svc)).toEqual({ status: "refused", reason: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("OWNER@example.test"), { anonymous: true, usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("Owner@Example.test"), { role: "service_role", usersRow: false }))).toEqual({ status: "refused", reason: "not-a-person" });
+      expect(await firstOwner(await person(await ownerEmail("owner@EXAMPLE.test"), { usersRow: false }))).toEqual({ status: "refused", reason: "no-user-row" });
+      expect(await recorded()).toEqual(before);
+    } finally { await restoreOwner(); }
   });
 
   it("while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing", async () => {
@@ -148,9 +152,11 @@ describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
     try {
       await expect(firstOwner(owner)).rejects.toThrow(/ERR_MAINTENANCE/);
       await expect(setEmail("owner@example.test")).rejects.toThrow(/ERR_MAINTENANCE/);
-    } finally { await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where id = $1`, [w]); }
+    } finally {
+      await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where id = $1`, [w]);
+      await restoreOwner();
+    }
     expect(await recorded()).toEqual(before);
-    await restoreOwner();
   });
 });
 
