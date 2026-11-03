@@ -3,7 +3,8 @@
 // fails) and AC-18 (races and retries manufacture nothing). Spec v0.3 §6 "Gate 2 accept"; Gate 1 DEC-061.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { asRole, open, seed, U, type Db } from "./db";
+import { asRole, open, seed, U, withRollback, type Db } from "./db";
+import { MACHINE_UNITS, REPO_UNITS } from "./machine-paths";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const rpc = async (fn: string, args: unknown[]) => {
@@ -159,6 +160,19 @@ describe("Gate 2 — accept one exact delivery", () => {
         await expect(db.query(`select record_submission_review($1,$2,'x',$3,$4)`, [randomUUID(), "a".repeat(64), U.demo, randomUUID()])).rejects.toThrow(/permission denied/);
       });
     }
+  });
+});
+
+describe("W4 in the database (wt-unit-path-sql, 0101): gate2_accept refuses a machine path in the changed units exactly as parseGeneratedScope does", () => {
+  const acceptUnits = async (s: { submission_id: string; content_sha256: string }, u: string) =>
+    rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, randomUUID(), null, await notApplicable([u])]);
+  it("refuses every machine form, names a refused ~/ alias, and accepts repository paths, aliases and names", async () => {
+    const s = await submit({ output: "commit W4" }); await assessAll(s);
+    for (const u of MACHINE_UNITS)
+      await withRollback(db, async () => { await expect(acceptUnits(s, u), u).rejects.toThrow(/ERR_UNPROCESSABLE: .*repository-relative/); });
+    await withRollback(db, async () => { await expect(acceptUnits(s, "~/components/Button.tsx")).rejects.toThrow(/~\/ import alias is refused too/); });
+    for (const u of REPO_UNITS)
+      await withRollback(db, async () => { expect((await acceptUnits(s, u)).status, u).toBe("accepted"); });
   });
 });
 

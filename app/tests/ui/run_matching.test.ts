@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { open, type Db } from "../db";
 import { noNamedRun, normCommit, runStanding, sameCommit, unacknowledged } from "@/ui/outcomes";
 import { parseGeneratedScope } from "@/domain/deliveries";
+import { MACHINE_UNITS, REPO_UNITS } from "../machine-paths";
 
 const src = (...p: string[]) => readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", ...p), "utf8");
 const CASES: [string | null, string | null][] = [
@@ -83,8 +84,13 @@ describe("the approver acknowledges uncounted out-of-scope runs (DEC-136) and on
 describe("W4 (DEC-202): a changed unit is a repository-relative path or a component name, never a machine path", () => {
   const base = { applies: false, coverageVersion: "a".repeat(64) };
   it("refuses absolute, home, drive and parent-relative paths; keeps relative paths and names", () => {
-    for (const u of ["/Users/someone/repo/TEST/x.md", "~/repo/x.md", "C:\\repo\\x.md", "c:/repo/x.md", "../x.md", "app/../../x.md", "\\\\host\\share\\x", "\\Users\\x\\y.md", "C:x.md", "file:///Users/x/y.md", "$HOME/x.md", "%USERPROFILE%\\x.md"])
-      expect(() => parseGeneratedScope({ ...base, changedUnits: [u] }), u).toThrow(/repository-relative/);
+    for (const u of MACHINE_UNITS) expect(() => parseGeneratedScope({ ...base, changedUnits: [u] }), u).toThrow(/repository-relative/);
     expect(parseGeneratedScope({ ...base, changedUnits: ["TEST/walkthrough-delivery.md", "app/src/ui", "discovery draft slice"] })).toMatchObject({ changed_units: ["TEST/walkthrough-delivery.md", "app/src/ui", "discovery draft slice"] });
+  });
+  it("PR #425 review 5748356193 low 4: repo aliases and one-letter names pass, single-slash URIs and home forms do not, and a refused alias is named", () => {
+    for (const u of REPO_UNITS) expect(parseGeneratedScope({ ...base, changedUnits: [u] }), u).toMatchObject({ changed_units: [u.trim()] });
+    for (const u of ["file:/Users/x/y.md", "File:/x", "~alice/x.md", "~", " /Users/x", " ../x.md", "a/.. ", "${HOME}/x", "$USERPROFILE\\x"])
+      expect(() => parseGeneratedScope({ ...base, changedUnits: [u] }), u).toThrow(/repository-relative/);
+    expect(() => parseGeneratedScope({ ...base, changedUnits: ["~/components/Button.tsx"] })).toThrow(/~\/ import alias is refused too/);
   });
 });
