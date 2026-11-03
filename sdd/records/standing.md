@@ -178,7 +178,6 @@ authorized-packages: SDD-DIST-01 — DEC-180
 | member-write-access | No account but zintaen and cyberskill-demo holds push until the code-owner rule of revision v0.8 is active and read back; Read or Triage until then, for existing members too (DEC-097, DEC-117; in force for team core since PRG-791; DattruongRyan1912 and the two organization owners are DEC-130's residual, d130-residual) | PRG-547 |
 | ai-repo-move | Stephen creates the ai/ experiment's repository, moves the epic branches and pull requests there and closes #272, #277, #284, #286 in cyberos with a pointer to DEC-116; waits for Stephen's review of the ai/ work, #289 included (DEC-129, audit4-pr289) | PRG-749 |
 | d130-residual | Three accounts beyond zintaen and cyberskill-demo still hold push on cyberos: DattruongRyan1912 (write, until Stephen has reviewed his ai/ work, DEC-129) and the organization owners duc-minhpham and quang-luu-cyberskill (until the v0.8 code-owner rule is active and read back); DEC-130 | PRG-791 |
-| pilot-0098-0099 | Per-push authorization to migrate the pilot branch to 0098 and 0099 (the loader), before the AC-20 demonstration (DEC-159) | PRG-1580 |
 | design-system-link | The CyberSkill Design System's link or location for the UI round (DEC-222) | PRG-1582 |
 | drill-env | Set up the drill environment cyberos-drill and its restore project, guided, before the drill; remove after (DEC-210) | PRG-1570 |
 | main-cutover | SETUP-01 cut-over: reset main or a new project for the live installation, which decides main's 0089 to 0097 (DEC-218) | PRG-1570 |

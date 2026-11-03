@@ -1,0 +1,28 @@
+GUARD PASSED: HEAD 00a8e49a49995a0876e31ff106f8a4aef537fbab; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+a0e9e601986dfb215035aa794d5c527d69ff5ed58338ffbd54be0e52414219f5  0098_bootstrap_loader.sql
+8de4ed6a9cb8501327247d8aaf478b5c1acf6330cbf36b6fc5046c881ebb499b  0099_bootstrap_loader_review.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0098_bootstrap_loader.sql
+ • 0099_bootstrap_loader_review.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.0.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 2/2 reviewed files
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --yes --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0098_bootstrap_loader.sql
+ • 0099_bootstrap_loader_review.sql
+ [Y/n] y
+Applying migration 0098_bootstrap_loader.sql...
+Applying migration 0099_bootstrap_loader_review.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.0.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+exit 0
