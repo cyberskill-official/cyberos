@@ -1,0 +1,14 @@
+# Isolated generation workspace of the slice proof (REQ-SRC-05; gen-draft-v1/v2). Holds the pinned dependencies and the
+# coding CLI of one route; the declared inputs are mounted read-only at /work/inputs and the output at /work/out.
+# No repository, no agent memory, rules, skills or MCP configuration: $HOME starts empty and observe.mjs hashes it.
+FROM node:24-bookworm-slim
+ARG AGENT_INSTALL
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv pipx \
+ && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash gen && mkdir /work && chown gen /work
+COPY observe.mjs /usr/local/bin/observe.mjs
+USER gen
+ENV HOME=/home/gen PATH=/home/gen/.local/bin:$PATH
+WORKDIR /work
+COPY --chown=gen package.json package-lock.json /work/
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm cache clean --force
+RUN test -n "$AGENT_INSTALL" && sh -c "$AGENT_INSTALL"

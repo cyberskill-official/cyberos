@@ -1,0 +1,72 @@
+// T-SOURCE01-03 harness self-test: the slice proof's deciding checks (app/generation/slice-proof/checks.ts) pass the
+// positive control (the product slice reduced to the recipe's output contract) and fail each seeded defect, so a pass
+// on a generated output means something; and the contract files name exactly those checks.
+import { describe, it, expect } from "vitest";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runChecks, type Recipe } from "../generation/slice-proof/checks";
+
+const SP = join(__dirname, "..", "generation", "slice-proof");
+const V1 = "This draft was saved by someone else while you were editing. Both versions are kept; choose which one to continue from.";
+const V2 = "`Version ${conflict.current.version} was saved while you were editing version ${conflict.yours.base_version}. Both versions are kept; choose which one to continue from.`";
+
+/** A candidate outside the app (as a generator's output is), from the reference with one file's text replaced. */
+function candidate(file?: string, from?: string, to?: string) {
+  const dir = mkdtempSync(join(tmpdir(), "slice-candidate-"));
+  cpSync(join(SP, "reference"), dir, { recursive: true });
+  if (file) {
+    const p = join(dir, file), s = readFileSync(p, "utf8");
+    if (!s.includes(from!)) throw new Error(`seed text not found in ${file}: ${from}`);
+    writeFileSync(p, s.replace(from!, to!));
+  }
+  return dir;
+}
+const failing = async (dir: string, recipe: Recipe = "gen-draft-v1") => (await runChecks(dir, recipe)).filter((r) => r.outcome === "fail").map((r) => r.check);
+const v2 = () => candidate("ConflictView.tsx", `"${V1}"`, V2);
+
+describe("slice proof deciding checks", () => {
+  it("the positive control passes every check under gen-draft-v1, and its v2 variant under gen-draft-v2", async () => {
+    const r = await runChecks(candidate(), "gen-draft-v1");
+    expect(r.map((x) => x.check)).toEqual(["ac08-race", "ac02-denial", "schema-conformance", "api-contract", "conflict-ui"]);
+    expect(r.filter((x) => x.outcome === "fail")).toEqual([]);
+    expect(await failing(v2(), "gen-draft-v2")).toEqual([]);
+  });
+
+  it("the repair is detected: the v1 output fails gen-draft-v2's message, the v2 output fails gen-draft-v1's", async () => {
+    expect(await failing(candidate(), "gen-draft-v2")).toEqual(["conflict-ui"]);
+    expect(await failing(v2(), "gen-draft-v1")).toEqual(["conflict-ui"]);
+  });
+
+  it.each([
+    ["a stale save overwrites", "migration.sql", "if p_expected_version = v_current then", "if true then", ["ac08-race", "api-contract"]],
+    ["a request id is not replayed", "migration.sql", "if found then return v_resp; end if;", "", ["ac08-race"]],
+    ["a non-member may save", "migration.sql", "if not is_current_member(p_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0001'; end if;", "", ["ac02-denial", "api-contract"]],
+    ["drafts readable by anyone", "migration.sql", "on drafts for select using (is_current_member(project_id, auth.uid()))", "on drafts for select using (true)", ["ac02-denial"]],
+    ["two accepted rows per version allowed", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';", "", ["schema-conformance"]],
+    ["a conflict answered 200", "route.ts", `r.status === "conflict" ? 409 : 200`, "200", ["api-contract"]],
+    ["a non-member answered 403", "route.ts", `return json({ error: "NOT_FOUND" }, 404);\n      if (/^ERR_UNPROCESSABLE/`, `return json({ error: "FORBIDDEN" }, 403);\n      if (/^ERR_UNPROCESSABLE/`, ["api-contract"]],
+    ["the losing contribution not shown", "ConflictView.tsx", "<pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre>", "", ["conflict-ui"]],
+    ["the conflict resolved on render", "ConflictView.tsx", "return (\n    <section", "onUseMine();\n  return (\n    <section", ["conflict-ui"]],
+  ])("fails when %s", async (_what, file, from, to, checks) => {
+    expect(await failing(candidate(file, from, to))).toEqual(checks);
+  });
+
+  it("fails a gen-draft-v2 message with fixed numbers", async () => {
+    expect(await failing(candidate("ConflictView.tsx", `"${V1}"`, `"Version 7 was saved while you were editing version 6. Both versions are kept; choose which one to continue from."`), "gen-draft-v2")).toEqual(["conflict-ui"]);
+  });
+
+  it("refuses a candidate that lacks an output file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "slice-candidate-"));
+    await expect(runChecks(dir, "gen-draft-v1")).rejects.toThrow(/lacks migration.sql, route.ts, ConflictView.tsx/);
+  });
+
+  // Whether a committed contract file still matches the files it hashes is checked by prepare.mjs when a run starts, not
+  // here: a dependency update elsewhere would otherwise fail this suite for an unrelated pull request.
+  it.each(["gen-draft-v1"])("contract-%s.json names exactly the checks the harness runs, with the harness hashes", async (name) => {
+    const c = JSON.parse(readFileSync(join(SP, `contract-${name}.json`), "utf8"));
+    expect(c.deciding_checks.map((x: { check: string }) => x.check)).toEqual((await runChecks(candidate(), "gen-draft-v1")).map((r) => r.check));
+    expect(c.deciding_checks[0].harness.map((h: { ref: string }) => h.ref)).toContain("app/generation/slice-proof/checks.ts");
+    expect(c.allowed_inputs.map((i: { ref: string }) => i.ref)).toContain(`app/generation/${name}.md`);
+  });
+});

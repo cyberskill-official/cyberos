@@ -1,0 +1,231 @@
+{
+  "name": "gen-draft-v1",
+  "recipe_sha256": "ee3a08923748818969616106bbab13e068cf6f1010b6f27e5d8b7f4474dbff1b",
+  "allowed_inputs": [
+    {
+      "ref": "sdd/specs/sdd-first-gui/spec.md",
+      "sha256": "08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370",
+      "governs": "§3 J-02 (REQ-J02-01..05), §4 discovery group, §6 Save discovery/source draft, §13 Save conflict, §14"
+    },
+    {
+      "ref": "sdd/constitution.md",
+      "sha256": "76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62",
+      "governs": "C-07, C-08"
+    },
+    {
+      "ref": "sdd/plan/architecture.md",
+      "sha256": "2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029",
+      "governs": "§§1-4"
+    },
+    {
+      "ref": "app/generation/gen-draft-v1.md",
+      "sha256": "ee3a08923748818969616106bbab13e068cf6f1010b6f27e5d8b7f4474dbff1b",
+      "governs": "the recipe"
+    },
+    {
+      "ref": "app/generation/slice-proof/fixture/base.sql",
+      "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a",
+      "governs": "base schema the migration runs on"
+    },
+    {
+      "ref": "app/package.json",
+      "sha256": "24ec677c69d61d56a0811dde33423153e4e855d59815a749be88222931886cb6",
+      "governs": "dependency manifest"
+    },
+    {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49",
+      "governs": "dependency pins"
+    }
+  ],
+  "dependency_pins": {
+    "lockfile": {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49"
+    },
+    "workspace": [
+      {
+        "ref": "app/generation/slice-proof/workspace/Dockerfile",
+        "sha256": "4c93c9d7214ee28778fd08b4b68adf67ffd0cda6aba4a76733ee825e3b6f0949"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/compose.yaml",
+        "sha256": "a2d05aa2b9293092e92e7a515428cecdbc67b6beae4a4ee816560d32bce49ed4"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/observe.mjs",
+        "sha256": "09f29a4bace25adcac131dd5612839befb1bb9143b94ebdd8770241a074f3a77"
+      }
+    ],
+    "toolchain": {
+      "node": "24 (image node:24-bookworm-slim)",
+      "base_image_digest": "FILL: docker image inspect node:24-bookworm-slim --format '{{index .RepoDigests 0}}'",
+      "relay_image_digest": "FILL: docker image inspect alpine/socat:1.8.0.3 --format '{{index .RepoDigests 0}}'"
+    }
+  },
+  "profile_bounds": {
+    "reading": "DEC-213: an eligible local profile is a local route on synthetic or public inputs (DEC-019), without a catalog entry",
+    "cost_cap_usd": 0,
+    "locality": "Stephen's workstation; inference served on the host, reached only through the relay",
+    "inputs": "public (the specification set) and synthetic",
+    "timebox_days_per_route": 2,
+    "routes": [
+      {
+        "route": "A",
+        "harness": "FILL: coding CLI name",
+        "harness_version": "FILL: exact version",
+        "harness_install": "FILL: the AGENT_INSTALL command",
+        "runtime": "FILL: ollama or lmstudio",
+        "model": "FILL: model name and tag",
+        "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
+        "settings": {
+          "temperature": "FILL",
+          "context_tokens": "FILL"
+        }
+      },
+      {
+        "route": "B",
+        "harness": "FILL: coding CLI name",
+        "harness_version": "FILL: exact version",
+        "harness_install": "FILL: the AGENT_INSTALL command",
+        "runtime": "FILL: ollama or lmstudio",
+        "model": "FILL: model name and tag",
+        "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
+        "settings": {
+          "temperature": "FILL",
+          "context_tokens": "FILL"
+        }
+      }
+    ],
+    "fallback": "both routes fail: cloud coding agents through a revision and Gate 1 (DEC-213)"
+  },
+  "declared_network": [
+    {
+      "kind": "image-build",
+      "ref": "Debian package mirror, https://registry.npmjs.org (npm ci of the pinned lockfile), the AGENT_INSTALL source",
+      "when": "docker compose build only; never during generation"
+    },
+    {
+      "kind": "inference",
+      "ref": "http://relay:${INFERENCE_PORT} -> host.docker.internal:${INFERENCE_PORT}",
+      "when": "generation; the generator's only network"
+    }
+  ],
+  "deciding_checks": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "expected": "two saves on one base: first saved, second a conflict with both contents; a stale AI proposal a conflict; no row lost; replay idempotent",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "6c5cdb9224122be2ffa9a086693c08cd3278880bf5cc49aebf70db2600208c9e"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "5624519b8b208a428a4910d0eba5ffaa1e37960fdc15635b621913e14a3346d4"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "expected": "non-member, not admitted and removed member saves refused (ERR_FORBIDDEN or ERR_NOT_FOUND), nothing written; RLS: zero rows to them and to anon, rows to a member",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "6c5cdb9224122be2ffa9a086693c08cd3278880bf5cc49aebf70db2600208c9e"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "5624519b8b208a428a4910d0eba5ffaa1e37960fdc15635b621913e14a3346d4"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "expected": "drafts and draft_versions columns and types of the recipe; RLS on; one accepted row per version; kind accepted|conflict",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "6c5cdb9224122be2ffa9a086693c08cd3278880bf5cc49aebf70db2600208c9e"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "5624519b8b208a428a4910d0eba5ffaa1e37960fdc15635b621913e14a3346d4"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "expected": "200 saved / 409 conflict with both versions / 401 / 404 unknown draft or non-member (DEC-160) / 422 bad body",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "6c5cdb9224122be2ffa9a086693c08cd3278880bf5cc49aebf70db2600208c9e"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "5624519b8b208a428a4910d0eba5ffaa1e37960fdc15635b621913e14a3346d4"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "expected": "both contents, the gen-draft-v1 conflict message, keep-current and use-mine buttons, nothing resolved on render",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "6c5cdb9224122be2ffa9a086693c08cd3278880bf5cc49aebf70db2600208c9e"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "5624519b8b208a428a4910d0eba5ffaa1e37960fdc15635b621913e14a3346d4"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    }
+  ]
+}
