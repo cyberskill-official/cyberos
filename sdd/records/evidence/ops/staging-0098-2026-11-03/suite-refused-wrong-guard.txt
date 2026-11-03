@@ -1,0 +1,2 @@
+REFUSED: pending local migration filenames changed
+exit 3
