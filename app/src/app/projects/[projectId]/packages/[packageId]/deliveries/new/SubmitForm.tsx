@@ -7,6 +7,7 @@ import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
+import { when } from "@/ui/ItemList";
 type Decl = { human_id: string; role: "contributor" | "operator"; agent_label: string };
 /** A run of the project as run_candidates lists it (0079). */
 export type RunCandidate = { id: string; kind: string; output_commit: string | null; created_at: string; recorded_by: string; out_of_scope_tasks: string[] };
@@ -98,7 +99,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
           Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
-              run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {new Date(x.created_at).toLocaleString()}
+              run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {when(x.created_at)}
               {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>))}
         {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
           version), but they count in Gate 2&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>

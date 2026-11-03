@@ -32,7 +32,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
 const rid = () => randomUUID();
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer (AC-41)
-const STEPHEN = "thai-anh.trinh@cyberskill.world";
+const STEPHEN = "approver.synthetic@example.test";
 type Rev = { revision_id: string; content_sha256: string };
 const content = (plan: string, extra: Record<string, unknown> = {}) => JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.6",
   adr_refs: [], plan: { text: plan }, tasks: [{ id: "T-1" }], criteria: [{ id: "AC-01", text: "t", check: "c" }], ...extra });

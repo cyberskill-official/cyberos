@@ -3,6 +3,7 @@ import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
 import { TraceView, type Trace } from "@/ui/TraceView";
+import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 type Target = { package_id: string; package_title: string; revision_id: string; rev: number; revision_sha256: string };
 type Acc = { submission_id: string; delivery_id: string; delivery_title: string; version: number; package_id: string; package_title: string; revision_id: string; rev: number;
@@ -40,7 +41,7 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
             <table><thead><tr><th>Target (current approved intent)</th><th>Accepted (exact delivery, Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
               <td style={{ verticalAlign: "top" }}>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
                 <li key={t.revision_id}><Link href={`${pk(t.package_id)}/revisions/${t.revision_id}`}>{t.package_title} #{t.rev}</Link> {sha(t.revision_sha256)}</li>)}</ul>}</td>
-              <td style={{ verticalAlign: "top" }}>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {new Date(cur.decided_at).toLocaleString()})</small></>
+              <td style={{ verticalAlign: "top" }}>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {when(cur.decided_at)})</small></>
                 : c.accepted.length ? <em>undetermined until the overlap is reconciled</em> : <em>nothing accepted</em>}
                 {c.intent_changed_since_acceptance && <div><span style={warn}>Intent changed since acceptance</span> — the accepted delivery implements an earlier revision.</div>}</td>
               <td style={{ verticalAlign: "top" }}>{c.deployed ? <>{c.deployed.version_label} (release #{c.deployed.seq}, {c.deployed.deployed_ref})</> : <em>not deployed</em>}
@@ -48,7 +49,7 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
                 {c.deployed_differs_from_accepted && <div><span style={warn}>Deployed differs from accepted</span></div>}</td>
             </tr></tbody></table>
             {c.accepted.length > 1 && <p><small>Latest accepted per package: {c.accepted.map((a, i) => <span key={a.submission_id}>{i ? " · " : ""}{accLink(a)} ({a.package_title})</span>)}</small></p>}
-            {c.last_reconciliation && <p><small>Reconciled (v{c.last_reconciliation.version}) by {c.last_reconciliation.by} at {new Date(c.last_reconciliation.at).toLocaleString()}: {c.last_reconciliation.rationale}
+            {c.last_reconciliation && <p><small>Reconciled (v{c.last_reconciliation.version}) by {c.last_reconciliation.by} at {when(c.last_reconciliation.at)}: {c.last_reconciliation.rationale}
               {c.last_reconciliation.stale ? " — the state has changed since; reconcile again." : ""}</small></p>}
             {c.overlap_open && (v.is_approver
               ? <ReconcileForm projectId={projectId} capabilityId={c.capability_id} stateSha={c.state_sha256}
@@ -62,7 +63,7 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
       })}
       <Panel title={`Releases (${v.releases.length}) — recorded by the release authority (S); immutable`}>
         {v.releases.length === 0 ? <p>None recorded.</p> : <ul>{v.releases.map((r) => <li key={r.id}>#{r.seq} <strong>{r.version_label}</strong> — {r.deployed_ref}, schema {r.schema_version},
-          config {sha(r.config_sha256)} — by {r.by} at {new Date(r.at).toLocaleString()}{r.items.length ? `: ${r.items.map((i) => `${i.delivery_title} v${i.version}`).join("; ")}` : " (no accepted capability change)"}
+          config {sha(r.config_sha256)} — by {r.by} at {when(r.at)}{r.items.length ? `: ${r.items.map((i) => `${i.delivery_title} v${i.version}`).join("; ")}` : " (no accepted capability change)"}
           {r.note ? <small> — {r.note}</small> : null}</li>)}</ul>}
         {v.is_release_authority && <ReleaseForm projectId={projectId} accepted={v.accepted_submissions.map((a) => ({ id: a.submission_id,
           label: `${a.delivery_title} v${a.version} (${a.package_title}; ${a.capabilities.join(", ") || "no capability"})` }))} />}

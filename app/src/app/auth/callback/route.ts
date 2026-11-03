@@ -25,7 +25,11 @@ export async function GET(req: Request) {
   if (!code) return withCookies(NextResponse.redirect(`${url.origin}/?signin=missing-code`));
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   const binding = data.session ? bindingOf(data.session) : null;
-  if (error || !data.user || !binding) return withCookies(NextResponse.redirect(`${url.origin}/?signin=failed`));
+  if (error || !data.user || !binding) {
+    // a session written without a usable binding would read as "expired" on the next page (W2): drop it here
+    if (data.session) await supabase.auth.signOut({ scope: "local" });
+    return withCookies(NextResponse.redirect(`${url.origin}/?signin=failed`));
+  }
   let domain: string;
   try { domain = signInDomain(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;

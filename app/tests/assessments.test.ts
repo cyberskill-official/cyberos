@@ -139,7 +139,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     expect((await view(R)).submissions[0].assessment_refusal).toBeNull();
     expect((await view(R)).is_evidence_reviewer).toBe(true);
     expect((await view(U.demo)).submissions[0].assessment_refusal).toMatch(/Only the project's evidence reviewer/);
-    expect((await view(U.stephen)).evidence_reviewer).toMatchObject({ user_id: R, email: "reviewer@cyberskill.world", designated_by: "thai-anh.trinh@cyberskill.world" });
+    expect((await view(U.stephen)).evidence_reviewer).toMatchObject({ user_id: R, email: "reviewer@cyberskill.world", designated_by: "approver.synthetic@example.test" });
     expect((await rpc("delivery_view", [rContributed.delivery_id, R])).submissions[0].assessment_refusal).toMatch(/declared contributor or the submitter/);
   });
 
@@ -163,7 +163,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     const h = await rpc("evidence_reviewer_history", [project, U.demo]);
     expect(h.current).toMatchObject({ user_id: R2 });
     expect(h.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["reviewer2@cyberskill.world", true], ["reviewer@cyberskill.world", false]]);
-    expect(h.history[1].ended_by).toBe("thai-anh.trinh@cyberskill.world");
+    expect(h.history[1].ended_by).toBe("approver.synthetic@example.test");
     expect(await rpc("evidence_reviewer_at", [project, new Date(before.getTime() - 1).toISOString()])).toBe(R);           // effective-time history
     await expect(rpc("evidence_reviewer_history", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     for (const sql of [`update evidence_reviewer_designations set user_id = '${U.demo}' where user_id = '${R}'`, `delete from evidence_reviewer_designations`])

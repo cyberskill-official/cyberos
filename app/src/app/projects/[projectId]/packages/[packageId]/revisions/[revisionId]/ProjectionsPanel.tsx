@@ -7,6 +7,7 @@ import { useActionStatus } from "@/ui/announce";
 import { Panel, sha } from "@/ui/Shell";
 import { downloadZip } from "@/ui/zip";
 import { refusal } from "@/ui/refusal";
+import { when } from "@/ui/ItemList";
 type Cfg = { adapter: string; enabled: boolean; generation: number; by?: string; at?: string; probe?: { compatible: boolean; reasons: string[]; supportedRange: string } | null };
 type Proj = { id: string; adapter: string; adapter_version: string; template_digest: string; config_generation: number; manifest: { files: Array<{ path: string; sha256: string; bytes: number }> };
   manifest_sha256: string; loss: { losses: Array<{ field: string; reason: string }>; gaps: Array<{ file: string; section: string }> }; diagnostics: Array<{ severity: string; code: string; message: string }>;
@@ -39,7 +40,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
       {!projectable && <p><small>Only an approved revision is projected.</small></p>}
       {v.projections.length === 0 ? <p>No projections of this revision.</p> : <ul>{v.projections.map((p) => <li key={p.id}>
         <strong>{NAMES[p.adapter] ?? p.adapter}</strong> {p.adapter_version} (template {sha(p.template_digest)}, settings version {p.config_generation}{p.current_generation ? "" : " — settings changed since"})
-        {" "}by {p.by} at {new Date(p.at).toLocaleString()} · manifest {sha(p.manifest_sha256)} · {p.manifest.files.length} files{" "}
+        {" "}by {p.by} at {when(p.at)} · manifest {sha(p.manifest_sha256)} · {p.manifest.files.length} files{" "}
         <button onClick={() => void download(p.id)}>Download</button>
         <details><summary>{p.loss.losses.length} losses, {p.loss.gaps.length} gaps (kept in the sidecar)</summary><ul>
           {p.loss.losses.map((l, i) => <li key={i}><code>{l.field}</code> — {l.reason}</li>)}

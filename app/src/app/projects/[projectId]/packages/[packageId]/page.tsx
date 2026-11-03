@@ -4,6 +4,7 @@ import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } f
 import { PackageActions } from "./PackageActions";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
+import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
@@ -43,10 +44,10 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
       <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
       <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
-        <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({new Date(p.at).toLocaleString()})</small></li>)}</ul>
+        <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small></li>)}</ul>
       </Panel>
-      <Panel title="Authorization history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state} — {a.reason ?? ""} <small>({new Date(a.at).toLocaleString()})</small></li>)}</ul></Panel>
-      <Panel title="Exports (identified; external copies cannot be recalled)"><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({new Date(e.at).toLocaleString()})</small></li>)}</ul></Panel>
+      <Panel title="Authorization history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
+      <Panel title="Exports (identified; external copies cannot be recalled)"><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
       <Panel title="Lessons (proposals for a future revision)"><ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul></Panel>
     </Shell>
   );

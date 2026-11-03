@@ -10,6 +10,7 @@ import { api } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { applyDisabled, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
+import { when } from "@/ui/ItemList";
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
@@ -135,10 +136,10 @@ export function DiscoveryHistory({ history }: { history: HistoryItem[] }) {
       {history.length === 0 ? <p>Nothing answered or retracted yet.</p> : (
         <ol>{history.map((h) => h.kind === "answered" ? (
           <li key={`q-${h.question_id}`}><strong>Q{h.seq}: {h.question}</strong> <small>({h.source})</small><br />
-            Answer: {h.answer} <small>— answered <time dateTime={h.at}>{h.at}</time></small></li>
+            Answer: {h.answer} <small>— answered <time dateTime={h.at}>{when(h.at)}</time></small></li>
         ) : (
           <li key={`a-${h.id}`}>Assumption retracted: <s>{h.text}</s> <small>({h.source}) — retracted {h.at
-            ? <time dateTime={h.at}>{h.at}</time> : "at a time not recorded"}</small></li>
+            ? <time dateTime={h.at}>{when(h.at)}</time> : "at a time not recorded"}</small></li>
         ))}</ol>
       )}
     </section>

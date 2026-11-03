@@ -99,7 +99,7 @@ authorized-packages: SDD-DIST-01 — DEC-180
 - **First Gate 2 ACCEPTED** by Stephen on delivery 38f32ac0 at commit 3a378eed under v0.13: 55 tasks of SDD-GUI-01..04, PORT-01 (without T-PORT01-03), ADAPT-01, AI-PORT-01 (T-AIPORT01-01), PILOT-01, GOD-01, SEC-01, EVID-01, QUAL-01; DEC-051's GOD-role gate cleared; not a release - DEC-207 (reviews DEC-204, DEC-206).
 - **First Gate 2 evidence and C-11 review** by Demo on digest 231acddf: blocking findings 0 - DEC-204.
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
-- **Walk-through findings** W1 to W4 are fixed after the first Gate 2 and listed in its manifest - DEC-202.
+- **Walk-through findings** W1 to W4 are fixed after the first Gate 2 and listed in its manifest - DEC-202 (fixed, PRG-1565).
 - **Storage downloads** carry no nosniff header (the storage origin's limit); accepted with the attachment disposition, no HTML and the type check - DEC-201.
 - **First Gate 2 scope** also accepts SDD-GOD-01, SEC-01, EVID-01 and QUAL-01 (AC-34 to AC-42) - DEC-196; AC-23 on its reading part only, T-PORT01-03 judged at its own gate - DEC-197; the AC-01 walk-through on a staging-bound preview, removed after the verdict - DEC-198 (preview removed, PRG-1561).
 - REC-AUDIT-004's **completion gate** (section 6, G1 to G10) is confirmed and batches A to D are authorized; each fix one commit with a failing-first regression test, in implementer sessions - DEC-119.
