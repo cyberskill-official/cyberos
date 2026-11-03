@@ -51,7 +51,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    ```bash
    cd ~/Projects/cyberos/app && npm run connector -- inspect
    ```
-   It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10).
+   It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10, in the code pull request).
 6. **Issue a pairing code.** Sign in at `<SERVER>`, open the browser's developer console (⌥⌘J in Chrome) and paste:
    ```js
    await (await fetch('/api/v1/devices/pairing-codes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requestId: crypto.randomUUID() }) })).json()
