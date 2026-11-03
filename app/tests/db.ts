@@ -20,7 +20,8 @@ const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may t
 async function openRemote(url: string): Promise<Db> {
   // or a throwaway local Supabase stack, named host:port by THROWAWAY_DATABASE for that run only (local-realdb-2026-11-03), never
   // the shared local stack: the reset below truncates every public table. Setting up the throwaway stack (after supabase db reset):
-  //   psql "<its db URL>" -c "alter database postgres set cyberos.throwaway = 'on'"
+  //   docker exec supabase_db_<its project_id> psql -U supabase_admin -d postgres -c "alter database postgres set cyberos.throwaway = 'on'"
+  // (a superuser: the postgres role may not set a custom parameter on the database)
   // and the reset runs only on a database that says so (a port-forward or the shared stack does not). A URL whose query names
   // host, hostaddr or port is refused: node-postgres connects there, not to the host the guard read.
   const u = new URL(url);
