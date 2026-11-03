@@ -63,7 +63,7 @@ describe("slice proof deciding checks", () => {
 
   // Whether a committed contract file still matches the files it hashes is checked by prepare.mjs when a run starts, not
   // here: a dependency update elsewhere would otherwise fail this suite for an unrelated pull request.
-  it.each(["gen-draft-v1"])("contract-%s.json names exactly the checks the harness runs, with the harness hashes", async (name) => {
+  it.each(["gen-draft-v1", "gen-draft-v2"])("contract-%s.json names exactly the checks the harness runs, with the harness hashes", async (name) => {
     const c = JSON.parse(readFileSync(join(SP, `contract-${name}.json`), "utf8"));
     expect(c.deciding_checks.map((x: { check: string }) => x.check)).toEqual((await runChecks(candidate(), "gen-draft-v1")).map((r) => r.check));
     expect(c.deciding_checks[0].harness.map((h: { ref: string }) => h.ref)).toContain("app/generation/slice-proof/checks.ts");
