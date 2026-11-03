@@ -3,6 +3,7 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
 import { TraceView, type Trace } from "@/ui/TraceView";
+import { Provenance, loadProvenance } from "@/ui/Provenance";
 export const dynamic = "force-dynamic";
 type RevisionContent = { policy_version?: string; adr_refs?: string[]; spec_set?: unknown; criteria?: Array<{ id: string; text: string; check?: string }>; plan?: unknown; tasks?: unknown; open_inputs?: unknown[] };
 export default async function RevisionPage({ params }: { params: Promise<{ projectId: string; packageId: string; revisionId: string }> }) {
@@ -12,10 +13,14 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const v = l.data; const c = v.content as RevisionContent;
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
+  const prov = await loadProvenance(projectId, "package_revisions", revisionId);
+  const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: `/projects/${projectId}/packages/${packageId}`, label: "Package" }, { label: `Revision #${v.revision.rev}` }]}>
       <h1>Revision #{v.revision.rev} — <span style={{ textTransform: "uppercase" }}>{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}{v.revision.out_of_date ? " — Out of date (superseded scope: its predecessor is no longer the current approved revision)" : ""}</h1>
       <p>Subject digest: <code>{v.revision.content_sha256}</code><br />Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
+      <Provenance p={prov} />
+      {decisionProv.map((x) => <div key={x.id}><small>Gate {x.gate} decision: </small><Provenance p={x.p} /></div>)}
       <Panel title="Package content (immutable)">
         <details open><summary>Specification</summary><pre>{JSON.stringify(c.spec_set, null, 2)}</pre></details>
         <details open><summary>Criteria → deciding checks</summary><table><thead><tr><th>id</th><th>criterion</th><th>check</th></tr></thead><tbody>

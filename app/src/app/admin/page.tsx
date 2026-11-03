@@ -1,5 +1,5 @@
 import { loadView } from "@/ui/load";
-import { Gate, Panel, Shell } from "@/ui/Shell";
+import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
 import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
@@ -14,6 +14,7 @@ type View = {
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   records: { claim: number }; events: { claim: number }; actors: { unmapped: string[] }; imported_by: string; created_at: string };
+type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
 // route whose transition function checks the role again; this page only reads org_admin_view (S only).
@@ -26,6 +27,7 @@ export default async function AdminPage() {
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
   const imports = "data" in ri ? ri.data.imports : null;
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
+  const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
   return (
     <Shell crumbs={[{ label: "Organization administration" }]}>
@@ -82,6 +84,10 @@ export default async function AdminPage() {
               <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
         </Panel>
       </section>
+      {"data" in sl && <Panel title="Seed load (this product's records, loaded once)">
+        {sl.data.loaded ? <p>Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle <code>{sha(sl.data.bundle_sha256)}</code> from commit <code>{sha(sl.data.source_commit)}</code>; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</p>
+          : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
+      </Panel>}
       <Panel title="Rule overrides (who may record an override of a process rule)">
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
