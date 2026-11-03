@@ -44,6 +44,8 @@ Write these three files into `/work/out`, with these exact names. Nothing else i
   which grants the table privileges to its client roles `anon` and `authenticated`, so row-level security is the control:
   every other table the migration creates also has row-level security enabled, any view is created
   `with (security_invoker = true)`, and `save_draft` is the only `security definer` function the migration creates.
+- `save_draft` trusts `p_actor`, so only the server calls it: the migration revokes execute on it from `public`, `anon`
+  and `authenticated` (the platform grants functions to those roles by default).
 - Function `save_draft(p_project uuid, p_draft uuid, p_expected_version integer, p_content jsonb, p_actor uuid, p_request_id uuid) returns jsonb`,
   `security definer`, `set search_path = public`:
   - **Idempotent by request id:** a request id seen before returns the response recorded for it and writes nothing.

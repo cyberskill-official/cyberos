@@ -62,4 +62,4 @@ alter table draft_versions enable row level security;
 alter table request_log    enable row level security;
 create policy drafts_member_read on drafts for select using (is_current_member(project_id, auth.uid()));
 create policy draft_versions_member_read on draft_versions for select using (is_current_member(project_id, auth.uid()));
-revoke all on function save_draft(uuid, uuid, integer, jsonb, uuid, uuid) from public;
+revoke all on function save_draft(uuid, uuid, integer, jsonb, uuid, uuid) from public, anon, authenticated;

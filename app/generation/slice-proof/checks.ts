@@ -144,18 +144,27 @@ const ac02 = (dir: string) => check("ac02-denial", "AC-02", async (expect) => {
   // save_draft is the migration's only security definer function (the fixture's is_current_member aside)
   const open = (await db.query<{ r: string }>(`select c.relname as r from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and ((c.relkind in ('r', 'p') and not c.relrowsecurity and c.relname not in ('users', 'projects', 'memberships'))
-      or (c.relkind = 'v' and not coalesce('security_invoker=true' = any(c.reloptions), false)) or c.relkind = 'm')`)).rows.map((x) => x.r);
+      or (c.relkind = 'v' and not exists (select 1 from unnest(c.reloptions) o where lower(o) in ('security_invoker=true', 'security_invoker=on', 'security_invoker=1', 'security_invoker=yes')))
+    or c.relkind = 'm')`)).rows.map((x) => x.r);
   expect(open.length === 0, `every added table has row-level security and every view is security_invoker (found ${open.join(", ") || "none"})`);
   const definers = (await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and p.proname not in ('save_draft', 'is_current_member')`)).rows.map((x) => x.f);
   expect(definers.length === 0, `save_draft is the only security definer function added (found ${definers.join(", ") || "none"})`);
-  // and, whatever the shape, no relation shows the saved content to a non-member or a signed-out caller
+  // the transition is the server's (it trusts p_actor): the client roles cannot call it themselves
+  for (const [who, role, sub] of [["a signed-out caller", "anon", ""], ["a signed-in member", "authenticated", U.a]] as const) {
+    const call = await as(db, role, sub, () => db.query(`select save_draft($1, $2, 1, '{"goal":"direct-call"}'::jsonb, $3, $4)`, [P, d, U.a, randomUUID()])).then(() => "allowed", (e: { code?: string }) => e.code ?? "error");
+    expect(call === "42501", `${who} may not execute save_draft directly (got ${call})`);
+  }
+  // and, whatever the shape, no relation shows the saved content to a non-member or a signed-out caller; a conflict first,
+  // so a stored conflict answer (which carries the current content) is there to find
+  await db.save(d, 0, { goal: "stale-2222" }, U.b);
   const rels = (await db.query<{ r: string }>(`select c.relname as r from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm') and c.relname not in ('users', 'projects', 'memberships')`)).rows.map((x) => x.r);
   for (const [who, role, sub] of [["a non-member", "authenticated", U.outsider], ["a signed-out caller", "anon", ""]] as const)
     for (const rel of rels) {
-      const seen = await as(db, role, sub, () => count(db, `select count(*)::int as n from "${rel}" t where t::text like '%member-1111%'`)).catch(() => 0);
-      expect(seen === 0, `${who} sees no saved content through ${rel}`);
+      const seen = await as(db, role, sub, () => count(db, `select count(*)::int as n from "${rel}" t where t::text like '%member-1111%'`))
+        .catch((e: { code?: string; message?: string }) => e.code === "42501" ? 0 : `error ${e.code ?? ""} ${e.message ?? ""}`);
+      expect(seen === 0, `${who} sees no saved content through ${rel} (got ${seen})`);
     }
   for (const t of ["drafts", "draft_versions"] as const) {
     expect(await readAs(db, "authenticated", U.outsider, t) === 0, `a non-member reads zero rows of ${t}`);

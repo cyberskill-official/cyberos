@@ -1,6 +1,6 @@
 {
   "name": "gen-draft-v1",
-  "recipe_sha256": "6b9d8b75b598d764a0befe417d8cffcd148b95bf9006b9485b30aa56ab535e2d",
+  "recipe_sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
   "allowed_inputs": [
     {
       "ref": "sdd/specs/sdd-first-gui/spec.md",
@@ -19,7 +19,7 @@
     },
     {
       "ref": "app/generation/gen-draft-v1.md",
-      "sha256": "6b9d8b75b598d764a0befe417d8cffcd148b95bf9006b9485b30aa56ab535e2d",
+      "sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
       "governs": "the recipe"
     },
     {
@@ -119,7 +119,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "df385eeab6b4b16579f2d248911358baca47537dbb91ba1a103dd73e5641a40c"
+          "sha256": "4deecbbfb1c2310734dfd47ffcf3f61f1ad9b176940f85e1a91af10e0933d0f4"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -142,7 +142,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "df385eeab6b4b16579f2d248911358baca47537dbb91ba1a103dd73e5641a40c"
+          "sha256": "4deecbbfb1c2310734dfd47ffcf3f61f1ad9b176940f85e1a91af10e0933d0f4"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -165,7 +165,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "df385eeab6b4b16579f2d248911358baca47537dbb91ba1a103dd73e5641a40c"
+          "sha256": "4deecbbfb1c2310734dfd47ffcf3f61f1ad9b176940f85e1a91af10e0933d0f4"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -188,7 +188,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "df385eeab6b4b16579f2d248911358baca47537dbb91ba1a103dd73e5641a40c"
+          "sha256": "4deecbbfb1c2310734dfd47ffcf3f61f1ad9b176940f85e1a91af10e0933d0f4"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -211,7 +211,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "df385eeab6b4b16579f2d248911358baca47537dbb91ba1a103dd73e5641a40c"
+          "sha256": "4deecbbfb1c2310734dfd47ffcf3f61f1ad9b176940f85e1a91af10e0933d0f4"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
