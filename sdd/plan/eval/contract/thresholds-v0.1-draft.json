@@ -9,5 +9,6 @@
   "needle_found_min": 1.0,
   "latency_p95_ms_max": 180000,
   "availability_failures_max": 0,
-  "repeats_min": 3
+  "repeats_min": 3,
+  "context_length_min": 40960
 }
