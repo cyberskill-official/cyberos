@@ -1,0 +1,14 @@
+GUARD PASSED: HEAD 4b35d601d981a0c56c367255b0b7be59c51040a2; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+8de4ed6a9cb8501327247d8aaf478b5c1acf6330cbf36b6fc5046c881ebb499b  0099_bootstrap_loader_review.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0099_bootstrap_loader_review.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.0.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 1/1 reviewed files
+exit 0

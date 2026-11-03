@@ -1,0 +1,1 @@
+authorized 2026-11-03 16:02:09 +0700: Stephen answered "Push to staging" to: push exactly 0098_bootstrap_loader.sql (SHA-256 a0e9e601986dfb215035aa794d5c527d69ff5ed58338ffbd54be0e52414219f5) from branch impl/ready01-02-loader-2026-11-03 2e6a228a to staging aizqfuyuyghzzwgyiffm through the pinned guard

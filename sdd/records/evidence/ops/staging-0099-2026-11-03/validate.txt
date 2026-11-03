@@ -1,0 +1,4 @@
+GUARD PASSED: HEAD 4b35d601d981a0c56c367255b0b7be59c51040a2; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+8de4ed6a9cb8501327247d8aaf478b5c1acf6330cbf36b6fc5046c881ebb499b  0099_bootstrap_loader_review.sql
+exit 0

@@ -1,0 +1,1 @@
+authorized 2026-11-03 16:28:28 +0700: Stephen answered "Yes push 0099 to staging" to: push exactly 0099_bootstrap_loader_review.sql (SHA-256 2f7d2e36d6ec22cf739ca508b93084e3207fcdda47e3902a0ebf7c75bb3b80f7) from branch impl/ready01-02-loader-2026-11-03 to staging aizqfuyuyghzzwgyiffm through the pinned guard, after the follow-up review leaves no medium open
