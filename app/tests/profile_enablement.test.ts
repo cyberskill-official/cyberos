@@ -14,7 +14,7 @@ const set = (profile: string, enabled: boolean, conditionsSha: string | null, ac
 /** The SHA-256 of the conditions text the screen shows (profile_catalog_view), which an enable carries. */
 const shown = async () => (await rpc("profile_catalog_view", [U.stephen])).conditions_sha256 as string;
 const count = async (sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(`select count(*)::int as n from ${sql}`, params)).rows[0].n;
-const profile = async () => (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id) values ($1, 'cloud:x', 'cloud', 'x-1') returning id`, [`p-${randomUUID()}`])).rows[0].id;
+const profile = async () => (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ($1, 'cloud:x', 'cloud', 'x-1', repeat('a', 64)) returning id`, [`p-${randomUUID()}`])).rows[0].id;
 /** Run `fn` as a savepoint that is rolled back when it throws, so a refusal does not abort the surrounding test transaction. */
 async function refused(fn: () => Promise<unknown>, re: RegExp) {
   await db.exec("savepoint r");
