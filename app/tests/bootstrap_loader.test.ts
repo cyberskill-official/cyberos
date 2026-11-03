@@ -23,7 +23,8 @@ const H = (c: string) => c.repeat(64);
  *  SYN-02 has one revision without a Gate 1 (a draft). */
 const bundle = () => ({
   schema: "sdd-seed/1", source_commit: "c".repeat(40),
-  project: { name: "SYNTHETIC seed project", created_at: "2026-10-01T03:00:00Z", created_by: APPROVER, approver: APPROVER, members: [APPROVER, REVIEWER] },
+  project: { name: "SYNTHETIC seed project", created_at: "2026-10-01T03:00:00Z", created_by: APPROVER, approver: APPROVER, members: [APPROVER, REVIEWER],
+    evidence_reviewer: { email: REVIEWER, at: "2026-10-01T04:00:00Z", by: APPROVER, source: "DEC-905" } },
   packages: [
     { key: "SYN-01", title: "SYNTHETIC package one", created_at: "2026-10-01T03:05:00Z", created_by: APPROVER, revisions: [
       { rev: 1, content: content("SYNTHETIC v1"), created_at: "2026-10-02T01:00:00Z", created_by: APPROVER,
@@ -39,6 +40,7 @@ const bundle = () => ({
           declarations: [{ human: APPROVER, role: "contributor", agent_label: "coding agent" }] },
         evidence: crit.map((c) => ({ criterion_id: c.id, result: "pass", summary: `SYNTHETIC: ${c.id} passed`, check_ref: "vitest", report_sha256: H("f") })),
         generated_scope: { applies: false, condition: "not_applicable", coverage_version: H("a"), changed_units: ["app/src"] },
+        assessments: crit.map((c) => ({ criterion_id: c.id, verdict: "satisfied", rationale: `SYNTHETIC: ${c.id} evidence checked`, at: "2026-10-20T03:00:00Z", source: "DEC-919" })),
         review: { reviewer: REVIEWER, examined: "SYNTHETIC: the delivery manifest and its evidence", at: "2026-10-20T02:00:00Z", source: "DEC-919" } }] },
     { key: "SYN-02", title: "SYNTHETIC package two (draft only)", created_at: "2026-10-03T03:00:00Z", created_by: APPROVER, revisions: [
       { rev: 1, content: content("SYNTHETIC draft"), created_at: "2026-10-03T04:00:00Z", created_by: APPROVER, contributions: [], reviews: [], gate1: null }],
@@ -125,7 +127,7 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
 
   it("accepts a historical Gate 2 on a revision later superseded; refuses evidence dated after its verdict and a reviewer who was declared (round 2: N1, N2, N3)", async () => {
     const hist = bundle(); const g = hist.packages[0].gate2[0];
-    g.revision = 1; g.at = "2026-10-04T08:00:00Z"; g.delivery.submitted_at = "2026-10-03T08:00:00Z"; g.review.at = "2026-10-04T02:00:00Z";
+    g.revision = 1; g.at = "2026-10-04T08:00:00Z"; g.delivery.submitted_at = "2026-10-03T08:00:00Z"; g.review.at = "2026-10-04T02:00:00Z"; for (const x of g.assessments) x.at = "2026-10-04T03:00:00Z";
     await withRollback(db, async () => { expect(await load(hist)).toMatchObject({ status: "loaded" }); });
     const late1 = bundle(); late1.packages[0].revisions[0].reviews[0].at = "2026-10-02T07:00:00Z";   // after the approval at 06:00
     await expect(load(late1)).rejects.toThrow(/dated by its time/);
@@ -138,6 +140,24 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     await expect(load(skip)).rejects.toThrow(/approved over a draft/);
     const declared = bundle(); declared.packages[0].gate2[0].delivery.declarations.push({ human: REVIEWER, role: "contributor", agent_label: "" });
     await expect(load(declared)).rejects.toThrow(/declared contributor/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("PR #427 review: blocking findings counted as record_review does, a missing result refused, recorded assessments by the designated reviewer, a recorded predecessor", async () => {
+    const listed = bundle(); (listed.packages[0].revisions[0].reviews[0] as Json).findings = [{ severity: "blocking", text: "SYNTHETIC blocker" }];
+    await expect(load(listed)).rejects.toThrow(/blocking finding/);
+    const noResult = bundle(); delete ((noResult.packages[0].gate2[0].evidence as Json[])[0] as Json).result;
+    await expect(load(noResult)).rejects.toThrow(/lacks its evidence/);
+    const noAssess = bundle(); (noAssess.packages[0].gate2[0] as Json).assessments = [];
+    await expect(load(noAssess)).rejects.toThrow(/lacks its evidence/);
+    const noDesignation = bundle(); delete (noDesignation.project as Json).evidence_reviewer;
+    await expect(load(noDesignation)).rejects.toThrow(/lacks its evidence/);
+    const future = bundle(); future.packages[0].gate2[0].at = "2099-01-01T00:00:00Z";
+    await expect(load(future)).rejects.toThrow(/in the future/);
+    // rev 1 approved, rev 2 an abandoned draft, rev 3 built on rev 1 and approved: loads (gate1_approve allows it)
+    const pred = bundle(); const revs = pred.packages[0].revisions as Json[];
+    revs.splice(1, 0, { ...revs[1], rev: 2, gate1: null, created_at: "2026-10-04T01:00:00Z" }); revs[2] = { ...revs[2], rev: 3, predecessor: 1 }; pred.packages[0].gate2 = [];
+    await withRollback(db, async () => { expect(await load(pred)).toMatchObject({ status: "loaded" }); });
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
@@ -167,7 +187,7 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("assessments where project_id = $1 and verdict = 'satisfied' and assessor_id = $2", [pid, U.demo])).toBe(2);
     // every row the load wrote has its provenance, with the source, the original actor and time, and the loader
     const tables = ["projects", "memberships", "approver_assignments", "packages", "package_revisions", "contributions", "reviews", "decisions",
-      "deliveries", "submissions", "submission_declarations", "submission_reviews", "evidence_items", "assessments", "progress_reports"];
+      "deliveries", "submissions", "submission_declarations", "submission_reviews", "evidence_items", "assessments", "progress_reports", "evidence_reviewer_designations"];
     const union = tables.map((t) => t === "projects" ? `select 'projects' t, id from projects where id = $1` : `select '${t}' t, id from ${t} where project_id = $1`).join(" union all ");
     const missing = await count(`(${union}) x where not exists (select 1 from bootstrap_provenance p where p.row_table = x.t and p.row_id = x.id)`, [pid]);
     expect(missing).toBe(0);

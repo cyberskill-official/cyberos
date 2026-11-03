@@ -18,21 +18,26 @@ Every existing transition stamps `now()` and the caller as actor, and the gate f
 
 ## 2. Seed bundle (`sdd-seed/1`, JSON)
 
-Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit; deterministic; its SHA-256 (canonical JSON) is the bundle digest.
+Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (with T-SETUP01-02); deterministic. The bundle digest is `canonical_sha256` as the database computes it over the bundle (shown on the admin panel). Times are ISO 8601 with Z or an offset; the records' own form `2026-10-01 03:18 +07` is read as written.
 
 ```
-{ "schema": "sdd-seed/1", "source_commit": "<40-hex>", "project": { "name": "..." },
+{ "schema": "sdd-seed/1", "source_commit": "<40-hex>",
+  "project": { "name": "...", "created_at": "<time>", "created_by": "<email>", "approver": "<email>", "members": ["<email>", …],
+               "evidence_reviewer": { "email": "<email>", "at": "<time>", "by": "<S email>", "source": "DEC-…" } },
   "people": [ { "email": "...", "display_name": "..." } ],
   "packages": [ { "key": "SDD-GUI-01", "title": "...",
-      "revisions": [ { "rev": 1, "content": { ...package_revisions.content shape... },
+      "revisions": [ { "rev": 1, "predecessor": null | <rev>, "created_at": "<time>", "created_by": "<email>", "content": { ...package_revisions.content shape... },
           "approved_subject": { "commit": "<40-hex>", "files": { "<path>": "<sha256>" } },
           "contributions": [ { "human": "<email>", "kind": "authored|applied|directed", "agent_label": null, "source": "DEC-…|PRG-…" } ],
-          "reviews": [ { "reviewer": "<email>", "examined": "...", "blocking": 0, "at": "<ts>", "source": "DEC-…|review id" } ],
+          "reviews": [ { "reviewer": "<email>", "examined": "...", "blocking": 0, "findings": [ … ], "at": "<time>", "source": "DEC-…|review id" } ],
           "gate1": { "verdict": "approve", "actor": "<email>", "at": "<ts>", "rationale": "...", "source": "DEC-…" } | null } ],
       "gate2": [ { "verdict": "accept", "actor": "<email>", "at": "<ts>", "source": "DEC-207",
-          "delivery": { "title": "...", "commit": "<40-hex>", "manifest_sha256": "<64-hex>" },
+          "delivery": { "title": "...", "commit": "<40-hex>", "manifest_sha256": "<64-hex>", "submitter": "<email>", "submitted_at": "<time>",
+                        "declarations": [ { "human": "<email>", "role": "contributor|operator", "agent_label": "..." } ] },
           "evidence": [ { "criterion_id": "AC-..", "result": "pass", "summary": "...", "check_ref": "...", "report_sha256": "<64-hex>" } ],
-          "review": { "reviewer": "<email>", "source": "DEC-204" } } ] } ],
+          "assessments": [ { "criterion_id": "AC-..", "verdict": "satisfied", "rationale": "...", "at": "<time>", "source": "DEC-204" } ],
+          "generated_scope": { "applies": false, "condition": "not_applicable", "coverage_version": "<64-hex>", "changed_units": [ … ] },
+          "review": { "reviewer": "<email>", "examined": "...", "at": "<time>", "source": "DEC-204" } } ] } ],
   "tasks": [ { "id": "T-…", "package": "SDD-…", "status": "reported complete|…", "completion": "PRG-…", "binding": "PRG-…", "commit": "<40-hex>" } ] }
 ```
 
@@ -44,7 +49,7 @@ Tasks are carried as progress reports with their completion and binding rows (pr
 2. **Once**: the first successful load closes the step. The same bundle digest again returns the recorded result and writes nothing (safe retry); a different digest after a load is refused (`ERR_CONFLICT: seed already loaded`). One transaction: a refusal anywhere writes nothing.
 3. **Original actors and times**: every row takes the actor and time from the bundle; each actor email must be an existing admitted user, else refused naming the email (no user is created by the loader).
 4. **Drafts never approved**: a revision without `gate1` is loaded as `draft`; `current_approved_revision` is set only from a revision whose `gate1.verdict = approve`.
-5. **No unevidenced verdict**: a Gate 1 approve needs at least one review by someone other than the approver, or a contribution showing the approver did not contribute (C-11 as recorded then); a Gate 2 accept needs a delivery manifest digest, one evidence item per criterion of its revision with a `report_sha256` or object, and a review source. Otherwise the whole load is refused naming the verdict's source, so a bad seed is fixed in the records, not half-loaded.
+5. **No unevidenced verdict**, as the gate transitions require it: a Gate 1 approve is by the designated approver, on ready content with a declared contribution, with no review holding a blocking finding, and with another member's review dated by the approval when the approver contributed, replacing the current approved revision directly; a Gate 2 accept is by the designated approver, on the revision current at its time, with a delivery manifest digest, declarations, passing evidence with a report digest for exactly the revision's criteria, a review by a member who is neither approver, submitter nor declared, the designated evidence reviewer's satisfied assessment of every criterion between delivery and verdict, generated scope not applicable against an inventory version, and the product's own `acceptance_blockers_unscoped` empty. Otherwise the whole load is refused naming the verdict's source, so a bad seed is fixed in the records, not half-loaded.
 6. **Provenance for every row**: `bootstrap_provenance (row_table, row_id, source_ref, original_actor, original_at, bundle_sha256, loaded_by, loaded_at)`, append-only (immutability trigger as 0064), readable by members of the project for its rows and by S.
 7. **Content digests**: each revision's `content_sha256` is `canonical_sha256(content)` as `create_revision` computes it; the approved subject's git commit and file hashes stay in the content (`approved_subject`), so the GUI shows both.
 
@@ -55,7 +60,7 @@ Tasks are carried as progress reports with their completion and binding rows (pr
 
 ## 5. Files
 
-- `app/supabase/migrations/0098_bootstrap_loader.sql`: tables, guards, `bootstrap_load`, `bootstrap_provenance_of` (the GUI line) and `bootstrap_load_view` (the admin panel).
+- `app/supabase/migrations/0098_bootstrap_loader.sql` (as pushed to staging) and `0099_bootstrap_loader_review.sql` (the loader after its independent review): tables, guards, `bootstrap_load`, `bootstrap_provenance_of` (the GUI line) and `bootstrap_load_view` (the admin panel).
 - `app/scripts/bootstrap-load.mjs`: reads a bundle and calls the transition as S over the database connection named by an environment variable (never printed or stored).
 - `sdd/tools/seed_bundle.py` (+ test): builds the bundle from the records — **with T-SETUP01-02**, the actual load; T-READY01-02 demonstrates the loader on synthetic bundles only.
 - `app/tests/bootstrap_loader.test.ts`: the AC-19 test with isolated records (synthetic bundle): once, retry, conflict, actors and times kept, drafts never approved, unevidenced verdicts refused, provenance per row, non-S refused, immutability.
