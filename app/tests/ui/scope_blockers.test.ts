@@ -35,7 +35,7 @@ describe("scope blockers are told apart from the ones a C-12 override stands in 
 describe("the panel shows what the generated-scope proof would refuse (release-readiness-lows) and cites only named runs (DEC-133)", () => {
   const k = { id: "k1", contract_sha256: "a".repeat(64) };
   const good: ScopeRun = { id: "r1", contract_id: "k1", contract_sha256: "a".repeat(64), kind: "clean-regeneration", output_commit: "commit G", outputs: ["app/src/gen/a.ts"],
-    all_checks_passed: true, source_matches: true, named: true, to_acknowledge: false, recorded_by: "reviewer.synthetic@cyberskill.world", out_of_scope_tasks: [],
+    all_checks_passed: true, source_matches: true, named: true, to_acknowledge: false, recorded_by: "reviewer.synthetic@example.test", out_of_scope_tasks: [],
     assessment: { verdict: "pass", assessor: "reviewer@cyberskill.world", at: "2026-10-14T07:00:00Z" } };
   const check = (run: ScopeRun | null, contract: typeof k | null = k, changed = ["app/src/gen/a.ts"]) => proofBlockers({ changed, contract, run, outputRef: "commit G" });
 

@@ -204,8 +204,8 @@ export const U = {
 export async function seed(db: Db): Promise<{ project: string }> {
   await db.exec(`
     insert into users (id, email, admitted_at) values
-      ('${U.stephen}', 'approver.synthetic@cyberskill.world', now()),
-      ('${U.demo}',    'reviewer.synthetic@cyberskill.world', now()),
+      ('${U.stephen}', 'approver.synthetic@example.test', now()),
+      ('${U.demo}',    'reviewer.synthetic@example.test', now()),
       ('${U.outsider}','outsider@example.test', now()),
       ('${U.pending}', 'pending@cyberskill.world', null);
   `);

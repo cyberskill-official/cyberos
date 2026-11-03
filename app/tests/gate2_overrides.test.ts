@@ -79,7 +79,7 @@ describe("AC-10 at Gate 2: a cited C-11 override stands in for the own-contribut
   it("AC-34: the named override is badge data on the delivery, package and project views", async () => {
     const v = await rpc("delivery_view", [c11.delivery_id, U.demo]);
     const sub = v.submissions[0];
-    expect(sub.decision.override).toMatchObject({ rule_id: "C-11", actor_email: "approver.synthetic@cyberskill.world" });
+    expect(sub.decision.override).toMatchObject({ rule_id: "C-11", actor_email: "approver.synthetic@example.test" });
     expect(sub.override_count).toBe(1); expect(sub.overrides[0].rule_id).toBe("C-11");
     expect(v.is_god).toBe(false); expect((await rpc("delivery_view", [c11.delivery_id, U.stephen])).is_god).toBe(true);
     expect((await rpc("package_view", [pkg, U.demo])).override_count).toBe(2);           // C-12 recorded above + this C-11

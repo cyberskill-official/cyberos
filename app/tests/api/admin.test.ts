@@ -31,7 +31,7 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(html).toMatch(/<form[^>]*aria-label="Create project"/);
     expect(html).toMatch(/aria-label="Approver of First project"/);
     expect(html).toMatch(/aria-label="Evidence reviewer of First project"/);
-    expect(html).toMatch(/reviewer\.synthetic@cyberskill\.world[\s\S]*?<button[^>]*>Grant override right<\/button>/);
+    expect(html).toMatch(/reviewer\.synthetic@example\.test[\s\S]*?<button[^>]*>Grant override right<\/button>/);
   });
   it("S sees the AI profiles section; a fresh installation says AI is off (T-DIST01-07, REQ-DIST-08)", async () => {
     as(U.stephen);
@@ -57,7 +57,7 @@ describe("organization administration screens (audit4-F053)", () => {
     as(U.stephen);
     const html = await project();
     expect(html).toMatch(/aria-label="Add member"/);
-    expect(html).toMatch(/reviewer\.synthetic@cyberskill\.world[\s\S]*?<button[^>]*>Remove<\/button>/);
+    expect(html).toMatch(/reviewer\.synthetic@example\.test[\s\S]*?<button[^>]*>Remove<\/button>/);
     expect(html).toMatch(/AI assistance: active[\s\S]*?aria-label="Pause reason"/);
     await q("set_ai_pause", [state.project, true, "budget review", U.stephen, randomUUID()]);
     expect(await project()).toMatch(/AI assistance: paused \(budget review\)[\s\S]*?<button[^>]*>Resume AI<\/button>/);

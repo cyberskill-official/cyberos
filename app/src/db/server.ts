@@ -96,7 +96,8 @@ export function authClient(req: Request): {
   // the request's cookies as this response has changed them so far, as the middleware's sink does: a session written by
   // exchangeCodeForSession is then seen, and removed, by a signOut later in the same request (W2, DEC-202)
   const current = () => {
-    const jar = new Map(parseCookieHeader(req.headers.get("cookie")).map((c) => [c.name, c.value]));
+    const jar = new Map<string, string>();
+    for (const c of parseCookieHeader(req.headers.get("cookie"))) if (!jar.has(c.name)) jar.set(c.name, c.value);   // the first of duplicate names, as combineChunks reads them
     for (const [n, v, o] of queued) { if (o.maxAge === 0) jar.delete(n); else jar.set(n, v); }
     return [...jar].map(([name, value]) => ({ name, value }));
   };

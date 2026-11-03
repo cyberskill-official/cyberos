@@ -48,10 +48,10 @@ describe("AC-15 result form", () => {
     const s = v.submissions[0];
     expect(s.revision_id).toBe(rev.revision_id); expect(s.revision_sha256).toBe(rev.content_sha256); expect(s.is_current_revision).toBe(true);
     expect(s.output_ref).toBe("commit 1234567"); expect(s.output_sha256).toBe(SHA_OUT); expect(s.tool_label).toBe("Claude Code");
-    expect(s.submitter).toBe("reviewer.synthetic@cyberskill.world");   // Demo uploaded …
+    expect(s.submitter).toBe("reviewer.synthetic@example.test");   // Demo uploaded …
     expect(s.declarations).toEqual([                        // … Stephen is the accountable contributor and the agent operator
-      { email: "approver.synthetic@cyberskill.world", role: "contributor", agent_label: null },
-      { email: "approver.synthetic@cyberskill.world", role: "operator", agent_label: "Claude Opus 5.5" }]);
+      { email: "approver.synthetic@example.test", role: "contributor", agent_label: null },
+      { email: "approver.synthetic@example.test", role: "operator", agent_label: "Claude Opus 5.5" }]);
     expect(s.evidence.map((e: any) => [e.criterion_id, e.result, e.object_sha256])).toEqual([["AC-08", "pass", null], ["AC-15", "pass", SHA_A]]);
     expect(s.content_sha256).toMatch(/^[0-9a-f]{64}$/);
   });

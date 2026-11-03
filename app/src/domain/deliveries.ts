@@ -121,9 +121,9 @@ export function parseGeneratedScope(v: unknown): Record<string, unknown> | null 
       || g.changedUnits.some((u) => typeof u !== "string" || !u.trim() || u.length > 500))
     throw new DomainError("UNPROCESSABLE", "generatedScope.changedUnits must list the units the delivery changes (paths or components)");
   // W4 (DEC-202): a machine path would put the approver's file system into a permanent record and match no inventory unit
-  const machinePath = (u: string) => /^(\/|~|\\\\|[A-Za-z]:[\\/])/.test(u.trim()) || u.split(/[\\/]/).includes("..");
+  const machinePath = (u: string) => /^(\/|~|\\|[A-Za-z]:|[a-z][a-z0-9+.-]*:\/\/|\$|%)/i.test(u.trim()) || u.split(/[\\/]/).includes("..");
   const bad = (g.changedUnits as string[]).find(machinePath);
-  if (bad !== undefined) throw new DomainError("UNPROCESSABLE", `generatedScope.changedUnits must be repository-relative paths or component names, not "${bad.slice(0, 80)}"`);
+  if (bad !== undefined) throw new DomainError("UNPROCESSABLE", `generatedScope.changedUnits must be repository-relative paths (no leading /) or component names, not "${bad.slice(0, 80)}"`);
   const id = (x: unknown, name: string) => (x == null || x === "" ? null : requireUuid(x, name));
   // DEC-136: the uncounted out-of-scope runs of the delivered output the approver acknowledges; which ones is the database's
   if (g.acknowledgedRuns != null && (!Array.isArray(g.acknowledgedRuns) || g.acknowledgedRuns.length > 200))

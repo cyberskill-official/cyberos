@@ -83,7 +83,7 @@ describe("the approver acknowledges uncounted out-of-scope runs (DEC-136) and on
 describe("W4 (DEC-202): a changed unit is a repository-relative path or a component name, never a machine path", () => {
   const base = { applies: false, coverageVersion: "a".repeat(64) };
   it("refuses absolute, home, drive and parent-relative paths; keeps relative paths and names", () => {
-    for (const u of ["/Users/someone/repo/TEST/x.md", "~/repo/x.md", "C:\\repo\\x.md", "c:/repo/x.md", "../x.md", "app/../../x.md", "\\\\host\\share\\x"])
+    for (const u of ["/Users/someone/repo/TEST/x.md", "~/repo/x.md", "C:\\repo\\x.md", "c:/repo/x.md", "../x.md", "app/../../x.md", "\\\\host\\share\\x", "\\Users\\x\\y.md", "C:x.md", "file:///Users/x/y.md", "$HOME/x.md", "%USERPROFILE%\\x.md"])
       expect(() => parseGeneratedScope({ ...base, changedUnits: [u] }), u).toThrow(/repository-relative/);
     expect(parseGeneratedScope({ ...base, changedUnits: ["TEST/walkthrough-delivery.md", "app/src/ui", "discovery draft slice"] })).toMatchObject({ changed_units: ["TEST/walkthrough-delivery.md", "app/src/ui", "discovery draft slice"] });
   });

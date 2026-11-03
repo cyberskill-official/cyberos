@@ -20,7 +20,7 @@ import { configFile, scanReports, tmp, world, type World } from "./_world";
 const SIGNER = makeSigner();
 const MIG = join(APP, "supabase", "migrations");
 const NAMES = RELEASE_MIGRATIONS.map((m) => `${m.version}_${m.name}`);
-const S_EMAIL = "approver.synthetic@cyberskill.world";   // seed()'s organization admin
+const S_EMAIL = "approver.synthetic@example.test";   // seed()'s organization admin
 const FLAG_TABLES = ["maintenance_windows", "request_log"];   // the upgrade itself writes these
 /** The seeded attachment's bytes, kept in the fake project storage (world.state.files) at its storage path. */
 const FILE = Buffer.from("seeded file\n");

@@ -12,7 +12,7 @@ describe("W3 times name their zone", () => {
     expect(when(null)).toBe("");
   });
   it("no page formats a time without a zone: every date goes through when()", () => {
-    const offenders = files(join(__dirname, "../../src")).filter((p) => /toLocale(String|DateString|TimeString)\(/.test(readFileSync(p, "utf8")) && !p.endsWith(join("ui", "ItemList.tsx")));
+    const offenders = files(join(__dirname, "../../src")).filter((p) => /toLocale(String|DateString|TimeString)\(|Intl\.DateTimeFormat|\{[\w.]*(_at|\.at)\}<\/time>|\bat \{[\w.]*_at\}/.test(readFileSync(p, "utf8")) && !p.endsWith(join("ui", "ItemList.tsx")));
     expect(offenders).toEqual([]);
   });
 });

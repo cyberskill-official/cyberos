@@ -51,7 +51,7 @@ describe("AC-26: start with one agent, continue with another", () => {
     expect(j.approvedSource).toMatchObject({ revision_id: rev.revision_id, content_sha256: rev.content_sha256 });
     expect(j.boundedScope.task_ids).toEqual(["T-A"]);
     expect(j.requiredChecks).toEqual([{ criterion_id: "AC-26", text: "continue with another agent", check: "handoffs.test" }]);
-    expect(j.gate1).toMatchObject({ verdict: "approve", actor: "approver.synthetic@cyberskill.world", subject_sha256: rev.content_sha256 });
+    expect(j.gate1).toMatchObject({ verdict: "approve", actor: "approver.synthetic@example.test", subject_sha256: rev.content_sha256 });
     expect(j.expectedReturn.where).toBe(`https://cyberos.test/projects/${project}/packages/${pkg}/deliveries/new`);
     expect(f["HANDOFF.md"]).toContain("- T-A — Handoff bundle (criteria AC-26)");
     expect(f["HANDOFF.md"]).not.toMatch(/^- T-B/m);

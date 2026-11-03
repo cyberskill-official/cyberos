@@ -97,7 +97,7 @@ describe("Releases: recorded by S as a member; only accepted submissions; never 
     expect(c.deployed).toMatchObject({ seq: 1, version_label: "v1.0.0", deployed_ref: "dpl_abc123", submissions: [a1.submission_id] });
     expect([c.accepted_not_deployed, c.deployed_differs_from_accepted]).toEqual([false, false]);
     const v = await rpc("capability_view", [project, U.demo]);
-    expect(v.releases[0]).toMatchObject({ seq: 1, schema_version: "0020", config_sha256: CFG, by: "approver.synthetic@cyberskill.world" });
+    expect(v.releases[0]).toMatchObject({ seq: 1, schema_version: "0020", config_sha256: CFG, by: "approver.synthetic@example.test" });
     expect(v.releases[0].items).toEqual([{ submission_id: a1.submission_id, delivery_title: "Delivery commit a1", version: 1 }]);
     for (const sql of [`update releases set version_label = 'x'`, `delete from release_items`]) await expect(db.exec(sql)).rejects.toThrow(/immutable/);
   });
@@ -138,7 +138,7 @@ describe("Overlaps: two packages on one capability are reconciled on an exact st
     expect(rec).toMatchObject({ status: "reconciled", version: 1, accepted_submission_id: a1.submission_id });
     expect(await reconcile(c.state_sha256, a1.submission_id, U.stephen, req)).toEqual(rec);
     c = await cap();
-    expect(c.overlap_open).toBe(false); expect(c.last_reconciliation).toMatchObject({ version: 1, stale: false, by: "approver.synthetic@cyberskill.world" });
+    expect(c.overlap_open).toBe(false); expect(c.last_reconciliation).toMatchObject({ version: 1, stale: false, by: "approver.synthetic@example.test" });
     await expect(reconcile(c.state_sha256, a1.submission_id)).rejects.toThrow(/no open overlap/);
   });
 
