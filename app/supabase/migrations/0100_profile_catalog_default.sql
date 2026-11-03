@@ -7,7 +7,8 @@
 -- profiles              gains evaluation_ref (the stored evaluation report's path), evaluation_sha256 and evaluated_at: the evaluation
 --                       record AC-06 asks for per enabled profile (plan §4.10).
 -- project_profiles      gains is_default; at most one default per project (partial unique index).
--- add_catalog_profile   S only (maintenance_guard first; replay). Inserts a disabled, unpaid entry with its evaluation record, which
+-- add_catalog_profile   S only (maintenance_guard first; replay). Inserts a disabled, unpaid workstation entry (lmstudio or ollama; no
+--                       cloud entry while the cap is USD 0, DEC-021) with its evaluation record, which
 --                       is required (REQ-AI-03: evaluated against thresholds fixed before the runs, before it can be enabled).
 -- set_profile_enabled   as in 0096, and an enable refuses a profile without an evaluation record (an entry inserted by SQL).
 -- select_project_profile  A only (the project's current approver; a non-member gets ERR_NOT_FOUND, DEC-160). Selects or deselects an enabled profile for the project; with
@@ -35,8 +36,9 @@ begin
   if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S adds a catalog entry (U-04)' using errcode = 'P0001'; end if;
   if coalesce(btrim(p_name), '') = '' or coalesce(btrim(p_model_id), '') = '' then
     raise exception 'ERR_UNPROCESSABLE: a catalog entry needs a name and a model id' using errcode = 'P0001'; end if;
-  if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') and p_runtime !~ '^cloud:[a-z0-9_-]+$' then
-    raise exception 'ERR_UNPROCESSABLE: runtime must be lmstudio, ollama or cloud:<provider>' using errcode = 'P0001'; end if;
+  -- Workstation runtimes only: a cloud entry needs its own cap, budget and cost (DEC-021: USD 0, no evaluation budget).
+  if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') then
+    raise exception 'ERR_UNPROCESSABLE: runtime must be lmstudio or ollama (a cloud profile needs its own cap and budget, DEC-021)' using errcode = 'P0001'; end if;
   if p_route_class is distinct from (case when p_runtime like 'cloud:%' then 'cloud' else 'local' end) then
     raise exception 'ERR_UNPROCESSABLE: route class must be local for a workstation runtime and cloud for a cloud provider' using errcode = 'P0001'; end if;
   if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluation_sha256 !~ '^[0-9a-f]{64}$' or p_evaluated_at is null then

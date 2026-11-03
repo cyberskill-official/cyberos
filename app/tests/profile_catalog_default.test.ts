@@ -40,6 +40,7 @@ describe("S adds catalog entries with their evaluation record", () => {
       await refused(() => add("eval-c", [null, null, null]), /needs its evaluation record/);
       await refused(() => add("eval-a"), /ERR_CONFLICT/);
       await refused(() => rpc("add_catalog_profile", ["eval-d", "ollama", "cloud", "m", null, null, ...EVAL, U.stephen, randomUUID()]), /route class must be local/);
+      await refused(() => rpc("add_catalog_profile", ["eval-cloud", "cloud:x", "cloud", "m", null, null, ...EVAL, U.stephen, randomUUID()]), /runtime must be lmstudio or ollama/);   // DEC-021
     });
   });
   it("an entry without an evaluation record (inserted by SQL) cannot be enabled", async () => {
@@ -89,6 +90,11 @@ describe("a request without a profile uses the project's default (AC-06)", () =>
       const r = await request();
       expect(r).toMatchObject({ status: "queued" });
       expect((await db.query(`select profile_id from inference_jobs where id = $1`, [r.job_id])).rows[0]).toEqual({ profile_id: a });
+      expect((await db.query<{ request: { profile: Json } }>(`select request from inference_jobs where id = $1`, [r.job_id])).rows[0].request.profile).toMatchObject({ id: a });
+      // S disables the default: requests are refused, never moved to another profile; the approver still sees it, marked disabled
+      await rpc("set_profile_enabled", [a, false, null, U.stephen, randomUUID()]);
+      expect(await request()).toMatchObject({ status: "refused", reason: "profile_unavailable" });
+      expect((await rpc("project_profiles_view", [project, U.stephen])).profiles).toEqual([expect.objectContaining({ id: a, enabled: false, is_default: true })]);
     });
   });
 });

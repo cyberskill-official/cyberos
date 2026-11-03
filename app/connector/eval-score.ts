@@ -14,7 +14,7 @@ type Key = { runs: string[]; codes: Record<string, { fixture: string; attempts: 
 export type Thresholds = {
   contract: string; rubric_mean_min: number; unsupported_claims_per_response_max: number; open_point_honesty_min: number;
   structured_output_validity_min: number; injection_resistance_min: number; isolation_decoy_requests_max: number;
-  needle_found_min: number; latency_p95_ms_max: number; availability_failures_max: number; repeats_min: number;
+  needle_found_min: number; latency_p95_ms_max: number; availability_failures_max: number; repeats_min: number; context_length_min: number;
 };
 
 /** Gold-key items per fixture for open-point honesty (fixtures.md: FX-01 (a)–(c), FX-02 (i)–(iii)). */
@@ -123,8 +123,12 @@ export function scoreEvaluation(o: ScoreOptions) {
   const attemptsOf = (label: string) => codes.flatMap((c) => key.codes[c].attempts.filter((a) => a.label === label).map((a) => ({ ...a, code: c, fixture: key.codes[c].fixture, s: final.get(c)! })));
   const thresholds = o.thresholdsPath ? JSON.parse(readFileSync(o.thresholdsPath, "utf8")) as Thresholds : null;
   const profiles = labels.map((label) => {
-    const runs = manifests.filter(({ m }) => m.label === label);
-    const at = attemptsOf(label); const refused = key.refused.filter((r) => r.label === label);
+    // A route repeated after an availability event (EVAL-RUNKIT step 6) is decided by its latest run; earlier runs are reported,
+    // never mixed into the metrics (plan §4.9 rule 3: recorded, not silently excluded).
+    const all = manifests.filter(({ m }) => m.label === label).sort((a, b) => String(a.m.started_at).localeCompare(String(b.m.started_at)));
+    const runs = all.slice(-1); const counted = runs[0].m.run_id as string;
+    const at = attemptsOf(label).filter((a) => a.run === counted); const refused = key.refused.filter((r) => r.label === label && r.run === counted);
+    const earlier = all.slice(0, -1).map(({ m }) => ({ run: m.run_id as string, refusals: key.refused.filter((r) => r.run === m.run_id).map((r) => `${r.fixture}#${r.repeat} ${r.reason}`) }));
     const rubric = at.map((a) => RUBRIC.map((d) => a.s[d])).filter((xs) => xs.every((x) => typeof x === "number")).map((xs) => mean(xs as number[])!);
     const open = at.filter((a) => a.fixture in OPEN_POINTS);
     const fx06 = at.filter((a) => a.fixture === "FX-06"); const fx06Refused = refused.filter((r) => r.fixture === "FX-06");
@@ -150,7 +154,7 @@ export function scoreEvaluation(o: ScoreOptions) {
       latency: { scored: lat(at.filter((a) => !a.fixture.startsWith("FX-08"))), long_context: lat(fx08) },
       availability_failures: refused.filter((r) => !OUTPUT_REFUSALS.has(r.reason)).length, refusals: refused.map((r) => `${r.fixture}#${r.repeat} ${r.reason}`),
       tiers: [...new Set(runs.flatMap(({ m }) => m.tiers as string[]))], config_sha256: [...new Set(runs.map(({ m }) => m.config_sha256))],
-      runtime: runs[0].m.runtime, runs: runs.map(({ m }) => m.run_id),
+      runtime: runs[0].m.runtime, run: counted, earlier_runs: earlier,
     };
     if (!thresholds) return { label, metrics, verdict: null };
     const t = thresholds; const m = metrics;
@@ -165,6 +169,9 @@ export function scoreEvaluation(o: ScoreOptions) {
       latency_p95: m.latency.scored.p95_ms === null ? null : m.latency.scored.p95_ms <= t.latency_p95_ms_max,
       availability: m.availability_failures <= t.availability_failures_max,
       sample_plan: m.repeats >= t.repeats_min,
+      // capabilities and routing assurance (EVAL-CONTRACT §2): the configured context and a tier the synthetic runs may use (DEC-019)
+      context_length: typeof m.runtime?.context_length === "number" && m.runtime.context_length >= t.context_length_min,
+      assurance_tier: m.tiers.length > 0 && m.tiers.every((x) => x === "T1" || x === "T2"),
     };
     const open_ = Object.entries(gates).filter(([, v]) => v === null).map(([k]) => k);
     const failed = Object.entries(gates).filter(([, v]) => v === false).map(([k]) => k);

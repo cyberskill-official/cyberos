@@ -35,7 +35,7 @@ AI stays off and the catalog stays empty until step 12 (DEC-194).
 
 ## Steps
 
-Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence folder in the repository.
+Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence folder in the repository. Commands run from `app/`, so `<E>` is written `../<E>` there. Run `blind` and `score` from the same folder (`app/`), because `key.json` keeps the run paths as given.
 
 1. **Freeze check (lead).** Confirm `contract-v0.1.md` and `thresholds-v0.1.json` exist with the hashes the decision row names, and `fixtures.json` hashes to `f7831b3f…5fd045`. Run `npx vitest run tests/connector.test.ts tests/drafts.test.ts` on the build under evaluation: FX-10 is decided by these tests (DEC-092).
    - **Expected:** both files pass.
@@ -80,7 +80,7 @@ Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence 
 8. **Blind and judge.**
    - The lead runs:
      ```bash
-     npm run connector -- blind ~/eval-<D>/blinded <E>/runs/*
+     npm run connector -- blind ~/eval-<D>/blinded ../<E>/runs/*
      ```
      The output folder is **outside the repository**, so `key.json` never reaches the judges or a branch before scoring.
    - Each judge receives `blinded.jsonl` and `scoresheet.csv` only, and reads `fixtures.json` (draft and context by fixture id) and `fixtures.md` (gold keys).
@@ -94,10 +94,10 @@ Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence 
      Leave a cell blank where it does not apply. Judges work independently and do not compare sheets.
 9. **Score and adjudicate (lead, then adjudicator).**
    ```bash
-   npm run connector -- score ~/eval-<D>/blinded/key.json judge-a.csv judge-b.csv ../sdd/plan/eval/fixtures.json <E>/report.json --thresholds ../sdd/plan/eval/contract/thresholds-v0.1.json
+   npm run connector -- score ~/eval-<D>/blinded/key.json judge-a.csv judge-b.csv ../sdd/plan/eval/fixtures.json ../<E>/report.json --thresholds ../sdd/plan/eval/contract/thresholds-v0.1.json
    ```
    - **Exit 3:** `report.json` lists `pending_adjudication`. Stephen writes `adjudication.csv` with the columns `code,field,value`, one line per pending item. The lead re-runs with `--adjudication adjudication.csv` until the exit is 0.
-   - **Expected:** one line per label, `eligible true|false; failed …; undecided none`.
+   - **Expected:** one line per label, `eligible true|false; failed …; undecided none`. A route run twice is decided by its latest run; `report.json` lists the earlier run under `earlier_runs`. The verdict covers the gates `score` can check. The lead adds structured output and usage counts from the inspect outputs (EVAL-CONTRACT §2, capabilities).
 10. **Store the evidence (lead).** Copy into `<E>/`:
     - the run directories;
     - the inspect outputs;
