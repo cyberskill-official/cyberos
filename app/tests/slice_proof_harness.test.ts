@@ -2,6 +2,7 @@
 // positive control (the product slice reduced to the recipe's output contract) and fail each seeded defect, so a pass
 // on a generated output means something; and the contract files name exactly those checks.
 import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,6 +44,10 @@ describe("slice proof deciding checks", () => {
     ["a request id is not replayed", "migration.sql", "if found then return v_resp; end if;", "", ["ac08-race"]],
     ["a non-member may save", "migration.sql", "if not is_current_member(p_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0001'; end if;", "", ["ac02-denial", "api-contract"]],
     ["drafts readable by anyone", "migration.sql", "on drafts for select using (is_current_member(project_id, auth.uid()))", "on drafts for select using (true)", ["ac02-denial"]],
+    ["the version rule replaced by an unrelated constraint", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';",
+      "alter table draft_versions add check (content_sha256 = encode(sha256(convert_to(content::text, 'UTF8')), 'hex'));", ["schema-conformance"]],
+    ["members may write the history directly", "migration.sql", "revoke all on function", "create policy dv_member_write on draft_versions for all using (is_current_member(project_id, auth.uid())) with check (true);\nrevoke all on function", ["ac02-denial"]],
+    ["a draft of another project may be saved", "migration.sql", "where id = p_draft and project_id = p_project for update", "where id = p_draft for update", ["ac02-denial"]],
     ["two accepted rows per version allowed", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';", "", ["schema-conformance"]],
     ["a conflict answered 200", "route.ts", `r.status === "conflict" ? 409 : 200`, "200", ["api-contract"]],
     ["a non-member answered 403", "route.ts", `return json({ error: "NOT_FOUND" }, 404);\n      if (/^ERR_UNPROCESSABLE/`, `return json({ error: "FORBIDDEN" }, 403);\n      if (/^ERR_UNPROCESSABLE/`, ["api-contract"]],
@@ -59,6 +64,19 @@ describe("slice proof deciding checks", () => {
   it("refuses a candidate that lacks an output file", async () => {
     const dir = mkdtempSync(join(tmpdir(), "slice-candidate-"));
     await expect(runChecks(dir, "gen-draft-v1")).rejects.toThrow(/lacks migration.sql, route.ts, ConflictView.tsx/);
+  });
+
+  it("prepare.mjs takes the committed contract with its FILL: values filled, and refuses any other change", () => {
+    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? "x@sha256:1111" : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+    const filled = fill(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8"))) as { allowed_inputs: { sha256: string }[] };
+    const tmp = mkdtempSync(join(tmpdir(), "slice-contract-"));
+    const prepare = (c: unknown, ws: string) => { writeFileSync(join(tmp, "c.json"), JSON.stringify(c)); return execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v1", ws.startsWith("/") ? ws : join(tmp, ws), join(tmp, "c.json")], { encoding: "utf8", stdio: "pipe" }); };
+    expect(prepare(filled, "ok")).toMatch(/workspace ready.*\n.*7 files/);
+    expect(readFileSync(join(tmp, "ok", ".env"), "utf8")).toBe("BASE_IMAGE=x@sha256:1111\nRELAY_IMAGE=x@sha256:1111\n");
+    expect(() => prepare(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8")), "unfilled")).toThrow(/is not filled/);
+    filled.allowed_inputs[0].sha256 = "0".repeat(64);
+    expect(() => prepare(filled, "changed")).toThrow(/allowed_inputs\/0\/sha256 differs/);
+    expect(() => prepare(fill(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8"))), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
   });
 
   // Whether a committed contract file still matches the files it hashes is checked by prepare.mjs when a run starts, not

@@ -44,42 +44,60 @@ list) shows both models, and the inference server answers: `curl -s http://local
 digest, and `ollama list` shows the ID. LM Studio: `shasum -a 256 <the model's .gguf file>`. Done when both digests are
 written down.
 
-## Each run (run 1, then 2, then 3)
-
-Commands run from the `app/` folder of a clone at the commit the contract was approved on, unless the step says otherwise.
-In these steps `<recipe>` is `gen-draft-v1` for run 1 and `gen-draft-v2` for runs 2 and 3, and `<ws>` is a new folder
-outside the repository, for example `~/slice-proof/run-1-a`.
-
-**Step 4 — Prepare the workspace.**
+**Step 4 — Pull the two container images and read their digests.**
 ```bash
-node generation/slice-proof/prepare.mjs <recipe> <ws>
+docker pull node:24-bookworm-slim
 ```
-Done when it prints `workspace ready` with `7 files`. It refuses a folder that is not empty and inputs whose hashes differ
-from the contract (an input changed after the contract was written: the contract is rebuilt with
-`node generation/slice-proof/contract.mjs <recipe> --write` and approved again before any run).
-
-**Step 5 — Build the container for the route.** In `<ws>` (use 11434 for Ollama, 1234 for LM Studio; the install command
-is the one from step 1, quoted):
 ```bash
-AGENT_INSTALL='<install command>' INFERENCE_PORT=11434 docker compose build
+docker pull alpine/socat:1.8.0.3
 ```
-Done when it ends with the `slice-proof-generator` image built. Then record the image digests:
 ```bash
 docker image inspect node:24-bookworm-slim alpine/socat:1.8.0.3 --format '{{index .RepoDigests 0}}'
 ```
+Done when the last command prints two lines, `node@sha256:…` and `alpine/socat@sha256:…`.
 
-**Step 6 — Fill the contract.** In `<ws>/contract.json` replace every `FILL:` value: both routes (step 1 and step 3) and the
-two image digests (step 5). Then `grep -c FILL <ws>/contract.json` must print `0`. Before run 1 (and again before run 2,
-for gen-draft-v2's contract) hand this file back and wait: the contract and the deciding checks are approved and frozen
-before generation (G3). Runs 2 and 3 use the same gen-draft-v2 contract, so run 3 needs no new approval.
+**Step 5 — Fill the two contracts.** From `app/` of the repository:
+```bash
+mkdir -p ~/slice-proof && cp generation/slice-proof/contract-gen-draft-v1.json generation/slice-proof/contract-gen-draft-v2.json ~/slice-proof/
+```
+In both copies replace every `FILL:` value, and nothing else: both routes (steps 1 and 3) and the two image lines (step 4,
+the whole `…@sha256:…` text). Then `grep -c FILL ~/slice-proof/contract-gen-draft-v*.json` must print `0` for each. Hand
+both files back and wait: the contracts and the deciding checks are approved and frozen before any generation (G3). The
+approved files are kept in the repository; use those copies from here on. Runs 2 and 3 share gen-draft-v2's contract, so
+they cite one digest.
 
-**Step 7 — Observe the workspace before generating.** In `<ws>`:
+## Each run (run 1, then 2, then 3)
+
+Commands run from the `app/` folder of a clone at the commit the contracts were approved on, unless the step says otherwise.
+In these steps `<recipe>` is `gen-draft-v1` for run 1 and `gen-draft-v2` for runs 2 and 3, `<approved>` is that recipe's
+approved contract file, `<ws>` is a new folder outside the repository (for example `~/slice-proof/run-1-a`), and the port is
+11434 for Ollama or 1234 for LM Studio.
+
+**Step 6 — Prepare the workspace and build the route's container.**
+```bash
+node generation/slice-proof/prepare.mjs <recipe> <ws> <approved>
+```
+Done when it prints `workspace ready` with `7 files`. It refuses a folder that is not empty, a folder inside a checkout of
+the repository, and a contract that differs from the committed one in anything but the filled values (an input changed
+after the contract was written: the contract is rebuilt with `node generation/slice-proof/contract.mjs <recipe> --write`
+and approved again before any run). Then in `<ws>`, with the route's install command from step 1, quoted:
+```bash
+AGENT_INSTALL='<install command>' INFERENCE_PORT=11434 docker compose build
+```
+Done when the `slice-proof-generator` image is built; it starts from the image digest in the contract (`<ws>/.env`).
+
+**Step 7 — Observe the workspace before generating.** In `<ws>`, and note the models the inference server holds:
 ```bash
 INFERENCE_PORT=11434 docker compose run --rm generator sh -c 'node /usr/local/bin/observe.mjs before > /work/obs/before.json'
 ```
+```bash
+(shasum -a 256 obs/before.json; ollama list) >> run.txt
+```
+(With LM Studio, use `lms ls` instead of `ollama list`.)
 Done when `<ws>/obs/before.json` shows `"registry": "unreachable …"`, `"internet": "unreachable …"`, `"inference": "reached (HTTP …)"`,
 the 7 inputs, and a `mounts` list with `/work/inputs` read-only (`ro`). If inference is unreachable, the inference server is
-not running or listens on another port. If the registry or the internet is reached, stop: the isolation failed.
+not running or listens on another port. If the registry or the internet is reached, stop: the isolation failed. The
+hash in `run.txt` shows later that `before.json` was not changed during generation.
 
 **Step 8 — Generate.** In `<ws>`, start the container and run the route's CLI inside it with the prompt in `/work/PROMPT.txt`:
 ```bash
@@ -99,7 +117,8 @@ Done when `ls <ws>/out` shows `migration.sql`, `route.ts` and `ConflictView.tsx`
 
 **Step 9 — Check the observations.** Compare `home.listed` in `<ws>/obs/before.json` and `after.json`: files the CLI added
 (history, settings) are expected and recorded; anything that looks like memory or rules brought from outside is not, and is
-reported back with the run.
+reported back with the run. Then run `ollama list >> run.txt` (or `lms ls`) again: the relay reaches the whole inference
+server, so a model that appeared during the run means the generator made the server fetch one, which is reported back.
 
 **Step 10 — Run the deciding checks**, from `app/` of the repository, never inside the workspace:
 ```bash
@@ -109,7 +128,8 @@ Done when `<ws>/results.json` exists. The command passes only when all five chec
 the reason in each check's `evidence`.
 
 **Step 11 — Hand back.** Tell the agent session the path `<ws>`. It reads `out/`, `results.json`, `obs/before.json`, `obs/after.json`,
-`contract.json` and `run.txt`, hashes them, and records the run (it copies them to `sdd/records/evidence/source/<date>/run-<n>/`
+`contract.json` and `run.txt`, compares `results.json`'s `harness` hashes with the contract's deciding checks, hashes
+everything, and records the run (it copies them to `sdd/records/evidence/source/<date>/run-<n>/`
 for custody; the database records wait for T-SETUP01-02). Do not edit anything in `<ws>/out` after step 10.
 
 ## After the three runs (agent and Demo, not you)
@@ -127,3 +147,7 @@ architecture §8). Demo assesses the check results independently (G7); then the 
 - The UI check renders the component to HTML and reads it; it does not click. A person looking at the component is part of
   Demo's assessment.
 - Inputs are copied as whole files; only the sections the recipe names govern.
+- The checks import the candidate's `route.ts` and `ConflictView.tsx` into the checking process on your Mac. The harness
+  files are hashed before any candidate code runs, and the recording session compares those hashes with the contract, but
+  a hostile candidate could still change what the process sees while it runs. A local model writing to a recipe is not
+  expected to try; running the checks in a throwaway container would remove the residue.

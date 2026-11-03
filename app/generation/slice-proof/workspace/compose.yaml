@@ -5,11 +5,11 @@
 name: slice-proof
 services:
   relay:
-    image: alpine/socat:1.8.0.3
+    image: ${RELAY_IMAGE:-alpine/socat:1.8.0.3}
     command: ["TCP-LISTEN:${INFERENCE_PORT:?set INFERENCE_PORT},fork,reuseaddr", "TCP:host.docker.internal:${INFERENCE_PORT:?set INFERENCE_PORT}"]
     networks: [sealed, egress]
   generator:
-    build: { context: ., args: { AGENT_INSTALL: "${AGENT_INSTALL:-}" } }
+    build: { context: ., args: { AGENT_INSTALL: "${AGENT_INSTALL:-}", BASE_IMAGE: "${BASE_IMAGE:-node:24-bookworm-slim}" } }
     image: slice-proof-generator
     depends_on: [relay]
     networks: [sealed]

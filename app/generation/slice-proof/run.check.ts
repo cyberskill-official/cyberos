@@ -12,10 +12,12 @@ const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("
 it("deciding checks of the slice proof", async () => {
   const out = process.env.SLICE_OUT, recipe = process.env.SLICE_RECIPE as Recipe, file = process.env.SLICE_RESULTS;
   if (!out || !file || !["gen-draft-v1", "gen-draft-v2"].includes(recipe)) throw new Error("set SLICE_OUT, SLICE_RECIPE (gen-draft-v1|gen-draft-v2) and SLICE_RESULTS");
+  // hashed before any candidate code runs in this process; the recording session compares them with the contract's
+  const harness = Object.fromEntries(["checks.ts", "run.check.ts", "vitest.config.mts", "fixture/base.sql"].map((f) => [`app/generation/slice-proof/${f}`, sha(join(__dirname, f))]));
   const results = await runChecks(resolve(out), recipe);
   writeFileSync(resolve(file), JSON.stringify({
     recipe,
-    harness: Object.fromEntries(["checks.ts", "run.check.ts", "fixture/base.sql"].map((f) => [`app/generation/slice-proof/${f}`, sha(join(__dirname, f))])),
+    harness,
     output_hashes: outputHashes(resolve(out)),
     all_checks_passed: results.every((r) => r.outcome === "pass"),
     results,

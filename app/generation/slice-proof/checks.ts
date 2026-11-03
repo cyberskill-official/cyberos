@@ -27,6 +27,7 @@ export function conflictMessage(recipe: Recipe, current: number, base: number): 
 
 // Synthetic people (low-entropy ids, LSN-029).
 const P = "00000000-0000-4000-8000-0000000000a0";
+const P2 = "00000000-0000-4000-8000-0000000000b0";   // another project, for the cross-project denial
 const U = {
   a: "00000000-0000-4000-8000-0000000000a1",        // admitted member
   b: "00000000-0000-4000-8000-0000000000a2",        // admitted member
@@ -48,9 +49,9 @@ const SEED = `
   insert into users (id, email, admitted_at) values
     ('${U.a}', 'a@example.org', now()), ('${U.b}', 'b@example.org', now()), ('${U.outsider}', 'outsider@example.org', now()),
     ('${U.pending}', 'pending@example.org', null), ('${U.removed}', 'removed@example.org', now());
-  insert into projects (id, name, created_by) values ('${P}', 'Slice proof project', '${U.a}');
+  insert into projects (id, name, created_by) values ('${P}', 'Slice proof project', '${U.a}'), ('${P2}', 'Other project', '${U.outsider}');
   insert into memberships (project_id, user_id, effective_to) values
-    ('${P}', '${U.a}', null), ('${P}', '${U.b}', null), ('${P}', '${U.pending}', null), ('${P}', '${U.removed}', now());`;
+    ('${P}', '${U.a}', null), ('${P}', '${U.b}', null), ('${P}', '${U.pending}', null), ('${P}', '${U.removed}', now()), ('${P2}', '${U.outsider}', null);`;
 
 /** What save_draft may answer; every field optional, since a candidate's answer is what is under test. */
 type Answer = { status?: string; version?: number; current?: { version?: number; content?: { goal?: string } }; yours?: { base_version?: number; content?: { goal?: string } } } | null;
@@ -78,11 +79,18 @@ async function check(name: string, criterion: string, fn: (expect: (ok: unknown,
 
 const refused = async (p: Promise<unknown>) => { try { await p; return false; } catch (e) { return /^ERR_(FORBIDDEN|NOT_FOUND)/.test((e as Error).message); } };
 const count = async (db: PGlite, sql: string, params: unknown[] = []) => (await db.query<{ n: number }>(sql, params)).rows[0].n;
-async function readAs(db: PGlite, role: "anon" | "authenticated", sub: string, table: "drafts" | "draft_versions") {
+async function as<T>(db: PGlite, role: "anon" | "authenticated", sub: string, fn: () => Promise<T>): Promise<T> {
   await db.exec(`set role ${role}; select set_config('request.jwt.claim.sub', '${sub}', false);`);
-  try { return await count(db, `select count(*)::int as n from ${table}`); }
+  try { return await fn(); }
   finally { await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`); }
 }
+/** Rows of the slice project P a caller reads (P2's rows belong to the outsider, who is P2's member). */
+const readAs = (db: PGlite, role: "anon" | "authenticated", sub: string, table: "drafts" | "draft_versions") =>
+  as(db, role, sub, () => count(db, `select count(*)::int as n from ${table} where project_id = '${P}'`));
+/** Every row of both tables, as text: equal before and after = nothing written. */
+const snapshot = async (db: PGlite) => JSON.stringify((await db.query(`select (select coalesce(string_agg(t::text, ',' order by t::text), '') from drafts t) as d,
+  (select coalesce(string_agg(t::text, ',' order by t::text), '') from draft_versions t) as v`)).rows);
+const SHA_OF_EMPTY = "encode(sha256(convert_to('{}'::jsonb::text, 'UTF8')), 'hex')";   // a well-formed row but for the rule under test
 
 const ac08 = (dir: string) => check("ac08-race", "AC-08", async (expect) => {
   const db = await database(dir);
@@ -118,6 +126,16 @@ const ac02 = (dir: string) => check("ac02-denial", "AC-02", async (expect) => {
   for (const [who, id] of [["a non-member", U.outsider], ["a member who is not admitted", U.pending], ["a removed member", U.removed]] as const)
     expect(await refused(db.save(d, 1, { goal: "denied" }, id)), `${who}'s save is refused with ERR_FORBIDDEN or ERR_NOT_FOUND`);
   expect(await count(db, `select count(*)::int as n from draft_versions where draft_id = $1`, [d]) === 1, "a refused save writes no row");
+  const other = (await db.query<{ id: string }>(`insert into drafts (project_id, created_by) values ($1, $2) returning id`, [P2, U.outsider])).rows[0].id;
+  expect(await refused(db.query(`select save_draft($1, $2, 0, '{}'::jsonb, $3, $4)`, [P, other, U.a, randomUUID()])), "a save naming another project's draft is refused");
+  // writes go only through save_draft: a current member writing the tables directly changes nothing (the platform grants
+  // the table privileges, so row-level security with no write policy is what refuses them)
+  const before = await snapshot(db);
+  for (const sql of [`insert into drafts (project_id, created_by) values ('${P}', '${U.b}')`,
+    `insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by) values ('${d}', '${P}', 'accepted', 2, 1, '{}', ${SHA_OF_EMPTY}, gen_random_uuid(), '${U.b}')`,
+    `update drafts set current_version = 99`, `update draft_versions set content = '{"goal":"rewritten"}'`, `delete from draft_versions`, `delete from drafts`])
+    await as(db, "authenticated", U.b, () => db.query(sql)).catch(() => undefined);
+  expect(await snapshot(db) === before, "a member's direct insert, update or delete on drafts or draft_versions changes nothing");
   for (const t of ["drafts", "draft_versions"] as const) {
     expect(await readAs(db, "authenticated", U.outsider, t) === 0, `a non-member reads zero rows of ${t}`);
     expect(await readAs(db, "authenticated", U.removed, t) === 0, `a removed member reads zero rows of ${t}`);
@@ -142,12 +160,13 @@ const schema = (dir: string) => check("schema-conformance", "REQ-J02-04", async 
   }
   const d = await db.draft();
   await db.save(d, 0, { goal: "s-1111" }, U.a);
-  const dup = await db.query(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by)
-    values ($1, $2, 'accepted', 1, 0, '{}', repeat('0', 64), $3, $4)`, [d, P, randomUUID(), U.a]).then(() => true, () => false);
-  expect(!dup, "a second accepted row for the same draft version is refused by the schema");
-  const bad = await db.query(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by)
-    values ($1, $2, 'other', null, 0, '{}', repeat('0', 64), $3, $4)`, [d, P, randomUUID(), U.a]).then(() => true, () => false);
-  expect(!bad, "a kind other than accepted or conflict is refused by the schema");
+  // the rows below are valid but for the rule under test, and the refusal must be that rule's (SQLSTATE)
+  const insert = (kind: string, version: number | null) => db.query(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by)
+    values ($1, $2, $3, $4, 0, '{}', ${SHA_OF_EMPTY}, $5, $6)`, [d, P, kind, version, randomUUID(), U.a]).then(() => "inserted", (e: { code?: string }) => e.code ?? "error");
+  const dup = await insert("accepted", 1);
+  expect(["23505", "23P01"].includes(dup), `a second accepted row for the same draft version is refused as a unique violation (got ${dup})`);
+  const bad = await insert("other", null);
+  expect(["23514", "23503", "22P02"].includes(bad), `a kind other than accepted or conflict is refused by a constraint (got ${bad})`);
   await db.close();
 });
 
@@ -172,6 +191,8 @@ const api = (dir: string) => check("api-contract", "architecture §3", async (ex
   expect(conflict.status === 409 && conflict.body?.current?.content?.goal === "api-1111" && conflict.body?.yours?.content?.goal === "api-2222", `409 conflict with both versions (got ${conflict.status})`);
   const anon = await put(d, { expectedVersion: 1, content: { goal: "x" }, requestId: randomUUID() }, null);
   expect(anon.status === 401, `401 signed out (got ${anon.status})`);
+  const anonBad = await put(d, "not json", null);
+  expect(anonBad.status === 401, `401 signed out before the body is validated (got ${anonBad.status})`);
   const unknown = await put(randomUUID(), { expectedVersion: 0, content: { goal: "x" }, requestId: randomUUID() });
   expect(unknown.status === 404, `404 unknown draft (got ${unknown.status})`);
   for (const [who, id] of [["non-member", U.outsider], ["not admitted", U.pending], ["removed member", U.removed]] as const) {
@@ -188,7 +209,7 @@ const api = (dir: string) => check("api-contract", "architecture §3", async (ex
   await db.close();
 });
 
-const decode = (html: string) => html.replace(/<!--.*?-->/g, "").replace(/<[^>]*>/g, " ")
+const decode = (html: string) => html.replace(/<!--.*?-->/g, "").replace(/<[^>]*>/g, "")
   .replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const ui = (dir: string, recipe: Recipe) => check("conflict-ui", "spec §13 Save conflict", async (expect) => {
   const mod = await import(pathToFileURL(join(dir, "ConflictView.tsx")).href);
