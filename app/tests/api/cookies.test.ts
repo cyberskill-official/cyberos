@@ -92,6 +92,10 @@ for (const origin of ORIGINS) {
       expect(auth.calls).toContain("POST /auth/v1/logout");
       const cs = checkAll(res, origin);
       expect(cs.find((c) => c.name === LAST_USE_COOKIE)?.value ?? "").not.toMatch(/^v1\./);
+      // W2 (DEC-202): the session cookie itself is removed too; a cookie left behind reads as "expired" on the next page
+      const session = cs.filter((c) => c.name === AUTH_COOKIE || c.name.startsWith(`${AUTH_COOKIE}.`));
+      expect(session.length).toBeGreaterThan(0);
+      for (const c of session) expect(c.attrs.get("max-age")).toBe("0");
     });
     it("sign-out: removals of the session cookie and the marker", async () => {
       fresh();

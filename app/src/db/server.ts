@@ -93,7 +93,14 @@ export function authClient(req: Request): {
   const origin = new URL(req.url).origin;
   const queued: Array<[string, string, CookieOptions]> = [];
   const sink: CookieSink = { set: (n, v, o) => { queued.push([n, v, o]); } };
-  const supabase = cookieClient({ getAll: () => parseCookieHeader(req.headers.get("cookie")) }, sink, origin);
+  // the request's cookies as this response has changed them so far, as the middleware's sink does: a session written by
+  // exchangeCodeForSession is then seen, and removed, by a signOut later in the same request (W2, DEC-202)
+  const current = () => {
+    const jar = new Map(parseCookieHeader(req.headers.get("cookie")).map((c) => [c.name, c.value]));
+    for (const [n, v, o] of queued) { if (o.maxAge === 0) jar.delete(n); else jar.set(n, v); }
+    return [...jar].map(([name, value]) => ({ name, value }));
+  };
+  const supabase = cookieClient({ getAll: current }, sink, origin);
   return {
     supabase, origin,
     withCookies: (res) => { for (const [n, v, o] of queued) res.cookies.set(n, v, o); return res; },
