@@ -4,7 +4,7 @@
 // else changed, so every run of one contract (runs 2 and 3 share gen-draft-v2's) cites one digest.
 //   node generation/slice-proof/prepare.mjs gen-draft-v1|gen-draft-v2 <new empty directory> <approved contract.json>
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { contract } from "./contract.mjs";
@@ -17,11 +17,13 @@ const dir = resolve(target);
 if (existsSync(dir) && readdirSync(dir).length) throw new Error(`${dir} is not empty: use a new directory per run`);
 // outside this checkout and outside the main checkout its worktrees share
 const common = dirname(execFileSync("git", ["-C", repo, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" }).trim());
-for (const root of [resolve(repo), common]) if (dir === root || dir.startsWith(root + "/")) throw new Error(`the workspace must be outside the repository (${root})`);
+let real = dir; while (!existsSync(real)) real = dirname(real);   // the nearest existing folder, symbolic links resolved
+real = join(realpathSync(real), dir.slice(real.length));
+for (const root of [realpathSync(repo), realpathSync(common)]) if (real === root || real.startsWith(root + "/")) throw new Error(`the workspace must be outside the repository (${root})`);
 
 /** The approved contract equals the one built from the files at this commit, except that each FILL: value is filled. */
 function differences(built, approved, at = "") {
-  if (typeof built === "string" && built.startsWith("FILL")) return typeof approved === "string" && approved && !approved.startsWith("FILL") ? [] : [`${at} is not filled`];
+  if (typeof built === "string" && built.startsWith("FILL")) return approved == null || approved === "" || (typeof approved === "string" && approved.startsWith("FILL")) ? [`${at} is not filled`] : [];
   if (built && typeof built === "object") {
     if (!approved || typeof approved !== "object" || Array.isArray(built) !== Array.isArray(approved)) return [`${at} differs`];
     const keys = new Set([...Object.keys(built), ...Object.keys(approved)]);
@@ -33,6 +35,7 @@ const approvedText = readFileSync(approvedPath, "utf8");
 const approved = JSON.parse(approvedText);
 const built = contract(name);
 const bad = differences(built, approved);
+for (const k of ["base_image", "relay_image"]) if (!/@sha256:[0-9a-f]{64}$/.test(String(approved.dependency_pins?.toolchain?.[k]))) bad.push(`/dependency_pins/toolchain/${k} is not an image digest (…@sha256: and 64 hex characters)`);
 if (bad.length) throw new Error(`${approvedPath} is not the ${name} contract of this commit with its FILL: values filled:\n  ${bad.join("\n  ")}\n` +
   "(an input changed after the contract was written: rebuild it with contract.mjs --write and have it approved again)");
 

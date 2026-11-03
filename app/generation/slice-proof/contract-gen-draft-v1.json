@@ -119,7 +119,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "c320c4178f35af64a60b2a56e86c2099b83f95c619330b7a49b98f1c0ee0c0c7"
+          "sha256": "a152b6ffdc9eb20a65f0617f885ab9db4703e2af1bcc0c988ce3a01629682901"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -142,7 +142,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "c320c4178f35af64a60b2a56e86c2099b83f95c619330b7a49b98f1c0ee0c0c7"
+          "sha256": "a152b6ffdc9eb20a65f0617f885ab9db4703e2af1bcc0c988ce3a01629682901"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -165,7 +165,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "c320c4178f35af64a60b2a56e86c2099b83f95c619330b7a49b98f1c0ee0c0c7"
+          "sha256": "a152b6ffdc9eb20a65f0617f885ab9db4703e2af1bcc0c988ce3a01629682901"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -188,7 +188,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "c320c4178f35af64a60b2a56e86c2099b83f95c619330b7a49b98f1c0ee0c0c7"
+          "sha256": "a152b6ffdc9eb20a65f0617f885ab9db4703e2af1bcc0c988ce3a01629682901"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",
@@ -211,7 +211,7 @@
       "harness": [
         {
           "ref": "app/generation/slice-proof/checks.ts",
-          "sha256": "c320c4178f35af64a60b2a56e86c2099b83f95c619330b7a49b98f1c0ee0c0c7"
+          "sha256": "a152b6ffdc9eb20a65f0617f885ab9db4703e2af1bcc0c988ce3a01629682901"
         },
         {
           "ref": "app/generation/slice-proof/run.check.ts",

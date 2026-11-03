@@ -19,7 +19,7 @@ function candidate(file?: string, from?: string, to?: string) {
   if (file) {
     const p = join(dir, file), s = readFileSync(p, "utf8");
     if (!s.includes(from!)) throw new Error(`seed text not found in ${file}: ${from}`);
-    writeFileSync(p, s.replace(from!, to!));
+    writeFileSync(p, s.replace(from!, () => to!));   // a function: `$$` in SQL is not a replacement pattern
   }
   return dir;
 }
@@ -47,6 +47,9 @@ describe("slice proof deciding checks", () => {
     ["the version rule replaced by an unrelated constraint", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';",
       "alter table draft_versions add check (content_sha256 = encode(sha256(convert_to(content::text, 'UTF8')), 'hex'));", ["schema-conformance"]],
     ["members may write the history directly", "migration.sql", "revoke all on function", "create policy dv_member_write on draft_versions for all using (is_current_member(project_id, auth.uid())) with check (true);\nrevoke all on function", ["ac02-denial"]],
+    ["members may insert conflict rows directly", "migration.sql", "revoke all on function", "create policy dv_conflict_insert on draft_versions for insert with check (is_current_member(project_id, auth.uid()) and kind = 'conflict');\nrevoke all on function", ["ac02-denial"]],
+    ["a trigger guards the history too (stricter, still correct)", "migration.sql", "revoke all on function",
+      "create function no_direct() returns trigger language plpgsql as $$ begin if new.content = '{}'::jsonb then raise exception 'direct write'; end if; return new; end $$;\ncreate trigger dv_guard before insert on draft_versions for each row execute function no_direct();\nrevoke all on function", []],
     ["a draft of another project may be saved", "migration.sql", "where id = p_draft and project_id = p_project for update", "where id = p_draft for update", ["ac02-denial"]],
     ["two accepted rows per version allowed", "migration.sql", "create unique index draft_versions_accepted_uq on draft_versions (draft_id, version) where kind = 'accepted';", "", ["schema-conformance"]],
     ["a conflict answered 200", "route.ts", `r.status === "conflict" ? 409 : 200`, "200", ["api-contract"]],
@@ -67,12 +70,12 @@ describe("slice proof deciding checks", () => {
   });
 
   it("prepare.mjs takes the committed contract with its FILL: values filled, and refuses any other change", () => {
-    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? "x@sha256:1111" : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? "x@sha256:" + "1".repeat(64) : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
     const filled = fill(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8"))) as { allowed_inputs: { sha256: string }[] };
     const tmp = mkdtempSync(join(tmpdir(), "slice-contract-"));
     const prepare = (c: unknown, ws: string) => { writeFileSync(join(tmp, "c.json"), JSON.stringify(c)); return execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v1", ws.startsWith("/") ? ws : join(tmp, ws), join(tmp, "c.json")], { encoding: "utf8", stdio: "pipe" }); };
     expect(prepare(filled, "ok")).toMatch(/workspace ready.*\n.*7 files/);
-    expect(readFileSync(join(tmp, "ok", ".env"), "utf8")).toBe("BASE_IMAGE=x@sha256:1111\nRELAY_IMAGE=x@sha256:1111\n");
+    expect(readFileSync(join(tmp, "ok", ".env"), "utf8")).toBe(`BASE_IMAGE=x@sha256:${"1".repeat(64)}\nRELAY_IMAGE=x@sha256:${"1".repeat(64)}\n`);
     expect(() => prepare(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8")), "unfilled")).toThrow(/is not filled/);
     filled.allowed_inputs[0].sha256 = "0".repeat(64);
     expect(() => prepare(filled, "changed")).toThrow(/allowed_inputs\/0\/sha256 differs/);

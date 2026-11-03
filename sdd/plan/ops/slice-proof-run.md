@@ -63,7 +63,9 @@ mkdir -p ~/slice-proof && cp generation/slice-proof/contract-gen-draft-v1.json g
 In both copies replace every `FILL:` value, and nothing else: both routes (steps 1 and 3) and the two image lines (step 4,
 the whole `…@sha256:…` text). Then `grep -c FILL ~/slice-proof/contract-gen-draft-v*.json` must print `0` for each. Hand
 both files back and wait: the contracts and the deciding checks are approved and frozen before any generation (G3). The
-approved files are kept in the repository; use those copies from here on. Runs 2 and 3 share gen-draft-v2's contract, so
+recording session keeps the approved files as evidence, `sdd/records/evidence/source/<date>/contract-gen-draft-v1.approved.json`
+and `-v2.approved.json` (never over the committed `contract-*.json`, which keep their `FILL:` values); use those files
+from here on. A filled value may be text or a number; the two image lines must be `…@sha256:` and 64 hex characters. Runs 2 and 3 share gen-draft-v2's contract, so
 they cite one digest.
 
 ## Each run (run 1, then 2, then 3)

@@ -133,9 +133,13 @@ const ac02 = (dir: string) => check("ac02-denial", "AC-02", async (expect) => {
   const before = await snapshot(db);
   for (const sql of [`insert into drafts (project_id, created_by) values ('${P}', '${U.b}')`,
     `insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by) values ('${d}', '${P}', 'accepted', 2, 1, '{}', ${SHA_OF_EMPTY}, gen_random_uuid(), '${U.b}')`,
+    `insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by) values ('${d}', '${P}', 'conflict', null, 0, '{}', ${SHA_OF_EMPTY}, gen_random_uuid(), '${U.b}')`,
     `update drafts set current_version = 99`, `update draft_versions set content = '{"goal":"rewritten"}'`, `delete from draft_versions`, `delete from drafts`])
     await as(db, "authenticated", U.b, () => db.query(sql)).catch(() => undefined);
   expect(await snapshot(db) === before, "a member's direct insert, update or delete on drafts or draft_versions changes nothing");
+  const writes = (await db.query<{ p: string }>(`select tablename || '.' || policyname || ' (' || cmd || ')' as p from pg_policies
+    where schemaname = 'public' and tablename in ('drafts', 'draft_versions') and cmd <> 'SELECT'`)).rows.map((x) => x.p);
+  expect(writes.length === 0, `no policy allows direct writes (found ${writes.join(", ") || "none"})`);
   for (const t of ["drafts", "draft_versions"] as const) {
     expect(await readAs(db, "authenticated", U.outsider, t) === 0, `a non-member reads zero rows of ${t}`);
     expect(await readAs(db, "authenticated", U.removed, t) === 0, `a removed member reads zero rows of ${t}`);
@@ -160,13 +164,16 @@ const schema = (dir: string) => check("schema-conformance", "REQ-J02-04", async 
   }
   const d = await db.draft();
   await db.save(d, 0, { goal: "s-1111" }, U.a);
-  // the rows below are valid but for the rule under test, and the refusal must be that rule's (SQLSTATE)
+  // the rows below are valid but for the rule under test, and the refusal must be that rule's (SQLSTATE); triggers are
+  // skipped (replica role), so a candidate that also guards its tables by trigger is judged on its constraints
+  await db.exec(`set session_replication_role = replica`);
   const insert = (kind: string, version: number | null) => db.query(`insert into draft_versions (draft_id, project_id, kind, version, base_version, content, content_sha256, request_id, created_by)
     values ($1, $2, $3, $4, 0, '{}', ${SHA_OF_EMPTY}, $5, $6)`, [d, P, kind, version, randomUUID(), U.a]).then(() => "inserted", (e: { code?: string }) => e.code ?? "error");
   const dup = await insert("accepted", 1);
   expect(["23505", "23P01"].includes(dup), `a second accepted row for the same draft version is refused as a unique violation (got ${dup})`);
   const bad = await insert("other", null);
   expect(["23514", "23503", "22P02"].includes(bad), `a kind other than accepted or conflict is refused by a constraint (got ${bad})`);
+  await db.exec(`set session_replication_role = origin`);
   await db.close();
 });
 
