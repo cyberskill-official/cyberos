@@ -77,10 +77,12 @@ exception when invalid_datetime_format or datetime_field_overflow or invalid_tim
 end $$;
 
 create or replace function bootstrap_prov(p_load uuid, p_project uuid, p_table text, p_row uuid, p_source text, p_actor uuid, p_at timestamptz, p_by uuid, p_now timestamptz)
-returns void language sql security definer set search_path = public as $$
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform maintenance_guard();   -- every write function carries the guard first (DEC-126), this helper too
   insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
   values (p_load, p_project, p_table, p_row, p_source, p_actor, p_at, p_by, p_now);
-$$;
+end $$;
 
 create or replace function bootstrap_load(p_bundle jsonb, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$

@@ -2464,13 +2464,15 @@ GRANT EXECUTE ON FUNCTION public.bootstrap_person(p_email text, p_where text) TO
 -- bootstrap_prov
 CREATE OR REPLACE FUNCTION public.bootstrap_prov(p_load uuid, p_project uuid, p_table text, p_row uuid, p_source text, p_actor uuid, p_at timestamp with time zone, p_by uuid, p_now timestamp with time zone)
  RETURNS void
- LANGUAGE sql
+ LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
+begin
+  perform maintenance_guard();   -- every write function carries the guard first (DEC-126), this helper too
   insert into bootstrap_provenance (load_id, project_id, row_table, row_id, source_ref, original_actor, original_at, loaded_by, loaded_at)
   values (p_load, p_project, p_table, p_row, p_source, p_actor, p_at, p_by, p_now);
-$function$;
+end $function$;
 GRANT EXECUTE ON FUNCTION public.bootstrap_prov(p_load uuid, p_project uuid, p_table text, p_row uuid, p_source text, p_actor uuid, p_at timestamp with time zone, p_by uuid, p_now timestamp with time zone) TO service_role;
 
 -- bootstrap_provenance_of

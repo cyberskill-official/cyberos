@@ -23,7 +23,7 @@ const EXEMPT = ["authorize_object_access", "set_maintenance"];
  *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
  *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095). */
 const GUARDED = `add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
-  cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
+  bootstrap_load bootstrap_prov cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
   create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
   designate_evidence_reviewer expire_jobs export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive log_and_return
   mark_ready pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
