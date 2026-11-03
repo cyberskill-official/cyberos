@@ -22,13 +22,16 @@ Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (wi
 
 ```
 { "schema": "sdd-seed/1", "source_commit": "<40-hex>",
-  "project": { "name": "...", "created_at": "<time>", "created_by": "<email>", "approver": "<email>", "members": ["<email>", …],
+  "project": { "name": "...", "created_at": "<time>", "created_by": "<email>",
+               "approver": "<email>" | { "email": "<email>", "from": "<time>", "source": "DEC-…" },
+               "members": [ "<email>" | { "email": "<email>", "from": "<time>", "source": "DEC-…|PRG-…" }, … ],
                "evidence_reviewer": { "email": "<email>", "at": "<time>", "by": "<S email>", "source": "DEC-…" } },
   "packages": [ { "key": "SDD-GUI-01", "title": "...",
       "revisions": [ { "rev": 1, "predecessor": null | <rev>, "created_at": "<time>", "created_by": "<email>", "content": { ...package_revisions.content shape... },
           "approved_subject": { "commit": "<40-hex>", "files": { "<path>": "<sha256>" } },
           "contributions": [ { "human": "<email>", "kind": "authored|applied|directed", "agent_label": null, "source": "DEC-…|PRG-…" } ],
-          "reviews": [ { "reviewer": "<email>", "examined": "...", "blocking": 0, "findings": [ … ], "at": "<time>", "source": "DEC-…|review id" } ],
+          "reviews": [ { "reviewer": "<email>", "examined": "...", "blocking": 0, "findings": [ … ], "at": "<time>", "source": "DEC-…|review id",
+                         "resolutions": [ { "seq": 1, "by": "<email>", "at": "<time>", "resolution": "...", "source": "DEC-…" } ] } ],
           "gate1": { "verdict": "approve", "actor": "<email>", "at": "<ts>", "rationale": "...", "source": "DEC-…" } | null } ],
       "gate2": [ { "verdict": "accept", "actor": "<email>", "at": "<ts>", "source": "DEC-207",
           "delivery": { "title": "...", "commit": "<40-hex>", "manifest_sha256": "<64-hex>", "submitter": "<email>", "submitted_at": "<time>",
@@ -42,24 +45,26 @@ Built by `sdd/tools/seed_bundle.py` from `sdd/records` and git at one commit (wi
 
 Tasks are carried as progress reports with their completion and binding rows (progress is reported, never accepted).
 
+Optional fields (0101): a member's or the approver's `from` is when they joined or were assigned; without it, the project's `created_at`. A review's `resolutions` are the recorded resolutions of its findings, `seq` numbered as the product numbers them (`review_findings_of`: the listed findings in order, then one per blocking finding stated by count only). Two assessments of one criterion at the same instant are refused however the time is written.
+
 ## 3. Rules the transition enforces (`bootstrap_load(p_bundle, p_actor, p_request_id)`)
 
 1. **S only, service role only**: the actor is a current org admin (S); executable by `service_role`, no client grant (as every transition since 0013).
 2. **Once**: the first successful load closes the step. The same bundle digest again returns the recorded result and writes nothing (safe retry); a different digest after a load is refused (`ERR_CONFLICT: seed already loaded`). One transaction: a refusal anywhere writes nothing.
-3. **Original actors and times**: every row takes the actor and time from the bundle; each actor email must be an existing admitted user, else refused naming the email (no user is created by the loader).
+3. **Original actors and times**: every row takes the actor and time from the bundle; each actor email must be an existing admitted user, else refused naming the email (no user is created by the loader). Memberships and the approver assignment start at their `from` (not before the project, not in the future); no loaded row is dated before its actor joined, and no decision before the approver was assigned.
 4. **Drafts never approved**: a revision without `gate1` is loaded as `draft`; `current_approved_revision` is set only from a revision whose `gate1.verdict = approve`.
-5. **No unevidenced verdict**, as the gate transitions require it: a Gate 1 approve is by the designated approver, on ready content with a declared contribution, with no review holding a blocking finding, and with another member's review dated by the approval when the approver contributed, replacing the current approved revision directly; a Gate 2 accept is by the designated approver, on the revision current at its time, with a delivery manifest digest, declarations, passing evidence with a report digest for exactly the revision's criteria, a review by a member who is neither approver, submitter nor declared, the designated evidence reviewer's satisfied assessment of every criterion between delivery and verdict, generated scope not applicable against an inventory version, and the product's own `acceptance_blockers_unscoped` empty. Otherwise the whole load is refused naming the verdict's source, so a bad seed is fixed in the records, not half-loaded.
+5. **No unevidenced verdict**, as the gate transitions require it: a Gate 1 approve is by the designated approver, on ready content with a declared contribution, with no unresolved blocking finding (as `gate1_approve` since 0083: a resolution is by the member who raised the finding or the approver, dated after its review and not after the approval), and with another member's review dated by the approval when the approver contributed, replacing the current approved revision directly; a Gate 2 accept is by the designated approver, on the revision current at its time, with a delivery manifest digest, declarations, passing evidence with a report digest for exactly the revision's criteria, a review by a member who is neither approver, submitter nor declared, the designated evidence reviewer's satisfied assessment of every criterion between delivery and verdict, generated scope not applicable against an inventory version, and the product's own `acceptance_blockers_unscoped` empty. Otherwise the whole load is refused naming the verdict's source, so a bad seed is fixed in the records, not half-loaded.
 6. **Provenance for every row**: `bootstrap_provenance (row_table, row_id, source_ref, original_actor, original_at, bundle_sha256, loaded_by, loaded_at)`, append-only (immutability trigger as 0064), readable by members of the project for its rows and by S.
 7. **Content digests**: each revision's `content_sha256` is `canonical_sha256(content)` as `create_revision` computes it; the approved subject's git commit and file hashes stay in the content (`approved_subject`), so the GUI shows both.
 
 ## 4. GUI
 
-- Revision, decision and delivery pages: a line "Loaded from the records: <source> by <original actor> at <original time>; loaded <load time> by <S>" from `bootstrap_provenance`.
+- Revision, decision and delivery pages, and on the delivery page each submission, evidence item and assessment, and each report in a package's progress list (0101): a line "Loaded from the records: <source> by <original actor> at <original time>; loaded <load time> by <S>" from `bootstrap_provenance`.
 - Organization administration: "Seed load" panel: loaded or not, bundle digest, counts per table, load time and S; no load control in the GUI (the load runs as a script by S, T-SETUP01-02).
 
 ## 5. Files
 
-- `app/supabase/migrations/0098_bootstrap_loader.sql` (as pushed to staging) and `0099_bootstrap_loader_review.sql` (the loader after its independent review): tables, guards, `bootstrap_load`, `bootstrap_provenance_of` (the GUI line) and `bootstrap_load_view` (the admin panel).
+- `app/supabase/migrations/0098_bootstrap_loader.sql` (as pushed to staging) and `0099_bootstrap_loader_review.sql` (the loader after its independent review), `0101_unit_path_loader_lows.sql` (the PR #427 review lows: assessment times by instant, finding resolutions, joining times, row ids for the provenance lines): tables, guards, `bootstrap_load`, `bootstrap_provenance_of` (the GUI line) and `bootstrap_load_view` (the admin panel).
 - `app/scripts/bootstrap-load.mjs`: reads a bundle and calls the transition as S over the database connection named by an environment variable (never printed or stored).
 - `sdd/tools/seed_bundle.py` (+ test): builds the bundle from the records — **with T-SETUP01-02**, the actual load; T-READY01-02 demonstrates the loader on synthetic bundles only.
 - `app/tests/bootstrap_loader.test.ts`: the AC-19 test with isolated records (synthetic bundle): once, retry, conflict, actors and times kept, drafts never approved, unevidenced verdicts refused, provenance per row, non-S refused, immutability.

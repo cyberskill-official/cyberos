@@ -2208,6 +2208,7 @@ declare
   v_p jsonb; v_r jsonb; v_x jsonb; v_g jsonb; v_who uuid; v_at timestamptz; v_src text; v_where text;
   v_sha_c text; v_approver uuid; v_members uuid[] := '{}'; v_n jsonb; v_status text; v_crit text[]; v_ev text[];
   v_keys text[] := '{}'; v_g1 jsonb; v_pred uuid; v_evrev uuid; v_proj_at timestamptz; v_ev_from timestamptz; v_expect int; v_reviewer uuid; v_submitter uuid; v_blockers jsonb; v_rev_at timestamptz;
+  v_email text; v_appr_from timestamptz; v_res jsonb; v_res_by uuid; v_res_at timestamptz; v_rsrc text;
 begin
   perform maintenance_guard();
   lock table bootstrap_loads in exclusive mode;   -- one load at a time; a second waits and then sees the first
@@ -2235,18 +2236,27 @@ begin
   if coalesce(jsonb_typeof(p_bundle#>'{project,members}'), '') <> 'array' then
     raise exception 'ERR_UNPROCESSABLE: project.members must list the members' using errcode = 'P0001';
   end if;
+  -- a member is an email, or {email, from, source} with the time they joined (L3; default the project's creation, not before it)
   for v_x in select * from jsonb_array_elements(p_bundle#>'{project,members}') loop
-    v_id := bootstrap_person(v_x #>> '{}', 'project.members');
-    if v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: project.members names % twice', v_x #>> '{}' using errcode = 'P0001'; end if;
+    v_email := case when jsonb_typeof(v_x) = 'object' then v_x->>'email' else v_x #>> '{}' end;
+    v_id := bootstrap_person(v_email, 'project.members');
+    if v_id = any(v_members) then raise exception 'ERR_UNPROCESSABLE: project.members names % twice', v_email using errcode = 'P0001'; end if;
     v_members := v_members || v_id;
+    v_at := case when jsonb_typeof(v_x) = 'object' and v_x ? 'from' then bootstrap_at(v_x->>'from', 'project.members ' || v_email) else v_proj_at end;
+    if v_at < v_proj_at then raise exception 'ERR_UNPROCESSABLE: project.members % joined before the project was created', v_email using errcode = 'P0001'; end if;
     insert into memberships (project_id, user_id, effective_from, created_by) values (v_proj, v_id, v_at, v_who) returning id into v_id;
-    perform bootstrap_prov(v_load, v_proj, 'memberships', v_id, 'project.members', v_who, v_at, p_actor, v_now);
+    perform bootstrap_prov(v_load, v_proj, 'memberships', v_id, coalesce(case when jsonb_typeof(v_x) = 'object' then v_x->>'source' end, 'project.members'), v_who, v_at, p_actor, v_now);
   end loop;
   if not (select created_by from projects where id = v_proj) = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the project was created by a non-member' using errcode = 'P0001'; end if;
-  v_approver := bootstrap_person(p_bundle#>>'{project,approver}', 'project.approver');
-  if not v_approver = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the approver % is not a project member', p_bundle#>>'{project,approver}' using errcode = 'P0001'; end if;
-  insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_at, v_who) returning id into v_id;
-  perform bootstrap_prov(v_load, v_proj, 'approver_assignments', v_id, 'project.approver', v_who, v_at, p_actor, v_now);
+  -- the approver: an email, or {email, from, source} with the time of the assignment (L3; as a member's)
+  v_x := p_bundle#>'{project,approver}';
+  v_email := case when jsonb_typeof(v_x) = 'object' then v_x->>'email' else v_x #>> '{}' end;
+  v_approver := bootstrap_person(v_email, 'project.approver');
+  if not v_approver = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the approver % is not a project member', v_email using errcode = 'P0001'; end if;
+  v_appr_from := case when jsonb_typeof(v_x) = 'object' and v_x ? 'from' then bootstrap_at(v_x->>'from', 'project.approver') else v_proj_at end;
+  if v_appr_from < v_proj_at then raise exception 'ERR_UNPROCESSABLE: the approver % is assigned before the project was created', v_email using errcode = 'P0001'; end if;
+  insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_appr_from, v_who) returning id into v_id;
+  perform bootstrap_prov(v_load, v_proj, 'approver_assignments', v_id, coalesce(case when jsonb_typeof(v_x) = 'object' then v_x->>'source' end, 'project.approver'), v_who, v_appr_from, p_actor, v_now);
   -- the evidence reviewer as designated by S (DEC-067, DEC-073): who assesses Gate 2 evidence
   if p_bundle#>'{project,evidence_reviewer}' is not null then
     v_evrev := bootstrap_person(p_bundle#>>'{project,evidence_reviewer,email}', 'project.evidence_reviewer');
@@ -2328,6 +2338,32 @@ begin
                                                                   where jsonb_typeof(e) = 'object' and e->>'severity' = 'blocking')),
                   v_x->>'examined', v_at) returning id into v_del;
         perform bootstrap_prov(v_load, v_proj, 'reviews', v_del, v_src, v_id, v_at, p_actor, v_now);
+        -- L2: the recorded resolutions of its findings (numbered as review_findings_of numbers them), as resolve_review_finding
+        -- records them (0083): by the member who raised the finding or the approver, once per finding, stating what resolved it
+        if coalesce(jsonb_typeof(v_x->'resolutions'), 'array') <> 'array' then
+          raise exception 'ERR_UNPROCESSABLE: review % : resolutions must be a list', v_src using errcode = 'P0001';
+        end if;
+        for v_res in select * from jsonb_array_elements(coalesce(v_x->'resolutions', '[]'::jsonb)) loop
+          v_rsrc := coalesce(v_res->>'source', format('%s finding %s', v_src, v_res->>'seq'));
+          if coalesce(v_res->>'seq', '') !~ '^\d{1,9}$' or not exists (select 1 from review_findings_of(v_del) f where f.seq = (v_res->>'seq')::int) then
+            raise exception 'ERR_UNPROCESSABLE: the resolution % names no finding of review %', v_rsrc, v_src using errcode = 'P0001';
+          end if;
+          if exists (select 1 from review_finding_resolutions where review_id = v_del and seq = (v_res->>'seq')::int) then
+            raise exception 'ERR_UNPROCESSABLE: review % resolves finding % twice; a resolution is never changed', v_src, v_res->>'seq' using errcode = 'P0001';
+          end if;
+          v_res_by := bootstrap_person(v_res->>'by', 'resolution ' || v_rsrc);
+          v_res_at := bootstrap_at(v_res->>'at', 'resolution ' || v_rsrc);
+          if v_res_by <> v_id and (v_res_by <> v_approver or v_res_at < v_appr_from) then
+            raise exception 'ERR_UNPROCESSABLE: the resolution % is not by the member who raised the finding or the approver at its time (REQ-ACC-07)', v_rsrc using errcode = 'P0001';
+          end if;
+          if coalesce(btrim(v_res->>'resolution'), '') = '' then
+            raise exception 'ERR_UNPROCESSABLE: the resolution % states what resolved the finding', v_rsrc using errcode = 'P0001';
+          end if;
+          if v_res_at < v_at then raise exception 'ERR_UNPROCESSABLE: the resolution % is dated before its review', v_rsrc using errcode = 'P0001'; end if;
+          insert into review_finding_resolutions (review_id, seq, project_id, resolution, actor_id, request_id, created_at)
+            values (v_del, (v_res->>'seq')::int, v_proj, btrim(v_res->>'resolution'), v_res_by, gen_random_uuid(), v_res_at) returning id into v_sub;
+          perform bootstrap_prov(v_load, v_proj, 'review_finding_resolutions', v_sub, v_rsrc, v_res_by, v_res_at, p_actor, v_now);
+        end loop;
       end loop;
       if v_status = 'approved' then
         v_src := coalesce(v_g->>'source', v_where || ' gate 1');
@@ -2343,8 +2379,12 @@ begin
         if jsonb_array_length(v_blockers) > 0 then
           raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is on content that was not ready: %', v_src, v_blockers using errcode = 'P0001';
         end if;
-        if exists (select 1 from reviews where revision_id = v_rev and blocking_count > 0) then
-          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has a review with a blocking finding: an unevidenced verdict is not loaded', v_src using errcode = 'P0001';
+        -- L2: only an unresolved blocking finding blocks, as gate1_approve (0083); a resolution counts when dated by the approval
+        if exists (select 1 from review_finding_resolutions x join reviews rv on rv.id = x.review_id where rv.revision_id = v_rev and x.created_at > v_at) then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is dated before a resolution of a finding on its revision', v_src using errcode = 'P0001';
+        end if;
+        if unresolved_blocking_findings(v_rev, v_sha_c) > 0 then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has an unresolved blocking finding (%): an unevidenced verdict is not loaded', v_src, unresolved_blocking_findings(v_rev, v_sha_c) using errcode = 'P0001';
         end if;
         if exists (select 1 from contributions where revision_id = v_rev and human_id = v_who)
            and not exists (select 1 from reviews where revision_id = v_rev and reviewer_id <> v_who and created_at <= v_at) then
@@ -2423,7 +2463,7 @@ begin
       if v_evrev in (v_who, v_submitter) or exists (select 1 from submission_declarations where submission_id = v_sub and human_id = v_evrev) then
         raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : the evidence reviewer is the approver, the submitter or declared (REQ-ACC-07)', v_src using errcode = 'P0001';
       end if;
-      if exists (select 1 from jsonb_array_elements(v_g->'assessments') a group by a->>'criterion_id', a->>'at' having count(*) > 1) then
+      if exists (select 1 from jsonb_array_elements(v_g->'assessments') a group by a->>'criterion_id', bootstrap_at(a->>'at', 'assessment of ' || v_src) having count(*) > 1) then
         raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % records two assessments of one criterion at one time', v_src using errcode = 'P0001';
       end if;
       for v_x in select value from jsonb_array_elements(v_g->'assessments') order by value->>'criterion_id', bootstrap_at(value->>'at', 'assessment of ' || v_src) loop
@@ -2463,6 +2503,14 @@ begin
       values (v_pkg, v_proj, v_x->>'id', v_x->>'status', v_x->>'note', v_at, v_who) returning id into v_id;
     perform bootstrap_prov(v_load, v_proj, 'progress_reports', v_id, coalesce(v_x->>'source', v_x->>'id'), v_who, v_at, p_actor, v_now);
   end loop;
+
+  -- L3: nobody acts before they joined the project, and no verdict is given before the approver was assigned
+  select p.source_ref into v_src from bootstrap_provenance p join memberships m on m.project_id = v_proj and m.user_id = p.original_actor
+   where p.load_id = v_load and p.original_at < m.effective_from order by p.original_at limit 1;
+  if v_src is not null then raise exception 'ERR_UNPROCESSABLE: % is dated before its actor joined the project', v_src using errcode = 'P0001'; end if;
+  select p.source_ref into v_src from decisions d join bootstrap_provenance p on p.row_table = 'decisions' and p.row_id = d.id
+   where d.project_id = v_proj and d.decided_at < v_appr_from order by d.decided_at limit 1;
+  if v_src is not null then raise exception 'ERR_UNPROCESSABLE: % is dated before its approver was assigned', v_src using errcode = 'P0001'; end if;
 
   select coalesce(jsonb_object_agg(row_table, n), '{}'::jsonb) into v_n
     from (select row_table, count(*) as n from bootstrap_provenance where load_id = v_load group by row_table) t;
@@ -3314,10 +3362,10 @@ begin
         'criteria', to_jsonb(revision_criteria(s.revision_id)),
         'declarations', coalesce((select jsonb_agg(jsonb_build_object('email', u.email, 'role', dd.role, 'agent_label', dd.agent_label) order by dd.role, u.email)
                           from submission_declarations dd join users u on u.id = dd.human_id where dd.submission_id = s.id), '[]'::jsonb),
-        'evidence', coalesce((select jsonb_agg(jsonb_build_object('criterion_id', ei.criterion_id, 'result', ei.result, 'summary', ei.summary, 'check_ref', ei.check_ref,
+        'evidence', coalesce((select jsonb_agg(jsonb_build_object('id', ei.id, 'criterion_id', ei.criterion_id, 'result', ei.result, 'summary', ei.summary, 'check_ref', ei.check_ref,
                           'object_sha256', ei.object_sha256, 'performer', ei.performer, 'observed_at', ei.observed_at) order by ei.criterion_id)
                           from evidence_items ei where ei.submission_id = s.id), '[]'::jsonb),
-        'assessments', coalesce((select jsonb_agg(jsonb_build_object('criterion_id', a.criterion_id, 'version', a.version, 'verdict', a.verdict, 'rationale', a.rationale,
+        'assessments', coalesce((select jsonb_agg(jsonb_build_object('id', a.id, 'criterion_id', a.criterion_id, 'version', a.version, 'verdict', a.verdict, 'rationale', a.rationale,
                           'assessor', (select email from users where id = a.assessor_id), 'at', a.created_at,
                           'versions', (select count(*) from assessments h where h.submission_id = s.id and h.criterion_id = a.criterion_id)) order by a.criterion_id)
                           from assessments a where a.submission_id = s.id
@@ -4980,7 +5028,7 @@ begin
                   union all
                   select x from submissions s2, jsonb_array_elements(overrides_for_subject('delivery', s2.id)) x where s2.package_id = p_package) o), '[]'::jsonb),
     'override_count', ((select count(*) from overrides o join package_revisions r on r.id = o.subject_id and o.subject_kind = 'revision' where r.package_id = p_package) + (select count(*) from overrides o join submissions s2 on s2.id = o.subject_id and o.subject_kind = 'delivery' where s2.package_id = p_package)),
-    'progress', coalesce((select jsonb_agg(jsonb_build_object('task_ref', task_ref, 'status', status, 'note', note, 'by', created_by, 'at', created_at, 'revision_id', revision_id) order by created_at desc) from progress_reports where package_id = p_package), '[]'::jsonb),
+    'progress', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'task_ref', task_ref, 'status', status, 'note', note, 'by', created_by, 'at', created_at, 'revision_id', revision_id) order by created_at desc) from progress_reports where package_id = p_package), '[]'::jsonb),
     'exports', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'manifest_sha256', manifest_sha256, 'at', created_at, 'by', created_by) order by created_at desc) from exports where project_id = v_project), '[]'::jsonb),
     'lessons', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'text', text, 'status', status) order by created_at desc) from lessons where package_id = p_package), '[]'::jsonb));
 end $function$;

@@ -5,12 +5,13 @@ import { PackageActions } from "./PackageActions";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
+import { Provenance, loadProvenance } from "@/ui/Provenance";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
   revisions: Array<{ id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; created_at: string; out_of_date: boolean; override_count: number; decision_override: Override | null }>;
   overrides: Override[]; override_count: number;
-  progress: Array<{ task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
+  progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
 export default async function PackagePage({ params }: { params: Promise<{ projectId: string; packageId: string }> }) {
   const { projectId, packageId } = await params;
@@ -24,6 +25,8 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   // ponytail: one revision_view read per revision for the predecessor pre-fill; a content-only read when packages grow many revisions.
   const contents = await Promise.all(v.revisions.map((r) => loadView<{ content: unknown }>("revision_view", { p_revision: r.id })));
   const pv = await loadView<{ drafts: Array<{ draft_id: string; title: string }> }>("project_view", { p_project: projectId });
+  // REQ-SRC-07 (5): a progress report loaded from the records shows where it came from (0101 gives package_view the row ids)
+  const progressProv = await Promise.all(v.progress.map((p) => loadProvenance(projectId, "progress_reports", p.id)));
   const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
@@ -44,7 +47,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
       <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
       <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">
-        <ul>{v.progress.map((p, i) => <li key={i}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small></li>)}</ul>
+        <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>
       </Panel>
       <Panel title="Authorization history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
       <Panel title="Exports (identified; external copies cannot be recalled)"><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
