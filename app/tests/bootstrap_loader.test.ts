@@ -131,6 +131,11 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     await expect(load(late1)).rejects.toThrow(/dated by its time/);
     const late2 = bundle(); late2.packages[0].gate2[0].review.at = "2026-10-22T02:00:00Z";        // after the verdict on 10-20
     await expect(load(late2)).rejects.toThrow(/not in that order in time/);
+    const early = bundle(); early.packages[0].gate2[0].delivery.submitted_at = "2026-10-04T08:00:00Z";   // before rev 2's approval on 10-05
+    await expect(load(early)).rejects.toThrow(/not in that order in time/);
+    const skip = bundle(); const revs = skip.packages[0].revisions as Json[];
+    revs.splice(1, 0, { ...revs[1], rev: 2, gate1: null, created_at: "2026-10-04T01:00:00Z" }); (revs[2] as Json).rev = 3; skip.packages[0].gate2 = [];
+    await expect(load(skip)).rejects.toThrow(/approved over a draft/);
     const declared = bundle(); declared.packages[0].gate2[0].delivery.declarations.push({ human: REVIEWER, role: "contributor", agent_label: "" });
     await expect(load(declared)).rejects.toThrow(/declared contributor/);
     expect(await count("bootstrap_loads")).toBe(0);

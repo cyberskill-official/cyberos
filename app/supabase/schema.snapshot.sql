@@ -2276,6 +2276,10 @@ begin
         raise exception 'ERR_UNPROCESSABLE: % : only Gate 1 approvals are loaded (verdict %)', v_where, v_g->>'verdict' using errcode = 'P0001';
       end if;
       v_status := case when v_g is not null and jsonb_typeof(v_g) = 'object' then 'approved' else 'draft' end;
+      -- gate1_approve's own rule: an approval replaces the current approved revision directly, never across a draft (ERR_STALE there)
+      if v_status = 'approved' and v_cur is not null and v_prev_rev is distinct from v_cur then
+        raise exception 'ERR_UNPROCESSABLE: % is approved over a draft, not over the current approved revision', v_where using errcode = 'P0001';
+      end if;
       insert into package_revisions (package_id, project_id, rev, predecessor_id, content, content_sha256, status, created_at, created_by)
         values (v_pkg, v_proj, (v_r->>'rev')::int, v_prev_rev, v_r->'content', v_sha_c, 'draft', v_rev_at, v_who) returning id into v_rev;
       perform bootstrap_prov(v_load, v_proj, 'package_revisions', v_rev, v_where, v_who, v_rev_at, p_actor, v_now);
@@ -2374,8 +2378,9 @@ begin
           values (v_sub, v_proj, v_x->>'criterion_id', 'pass', v_x->>'summary', coalesce(v_x->>'check_ref', 'check') || ' report-sha256:' || (v_x->>'report_sha256')) returning id into v_del;
         perform bootstrap_prov(v_load, v_proj, 'evidence_items', v_del, v_src, v_submitter, v_rev_at, p_actor, v_now);
       end loop;
-      if bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) < v_rev_at or bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) > v_at then
-        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : its delivery, review and verdict are not in that order in time', v_src using errcode = 'P0001';
+      if v_rev_at < (v_g1->>(v_g->>'revision'))::timestamptz
+         or bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) < v_rev_at or bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src) > v_at then
+        raise exception 'ERR_UNPROCESSABLE: the Gate 2 acceptance % : its revision''s approval, delivery, review and verdict are not in that order in time', v_src using errcode = 'P0001';
       end if;
       v_rev_at := bootstrap_at(v_g#>>'{review,at}', 'review of ' || v_src);
       insert into submission_reviews (submission_id, project_id, reviewer_id, subject_sha256, examined, request_id, created_at)
