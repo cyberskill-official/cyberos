@@ -96,12 +96,13 @@ describe("migration 0091: export_snapshot", () => {
   // export must hold both rows or neither.
   it.skipIf(!process.env.STAGING_DATABASE_URL)("real Postgres: a two-table write committed while the export runs is in both tables or in neither", async () => {
     const id = randomUUID();
-    await db.exec(`create table public.snapshot_hook_probe (id int primary key)`);
+    await db.exec(`drop table if exists public.snapshot_hook_probe; create table public.snapshot_hook_probe (id int primary key)`);
     try {
       await withSessions(db, 3, async ([exporter, writer, locker]) => {
         await locker.query(`begin`);
         await locker.query(`lock table public.snapshot_hook_probe in access exclusive mode`);
         const pending = exporter.query<{ r: Snapshot }>(`select export_snapshot() as r`);
+        pending.catch(() => {});   // awaited below; a failure before then must not surface as an unhandled rejection
         const blocked = async () => (await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [locker.pid, exporter.pid])).rows[0].w;
         for (let t = 0; !(await blocked()); t += 50) {   // the export waits at the probe table: projects read, users not yet
           if (t > 20_000) throw new Error("the export never reached the probe table");
@@ -119,7 +120,8 @@ describe("migration 0091: export_snapshot", () => {
           return t.rows.filter((r) => r[i] === id).length;
         };
         const inUsers = held("users", "id"), inProjects = held("projects", "created_by");
-        expect([inUsers, inProjects], "users and projects rows of the concurrent write").toEqual(inUsers ? [1, 1] : [0, 0]);
+        // neither: the STABLE function reads every table in the calling statement's snapshot, which predates the write
+        expect([inUsers, inProjects], "users and projects rows of the concurrent write").toEqual([0, 0]);
         expect(snap.tables.map((t) => t.name)).toContain("snapshot_hook_probe");
       });
     } finally { await db.exec(`drop table if exists public.snapshot_hook_probe`); }

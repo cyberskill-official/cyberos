@@ -18,12 +18,20 @@ const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may t
  *  except inside asRole and withRollback, which pin one.
  *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
-  // or a throwaway local Supabase stack, named host:port by THROWAWAY_DATABASE for that run only (never the shared local stack;
-  // local-realdb-2026-11-03): the reset below truncates every public table
-  const { hostname, port } = new URL(url);
-  const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(hostname) && `${hostname}:${port}` === process.env.THROWAWAY_DATABASE;
+  // or a throwaway local Supabase stack, named host:port by THROWAWAY_DATABASE for that run only (local-realdb-2026-11-03), never
+  // the shared local stack: the reset below truncates every public table. Setting up the throwaway stack (after supabase db reset):
+  //   psql "<its db URL>" -c "alter database postgres set cyberos.throwaway = 'on'"
+  // and the reset runs only on a database that says so (a port-forward or the shared stack does not). A URL whose query names
+  // host, hostaddr or port is refused: node-postgres connects there, not to the host the guard read.
+  const u = new URL(url);
+  const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(u.hostname) && `${u.hostname}:${u.port}` === process.env.THROWAWAY_DATABASE;
   if (!url.includes(STAGING_REF) && !throwaway) throw new Error("refusing to run destructive tests against a non-staging database");
+  if (throwaway && ["host", "hostaddr", "port"].some((k) => u.searchParams.has(k))) throw new Error("refusing a throwaway database URL whose query names host, hostaddr or port");
   const pool = connectPool(url, { max: 8 });
+  if (throwaway && (await pool.query<{ on: boolean }>(`select current_setting('cyberos.throwaway', true) = 'on' as on`)).rows[0].on !== true) {
+    await pool.end();
+    throw new Error("refusing to reset a local database not marked throwaway (alter database postgres set cyberos.throwaway = 'on')");
+  }
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,
