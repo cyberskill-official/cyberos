@@ -70,7 +70,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
     } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
   }
   async function submit() {
-    s.begin(); setBusy(true);
+    s.begin();
+    const badTime = ev.find((e) => e.summary.trim() && e.observed_at && !fromZoneInput(e.observed_at));
+    if (badTime) { s.fail(`Not submitted: the observation time for ${badTime.criterion_id} is not a valid time.`); return; }
+    setBusy(true);
     const r = await api(`/api/v1/packages/${packageId}/deliveries`, {
       deliveryId: delivery?.id ?? null, title: delivery ? null : title, revisionId, revisionSha256: revisionSha, outputRef, outputSha256: outputSha || null, toolLabel: tool || null, note: note || null,
       declarations: decls.map((d) => ({ human_id: d.human_id, role: d.role, agent_label: d.agent_label.trim() || null })),
