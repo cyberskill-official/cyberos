@@ -42,7 +42,7 @@ describe("AC-10: a C-11 override on the exact subject stands in for the own-cont
   it("AC-34: the named override is badge data on the revision, package and project views", async () => {
     const cur = await current();
     const rv = await rpc("revision_view", [cur, U.demo]);
-    expect(rv.decisions[0].override).toMatchObject({ rule_id: "C-11", actor_email: "thai-anh.trinh@cyberskill.world" });
+    expect(rv.decisions[0].override).toMatchObject({ rule_id: "C-11", actor_email: "approver.synthetic@cyberskill.world" });
     expect(rv.decisions[0].override.rationale).toMatch(/^test: C-11/);
     const pv = await rpc("package_view", [pkg, U.demo]);
     expect(pv.revisions.find((x: any) => x.id === cur).decision_override.rule_id).toBe("C-11");

@@ -66,7 +66,7 @@ describe("S enables a profile only after confirming the D-022 conditions", () =>
       const row = (await db.query<Json>(`select enabled, conditions, conditions_sha256, actor_id, request_id from profile_enablements where profile_id = $1`, [p])).rows;
       expect(row).toEqual([{ enabled: true, conditions: text, conditions_sha256: sha, actor_id: U.stephen, request_id: req }]);
       const v = await rpc("profile_catalog_view", [U.stephen]);
-      expect((v.profiles as Json[])[0]).toMatchObject({ enabled: true, last_enabled: { by: "thai-anh.trinh@cyberskill.world", conditions_sha256: sha } });
+      expect((v.profiles as Json[])[0]).toMatchObject({ enabled: true, last_enabled: { by: "approver.synthetic@cyberskill.world", conditions_sha256: sha } });
       expect(await set(p, false, null)).toMatchObject({ status: "disabled", enabled: false });
       expect(await count(`profile_enablements where profile_id = $1 and not enabled and conditions is null`, [p])).toBe(1);
       expect(await count(`profiles where enabled`)).toBe(0);

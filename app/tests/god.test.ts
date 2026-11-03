@@ -87,7 +87,7 @@ describe("AC-34 recorded and visible, never silent", () => {
   it("is visible on the revision, package and project views with counts; the closed rule list is exposed", async () => {
     const rv = await rpc("revision_view", [rev.revision_id, U.demo]);
     expect(rv.overrides).toHaveLength(1);
-    expect(rv.overrides[0]).toMatchObject({ id, rule_id: "C-11", actor_email: "thai-anh.trinh@cyberskill.world" });
+    expect(rv.overrides[0]).toMatchObject({ id, rule_id: "C-11", actor_email: "approver.synthetic@cyberskill.world" });
     expect(rv.override_rules).toEqual(["C-10", "C-11", "C-12", "C-26", "C-06-membership"]);
     expect(rv.is_god).toBe(false);
     const pv = await rpc("package_view", [pkg, U.demo]);

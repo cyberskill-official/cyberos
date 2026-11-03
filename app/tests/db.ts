@@ -200,11 +200,12 @@ export const U = {
   pending: "00000000-0000-4000-8000-000000000004",
 };
 
+// synthetic addresses only (LSN-029; W1, DEC-202): a real member's address here collides with that member's real sign-in on staging
 export async function seed(db: Db): Promise<{ project: string }> {
   await db.exec(`
     insert into users (id, email, admitted_at) values
-      ('${U.stephen}', 'thai-anh.trinh@cyberskill.world', now()),
-      ('${U.demo}',    'demo@cyberskill.world', now()),
+      ('${U.stephen}', 'approver.synthetic@cyberskill.world', now()),
+      ('${U.demo}',    'reviewer.synthetic@cyberskill.world', now()),
       ('${U.outsider}','outsider@example.test', now()),
       ('${U.pending}', 'pending@cyberskill.world', null);
   `);

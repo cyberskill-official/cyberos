@@ -512,7 +512,7 @@ describe("AC-29 trace reaches check, run and the exact accepted delivery (audit4
     const c = await rpc("run_candidates", [pkg, U.demo]);
     const all = (await db.query<{ id: string }>(`select id from run_manifests where project_id = $1 order by created_at desc, id`, [project])).rows.map((r) => r.id);
     expect(c.map((x: any) => x.id)).toEqual(all);
-    expect(c.find((x: any) => x.id === runOut.run_manifest_id)).toMatchObject({ output_commit: "commit Y", out_of_scope_tasks: ["T-ELSEWHERE-01"], recorded_by: "demo@cyberskill.world" });
+    expect(c.find((x: any) => x.id === runOut.run_manifest_id)).toMatchObject({ output_commit: "commit Y", out_of_scope_tasks: ["T-ELSEWHERE-01"], recorded_by: "reviewer.synthetic@cyberskill.world" });
     await expect(rpc("run_candidates", [pkg, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
     await expect(rpc("run_candidates", [randomUUID(), U.demo])).rejects.toThrow(/ERR_NOT_FOUND/);
   });

@@ -144,11 +144,11 @@ describe.skipIf(REMOTE)("existing installations (CyberSkill's main and pilot alr
   it("an installation with a current S is closed, configured or not, and records nothing", async () => {
     await withRollback(db, async () => {
       await seed(db);   // Stephen is S, as on main and pilot since the SQL-editor bootstrap
-      const p = await person("thai-anh.trinh@example.test");
+      const p = await person("first.owner@example.test");
       const before = await recorded();
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
       await db.exec("savepoint refused");   // the refusal aborts the transaction up to here
-      await expect(setEmail("thai-anh.trinh@example.test")).rejects.toThrow(/ERR_CONFLICT: the first-owner step is closed/);
+      await expect(setEmail("first.owner@example.test")).rejects.toThrow(/ERR_CONFLICT: the first-owner step is closed/);
       await db.exec("rollback to savepoint refused");
       expect(await firstOwner(p)).toEqual({ status: "refused", reason: "closed" });
       expect(await recorded()).toEqual(before);
