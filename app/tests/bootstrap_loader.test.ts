@@ -4,6 +4,8 @@
 // refused (nothing written), the same bundle again a safe retry, another bundle after a load refused. Isolated synthetic records only.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { asRole, open, seed, U, withRollback, type Db } from "./db";
 import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
 
@@ -174,6 +176,73 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
+  it("PR #427 lows (0101): two assessments at one instant are one time however written (5750000454)", async () => {
+    const spelled = bundle(); (spelled.packages[0].gate2[0].assessments as Json[]).push({ criterion_id: "AC-1", verdict: "satisfied", rationale: "SYNTHETIC: again", at: "2026-10-20 10:00 +07", source: "DEC-919" });
+    await expect(load(spelled)).rejects.toThrow(/two assessments of one criterion at one time/);
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("PR #427 L2 (0101): a resolved blocking finding no longer stops the approval, as gate1_approve (0083); an unresolved one still does", async () => {
+    const withBlocker = (res?: Json[]) => { const b = bundle(); const rv = b.packages[0].revisions[0].reviews[0] as Json;
+      rv.findings = [{ severity: "blocking", text: "SYNTHETIC blocker" }]; if (res) rv.resolutions = res; return b; };
+    const res = (o: Json = {}) => ({ seq: 1, by: REVIEWER, at: "2026-10-02T05:30:00Z", resolution: "SYNTHETIC: fixed in the package files", source: "DEC-904", ...o });
+    await expect(load(withBlocker())).rejects.toThrow(/DEC-902 has an unresolved blocking finding/);
+    await expect(load(withBlocker([res({ at: "2026-10-02T06:30:00Z" })]))).rejects.toThrow(/dated before a resolution/);   // after the approval at 06:00
+    await expect(load(withBlocker([res({ at: "2026-10-02T04:00:00Z" })]))).rejects.toThrow(/DEC-904 is dated before its review/);
+    await expect(load(withBlocker([res({ at: "2099-01-01T00:00:00Z" })]))).rejects.toThrow(/in the future/);
+    await expect(load(withBlocker([res({ seq: 2 })]))).rejects.toThrow(/DEC-904 names no finding/);
+    await expect(load(withBlocker([res(), res({ source: "DEC-906" })]))).rejects.toThrow(/resolves finding 1 twice/);
+    await expect(load(withBlocker([res({ resolution: " " })]))).rejects.toThrow(/states what resolved/);
+    const outsiderEmail = (await db.query<{ email: string }>(`select email from users where id = $1`, [U.outsider])).rows[0].email;
+    await expect(load(withBlocker([res({ by: outsiderEmail })]))).rejects.toThrow(/not by the member who raised the finding or the approver/);
+    await withRollback(db, async () => {
+      expect(await load(withBlocker([res({ by: APPROVER })]))).toMatchObject({ status: "loaded" });
+      const x = (await db.query<{ rid: string; actor_id: string; created_at: Date; rev: string; sha: string }>(
+        `select x.id as rid, x.actor_id, x.created_at, rv.revision_id as rev, rv.subject_sha256 as sha from review_finding_resolutions x join reviews rv on rv.id = x.review_id`)).rows;
+      expect(x).toHaveLength(1); expect(x[0].actor_id).toBe(U.stephen); expect(new Date(x[0].created_at).toISOString()).toBe("2026-10-02T05:30:00.000Z");
+      expect((await db.query<{ n: number }>(`select unresolved_blocking_findings($1, $2) as n`, [x[0].rev, x[0].sha])).rows[0].n).toBe(0);
+      const p = (await db.query<Json>(`select source_ref, original_actor, original_at from bootstrap_provenance where row_table = 'review_finding_resolutions' and row_id = $1`, [x[0].rid])).rows[0];
+      expect(p).toMatchObject({ source_ref: "DEC-904", original_actor: U.stephen }); expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-02T05:30:00.000Z");
+    });
+    // a non-blocking finding may be resolved after the approval, as resolve_review_finding allows (local review low 3)
+    const later = withBlocker([res(), res({ seq: 2, at: "2026-10-03T00:00:00Z", source: "DEC-907" })]);
+    (later.packages[0].revisions[0].reviews[0] as Json).findings = [{ severity: "blocking", text: "SYNTHETIC blocker" }, { severity: "non_blocking", text: "SYNTHETIC nit" }];
+    await withRollback(db, async () => { expect(await load(later)).toMatchObject({ status: "loaded" }); expect(await count("review_finding_resolutions")).toBe(2); });
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
+  it("PR #427 L3 (0101): a member and the approver carry the time they joined, not before the project; nobody acts before it", async () => {
+    const joined = (reviewerFrom: string, approverFrom?: string) => { const b = bundle() as Json & ReturnType<typeof bundle>;
+      (b.project as Json).members = [APPROVER, { email: REVIEWER, from: reviewerFrom, source: "PRG-950" }];
+      if (approverFrom) (b.project as Json).approver = { email: APPROVER, from: approverFrom }; return b; };
+    await expect(load(joined("2026-10-01T02:00:00Z"))).rejects.toThrow(/joined before the project was created/);
+    await expect(load(joined("2099-01-01T00:00:00Z"))).rejects.toThrow(/in the future/);
+    await expect(load(joined("2026-10-03T00:00:00Z"))).rejects.toThrow(/evidence_reviewer is designated before joining/);   // designated 10-01
+    const acted = joined("2026-10-03T00:00:00Z"); acted.project.evidence_reviewer.at = "2026-10-03T00:00:00Z";
+    await expect(load(acted)).rejects.toThrow(/DEC-901 is dated before its actor joined the project/);   // reviewed on 10-02
+    const apprEarly = joined("2026-10-01T03:30:00Z", "2026-10-01T03:02:00Z"); (apprEarly.project as Json).members = [{ email: APPROVER, from: "2026-10-01T03:04:00Z" }, REVIEWER];
+    await expect(load(apprEarly)).rejects.toThrow(/approver .* is assigned before joining the project/);
+    // S designates the evidence reviewer as org admin: that row is not held to S's own membership time (local review low 4)
+    const sLater = joined("2026-10-01T03:30:00Z", "2026-10-01T04:30:00Z"); sLater.project.created_by = REVIEWER; sLater.packages[0].created_by = REVIEWER;
+    (sLater.project as Json).members = [{ email: APPROVER, from: "2026-10-01T04:30:00Z" }, REVIEWER];
+    await withRollback(db, async () => { expect(await load(sLater)).toMatchObject({ status: "loaded" }); });
+    await expect(load(joined("2026-10-01T03:30:00Z", "2026-09-30T00:00:00Z"))).rejects.toThrow(/approver .* before the project was created/);
+    await expect(load(joined("2026-10-01T03:30:00Z", "2026-10-03T00:00:00Z"))).rejects.toThrow(/DEC-902 is dated before its approver was assigned/);
+    await withRollback(db, async () => {
+      expect(await load(joined("2026-10-01T03:30:00Z", "2026-10-01T03:02:00Z"))).toMatchObject({ status: "loaded" });
+      const m = (await db.query<{ id: string; effective_from: Date }>(`select id, effective_from from memberships where user_id = $1 and project_id = (select id from projects where name = 'SYNTHETIC seed project')`, [U.demo])).rows[0];
+      expect(new Date(m.effective_from).toISOString()).toBe("2026-10-01T03:30:00.000Z");
+      const p = (await db.query<Json>(`select source_ref, original_at from bootstrap_provenance where row_table = 'memberships' and row_id = $1`, [m.id])).rows[0];
+      expect(p.source_ref).toBe("PRG-950"); expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-01T03:30:00.000Z");
+      const a = (await db.query<{ effective_from: Date }>(`select effective_from from approver_assignments where project_id = (select id from projects where name = 'SYNTHETIC seed project')`)).rows[0];
+      expect(new Date(a.effective_from).toISOString()).toBe("2026-10-01T03:02:00.000Z");
+      // the default: a member listed by email alone joined when the project was created
+      const own = (await db.query<{ effective_from: Date }>(`select effective_from from memberships where user_id = $1 and project_id = (select id from projects where name = 'SYNTHETIC seed project')`, [U.stephen])).rows[0];
+      expect(new Date(own.effective_from).toISOString()).toBe("2026-10-01T03:00:00.000Z");
+    });
+    expect(await count("bootstrap_loads")).toBe(0);
+  });
+
   it("reads times as ISO 8601 with an offset, the same whatever the session's time zone (review M7)", async () => {
     for (const t of ["now", "infinity", "2026-10-02 06:00", "2026-10-02T24:00:00Z", "2026-10-02T06:00:00+99"]) {
       const b = bundle(); b.packages[0].revisions[0].gate1!.at = t;
@@ -248,5 +317,25 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(seen).toMatchObject({ source_ref: "DEC-920" });
     const outsider = (await db.query<{ r: Json | null }>(`select bootstrap_provenance_of($1, 'decisions', $2, $3) as r`, [pid, rid, U.outsider])).rows[0].r;
     expect(outsider).toBeNull();
+  });
+
+  it("PR #427 L4 (0101): the delivery page and the progress list show provenance per submission, evidence item, assessment and progress report", async () => {
+    const pid = (await db.query<{ id: string }>(`select id from projects where name = 'SYNTHETIC seed project'`)).rows[0].id;
+    const del = (await db.query<{ id: string; package_id: string }>(`select id, package_id from deliveries where project_id = $1`, [pid])).rows[0];
+    const v = (await db.query<{ r: { submissions: Array<{ id: string; evidence: Array<{ id: string }>; assessments: Array<{ id: string }> }> } }>(`select delivery_view($1, $2) as r`, [del.id, U.demo])).rows[0].r;
+    const prov = async (t: string, id: string) => (await db.query<{ r: Json | null }>(`select bootstrap_provenance_of($1, $2, $3, $4) as r`, [pid, t, id, U.demo])).rows[0].r;
+    const s = v.submissions[0];
+    expect(await prov("submissions", s.id)).toMatchObject({ source_ref: "DEC-920", original_actor: APPROVER });
+    expect(s.evidence).toHaveLength(2); for (const e of s.evidence) expect(await prov("evidence_items", e.id)).toMatchObject({ source_ref: "DEC-920" });
+    expect(s.assessments).toHaveLength(2); for (const a of s.assessments) expect(await prov("assessments", a.id)).toMatchObject({ source_ref: "DEC-919", original_actor: REVIEWER });
+    const pv = (await db.query<{ r: { progress: Array<{ id: string }> } }>(`select package_view($1, $2) as r`, [del.package_id, U.demo])).rows[0].r;
+    expect(pv.progress).toHaveLength(1); expect(await prov("progress_reports", pv.progress[0].id)).toMatchObject({ source_ref: "PRG-930" });
+    // the pages ask for exactly these rows and render them with Provenance (src/ui/Provenance.tsx)
+    const page = (...p: string[]) => readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", ...p), "utf8");
+    const delivery = page("deliveries", "[deliveryId]", "page.tsx");
+    expect(delivery).toMatch(/\["submissions", s\.id\], \.\.\.s\.evidence\.map\(\(e\) => \["evidence_items", e\.id\]\), \.\.\.s\.assessments\.map\(\(a\) => \["assessments", a\.id\]\)/);
+    for (const x of ["provOf(s.id)", "provOf(e.id)", "provOf(a.id)"]) expect(delivery).toContain(`<Provenance p={${x}} />`);
+    const pkg = page("page.tsx");
+    expect(pkg).toContain(`loadProvenance(projectId, "progress_reports", p.id)`); expect(pkg).toContain("<Provenance p={progressProv[i]} />");
   });
 });

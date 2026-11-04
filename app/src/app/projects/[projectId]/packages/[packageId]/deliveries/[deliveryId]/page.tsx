@@ -13,13 +13,13 @@ export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
-  evidence: Array<{ criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
+  evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; approver_contributed: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
-  assessments: Array<{ criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
+  assessments: Array<{ id: string; criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
   assessment_refusal: string | null;
   findings: Array<{ id: string; code: string; severity: string; criterion_id: string | null; text: string; raised_by: string; at: string; status: string; can_resolve: boolean;
     history: Array<{ version: number; status: string; rationale: string; by: string; at: string }> }> };
@@ -63,6 +63,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const prov = await loadProvenance(projectId, "deliveries", deliveryId);
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
+  // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
+  const provs = new Map(await Promise.all(v.submissions.flatMap((s) => [["submissions", s.id], ...s.evidence.map((e) => ["evidence_items", e.id]), ...s.assessments.map((a) => ["assessments", a.id])])
+    .map(async ([table, id]) => [id, await loadProvenance(projectId, table, id)] as const)));
+  const provOf = (id: string) => provs.get(id) ?? null;
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
@@ -77,15 +81,18 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
+          <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>
           <table><thead><tr><th>criterion</th><th>claimed result</th><th>summary</th><th>check</th><th>attachment</th></tr></thead><tbody>
             {s.evidence.map((e, i) => <tr key={i}><td>{e.criterion_id}</td><td>{e.result}</td><td>{e.summary}</td><td>{e.check_ref ?? ""}</td><td>{e.object_sha256 ? <EvidenceLink projectId={v.delivery.project_id} sha={e.object_sha256} criterion={e.criterion_id} /> : "—"}</td></tr>)}
           </tbody></table>
+          {s.evidence.filter((e) => provOf(e.id)).map((e) => <div key={e.id}><small>{e.criterion_id} evidence: </small><Provenance p={provOf(e.id)} /></div>)}
           <p><strong>Assessments</strong> (current version per criterion; every earlier version is kept)</p>
           <table><thead><tr><th>criterion</th><th>verdict</th><th>rationale</th><th>by</th><th>version</th></tr></thead><tbody>
             {s.criteria.map((c) => { const a = s.assessments.find((x) => x.criterion_id === c);
               return <tr key={c}><td>{c}</td><td>{a ? a.verdict.replace("_", " ") : <em>not yet assessed</em>}</td><td>{a?.rationale ?? ""}</td><td>{a?.assessor ?? ""}</td><td>{a ? `${a.version} of ${a.versions}` : ""}</td></tr>; })}
           </tbody></table>
+          {s.assessments.filter((a) => provOf(a.id)).map((a) => <div key={a.id}><small>{a.criterion_id} assessment: </small><Provenance p={provOf(a.id)} /></div>)}
           {s.findings.length > 0 && <><p><strong>Findings</strong></p><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
