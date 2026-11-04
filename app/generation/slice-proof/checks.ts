@@ -36,12 +36,13 @@ const U = {
   removed: "00000000-0000-4000-8000-0000000000a5",  // admitted, membership ended
 };
 
-// What the hosted platform provides and the fixture assumes: auth.uid() from the request's subject, the client roles,
+// What the hosted platform provides and the fixture assumes: auth.uid() from the request's subject, the client roles and
+// the server's service_role,
 // and the platform's default grants, so row-level security is the control under test.
 const PLATFORM = `
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  create role authenticated nologin; create role anon nologin;
+  create role authenticated nologin; create role anon nologin; create role service_role nologin bypassrls;
   grant usage on schema public to authenticated, anon; grant usage on schema auth to authenticated, anon;
   alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant all on functions to anon, authenticated;`;
@@ -148,7 +149,8 @@ const ac02 = (dir: string) => check("ac02-denial", "AC-02", async (expect) => {
     or c.relkind = 'm')`)).rows.map((x) => x.r);
   expect(open.length === 0, `every added table has row-level security and every view is security_invoker (found ${open.join(", ") || "none"})`);
   const definers = (await db.query<{ f: string }>(`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and p.prosecdef and p.proname not in ('save_draft', 'is_current_member')`)).rows.map((x) => x.f);
+    where n.nspname = 'public' and p.prosecdef
+      and p.oid::regprocedure::text not in ('save_draft(uuid,uuid,integer,jsonb,uuid,uuid)', 'is_current_member(uuid,uuid)')`)).rows.map((x) => x.f);
   expect(definers.length === 0, `save_draft is the only security definer function added (found ${definers.join(", ") || "none"})`);
   // the transition is the server's (it trusts p_actor): the client roles cannot call it themselves
   for (const [who, role, sub] of [["a signed-out caller", "anon", ""], ["a signed-in member", "authenticated", U.a]] as const) {
