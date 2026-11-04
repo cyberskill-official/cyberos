@@ -10,7 +10,9 @@ import { AUTH_COOKIE, FakeAuth, authEnv, cookieHeader, makeSession } from "./_ha
 import { asRole, open, type Db } from "../db";
 import { GET as callback } from "@/app/auth/callback/route";
 import { GET as signin } from "@/app/auth/signin/route";
-// PGlite only, as tests/first_owner.test.ts: several accounts of one email on purpose, which Supabase Auth does not allow
+// PGlite and a real empty Supabase database (remote mode, first-owner-real-db), as tests/first_owner.test.ts: Supabase Auth keeps
+// one account per email, so remotely each case's sign-in of the configured email gets a configured email of its own (ownerEmail),
+// and the one case that needs a second account of the configured email is PGlite only
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 
 const ORIGIN = "https://sdd.example.test";
@@ -48,9 +50,22 @@ function stubNetwork() {
   vi.stubGlobal("fetch", fetch);
 }
 
+/** Remote mode: auth accounts a run cut short left behind (its afterAll never ran). Only these tests make auth accounts on the
+ *  subdomains of the synthetic domains (LSN-029): every address in tests/first_owner.test.ts and tests/api/first_owner.test.ts is
+ *  on them, and only those are deleted, so a fixed address never collides with a leftover on the next run. */
+const LEFTOVER_AUTH = `delete from auth.users where email ilike '%@first-owner.example.test' or email ilike '%@first-owner.elsewhere.test'`;
+const ids: string[] = [];
+/** The configured email for a case's sign-in: the variant given on PGlite, a new configured email for this case alone remotely. */
+async function ownerEmail(variant: string) {
+  if (!REMOTE) return variant;
+  const email = variant.replace("@", `.${randomUUID().slice(0, 8)}@`);   // the variant's casing: matching stays case-insensitive
+  await db.query(`select set_first_owner_email($1)`, [email]);
+  return email;
+}
+const restoreOwner = () => db.query(`select set_first_owner_email('owner@first-owner.example.test')`);
 /** Supabase Auth's own record of the identity (the function reads verification from it, not from the request). */
 async function identity(email: string, o: { verified?: boolean; anonymous?: boolean } = {}): Promise<Identity> {
-  const id = randomUUID(); const verified = o.verified ?? true;
+  const id = randomUUID(); const verified = o.verified ?? true; ids.push(id);
   await db.query(`insert into auth.users (id, email, email_confirmed_at, is_anonymous) values ($1, $2, $3, $4)`, [id, email, verified ? new Date().toISOString() : null, !!o.anonymous]);
   await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
     [`g-${id}`, id, JSON.stringify({ email, email_verified: verified })]);
@@ -72,43 +87,52 @@ const recorded = async () => (await db.query<{ a: number; d: number; u: number }
   (select count(*)::int from installation_decisions) d, (select count(*)::int from users where admitted_at is not null) u`)).rows[0];
 
 beforeAll(async () => {
-  if (REMOTE) return;
   authEnv();
-  db = await open();
-  await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+  db = await open();   // remote mode: the run's reset leaves no S, no decision and no settings row (tests/db.ts)
+  if (REMOTE) await db.query(LEFTOVER_AUTH);
+  if (!REMOTE) await db.exec(`create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
     is_anonymous boolean not null default false, role text default 'authenticated');
     create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
       user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`);
-  await db.query(`select set_first_owner_email('owner@example.test')`);
-  process.env.GOOGLE_WORKSPACE_DOMAIN = "example.test";   // these identities sign in from the configured Workspace domain
+  await db.query(`select set_first_owner_email('owner@first-owner.example.test')`);
+  process.env.GOOGLE_WORKSPACE_DOMAIN = "first-owner.example.test";   // these identities sign in from the configured Workspace domain
 });
 afterEach(() => vi.unstubAllGlobals());
-afterAll(async () => { process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN; await db?.close?.(); });
+afterAll(async () => {
+  process.env.GOOGLE_WORKSPACE_DOMAIN = SAVED_DOMAIN;
+  if (REMOTE && ids.length) await db.query(`delete from auth.users where id = any($1::uuid[])`, [ids]);
+  await db?.close?.();
+});
 const SAVED_DOMAIN = process.env.GOOGLE_WORKSPACE_DOMAIN;
 
-describe.skipIf(REMOTE)("AC-DIST-08 through the sign-in callback", () => {
+describe("AC-DIST-08 through the sign-in callback", () => {
   it("another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing", async () => {
     const before = await recorded();
-    for (const who of [await identity("someone@example.test"), await identity("owner@example.test", { verified: false }),
-      await identity("Owner@example.test", { anonymous: true })]) {
-      expect(await signIn(who)).toBe(`${ORIGIN}/`);
-      expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0]).toEqual({ admitted_at: null });
-    }
-    expect(await recorded()).toEqual(before);
+    try {
+      for (const make of [() => identity("someone@first-owner.example.test"), async () => identity(await ownerEmail("owner@first-owner.example.test"), { verified: false }),
+        async () => identity(await ownerEmail("Owner@first-owner.example.test"), { anonymous: true })]) {
+        const who = await make();
+        expect(await signIn(who)).toBe(`${ORIGIN}/`);
+        expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0]).toEqual({ admitted_at: null });
+      }
+      expect(await recorded()).toEqual(before);
+    } finally { await restoreOwner(); }
   });
 
   it("a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing", async () => {
     const before = await recorded();
-    const op = await identity("op@example.test");
+    const configured = await identity(await ownerEmail("OWNER@first-owner.example.test"));   // configured before the window: the setter is a write too
+    const op = await identity("op@first-owner.example.test");
     await db.query(`insert into users (id, email) values ($1, $2)`, [op.id, op.email]);
     await db.query(`insert into maintenance_windows (reason, started_by) values ('drill', $1)`, [op.id]);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      expect(await signIn(await identity("OWNER@example.test"))).toBe(`${ORIGIN}/`);
+      expect(await signIn(configured)).toBe(`${ORIGIN}/`);
       expect(errors.mock.calls.flat().join(" ")).toMatch(/first-owner step failed: Recovery in progress/);
     } finally {
       errors.mockRestore();
       await db.query(`update maintenance_windows set ended_at = now(), ended_by = started_by, end_reason = 'done' where ended_at is null`);
+      await restoreOwner();
     }
     expect(await recorded()).toEqual(before);
   });
@@ -116,7 +140,7 @@ describe.skipIf(REMOTE)("AC-DIST-08 through the sign-in callback", () => {
   let owner: Identity;
   it("the configured email's first verified sign-in (any case) is admitted as S, recorded, and lands on the admin page", async () => {
     const before = await recorded();
-    owner = await identity("Owner@Example.Test");
+    owner = await identity("Owner@first-owner.Example.Test");
     expect(await signIn(owner)).toBe(`${ORIGIN}/admin`);
     expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) and is_admitted($1) as ok`, [owner.id])).rows[0].ok).toBe(true);
     const d = (await db.query<{ method: string; actor_id: string; decided_at: string }>(`select method, actor_id, decided_at from installation_decisions`)).rows;
@@ -127,17 +151,19 @@ describe.skipIf(REMOTE)("AC-DIST-08 through the sign-in callback", () => {
   it("any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing", async () => {
     const before = await recorded();
     expect(await signIn(owner)).toBe(`${ORIGIN}/`);
-    const twin = await identity("owner@EXAMPLE.TEST");
-    expect(await signIn(twin)).toBe(`${ORIGIN}/`);
-    expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) as ok`, [twin.id])).rows[0].ok).toBe(false);
+    if (!REMOTE) {   // a second account of the configured email exists only on PGlite: Supabase Auth keeps one account per email
+      const twin = await identity("owner@first-owner.EXAMPLE.TEST");
+      expect(await signIn(twin)).toBe(`${ORIGIN}/`);
+      expect((await db.query<{ ok: boolean }>(`select is_org_admin($1) as ok`, [twin.id])).rows[0].ok).toBe(false);
+    }
     expect(await recorded()).toEqual(before);
   });
 });
 
-describe.skipIf(REMOTE)("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
+describe("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
   it("an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner", async () => {
     const before = await recorded();
-    const who = await identity("owner@elsewhere.test");
+    const who = await identity("owner@first-owner.elsewhere.test");
     expect(await signIn(who)).toBe(`${ORIGIN}/?signin=wrong-domain`);
     expect((await db.query<{ n: number }>(`select count(*)::int n from users where id = $1`, [who.id])).rows[0].n).toBe(0);
     expect(await recorded()).toEqual(before);

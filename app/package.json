@@ -14,7 +14,8 @@
     "privilege-catalog:json": "node scripts/privilege-catalog-json.mjs",
     "test": "vitest run --reporter=verbose --reporter=json --outputFile=tests/reports/vitest.json",
     "test:e2e": "playwright test",
-    "connector": "node connector/cli.ts"
+    "connector": "node connector/cli.ts",
+    "slice:check": "vitest run --config generation/slice-proof/vitest.config.mts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

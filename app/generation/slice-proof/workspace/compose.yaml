@@ -1,0 +1,31 @@
+# The generator joins only the `sealed` network, which has no route out (internal). Its one reachable service is the
+# relay, which forwards a single TCP port to the inference server on the host (Ollama 11434, LM Studio 1234).
+#   AGENT_INSTALL='<install command>' INFERENCE_PORT=11434 docker compose build
+#   INFERENCE_PORT=11434 docker compose run --rm generator
+name: slice-proof
+services:
+  relay:
+    image: ${RELAY_IMAGE:-alpine/socat:1.8.0.3}
+    command: ["TCP-LISTEN:${INFERENCE_PORT:?set INFERENCE_PORT},fork,reuseaddr", "TCP:host.docker.internal:${INFERENCE_PORT:?set INFERENCE_PORT}"]
+    networks: [sealed, egress]
+  generator:
+    build: { context: ., args: { AGENT_INSTALL: "${AGENT_INSTALL:-}", BASE_IMAGE: "${BASE_IMAGE:-node:24-bookworm-slim}" } }
+    image: slice-proof-generator
+    depends_on: [relay]
+    networks: [sealed]
+    environment:
+      INFERENCE_URL: http://relay:${INFERENCE_PORT:?set INFERENCE_PORT}
+      OLLAMA_HOST: http://relay:${INFERENCE_PORT:?set INFERENCE_PORT}
+      OLLAMA_API_BASE: http://relay:${INFERENCE_PORT:?set INFERENCE_PORT}
+      OPENAI_API_BASE: http://relay:${INFERENCE_PORT:?set INFERENCE_PORT}/v1
+      OPENAI_BASE_URL: http://relay:${INFERENCE_PORT:?set INFERENCE_PORT}/v1
+    volumes:
+      - ./inputs:/work/inputs:ro
+      - ./out:/work/out
+      - ./PROMPT.txt:/work/PROMPT.txt:ro
+      - ./obs:/work/obs
+    stdin_open: true
+    tty: true
+networks:
+  sealed: { internal: true }
+  egress: {}

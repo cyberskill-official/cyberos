@@ -6,3 +6,4 @@ tests/reports/*.json
 tsconfig.tsbuildinfo
 test-results/
 playwright-report/
+generation/slice-proof/.candidate-*/
