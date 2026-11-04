@@ -60,3 +60,23 @@ export async function setProfileEnabled(db: SupabaseClient, a: { profileId: stri
   return call<{ status: "enabled" | "disabled" | "unchanged"; profile_id: string; enabled: boolean; conditions_sha256?: string | null }>(db, "set_profile_enabled",
     { p_profile: a.profileId, p_enabled: a.enabled, p_conditions_sha256: a.conditionsSha256 ?? null, p_actor: a.actorId, p_request_id: a.requestId });
 }
+
+const text = (v: unknown, name: string) => { if (typeof v !== "string" || !v.trim()) throw new DomainError("UNPROCESSABLE", `${name} must be a non-empty string`); return v; };
+const optText = (v: unknown, name: string) => (v === undefined || v === null ? null : text(v, name));
+/** S adds a catalog entry with its evaluation record (0100; REQ-AI-03, REQ-AI-04, AC-06); it starts disabled. */
+export async function addCatalogProfile(db: SupabaseClient, b: Record<string, unknown>, actorId: string, requestId: string) {
+  if (typeof b.evaluationSha256 !== "string" || !/^[0-9a-f]{64}$/.test(b.evaluationSha256)) throw new DomainError("UNPROCESSABLE", "evaluationSha256 must be a SHA-256 in hex");
+  // A real calendar date in UTC (2026-02-30 and bare numbers are refused here, not by the database as a 500)
+  const at = typeof b.evaluatedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(b.evaluatedAt) ? new Date(b.evaluatedAt) : null;
+  if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== (b.evaluatedAt as string).slice(0, 10)) throw new DomainError("UNPROCESSABLE", "evaluatedAt must be a UTC date-time such as 2026-11-03T00:00:00Z");
+  return call<{ status: "added"; profile_id: string; enabled: false }>(db, "add_catalog_profile", {
+    p_name: text(b.name, "name"), p_runtime: text(b.runtime, "runtime"), p_route_class: text(b.routeClass, "routeClass"), p_model_id: text(b.modelId, "modelId"),
+    p_model_digest: optText(b.modelDigest, "modelDigest"), p_tier: optText(b.tier, "tier"), p_evaluation_ref: text(b.evaluationRef, "evaluationRef"),
+    p_evaluation_sha256: b.evaluationSha256, p_evaluated_at: b.evaluatedAt, p_actor: actorId, p_request_id: requestId });
+}
+/** The approver selects or deselects an enabled profile for the project, optionally as its default (0100; U-04, AC-06). */
+export async function selectProjectProfile(db: SupabaseClient, a: { projectId: string; profileId: string; selected: unknown; isDefault: unknown; actorId: string; requestId: string }) {
+  if (typeof a.selected !== "boolean" || typeof a.isDefault !== "boolean") throw new DomainError("UNPROCESSABLE", "selected and isDefault must be booleans");
+  return call<{ status: "selected" | "deselected"; project_id: string; profile_id: string; default_profile_id: string | null }>(db, "select_project_profile",
+    { p_project: a.projectId, p_profile: a.profileId, p_selected: a.selected, p_default: a.isDefault, p_actor: a.actorId, p_request_id: a.requestId });
+}
