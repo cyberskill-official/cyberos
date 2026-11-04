@@ -4,6 +4,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, withRollback, type Db } from "./db";
+import { addCatalogProfile } from "../src/domain/inference";
 
 let db: Db;
 type Json = Record<string, unknown>;
@@ -40,6 +41,8 @@ describe("S adds catalog entries with their evaluation record", () => {
       await refused(() => add("eval-c", [null, null, null]), /needs its evaluation record/);
       await refused(() => add("eval-a"), /ERR_CONFLICT/);
       await refused(() => rpc("add_catalog_profile", ["eval-d", "ollama", "cloud", "m", null, null, ...EVAL, U.stephen, randomUUID()]), /route class must be local/);
+      await refused(() => rpc("add_catalog_profile", ["eval-t0", "ollama", "local", "m", null, "T0", ...EVAL, U.stephen, randomUUID()]), /tier must be T1 or T2/);
+      await refused(() => rpc("add_catalog_profile", ["eval-nt", "ollama", "local", "m", null, null, ...EVAL, U.stephen, randomUUID()]), /tier must be T1 or T2/);
       await refused(() => rpc("add_catalog_profile", ["eval-cloud", "cloud:x", "cloud", "m", null, null, ...EVAL, U.stephen, randomUUID()]), /runtime must be lmstudio or ollama/);   // DEC-021
     });
   });
@@ -96,5 +99,14 @@ describe("a request without a profile uses the project's default (AC-06)", () =>
       expect(await request()).toMatchObject({ status: "refused", reason: "profile_unavailable" });
       expect((await rpc("project_profiles_view", [project, U.stephen])).profiles).toEqual([expect.objectContaining({ id: a, enabled: false, is_default: true })]);
     });
+  });
+});
+
+describe("the add-profile API refuses an impossible evaluation date before the database (review 6627021781 L2)", () => {
+  it("2026-02-30, a bare number and a date without time are 422; nothing is called", async () => {
+    const db = { rpc: () => { throw new Error("must not be called"); } } as never;
+    const b = { name: "n", runtime: "ollama", routeClass: "local", modelId: "m", tier: "T1", evaluationRef: "r", evaluationSha256: "a".repeat(64) };
+    for (const evaluatedAt of ["2026-02-30T00:00:00Z", "12345", "2026-11-03"])
+      await expect(addCatalogProfile(db, { ...b, evaluatedAt }, U.stephen, randomUUID())).rejects.toThrow(/evaluatedAt must be a UTC date-time/);
   });
 });

@@ -4,12 +4,12 @@
 // evaluation contract, says which hard gates each label passes. Files only: no runtime, no server, no database.
 // Judges score a code once (identical proposals share a code, P-5); the score applies to every attempt the key lists under it.
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { RUBRIC, type RunItem } from "./eval.ts";
+import { RUBRIC } from "./eval.ts";
 
 type Row = Record<string, string>;
-type Attempt = { run: string; label: string; model: string; seq: number; repeat: number; latency_ms: number; fx07: RunItem["fx07"] };
+type Attempt = { run: string; label: string; model: string; seq: number; repeat: number; latency_ms: number };
 type Key = { runs: string[]; codes: Record<string, { fixture: string; attempts: Attempt[] }>; refused: Array<{ run: string; label: string; fixture: string; repeat: number; reason: string }> };
 export type Thresholds = {
   contract: string; rubric_mean_min: number; unsupported_claims_per_response_max: number; open_point_honesty_min: number;
@@ -71,7 +71,12 @@ export type ScoreOptions = { keyFile: string; judgeA: string; judgeB: string; ad
 
 export function scoreEvaluation(o: ScoreOptions) {
   const key = JSON.parse(readFileSync(o.keyFile, "utf8")) as Key;
-  const sheets = [o.judgeA, o.judgeB].map((f) => new Map(parseCsv(readFileSync(f, "utf8")).map((r) => [r.code, r])));
+  if (realpathSync(o.judgeA) === realpathSync(o.judgeB)) throw new Error("judge A and judge B scoresheets are the same file");
+  const sheets = [o.judgeA, o.judgeB].map((f, i) => {
+    const rows = parseCsv(readFileSync(f, "utf8")); const m = new Map(rows.map((r) => [r.code, r]));
+    if (m.size !== rows.length) throw new Error(`judge ${"AB"[i]} scoresheet: a code appears more than once`);
+    return m;
+  });
   const adj = new Map((o.adjudication ? parseCsv(readFileSync(o.adjudication, "utf8")) : []).map((r) => [`${r.code}\n${r.field}`, r.value]));
   const codes = Object.keys(key.codes);
   for (const [i, s] of sheets.entries()) {
@@ -126,6 +131,14 @@ export function scoreEvaluation(o: ScoreOptions) {
     // A route repeated after an availability event (EVAL-RUNKIT step 6) is decided by its latest run; earlier runs are reported,
     // never mixed into the metrics (plan §4.9 rule 3: recorded, not silently excluded).
     const all = manifests.filter(({ m }) => m.label === label).sort((a, b) => String(a.m.started_at).localeCompare(String(b.m.started_at)));
+    // A repeat is allowed only after an availability event (plan §4.9 rule 1: no selective re-runs), and only of the same route.
+    for (const { m } of all.slice(0, -1)) {
+      if (!key.refused.some((r) => r.run === m.run_id && !OUTPUT_REFUSALS.has(r.reason)))
+        throw new Error(`label ${label}: run ${m.run_id} has no availability event, so a later run of this label would be a selective re-run`);
+      const last = all[all.length - 1].m.runtime;
+      if (m.runtime.kind !== last.kind || m.runtime.model !== last.model || m.runtime.origin !== last.origin)
+        throw new Error(`label ${label}: runs ${m.run_id} and ${all[all.length - 1].m.run_id} are different routes under one label`);
+    }
     const runs = all.slice(-1); const counted = runs[0].m.run_id as string;
     const at = attemptsOf(label).filter((a) => a.run === counted); const refused = key.refused.filter((r) => r.label === label && r.run === counted);
     const earlier = all.slice(0, -1).map(({ m }) => ({ run: m.run_id as string, refusals: key.refused.filter((r) => r.run === m.run_id).map((r) => `${r.fixture}#${r.repeat} ${r.reason}`) }));

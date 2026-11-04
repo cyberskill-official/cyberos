@@ -120,6 +120,29 @@ describe("scoring (T-PLAN03-08)", () => {
     expect(r.profiles[0].metrics.earlier_runs).toEqual([{ run: first.manifest.run_id, refusals: expect.arrayContaining([expect.stringMatching(/runtime_error|runtime_unavailable/)]) }]);
   });
 
+  it("a second run without an availability event in the first, or another route under the same label, is refused (review 6627021781 M1)", async () => {
+    const one = await run("cand-F", lmstudio(() => answer({ intent: "f" }))); const two = await run("cand-F", lmstudio(() => answer({ intent: "f" })));
+    const out = join(dir, "blind-f"); const b = blindRuns([one.runDir, two.runDir], out, 6);
+    const opts = { keyFile: b.keyFile, judgeA: sheet(out, "f-a.csv", good), judgeB: sheet(out, "f-b.csv", good), fixturesPath: fixtures, outFile: join(dir, "r7.json") };
+    expect(() => scoreEvaluation(opts)).toThrow(/has no availability event, so a later run of this label would be a selective re-run/);
+    let up = false;
+    const g1 = await run("cand-G", lmstudio(() => { if (!up) throw new Error("unloaded"); return answer({ intent: "g" }); })); up = true;
+    const g2 = await run("cand-G", lmstudio(() => answer({ intent: "g" })));
+    const mf = join(g2.runDir, "manifest.json"); const m = JSON.parse(readFileSync(mf, "utf8")); m.runtime.model = "other-model"; writeFileSync(mf, JSON.stringify(m));   // as if another route ran under the label
+    const out2 = join(dir, "blind-g"); const b2 = blindRuns([g1.runDir, g2.runDir], out2, 7);
+    expect(() => scoreEvaluation({ ...opts, keyFile: b2.keyFile, judgeA: sheet(out2, "g-a.csv", good), judgeB: sheet(out2, "g-b.csv", good) })).toThrow(/different routes under one label/);
+  });
+
+  it("the same file for both judges, or a code twice in one sheet, is refused (review 6627021781 L4)", async () => {
+    const A = await run("cand-H", lmstudio(() => answer({ intent: "h" })));
+    const out = join(dir, "blind-h"); const b = blindRuns([A.runDir], out, 8);
+    const full = sheet(out, "h-a.csv", good); const base = { keyFile: b.keyFile, judgeA: full, fixturesPath: fixtures, outFile: join(dir, "r8.json") };
+    expect(() => scoreEvaluation({ ...base, judgeB: full })).toThrow(/same file/);
+    const dup = join(dir, "h-dup.csv"); const lines = readFileSync(full, "utf8").trim().split("\r\n");
+    writeFileSync(dup, [...lines, lines[1]].join("\r\n") + "\r\n");
+    expect(() => scoreEvaluation({ ...base, judgeB: dup })).toThrow(/judge B scoresheet: a code appears more than once/);
+  });
+
   it("a scoresheet missing a code, or a value out of range, is refused; the score command needs no configuration", async () => {
     const A = await run("cand-D", lmstudio(() => answer({ intent: "q" })));
     const out = join(dir, "blind-d"); const b = blindRuns([A.runDir], out, 4);
@@ -128,7 +151,8 @@ describe("scoring (T-PLAN03-08)", () => {
     const base = { keyFile: b.keyFile, judgeA: full, fixturesPath: fixtures, outFile: join(dir, "r4.json") };
     expect(() => scoreEvaluation({ ...base, judgeB: short })).toThrow(/judge B scoresheet: missing/);
     expect(() => scoreEvaluation({ ...base, judgeB: sheet(out, "d-bad.csv", (fx) => ({ ...good(fx), clarity: 5 })) })).toThrow(/clarity \(B\): "5" is not an integer 0–4/);
-    const cli = spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), "score", b.keyFile, full, full, fixtures, join(dir, "r5.json"), "--thresholds", thresholds],
+    const copy = join(dir, "d-b.csv"); writeFileSync(copy, readFileSync(full));
+    const cli = spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), "score", b.keyFile, full, copy, fixtures, join(dir, "r5.json"), "--thresholds", thresholds],
       { encoding: "utf8", env: { ...process.env, CYBEROS_CONNECTOR_CONFIG: "/nonexistent.json" } });
     expect(cli.status).toBe(0); expect(cli.stdout).toMatch(/cand-D: eligible null; failed none; undecided structured_output_validity needle_found/);
   });

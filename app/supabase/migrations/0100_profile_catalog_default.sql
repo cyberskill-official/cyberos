@@ -10,7 +10,8 @@
 -- add_catalog_profile   S only (maintenance_guard first; replay). Inserts a disabled, unpaid workstation entry (lmstudio or ollama; no
 --                       cloud entry while the cap is USD 0, DEC-021) with its evaluation record, which
 --                       is required (REQ-AI-03: evaluated against thresholds fixed before the runs, before it can be enabled).
--- set_profile_enabled   as in 0096, and an enable refuses a profile without an evaluation record (an entry inserted by SQL).
+-- set_profile_enabled   as in 0096, and an enable refuses a profile without an evaluation record (an entry inserted by SQL). The
+--                       check is that the record exists; whether it shows an eligible verdict is S's judgement when adding the entry.
 -- select_project_profile  A only (the project's current approver; a non-member gets ERR_NOT_FOUND, DEC-160). Selects or deselects an enabled profile for the project; with
 --                       p_default it becomes the project's default (the previous default is cleared); deselecting the default clears
 --                       it. Selecting a disabled profile is refused; deselecting always works (it turns AI off, never on).
@@ -39,14 +40,20 @@ begin
   -- Workstation runtimes only: a cloud entry needs its own cap, budget and cost (DEC-021: USD 0, no evaluation budget).
   if p_runtime is null or p_runtime not in ('lmstudio', 'ollama') then
     raise exception 'ERR_UNPROCESSABLE: runtime must be lmstudio or ollama (a cloud profile needs its own cap and budget, DEC-021)' using errcode = 'P0001'; end if;
-  if p_route_class is distinct from (case when p_runtime like 'cloud:%' then 'cloud' else 'local' end) then
-    raise exception 'ERR_UNPROCESSABLE: route class must be local for a workstation runtime and cloud for a cloud provider' using errcode = 'P0001'; end if;
+  if p_route_class is distinct from 'local' then
+    raise exception 'ERR_UNPROCESSABLE: route class must be local for a workstation runtime' using errcode = 'P0001'; end if;
+  if p_tier is null or p_tier not in ('T1', 'T2') then   -- DEC-019: T2 for protected content, T1 for synthetic fixtures; T0 never, T3 reserved
+    raise exception 'ERR_UNPROCESSABLE: tier must be T1 or T2 (DEC-019)' using errcode = 'P0001'; end if;
   if coalesce(btrim(p_evaluation_ref), '') = '' or p_evaluation_sha256 is null or p_evaluation_sha256 !~ '^[0-9a-f]{64}$' or p_evaluated_at is null then
     raise exception 'ERR_UNPROCESSABLE: a catalog entry needs its evaluation record: report path, its SHA-256 and the evaluation date (REQ-AI-03, AC-06)' using errcode = 'P0001'; end if;
   if exists (select 1 from profiles where name = p_name) then raise exception 'ERR_CONFLICT: a profile with this name exists' using errcode = 'P0001'; end if;
-  insert into profiles (name, runtime, route_class, model_id, model_digest, tier, evaluation_ref, evaluation_sha256, evaluated_at, created_by)
-    values (p_name, p_runtime, p_route_class, p_model_id, p_model_digest, p_tier, p_evaluation_ref, p_evaluation_sha256, p_evaluated_at, p_actor)
-    returning id into v_id;
+  begin
+    insert into profiles (name, runtime, route_class, model_id, model_digest, tier, evaluation_ref, evaluation_sha256, evaluated_at, created_by)
+      values (p_name, p_runtime, p_route_class, p_model_id, p_model_digest, p_tier, p_evaluation_ref, p_evaluation_sha256, p_evaluated_at, p_actor)
+      returning id into v_id;
+  exception when unique_violation then   -- a concurrent add of the same name
+    raise exception 'ERR_CONFLICT: a profile with this name exists' using errcode = 'P0001';
+  end;
   v_resp := jsonb_build_object('status', 'added', 'profile_id', v_id, 'enabled', false);
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'add_catalog_profile', p_actor, v_resp);
   return v_resp;
@@ -78,9 +85,13 @@ begin
   if not found then raise exception 'ERR_NOT_FOUND: no such profile' using errcode = 'P0001'; end if;
   if p_selected then
     if not v_enabled then raise exception 'ERR_UNPROCESSABLE: only a profile S has enabled can be selected' using errcode = 'P0001'; end if;
-    if p_default then update project_profiles set is_default = false where project_id = p_project and is_default and profile_id <> p_profile; end if;
-    insert into project_profiles (project_id, profile_id, selected_by, is_default) values (p_project, p_profile, p_actor, p_default)
-      on conflict (project_id, profile_id) do update set is_default = excluded.is_default;
+    begin
+      if p_default then update project_profiles set is_default = false where project_id = p_project and is_default and profile_id <> p_profile; end if;
+      insert into project_profiles (project_id, profile_id, selected_by, is_default) values (p_project, p_profile, p_actor, p_default)
+        on conflict (project_id, profile_id) do update set is_default = excluded.is_default;
+    exception when unique_violation then   -- a concurrent "make default" took the one default slot first
+      raise exception 'ERR_CONFLICT: another default was set at the same time; reload and try again' using errcode = 'P0001';
+    end;
   else
     delete from project_profiles where project_id = p_project and profile_id = p_profile;
   end if;

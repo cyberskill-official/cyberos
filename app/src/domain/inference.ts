@@ -66,7 +66,9 @@ const optText = (v: unknown, name: string) => (v === undefined || v === null ? n
 /** S adds a catalog entry with its evaluation record (0100; REQ-AI-03, REQ-AI-04, AC-06); it starts disabled. */
 export async function addCatalogProfile(db: SupabaseClient, b: Record<string, unknown>, actorId: string, requestId: string) {
   if (typeof b.evaluationSha256 !== "string" || !/^[0-9a-f]{64}$/.test(b.evaluationSha256)) throw new DomainError("UNPROCESSABLE", "evaluationSha256 must be a SHA-256 in hex");
-  if (typeof b.evaluatedAt !== "string" || Number.isNaN(Date.parse(b.evaluatedAt))) throw new DomainError("UNPROCESSABLE", "evaluatedAt must be a date");
+  // A real calendar date in UTC (2026-02-30 and bare numbers are refused here, not by the database as a 500)
+  const at = typeof b.evaluatedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(b.evaluatedAt) ? new Date(b.evaluatedAt) : null;
+  if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== (b.evaluatedAt as string).slice(0, 10)) throw new DomainError("UNPROCESSABLE", "evaluatedAt must be a UTC date-time such as 2026-11-03T00:00:00Z");
   return call<{ status: "added"; profile_id: string; enabled: false }>(db, "add_catalog_profile", {
     p_name: text(b.name, "name"), p_runtime: text(b.runtime, "runtime"), p_route_class: text(b.routeClass, "routeClass"), p_model_id: text(b.modelId, "modelId"),
     p_model_digest: optText(b.modelDigest, "modelDigest"), p_tier: optText(b.tier, "tier"), p_evaluation_ref: text(b.evaluationRef, "evaluationRef"),
