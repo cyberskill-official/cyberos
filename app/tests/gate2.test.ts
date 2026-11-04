@@ -39,7 +39,7 @@ const accept = async (s: { submission_id: string; content_sha256: string }, acto
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
   // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await rpc("add_member", [project, R, U.stephen, randomUUID()]);
   await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   pkg = (await rpc("create_package", [project, "Gate 2", U.stephen, randomUUID()])).package_id;
@@ -227,7 +227,7 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     await expect(acceptGs(s1, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
     // 0027 (T-EVID01-05): independent means the evidence reviewer designated when the proof was recorded, not just any other member
     const M = "00000000-0000-4000-8000-000000000006";
-    await db.exec(`insert into users (id, email, admitted_at) values ('${M}', 'member@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${M}', 'member@example.test', now())`);
     await rpc("add_member", [project, M, U.stephen, randomUUID()]);
     await proof(r1.run_manifest_id, M);
     await expect(acceptGs(s1, await stmt({ contract_id: k.contract_id, run_manifest_id: r1.run_manifest_id }))).rejects.toThrow(/lack an independent assessment/);
@@ -325,7 +325,7 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     expect(gs.contracts.map((c: any) => c.id)).toEqual([k.contract_id]);
     expect(gs.runs).toEqual([expect.objectContaining({ id: r.run_manifest_id, output_commit: "commit V", all_checks_passed: true, outputs: ["app/src/gen/a.ts"],
       named: true, source_matches: true, contract_sha256: k.contract_sha256, out_of_scope_tasks: [],
-      assessment: expect.objectContaining({ verdict: "pass", assessor: "reviewer@cyberskill.world" }) })]);
+      assessment: expect.objectContaining({ verdict: "pass", assessor: "reviewer@example.test" }) })]);
     await acceptGs(s, await stmt({ contract_id: k.contract_id, run_manifest_id: r.run_manifest_id }));
     const after = await rpc("delivery_view", [s.delivery_id, U.demo]);
     expect(after.submissions[0].decision.generated_scope).toMatchObject({ applies: true, condition: "proof", run_manifest_id: r.run_manifest_id });

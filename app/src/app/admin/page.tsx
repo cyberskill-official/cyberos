@@ -2,7 +2,7 @@ import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -82,6 +82,7 @@ export default async function AdminPage() {
             <li key={p.profile_id}>{p.name} ({p.route_class}, {p.runtime}, model {p.model_id}{p.paid ? ", paid" : ""}) — {p.enabled ? "enabled" : "not enabled"}
               {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
               <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
+          {catalog && <><h3>Add a profile to the catalog</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
         </Panel>
       </section>
       {"data" in sl && <Panel title="Seed load (this product's records, loaded once)">

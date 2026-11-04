@@ -22,16 +22,16 @@ beforeAll(async () => { db = await open(); ({ project } = await seed(db)); });
 
 describe("S: admission and appointment", () => {
   it("S admits a new user; the row carries admitted_by", async () => {
-    expect((await admit(NEW, "new@cyberskill.world", U.stephen)).status).toBe("admitted");
+    expect((await admit(NEW, "new@example.test", U.stephen)).status).toBe("admitted");
     const r = await db.query<{ admitted_by: string }>(`select admitted_by from users where id = $1`, [NEW]);
     expect(r.rows[0].admitted_by).toBe(U.stephen);
   });
   it("A (not S) and M cannot admit", async () => {
-    await expect(admit("00000000-0000-4000-8000-000000000011", "x@cyberskill.world", U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await expect(admit("00000000-0000-4000-8000-000000000011", "x@example.test", U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
   });
   it("admission is idempotent per requestId and does not re-stamp an admitted user", async () => {
     const req = randomUUID();
-    const a = await admit(NEW, "new@cyberskill.world", U.stephen, req); const b = await admit(NEW, "new@cyberskill.world", U.stephen, req);
+    const a = await admit(NEW, "new@example.test", U.stephen, req); const b = await admit(NEW, "new@example.test", U.stephen, req);
     expect(b).toEqual(a);
   });
   it("S creates a project with an admitted approver; approver becomes a member; project has exactly one current approver", async () => {
