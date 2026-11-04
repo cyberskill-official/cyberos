@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PoolClient } from "pg";
-import { connectPool } from "../scripts/pg-connect.mjs";
+import { connectPool, isLocalHost } from "../scripts/pg-connect.mjs";
 
 /** The subset of PGlite the tests use; the remote (staging-branch) mode implements the same shape over `pg`. */
 export type Db = { query<T = unknown>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>; exec(sql: string): Promise<unknown>; close?: () => Promise<void> };
@@ -18,8 +18,23 @@ const STAGING_REF = "aizqfuyuyghzzwgyiffm";   // the only remote the suite may t
  *  except inside asRole and withRollback, which pin one.
  *  The connection goes through the one helper: TLS verified against the pinned Supabase CA (T-SEC01-03, AC-40). */
 async function openRemote(url: string): Promise<Db> {
-  if (!url.includes(STAGING_REF)) throw new Error("refusing to run destructive tests against a non-staging database");
+  // or a throwaway local Supabase stack, named host:port by THROWAWAY_DATABASE for that run only (local-realdb-2026-11-03), never
+  // the shared local stack: the reset below truncates every public table. Setting up the throwaway stack (after supabase db reset):
+  //   docker exec supabase_db_<its project_id> psql -U supabase_admin -d postgres -c "alter database postgres set cyberos.throwaway = 'on'"
+  // (a superuser: the postgres role may not set a custom parameter on the database)
+  // and the reset runs only on a database that says so in its stored settings (a port-forward or the shared stack does not; the
+  // session value is not read, since ?options=-c or PGOPTIONS can set it). A URL whose query names host, hostaddr, port or options
+  // is refused: node-postgres connects where those say, not to the host the guard read.
+  const u = new URL(url);
+  const throwaway = !!process.env.THROWAWAY_DATABASE && isLocalHost(u.hostname) && `${u.hostname}:${u.port}` === process.env.THROWAWAY_DATABASE;
+  if (!url.includes(STAGING_REF) && !throwaway) throw new Error("refusing to run destructive tests against a non-staging database");
+  if (throwaway && ["host", "hostaddr", "port", "options"].some((k) => u.searchParams.has(k))) throw new Error("refusing a throwaway database URL whose query names host, hostaddr, port or options");
   const pool = connectPool(url, { max: 8 });
+  if (throwaway && (await pool.query<{ on: boolean }>(`select exists (select 1 from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase
+      where d.datname = current_database() and s.setrole = 0 and 'cyberos.throwaway=on' = any(s.setconfig)) as on`)).rows[0].on !== true) {
+    await pool.end();
+    throw new Error("refusing to reset a local database not marked throwaway (alter database postgres set cyberos.throwaway = 'on')");
+  }
   let pinned: PoolClient | null = null;
   const db: Db & { pin: (fn: () => Promise<void>) => Promise<void>; session: () => Promise<PoolClient> } = {
     query: async (sql, params) => (pinned ? pinned.query(sql, params as any[]) : pool.query(sql, params as any[])) as any,

@@ -1,0 +1,80 @@
+commit tested: 74aedf97804b747874cc14fcde747b96e4ac6c29 (branch impl/realdb-checks)
+date: 2026-11-04T06:23:28Z
+database: throwaway local Supabase stack project_id cyberos-track3, db 127.0.0.1:57422 (redacted to host:port), marked cyberos.throwaway in pg_db_role_setting: t
+images: public.ecr.aws/supabase/postgres:17.11.0.002 public.ecr.aws/supabase/gotrue:v2.197.0 public.ecr.aws/supabase/storage-api:v1.79.28
+server: PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
+migrations applied (supabase db reset): 99 (0001..0099)
+supabase CLI: 2.119.0
+command: STAGING_DATABASE_URL=<127.0.0.1:57422> THROWAWAY_DATABASE=127.0.0.1:57422 npx vitest run --reporter=verbose tests/logical_export.test.ts -t two-table (negative control: export_snapshot altered to VOLATILE for this run; expected to fail)
+----
+
+ RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/agent-a64d67780d12c7acf/app
+
+ ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER
+ × tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 90ms
+   → users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
+ ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms
+ ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings
+ ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported
+ ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it)
+ ↓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > keeps the 48 newest and the newest of each of the 30 newest days; the rest goes; the newest is always kept
+ ↓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > fewer exports than the limits: nothing is removed
+ ↓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > an incomplete export goes only when older than the newest complete one and than the grace period; other names are never planned
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a file read back with other bytes fails the run before the manifest is written
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a store that stops answering: the run stops at its deadline without a manifest
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > refused while S has recovery in progress (maintenance_guard): nothing is written
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays
+ ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a retention failure keeps the verified export and is reported for a critical alert
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores from a local copy of the export directory as well (--dir)
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target that is not empty
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target with another schema
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a tampered export before writing anything: a changed byte, a missing file, a miscounted table, another manifest
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a load the target cannot reproduce rolls back entirely
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > dependency order: parents first, ties by name, self-references ignored
+ ↓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > the export's rendering and the restore's agree (buildExport vs the target check)
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > each verified export is recorded in export_runs (the health check's freshness signal)
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a run that cannot record itself keeps its export and is reported for a critical alert
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > two deliveries in the same second write two exports, neither fails (ids carry milliseconds)
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > the snapshot may use the run's remaining deadline, not the per-call store timeout
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a snapshot taking more than half the deadline warns (what fits is time as much as size)
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a Blob write's timeout grows with its size
+ ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither
+AssertionError: users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
+
+- Expected
++ Received
+
+  [
+-   0,
++   1,
+    0,
+  ]
+
+ ❯ tests/logical_export.test.ts:124:90
+    122|         const inUsers = held("users", "id"), inProjects = held("projec…
+    123|         // neither: the STABLE function reads every table in the calli…
+    124|         expect([inUsers, inProjects], "users and projects rows of the …
+       |                                                                                          ^
+    125|         expect(snap.tables.map((t) => t.name)).toContain("snapshot_hoo…
+    126|       });
+ ❯ withSessions tests/db.ts:202:5
+ ❯ tests/logical_export.test.ts:101:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 30 skipped (31)
+   Start at  13:23:30
+   Duration  403ms (transform 60ms, setup 0ms, import 95ms, tests 199ms, environment 0ms)
+
+exit: 1
+ALTER FUNCTION
+restored provolatile=s

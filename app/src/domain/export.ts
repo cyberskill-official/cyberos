@@ -154,7 +154,9 @@ export async function runExport(db: SupabaseClient, store: ExportStore, o: { ide
   await wait(rpc(db, "maintenance_guard"), "the maintenance check");   // recovery in progress: refused (runbook section 1 step 3)
   const started = now(); const id = exportId(started);
   // the snapshot is one database call and may take the run's whole remaining deadline (PR #357 review L-2); never split it into
-  // calls per table: one call is what makes every table come from the same snapshot (0091)
+  // calls per table (nor into several statements): one call of the STABLE function is what makes every table come from the same
+  // snapshot (0091); per-table reads would each see what committed in between. The two-connection test in
+  // tests/logical_export.test.ts proves it on real Postgres (snapshot-two-connection)
   const snap = await wait(rpc<Snapshot>(db, "export_snapshot"), "the snapshot", Infinity);
   const t1 = clockMs();
   const { files, manifest, manifestBytes } = buildExport(snap, { identity: o.identity, exportId: id, startedAt: started.toISOString() });
