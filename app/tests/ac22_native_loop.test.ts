@@ -17,7 +17,7 @@ const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer (AC
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await rpc("add_member", [project, R, U.stephen, randomUUID()]);
   await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   // an approved local profile, so an AI request can be made at all; no workstation is ever paired in this file (AI outage)

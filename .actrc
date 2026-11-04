@@ -1,5 +1,4 @@
 # act (https://github.com/nektos/act) — optional local runs of .github/workflows/sdd-gate.yml in Docker.
 # act cannot report the required `gate` check to GitHub; it only rehearses the workflow. See docs/guide/local-ci.md.
 -P ubuntu-24.04=catthehacker/ubuntu:act-24.04
---artifact-server-path=/tmp/act-artifacts
 --container-architecture=linux/amd64

@@ -222,7 +222,7 @@ export async function seed(db: Db): Promise<{ project: string }> {
       ('${U.stephen}', 'approver.synthetic@example.test', now()),
       ('${U.demo}',    'reviewer.synthetic@example.test', now()),
       ('${U.outsider}','outsider@example.test', now()),
-      ('${U.pending}', 'pending@cyberskill.world', null);
+      ('${U.pending}', 'pending@example.test', null);
   `);
   const r = await db.query<{ id: string }>(
     `insert into projects (name, created_by) values ('First project', '${U.stephen}') returning id`);

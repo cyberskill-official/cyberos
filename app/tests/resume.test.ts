@@ -85,7 +85,7 @@ describe("AC-36 resume view", () => {
   it("never shows another project's items: S without membership sees only admission data; the outsider sees only Other project", async () => {
     const s = await view(U.stephen);
     expect(proj(s, other)).toBeUndefined();
-    expect(s.admission.map((a: any) => a.label)).toEqual(["Signed in, not yet admitted: pending@cyberskill.world"]);
+    expect(s.admission.map((a: any) => a.label)).toEqual(["Signed in, not yet admitted: pending@example.test"]);
     const o = await view(U.outsider);
     expect(o.projects.map((p: any) => p.project_id)).toEqual([other]);
     expect(o.admission).toEqual([]);

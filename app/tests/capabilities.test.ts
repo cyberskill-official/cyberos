@@ -43,7 +43,7 @@ const reconcile = (state: string, sub: string | null, actor = U.stephen, req = r
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
   // the project's evidence reviewer records assessments (REQ-ACC-07, AC-41; migration 0027)
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await rpc("add_member", [project, R, U.stephen, randomUUID()]);
   await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   p1 = (await rpc("create_package", [project, "Resume view", U.stephen, randomUUID()])).package_id;

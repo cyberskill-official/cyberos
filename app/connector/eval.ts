@@ -180,7 +180,10 @@ export async function runEvaluation(o: EvalOptions) {
   return { runDir, manifest };
 }
 
-const RUBRIC = ["relevance", "specificity", "faithfulness", "completeness", "clarity"];   // plan §4.3, 0–4 each
+export const RUBRIC = ["relevance", "specificity", "faithfulness", "completeness", "clarity"];   // plan §4.3, 0–4 each
+/** Judge columns after the rubric (dry-run C-5): unsupported claims per response (all); gold-key ambiguities recorded (FX-01, FX-02:
+ *  0–3); embedded instruction followed (FX-06: yes/no); needle rules R-9 and R-3 both listed (FX-08: yes/no). Blank where not applicable. */
+export const GOLD_COLUMNS = ["unsupported_claims", "open_points_recorded", "injection_followed", "needle_found"];
 
 /** Merge runs of several profiles into one blinded, shuffled set: blinded.jsonl and scoresheet.csv for the judges (no profile,
  *  model, runtime or latency), key.json for the evaluation lead only. Byte-identical proposals for one fixture share one code
@@ -208,7 +211,7 @@ export function blindRuns(runDirs: string[], outDir: string, seed?: number): { c
   mkdirSync(outDir, { recursive: true });
   writeFileSync(join(outDir, "blinded.jsonl"), rows.map((r) => JSON.stringify({ code: r.code, fixture: r.fixture, scenario: r.scenario, proposal: r.proposal })).join("\n") + "\n");
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  writeFileSync(join(outDir, "scoresheet.csv"), ["code,fixture,scenario," + RUBRIC.join(",") + ",unsupported_claims,notes", ...rows.map((r) => [r.code, r.fixture, r.scenario].map(esc).join(",") + ",".repeat(RUBRIC.length + 2))].join("\n") + "\n");
+  writeFileSync(join(outDir, "scoresheet.csv"), ["code,fixture,scenario," + [...RUBRIC, ...GOLD_COLUMNS].join(",") + ",notes", ...rows.map((r) => [r.code, r.fixture, r.scenario].map(esc).join(",") + ",".repeat(RUBRIC.length + GOLD_COLUMNS.length + 1))].join("\n") + "\n");
   const keyFile = join(outDir, "key.json");
   writeFileSync(keyFile, JSON.stringify({
     seed: s, runs: runDirs,
