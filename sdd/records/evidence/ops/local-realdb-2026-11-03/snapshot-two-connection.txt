@@ -1,32 +1,32 @@
-commit tested: 479e9f22b46f3cfdc581aadf794f0ff0292a2073 (branch impl/realdb-checks)
-date: 2026-11-03T14:09:25Z
-database: throwaway local Supabase stack project_id cyberos-track2, db 127.0.0.1:56422 (redacted to host:port), marked cyberos.throwaway=on
+commit tested: 74aedf97804b747874cc14fcde747b96e4ac6c29 (branch impl/realdb-checks)
+date: 2026-11-04T06:23:21Z
+database: throwaway local Supabase stack project_id cyberos-track3, db 127.0.0.1:57422 (redacted to host:port), marked cyberos.throwaway in pg_db_role_setting: t
 images: public.ecr.aws/supabase/postgres:17.11.0.002 public.ecr.aws/supabase/gotrue:v2.197.0 public.ecr.aws/supabase/storage-api:v1.79.28
 server: PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
 migrations applied (supabase db reset): 99 (0001..0099)
 supabase CLI: 2.119.0
-command: STAGING_DATABASE_URL=<127.0.0.1:56422> THROWAWAY_DATABASE=127.0.0.1:56422 npx vitest run --reporter=verbose tests/logical_export.test.ts
+command: STAGING_DATABASE_URL=<127.0.0.1:57422> THROWAWAY_DATABASE=127.0.0.1:57422 npx vitest run --reporter=verbose tests/logical_export.test.ts
 ----
 
  RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/agent-a64d67780d12c7acf/app
 
- ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER 3ms
- ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 79ms
- ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms 68ms
- ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings 16ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER 8ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 94ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms 109ms
+ ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings 22ms
  ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > no secret leaves the database: a live pairing code and the response carrying it are omitted; a used one is exported 8ms
  ✓ tests/logical_export.test.ts > migration 0091: export_snapshot > SCHEMA_MIGRATION names the newest migration (bump it with every migration: the manifest records it) 0ms
- ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > keeps the 48 newest and the newest of each of the 30 newest days; the rest goes; the newest is always kept 7ms
+ ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > keeps the 48 newest and the newest of each of the 30 newest days; the rest goes; the newest is always kept 6ms
  ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > fewer exports than the limits: nothing is removed 0ms
  ✓ tests/logical_export.test.ts > retention: 48 half-hourly and 30 daily exports > an incomplete export goes only when older than the newest complete one and than the grace period; other names are never planned 0ms
- ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified 22ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > writes one file per table and the manifest under exports/<identity>/<id>/, each read back and verified 18ms
  ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a file read back with other bytes fails the run before the manifest is written 9ms
  ↓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a store that stops answering: the run stops at its deadline without a manifest
  ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > refused while S has recovery in progress (maintenance_guard): nothing is written 11ms
- ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays 16ms
+ ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > retention after a verified export: only export objects of this identity go, the manifest of each last; everything else stays 15ms
  ✓ tests/logical_export.test.ts > the export job (in-memory Blob store) > a retention failure keeps the verified export and is reported for a critical alert 10ms
 stdout | tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded
-export 20261103T140928558Z (snapshot 2026-11-03 14:09:28.558+00, schema 0099), manifest SHA-256 d13c2b531e9812406131a73ced925a72b6bee3acf370472ee4949332aa1c0e8c: 74 tables, 54 rows, files verified in 1 ms
+export 20261104T062324021Z (snapshot 2026-11-04 06:23:24.021+00, schema 0099), manifest SHA-256 ef1a6e5548a170d90b591d7a807dc4beb3f76c464b90779a5ad94c2d100eed6a: 74 tables, 54 rows, files verified in 1 ms
 target: 74 tables, columns match, empty (checked in 30 ms); load order: export_runs, installation_settings, journal, mirror_parity_runs, object_access_log, pairing_failures, users, devices, god_holders, installation_decisions, maintenance_windows, objects, org_admins, org_policy, pairing_codes, profiles, projects, adapter_configs, adapter_migrations, approver_assignments, bootstrap_loads, coverage_units, device_attestations, drafts, evidence_reviewer_designations, exports, memberships, object_bindings, object_mirror_log, object_uploads, overrides, profile_enablements, project_profiles, project_settings, recovery_imports, releases, request_log, bootstrap_provenance, conversations, draft_versions, export_files, recovery_claims, assumptions, context_selections, proposals, questions, answers, inference_jobs, allowance_reservations, assessments, authorizations, capability_reconciliations, contributions, decisions, deliveries, evidence_items, finding_resolutions, findings, generation_contracts, run_manifests, proofs, handoffs, lessons, package_revisions, packages, reviews, progress_reports, projections, review_finding_resolutions, submissions, release_items, submission_declarations, submission_reviews, submission_runs
   export_runs: 0 rows in 0 ms
   installation_settings: 0 rows in 0 ms
@@ -64,10 +64,10 @@ target: 74 tables, columns match, empty (checked in 30 ms); load order: export_r
   project_settings: 0 rows in 0 ms
   recovery_imports: 0 rows in 0 ms
   releases: 0 rows in 0 ms
-  request_log: 16 rows in 0 ms
+  request_log: 16 rows in 1 ms
   bootstrap_provenance: 0 rows in 0 ms
-  conversations: 1 rows in 0 ms
-  draft_versions: 1 rows in 0 ms
+  conversations: 1 rows in 1 ms
+  draft_versions: 1 rows in 2 ms
   export_files: 0 rows in 0 ms
   recovery_claims: 0 rows in 0 ms
   assumptions: 0 rows in 0 ms
@@ -81,7 +81,7 @@ target: 74 tables, columns match, empty (checked in 30 ms); load order: export_r
   authorizations: 1 rows in 0 ms
   capability_reconciliations: 0 rows in 0 ms
   contributions: 1 rows in 0 ms
-  decisions: 2 rows in 1 ms
+  decisions: 2 rows in 0 ms
   deliveries: 1 rows in 0 ms
   evidence_items: 1 rows in 0 ms
   finding_resolutions: 0 rows in 0 ms
@@ -102,31 +102,31 @@ target: 74 tables, columns match, empty (checked in 30 ms); load order: export_r
   submission_declarations: 1 rows in 0 ms
   submission_reviews: 0 rows in 0 ms
   submission_runs: 0 rows in 0 ms
-restored export 20261103T140928558Z: 74 tables, 54 rows; verify 1 ms, target check 30 ms, load 11 ms, check 25 ms, total 66 ms
+restored export 20261104T062324021Z: 74 tables, 54 rows; verify 1 ms, target check 30 ms, load 14 ms, check 25 ms, total 70 ms
 
 stdout | tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded
-restore proof: 74 tables (30 with rows), 54 rows; restore 66 ms
+restore proof: 74 tables (30 with rows), 54 rows; restore 70 ms
 
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded 296ms
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores from a local copy of the export directory as well (--dir) 240ms
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target that is not empty 178ms
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target with another schema 190ms
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a tampered export before writing anything: a changed byte, a missing file, a miscounted table, another manifest 192ms
- ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a load the target cannot reproduce rolls back entirely 248ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores the export: every table equal row for row and byte for byte, the sequences continue; timings recorded 317ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > restores from a local copy of the export directory as well (--dir) 255ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target that is not empty 195ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a target with another schema 184ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > refuses a tampered export before writing anything: a changed byte, a missing file, a miscounted table, another manifest 187ms
+ ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > a load the target cannot reproduce rolls back entirely 271ms
  ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > dependency order: parents first, ties by name, self-references ignored 0ms
  ✓ tests/logical_export.test.ts > restore proof: export, restore into an empty database, compare every table > the export's rendering and the restore's agree (buildExport vs the target check) 0ms
- ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > each verified export is recorded in export_runs (the health check's freshness signal) 15ms
- ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a run that cannot record itself keeps its export and is reported for a critical alert 8ms
- ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > two deliveries in the same second write two exports, neither fails (ids carry milliseconds) 24ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > each verified export is recorded in export_runs (the health check's freshness signal) 14ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a run that cannot record itself keeps its export and is reported for a critical alert 9ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > two deliveries in the same second write two exports, neither fails (ids carry milliseconds) 21ms
  ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > the snapshot may use the run's remaining deadline, not the per-call store timeout
  ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a snapshot taking more than half the deadline warns (what fits is time as much as size)
  ↓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > L-5: the read-back gets the same size-scaled timeout as the write, and the store is told the size it reads
  ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > a Blob write's timeout grows with its size 0ms
- ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one 1ms
+ ✓ tests/logical_export.test.ts > PR #357 review: recorded runs (M-1), the snapshot's budget (L-2), duplicate deliveries (N-2), --before (N-1) > restore --blob exports/<identity>/ picks the newest complete export taken before --before, never a later one 0ms
 
  Test Files  1 passed (1)
       Tests  27 passed | 4 skipped (31)
-   Start at  21:09:26
-   Duration  3.40s (transform 53ms, setup 0ms, import 86ms, tests 3.21s, environment 0ms)
+   Start at  13:23:22
+   Duration  2.71s (transform 72ms, setup 0ms, import 118ms, tests 2.48s, environment 0ms)
 
 exit: 0

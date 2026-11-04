@@ -1,47 +1,47 @@
-commit tested: 479e9f22b46f3cfdc581aadf794f0ff0292a2073 (branch impl/realdb-checks)
-date: 2026-11-03T14:09:30Z
-database: throwaway local Supabase stack project_id cyberos-track2, db 127.0.0.1:56422 (redacted to host:port), marked cyberos.throwaway=on
+commit tested: 74aedf97804b747874cc14fcde747b96e4ac6c29 (branch impl/realdb-checks)
+date: 2026-11-04T06:23:25Z
+database: throwaway local Supabase stack project_id cyberos-track3, db 127.0.0.1:57422 (redacted to host:port), marked cyberos.throwaway in pg_db_role_setting: t
 images: public.ecr.aws/supabase/postgres:17.11.0.002 public.ecr.aws/supabase/gotrue:v2.197.0 public.ecr.aws/supabase/storage-api:v1.79.28
 server: PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
 migrations applied (supabase db reset): 99 (0001..0099)
 supabase CLI: 2.119.0
-command: STAGING_DATABASE_URL=<127.0.0.1:56422> THROWAWAY_DATABASE=127.0.0.1:56422 npx vitest run --reporter=verbose tests/first_owner.test.ts tests/api/first_owner.test.ts
+command: STAGING_DATABASE_URL=<127.0.0.1:57422> THROWAWAY_DATABASE=127.0.0.1:57422 npx vitest run --reporter=verbose tests/first_owner.test.ts tests/api/first_owner.test.ts
 ----
 
  RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/agent-a64d67780d12c7acf/app
 
- ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing 37ms
- ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing 23ms
- ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > the configured email's first verified sign-in (any case) is admitted as S, recorded, and lands on the admin page 17ms
- ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing 4ms
- ✓ tests/api/first_owner.test.ts > the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google) > an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner 6ms
- ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions 10ms
+ ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > is one row at most; RLS on with no policy; no client role holds anything on it or on the decisions 8ms
  ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > anon and authenticated can neither read the settings nor call the two functions; the service role can 7ms
- ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > the setter stores the email trimmed and lower-cased, refuses a malformed one by name, and reports an unchanged value 46ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > another email, an unverified email, an AI or service identity, a person without a users row 30ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing 20ms
- ✓ tests/first_owner.test.ts > existing installations (CyberSkill's main and pilot already have an S) > an installation with a current S is closed, configured or not, and records nothing 6ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins yield one S > the function serializes the step: the settings table lock is taken before any state is read 0ms
+ ✓ tests/first_owner.test.ts > installation settings (ADR-009 Decision 4: readable by no client role) > the setter stores the email trimmed and lower-cased, refuses a malformed one by name, and reports an unchanged value 39ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > another email, an unverified email, an AI or service identity, a person without a users row 33ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 refusals record nothing (plan section 6 DIST-08) > while recovery is in progress the step is refused like every write (maintenance_guard first) and records nothing 34ms
+ ✓ tests/first_owner.test.ts > existing installations (CyberSkill's main and pilot already have an S) > an installation with a current S is closed, configured or not, and records nothing 9ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins yield one S > the function serializes the step: the settings table lock is taken before any state is read 1ms
  ↓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins yield one S > the same person signing in twice at once (two callbacks) and two identities of the configured email: one S, one decision
- ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses 6ms
- ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 2: an account that also has a non-Google identity (made in advance with a password) is refused 3ms
- ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > an account that carries a password, with no email identity (made through the admin API), is refused (2026-11 review, 0097) 5ms
- ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 3: an S from before this migration (no decision row), now ended, keeps the step closed for good 3ms
- ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 2: an account whose email was changed to the configured one, without a Google identity verified for it, is refused 3ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log 7ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > a retry of the same request returns the recorded answer and records nothing more 2ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email 2ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the configured email cannot be changed once the step has closed 5ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the step never runs again, even with no current S left 5ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 1: with no settings row the configuration's email (passed by the callback) is used; a disagreement with the row refuses 12ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 2: an account that also has a non-Google identity (made in advance with a password) is refused 4ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > an account that carries a password, with no email identity (made through the admin API), is refused (2026-11 review, 0097) 6ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > low 3: an S from before this migration (no decision row), now ended, keeps the step closed for good 4ms
+ ✓ tests/first_owner.test.ts > PR #364 review: the configured email and the provider's verification > medium 2: an account whose email was changed to the configured one, without a Google identity verified for it, is refused 6ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > admits the configured email's verified sign-in (case-insensitive) as S: admission, current S row, decision, request log 11ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > a retry of the same request returns the recorded answer and records nothing more 3ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > any later attempt is refused and records nothing: the same person, another verified sign-in of the configured email 3ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the configured email cannot be changed once the step has closed 7ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the step never runs again, even with no current S left 8ms
  ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the decision is history: update, delete and truncate are refused, whatever the role 15ms
  ✓ tests/first_owner.test.ts > AC-DIST-08 the first verified sign-in of the configured email admits S once, recorded as a decision > the first owner creates the first project through the admin page's transition (create_project, S only) 6ms
- ✓ tests/first_owner.test.ts > bootstrap-s.sql stays out of the release (ADR-009 Decision 4) > no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value 10ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > B's first sign-in waits for A's open transaction, then sees A's S and is refused 50ms
- ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds) 251ms
+ ✓ tests/first_owner.test.ts > bootstrap-s.sql stays out of the release (ADR-009 Decision 4) > no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value 11ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > B's first sign-in waits for A's open transaction, then sees A's S and is refused 81ms
+ ✓ tests/first_owner.test.ts > AC-DIST-08 two concurrent first sign-ins on real Postgres (two connections; PGlite is one) > the configured person's two callbacks race on two connections: exactly one S, one decision (5 rounds) 355ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > another email, an unverified email and an anonymous (non-person) identity sign in unadmitted and record nothing 35ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing 25ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > the configured email's first verified sign-in (any case) is admitted as S, recorded, and lands on the admin page 12ms
+ ✓ tests/api/first_owner.test.ts > AC-DIST-08 through the sign-in callback > any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing 2ms
+ ✓ tests/api/first_owner.test.ts > the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google) > an account outside GOOGLE_WORKSPACE_DOMAIN is signed out before any users row, and is never the first owner 5ms
 
  Test Files  2 passed (2)
       Tests  27 passed | 1 skipped (28)
-   Start at  21:09:31
-   Duration  1.05s (transform 59ms, setup 0ms, import 159ms, tests 703ms, environment 0ms)
+   Start at  13:23:27
+   Duration  1.29s (transform 74ms, setup 0ms, import 192ms, tests 867ms, environment 0ms)
 
 exit: 0

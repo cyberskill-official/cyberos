@@ -1,17 +1,17 @@
-commit tested: 479e9f22b46f3cfdc581aadf794f0ff0292a2073 (branch impl/realdb-checks)
-date: 2026-11-03T14:09:32Z
-database: throwaway local Supabase stack project_id cyberos-track2, db 127.0.0.1:56422 (redacted to host:port), marked cyberos.throwaway=on
+commit tested: 74aedf97804b747874cc14fcde747b96e4ac6c29 (branch impl/realdb-checks)
+date: 2026-11-04T06:23:28Z
+database: throwaway local Supabase stack project_id cyberos-track3, db 127.0.0.1:57422 (redacted to host:port), marked cyberos.throwaway in pg_db_role_setting: t
 images: public.ecr.aws/supabase/postgres:17.11.0.002 public.ecr.aws/supabase/gotrue:v2.197.0 public.ecr.aws/supabase/storage-api:v1.79.28
 server: PostgreSQL 17.11 on aarch64-unknown-linux-gnu, compiled by gcc (GCC) 15.2.0, 64-bit
 migrations applied (supabase db reset): 99 (0001..0099)
 supabase CLI: 2.119.0
-command: STAGING_DATABASE_URL=<127.0.0.1:56422> THROWAWAY_DATABASE=127.0.0.1:56422 npx vitest run --reporter=verbose tests/logical_export.test.ts -t two-table (negative control: export_snapshot altered to VOLATILE for this run; expected to fail)
+command: STAGING_DATABASE_URL=<127.0.0.1:57422> THROWAWAY_DATABASE=127.0.0.1:57422 npx vitest run --reporter=verbose tests/logical_export.test.ts -t two-table (negative control: export_snapshot altered to VOLATILE for this run; expected to fail)
 ----
 
  RUN  v4.1.12 /Users/anhtrinh/Projects/cyberos/.claude/worktrees/agent-a64d67780d12c7acf/app
 
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > is server-only, STABLE (one snapshot for every table) and SECURITY DEFINER
- × tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 88ms
+ × tests/logical_export.test.ts > migration 0091: export_snapshot > real Postgres: a two-table write committed while the export runs is in both tables or in neither 90ms
    → users and projects rows of the concurrent write: expected [ 1, +0 ] to deeply equal [ +0, +0 ]
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > lists every table of schema public by name, its columns in order and every row as text forms
  ↓ tests/logical_export.test.ts > migration 0091: export_snapshot > the text forms do not depend on the caller's session settings
@@ -64,7 +64,7 @@ AssertionError: users and projects rows of the concurrent write: expected [ 1, +
        |                                                                                          ^
     125|         expect(snap.tables.map((t) => t.name)).toContain("snapshot_hoo…
     126|       });
- ❯ withSessions tests/db.ts:200:5
+ ❯ withSessions tests/db.ts:202:5
  ❯ tests/logical_export.test.ts:101:7
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
@@ -72,8 +72,8 @@ AssertionError: users and projects rows of the concurrent write: expected [ 1, +
 
  Test Files  1 failed (1)
       Tests  1 failed | 30 skipped (31)
-   Start at  21:09:33
-   Duration  448ms (transform 64ms, setup 0ms, import 106ms, tests 223ms, environment 0ms)
+   Start at  13:23:30
+   Duration  403ms (transform 60ms, setup 0ms, import 95ms, tests 199ms, environment 0ms)
 
 exit: 1
 ALTER FUNCTION
