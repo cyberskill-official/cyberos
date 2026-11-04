@@ -5,6 +5,7 @@ import { ProjectActions } from "./ProjectActions";
 import { ProjectAdminPanel } from "@/app/admin/AdminActions";
 import { AdapterSettings, type AdaptersView } from "./AdapterSettings";
 import { ADAPTER_VERSIONS } from "@/adapters";
+import { ProfileSettings, type ProfileRow } from "./ProfileSettings";
 export const dynamic = "force-dynamic";
 type View = { project: { id: string; name: string }; is_approver: boolean; approver_id: string; members: Array<{ user_id: string; email: string }>;
   drafts: Array<{ draft_id: string; title: string; current_version: number; updated_at: string }>; conversations: Array<{ id: string; draft_id: string; intent: string; status: string }>;
@@ -19,6 +20,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
   type Admin = { members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
+  const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
   return (
     <Shell crumbs={[{ label: v.project.name }]}>
       <h1>{v.project.name}</h1>
@@ -28,6 +30,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
           {v.conversations.filter((c) => c.draft_id === d.draft_id).map((c) => <span key={c.id}> · <Link href={`/projects/${projectId}/discovery/${c.id}`}>discovery{c.intent ? `: ${c.intent}` : ""}</Link></span>)}</li>)}</ul>
         <ProjectActions projectId={projectId} drafts={v.drafts.map((d) => ({ id: d.draft_id, title: d.title }))} />
       </Panel>
+      {"data" in pf && <ProfileSettings projectId={projectId} profiles={pf.data.profiles} isApprover={pf.data.is_approver} />}
       {adm && "data" in adm && <Panel title="Members and AI assistance (approver)"><ProjectAdminPanel projectId={projectId} {...adm.data} /></Panel>}
       <p><Link href={`/projects/${projectId}/coverage`}>Coverage inventory</Link> · <Link href={`/projects/${projectId}/capabilities`}>Target, accepted and deployed</Link></p>
       <Panel title="Packages">

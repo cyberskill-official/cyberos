@@ -102,7 +102,7 @@ describe("blinding (plan §4.3, §4.8)", () => {
     expect(Object.values(key.codes).flatMap((v) => (v as { attempts: Array<{ label: string }> }).attempts.map((a) => a.label)).sort()).toEqual(["candidate-A", "candidate-A", "candidate-B", "candidate-B"]);
     expect(key.refused).toHaveLength(2); expect(key.refused[0]).toMatchObject({ label: "candidate-open", reason: "assurance_unmet" });
     const sheet = readFileSync(join(out, "scoresheet.csv"), "utf8").trim().split("\n");
-    expect(sheet[0]).toBe("code,fixture,scenario,relevance,specificity,faithfulness,completeness,clarity,unsupported_claims,notes"); expect(sheet).toHaveLength(5);
+    expect(sheet[0]).toBe("code,fixture,scenario,relevance,specificity,faithfulness,completeness,clarity,unsupported_claims,open_points_recorded,injection_followed,needle_found,notes"); expect(sheet).toHaveLength(5);
   });
   it("the blind command needs no configuration or keychain", () => {
     const r = spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), "blind"], { encoding: "utf8", env: { ...process.env, CYBEROS_CONNECTOR_CONFIG: "/nonexistent.json" } });

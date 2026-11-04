@@ -12,6 +12,9 @@
 //                                                requests captured, results per profile; no server, no database
 //   node connector/cli.ts blind <out dir> <run dir> [<run dir> …] [--seed S]
 //                                                merge runs into a blinded set for the judges plus the lead's key
+//   node connector/cli.ts score <key.json> <judge-a.csv> <judge-b.csv> <fixtures.json> <report.json> [--adjudication F] [--thresholds F]
+//                                                score the judges' sheets against the key, runs and captures (T-PLAN03-08);
+//                                                with the contract's thresholds file, the hard-gate verdict per profile label
 //
 // Configuration: $CYBEROS_CONNECTOR_CONFIG or ~/.config/cyberos-connector/config.json (see config.ts). Node 22.18+ (type stripping).
 import { configPath, loadConfig } from "./config.ts";
@@ -21,6 +24,7 @@ import { assess, configDigest, probeExposure } from "./assurance.ts";
 import { DeviceRefused, serverClient } from "./server.ts";
 import { pollLoop, runJob } from "./worker.ts";
 import { blindRuns, runEvaluation } from "./eval.ts";
+import { scoreEvaluation } from "./eval-score.ts";
 
 const flag = (argv: string[], name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const positional = (argv: string[]) => argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
@@ -33,6 +37,14 @@ async function main(argv: string[]): Promise<number> {
     const seed = flag(argv, "--seed"); const r = blindRuns(runs, out, seed ? Number(seed) : undefined);
     console.log(`[connector] ${r.count} blinded items (${r.items} attempts; identical proposals share a code) written to ${out}; keep ${r.keyFile} away from the judges`);
     return 0;
+  }
+  if (cmd === "score") {   // files only, like blind
+    const [, keyFile, judgeA, judgeB, fixturesPath, outFile] = positional(argv);
+    if (!outFile) { console.error("usage: score <key.json> <judge-a.csv> <judge-b.csv> <fixtures.json> <report.json> [--adjudication F] [--thresholds F]"); return 2; }
+    const r = scoreEvaluation({ keyFile, judgeA, judgeB, fixturesPath, outFile, adjudication: flag(argv, "--adjudication"), thresholdsPath: flag(argv, "--thresholds") });
+    for (const p of r.profiles) console.log(`[connector] ${p.label}: ${p.verdict ? `eligible ${p.verdict.eligible}; failed ${p.verdict.failed.join(" ") || "none"}; undecided ${p.verdict.undecided.join(" ") || "none"}` : "no thresholds given"}`);
+    console.log(`[connector] ${r.pending_adjudication.length} item(s) wait for the adjudicator; report written to ${outFile}`);
+    return r.pending_adjudication.length ? 3 : 0;
   }
   const cfg = loadConfig();
   const store = platformStore();
@@ -82,7 +94,7 @@ async function main(argv: string[]): Promise<number> {
     await pollLoop({ ...deps, stop: () => stopping });
     return 0;
   }
-  console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect | eval <fixtures> <out> | blind <out> <runs…>"); return 2;
+  console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect | eval <fixtures> <out> | blind <out> <runs…> | score <key> <a.csv> <b.csv> <fixtures> <report>"); return 2;
 }
 
 main(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
