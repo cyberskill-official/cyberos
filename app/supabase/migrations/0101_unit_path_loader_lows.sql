@@ -2,7 +2,7 @@
 -- - wt-unit-path-sql (W4, DEC-202; PR #425 review 5748356193 low 4): gate2_accept refuses a changed unit that is a machine path
 --   with the pattern parseGeneratedScope uses (src/domain/deliveries.ts MACHINE_PATH; tests/machine-paths.ts): absolute, UNC and
 --   drive paths, ~/ and ~user/ home forms, URIs (one slash after the scheme is enough), ${…}, upper-case $VAR and %VAR% variables,
---   a .. segment; a repo alias like $lib/x and a name like "X: export" pass. Everything else in gate2_accept is as 0078 left it
+--   a .. segment; a repo alias like $lib/x and a name like "X: export" pass. Everything else in gate2_accept is as 0083 left it
 --   (same signature, grant to service_role only, security definer, search_path public).
 -- - pr427-review-lows (PR #427 reviews 5749519357, 5750000454, 5750134759; T-READY01-02; AC-19; DEC-208;
 --   sdd/plan/ops/bootstrap-loader.md), bootstrap_load as 0099 left it, and:
@@ -108,10 +108,10 @@ begin
   -- W4 (DEC-202; 0101): a machine path would put the approver's file system into a permanent record and match no inventory unit;
   -- the same pattern as parseGeneratedScope (MACHINE_PATH), so the service role cannot record what the API refuses
   select x into v_missing from jsonb_array_elements_text(p_generated_scope->'changed_units') x
-   where x ~ '^\s*(/|\\|~[A-Za-z0-9_.-]*([\\/]|\s*$)|[A-Za-z]:[\\/]|[A-Za-z][A-Za-z0-9+.-]*:/|\$\{|\$[A-Z_][A-Z0-9_]*([\\/]|\s*$)|%)|(^\s*|[\\/])\.\.([\\/]|\s*$)' limit 1;
+   where x ~ '^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*(/|\\|~[A-Za-z0-9_.-]*([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)|[A-Za-z]:[\\/]|[A-Za-z][A-Za-z0-9+.-]*:/|\$\{|\$[A-Z_][A-Z0-9_]*([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)|%)|(^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*|[\\/])\.\.([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)' limit 1;
   if v_missing is not null then
     raise exception 'ERR_UNPROCESSABLE: generated scope names repository-relative paths (no leading /) or component names, not "%"%', left(v_missing, 80),
-      case when v_missing ~ '^\s*~' then ' (a leading ~/ or ~user/ reads as a home directory, so a ~/ import alias is refused too: name the repository path it stands for)' else '' end
+      case when v_missing ~ '^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*~' then ' (a leading ~/ or ~user/ reads as a home directory, so a ~/ import alias is refused too: name the repository path it stands for)' else '' end
       using errcode = 'P0001';
   end if;
   if coalesce(jsonb_typeof(p_generated_scope->'applies'), '') <> 'boolean' then

@@ -113,7 +113,7 @@ export type GeneratedScope = { applies: boolean; condition: "proof" | "not_appli
 /** A machine path in a changed unit (W4, DEC-202; PR #425 review 5748356193 low 4); gate2_accept (0101) applies the same pattern
  *  (tests/machine-paths.ts): absolute, UNC and drive paths; ~/ and ~user/ home forms (a ~/ alias cannot be told from them); URIs,
  *  one slash after the scheme being enough; ${…}, upper-case $VAR and %VAR% variables; a .. segment. $lib/x and "X: export" pass. */
-const MACHINE_PATH = /^\s*(\/|\\|~[A-Za-z0-9_.-]*([\\/]|\s*$)|[A-Za-z]:[\\/]|[A-Za-z][A-Za-z0-9+.-]*:\/|\$\{|\$[A-Z_][A-Z0-9_]*([\\/]|\s*$)|%)|(^\s*|[\\/])\.\.([\\/]|\s*$)/;
+const MACHINE_PATH = /^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*(\/|\\|~[A-Za-z0-9_.-]*([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)|[A-Za-z]:[\\/]|[A-Za-z][A-Za-z0-9+.-]*:\/|\$\{|\$[A-Z_][A-Z0-9_]*([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)|%)|(^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*|[\\/])\.\.([\\/]|[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*$)/;
 /** Shape check only; whether the statement holds against the coverage inventory, and the proof, are the database's (gate2_accept).
  *  An absent statement is passed on as absent, so the refusal of a decision silent on generated scope comes from one place. */
 export function parseGeneratedScope(v: unknown): Record<string, unknown> | null {
@@ -127,7 +127,7 @@ export function parseGeneratedScope(v: unknown): Record<string, unknown> | null 
   // W4 (DEC-202): a machine path would put the approver's file system into a permanent record and match no inventory unit
   const bad = (g.changedUnits as string[]).find((u) => MACHINE_PATH.test(u));
   if (bad !== undefined) throw new DomainError("UNPROCESSABLE", `generatedScope.changedUnits must be repository-relative paths (no leading /) or component names, not "${bad.slice(0, 80)}"`
-    + (/^\s*~/.test(bad) ? " (a leading ~/ or ~user/ reads as a home directory, so a ~/ import alias is refused too: name the repository path it stands for)" : ""));
+    + (/^[\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]*~/.test(bad) ? " (a leading ~/ or ~user/ reads as a home directory, so a ~/ import alias is refused too: name the repository path it stands for)" : ""));
   const id = (x: unknown, name: string) => (x == null || x === "" ? null : requireUuid(x, name));
   // DEC-136: the uncounted out-of-scope runs of the delivered output the approver acknowledges; which ones is the database's
   if (g.acknowledgedRuns != null && (!Array.isArray(g.acknowledgedRuns) || g.acknowledgedRuns.length > 200))
