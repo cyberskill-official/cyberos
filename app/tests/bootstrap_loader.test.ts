@@ -204,6 +204,10 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
       const p = (await db.query<Json>(`select source_ref, original_actor, original_at from bootstrap_provenance where row_table = 'review_finding_resolutions' and row_id = $1`, [x[0].rid])).rows[0];
       expect(p).toMatchObject({ source_ref: "DEC-904", original_actor: U.stephen }); expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-02T05:30:00.000Z");
     });
+    // a non-blocking finding may be resolved after the approval, as resolve_review_finding allows (local review low 3)
+    const later = withBlocker([res(), res({ seq: 2, at: "2026-10-03T00:00:00Z", source: "DEC-907" })]);
+    (later.packages[0].revisions[0].reviews[0] as Json).findings = [{ severity: "blocking", text: "SYNTHETIC blocker" }, { severity: "non_blocking", text: "SYNTHETIC nit" }];
+    await withRollback(db, async () => { expect(await load(later)).toMatchObject({ status: "loaded" }); expect(await count("review_finding_resolutions")).toBe(2); });
     expect(await count("bootstrap_loads")).toBe(0);
   });
 
@@ -213,7 +217,15 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
       if (approverFrom) (b.project as Json).approver = { email: APPROVER, from: approverFrom }; return b; };
     await expect(load(joined("2026-10-01T02:00:00Z"))).rejects.toThrow(/joined before the project was created/);
     await expect(load(joined("2099-01-01T00:00:00Z"))).rejects.toThrow(/in the future/);
-    await expect(load(joined("2026-10-03T00:00:00Z"))).rejects.toThrow(/DEC-901 is dated before its actor joined the project/);   // reviewed on 10-02
+    await expect(load(joined("2026-10-03T00:00:00Z"))).rejects.toThrow(/evidence_reviewer is designated before joining/);   // designated 10-01
+    const acted = joined("2026-10-03T00:00:00Z"); acted.project.evidence_reviewer.at = "2026-10-03T00:00:00Z";
+    await expect(load(acted)).rejects.toThrow(/DEC-901 is dated before its actor joined the project/);   // reviewed on 10-02
+    const apprEarly = joined("2026-10-01T03:30:00Z", "2026-10-01T03:02:00Z"); (apprEarly.project as Json).members = [{ email: APPROVER, from: "2026-10-01T03:04:00Z" }, REVIEWER];
+    await expect(load(apprEarly)).rejects.toThrow(/approver .* is assigned before joining the project/);
+    // S designates the evidence reviewer as org admin: that row is not held to S's own membership time (local review low 4)
+    const sLater = joined("2026-10-01T03:30:00Z", "2026-10-01T04:30:00Z"); sLater.project.created_by = REVIEWER; sLater.packages[0].created_by = REVIEWER;
+    (sLater.project as Json).members = [{ email: APPROVER, from: "2026-10-01T04:30:00Z" }, REVIEWER];
+    await withRollback(db, async () => { expect(await load(sLater)).toMatchObject({ status: "loaded" }); });
     await expect(load(joined("2026-10-01T03:30:00Z", "2026-09-30T00:00:00Z"))).rejects.toThrow(/approver .* before the project was created/);
     await expect(load(joined("2026-10-01T03:30:00Z", "2026-10-03T00:00:00Z"))).rejects.toThrow(/DEC-902 is dated before its approver was assigned/);
     await withRollback(db, async () => {

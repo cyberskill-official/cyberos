@@ -8,7 +8,8 @@
 --   sdd/plan/ops/bootstrap-loader.md), bootstrap_load as 0099 left it, and:
 --   a. two assessments of one criterion are "at one time" by their instant, not their spelling;
 --   b. (L2) a review may carry the resolutions of its findings, loaded into review_finding_resolutions with provenance: by the member
---      who raised the finding or the approver (REQ-ACC-07), dated after the review and not after the revision's approval; a Gate 1
+--      who raised the finding or the approver (REQ-ACC-07), dated after the review, a blocking finding's not after the revision's
+--      approval (a non-blocking one may be resolved later, as resolve_review_finding allows); a Gate 1
 --      approval is refused only for an unresolved blocking finding (unresolved_blocking_findings), as gate1_approve does (0083);
 --   c. (L3) a member and the approver may carry the time they joined ("from"; default the project's creation, not before it); no
 --      loaded row is dated before its actor joined, and no decision before the approver was assigned;
@@ -214,6 +215,9 @@ begin
   if not v_approver = any(v_members) then raise exception 'ERR_UNPROCESSABLE: the approver % is not a project member', v_email using errcode = 'P0001'; end if;
   v_appr_from := case when jsonb_typeof(v_x) = 'object' and v_x ? 'from' then bootstrap_at(v_x->>'from', 'project.approver') else v_proj_at end;
   if v_appr_from < v_proj_at then raise exception 'ERR_UNPROCESSABLE: the approver % is assigned before the project was created', v_email using errcode = 'P0001'; end if;
+  if v_appr_from < (select effective_from from memberships where project_id = v_proj and user_id = v_approver) then
+    raise exception 'ERR_UNPROCESSABLE: the approver % is assigned before joining the project', v_email using errcode = 'P0001';
+  end if;
   insert into approver_assignments (project_id, user_id, effective_from, created_by) values (v_proj, v_approver, v_appr_from, v_who) returning id into v_id;
   perform bootstrap_prov(v_load, v_proj, 'approver_assignments', v_id, coalesce(case when jsonb_typeof(v_x) = 'object' then v_x->>'source' end, 'project.approver'), v_who, v_appr_from, p_actor, v_now);
   -- the evidence reviewer as designated by S (DEC-067, DEC-073): who assesses Gate 2 evidence
@@ -223,6 +227,9 @@ begin
     v_who := bootstrap_person(p_bundle#>>'{project,evidence_reviewer,by}', 'project.evidence_reviewer.by');
     if not v_evrev = any(v_members) or v_evrev = v_approver or not is_org_admin(v_who) or v_ev_from < v_proj_at then
       raise exception 'ERR_UNPROCESSABLE: project.evidence_reviewer must be a member other than the approver, designated by S after the project was created' using errcode = 'P0001';
+    end if;
+    if v_ev_from < (select effective_from from memberships where project_id = v_proj and user_id = v_evrev) then
+      raise exception 'ERR_UNPROCESSABLE: project.evidence_reviewer is designated before joining the project' using errcode = 'P0001';
     end if;
     insert into evidence_reviewer_designations (project_id, user_id, effective_from, designated_by, request_id, created_at)
       values (v_proj, v_evrev, v_ev_from, v_who, gen_random_uuid(), v_ev_from) returning id into v_id;
@@ -338,9 +345,11 @@ begin
         if jsonb_array_length(v_blockers) > 0 then
           raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is on content that was not ready: %', v_src, v_blockers using errcode = 'P0001';
         end if;
-        -- L2: only an unresolved blocking finding blocks, as gate1_approve (0083); a resolution counts when dated by the approval
-        if exists (select 1 from review_finding_resolutions x join reviews rv on rv.id = x.review_id where rv.revision_id = v_rev and x.created_at > v_at) then
-          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is dated before a resolution of a finding on its revision', v_src using errcode = 'P0001';
+        -- L2: only an unresolved blocking finding blocks, as gate1_approve (0083); a blocking finding's resolution is dated by the
+        -- approval (a non-blocking one may come later, as resolve_review_finding allows)
+        if exists (select 1 from review_finding_resolutions x join reviews rv on rv.id = x.review_id join lateral review_findings_of(rv.id) f on f.seq = x.seq
+                    where rv.revision_id = v_rev and f.severity = 'blocking' and x.created_at > v_at) then
+          raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % is dated before a resolution of a blocking finding on its revision', v_src using errcode = 'P0001';
         end if;
         if unresolved_blocking_findings(v_rev, v_sha_c) > 0 then
           raise exception 'ERR_UNPROCESSABLE: the Gate 1 approval % has an unresolved blocking finding (%): an unevidenced verdict is not loaded', v_src, unresolved_blocking_findings(v_rev, v_sha_c) using errcode = 'P0001';
@@ -463,9 +472,10 @@ begin
     perform bootstrap_prov(v_load, v_proj, 'progress_reports', v_id, coalesce(v_x->>'source', v_x->>'id'), v_who, v_at, p_actor, v_now);
   end loop;
 
-  -- L3: nobody acts before they joined the project, and no verdict is given before the approver was assigned
+  -- L3: nobody acts before they joined the project, and no verdict is given before the approver was assigned; S designates the
+  -- evidence reviewer as org admin, not as a member, so that row is left out
   select p.source_ref into v_src from bootstrap_provenance p join memberships m on m.project_id = v_proj and m.user_id = p.original_actor
-   where p.load_id = v_load and p.original_at < m.effective_from order by p.original_at limit 1;
+   where p.load_id = v_load and p.row_table <> 'evidence_reviewer_designations' and p.original_at < m.effective_from order by p.original_at limit 1;
   if v_src is not null then raise exception 'ERR_UNPROCESSABLE: % is dated before its actor joined the project', v_src using errcode = 'P0001'; end if;
   select p.source_ref into v_src from decisions d join bootstrap_provenance p on p.row_table = 'decisions' and p.row_id = d.id
    where d.project_id = v_proj and d.decided_at < v_appr_from order by d.decided_at limit 1;
