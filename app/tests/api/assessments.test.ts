@@ -33,7 +33,7 @@ beforeAll(async () => {
   const s = await q("submit_delivery", [pkg, null, "R", r.revision_id, r.content_sha256, "commit", null, null, JSON.stringify([{ human_id: U.demo, role: "contributor" }]),
     JSON.stringify([{ criterion_id: "AC-16", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
   submissionId = s.submission_id; sha = s.content_sha256; deliveryId = s.delivery_id; packageId = pkg;
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now()), ('${R2}', 'member@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now()), ('${R2}', 'member@example.test', now())`);
   for (const u of [R, R2]) await q("add_member", [state.project, u, U.stephen, rid()]);
 });
 
@@ -83,8 +83,8 @@ describe("T-EVID01-05 evidence-reviewer designation route (DEC-073)", () => {
     const changed = await designate({ userId: R2 }); expect(changed.body).toMatchObject({ status: "designated", evidence_reviewer_id: R2, previous_evidence_reviewer_id: R });
     as(U.demo);
     const h = await res(erGet(req("GET"), ctx({ projectId: state.project })));
-    expect(h.status).toBe(200); expect(h.body.current.email).toBe("member@cyberskill.world");
-    expect(h.body.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["member@cyberskill.world", true], ["reviewer@cyberskill.world", false]]);
+    expect(h.status).toBe(200); expect(h.body.current.email).toBe("member@example.test");
+    expect(h.body.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["member@example.test", true], ["reviewer@example.test", false]]);
     as(U.outsider); expect((await res(erGet(req("GET"), ctx({ projectId: state.project })))).status).toBe(404);
     as(null); expect((await designate()).status).toBe(401); expect((await res(erGet(req("GET"), ctx({ projectId: state.project })))).status).toBe(401);
     as(U.stephen);
@@ -96,7 +96,7 @@ describe("T-EVID01-05 the delivery view shows who may assess (AC-41 via GUI)", (
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId, deliveryId }) }));
     as(U.stephen); await designate({ userId: R });
     as(R); const asReviewer = await page();
-    expect(asReviewer).toContain("Who may assess:"); expect(asReviewer).toContain("reviewer@cyberskill.world (you)");
+    expect(asReviewer).toContain("Who may assess:"); expect(asReviewer).toContain("reviewer@example.test (you)");
     expect(asReviewer).toContain('placeholder="rationale against the evidence"');
     for (const [who, reason] of [[U.stephen, "Only the project&#x27;s evidence reviewer records criterion assessments."], [U.demo, "Only the project&#x27;s evidence reviewer records criterion assessments."],
       [R2, "Only the project&#x27;s evidence reviewer records criterion assessments."]] as const) {

@@ -31,7 +31,7 @@ const readyRev = async (n: string, pred: string | null = null) => {
 beforeAll(async () => {
   await boot(); const db = state.db!;
   q = async (fn: string, args: unknown[]) => (await db.query<{ r: Row }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'raiser@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'raiser@example.test', now())`);
   await q("add_member", [state.project, R, U.stephen, rid()]);
   pkg = (await q("create_package", [state.project, "P", U.stephen, rid()])).package_id;
 });
@@ -51,7 +51,7 @@ describe("AC-50 findings that converge, and rationale", () => {
     const page = async () => renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: r.revision_id }) }));
     let html = await page();
     expect(html).toContain("AC-50 has no negative case"); expect(html).toContain("typo in the plan");   // shown with the review
-    expect(html).toMatch(/<input[^>]*aria-label="resolution of finding 1 in the review by raiser@cyberskill.world"/);
+    expect(html).toMatch(/<input[^>]*aria-label="resolution of finding 1 in the review by raiser@example.test"/);
     expect(html).toMatch(/<input[^>]*aria-label="Gate 1 rationale \(one line\)"/);
     const resolve = (b: Record<string, unknown> = {}, seq = "1") => res(resolvePost(req("POST", { resolution: "negative case added in revision notes", requestId: rid(), ...b }), ctx({ reviewId, seq })));
     as(U.demo); expect((await resolve()).status).toBe(403);         // a member, neither the raiser nor the approver
@@ -66,7 +66,7 @@ describe("AC-50 findings that converge, and rationale", () => {
     expect((await approve({ rationale: "two\nlines" })).status).toBe(422);
     const ok = await approve(); expect(ok.status).toBe(200);         // the non-blocking finding does not block
     as(U.demo); html = await page();
-    expect(html).toMatch(/resolved by raiser@cyberskill\.world[^<]*: negative case added in revision notes/);
+    expect(html).toMatch(/resolved by raiser@example\.test[^<]*: negative case added in revision notes/);
     expect(html).toContain("criteria testable");
   });
 

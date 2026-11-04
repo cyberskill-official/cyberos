@@ -92,7 +92,7 @@ describe("stage → upload → bind → submit → retrieve", () => {
     as(null); expect((await access()).status).toBe(401);
     const R = "00000000-0000-4000-8000-000000000007";
     const db = state.db!;
-    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'er@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'er@example.test', now())`);
     await db.query("select add_member($1,$2,$3,$4)", [state.project, R, U.stephen, rid()]);
     await db.query("select designate_evidence_reviewer($1,$2,$3,$4)", [state.project, R, U.stephen, rid()]);
     const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId, deliveryId }) }));
