@@ -25,8 +25,8 @@ revision and Gate 1 (DEC-213), which is a decision, not a step here.
 Files (all under `app/generation/`): the recipes `gen-draft-v1.md` and `gen-draft-v2.md`; `slice-proof/contract-gen-draft-v1.json`
 and `-v2.json` (the contract inputs, every hash computed by `contract.mjs`); `slice-proof/checks.ts` (the deciding checks),
 `slice-proof/fixture/base.sql` (the base schema), `slice-proof/prepare.mjs` (builds a workspace) and `slice-proof/workspace/`
-(the container). `app/tests/slice_proof_harness.test.ts` shows the checks pass the product's own slice and fail nine seeded
-defects.
+(the container). `app/tests/slice_proof_harness.test.ts` shows the checks pass the product's own slice and its correct
+variants, and fail each seeded defect.
 
 ## Before the first run (once)
 

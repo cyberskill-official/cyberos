@@ -85,17 +85,20 @@ describe("slice proof deciding checks", () => {
     await expect(runChecks(dir, "gen-draft-v1")).rejects.toThrow(/lacks migration.sql, route.ts, ConflictView.tsx/);
   });
 
-  it("prepare.mjs takes the committed contract with its FILL: values filled, and refuses any other change", () => {
+  it("prepare.mjs takes the contract of this commit with its FILL: values filled, and refuses any other change", () => {
+    // built from the files at this commit, never read from the committed file: an input changed by another pull request
+    // must not fail this suite (prepare.mjs refuses that only when Stephen prepares a run)
+    const built = () => JSON.parse(execFileSync(process.execPath, [join(SP, "contract.mjs"), "gen-draft-v1"], { encoding: "utf8" }));
     const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? "x@sha256:" + "1".repeat(64) : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
-    const filled = fill(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8"))) as { allowed_inputs: { sha256: string }[] };
+    const filled = fill(built()) as { allowed_inputs: { sha256: string }[] };
     const tmp = mkdtempSync(join(tmpdir(), "slice-contract-"));
     const prepare = (c: unknown, ws: string) => { writeFileSync(join(tmp, "c.json"), JSON.stringify(c)); return execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v1", ws.startsWith("/") ? ws : join(tmp, ws), join(tmp, "c.json")], { encoding: "utf8", stdio: "pipe" }); };
     expect(prepare(filled, "ok")).toMatch(/workspace ready.*\n.*7 files/);
     expect(readFileSync(join(tmp, "ok", ".env"), "utf8")).toBe(`BASE_IMAGE=x@sha256:${"1".repeat(64)}\nRELAY_IMAGE=x@sha256:${"1".repeat(64)}\n`);
-    expect(() => prepare(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8")), "unfilled")).toThrow(/is not filled/);
+    expect(() => prepare(built(), "unfilled")).toThrow(/is not filled/);
     filled.allowed_inputs[0].sha256 = "0".repeat(64);
     expect(() => prepare(filled, "changed")).toThrow(/allowed_inputs\/0\/sha256 differs/);
-    expect(() => prepare(fill(JSON.parse(readFileSync(join(SP, "contract-gen-draft-v1.json"), "utf8"))), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
+    expect(() => prepare(fill(built()), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
   });
 
   // Whether a committed contract file still matches the files it hashes is checked by prepare.mjs when a run starts, not
