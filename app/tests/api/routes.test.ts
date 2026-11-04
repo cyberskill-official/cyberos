@@ -46,8 +46,8 @@ describe("PUT /projects/:id/drafts/:draftId", () => {
 describe("admission and membership", () => {
   it("S admits (200); A cannot (403); A adds admitted member (201), non-admitted (422)", async () => {
     const NEW = "00000000-0000-4000-8000-000000000020";
-    as(U.demo); expect((await res(admit(req("POST", { userId: NEW, email: "n@cyberskill.world", requestId: rid() })))).status).toBe(403);
-    as(U.stephen); expect((await res(admit(req("POST", { userId: NEW, email: "n@cyberskill.world", requestId: rid() })))).status).toBe(200);
+    as(U.demo); expect((await res(admit(req("POST", { userId: NEW, email: "n@example.test", requestId: rid() })))).status).toBe(403);
+    as(U.stephen); expect((await res(admit(req("POST", { userId: NEW, email: "n@example.test", requestId: rid() })))).status).toBe(200);
     expect((await res(membersPost(req("POST", { userId: NEW, requestId: rid() }), ctx({ projectId: state.project })))).status).toBe(201);
     expect((await res(membersPost(req("POST", { userId: U.pending, requestId: rid() }), ctx({ projectId: state.project })))).status).toBe(422);
   });

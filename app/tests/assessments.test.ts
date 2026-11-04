@@ -22,7 +22,7 @@ const view = async (actor = U.stephen) => (await rpc("delivery_view", [sub.deliv
 
 beforeAll(async () => {
   db = await open(); ({ project } = await seed(db));
-  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@cyberskill.world', now())`);
+  await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
   await rpc("add_member", [project, R, U.stephen, randomUUID()]);
   await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
   pkg = (await rpc("create_package", [project, "Assessed", U.stephen, randomUUID()])).package_id;
@@ -48,7 +48,7 @@ describe("AC-16 assessments, findings and resolutions (versioned; block acceptan
     expect(r.version).toBe(2);
     expect(await blockers()).toEqual(["criterion AC-15 assessed as not satisfied"]);
     const a = (await view()).assessments.find((x: any) => x.criterion_id === "AC-15");
-    expect([a.version, a.verdict, a.versions, a.assessor]).toEqual([2, "not_satisfied", 2, "reviewer@cyberskill.world"]);
+    expect([a.version, a.verdict, a.versions, a.assessor]).toEqual([2, "not_satisfied", 2, "reviewer@example.test"]);
     await assess("AC-15", "satisfied");
     expect(await blockers()).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
   let sub_rev: { revision_id: string; content_sha256: string };
   beforeAll(async () => {
     sub_rev = (await db.query<any>(`select revision_id as revision_id, revision_sha256 as content_sha256 from submissions where id = $1`, [sub.submission_id])).rows[0];
-    await db.exec(`insert into users (id, email, admitted_at) values ('${R2}', 'reviewer2@cyberskill.world', now())`);
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R2}', 'reviewer2@example.test', now())`);
     await rpc("add_member", [project, R2, U.stephen, randomUUID()]);
   });
 
@@ -139,7 +139,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     expect((await view(R)).submissions[0].assessment_refusal).toBeNull();
     expect((await view(R)).is_evidence_reviewer).toBe(true);
     expect((await view(U.demo)).submissions[0].assessment_refusal).toMatch(/Only the project's evidence reviewer/);
-    expect((await view(U.stephen)).evidence_reviewer).toMatchObject({ user_id: R, email: "reviewer@cyberskill.world", designated_by: "approver.synthetic@example.test" });
+    expect((await view(U.stephen)).evidence_reviewer).toMatchObject({ user_id: R, email: "reviewer@example.test", designated_by: "approver.synthetic@example.test" });
     expect((await rpc("delivery_view", [rContributed.delivery_id, R])).submissions[0].assessment_refusal).toMatch(/declared contributor or the submitter/);
   });
 
@@ -162,7 +162,7 @@ describe("AC-41 assessments by the evidence reviewer only; designation by S with
     expect((await assessOn(s, R2)).status).toBe("assessed");
     const h = await rpc("evidence_reviewer_history", [project, U.demo]);
     expect(h.current).toMatchObject({ user_id: R2 });
-    expect(h.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["reviewer2@cyberskill.world", true], ["reviewer@cyberskill.world", false]]);
+    expect(h.history.map((x: any) => [x.email, x.effective_to === null])).toEqual([["reviewer2@example.test", true], ["reviewer@example.test", false]]);
     expect(h.history[1].ended_by).toBe("approver.synthetic@example.test");
     expect(await rpc("evidence_reviewer_at", [project, new Date(before.getTime() - 1).toISOString()])).toBe(R);           // effective-time history
     await expect(rpc("evidence_reviewer_history", [project, U.outsider])).rejects.toThrow(/ERR_NOT_FOUND/);
