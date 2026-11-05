@@ -35,7 +35,7 @@ export function contract(name) {
     ],
     dependency_pins: {
       lockfile: ref("app/package-lock.json"),
-      workspace: ["Dockerfile", "compose.yaml", "observe.mjs"].map((f) => ref(`app/generation/slice-proof/workspace/${f}`)),
+      workspace: ["Dockerfile", "compose.yaml", "observe.mjs", "smoke.mjs"].map((f) => ref(`app/generation/slice-proof/workspace/${f}`)),
       toolchain: { node: "24 (image node:24-bookworm-slim)", base_image: "FILL: node@sha256:… from docker image inspect node:24-bookworm-slim --format '{{index .RepoDigests 0}}'",
         relay_image: "FILL: alpine/socat@sha256:… from docker image inspect alpine/socat:1.8.0.3 --format '{{index .RepoDigests 0}}'" },
     },

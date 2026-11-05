@@ -40,7 +40,7 @@ if (bad.length) throw new Error(`${approvedPath} is not the ${name} contract of 
   "(an input changed after the contract was written: rebuild it with contract.mjs --write and have it approved again)");
 
 for (const i of built.allowed_inputs) { mkdirSync(dirname(join(dir, "inputs", i.ref)), { recursive: true }); cpSync(join(repo, i.ref), join(dir, "inputs", i.ref)); }
-for (const f of ["Dockerfile", "compose.yaml", "observe.mjs"]) cpSync(join(here, "workspace", f), join(dir, f));
+for (const f of ["Dockerfile", "compose.yaml", "observe.mjs", "smoke.mjs"]) cpSync(join(here, "workspace", f), join(dir, f));
 for (const f of ["package.json", "package-lock.json"]) cpSync(join(repo, "app", f), join(dir, f));
 mkdirSync(join(dir, "out")); mkdirSync(join(dir, "obs"));
 writeFileSync(join(dir, "contract.json"), approvedText);

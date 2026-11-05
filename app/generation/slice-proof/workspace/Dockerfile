@@ -14,3 +14,5 @@ WORKDIR /work
 COPY --chown=gen package.json package-lock.json /work/
 RUN npm ci --ignore-scripts --no-audit --no-fund && npm cache clean --force
 RUN test -n "$AGENT_INSTALL" && sh -c "$AGENT_INSTALL"
+# The generator's smoke check (contract r3), owned by root so the generator cannot change it
+COPY smoke.mjs /usr/local/lib/slice-smoke/smoke.mjs

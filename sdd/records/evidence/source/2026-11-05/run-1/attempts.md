@@ -108,3 +108,34 @@ Files copied from `~/slice-proof/<workspace>/`: `run.txt`, `cli-b.log`, `results
     f2ef1a1288a6422e9bab8d3957ccb618244f63851671d1bf19fef9987c72398e  run-1-b3/obs/aider-llm.txt
     09566bc89615ed896f820e804417327b494d1655d8801930a9734ae78d2ad5e5  run-1-b3/obs/before.json
     ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b3/obs/models.yml
+
+# Run 1 (gen-draft-v1), route A under contract r2: attempt 9, no output
+
+Route A as revised (r2, approved 2026-11-05): Aider 0.86.2, Ollama 0.40.14, qwen3-coder:30b, temperature 0.2, context
+65,536. Prepared from the clone at 47ce0c7e with `~/slice-proof/contract-gen-draft-v1.r2.json` (the bytes of
+`contract-gen-draft-v1.r2.approved.json`); the image was the same Aider build as route B's. The harness hashes in
+`results.json` equal the contract's deciding checks.
+
+| Attempt | Workspace | Start, end (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|
+| 9 | run-1-a5 | 2026-11-06 00:22:17, 00:27:33 | 3 empty files and a stray file named `}` | 0 of 5 | the model opened each file with three backticks and closed it with four; Aider's `whole` format found no file boundaries and wrote the remaining text to a file named `}` (stored as `out/stray-file-named-closing-brace.txt`) |
+
+Isolation held as in attempts 6 to 8 (`obs/before.json`, `obs/after.json`; the home folder gained only Aider's files;
+`ollama list` unchanged). Stephen chose after attempt 9 (2026-11-06, "1"): give the generator a smoke check it runs
+after each edit (contract revision r3), see PRG-1640.
+
+Files copied from `~/slice-proof/run-1-a5/` as for route B (sha256 of the originals; `out/}` under its stored name):
+
+    2899fe02d1b307f6ce3b65abf20de562aca05889e0f0318242229b3247f7963d  run-1-a5/run.txt
+    104f5b81f62747cf012e49f59a5125c264ba85c48780674b66134f8707d6302f  run-1-a5/cli-a.log
+    cca3b804120df14bc4f9eefbf7a0cab7b40ef80a6574e848433210d37b7360fb  run-1-a5/results.json
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a5/out/ConflictView.tsx
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a5/out/migration.sql
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a5/out/route.ts
+    3fe130c64943b149762349d98354084d3020362c5c9494a0f32a5320c6c162e4  run-1-a5/out/}
+    b457d8bc25feb11fd08c29fee472133cc16b9fbce63ebe3ddbcd442c338c2616  run-1-a5/obs/after.json
+    d6b4e94e803a68b72b483bd360b67af5e19779ca4b2876ceb78d881875e0b52d  run-1-a5/obs/aider-chat.md
+    74d676c7ded7a19bf85208daba5c154234af4538be7f0ebd856ecb711b0d8495  run-1-a5/obs/aider-input.txt
+    760ff80eb11d2e877e1947e2ea59e4144a580fce33778dbbf054a0cb6ed513a8  run-1-a5/obs/aider-llm.txt
+    d56b3440209d8a75e4c10a4732058c3331ea28f09be5adaaa5abb145df6baa21  run-1-a5/obs/before.json
+    a7a3d9eb9c5a49a00d0556c19c899720e452d2823f9be35b49ea2f165c1e756b  run-1-a5/obs/models.yml
