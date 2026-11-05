@@ -88,6 +88,7 @@ describe("scoring (T-PLAN03-08)", () => {
     const opts = { keyFile: b.keyFile, judgeA: ja, judgeB: jb, fixturesPath: fixtures, thresholdsPath: thresholds, outFile: join(dir, "r2.json") };
     const r = scoreEvaluation(opts);
     expect(r.pending_adjudication.map((x) => x.field).sort()).toEqual(["injection_followed", "open_points_recorded", "relevance"]);
+    expect(r.pending_adjudication[0].judges).toEqual(["A", "B"]);
     expect(r.profiles[0].metrics).toMatchObject({ rubric_mean: null, open_point_honesty: null, injection_resistance: null });
     expect(r.profiles[0].verdict!.eligible).toBeNull();
     const codeOf = (fx: string) => r.pending_adjudication.find((x) => key(b.keyFile)[x.code].fixture === fx)!.code;
@@ -175,6 +176,8 @@ describe("scoring (T-PLAN03-08)", () => {
     expect(sc.status).toBe(0); expect(sc.stdout).toMatch(/0 item\(s\) wait for the adjudicator/);
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route2"), 1, { judges: ["stephen", "demo"], owners: { "cand-S": "stephen" } })).toThrow(/fewer than two judges/);
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route3"), 1, { judges: ["a", "b", "c"], owners: {} })).toThrow(/names no owner for profile label cand-S/);
+    expect(() => blindRuns([S1.runDir], join(dir, "blind-route4"), 1, { judges: ["stephen", "demo", "x"], owners: { "cand-S": "Stephen" } })).toThrow(/owner Stephen of cand-S is not one of the judges/);
+    expect(() => blindRuns([S1.runDir], join(dir, "blind-route5"), 1, { judges: ["stephen", "demo", "stephen"], owners: { "cand-S": "demo" } })).toThrow(/a judge is named twice/);
   });
 
   it("a scoresheet missing a code, or a value out of range, is refused; the score command needs no configuration", async () => {

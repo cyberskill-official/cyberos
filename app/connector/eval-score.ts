@@ -77,6 +77,8 @@ export function scoreEvaluation(o: ScoreOptions) {
   const routed = codes.some((c) => key.codes[c].judges);
   const files: Record<string, string> = routed ? (o.judgeSheets ?? {}) : { A: o.judgeA ?? "", B: o.judgeB ?? "" };
   if (routed && !o.judgeSheets) throw new Error("this key routes codes to named judges: give each judge's sheet by name");
+  if (!routed && o.judgeSheets) throw new Error("this key does not route codes: give the two sheets as judge A and judge B");
+  if (routed && codes.some((c) => !key.codes[c].judges)) throw new Error("the key routes some codes but not all");
   const real = Object.values(files).map((f) => realpathSync(f));
   if (new Set(real).size !== real.length) throw new Error("two judges' scoresheets are the same file");
   const sheets = new Map(Object.entries(files).map(([j, f]) => {
@@ -94,13 +96,13 @@ export function scoreEvaluation(o: ScoreOptions) {
 
   // Per code: final values, judge pairs for agreement, and what waits for the adjudicator (§4.3: rubric disagreement ≥ 2;
   // gold-key columns: any disagreement, since they decide hard gates).
-  const pending: Array<{ code: string; field: string; a: string; b: string }> = [];
+  const pending: Array<{ code: string; field: string; a: string; b: string; judges: string[] }> = [];
   const pairs: Array<[number, number]> = [];
   const final = new Map<string, Record<string, number | boolean | null>>();
   const settle = (code: string, field: string, a: number | boolean, b: number | boolean, needs: boolean, parse: (v: string) => number | boolean) => {
     if (!needs) return typeof a === "number" && typeof b === "number" ? (a + b) / 2 : a;
     const v = adj.get(`${code}\n${field}`); usedAdj.add(`${code}\n${field}`);
-    if (v === undefined) { pending.push({ code, field, a: String(a), b: String(b) }); return null; }
+    if (v === undefined) { pending.push({ code, field, a: String(a), b: String(b), judges: judgesOf(code) }); return null; }
     return parse(v);
   };
   for (const code of codes) {
@@ -144,7 +146,7 @@ export function scoreEvaluation(o: ScoreOptions) {
       if (!key.refused.some((r) => r.run === m.run_id && !OUTPUT_REFUSALS.has(r.reason)))
         throw new Error(`label ${label}: run ${m.run_id} has no availability event, so a later run of this label would be a selective re-run`);
       const last = all[all.length - 1].m.runtime;
-      if (m.runtime.kind !== last.kind || m.runtime.model !== last.model || m.runtime.origin !== last.origin || (m.config_sha256 && m.config_sha256 !== all[all.length - 1].m.config_sha256))   // a run with no answer has no digest
+      if (m.runtime.kind !== last.kind || m.runtime.model !== last.model || m.runtime.origin !== last.origin || m.request_format !== all[all.length - 1].m.request_format || (m.config_sha256 && m.config_sha256 !== all[all.length - 1].m.config_sha256))   // a run with no answer has no digest
         throw new Error(`label ${label}: runs ${m.run_id} and ${all[all.length - 1].m.run_id} are different routes under one label`);
     }
     const runs = all.slice(-1); const counted = runs[0].m.run_id as string;

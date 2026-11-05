@@ -162,6 +162,9 @@ const MAX_ISSUES = 10;
  *  shape under the rule proposalShapeIssues checks. Every draft field is required; a discovery field the draft lacks may be
  *  added; other fields keep the draft's JSON type; nothing else is allowed. The runtime constrains its output to it (LM Studio
  *  response_format json_schema, Ollama format), and the answer is still checked afterwards, so the schema never widens the rule. */
+/** Which answer format the connector requests; recorded in each evaluation run's manifest, so runs made before and after a change
+ *  of request are told apart (P-6: before it, plain JSON mode). */
+export const REQUEST_FORMAT = "draft-shape-json-schema";
 export function proposalSchema(draft: unknown): Record<string, unknown> {
   const d = isObj(draft) ? draft : {};
   const str = { type: "string" };
@@ -171,7 +174,7 @@ export function proposalSchema(draft: unknown): Record<string, unknown> {
   };
   const properties: Record<string, unknown> = {};
   for (const [k, t] of Object.entries(DISCOVERY_FIELDS)) properties[k] = typed[t];
-  for (const [k, v] of Object.entries(d)) if (!Object.hasOwn(DISCOVERY_FIELDS, k)) properties[k] = { type: jsonType(v) };
+  for (const [k, v] of Object.entries(d)) if (!Object.hasOwn(DISCOVERY_FIELDS, k)) Object.defineProperty(properties, k, { value: { type: jsonType(v) }, enumerable: true, writable: true, configurable: true });   // __proto__ is a field too
   return { type: "object", additionalProperties: false, required: ["proposal"],
     properties: { proposal: { type: "object", additionalProperties: false, required: Object.keys(d), properties } } };
 }

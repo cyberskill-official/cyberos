@@ -88,6 +88,8 @@ describe("proposal schema sent to the runtime (P-6)", () => {
     const s = proposalSchema({ intent: "x", notes: { a: 1 }, extra: null }) as { properties: { proposal: { required: string[]; properties: Record<string, unknown> } } };
     expect(s.properties.proposal.required).toEqual(["intent", "notes", "extra"]);
     expect(s.properties.proposal.properties).toMatchObject({ notes: { type: "object" }, extra: { type: "null" }, plan_tasks: { type: "array", items: { type: "string" } } });
+    const p = (proposalSchema(JSON.parse('{"intent":"x","__proto__":1}')) as { properties: { proposal: { properties: Record<string, unknown> } } }).properties.proposal.properties;
+    expect(Object.hasOwn(p, "__proto__")).toBe(true); expect(Object.getPrototypeOf(p)).toBe(Object.prototype);   // a field, not the prototype
     const body = buildChatBody({ limits: { max_output_tokens: 10 } } as NeutralRequest, { source_draft: { intent: "x" }, selected_context: [] }, { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "m" });
     expect(body.response_format).toEqual({ type: "json_schema", json_schema: { name: "discovery_proposal", schema: proposalSchema({ intent: "x" }) } });
   });

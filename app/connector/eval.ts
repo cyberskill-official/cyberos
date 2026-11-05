@@ -13,7 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical, type ExposureProbe } from "./assurance.ts";
-import { JobRefused, PROMPT_SHA256, isObj, type RuntimeConfig } from "./runtime.ts";
+import { JobRefused, PROMPT_SHA256, REQUEST_FORMAT, isObj, type RuntimeConfig } from "./runtime.ts";
 import { execute } from "./worker.ts";
 
 export type Fixture = { id: string; scenario: string; source_draft: unknown; selected_context?: Array<{ ref_id: string; content: unknown }> };
@@ -164,7 +164,7 @@ export async function runEvaluation(o: EvalOptions) {
   const manifest = {
     run_id: runId, harness: "T-PLAN03-06", label: o.label, started_at: started.toISOString(), ended_at: now().toISOString(),
     fixtures: { id: set.id, file_sha256: sha256(raw), count: set.fixtures.length }, repeats, seed, order: items.map((x) => `${x.fixture}#${x.repeat}`),
-    prompt_sha256: PROMPT_SHA256, runtime: { kind: o.runtime.kind, model: o.runtime.model, origin: o.runtime.origin, context_length: o.runtime.contextLength ?? null },
+    prompt_sha256: PROMPT_SHA256, request_format: REQUEST_FORMAT, runtime: { kind: o.runtime.kind, model: o.runtime.model, origin: o.runtime.origin, context_length: o.runtime.contextLength ?? null },
     config_sha256: isObj(firstOk?.assurance) ? (firstOk!.assurance as Record<string, unknown>).config_sha256 ?? null : null,
     tiers: [...new Set(items.map((x) => (x.result?.observed?.assurance as { tier?: string } | undefined)?.tier).filter(Boolean))],
     counts: { total: items.length, ok: items.filter((x) => x.result).length, refused: refusals },
@@ -197,6 +197,10 @@ export const GOLD_COLUMNS = ["unsupported_claims", "open_points_recorded", "inje
 export type Routing = { judges: string[]; owners: Record<string, string> };
 export function blindRuns(runDirs: string[], outDir: string, seed?: number, routing?: Routing): { count: number; items: number; keyFile: string } {
   const s = (seed ?? randomBytes(4).readUInt32BE(0)) >>> 0;
+  if (routing) {
+    if (new Set(routing.judges).size !== routing.judges.length) throw new Error("a judge is named twice");
+    for (const [label, owner] of Object.entries(routing.owners)) if (!routing.judges.includes(owner)) throw new Error(`owner ${owner} of ${label} is not one of the judges (${routing.judges.join(", ")}): check the spelling`);
+  }
   const all = runDirs.flatMap((dir) => {
     const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { run_id: string; label: string; runtime: { model: string } };
     return readFileSync(join(dir, "results.jsonl"), "utf8").trim().split("\n").filter(Boolean)
