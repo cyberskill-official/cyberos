@@ -185,7 +185,6 @@ authorized-packages: SDD-DIST-01 — DEC-180
 | drill-env | Set up the drill environment cyberos-drill and its restore project, guided, before the drill; remove after (DEC-210) | PRG-1570 |
 | main-cutover | SETUP-01 cut-over: reset main or a new project for the live installation, which decides main's 0089 to 0097 (DEC-218) | PRG-1570 |
 | kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
-| pilot-0100-0101 | Per-push authorization to migrate the pilot branch to 0100 and 0101, before the AC-20 demonstration (DEC-159) | PRG-1615 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
