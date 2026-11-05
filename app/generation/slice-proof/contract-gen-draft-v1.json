@@ -46,7 +46,7 @@
     "workspace": [
       {
         "ref": "app/generation/slice-proof/workspace/Dockerfile",
-        "sha256": "77615d02f72e1eb3432b37b1ff2d4ca982d34a3151ed3b4cd8a8d0cf7ed98d58"
+        "sha256": "02376a215f93ed4c4e89f61d71e95b65b0ec44f63b0673a2a3b823c8e8bf3676"
       },
       {
         "ref": "app/generation/slice-proof/workspace/compose.yaml",
@@ -58,7 +58,7 @@
       },
       {
         "ref": "app/generation/slice-proof/workspace/smoke.mjs",
-        "sha256": "ef98ab5d82bdf822b73d91d215f5132566775ce53b5decb7aefae483c40dee8c"
+        "sha256": "d0515a68e4d8d8545ee23d1cc07495783600c7c31857df58f5818193a778e42e"
       }
     ],
     "toolchain": {

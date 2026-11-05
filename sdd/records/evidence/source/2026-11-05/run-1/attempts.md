@@ -111,7 +111,7 @@ Files copied from `~/slice-proof/<workspace>/`: `run.txt`, `cli-b.log`, `results
 
 # Run 1 (gen-draft-v1), route A under contract r2: attempt 9, no output
 
-Route A as revised (r2, approved 2026-11-05): Aider 0.86.2, Ollama 0.40.14, qwen3-coder:30b, temperature 0.2, context
+Route A as revised (r2, approved 2026-11-06 00:06 +07): Aider 0.86.2, Ollama 0.40.14, qwen3-coder:30b, temperature 0.2, context
 65,536. Prepared from the clone at 47ce0c7e with `~/slice-proof/contract-gen-draft-v1.r2.json` (the bytes of
 `contract-gen-draft-v1.r2.approved.json`); the image was the same Aider build as route B's. The harness hashes in
 `results.json` equal the contract's deciding checks.

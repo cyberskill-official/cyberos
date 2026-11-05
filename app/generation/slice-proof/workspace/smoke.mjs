@@ -2,8 +2,9 @@
 // (Aider: --test-cmd with --auto-test). It answers one question, "do the three files load?": the migration applies after
 // base.sql and save_draft runs once on a member's draft; route.ts and ConflictView.tsx compile, export what the recipe
 // names and run once. What a call answers is never judged here; the deciding checks, outside the workspace, judge
-// behaviour. Errors are printed for the CLI to hand back to the model; exit 1 when there is one.
-//   node /usr/local/lib/slice-smoke/smoke.mjs [out directory, default /work/out]
+// behaviour. Errors are printed for the CLI to hand back to the model; exit 1 when there is one. It runs the output's code,
+// so the guide calls it under `timeout` with node's full path (a candidate cannot hang the CLI or shadow node on PATH).
+//   timeout 120 /usr/local/bin/node /usr/local/lib/slice-smoke/smoke.mjs [out directory, default /work/out]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -13,6 +14,9 @@ const out = process.argv[2] ?? "/work/out";
 const work = process.env.SMOKE_WORK ?? "/work";   // the folder holding node_modules (the pinned dependencies)
 const base = process.env.SMOKE_BASE ?? "/work/inputs/app/generation/slice-proof/fixture/base.sql";
 const require = createRequire(join(work, "package.json"));
+const { Request, Response } = globalThis;
+const exit = process.exit.bind(process);
+process.exit = (code) => { throw new Error(`the output called process.exit(${code})`); };   // an import must not end the check
 const ts = require("typescript");
 const errors = [];
 const step = async (what, fn) => { try { await fn(); } catch (e) { errors.push(`${what}: ${e?.message ?? e}`); } };
@@ -22,7 +26,8 @@ const read = (f) => {
   return s;
 };
 
-// What the platform provides (base.sql's header): the auth schema with auth.uid(), and the client roles.
+// What the platform provides (base.sql's header): the auth schema with auth.uid(), and the client roles; the same setup
+// as the deciding checks' platform shim, which the generator never sees.
 const PLATFORM = `
   create schema auth;
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
@@ -35,15 +40,15 @@ await step("migration.sql", async () => {
   const db = new PGlite();
   await db.exec(PLATFORM);
   await db.exec(readFileSync(base, "utf8"));
-  try { await db.exec(sql); } catch (e) { throw new Error(`it does not apply after base.sql: ${e.message}`); }
+  try { await db.exec(sql); } catch (e) { throw new Error(`it does not apply after base.sql: ${e.message}`, { cause: e }); }
   await db.exec(`insert into users (id, email, admitted_at) values ('${U}', 'smoke@example.org', now());
     insert into projects (id, name, created_by) values ('${P}', 'Smoke', '${U}');
     insert into memberships (project_id, user_id) values ('${P}', '${U}');`);
   let draft;
   try { draft = (await db.query(`insert into drafts (project_id, created_by) values ($1, $2) returning id`, [P, U])).rows[0].id; }
-  catch (e) { throw new Error(`a drafts row with only project_id and created_by is refused: ${e.message}`); }
+  catch (e) { throw new Error(`a drafts row with only project_id and created_by is refused: ${e.message}`, { cause: e }); }
   try { await db.query(`select save_draft($1, $2, 0, $3::jsonb, $4, gen_random_uuid())`, [P, draft, JSON.stringify({ title: "smoke" }), U]); }
-  catch (e) { throw new Error(`save_draft on a current member's new draft raised: ${e.message}`); }
+  catch (e) { throw new Error(`save_draft on a current member's new draft raised: ${e.message}`, { cause: e }); }
   await db.close();
 });
 
@@ -78,5 +83,6 @@ await step("ConflictView.tsx", async () => {
     yours: { base_version: 1, content: { title: "b" } } }, onKeepCurrent() {}, onUseMine() {} }));
 });
 
-if (errors.length) { console.log(`smoke check: ${errors.length} problem(s)\n- ${errors.join("\n- ")}`); process.exit(1); }
-console.log("smoke check: the three files load");
+if (errors.length) console.log(`smoke check: ${errors.length} problem(s)\n- ${errors.join("\n- ")}`);
+else console.log("smoke check: the three files load");
+exit(errors.length ? 1 : 0);   // a timer or open handle the output left behind must not keep the check running
