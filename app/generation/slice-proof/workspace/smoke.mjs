@@ -4,7 +4,7 @@
 // names and run once. What a call answers is never judged here; the deciding checks, outside the workspace, judge
 // behaviour. Errors are printed for the CLI to hand back to the model; exit 1 when there is one. It runs the output's code,
 // so the guide calls it under `timeout` with node's full path (a candidate cannot hang the CLI or shadow node on PATH).
-//   timeout 120 /usr/local/bin/node /usr/local/lib/slice-smoke/smoke.mjs [out directory, default /work/out]
+//   /usr/bin/timeout -k 10 120 /usr/local/bin/node /usr/local/lib/slice-smoke/smoke.mjs [out directory, default /work/out]
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";

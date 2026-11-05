@@ -58,7 +58,7 @@
       },
       {
         "ref": "app/generation/slice-proof/workspace/smoke.mjs",
-        "sha256": "d0515a68e4d8d8545ee23d1cc07495783600c7c31857df58f5818193a778e42e"
+        "sha256": "3f2db3419eccc3ab00404d1c7ff2808899876914f18e921c86f53838908c3c54"
       }
     ],
     "toolchain": {
