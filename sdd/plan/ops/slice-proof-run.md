@@ -24,7 +24,7 @@ passed). Contract revision r2 therefore runs route A's qwen3-coder under Aider t
 differ by model. Runs 1 and 2 are on route A again, and route B does the handoff, run 3.
 
 A route is one coding CLI plus one local model (Ollama or LM Studio) at exact versions. Each route has a 2-day timebox
-(DEC-213), counted from its first attempt (route A: 2026-11-05 15:47 +07; route B: 2026-11-05 23:04 +07). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
+(DEC-213), counted from its first attempt (route A: 2026-11-05 15:47 +07, kept by revision r2; route B: 2026-11-05 23:04 +07). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
 handed back, failed ones too (history is never deleted). If both routes fail, the fallback is cloud coding agents through a
 revision and Gate 1 (DEC-213), which is a decision, not a step here.
 
@@ -79,7 +79,7 @@ they cite one digest.
 
 Commands run from the `app/` folder of a clone at the commit the contracts were approved on, unless the step says otherwise.
 In these steps `<recipe>` is `gen-draft-v1` for run 1 and `gen-draft-v2` for runs 2 and 3, `<approved>` is that recipe's
-latest approved contract file, `<ws>` is a new folder outside the repository (for example `~/slice-proof/run-1-a`), and the port is
+latest approved contract file, `<ws>` is a new folder outside the repository (for example `~/slice-proof/run-1-a5`; every attempt takes a new name), and the port is
 11434 for Ollama or 1234 for LM Studio.
 
 **Step 6 — Prepare the workspace and build the route's container.**
