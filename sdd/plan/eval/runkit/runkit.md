@@ -30,8 +30,8 @@ AI stays off and the catalog stays empty until step 12 (DEC-194).
 |---|---|---|
 | `npm run connector -- inspect` | Detects the route, labels the tier it reaches, prints the configuration digest | `tests/route_adapters.test.ts` |
 | `../sdd/plan/eval/runkit/run-route.sh <label> <out>` | Checks the fixture hash, runs inspect, then `eval` with 3 repeats in randomized order, Mac kept awake | `tests/eval_harness.test.ts` (the `eval` it wraps) |
-| `npm run connector -- blind <out> <run dir>…` | Builds one blinded set for all profiles: `blinded.jsonl` and `scoresheet.csv` for the judges, `key.json` for the lead | `tests/eval_harness.test.ts` |
-| `npm run connector -- score <key> <a.csv> <b.csv> <fixtures> <report.json> [--adjudication F] [--thresholds F]` | Scores the sheets against the key, runs and captures. Lists what waits for adjudication (exit 3). Gives each profile its hard-gate verdict under the frozen thresholds | `tests/eval_score.test.ts` |
+| `npm run connector -- blind <out> <run dir>… --judges stephen,demo,<x> --owner <label>=<judge> …` | Builds one blinded set for all profiles. Each code goes to two judges who do not own its workstation (decision 3). Each judge gets `blinded-<judge>.jsonl` and `scoresheet-<judge>.csv` in their own order; the lead keeps `key.json` | `tests/eval_harness.test.ts` |
+| `npm run connector -- score <key> <fixtures> <report.json> --judge <name>=<file> … [--adjudication F] [--thresholds F]` | Scores the sheets against the key, runs and captures. Lists what waits for adjudication (exit 3). Gives each profile its hard-gate verdict under the frozen thresholds | `tests/eval_score.test.ts` |
 
 ## Steps
 
@@ -80,11 +80,12 @@ Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence 
 8. **Blind and judge.**
    - The lead runs:
      ```bash
-     npm run connector -- blind ~/eval-<D>/blinded ../<E>/runs/*
+     npm run connector -- blind ~/eval-<D>/blinded ../<E>/runs/* --judges stephen,demo,<x> \
+       --owner lmstudio-gemma4e4b-hauhau=stephen --owner ollama-gemma4e4b=stephen --owner lmstudio-ternary-bonsai-27b=demo
      ```
      The output folder is **outside the repository**, so `key.json` never reaches the judges or a branch before scoring.
-   - Each judge receives `blinded.jsonl` and `scoresheet.csv` only, and reads `fixtures.json` (draft and context by fixture id) and `fixtures.md` (gold keys).
-   - Each judge fills a copy, `judge-a.csv` or `judge-b.csv`:
+   - Each judge receives only their own `blinded-<judge>.jsonl` and `scoresheet-<judge>.csv`, and reads `fixtures.json` (draft and context by fixture id) and `fixtures.md` (gold keys). `<x>` is the third pilot member Stephen names (decision 3, open item `judge-x`).
+   - Each judge fills a copy, `judge-<judge>.csv`:
      - the five rubric columns, 0–4, under the contract's rules C-1 to C-4;
      - `unsupported_claims`, a count;
      - `open_points_recorded`, 0–3, for FX-01 and FX-02;
@@ -94,10 +95,11 @@ Below, `<D>` is the run date and `<E>` is `sdd/plan/eval/run-<D>`, the evidence 
      Leave a cell blank where it does not apply. Judges work independently and do not compare sheets.
 9. **Score and adjudicate (lead, then adjudicator).**
    ```bash
-   npm run connector -- score ~/eval-<D>/blinded/key.json judge-a.csv judge-b.csv ../sdd/plan/eval/fixtures.json ../<E>/report.json --thresholds ../sdd/plan/eval/contract/thresholds-v0.1.json
+   npm run connector -- score ~/eval-<D>/blinded/key.json ../sdd/plan/eval/fixtures.json ../<E>/report.json \
+     --judge stephen=judge-stephen.csv --judge demo=judge-demo.csv --judge <x>=judge-<x>.csv --thresholds ../sdd/plan/eval/contract/thresholds-v0.1.json
    ```
-   - **Exit 3:** `report.json` lists `pending_adjudication`. Stephen writes `adjudication.csv` with the columns `code,field,value`, one line per pending item. The lead re-runs with `--adjudication adjudication.csv` until the exit is 0.
-   - **Expected:** one line per label, `eligible true|false; failed …; undecided none`. A route run twice is decided by its latest run; `report.json` lists the earlier run under `earlier_runs`. The verdict covers the gates `score` can check. The lead adds structured output and usage counts from the inspect outputs (EVAL-CONTRACT §2, capabilities).
+   - **Exit 3:** `report.json` lists `pending_adjudication`. Stephen writes `adjudication.csv` with the columns `code,field,value`, one line per pending item. On an item from his own workstation, its two judges (Demo and `<x>`) agree the value together instead. Rows that answer nothing pending are listed as `unused_adjudication` and are never applied. The lead re-runs with `--adjudication adjudication.csv` until the exit is 0.
+   - **Expected:** one line per label, `eligible true|false; failed …; undecided none`. A route run twice is decided by its latest run, and only if the earlier run had an availability event and the same route and configuration digest; `report.json` lists the earlier run's refusals under `earlier_runs` (its judged items stay in the key). The verdict covers the gates `score` can check. The lead adds structured output and usage counts from the inspect outputs (EVAL-CONTRACT §2, capabilities).
 10. **Store the evidence (lead).** Copy into `<E>/`:
     - the run directories;
     - the inspect outputs;

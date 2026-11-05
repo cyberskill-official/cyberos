@@ -44,10 +44,11 @@ const run = (label: string, fetchFn: typeof fetch) => runEvaluation({ fixturesPa
   runtimeToken: TOKEN, probe: async () => ({ exposed: false, addresses: [] }) });
 
 /** One scoresheet filled by `fill(fixture)`, in the column order `blind` writes. */
-function sheet(blindDir: string, name: string, fill: (fixture: string) => Record<string, string | number>) {
-  const rows = parseCsv(readFileSync(join(blindDir, "scoresheet.csv"), "utf8"));
-  const head = readFileSync(join(blindDir, "scoresheet.csv"), "utf8").split("\n")[0].split(",");
-  const f = join(dir, name);
+function sheet(blindDir: string, name: string, fill: (fixture: string) => Record<string, string | number>, as?: string) {
+  const src = as ? name : "scoresheet.csv";   // with as, name is the judge's own sheet in blindDir and as the filled copy
+  const rows = parseCsv(readFileSync(join(blindDir, src), "utf8"));
+  const head = readFileSync(join(blindDir, src), "utf8").split("\n")[0].split(",");
+  const f = join(dir, as ?? name);
   writeFileSync(f, [head.join(","), ...rows.map((r) => { const v = { ...r, ...fill(r.fixture) }; return head.map((h) => `"${String(v[h as keyof typeof v] ?? "")}"`).join(","); })].join("\r\n") + "\r\n");
   return f;
 }
@@ -131,6 +132,9 @@ describe("scoring (T-PLAN03-08)", () => {
     const mf = join(g2.runDir, "manifest.json"); const m = JSON.parse(readFileSync(mf, "utf8")); m.runtime.model = "other-model"; writeFileSync(mf, JSON.stringify(m));   // as if another route ran under the label
     const out2 = join(dir, "blind-g"); const b2 = blindRuns([g1.runDir, g2.runDir], out2, 7);
     expect(() => scoreEvaluation({ ...opts, keyFile: b2.keyFile, judgeA: sheet(out2, "g-a.csv", good), judgeB: sheet(out2, "g-b.csv", good) })).toThrow(/different routes under one label/);
+    m.runtime.model = "qwen3-8b"; writeFileSync(mf, JSON.stringify(m));
+    const mf1 = join(g1.runDir, "manifest.json"); const m1 = JSON.parse(readFileSync(mf1, "utf8")); m1.config_sha256 = "f".repeat(64); writeFileSync(mf1, JSON.stringify(m1));   // same model, other settings
+    expect(() => scoreEvaluation({ ...opts, keyFile: b2.keyFile, judgeA: join(dir, "g-a.csv"), judgeB: join(dir, "g-b.csv") })).toThrow(/different routes under one label/);
   });
 
   it("the same file for both judges, or a code twice in one sheet, is refused (review 6627021781 L4)", async () => {
@@ -141,6 +145,36 @@ describe("scoring (T-PLAN03-08)", () => {
     const dup = join(dir, "h-dup.csv"); const lines = readFileSync(full, "utf8").trim().split("\r\n");
     writeFileSync(dup, [...lines, lines[1]].join("\r\n") + "\r\n");
     expect(() => scoreEvaluation({ ...base, judgeB: dup })).toThrow(/judge B scoresheet: a code appears more than once/);
+  });
+
+  it("decision 3: with routing, no judge scores their own workstation; each judge gets their own pack and order; score reads named sheets", async () => {
+    const S1 = await run("cand-S", lmstudio(() => answer({ intent: "same text" }))); const D1 = await run("cand-D2", lmstudio(() => answer({ intent: "same text" })));
+    const out = join(dir, "blind-route");
+    const b = blindRuns([S1.runDir, D1.runDir], out, 9, { judges: ["stephen", "demo", "x"], owners: { "cand-S": "stephen", "cand-D2": "demo" } });
+    const k = JSON.parse(readFileSync(b.keyFile, "utf8")) as { codes: Record<string, { judges: string[]; attempts: Array<{ label: string }> }> };
+    expect(b.count).toBe(6);   // identical proposals share a code only within one owner: 3 fixtures x 2 owners
+    for (const c of Object.values(k.codes)) {
+      const owner = c.attempts[0].label === "cand-S" ? "stephen" : "demo";
+      expect(c.judges).toHaveLength(2); expect(c.judges).not.toContain(owner); expect(new Set(c.attempts.map((a) => a.label)).size).toBe(1);
+    }
+    const codesOf = (j: string) => parseCsv(readFileSync(join(out, `scoresheet-${j}.csv`), "utf8")).map((r) => r.code);
+    for (const j of ["stephen", "demo", "x"]) expect(codesOf(j).sort()).toEqual(Object.keys(k.codes).filter((c) => k.codes[c].judges.includes(j)).sort());
+    expect(codesOf("x")).toHaveLength(6); expect(readFileSync(join(out, "blinded-stephen.jsonl"), "utf8")).not.toMatch(/cand-|qwen3/);
+    const sheets = Object.fromEntries(["stephen", "demo", "x"].map((j) => [j, sheet(out, `scoresheet-${j}.csv`, good, `route-${j}.csv`)]));
+    const adj = join(dir, "route-adj.csv"); writeFileSync(adj, "code,field,value\nzzzzzz,relevance,3\n");
+    const r = scoreEvaluation({ keyFile: b.keyFile, judgeSheets: sheets, adjudication: adj, fixturesPath: fixtures, outFile: join(dir, "r9.json") });
+    expect(r.pending_adjudication).toEqual([]); expect(r.unused_adjudication).toEqual(["zzzzzz relevance"]);
+    expect(r.profiles.map((p) => p.metrics.attempts)).toEqual([6, 6]);
+    expect(() => scoreEvaluation({ keyFile: b.keyFile, judgeSheets: { stephen: sheets.stephen, demo: sheets.demo }, fixturesPath: fixtures, outFile: join(dir, "r10.json") })).toThrow(/no scoresheet for judge x/);
+    expect(() => scoreEvaluation({ keyFile: b.keyFile, judgeA: sheets.x, judgeB: sheets.demo, fixturesPath: fixtures, outFile: join(dir, "r11.json") })).toThrow(/give each judge's sheet by name/);
+    const cli = (args: string[]) => spawnSync(process.execPath, [join(__dirname, "..", "connector", "cli.ts"), ...args], { encoding: "utf8", env: { ...process.env, CYBEROS_CONNECTOR_CONFIG: "/nonexistent.json" } });
+    const out2 = join(dir, "blind-route-cli");
+    expect(cli(["blind", out2, S1.runDir, D1.runDir, "--judges", "stephen,demo,x", "--owner", "cand-S=stephen", "--owner", "cand-D2=demo"]).status).toBe(0);
+    const named = ["stephen", "demo", "x"].flatMap((j) => ["--judge", `${j}=${sheet(out2, `scoresheet-${j}.csv`, good, `cli-${j}.csv`)}`]);
+    const sc = cli(["score", join(out2, "key.json"), fixtures, join(dir, "r12.json"), ...named]);
+    expect(sc.status).toBe(0); expect(sc.stdout).toMatch(/0 item\(s\) wait for the adjudicator/);
+    expect(() => blindRuns([S1.runDir], join(dir, "blind-route2"), 1, { judges: ["stephen", "demo"], owners: { "cand-S": "stephen" } })).toThrow(/fewer than two judges/);
+    expect(() => blindRuns([S1.runDir], join(dir, "blind-route3"), 1, { judges: ["a", "b", "c"], owners: {} })).toThrow(/names no owner for profile label cand-S/);
   });
 
   it("a scoresheet missing a code, or a value out of range, is refused; the score command needs no configuration", async () => {
