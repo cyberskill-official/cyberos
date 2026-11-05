@@ -11,12 +11,11 @@
 //   attestation covers it (plan §4.5).
 // - Ollama: /api/version, /api/tags (the local manifest), /api/show (capabilities, context, quantization), /api/ps (loaded);
 //   `:cloud` / `-cloud` models and manifest entries with a remote host are not local; chat on the native, stateless /api/chat
-//   with format "json" and num_ctx set explicitly (the 4096 default is too small). Ollama has no API authentication.
+//   with format set to the proposal's JSON schema (P-6) and num_ctx set explicitly (the 4096 default is too small). Ollama has no API authentication.
 import { runtimeUrl } from "./endpoint.ts";
 import {
-  JobRefused, failIfDown, assertNoToolFields, buildChatBody, containsToolOutput, getJson, isObj, parseProposal, readChatResponse, DISCOVERY_PROMPT, PROMPT_SHA256,
-  type ChatOutcome, type Material, type NeutralRequest, type RuntimeConfig,
-} from "./runtime.ts";
+  JobRefused, failIfDown, assertNoToolFields, buildChatBody, containsToolOutput, getJson, isObj, parseProposal, readChatResponse, DISCOVERY_PROMPT, PROMPT_SHA256, proposalSchema,
+  type ChatOutcome, type Material, type NeutralRequest, type RuntimeConfig } from "./runtime.ts";
 
 export type Capabilities = { structured_output: boolean; streaming: boolean; usage_accounting: boolean; tool_use_reported: boolean };
 export type Detection = {
@@ -156,7 +155,7 @@ export const ollama: RouteAdapter = {
         { role: "user", content: JSON.stringify({ draft: material.source_draft, selected_context: context }) },
       ],
       stream: false,
-      format: "json",
+      format: proposalSchema(material.source_draft),   // P-6: Ollama constrains the answer to the draft's shape
       options: { num_ctx: numCtx, num_predict: req.limits.max_output_tokens, temperature: 0 },
     };
     assertNoToolFields(body, OLLAMA_BODY_FIELDS);

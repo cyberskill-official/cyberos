@@ -13,7 +13,7 @@ date: 2026-11-03
 
 **Why again:** Stephen's attestations of PRG-393 lapse on 2026-11-04 10:28 UTC (30 days, DEC-083). The Ollama one had already lapsed when Ollama updated itself (DR-2). Demo's device was never attested (`attest-demo-workstation`). Every evaluated device needs a current T2 attestation on the run date (EVAL-CONTRACT §2, routing assurance).
 
-**Where:** DEC-084 records attestations on main, through the app run locally on Stephen's Mac (`npm run dev`, then `<SERVER>` is `http://localhost:3000`). Demo's connector cannot reach that, so decision 4 of EVAL-CONTRACT-v0.1-draft asks whether all three routes move to the pilot preview `https://cyberos-preview.vercel.app` instead. The steps below use `<SERVER>` for whichever is decided. Until a GUI page exists for pairing and attestation (open item `pairing-attestation-gui`), steps 6 and 8 use the browser console on that site, as PRG-393 did.
+**Where:** the pilot preview `https://cyberos-preview.vercel.app` for all three routes. Stephen chose it on 2026-11-05 (EVAL-CONTRACT-v0.1 decision 4); it supersedes DEC-084 for devices and attestations once an analyst session records it. Its `pilot` database holds real pilot records (DEC-159). The steps below use `<SERVER>` for it.
 
 Do one route at a time, from step 1 to step 9. Each step says how to tell it worked. If a step does not show that, stop and send the agent the output.
 

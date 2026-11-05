@@ -58,7 +58,7 @@ describe("fixture sets", () => {
 describe("a run (T-PLAN03-06)", () => {
   it("runs every fixture × repeat through the job path, captures each request with its hash, and writes a manifest", async () => {
     const lm = lmstudio(ok); const { runDir, manifest } = await run("candidate-A", lm.fetchFn);
-    expect(manifest).toMatchObject({ seed: 7, repeats: 2, counts: { total: 4, ok: 4, refused: {} }, tiers: ["T1"], fixtures: { id: "EVAL-FIXTURES-test", file_sha256: sha(readFileSync(fixtures)), count: 2 } });
+    expect(manifest).toMatchObject({ seed: 7, repeats: 2, request_format: "draft-shape-json-schema", counts: { total: 4, ok: 4, refused: {} }, tiers: ["T1"], fixtures: { id: "EVAL-FIXTURES-test", file_sha256: sha(readFileSync(fixtures)), count: 2 } });
     expect(manifest.config_sha256).toMatch(/^[0-9a-f]{64}$/); expect(manifest.prompt_sha256).toMatch(/^[0-9a-f]{64}$/);
     const items = lines(join(runDir, "results.jsonl")); expect(items).toHaveLength(4);
     for (const it of items) {

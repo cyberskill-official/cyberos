@@ -58,6 +58,8 @@ A profile is eligible on DC-A when every hard gate above passes across all repea
 
 ## 5. Decisions for Stephen (in this order)
 
+**Answered** by Stephen in session on 2026-11-05 ("for decisions i accept your recommends"): 1(a) values and rules as proposed, 2(a) P-6 yes, 3(a) a third pilot member judges with Demo and Stephen under owner routing, 4(a) all three routes on the pilot preview. An analyst session records the decision rows and freezes `contract-v0.1.md` and `thresholds-v0.1.json` with their hashes (`eval-contract-record`). The third judge is still to be named (`judge-x`).
+
 1. **Freeze the contract with the values in §2 and the rules in §3.** Options: (a) as proposed (recommended); (b) as proposed with named changes; (c) stricter quality (rubric ≥ 3.0, honesty 1.0), which risks no eligible profile and AI staying off.
 2. **P-6: does the connector send the draft's field schema to the runtime** (Ollama `format` as a JSON schema, LM Studio `response_format` with `json_schema`)? This changes the product's request, so it is decided before the runs. Options: (a) yes (recommended): the dry-run model returned 0 of 6 schema-valid proposals with plain JSON mode. Under DEC-093 every such proposal fails for a member, so without the schema a 100 % FX-07 floor will most likely leave no profile eligible. It is about 20 lines in `connector/adapters.ts` with tests, done before the runs. (b) No: measure the request as it is today and accept that FX-07 probably fails.
 3. **Judges.** Plan §4.3 and §4.8 (approved text) say judges are pilot members who never score their own workstation. Stephen owns two of the three evaluated workstations and Demo owns one, so neither can judge every item. Options:

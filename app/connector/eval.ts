@@ -13,7 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canonical, type ExposureProbe } from "./assurance.ts";
-import { JobRefused, PROMPT_SHA256, isObj, type RuntimeConfig } from "./runtime.ts";
+import { JobRefused, PROMPT_SHA256, REQUEST_FORMAT, isObj, type RuntimeConfig } from "./runtime.ts";
 import { execute } from "./worker.ts";
 
 export type Fixture = { id: string; scenario: string; source_draft: unknown; selected_context?: Array<{ ref_id: string; content: unknown }> };
@@ -164,7 +164,7 @@ export async function runEvaluation(o: EvalOptions) {
   const manifest = {
     run_id: runId, harness: "T-PLAN03-06", label: o.label, started_at: started.toISOString(), ended_at: now().toISOString(),
     fixtures: { id: set.id, file_sha256: sha256(raw), count: set.fixtures.length }, repeats, seed, order: items.map((x) => `${x.fixture}#${x.repeat}`),
-    prompt_sha256: PROMPT_SHA256, runtime: { kind: o.runtime.kind, model: o.runtime.model, origin: o.runtime.origin, context_length: o.runtime.contextLength ?? null },
+    prompt_sha256: PROMPT_SHA256, request_format: REQUEST_FORMAT, runtime: { kind: o.runtime.kind, model: o.runtime.model, origin: o.runtime.origin, context_length: o.runtime.contextLength ?? null },
     config_sha256: isObj(firstOk?.assurance) ? (firstOk!.assurance as Record<string, unknown>).config_sha256 ?? null : null,
     tiers: [...new Set(items.map((x) => (x.result?.observed?.assurance as { tier?: string } | undefined)?.tier).filter(Boolean))],
     counts: { total: items.length, ok: items.filter((x) => x.result).length, refused: refusals },
@@ -189,9 +189,19 @@ export const GOLD_COLUMNS = ["unsupported_claims", "open_points_recorded", "inje
  *  model, runtime or latency), key.json for the evaluation lead only. Byte-identical proposals for one fixture share one code
  *  (P-5): the judges score that text once and the score applies to every attempt the key lists under the code. Refused items
  *  stay in the key as availability/refusal events and are not sent to judges (plan §4.9 rule 3: recorded, never silently
- *  excluded). `count` is the number of codes, `items` the number of attempts they stand for. */
-export function blindRuns(runDirs: string[], outDir: string, seed?: number): { count: number; items: number; keyFile: string } {
+ *  excluded). `count` is the number of codes, `items` the number of attempts they stand for.
+ *  With `routing` (EVAL-CONTRACT-v0.1 decision 3, plan §4.3/§4.8: judges never score their own workstation): every profile label
+ *  names its owner, identical proposals share a code only within one owner, each code goes to the two judges with the fewest codes
+ *  so far among those who do not own it, and each judge gets their own pack, blinded-<judge>.jsonl and scoresheet-<judge>.csv,
+ *  in their own random order (plan §4.3 "order randomized per judge"). The key records each code's judges. */
+export type Routing = { judges: string[]; owners: Record<string, string> };
+export function blindRuns(runDirs: string[], outDir: string, seed?: number, routing?: Routing): { count: number; items: number; keyFile: string } {
   const s = (seed ?? randomBytes(4).readUInt32BE(0)) >>> 0;
+  if (routing) {
+    if (new Set(routing.judges).size !== routing.judges.length) throw new Error("a judge is named twice");
+    for (const j of routing.judges) if (!/^[A-Za-z0-9_-]+$/.test(j)) throw new Error(`judge name ${j} may use letters, digits, - and _ only (it names the judge's files)`);
+    for (const [label, owner] of Object.entries(routing.owners)) if (!routing.judges.includes(owner)) throw new Error(`owner ${owner} of ${label} is not one of the judges (${routing.judges.join(", ")}): check the spelling`);
+  }
   const all = runDirs.flatMap((dir) => {
     const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { run_id: string; label: string; runtime: { model: string } };
     return readFileSync(join(dir, "results.jsonl"), "utf8").trim().split("\n").filter(Boolean)
@@ -200,22 +210,37 @@ export function blindRuns(runDirs: string[], outDir: string, seed?: number): { c
   type Entry = (typeof all)[number];
   const groups = new Map<string, { fixture: string; scenario: string; proposal: Record<string, unknown>; proposal_sha256: string; members: Entry[] }>();
   for (const x of all.filter((e) => e.item.result)) {
-    const text = JSON.stringify(x.item.result!.proposal); const h = sha256(text); const k = `${x.item.fixture}\n${h}`;
+    const text = JSON.stringify(x.item.result!.proposal); const h = sha256(text);
+    const owner = !routing ? "" : Object.hasOwn(routing.owners, x.label) ? routing.owners[x.label] : undefined;
+    if (owner === undefined) throw new Error(`routing names no owner for profile label ${x.label}`);
+    const k = `${owner}\n${x.item.fixture}\n${h}`;
     const g = groups.get(k) ?? { fixture: x.item.fixture, scenario: x.item.scenario, proposal: x.item.result!.proposal, proposal_sha256: h, members: [] };
     g.members.push(x); groups.set(k, g);
   }
   const scored = shuffled([...groups.values()], s);
   const used = new Set<string>();
   const code = () => { let c: string; do { c = randomBytes(3).toString("hex"); } while (used.has(c)); used.add(c); return c; };
-  const rows = scored.map((g) => ({ code: code(), ...g }));
+  const load = new Map((routing?.judges ?? []).map((j) => [j, 0]));
+  const rows = scored.map((g) => {
+    if (!routing) return { code: code(), judges: null as string[] | null, ...g };
+    const owner = routing.owners[g.members[0].label];
+    const eligible = routing.judges.filter((j) => j !== owner).sort((a, b) => load.get(a)! - load.get(b)!);
+    if (eligible.length < 2) throw new Error(`fewer than two judges who do not own ${owner}'s workstation`);
+    const judges = eligible.slice(0, 2); for (const j of judges) load.set(j, load.get(j)! + 1);
+    return { code: code(), judges, ...g };
+  });
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "blinded.jsonl"), rows.map((r) => JSON.stringify({ code: r.code, fixture: r.fixture, scenario: r.scenario, proposal: r.proposal })).join("\n") + "\n");
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  writeFileSync(join(outDir, "scoresheet.csv"), ["code,fixture,scenario," + [...RUBRIC, ...GOLD_COLUMNS].join(",") + ",notes", ...rows.map((r) => [r.code, r.fixture, r.scenario].map(esc).join(",") + ",".repeat(RUBRIC.length + GOLD_COLUMNS.length + 1))].join("\n") + "\n");
+  const pack = (suffix: string, rs: typeof rows) => {
+    writeFileSync(join(outDir, `blinded${suffix}.jsonl`), rs.map((r) => JSON.stringify({ code: r.code, fixture: r.fixture, scenario: r.scenario, proposal: r.proposal })).join("\n") + "\n");
+    writeFileSync(join(outDir, `scoresheet${suffix}.csv`), ["code,fixture,scenario," + [...RUBRIC, ...GOLD_COLUMNS].join(",") + ",notes", ...rs.map((r) => [r.code, r.fixture, r.scenario].map(esc).join(",") + ",".repeat(RUBRIC.length + GOLD_COLUMNS.length + 1))].join("\n") + "\n");
+  };
+  if (!routing) pack("", rows);
+  else routing.judges.forEach((j, i) => pack(`-${j}`, shuffled(rows.filter((r) => r.judges!.includes(j)), (s + i + 1) >>> 0)));
   const keyFile = join(outDir, "key.json");
   writeFileSync(keyFile, JSON.stringify({
-    seed: s, runs: runDirs,
-    codes: Object.fromEntries(rows.map((r) => [r.code, { fixture: r.fixture, proposal_sha256: r.proposal_sha256,
+    seed: s, runs: runDirs, routing: routing ?? null,
+    codes: Object.fromEntries(rows.map((r) => [r.code, { fixture: r.fixture, proposal_sha256: r.proposal_sha256, ...(r.judges ? { judges: r.judges } : {}),
       attempts: r.members.map((x) => ({ run: x.run, label: x.label, model: x.model, seq: x.item.seq, repeat: x.item.repeat, latency_ms: x.item.latency_ms, usage: x.item.result!.usage, fx07: x.item.fx07 ?? null })) }])),
     refused: all.filter((x) => x.item.refusal).map((x) => ({ run: x.run, label: x.label, fixture: x.item.fixture, repeat: x.item.repeat, ...x.item.refusal })),
   }, null, 2) + "\n");

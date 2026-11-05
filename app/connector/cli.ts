@@ -10,9 +10,10 @@
 //   node connector/cli.ts eval <fixtures.json> <out dir> [--label L] [--repeats N] [--seed S]
 //                                                evaluation harness (T-PLAN03-06): synthetic fixtures through the job path,
 //                                                requests captured, results per profile; no server, no database
-//   node connector/cli.ts blind <out dir> <run dir> [<run dir> …] [--seed S]
+//   node connector/cli.ts blind <out dir> <run dir> [<run dir> …] [--seed S] [--judges A,B,X --owner <label>=<judge> …]
 //                                                merge runs into a blinded set for the judges plus the lead's key
 //   node connector/cli.ts score <key.json> <judge-a.csv> <judge-b.csv> <fixtures.json> <report.json> [--adjudication F] [--thresholds F]
+//                                                (routed key: score <key.json> <fixtures.json> <report.json> --judge NAME=FILE …)
 //                                                score the judges' sheets against the key, runs and captures (T-PLAN03-08);
 //                                                with the contract's thresholds file, the hard-gate verdict per profile label
 //
@@ -27,6 +28,9 @@ import { blindRuns, runEvaluation } from "./eval.ts";
 import { scoreEvaluation } from "./eval-score.ts";
 
 const flag = (argv: string[], name: string) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
+const flags = (argv: string[], name: string) => argv.flatMap((a, i) => (a === name && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
+/** NAME=VALUE pairs of a repeatable flag (--owner label=judge, --judge name=file). */
+const pairsOf = (argv: string[], name: string) => Object.fromEntries(flags(argv, name).map((p) => { const i = p.indexOf("="); if (i < 1) throw new Error(`${name} needs NAME=VALUE`); return [p.slice(0, i), p.slice(i + 1)]; }));
 const positional = (argv: string[]) => argv.filter((a, i) => !a.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--")));
 
 async function main(argv: string[]): Promise<number> {
@@ -34,14 +38,17 @@ async function main(argv: string[]): Promise<number> {
   if (cmd === "blind") {   // works on files only: no configuration, keychain or runtime needed
     const [, out, ...runs] = positional(argv);
     if (!out || !runs.length) { console.error("usage: blind <out dir> <run dir> [<run dir> …] [--seed S]"); return 2; }
-    const seed = flag(argv, "--seed"); const r = blindRuns(runs, out, seed ? Number(seed) : undefined);
+    const seed = flag(argv, "--seed"); const judges = flag(argv, "--judges");
+    const routing = judges ? { judges: judges.split(",").map((j) => j.trim()).filter(Boolean), owners: pairsOf(argv, "--owner") } : undefined;
+    const r = blindRuns(runs, out, seed ? Number(seed) : undefined, routing);
     console.log(`[connector] ${r.count} blinded items (${r.items} attempts; identical proposals share a code) written to ${out}; keep ${r.keyFile} away from the judges`);
     return 0;
   }
   if (cmd === "score") {   // files only, like blind
-    const [, keyFile, judgeA, judgeB, fixturesPath, outFile] = positional(argv);
-    if (!outFile) { console.error("usage: score <key.json> <judge-a.csv> <judge-b.csv> <fixtures.json> <report.json> [--adjudication F] [--thresholds F]"); return 2; }
-    const r = scoreEvaluation({ keyFile, judgeA, judgeB, fixturesPath, outFile, adjudication: flag(argv, "--adjudication"), thresholdsPath: flag(argv, "--thresholds") });
+    const named = pairsOf(argv, "--judge"); const routed = Object.keys(named).length > 0;
+    const p = positional(argv); const [keyFile, judgeA, judgeB, fixturesPath, outFile] = routed ? [p[1], undefined, undefined, p[2], p[3]] : p.slice(1);
+    if (!outFile || !fixturesPath) { console.error("usage: score <key.json> <judge-a.csv> <judge-b.csv> <fixtures.json> <report.json> | score <key.json> <fixtures.json> <report.json> --judge NAME=FILE … [--adjudication F] [--thresholds F]"); return 2; }
+    const r = scoreEvaluation({ keyFile, judgeA, judgeB, judgeSheets: routed ? named : undefined, fixturesPath, outFile, adjudication: flag(argv, "--adjudication"), thresholdsPath: flag(argv, "--thresholds") });
     for (const p of r.profiles) console.log(`[connector] ${p.label}: ${p.verdict ? `eligible ${p.verdict.eligible}; failed ${p.verdict.failed.join(" ") || "none"}; undecided ${p.verdict.undecided.join(" ") || "none"}` : "no thresholds given"}`);
     console.log(`[connector] ${r.pending_adjudication.length} item(s) wait for the adjudicator; report written to ${outFile}`);
     return r.pending_adjudication.length ? 3 : 0;
