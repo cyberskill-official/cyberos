@@ -158,13 +158,13 @@ export const DISCOVERY_FIELDS = {
 } as const;
 const MAX_ISSUES = 10;
 
+/** Which answer format the connector requests; recorded in each evaluation run's manifest, so runs made before and after a change
+ *  of request are told apart (P-6: before it, plain JSON mode). */
+export const REQUEST_FORMAT = "draft-shape-json-schema";
 /** The JSON schema of the answer the runtime is asked for (P-6, decided 2026-11-05): one object whose proposal has the draft's
  *  shape under the rule proposalShapeIssues checks. Every draft field is required; a discovery field the draft lacks may be
  *  added; other fields keep the draft's JSON type; nothing else is allowed. The runtime constrains its output to it (LM Studio
  *  response_format json_schema, Ollama format), and the answer is still checked afterwards, so the schema never widens the rule. */
-/** Which answer format the connector requests; recorded in each evaluation run's manifest, so runs made before and after a change
- *  of request are told apart (P-6: before it, plain JSON mode). */
-export const REQUEST_FORMAT = "draft-shape-json-schema";
 export function proposalSchema(draft: unknown): Record<string, unknown> {
   const d = isObj(draft) ? draft : {};
   const str = { type: "string" };

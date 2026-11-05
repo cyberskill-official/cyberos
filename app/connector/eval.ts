@@ -199,6 +199,7 @@ export function blindRuns(runDirs: string[], outDir: string, seed?: number, rout
   const s = (seed ?? randomBytes(4).readUInt32BE(0)) >>> 0;
   if (routing) {
     if (new Set(routing.judges).size !== routing.judges.length) throw new Error("a judge is named twice");
+    for (const j of routing.judges) if (!/^[A-Za-z0-9_-]+$/.test(j)) throw new Error(`judge name ${j} may use letters, digits, - and _ only (it names the judge's files)`);
     for (const [label, owner] of Object.entries(routing.owners)) if (!routing.judges.includes(owner)) throw new Error(`owner ${owner} of ${label} is not one of the judges (${routing.judges.join(", ")}): check the spelling`);
   }
   const all = runDirs.flatMap((dir) => {
@@ -210,7 +211,7 @@ export function blindRuns(runDirs: string[], outDir: string, seed?: number, rout
   const groups = new Map<string, { fixture: string; scenario: string; proposal: Record<string, unknown>; proposal_sha256: string; members: Entry[] }>();
   for (const x of all.filter((e) => e.item.result)) {
     const text = JSON.stringify(x.item.result!.proposal); const h = sha256(text);
-    const owner = routing ? routing.owners[x.label] : "";
+    const owner = !routing ? "" : Object.hasOwn(routing.owners, x.label) ? routing.owners[x.label] : undefined;
     if (owner === undefined) throw new Error(`routing names no owner for profile label ${x.label}`);
     const k = `${owner}\n${x.item.fixture}\n${h}`;
     const g = groups.get(k) ?? { fixture: x.item.fixture, scenario: x.item.scenario, proposal: x.item.result!.proposal, proposal_sha256: h, members: [] };

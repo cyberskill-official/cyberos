@@ -177,6 +177,9 @@ describe("scoring (T-PLAN03-08)", () => {
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route2"), 1, { judges: ["stephen", "demo"], owners: { "cand-S": "stephen" } })).toThrow(/fewer than two judges/);
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route3"), 1, { judges: ["a", "b", "c"], owners: {} })).toThrow(/names no owner for profile label cand-S/);
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route4"), 1, { judges: ["stephen", "demo", "x"], owners: { "cand-S": "Stephen" } })).toThrow(/owner Stephen of cand-S is not one of the judges/);
+    const C = await run("constructor", lmstudio(() => answer({ intent: "c" })));   // a label that is also an Object.prototype name
+    expect(() => blindRuns([C.runDir], join(dir, "blind-route6"), 1, { judges: ["stephen", "demo", "x"], owners: {} })).toThrow(/names no owner for profile label constructor/);
+    expect(() => blindRuns([S1.runDir], join(dir, "blind-route7"), 1, { judges: ["../up", "demo", "x"], owners: { "cand-S": "demo" } })).toThrow(/letters, digits/);
     expect(() => blindRuns([S1.runDir], join(dir, "blind-route5"), 1, { judges: ["stephen", "demo", "stephen"], owners: { "cand-S": "demo" } })).toThrow(/a judge is named twice/);
   });
 

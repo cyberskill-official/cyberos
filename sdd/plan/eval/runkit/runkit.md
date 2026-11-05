@@ -30,7 +30,7 @@ AI stays off and the catalog stays empty until step 12 (DEC-194).
 |---|---|---|
 | `npm run connector -- inspect` | Detects the route, labels the tier it reaches, prints the configuration digest | `tests/route_adapters.test.ts` |
 | `../sdd/plan/eval/runkit/run-route.sh <label> <out>` | Checks the fixture hash, runs inspect, then `eval` with 3 repeats in randomized order, Mac kept awake | `tests/eval_harness.test.ts` (the `eval` it wraps) |
-| `npm run connector -- blind <out> <run dir>… --judges stephen,demo,<x> --owner <label>=<judge> …` | Builds one blinded set for all profiles. Each code goes to two judges who do not own its workstation (decision 3). Each judge gets `blinded-<judge>.jsonl` and `scoresheet-<judge>.csv` in their own order; the lead keeps `key.json` | `tests/eval_harness.test.ts` |
+| `npm run connector -- blind <out> <run dir>… --judges stephen,demo,<x> --owner <label>=<judge> …` | Builds one blinded set for all profiles. Each code goes to two judges who do not own its workstation (decision 3). Each judge gets `blinded-<judge>.jsonl` and `scoresheet-<judge>.csv` in their own order; the lead keeps `key.json` | `tests/eval_harness.test.ts`, `tests/eval_score.test.ts` |
 | `npm run connector -- score <key> <fixtures> <report.json> --judge <name>=<file> … [--adjudication F] [--thresholds F]` | Scores the sheets against the key, runs and captures. Lists what waits for adjudication (exit 3). Gives each profile its hard-gate verdict under the frozen thresholds | `tests/eval_score.test.ts` |
 
 ## Steps

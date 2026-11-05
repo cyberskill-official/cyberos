@@ -146,7 +146,7 @@ export function scoreEvaluation(o: ScoreOptions) {
       if (!key.refused.some((r) => r.run === m.run_id && !OUTPUT_REFUSALS.has(r.reason)))
         throw new Error(`label ${label}: run ${m.run_id} has no availability event, so a later run of this label would be a selective re-run`);
       const last = all[all.length - 1].m.runtime;
-      if (m.runtime.kind !== last.kind || m.runtime.model !== last.model || m.runtime.origin !== last.origin || m.request_format !== all[all.length - 1].m.request_format || (m.config_sha256 && m.config_sha256 !== all[all.length - 1].m.config_sha256))   // a run with no answer has no digest
+      if (m.runtime.kind !== last.kind || m.runtime.model !== last.model || m.runtime.origin !== last.origin || m.request_format !== all[all.length - 1].m.request_format || (m.config_sha256 && all[all.length - 1].m.config_sha256 && m.config_sha256 !== all[all.length - 1].m.config_sha256))   // a run with no answer has no digest
         throw new Error(`label ${label}: runs ${m.run_id} and ${all[all.length - 1].m.run_id} are different routes under one label`);
     }
     const runs = all.slice(-1); const counted = runs[0].m.run_id as string;
