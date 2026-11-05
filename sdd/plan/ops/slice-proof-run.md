@@ -13,12 +13,18 @@ hand the results back for recording.
 
 | Run | Route | Recipe and contract | Manifest kind | Proves |
 |---|---|---|---|---|
-| 1 | A | `gen-draft-v1` | clean-regeneration | AC-32 clean isolated regeneration |
-| 2 | A | `gen-draft-v2` | repair | AC-33 the repaired conflict message survives regeneration (DEC-214) |
-| 3 | B | `gen-draft-v2` | handoff | AC-33 another local route, same contract, same checks |
+| 1 | B | `gen-draft-v1` | clean-regeneration | AC-32 clean isolated regeneration |
+| 2 | B | `gen-draft-v2` | repair | AC-33 the repaired conflict message survives regeneration (DEC-214) |
+| 3 | A | `gen-draft-v2` | handoff | AC-33 another local route, same contract, same checks |
+
+Runs 1 and 2 were first planned on route A. Its five attempts at run 1 on 2026-11-05 made no output (recorded in
+`sdd/records/evidence/source/2026-11-05/run-1/attempts.md`): the last cause, qwen3-coder writing a tool call as plain text
+under OpenCode, recurs at random. Route B's CLI (Aider) takes the model's files from its text reply and makes no tool
+calls, so runs 1 and 2 go to route B and route A does the handoff, run 3. The contracts name both routes, so nothing in
+them changes.
 
 A route is one coding CLI plus one local model (Ollama or LM Studio) at exact versions. Each route has a 2-day timebox
-(DEC-213). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
+(DEC-213), counted from its first attempt (route A: 2026-11-05 15:47 +07). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
 handed back, failed ones too (history is never deleted). If both routes fail, the fallback is cloud coding agents through a
 revision and Gate 1 (DEC-213), which is a decision, not a step here.
 
@@ -86,7 +92,8 @@ and approved again before any run). Then in `<ws>`, with the route's install com
 ```bash
 AGENT_INSTALL='<install command>' INFERENCE_PORT=11434 docker compose build
 ```
-Done when the `slice-proof-generator` image is built; it starts from the image digest in the contract (`<ws>/.env`).
+Done when the `slice-proof-generator` image is built; it starts from the image digest in the contract (`<ws>/.env`). Every
+workspace builds the image again under the same name, so the image always holds the route of the workspace you are in.
 
 **Step 7 — Observe the workspace before generating.** In `<ws>`, and note the models the inference server holds:
 ```bash
@@ -97,25 +104,35 @@ INFERENCE_PORT=11434 docker compose run --rm generator sh -c 'node /usr/local/bi
 ```
 (With LM Studio, use `lms ls` instead of `ollama list`.)
 Done when `<ws>/obs/before.json` shows `"registry": "unreachable …"`, `"internet": "unreachable …"`, `"inference": "reached (HTTP …)"`,
-the 7 inputs, and a `mounts` list with `/work/inputs` read-only (`ro`). If inference is unreachable, the inference server is
+the 7 inputs, and a `mounts` list with `/work/inputs` read-only (`ro`). Ollama answers `HTTP 403` here: it refuses the
+host name `relay`, so step 8 points the CLI at the relay's IP address. If inference is unreachable, the inference server is
 not running or listens on another port. If the registry or the internet is reached, stop: the isolation failed. The
 hash in `run.txt` shows later that `before.json` was not changed during generation.
 
-**Step 8 — Generate.** In `<ws>`, start the container and run the route's CLI inside it with the prompt in `/work/PROMPT.txt`:
+**Step 8 — Generate.** One command in `<ws>`, for the run's route, copied whole. It writes the start and end times into
+`run.txt`, the CLI's output into `cli-<route>.log`, runs the CLI with the text of `/work/PROMPT.txt` as its only
+instruction, and records what the run left in the home folder (the agent state REQ-SRC-05 asks to capture) in
+`obs/after.json` inside the same container. It needs no answer from you; do not add guidance of your own. The CLI is
+configured inside the container, so the settings below are part of the route: the model's temperature (0.2) and context
+(65,536 tokens) from the contract, the relay's IP address (Ollama refuses the name `relay`) and no terminal input (`-T`,
+`< /dev/null`; a CLI waiting on input would hang).
+
+Route B (Aider, devstral:24b). Aider is given the inputs as read-only files and edits through its text reply (`whole`
+format), with no tool calls. The lockfile is not given: it is 154 KB, about 45,000 tokens, and its packages are installed in
+`/work/node_modules`. Aider's chat, input and model logs go to `obs/`.
 ```bash
-INFERENCE_PORT=11434 docker compose run --rm generator bash
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route B" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent hosts relay | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/devstral:24b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /tmp/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/devstral:24b --model-settings-file /tmp/models.yml --edit-format whole --no-git --yes-always --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-b.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
-Inside: `cd /work/out`, then run the CLI with the model as the CLI's own documentation says (the inference server is at
-`$INFERENCE_URL`; `OLLAMA_HOST`, `OLLAMA_API_BASE` and `OPENAI_BASE_URL` are set to it), giving it the text of
-`/work/PROMPT.txt` as its instruction. Do not add guidance of your own beyond the prompt; if you must answer the CLI's
-questions, note each question and answer. Write the exact command line and start and end times into `<ws>/run.txt`.
-When the CLI is done, still inside the same container, record what the run left behind (the CLI's own files in the home
-folder are the agent state REQ-SRC-05 asks to capture), then leave:
+
+Route A (OpenCode, qwen3-coder:30b). OpenCode passes no context size, so start Ollama with `OLLAMA_CONTEXT_LENGTH=65536`
+first. OpenCode reads the inputs with tool calls; if the log ends on a tool call written as text (`<function=read>…`), the
+attempt made no output: it is handed back as it is, and the next attempt uses a new workspace.
 ```bash
-node /usr/local/bin/observe.mjs after > /work/obs/after.json
-exit
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route A" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent hosts relay | cut -d" " -f1); mkdir -p ~/.config/opencode; echo "{\"provider\":{\"ollama\":{\"npm\":\"@ai-sdk/openai-compatible\",\"options\":{\"baseURL\":\"http://$IP:11434/v1\"},\"models\":{\"qwen3-coder:30b\":{}}}},\"agent\":{\"build\":{\"temperature\":0.2}},\"permission\":{\"external_directory\":{\"/work/inputs/**\":\"allow\"}}}" > ~/.config/opencode/opencode.json; cd /work/out && opencode run -m ollama/qwen3-coder:30b "$(cat /work/PROMPT.txt)" < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-a.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
-Done when `ls <ws>/out` shows `migration.sql`, `route.ts` and `ConflictView.tsx`, and `<ws>/obs/after.json` exists.
+Done when `ls <ws>/out` shows `migration.sql`, `route.ts` and `ConflictView.tsx`, and `<ws>/obs/after.json` exists. Aider
+creates the three files empty before the model answers, so an empty file means the model wrote nothing for it; that is a
+result for step 10 too.
 
 **Step 9 — Check the observations.** Compare `home.listed` in `<ws>/obs/before.json` and `after.json`: files the CLI added
 (history, settings) are expected and recorded; anything that looks like memory or rules brought from outside is not, and is
@@ -129,8 +146,8 @@ SLICE_OUT=<ws>/out SLICE_RECIPE=<recipe> SLICE_RESULTS=<ws>/results.json npm run
 Done when `<ws>/results.json` exists. The command passes only when all five checks pass; a failure is a result too, with
 the reason in each check's `evidence`.
 
-**Step 11 — Hand back.** Tell the agent session the path `<ws>`. It reads `out/`, `results.json`, `obs/before.json`, `obs/after.json`,
-`contract.json` and `run.txt`, compares `results.json`'s `harness` hashes with the contract's deciding checks, hashes
+**Step 11 — Hand back.** Tell the agent session the path `<ws>`. It reads `out/`, `results.json`, `obs/` (the observations and
+the CLI's own logs), `cli-<route>.log`, `contract.json` and `run.txt`, compares `results.json`'s `harness` hashes with the contract's deciding checks, hashes
 everything, and records the run (it copies them to `sdd/records/evidence/source/<date>/run-<n>/`
 for custody; the database records wait for T-SETUP01-02). Do not edit anything in `<ws>/out` after step 10.
 

@@ -47,4 +47,4 @@ writeFileSync(join(dir, "contract.json"), approvedText);
 // docker compose reads .env: the images by the digests the contract names
 writeFileSync(join(dir, ".env"), `BASE_IMAGE=${approved.dependency_pins.toolchain.base_image}\nRELAY_IMAGE=${approved.dependency_pins.toolchain.relay_image}\n`);
 writeFileSync(join(dir, "PROMPT.txt"), `Read /work/inputs/app/generation/${name}.md and follow it exactly. Read only the files under /work/inputs. Write the three output files it names into /work/out.\n`);
-console.log(`workspace ready: ${dir}\n  inputs: ${built.allowed_inputs.length} files, hashes as in the approved contract\n  next: step 5 of sdd/plan/ops/slice-proof-run.md`);
+console.log(`workspace ready: ${dir}\n  inputs: ${built.allowed_inputs.length} files, hashes as in the approved contract\n  next: the build in step 6 of sdd/plan/ops/slice-proof-run.md`);
