@@ -119,20 +119,24 @@ configured inside the container, so the settings below are part of the route: th
 
 Route B (Aider, devstral:24b). Aider is given the inputs as read-only files and edits through its text reply (`whole`
 format), with no tool calls. The lockfile is not given: it is 154 KB, about 45,000 tokens, and its packages are installed in
-`/work/node_modules`. Aider's chat, input and model logs go to `obs/`.
+`/work/node_modules`, so the model is given 6 of the 7 inputs (the recording session notes it in the manifest). Lint and
+shell suggestions are off, so nothing but the prompt reaches the model. Aider's settings and its chat, input and model logs
+go to `obs/`.
 ```bash
-echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route B" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent hosts relay | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/devstral:24b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /tmp/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/devstral:24b --model-settings-file /tmp/models.yml --edit-format whole --no-git --yes-always --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-b.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route B" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/devstral:24b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /work/obs/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/devstral:24b --model-settings-file /work/obs/models.yml --edit-format whole --no-git --yes-always --no-auto-lint --no-suggest-shell-commands --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-b.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
 
-Route A (OpenCode, qwen3-coder:30b). OpenCode passes no context size, so start Ollama with `OLLAMA_CONTEXT_LENGTH=65536`
-first. OpenCode reads the inputs with tool calls; if the log ends on a tool call written as text (`<function=read>…`), the
+Route A (OpenCode, qwen3-coder:30b). OpenCode passes no context size, so Ollama must start with it: quit the Ollama app,
+run `launchctl setenv OLLAMA_CONTEXT_LENGTH 65536`, open the app again; during the run `ollama ps` shows `65536` under
+`CONTEXT`. OpenCode reads the inputs with tool calls; if the log ends on a tool call written as text (`<function=read>…`), the
 attempt made no output: it is handed back as it is, and the next attempt uses a new workspace.
 ```bash
-echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route A" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent hosts relay | cut -d" " -f1); mkdir -p ~/.config/opencode; echo "{\"provider\":{\"ollama\":{\"npm\":\"@ai-sdk/openai-compatible\",\"options\":{\"baseURL\":\"http://$IP:11434/v1\"},\"models\":{\"qwen3-coder:30b\":{}}}},\"agent\":{\"build\":{\"temperature\":0.2}},\"permission\":{\"external_directory\":{\"/work/inputs/**\":\"allow\"}}}" > ~/.config/opencode/opencode.json; cd /work/out && opencode run -m ollama/qwen3-coder:30b "$(cat /work/PROMPT.txt)" < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-a.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route A" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); mkdir -p ~/.config/opencode; echo "{\"provider\":{\"ollama\":{\"npm\":\"@ai-sdk/openai-compatible\",\"options\":{\"baseURL\":\"http://$IP:11434/v1\"},\"models\":{\"qwen3-coder:30b\":{}}}},\"agent\":{\"build\":{\"temperature\":0.2}},\"permission\":{\"external_directory\":{\"/work/inputs/**\":\"allow\"}}}" > ~/.config/opencode/opencode.json; cd /work/out && opencode run -m ollama/qwen3-coder:30b "$(cat /work/PROMPT.txt)" < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-a.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
 Done when `ls <ws>/out` shows `migration.sql`, `route.ts` and `ConflictView.tsx`, and `<ws>/obs/after.json` exists. Aider
 creates the three files empty before the model answers, so an empty file means the model wrote nothing for it; that is a
-result for step 10 too.
+result for step 10 too. Any other file under `out/` (the `out` list in `obs/after.json`) is not checked and is reported
+back with the run.
 
 **Step 9 — Check the observations.** Compare `home.listed` in `<ws>/obs/before.json` and `after.json`: files the CLI added
 (history, settings) are expected and recorded; anything that looks like memory or rules brought from outside is not, and is

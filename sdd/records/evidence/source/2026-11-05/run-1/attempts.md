@@ -16,6 +16,9 @@ Attempt 1 and 2 share one workspace (its `run.txt` holds a note line between the
 attempt 2's). Ollama's version is the inference
 server's, not part of the contract (the contract pins the model digest); it is noted in `run.txt` from run-1-a3 on.
 
+No attempt recorded the model's context: the contract's 65,536 tokens depend on Ollama's `OLLAMA_CONTEXT_LENGTH`, and
+whether it was set is not in `run.txt`. No attempt reached a point where the context mattered.
+
 Every `obs/before.json` showed the registry and the internet unreachable, inference reached (HTTP 403: Ollama refuses the
 Host header `relay`; the CLI is pointed at the relay's IP instead), the 7 inputs with the contract's hashes and
 `/work/inputs` read-only. Every `obs/after.json` lists only OpenCode's own files added to the home folder (its config,
