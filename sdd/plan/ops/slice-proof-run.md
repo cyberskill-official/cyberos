@@ -13,18 +13,18 @@ hand the results back for recording.
 
 | Run | Route | Recipe and contract | Manifest kind | Proves |
 |---|---|---|---|---|
-| 1 | B | `gen-draft-v1` | clean-regeneration | AC-32 clean isolated regeneration |
-| 2 | B | `gen-draft-v2` | repair | AC-33 the repaired conflict message survives regeneration (DEC-214) |
-| 3 | A | `gen-draft-v2` | handoff | AC-33 another local route, same contract, same checks |
+| 1 | A | `gen-draft-v1` | clean-regeneration | AC-32 clean isolated regeneration |
+| 2 | A | `gen-draft-v2` | repair | AC-33 the repaired conflict message survives regeneration (DEC-214) |
+| 3 | B | `gen-draft-v2` | handoff | AC-33 another local route, same contract, same checks |
 
-Runs 1 and 2 were first planned on route A. Its five attempts at run 1 on 2026-11-05 made no output (recorded in
-`sdd/records/evidence/source/2026-11-05/run-1/attempts.md`): the last cause, qwen3-coder writing a tool call as plain text
-under OpenCode, recurs at random. Route B's CLI (Aider) takes the model's files from its text reply and makes no tool
-calls, so runs 1 and 2 go to route B and route A does the handoff, run 3. The contracts name both routes, so nothing in
-them changes.
+Run 1's attempts so far are recorded in `sdd/records/evidence/source/2026-11-05/run-1/attempts.md`. Route A under
+OpenCode made no output in five attempts: qwen3-coder wrote its tool calls as plain text at random. Route B (Aider,
+devstral:24b) made output in two of three attempts, and each failed the checks on a different defect (1, 0 and 1 of 5
+passed). Contract revision r2 therefore runs route A's qwen3-coder under Aider too, which makes no tool calls; the routes
+differ by model. Runs 1 and 2 are on route A again, and route B does the handoff, run 3.
 
 A route is one coding CLI plus one local model (Ollama or LM Studio) at exact versions. Each route has a 2-day timebox
-(DEC-213), counted from its first attempt (route A: 2026-11-05 15:47 +07). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
+(DEC-213), counted from its first attempt (route A: 2026-11-05 15:47 +07, kept by revision r2; route B: 2026-11-05 23:04 +07). A run that fails its checks may be retried inside the timebox, each attempt in a new workspace; every attempt is
 handed back, failed ones too (history is never deleted). If both routes fail, the fallback is cloud coding agents through a
 revision and Gate 1 (DEC-213), which is a decision, not a step here.
 
@@ -71,14 +71,15 @@ the whole `…@sha256:…` text). Then `grep -c FILL ~/slice-proof/contract-gen-
 both files back and wait: the contracts and the deciding checks are approved and frozen before any generation (G3). The
 recording session keeps the approved files as evidence, `sdd/records/evidence/source/<date>/contract-gen-draft-v1.approved.json`
 and `-v2.approved.json` (never over the committed `contract-*.json`, which keep their `FILL:` values); use those files
-from here on. A filled value may be text or a number; the two image lines must be `…@sha256:` and 64 hex characters. Runs 2 and 3 share gen-draft-v2's contract, so
+from here on. A revision of the filled values is approved the same way and kept beside them with its number
+(`contract-gen-draft-v1.r2.approved.json`); the latest approved revision is the one to use. A filled value may be text or a number; the two image lines must be `…@sha256:` and 64 hex characters. Runs 2 and 3 share gen-draft-v2's contract, so
 they cite one digest.
 
 ## Each run (run 1, then 2, then 3)
 
 Commands run from the `app/` folder of a clone at the commit the contracts were approved on, unless the step says otherwise.
 In these steps `<recipe>` is `gen-draft-v1` for run 1 and `gen-draft-v2` for runs 2 and 3, `<approved>` is that recipe's
-approved contract file, `<ws>` is a new folder outside the repository (for example `~/slice-proof/run-1-a`), and the port is
+latest approved contract file, `<ws>` is a new folder outside the repository (for example `~/slice-proof/run-1-a5`; every attempt takes a new name), and the port is
 11434 for Ollama or 1234 for LM Studio.
 
 **Step 6 — Prepare the workspace and build the route's container.**
@@ -117,21 +118,22 @@ configured inside the container, so the settings below are part of the route: th
 (65,536 tokens) from the contract, the relay's IP address (Ollama refuses the name `relay`) and no terminal input (`-T`,
 `< /dev/null`; a CLI waiting on input would hang).
 
-Route B (Aider, devstral:24b). Aider is given the inputs as read-only files and edits through its text reply (`whole`
-format), with no tool calls. The lockfile is not given: it is 154 KB, about 45,000 tokens, and its packages are installed in
-`/work/node_modules`, so the model is given 6 of the 7 inputs (the recording session notes it in the manifest). Lint and
-shell suggestions are off, so the model gets no guidance beyond the prompt and Aider's own system prompts. Aider's settings and its chat, input and model logs
-go to `obs/`.
+Both routes run Aider 0.86.2 (contract revision r2); they differ by model. Aider is given the inputs as read-only files
+and edits through its text reply (`whole` format), with no tool calls. The lockfile is not given: it is 154 KB, about 45,000
+tokens, and its packages are installed in `/work/node_modules`, so the model is given 6 of the 7 inputs (the recording
+session notes it in the manifest). Lint and shell suggestions are off, so the model gets no guidance beyond the prompt and
+Aider's own system prompts. Aider's settings and its chat, input and model logs go to `obs/`. If the model writes to a
+path that is not one of the three files (for example the recipe, which is read-only), Aider stops before applying the
+rest: the attempt is handed back as it is.
+
+Route A (qwen3-coder:30b):
 ```bash
-echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route B" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/devstral:24b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /work/obs/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/devstral:24b --model-settings-file /work/obs/models.yml --edit-format whole --no-git --yes-always --no-auto-lint --no-suggest-shell-commands --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-b.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route A" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/qwen3-coder:30b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /work/obs/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/qwen3-coder:30b --model-settings-file /work/obs/models.yml --edit-format whole --no-git --yes-always --no-auto-lint --no-suggest-shell-commands --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-a.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
 
-Route A (OpenCode, qwen3-coder:30b). OpenCode passes no context size, so Ollama must start with it: quit the Ollama app,
-run `launchctl setenv OLLAMA_CONTEXT_LENGTH 65536`, open the app again; during the run `ollama ps` shows `65536` under
-`CONTEXT`. OpenCode reads the inputs with tool calls; if the log ends on a tool call written as text (`<function=read>…`), the
-attempt made no output: it is handed back as it is, and the next attempt uses a new workspace.
+Route B (devstral:24b):
 ```bash
-echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route A" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); mkdir -p ~/.config/opencode; echo "{\"provider\":{\"ollama\":{\"npm\":\"@ai-sdk/openai-compatible\",\"options\":{\"baseURL\":\"http://$IP:11434/v1\"},\"models\":{\"qwen3-coder:30b\":{}}}},\"agent\":{\"build\":{\"temperature\":0.2}},\"permission\":{\"external_directory\":{\"/work/inputs/**\":\"allow\"}}}" > ~/.config/opencode/opencode.json; cd /work/out && opencode run -m ollama/qwen3-coder:30b "$(cat /work/PROMPT.txt)" < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-a.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
+echo "start $(date '+%Y-%m-%d %H:%M:%S %z') route B" >> run.txt; INFERENCE_PORT=11434 docker compose run --rm -T generator bash -c 'IP=$(getent ahostsv4 relay | head -1 | cut -d" " -f1); printf "%s\n" "- name: ollama_chat/devstral:24b" "  edit_format: whole" "  use_temperature: 0.2" "  extra_params:" "    num_ctx: 65536" > /work/obs/models.yml; I=/work/inputs; cd /work/out && OLLAMA_API_BASE=http://$IP:11434 LITELLM_LOCAL_MODEL_COST_MAP=True aider --model ollama_chat/devstral:24b --model-settings-file /work/obs/models.yml --edit-format whole --no-git --yes-always --no-auto-lint --no-suggest-shell-commands --no-analytics --no-check-update --no-show-model-warnings --no-pretty --no-fancy-input --map-tokens 0 --chat-history-file /work/obs/aider-chat.md --input-history-file /work/obs/aider-input.txt --llm-history-file /work/obs/aider-llm.txt --read $I/app/generation/gen-draft-v*.md --read $I/sdd/specs/sdd-first-gui/spec.md --read $I/sdd/constitution.md --read $I/sdd/plan/architecture.md --read $I/app/generation/slice-proof/fixture/base.sql --read $I/app/package.json --message "$(cat /work/PROMPT.txt)" migration.sql route.ts ConflictView.tsx < /dev/null; node /usr/local/bin/observe.mjs after > /work/obs/after.json' 2>&1 | tee cli-b.log; echo "end $(date '+%Y-%m-%d %H:%M:%S %z')" >> run.txt
 ```
 Done when `ls <ws>/out` shows `migration.sql`, `route.ts` and `ConflictView.tsx`, and `<ws>/obs/after.json` exists. Aider
 creates the three files empty before the model answers, so an empty file means the model wrote nothing for it; that is a
