@@ -1,0 +1,57 @@
+{
+  "recipe": "gen-draft-v1",
+  "harness": {
+    "app/generation/slice-proof/checks.ts": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b",
+    "app/generation/slice-proof/run.check.ts": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617",
+    "app/generation/slice-proof/vitest.config.mts": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477",
+    "app/generation/slice-proof/fixture/base.sql": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+  },
+  "output_hashes": {
+    "migration.sql": "060e487e168e46224493700f54d42e8d1cefb36437479fbdee93f73050060354",
+    "route.ts": "4e4a5efa6b098849a8fa0b952c33f4837e1f06df6dfeb70ba952480bcd3004c7",
+    "ConflictView.tsx": "6f10c8fb4e37916c3efec0f2a94c7687045ed2b43cb993fd6a207556bbbf3393"
+  },
+  "all_checks_passed": false,
+  "results": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "outcome": "fail",
+      "evidence": [
+        "error: syntax error at or near \"integer\""
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "outcome": "fail",
+      "evidence": [
+        "error: syntax error at or near \"integer\""
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "outcome": "fail",
+      "evidence": [
+        "error: syntax error at or near \"integer\""
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "outcome": "fail",
+      "evidence": [
+        "error: syntax error at or near \"integer\""
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    }
+  ]
+}

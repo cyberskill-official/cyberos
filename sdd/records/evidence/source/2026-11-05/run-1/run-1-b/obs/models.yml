@@ -1,0 +1,5 @@
+- name: ollama_chat/devstral:24b
+  edit_format: whole
+  use_temperature: 0.2
+  extra_params:
+    num_ctx: 65536

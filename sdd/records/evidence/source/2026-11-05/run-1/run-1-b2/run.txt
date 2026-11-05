@@ -1,0 +1,15 @@
+b5bc07ca1da486365b938d0ab9c78353564ac606860a55a4b8b0f4efe469b56a  obs/before.json
+ollama version is 0.40.14
+NAME                ID              SIZE      MODIFIED     
+devstral:24b        9bd74193e939    14 GB     8 hours ago     
+qwen3-coder:30b     06c1097efce0    18 GB     27 hours ago    
+nimble:9b-q4_K_M    572f1f4c801d    5.6 GB    4 weeks ago     
+tev1:latest         4d24c6f6d61a    4.4 GB    4 weeks ago     
+start 2026-11-05 23:19:39 +0700 route B
+end 2026-11-05 23:38:55 +0700
+after:
+NAME                ID              SIZE      MODIFIED     
+devstral:24b        9bd74193e939    14 GB     8 hours ago     
+qwen3-coder:30b     06c1097efce0    18 GB     28 hours ago    
+nimble:9b-q4_K_M    572f1f4c801d    5.6 GB    4 weeks ago     
+tev1:latest         4d24c6f6d61a    4.4 GB    4 weeks ago     

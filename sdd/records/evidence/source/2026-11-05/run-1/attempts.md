@@ -1,4 +1,4 @@
-# Run 1 (gen-draft-v1), route A: five attempts in four workspaces, no output
+# Run 1 (gen-draft-v1), route A: five attempts in four workspaces, no output (attempts 1 to 5)
 
 Route A as approved: OpenCode 1.19.5, Ollama, qwen3-coder:30b (contract-gen-draft-v1.approved.json, sha256 6a3ceff4…,
 equal to `contract.json` in every workspace). Prepared from a clone detached at 47ce0c7e. Stephen ran each attempt; the
@@ -46,3 +46,65 @@ Files copied from `~/slice-proof/<workspace>/` (sha256):
     ee9d8babcc5b83463bab06b9e61c1e15cc8191dbcf73d85f4854c513717bef24  run-1-a3/obs/before.json
     3b681fa3a153f7ed3c43a0a0fe60270a58325899cb4cde6f671ec62ab69539fb  run-1-a4/obs/after.json
     544babbacc39c6bbbd5a5572bbf03288f69dfa7c668d88d2c6ef09904939e90c  run-1-a4/obs/before.json
+
+# Run 1 (gen-draft-v1), route B: three attempts, checks failed
+
+Route B as approved: Aider 0.86.2, Ollama 0.40.14, devstral:24b, temperature 0.2, context 65,536 (`obs/models.yml`;
+`ollama ps` showed `65536` during run-1-b). Step 8 as in the guide at PR #447 (5b0ac2dc), the same command each time.
+Prepared from the clone at 47ce0c7e with `contract-gen-draft-v1.approved.json`; the image was the same build each time
+(manifest 2ff688e2…). The harness hashes in every `results.json` equal the contract's deciding checks.
+
+| Attempt | Workspace | Start, end (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|
+| 6 | run-1-b | 23:04:26, 23:15:29 | 3 files, 6,890 bytes | 1 of 5 (conflict-ui) | `save_draft` declared `language sql` with a PL/pgSQL body: the migration fails (`syntax error at or near "integer"`) |
+| 7 | run-1-b2 | 23:19:39, 23:38:55 | 3 empty files | 0 of 5 | the reply first repeated the recipe under its own path; Aider's write to the read-only recipe failed and it stopped before applying the three files (their text is only in `cli-b.log`) |
+| 8 | run-1-b3 | 23:43:23, 23:52:50 | 3 files, 5,625 bytes | 1 of 5 (conflict-ui) | the content hash uses `digest()` of pgcrypto, which the base schema does not install; `createPutHandler` is `async`, so it returns a promise, not the handler |
+
+In every attempt `obs/before.json` showed the registry and the internet unreachable, inference reached (HTTP 403), the 7
+inputs with the contract's hashes and the inputs read-only; `out` in `obs/after.json` lists only the three files; the home
+folder gained only Aider's `.aider/analytics.json`, `.aider/installs.json` and its price-list cache. Aider tried once per
+attempt to fetch litellm's price list from raw.githubusercontent.com, refused by the sealed network. `ollama list` after
+each attempt showed the same four models as before.
+
+Stephen chose after attempt 8 (2026-11-05, "1"): route A's model under Aider (contract revision r2), see PRG-1636.
+
+Files copied from `~/slice-proof/<workspace>/`: `run.txt`, `cli-b.log`, `results.json`, `out/*`, `obs/models.yml`,
+`obs/aider-chat.md`, `obs/aider-input.txt`; `obs/before.json`, `obs/after.json` and `obs/aider-llm.txt` gzipped (`.gz`,
+`gzip -9n`; the observations list the home folder's 36,000 files of Aider's install). sha256 of the originals:
+
+    942a2928ba9b8b4decd534cbe51cc060f70b2f7cfd384a0661a75fbdfc9f95f1  run-1-b/run.txt
+    09ec207112a7c5590cc7e06ee5d1b1815ba29480d14adab96a8339e28f57bb55  run-1-b2/run.txt
+    de273e83a18f7181504f0e981bef9cc2a9992fab27e2f88a0a66ade899538130  run-1-b3/run.txt
+    442458fcd937ae9a2b714dd81ed160fa5c13c4713b31817ef908d9055e8c71fe  run-1-b/cli-b.log
+    ac32fe085fb4cabded9423096cf5b98600c9a3e6fe4a095876b022d278d0ddd9  run-1-b2/cli-b.log
+    ecea9bf2c82a3b242af5f3188f1c86019e88d82a1d60b310375353c490a2ea9a  run-1-b3/cli-b.log
+    27aa218a6219a4bc5b74a93591c62b8379b05f9568e4a28ad445fb8714d54109  run-1-b/results.json
+    cca3b804120df14bc4f9eefbf7a0cab7b40ef80a6574e848433210d37b7360fb  run-1-b2/results.json
+    256cc224cd5a16bd20dec75eb259b83423b3af2754e691d0d746fe6babdd9977  run-1-b3/results.json
+    6f10c8fb4e37916c3efec0f2a94c7687045ed2b43cb993fd6a207556bbbf3393  run-1-b/out/ConflictView.tsx
+    060e487e168e46224493700f54d42e8d1cefb36437479fbdee93f73050060354  run-1-b/out/migration.sql
+    4e4a5efa6b098849a8fa0b952c33f4837e1f06df6dfeb70ba952480bcd3004c7  run-1-b/out/route.ts
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-b2/out/ConflictView.tsx
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-b2/out/migration.sql
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-b2/out/route.ts
+    67ef6e8befd04dad13f72e3650c3f6d6770b7e93329746e25c38642a04ef3447  run-1-b3/out/ConflictView.tsx
+    c2c97073a131039a6f3c6240348d5bcebc6f14fd2ba33e1f6e197e68224df13e  run-1-b3/out/migration.sql
+    fa50ad23074fc2ac41ce6e0a3ad2053183e98493bf6f71bc1843b73fa803935c  run-1-b3/out/route.ts
+    a7334e53fa96ca21a02a29a6a8ea7611ac68c74fdf243d6a9b2214eb239a3e80  run-1-b/obs/after.json
+    94ef02a4b0eb2b230d06ad46498e32b33aef3c54da2039aeb59031982ad93a74  run-1-b/obs/aider-chat.md
+    2268ac1f83a855bc80067e6adbf39cf7b4b9fc8e0fef80b8fd6c4f75a9df9b66  run-1-b/obs/aider-input.txt
+    2eef0861208b05ab3c96099816571beb25894dd2ea5d61a69b77e523d1017eaf  run-1-b/obs/aider-llm.txt
+    5f87f6983ae4ee13630a8f75aa0f59ef6c0314633a66a618ad07936a09b795ce  run-1-b/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b/obs/models.yml
+    8cd142321cb15450f17f0328a9f02bbcf1166cea1731a9656f708b6ad3c1aad9  run-1-b2/obs/after.json
+    baa145bab93a9a1fa0865be2b25cfae05fc267a66ec64894cf76d1fda7b2f93f  run-1-b2/obs/aider-chat.md
+    8c9ac326f49643af3a54e4f948fc34012126d11eea63b0a7405adab7fcc8ae51  run-1-b2/obs/aider-input.txt
+    ca4565b65fc1a2f8177ae62c08fefda9dab3edf25228cb6e340235ef23c6bd50  run-1-b2/obs/aider-llm.txt
+    b5bc07ca1da486365b938d0ab9c78353564ac606860a55a4b8b0f4efe469b56a  run-1-b2/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b2/obs/models.yml
+    03aae7bc4bfd3853717f4ec7298cfce7c61f0b1937d4826e5b398a75558aa4ca  run-1-b3/obs/after.json
+    09558f10fad66a28faf92f4c61988a3ebd360c3b50d394253459a65a5471a8dd  run-1-b3/obs/aider-chat.md
+    c1b29ec558489f946b31b48161a7a5773435bec4164d5c700e0378134d6d5421  run-1-b3/obs/aider-input.txt
+    f2ef1a1288a6422e9bab8d3957ccb618244f63851671d1bf19fef9987c72398e  run-1-b3/obs/aider-llm.txt
+    09566bc89615ed896f820e804417327b494d1655d8801930a9734ae78d2ad5e5  run-1-b3/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b3/obs/models.yml
