@@ -1,0 +1,8 @@
+be56c3e3d51f34ad1939cb9e07a0ce84016b4ca111771c0985f03510576dedd4  obs/before.json
+NAME                ID              SIZE      MODIFIED     
+devstral:24b        9bd74193e939    14 GB     2 hours ago     
+qwen3-coder:30b     06c1097efce0    18 GB     21 hours ago    
+nimble:9b-q4_K_M    572f1f4c801d    5.6 GB    4 weeks ago     
+tev1:latest         4d24c6f6d61a    4.4 GB    4 weeks ago     
+start 2026-11-05 17:10:16 +0700
+end 2026-11-05 17:10:45 +0700

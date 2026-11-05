@@ -1,0 +1,80 @@
+{
+  "label": "after",
+  "at": "2026-11-05T10:10:45.223Z",
+  "user": 1001,
+  "mounts": [
+    "mac /work/PROMPT.txt virtiofs ro,relatime 0 0",
+    "mac /work/inputs virtiofs ro,relatime 0 0",
+    "mac /work/obs virtiofs rw,relatime 0 0",
+    "mac /work/out virtiofs rw,relatime 0 0"
+  ],
+  "inputs": [
+    {
+      "ref": "app/generation/gen-draft-v1.md",
+      "sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2"
+    },
+    {
+      "ref": "app/generation/slice-proof/fixture/base.sql",
+      "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+    },
+    {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49"
+    },
+    {
+      "ref": "app/package.json",
+      "sha256": "24ec677c69d61d56a0811dde33423153e4e855d59815a749be88222931886cb6"
+    },
+    {
+      "ref": "sdd/constitution.md",
+      "sha256": "76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62"
+    },
+    {
+      "ref": "sdd/plan/architecture.md",
+      "sha256": "2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029"
+    },
+    {
+      "ref": "sdd/specs/sdd-first-gui/spec.md",
+      "sha256": "08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370"
+    }
+  ],
+  "out": [],
+  "lockfile_sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49",
+  "home": {
+    "digest": "2e23c22b0d2ead597964c38932b654ace374d96578d5f1423ba8b7d146838e4f",
+    "files": 50,
+    "listed": [
+      ".bash_logout",
+      ".bashrc",
+      ".config/opencode/.gitignore",
+      ".config/opencode/opencode.json",
+      ".local/bin/opencode",
+      ".local/share/opencode/log/opencode.log",
+      ".local/share/opencode/opencode.db",
+      ".local/state/opencode/locks/f12c3e4b35f6e714ea269088841cb97c11046c6f.lock/heartbeat",
+      ".local/state/opencode/locks/f12c3e4b35f6e714ea269088841cb97c11046c6f.lock/meta.json",
+      ".profile"
+    ]
+  },
+  "network": {
+    "registry": "unreachable (EAI_AGAIN)",
+    "internet": "unreachable (EAI_AGAIN)",
+    "inference": "reached (HTTP 403)"
+  },
+  "env_names": [
+    "HOME",
+    "HOSTNAME",
+    "INFERENCE_URL",
+    "NODE_VERSION",
+    "OLDPWD",
+    "OLLAMA_API_BASE",
+    "OLLAMA_HOST",
+    "OPENAI_API_BASE",
+    "OPENAI_BASE_URL",
+    "PATH",
+    "PWD",
+    "SHLVL",
+    "YARN_VERSION",
+    "_"
+  ]
+}
