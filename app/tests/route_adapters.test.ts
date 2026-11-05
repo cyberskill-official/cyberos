@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:net";
 import { networkInterfaces } from "node:os";
 import { lmstudio, ollama, isCloudModelName, type Detection } from "../connector/adapters.ts";
 import { assess, canonical, configDigest, probeExposure } from "../connector/assurance.ts";
-import { JobRefused, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
+import { JobRefused, proposalSchema, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 
 type Route = (url: URL, init: RequestInit) => { status?: number; body: unknown };
 function fakeRuntime(routes: Record<string, Route>) {
@@ -93,11 +93,11 @@ describe("Ollama detection (plan §4.6: local manifest only, no :cloud, context 
     expect(d.model_local).toBe(false); expect(d.local_basis).toMatch(basis);
   });
   it("isCloudModelName", () => { expect(isCloudModelName("a:cloud")).toBe(true); expect(isCloudModelName("a:20b-cloud")).toBe(true); expect(isCloudModelName("gemma4:e4b")).toBe(false); });
-  it("the body is native, stateless, JSON-formatted, with num_ctx set explicitly and no tool fields", () => {
+  it("the body is native, stateless, constrained to the proposal schema (P-6), with num_ctx set explicitly and no tool fields", () => {
     const d = { context_length: 131072 } as Detection;
     const b = ollama.buildBody(neutral(OL), { source_draft: { intent: "v1" }, selected_context: [] }, { ...OL, contextLength: 16384 }, d);
     expect(Object.keys(b).sort()).toEqual(["format", "messages", "model", "options", "stream"]);
-    expect(b).toMatchObject({ stream: false, format: "json", options: { num_ctx: 16384, num_predict: 2048, temperature: 0 } });
+    expect(b).toMatchObject({ stream: false, format: proposalSchema({ intent: "v1" }), options: { num_ctx: 16384, num_predict: 2048, temperature: 0 } });
     expect(ollama.buildBody(neutral(OL), { source_draft: {}, selected_context: [] }, OL, { context_length: 4096 } as Detection).options).toMatchObject({ num_ctx: 4096 });
   });
   it("reads the answer with usage counts; refuses tool calls and non-JSON content", () => {

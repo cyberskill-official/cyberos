@@ -4,7 +4,9 @@
 // 2026-10-06: refused as invalid_output. The server's rule and the connector's rule give the same issues.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
-import { proposalShapeIssues } from "../connector/runtime.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildChatBody, proposalSchema, proposalShapeIssues, type NeutralRequest } from "../connector/runtime.ts";
 import { open, seed, U, type Db } from "./db";
 
 const T1 = { assurance: { tier: "T1" } };
@@ -71,5 +73,22 @@ describe("one rule in two places: the server's proposal_shape_issues and the con
     const sql = await rpc<string[]>("proposal_shape_issues", [JSON.stringify(proposal), JSON.stringify(d)]);
     expect([...sql].sort()).toEqual([...proposalShapeIssues(proposal, d)].sort());
     if (expected) expect([...sql].sort()).toEqual([...expected].sort());
+  });
+});
+
+// P-6 (decided 2026-11-05, EVAL-CONTRACT-v0.1 decision 2): the runtime is asked for the draft's shape as a JSON schema. For every
+// draft of the frozen fixture set the schema is FX-07's response_schema, and anything it admits passes the shape rule.
+describe("proposal schema sent to the runtime (P-6)", () => {
+  const frozen = JSON.parse(readFileSync(join(__dirname, "..", "..", "sdd", "plan", "eval", "fixtures.json"), "utf8")) as { response_schema: Record<string, unknown>; fixtures: Array<{ source_draft: unknown }> };
+  it("equals FX-07's response_schema for every frozen fixture draft", () => {
+    const { $schema: _s, $id: _i, ...fx07 } = frozen.response_schema;
+    for (const f of frozen.fixtures) expect(proposalSchema(f.source_draft)).toEqual(fx07);
+  });
+  it("other draft fields keep their JSON type; a discovery field the draft lacks may be added; the request carries it", () => {
+    const s = proposalSchema({ intent: "x", notes: { a: 1 }, extra: null }) as { properties: { proposal: { required: string[]; properties: Record<string, unknown> } } };
+    expect(s.properties.proposal.required).toEqual(["intent", "notes", "extra"]);
+    expect(s.properties.proposal.properties).toMatchObject({ notes: { type: "object" }, extra: { type: "null" }, plan_tasks: { type: "array", items: { type: "string" } } });
+    const body = buildChatBody({ limits: { max_output_tokens: 10 } } as NeutralRequest, { source_draft: { intent: "x" }, selected_context: [] }, { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "m" });
+    expect(body.response_format).toEqual({ type: "json_schema", json_schema: { name: "discovery_proposal", schema: proposalSchema({ intent: "x" }) } });
   });
 });

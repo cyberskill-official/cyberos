@@ -74,7 +74,7 @@ export function buildChatBody(req: NeutralRequest, material: Material, rt: Runti
     temperature: 0,
     stream: false,
     store: false,                                   // stateless: no runtime-side conversation storage (plan §4.6)
-    response_format: { type: "json_object" },
+    response_format: { type: "json_schema", json_schema: { name: "discovery_proposal", schema: proposalSchema(material.source_draft) } },
   };
   assertNoToolFields(body);
   return body;
@@ -157,6 +157,24 @@ export const DISCOVERY_FIELDS = {
   requirements: "string[]", acceptance_criteria: "string[]", plan_tasks: "string[]", non_goals: "string[]",
 } as const;
 const MAX_ISSUES = 10;
+
+/** The JSON schema of the answer the runtime is asked for (P-6, decided 2026-11-05): one object whose proposal has the draft's
+ *  shape under the rule proposalShapeIssues checks. Every draft field is required; a discovery field the draft lacks may be
+ *  added; other fields keep the draft's JSON type; nothing else is allowed. The runtime constrains its output to it (LM Studio
+ *  response_format json_schema, Ollama format), and the answer is still checked afterwards, so the schema never widens the rule. */
+export function proposalSchema(draft: unknown): Record<string, unknown> {
+  const d = isObj(draft) ? draft : {};
+  const str = { type: "string" };
+  const typed: Record<string, unknown> = {
+    string: str, "string[]": { type: "array", items: str },
+    "qa[]": { type: "array", items: { type: "object", additionalProperties: false, required: ["question", "answer"], properties: { question: str, answer: str } } },
+  };
+  const properties: Record<string, unknown> = {};
+  for (const [k, t] of Object.entries(DISCOVERY_FIELDS)) properties[k] = typed[t];
+  for (const [k, v] of Object.entries(d)) if (!Object.hasOwn(DISCOVERY_FIELDS, k)) properties[k] = { type: jsonType(v) };
+  return { type: "object", additionalProperties: false, required: ["proposal"],
+    properties: { proposal: { type: "object", additionalProperties: false, required: Object.keys(d), properties } } };
+}
 
 const jsonType = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v === "object" ? "object" : typeof v);
 const article = (t: string) => (/^[aeiou]/.test(t) ? `an ${t}` : `a ${t}`);
