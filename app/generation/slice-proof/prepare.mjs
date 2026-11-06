@@ -57,4 +57,4 @@ writeFileSync(join(dirname(dir), `${basename(dir)}.contract.json`), approvedText
 const git = (...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8" });
 git("init", "-q", "-b", "main"); git("add", "-A");
 git("-c", "user.name=slice-proof", "-c", "user.email=slice-proof@invalid", "commit", "-q", "-m", `slice proof workspace: ${name}, route ${routeId} (${route.model})`);
-console.log(`workspace ready: ${dir}\n  inputs: ${built.allowed_inputs.length} files, hashes as in the approved contract\n  route ${routeId}: ${route.model} in .claude/settings.json\n  commit ${git("rev-parse", "HEAD").trim()}\n  next: step 7 of sdd/plan/ops/slice-proof-run.md`);
+console.log(`workspace ready: ${dir}\n  inputs: ${built.allowed_inputs.length} files, hashes as in the approved contract\n  route ${routeId}: ${route.model} in .claude/settings.json\n  commit ${git("rev-parse", "HEAD").trim()}\n  next: step 6 of sdd/plan/ops/slice-proof-run.md (publish it)`);
