@@ -14,7 +14,7 @@
     },
     {
       "ref": "sdd/plan/architecture.md",
-      "sha256": "2f52906bed901e9896d4b91fcba46f60359d544b719516f0ce3396c57c1e5029",
+      "sha256": "5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537",
       "governs": "§§1-4"
     },
     {
@@ -45,76 +45,77 @@
     },
     "workspace": [
       {
-        "ref": "app/generation/slice-proof/workspace/Dockerfile",
-        "sha256": "02376a215f93ed4c4e89f61d71e95b65b0ec44f63b0673a2a3b823c8e8bf3676"
-      },
-      {
-        "ref": "app/generation/slice-proof/workspace/compose.yaml",
-        "sha256": "f3f89b36c92745172a5a0a78ef329b484cd12644faa05d42bb24c85a8d4737a6"
-      },
-      {
         "ref": "app/generation/slice-proof/workspace/observe.mjs",
         "sha256": "09f29a4bace25adcac131dd5612839befb1bb9143b94ebdd8770241a074f3a77"
       },
       {
         "ref": "app/generation/slice-proof/workspace/smoke.mjs",
         "sha256": "3f2db3419eccc3ab00404d1c7ff2808899876914f18e921c86f53838908c3c54"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/cloud/start.sh",
+        "sha256": "5f63260396c2c94df132c7f6c34744ea059565786f3a56af0f868b97160f0a20"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/cloud/PROMPT.md",
+        "sha256": "c1d1b560dd579aa577471eec4924e937ffaa0cb57e8f2a18c209414e2905e265"
       }
     ],
     "toolchain": {
-      "node": "24 (image node:24-bookworm-slim)",
-      "base_image": "FILL: node@sha256:… from docker image inspect node:24-bookworm-slim --format '{{index .RepoDigests 0}}'",
-      "relay_image": "FILL: alpine/socat@sha256:… from docker image inspect alpine/socat:1.8.0.3 --format '{{index .RepoDigests 0}}'"
+      "node": "the cloud VM's, recorded by start.sh (obs/node-version.txt)",
+      "cloud_vm": "Claude Code on the web's default environment image (Ubuntu 24.04), not pinnable"
     }
   },
   "profile_bounds": {
-    "reading": "DEC-213: an eligible local profile is a local route on synthetic or public inputs (DEC-019), without a catalog entry",
-    "cost_cap_usd": 0,
-    "locality": "Stephen's workstation; inference served on the host, reached only through the relay",
-    "inputs": "public (the specification set) and synthetic",
+    "reading": "DEC-227, DEC-228 (architecture v0.3 §8, Gate 1 DEC-229): cloud routes after both local routes failed run 1 (DEC-213, PRG-1653)",
+    "cost_basis": "Stephen's existing Claude Team plan, extra usage off for the runs, no marginal spend; DEC-021's USD 0 cap governs SDD's own AI requests, not external generation",
+    "data_terms": "Claude Team plan: no training on inputs or outputs (D-022)",
+    "locality": "Claude Code on the web; a new private workspace repository per attempt holding only the declared inputs, the checks the generator runs and .claude/settings.json",
+    "inputs": "public (the specification set) and synthetic; no secret in the workspace repository or the cloud environment",
     "timebox_days_per_route": 2,
     "routes": [
       {
-        "route": "A",
-        "harness": "FILL: coding CLI name",
-        "harness_version": "FILL: exact version",
-        "harness_install": "FILL: the AGENT_INSTALL command",
-        "runtime": "FILL: ollama or lmstudio",
-        "model": "FILL: model name and tag",
-        "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
+        "route": "C",
+        "harness": "Claude Code on the web (claude.ai/code), a fresh cloud session per attempt",
+        "harness_version": "not pinnable: recorded per run by start.sh (claude --version, obs/agent-version.txt) and disclosed in the manifest (DEC-228)",
+        "model": "FILL: exact model ID (for example claude-opus-5-5)",
+        "model_pinned_by": ".claude/settings.json of the workspace repository, written by prepare.mjs",
         "settings": {
-          "temperature": "FILL",
-          "context_tokens": "FILL",
-          "repair_rounds": "FILL: smoke-check rounds the harness allows (Aider: 3 built in)"
+          "smoke_check_runs_max": 8,
+          "temperature": "the agent's own, not settable",
+          "context": "the agent's own, not settable"
         }
       },
       {
-        "route": "B",
-        "harness": "FILL: coding CLI name",
-        "harness_version": "FILL: exact version",
-        "harness_install": "FILL: the AGENT_INSTALL command",
-        "runtime": "FILL: ollama or lmstudio",
-        "model": "FILL: model name and tag",
-        "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
+        "route": "D",
+        "harness": "Claude Code on the web (claude.ai/code), a fresh cloud session per attempt",
+        "harness_version": "not pinnable: recorded per run by start.sh (claude --version, obs/agent-version.txt) and disclosed in the manifest (DEC-228)",
+        "model": "FILL: exact model ID (for example claude-opus-5-5)",
+        "model_pinned_by": ".claude/settings.json of the workspace repository, written by prepare.mjs",
         "settings": {
-          "temperature": "FILL",
-          "context_tokens": "FILL",
-          "repair_rounds": "FILL: smoke-check rounds the harness allows (Aider: 3 built in)"
+          "smoke_check_runs_max": 8,
+          "temperature": "the agent's own, not settable",
+          "context": "the agent's own, not settable"
         }
       }
     ],
-    "fallback": "both routes fail: cloud coding agents through a revision and Gate 1 (DEC-213)"
+    "handoff": "route C runs 1 and 2, route D run 3 (another model, same contract and checks)"
   },
   "declared_network": [
     {
-      "kind": "image-build",
-      "ref": "Debian package mirror, https://registry.npmjs.org (npm ci of the pinned lockfile), the AGENT_INSTALL source",
-      "when": "docker compose build only; never during generation"
+      "kind": "package registry",
+      "ref": "https://registry.npmjs.org, the environment's custom allowlist and its only host",
+      "when": "start.sh (npm ci of the pinned lockfile); nothing else is installed"
     },
     {
       "kind": "inference",
-      "ref": "http://relay:${INFERENCE_PORT} -> host.docker.internal:${INFERENCE_PORT}",
-      "when": "generation; the generator's only network"
+      "ref": "the Anthropic API, the agent's own requests (reachable at every network level)",
+      "when": "generation"
+    },
+    {
+      "kind": "git",
+      "ref": "GitHub through Claude Code's GitHub proxy, independent of the allowlist: clone of the workspace repository, push of the session branch",
+      "when": "session start and end"
     }
   ],
   "deciding_checks": [
