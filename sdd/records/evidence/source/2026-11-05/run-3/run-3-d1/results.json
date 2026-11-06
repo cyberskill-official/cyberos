@@ -1,0 +1,57 @@
+{
+  "recipe": "gen-draft-v2",
+  "harness": {
+    "app/generation/slice-proof/checks.ts": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b",
+    "app/generation/slice-proof/run.check.ts": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617",
+    "app/generation/slice-proof/vitest.config.mts": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477",
+    "app/generation/slice-proof/fixture/base.sql": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+  },
+  "output_hashes": {
+    "migration.sql": "62abbba79703d6b82c5f29f1d3abc6e8cf23c1f2b8616ec2bf9082d6c975ee7b",
+    "route.ts": "308e133aec4cbb67256f56c20da88377e9d4a1211a23c48812ae6b3a1280e274",
+    "ConflictView.tsx": "d5c05319d3c98308207115522fe393577d1e82033d1a6111613383ce8c906878"
+  },
+  "all_checks_passed": true,
+  "results": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    }
+  ]
+}
