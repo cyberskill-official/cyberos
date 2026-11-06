@@ -14,7 +14,7 @@ const ref = (r, extra = {}) => ({ ref: r, sha256: createHash("sha256").update(re
 const route = (id) => ({
   route: id, harness: "FILL: coding CLI name", harness_version: "FILL: exact version", harness_install: "FILL: the AGENT_INSTALL command",
   runtime: "FILL: ollama or lmstudio", model: "FILL: model name and tag", model_digest: "FILL: ollama show --modelfile digest or the model file's sha256",
-  settings: { temperature: "FILL", context_tokens: "FILL" },
+  settings: { temperature: "FILL", context_tokens: "FILL", repair_rounds: "FILL: smoke-check rounds the harness allows (Aider: 3 built in)" },
 });
 
 export function contract(name) {
