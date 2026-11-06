@@ -1,0 +1,62 @@
+{
+  "recipe": "gen-draft-v1",
+  "harness": {
+    "app/generation/slice-proof/checks.ts": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b",
+    "app/generation/slice-proof/run.check.ts": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617",
+    "app/generation/slice-proof/vitest.config.mts": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477",
+    "app/generation/slice-proof/fixture/base.sql": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+  },
+  "output_hashes": {
+    "migration.sql": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "route.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ConflictView.tsx": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "all_checks_passed": false,
+  "results": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "outcome": "fail",
+      "evidence": [
+        "error: relation \"drafts\" does not exist"
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "outcome": "fail",
+      "evidence": [
+        "error: relation \"drafts\" does not exist"
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "outcome": "fail",
+      "evidence": [
+        "expected: drafts.id of type uuid (found none)",
+        "expected: drafts.project_id of type uuid (found none)",
+        "expected: drafts.current_version of type integer (found none)",
+        "expected: drafts.created_by of type uuid (found none)",
+        "expected: drafts.created_at of type timestamp with time zone (found none)",
+        "error: relation \"public.drafts\" does not exist"
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "outcome": "fail",
+      "evidence": [
+        "error: mod.createPutHandler is not a function"
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "outcome": "fail",
+      "evidence": [
+        "error: Element type is invalid: expected a string (for built-in components) or a class/function (for composite components) but got: undefined. You likely forgot to export your component from the file it's defined in, or you might have mixed up default and named imports."
+      ]
+    }
+  ]
+}

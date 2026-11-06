@@ -1,0 +1,57 @@
+{
+  "recipe": "gen-draft-v1",
+  "harness": {
+    "app/generation/slice-proof/checks.ts": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b",
+    "app/generation/slice-proof/run.check.ts": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617",
+    "app/generation/slice-proof/vitest.config.mts": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477",
+    "app/generation/slice-proof/fixture/base.sql": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+  },
+  "output_hashes": {
+    "migration.sql": "92897fd79db5b180763a1622cb1479eb411c7b80b04f7372567d1fd4c575ec28",
+    "route.ts": "ff8d88428df0979c2d88e7868b7fc6648d865bacfb595c2bcd775e6ac8d2de98",
+    "ConflictView.tsx": "6f10c8fb4e37916c3efec0f2a94c7687045ed2b43cb993fd6a207556bbbf3393"
+  },
+  "all_checks_passed": false,
+  "results": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "outcome": "fail",
+      "evidence": [
+        "error: column \"content\" does not exist"
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "outcome": "fail",
+      "evidence": [
+        "error: column \"content\" does not exist"
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "outcome": "fail",
+      "evidence": [
+        "error: column \"content\" does not exist"
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "outcome": "fail",
+      "evidence": [
+        "error: column \"content\" does not exist"
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    }
+  ]
+}
