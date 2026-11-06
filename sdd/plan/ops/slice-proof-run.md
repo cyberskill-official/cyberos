@@ -64,7 +64,7 @@ Done when the environment shows Custom with that one host.
 approved by Stephen on 2026-11-06 (PRG-1665) and stored as
 `sdd/records/evidence/source/2026-11-05/contract-gen-draft-v1.r5.approved.json` and `-v2.r5.approved.json`. Any later
 revision of the filled values is approved the same way and stored beside them with its number; the latest approved
-revision is the one to use, and the contracts and deciding checks are frozen before any generation (G3).
+revision is the one to use (r6 from 2026-11-06, PRG-1668: the observe.mjs fix after run 1 attempt 14, models as r5), and the contracts and deciding checks are frozen before any generation (G3).
 
 ## Each run (run 1, then 2, then 3)
 

@@ -234,3 +234,27 @@ Files copied from `~/slice-proof/run-1-b6/` as for route B (sha256 of the origin
     cc54f8e81ac4fc32d2bc51a8de69fffddcb2e511c76bf1d077983c7a516a5efa  run-1-b6/obs/aider-llm.txt
     98a426673b784a9870d7273ee786f6cfefb5fe7a5539516be7364f1a95ec1e36  run-1-b6/obs/before.json
     ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b6/obs/models.yml
+
+# Run 1 (gen-draft-v1) under contract r5: attempt 14, stopped in start.sh before generation
+
+Contract revision r5 (approved 2026-11-06, PRG-1665): cloud route C, Claude Code on the web with `claude-opus-5-5`
+pinned in the workspace repository's `.claude/settings.json`. Prepared from d077bd72 (PR #457) with
+`contract-gen-draft-v1.r5.approved.json` (a22ecdf1…); workspace commit f11ceb2b, published as the private repository
+`cyberskill-official/slice-proof-run-1-c1`. Session https://claude.ai/code/session_01XSixGVtEmQfEqzHVtg2B7H, sent only
+the guide's one message; it pushed branch `claude/beautiful-keller-lo4t8y` (commit 36eb25c0, 2026-11-06T16:30:58Z).
+
+| Attempt | Workspace | Route | End (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|---|
+| 14 | run-1-c1 | C (claude-opus-5-5) | 2026-11-06 23:30:58 (push) | none | not run | harness: `start.sh` stopped at `node observe.mjs before` with ENOENT on a file under `/root/.npm/_cacache/tmp/`, which npm removed between observe.mjs listing `$HOME` and reading it; `/work` link and `npm ci` had worked |
+
+The session followed PROMPT.md step 1: on the failure it committed `obs/` as it was and pushed, and read neither the
+recipe nor the inputs, so no generation happened and the model's output is not judged. `obs/agent-version.txt` records
+Claude Code 2.1.318 and `obs/node-version.txt` v22.23.4; `obs/before.json` is empty (the crash came before any output).
+The fix is contract r6 (PRG-1668): observe.mjs leaves out files that vanish while it reads them and probes the Anthropic
+API when `INFERENCE_URL` is unset. The repository `slice-proof-run-1-c1` stays as it is.
+
+Files copied from branch `claude/beautiful-keller-lo4t8y` of that repository (sha256):
+
+    9d30587ab1d5620e3b0a96177dc1d5a79c78ccc2518e714823babbd7636efb3e  run-1-c1/obs/agent-version.txt
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-c1/obs/before.json
+    2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c1/obs/node-version.txt

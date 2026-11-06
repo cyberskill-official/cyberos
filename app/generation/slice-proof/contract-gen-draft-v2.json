@@ -46,7 +46,7 @@
     "workspace": [
       {
         "ref": "app/generation/slice-proof/workspace/observe.mjs",
-        "sha256": "09f29a4bace25adcac131dd5612839befb1bb9143b94ebdd8770241a074f3a77"
+        "sha256": "871ea782b0bceb2f668e041765d02e9d0544672298d80bce66bc5119d876a7b4"
       },
       {
         "ref": "app/generation/slice-proof/workspace/smoke.mjs",
