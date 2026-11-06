@@ -39,6 +39,8 @@ Write these three files into `/work/out`, with these exact names. Nothing else i
   `content_sha256 text not null` (lower-case hex SHA-256 of the content), `request_id uuid not null`,
   `created_by uuid not null`, `created_at timestamptz not null default now()`. At most one accepted row per
   (`draft_id`, `version`), enforced by the schema. Every save inserts a row; rows are never updated or deleted.
+  A `draft_versions` row is created with only `draft_id`, `project_id`, `kind`, `version`, `base_version`, `content`,
+  `content_sha256`, `request_id` and `created_by` given, so `id` and any further column are nullable or have a default.
 - Row-level security enabled on both tables; a `select` policy lets a caller read rows only when
   `is_current_member(project_id, auth.uid())`. No policy allows direct writes. `auth.uid()` is provided by the platform,
   which grants the table privileges to its client roles `anon` and `authenticated`, so row-level security is the control:
