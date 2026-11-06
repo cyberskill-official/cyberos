@@ -139,3 +139,60 @@ Files copied from `~/slice-proof/run-1-a5/` as for route B (sha256 of the origin
     760ff80eb11d2e877e1947e2ea59e4144a580fce33778dbbf054a0cb6ed513a8  run-1-a5/obs/aider-llm.txt
     d56b3440209d8a75e4c10a4732058c3331ea28f09be5adaaa5abb145df6baa21  run-1-a5/obs/before.json
     a7a3d9eb9c5a49a00d0556c19c899720e452d2823f9be35b49ea2f165c1e756b  run-1-a5/obs/models.yml
+
+# Run 1 (gen-draft-v1) under contract r3: attempts 10 to 12, checks failed
+
+Contract revision r3 (approved 2026-11-06, PRG-1641): r2 plus the generator smoke check (`workspace/smoke.mjs`), which
+Aider runs after each edit and hands back to the model up to three times. Prepared from the clone at fd79cd9e (PR #449)
+with `contract-gen-draft-v1.r3.approved.json`; the image was the same build each time (manifest 0fa41c67…). Step 8 as in
+the guide at that commit. The harness hashes in every `results.json` equal the contract's deciding checks.
+
+| Attempt | Workspace | Route | Start, end (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|---|
+| 10 | run-1-a6 | A (qwen3-coder:30b) | 2026-11-06 10:43:46, 10:48:52 | 3 empty files | 0 of 5 | Aider asked for four-backtick fences (the inputs hold three-backtick blocks); the model answered with three, so Aider found no file listing, applied nothing and printed no error; the smoke check never ran. Aider 0.86.2 has no option to set the fence |
+| 11 | run-1-b4 | B (devstral:24b) | 11:03:59, 11:31:30 | 3 files, 8,986 bytes | 1 of 5 (conflict-ui) | route.ts and ConflictView.tsx passed the smoke check at once; the migration's first fault (a missing sequence) was fixed in one round, then `save_draft` hashed `md5(content::text)` inside `values (…)`, where `content` is no column (it should hash `p_content`, and with SHA-256): `column "content" does not exist` through the three rounds |
+| 12 | run-1-b5 | B (devstral:24b) | 11:35:25, 11:58:59 | 3 files, 7,015 bytes | 1 of 5 (conflict-ui) | the same `md5(content::text)` fault from the first answer; each round added a `content` column to `drafts` instead, and the error stayed |
+
+Isolation held in all three (`obs/before.json`: registry and internet unreachable, inference reached with HTTP 403; `out`
+in `obs/after.json` lists only the three files; the home folder gained only Aider's `.aider/analytics.json`,
+`.aider/installs.json` and its price-list cache; `ollama list` the same four models before and after). Stephen chose after
+attempt 10 (2026-11-06, "1"): route B under r3; after attempt 11 ("1"): one more route B attempt, then hand run 1 back.
+
+Files copied from `~/slice-proof/<workspace>/` as for route B (sha256 of the originals):
+
+    88da9825ae645b6ee8063cdc6711c55532b8647b6a7d8ab746575cbaf10defcc  run-1-a6/run.txt
+    81c7c2923f19aed6ed43ceffd252d22143789d66dd244aaa56747e4db8ba6c85  run-1-a6/cli-a.log
+    cca3b804120df14bc4f9eefbf7a0cab7b40ef80a6574e848433210d37b7360fb  run-1-a6/results.json
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a6/out/ConflictView.tsx
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a6/out/migration.sql
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-a6/out/route.ts
+    c949e1eae95233bc1ce6e33b9624082a488f43dd53e3ca890249f28135934162  run-1-a6/obs/after.json
+    8feada4ed4cc08fb869d97284fc83414baa6a92e91cde481842de8eb33c21dd0  run-1-a6/obs/aider-chat.md
+    76cefcc8e6dd1c28fcddc51f5ca74ba9191e03526e14a3a2a84833833f8e3397  run-1-a6/obs/aider-input.txt
+    d9565d2e944f1eb11d94c3b86ccd34c144ad0564280f042b9afc2ec0ca798c24  run-1-a6/obs/aider-llm.txt
+    2b1d634450f2ef5fc5f5cd11406c813fec7c1ee69d7936f3048e5505e854b6e2  run-1-a6/obs/before.json
+    a7a3d9eb9c5a49a00d0556c19c899720e452d2823f9be35b49ea2f165c1e756b  run-1-a6/obs/models.yml
+    9b44478ea6b18de2beb0e8756697bd3b5981dbfba2eebcbd1787c7d5812e6f69  run-1-b4/run.txt
+    db0d39e7280496e9f035581477e250f186e96990ac5ede26f9756d9f98ee15eb  run-1-b4/cli-b.log
+    37de6a78348fbad34792be60082c6d3c7aacf53cf04e15b0df8ac981e1f53736  run-1-b4/results.json
+    6f10c8fb4e37916c3efec0f2a94c7687045ed2b43cb993fd6a207556bbbf3393  run-1-b4/out/ConflictView.tsx
+    92897fd79db5b180763a1622cb1479eb411c7b80b04f7372567d1fd4c575ec28  run-1-b4/out/migration.sql
+    ff8d88428df0979c2d88e7868b7fc6648d865bacfb595c2bcd775e6ac8d2de98  run-1-b4/out/route.ts
+    260c2ffbdb61ba58b1c90aaab22d23041aba6ec76a190e0bc153b400c64992b1  run-1-b4/obs/after.json
+    613391737344bbe21db8ba064535403aa3a655dd4d3014be43c39fcb4578178e  run-1-b4/obs/aider-chat.md
+    ee9ce6dd4983e862263c5a008beabc4462847aace1fbfc086ef84c5470e2c69a  run-1-b4/obs/aider-input.txt
+    0b9e0495576efc0e5537c2043d2da3a7d36019bfccac104c3857b8e7649e4fa5  run-1-b4/obs/aider-llm.txt
+    4452cc750396ab352a4d984f3c41afee0933374454b623fab56fbe8dd4001dbb  run-1-b4/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b4/obs/models.yml
+    3c19595e1f12a23144a46d8ee84b87620f40466137503b1fed6ba3117847a498  run-1-b5/run.txt
+    d9065d9023277fb47ea2e7b2aa563d214ce9b0daa01ef82e4fa2237beb4b349b  run-1-b5/cli-b.log
+    97e48495d61ed07a2c9f8d3139447c6fb8d19a532d68b0238fc65c231fb5ca45  run-1-b5/results.json
+    6f10c8fb4e37916c3efec0f2a94c7687045ed2b43cb993fd6a207556bbbf3393  run-1-b5/out/ConflictView.tsx
+    c8b723e715cc67fa85ee5370501788d272cce4cd36441d9735afa71b304f09d6  run-1-b5/out/migration.sql
+    fd6b301c452c1d98d56d05ff67fd6f4cb39920ad3bc9f927c902b913790ad5be  run-1-b5/out/route.ts
+    2932bd0a1a0c9f3cbbe51e2fcfe963576c610ac2a856398fbb111f62fa996c06  run-1-b5/obs/after.json
+    e1ccafb2c78b03fb7453538464cfaf47c57792e7b690b3da532d8e78307f65b5  run-1-b5/obs/aider-chat.md
+    d72af7d26aebb5744cd2ad56853d4e0744b6eccaf31a2f1cbf63a1086350fac2  run-1-b5/obs/aider-input.txt
+    ac2876a47ef0dda275c54ea2a9b11c0ceb3e808e5d9745d62b412288b9f6683e  run-1-b5/obs/aider-llm.txt
+    c5455b140c0bcc406e3355c095e0c0b27d698cfcee18ad902c8418df42d39ec3  run-1-b5/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b5/obs/models.yml

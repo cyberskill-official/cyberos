@@ -1,0 +1,13 @@
+2b1d634450f2ef5fc5f5cd11406c813fec7c1ee69d7936f3048e5505e854b6e2  obs/before.json
+NAME                ID              SIZE      MODIFIED     
+devstral:24b        9bd74193e939    14 GB     19 hours ago    
+qwen3-coder:30b     06c1097efce0    18 GB     39 hours ago    
+nimble:9b-q4_K_M    572f1f4c801d    5.6 GB    4 weeks ago     
+tev1:latest         4d24c6f6d61a    4.4 GB    4 weeks ago     
+start 2026-11-06 10:43:46 +0700 route A
+end 2026-11-06 10:48:52 +0700
+NAME                ID              SIZE      MODIFIED     
+devstral:24b        9bd74193e939    14 GB     20 hours ago    
+qwen3-coder:30b     06c1097efce0    18 GB     39 hours ago    
+nimble:9b-q4_K_M    572f1f4c801d    5.6 GB    4 weeks ago     
+tev1:latest         4d24c6f6d61a    4.4 GB    4 weeks ago     
