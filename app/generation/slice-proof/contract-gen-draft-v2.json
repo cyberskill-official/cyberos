@@ -84,7 +84,8 @@
         "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
         "settings": {
           "temperature": "FILL",
-          "context_tokens": "FILL"
+          "context_tokens": "FILL",
+          "repair_rounds": "FILL: smoke-check rounds the harness allows (Aider: 3 built in)"
         }
       },
       {
@@ -97,7 +98,8 @@
         "model_digest": "FILL: ollama show --modelfile digest or the model file's sha256",
         "settings": {
           "temperature": "FILL",
-          "context_tokens": "FILL"
+          "context_tokens": "FILL",
+          "repair_rounds": "FILL: smoke-check rounds the harness allows (Aider: 3 built in)"
         }
       }
     ],
