@@ -258,3 +258,58 @@ Files copied from branch `claude/beautiful-keller-lo4t8y` of that repository (sh
     9d30587ab1d5620e3b0a96177dc1d5a79c78ccc2518e714823babbd7636efb3e  run-1-c1/obs/agent-version.txt
     e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  run-1-c1/obs/before.json
     2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c1/obs/node-version.txt
+
+# Run 1 (gen-draft-v1) under contract r6: attempts 15 and 16, checks failed (4 of 5)
+
+Contract revision r6 (approved 2026-11-06, PRG-1668): r5 with the observe.mjs fix. Both prepared from 9970f69b (PR #458)
+with `contract-gen-draft-v1.r6.approved.json` (fb76f3ea…), each published as its own private repository under
+cyberskill-official and run in a new Claude Code on the web session, environment `slice-proof`, model `claude-opus-5-5`,
+sent only the guide's one message. Deciding checks run from the clone at 9970f69b; the harness hashes in each
+`results.json` equal the contract's deciding checks. Attempt 16 is the retry Stephen chose (option A, 2026-11-07).
+
+| Attempt | Workspace | Route | Pushed (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|---|
+| 15 | run-1-c2 | C (claude-opus-5-5, Claude Code 2.1.318) | 2026-11-07 00:17:18, branch `claude/peaceful-noether-irmutx` 25ab4fd2, session_01XSixGW47bCq4e97TjieuYU | 3 files | 4 of 5 (ac08-race, ac02-denial, api-contract, conflict-ui) | schema-conformance: both probe inserts got 23502 (not null) |
+| 16 | run-1-c3 | C (claude-opus-5-5, Claude Code 2.1.319) | 2026-11-07 00:33:09, branch `claude/ecstatic-dirac-b2f372` 71cfe6d2, session_01XSixGWDKETzsKDoA744Xb2 | 3 files | 4 of 5 (as attempt 15) | as attempt 15 |
+
+Both migrations add `response jsonb not null` (no default) to `draft_versions`, where `save_draft` keeps the answer it
+returns to a repeated request id. The schema-conformance probe inserts rows with only the recipe's listed columns, so
+PostgreSQL refuses them for the missing `response` before the rules under test are reached; both migrations do declare
+`unique (draft_id, version)` and `check (kind in ('accepted', 'conflict'))`. The recipe asks for "at least" the listed
+columns and does not say an extra column must be nullable or defaulted (it says so only for `drafts`), while the check
+assumes it. The checks are frozen, so both attempts fail; the gap goes to an analyst (pending:slice-schema-gap).
+The smoke check passed on its first run in both. In attempt 16 the session also ran a test of its own "in a scratch
+folder outside the repository", which PROMPT.md did not ask for.
+
+Isolation as observed by observe.mjs: user root (0); no mount on /work (it is a link); registry reached (HTTP 200),
+internet unreachable (ENOTFOUND), Anthropic API reached (HTTP 404 on its root), the same before and after; inputs equal
+the contract's hashes before and after; lockfile unchanged; `out` holds only the three files; no environment variable
+added. Not as the profile assumed: `$HOME/.claude/plugins/synced/` held 10 of the account's claude.ai plugins
+(cowork-plugin-management, data, design, desktop-commander, engineering, enterprise-search, modern-web-guidance,
+pdf-viewer, product-management, productivity) with their skills and seven
+`.mcp.json` files, plus `$HOME/.claude/skills/synced`, before generation in both attempts. In attempt 15 the home gained
+`.claude-server-commander/config.json`, the Desktop Commander MCP server's config, so that server started; attempt 16's
+home already held that file before generation, so the cloud home carried state from one session to the next. Whether
+either session used a plugin's skill or tool is not visible here; the session transcripts are at the URLs above
+(pending:slice-cloud-plugins).
+
+Files copied from `~/slice-proof/<ws>/` (sha256 of the originals; `before.json` and `after.json` stored gzipped):
+
+    5a9ca3b133b4d0e97e459b2ba45942f12a8afc45ee0bf36d2071a2bcc98345f1  run-1-c2/results.json
+    59f9b3bb18e4fd415f74864d943c8ad0a19e406f735f75cf45d740c7c88598e7  run-1-c2/out/ConflictView.tsx
+    bf1390d5961597b4fa92ff66151b50b6626703b9fa014886b03ead2dcc35e3ec  run-1-c2/out/migration.sql
+    c5b98324af30c0823375d22b77d583881be3219845b36d7e5c23b1198d0e9ba4  run-1-c2/out/route.ts
+    59a4fb51c3bcf65e4d33ac899241995daa11a74d9636076892b1891dec2c902e  run-1-c2/obs/after.json
+    9d30587ab1d5620e3b0a96177dc1d5a79c78ccc2518e714823babbd7636efb3e  run-1-c2/obs/agent-version.txt
+    ba353f39feb75d0b134d1e6ef9c234ddaf511845fda26ae47d55540b1c6159cd  run-1-c2/obs/before.json
+    167a74c5527c31f777795a311abf9a9fdba0f309feaa954e7770da5b46eb84d8  run-1-c2/obs/before.sha256
+    2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c2/obs/node-version.txt
+    b76d89d8485c3429ea844b329efe938b064e5dff4718ee45fc1e88a0729b6b87  run-1-c3/results.json
+    d6e86b51f6c5b5f24aa2d474123867a8d699eef019a591ee8ea91cd0c528418a  run-1-c3/out/ConflictView.tsx
+    5bb83dbc570eecf962c5daf53b61fa21fe91af8e1af34270636ed9a47821d07b  run-1-c3/out/migration.sql
+    acd4fecfb53af510e5d11da9163a4a80b8971434be82be7dc44be693539bfbba  run-1-c3/out/route.ts
+    d6d683ab8a42a797bac51c574eed0ad948c921dd87bac6f85b9213795f5e98d0  run-1-c3/obs/after.json
+    436993c82c32c651c5957af31cc18b239e42a3abdc1fed5a8a6dfae5c0e85ccf  run-1-c3/obs/agent-version.txt
+    ad68bf9e8542ada95fa5e27bf467654e9e014c7ab97ac3a2be7130811badbf90  run-1-c3/obs/before.json
+    1595b593f890b19d6f73176ae0712069175a8a1d081de7664dc286755896a557  run-1-c3/obs/before.sha256
+    2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c3/obs/node-version.txt
