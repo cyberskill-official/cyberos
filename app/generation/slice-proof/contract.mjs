@@ -2,6 +2,7 @@
 // the files at the current commit: every hash computed, nothing typed by hand. From revision r5 the routes are cloud
 // routes (DEC-227, DEC-228; architecture v0.3 §8): Claude Code on the web, two different models, each `FILL:` model ID
 // named by Stephen; the contract is approved and frozen only after that. r1 to r4 (local routes) stay as approved files.
+// r7: the recipes say a draft_versions row is created with only the listed columns given (DEC-230).
 // r6: observe.mjs skips files that vanish while it reads $HOME (run 1 attempt 14 stopped there) and probes the Anthropic API.
 //   node generation/slice-proof/contract.mjs gen-draft-v1|gen-draft-v2 [--write]   (prints, or writes contract-<name>.json)
 // prepare.mjs refuses a run when a committed contract file differs from what this builds at the checked-out commit.

@@ -1,6 +1,6 @@
 {
   "name": "gen-draft-v1",
-  "recipe_sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
+  "recipe_sha256": "f4eae1094ff52c27ade8eaa23aafdff6c801f6d646e56283fd97aa3580cb7aa5",
   "allowed_inputs": [
     {
       "ref": "sdd/specs/sdd-first-gui/spec.md",
@@ -19,7 +19,7 @@
     },
     {
       "ref": "app/generation/gen-draft-v1.md",
-      "sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
+      "sha256": "f4eae1094ff52c27ade8eaa23aafdff6c801f6d646e56283fd97aa3580cb7aa5",
       "governs": "the recipe"
     },
     {
