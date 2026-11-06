@@ -1,0 +1,3 @@
+
+# 2026-11-06 06:08:22.652213
++Read /work/inputs/app/generation/gen-draft-v1.md and follow it exactly. Read only the files under /work/inputs. Write the three output files it names into /work/out.

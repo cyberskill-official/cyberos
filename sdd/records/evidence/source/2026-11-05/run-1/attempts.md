@@ -196,3 +196,41 @@ Files copied from `~/slice-proof/<workspace>/` as for route B (sha256 of the ori
     ac2876a47ef0dda275c54ea2a9b11c0ceb3e808e5d9745d62b412288b9f6683e  run-1-b5/obs/aider-llm.txt
     c5455b140c0bcc406e3355c095e0c0b27d698cfcee18ad902c8418df42d39ec3  run-1-b5/obs/before.json
     ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b5/obs/models.yml
+
+# Run 1 (gen-draft-v1) under contract r4: attempt 13, checks failed
+
+Contract revision r4 (approved 2026-11-06, PRG-1649): r3 with `repair_rounds` per route, so route B's Aider gets 8
+smoke-check rounds instead of 3 (DEC-226, option A, one attempt). Prepared from the clone at f35c64d8 (PR #452) with
+`contract-gen-draft-v1.r4.approved.json` (16fa6284…, equal to the workspace's `contract.json`); the image was the same
+build as attempts 10 to 12 (manifest 0fa41c67…). Step 8 as in the guide at that commit. The harness hashes in
+`results.json` equal the contract's deciding checks.
+
+| Attempt | Workspace | Route | Start, end (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|---|
+| 13 | run-1-b6 | B (devstral:24b) | 2026-11-06 13:08:21, 14:33:21 | 3 files, 6,308 bytes | 1 of 5 (conflict-ui) | the first answer tried to write `base.sql` under the read-only inputs (Errno 30) and left `out` empty; round 1 wrote the three files; from then the migration kept the `lower(md5(content::text))` fault of attempts 11 and 12 (`column "content" does not exist`, failing ac08-race, ac02-denial and schema-conformance) and route.ts imported `Response` from `next`, then answered with a `res.status(…)` handler (`res.status is not a function`, failing api-contract); rounds 2 to 8 changed neither error, and Aider stopped with "Only 8 reflections allowed" |
+
+After the last round Aider's chat summarizer timed out (600 s) and the process spun for about five minutes before it
+exited on its own at 14:33; nothing was stopped by hand. Stephen ran step 5 (`ollama list` and the deciding checks) at
+14:30, before the generation had ended, so in `run.txt` the second `ollama list` comes before the `end` line. The checks
+read only `out/`, whose files were last written by 14:12 and equal the `out` hashes in `obs/after.json`.
+
+Isolation held (`obs/before.json`: registry and internet unreachable, inference reached with HTTP 403; inputs, mounts
+and lockfile hash the same in `after.json`; `out` lists only the three files; the home folder gained only Aider's
+`.aider/analytics.json`, `.aider/installs.json` and its price-list cache; `ollama list` the same four models before and
+after). With attempt 13 the one extra route B attempt of DEC-226 is spent; the next step is option C, the DEC-213
+fallback.
+
+Files copied from `~/slice-proof/run-1-b6/` as for route B (sha256 of the originals):
+
+    5015151cde878b2e3b2deb862809032ef35de1dad51c844bd4652635ca8e7e8f  run-1-b6/run.txt
+    620061e6a87798c4030e80aa6ee06c65868a840ef4f534e4bcf5ce4404b97cb4  run-1-b6/cli-b.log
+    fd0f68e5959449f4d096d5c48939a59d027447d9c4cd3a7b9575c94b8e817c87  run-1-b6/results.json
+    06ea9450f4313a26fcf8ff5e7f3d4116c674756694c0bad988fe3f8d329371da  run-1-b6/out/ConflictView.tsx
+    25c32e6a3f678f654d323639852dcace195f4f21af11c7cb08db95b35fab0bbc  run-1-b6/out/migration.sql
+    6a13be38eaa744ebeb07d04b22dba14caa13b520d994cbea5b8c682affe45c4e  run-1-b6/out/route.ts
+    16a6348037a30459eb74fd85104faf02f27ac3ab73fe5852ccbd2c0035a9f570  run-1-b6/obs/after.json
+    edc7cd48578e81f16ba08a8c5326ce3eb962a49af2e3e0e1902d0951b601b518  run-1-b6/obs/aider-chat.md
+    6bdd0aabae72ad4d9f942f6dec425315858191b74acb7e1de1943224a26acfa9  run-1-b6/obs/aider-input.txt
+    cc54f8e81ac4fc32d2bc51a8de69fffddcb2e511c76bf1d077983c7a516a5efa  run-1-b6/obs/aider-llm.txt
+    98a426673b784a9870d7273ee786f6cfefb5fe7a5539516be7364f1a95ec1e36  run-1-b6/obs/before.json
+    ef6f4db8a47430c1b3c7c7d94ab94cfcbdf1f3218ff3df75a7a397d18af8aaeb  run-1-b6/obs/models.yml
