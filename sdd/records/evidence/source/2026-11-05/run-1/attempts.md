@@ -313,3 +313,41 @@ Files copied from `~/slice-proof/<ws>/` (sha256 of the originals; `before.json` 
     ad68bf9e8542ada95fa5e27bf467654e9e014c7ab97ac3a2be7130811badbf90  run-1-c3/obs/before.json
     1595b593f890b19d6f73176ae0712069175a8a1d081de7664dc286755896a557  run-1-c3/obs/before.sha256
     2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c3/obs/node-version.txt
+
+# Run 1 (gen-draft-v1) under contract r7: attempt 17, all five checks passed
+
+Contract revision r7 (approved 2026-11-07, PRG-1678; DEC-230): r6 with the recipe line that a `draft_versions` row is
+created with only the listed columns given. Prepared from 4545a241 (PR #461) with
+`contract-gen-draft-v1.r7.approved.json` (57cfd9b3…); workspace commit abae2183, private repository
+`cyberskill-official/slice-proof-run-1-c4`; new session https://claude.ai/code/session_01XSixGXY1QTwL4fRsqFQ3Wp, environment
+`slice-proof`, model `claude-opus-5-5`, sent only the guide's one message. Deciding checks run from the clone at
+4545a241; the harness hashes in `results.json` equal the contract's deciding checks, and its output hashes equal the
+`out` hashes in `obs/after.json`.
+
+| Attempt | Workspace | Route | Pushed (+07) | Output | Checks passed | Defect |
+|---|---|---|---|---|---|---|
+| 17 | run-1-c4 | C (claude-opus-5-5, Claude Code 2.1.319) | 2026-11-07 01:46:41, branch `claude/awesome-hopper-nuxiyh` 78516fd9 | 3 files | 5 of 5 | none |
+
+The migration keeps the `response` column of attempts 15 and 16, now nullable, as the recipe asks. The smoke check
+passed on its first run. Run 1 passes on its 17th attempt overall, the fourth on route C.
+
+Isolation as observed: user root (0); no mount on /work (a link); registry reached (HTTP 200), internet unreachable
+(ENOTFOUND), Anthropic API reached (HTTP 404), the same before and after; inputs equal the contract's hashes before and
+after; lockfile unchanged; `out` holds only the three files; the home gained, lost and changed no listed file; no
+environment variable added. After Stephen switched the synced plugins off (PRG-1679), the home before generation held
+one synced plugin, cowork-plugin-management (skills only, no `.mcp.json`), and five synced skills (docs, docx, pdf,
+pptx, xlsx), against 10 plugins, seven `.mcp.json` files and 28 synced skills in attempt 16; no Desktop Commander
+config was present, so no state carried over from the earlier sessions (pending:slice-cloud-plugins stays open for
+what remains).
+
+Files copied from `~/slice-proof/run-1-c4/` (sha256 of the originals; `before.json` and `after.json` stored gzipped):
+
+    b5640bd8e65db733217168798e708a336fff566ec927c885752e2fe4d66771da  run-1-c4/results.json
+    c0275972d1ac216e56e97261701fc986c204638a92c500d0afb364ec1a1aa2a5  run-1-c4/out/ConflictView.tsx
+    106bb50d729c76e0c3de61548f7946ad8618bf28691a6e2f5d3d98cb44320987  run-1-c4/out/migration.sql
+    b06b81b8838304d5f51c75cb6f3ab807d3b51102dbe735178f3791c459e41ba7  run-1-c4/out/route.ts
+    b9d26c63b56d60bcdfde79ceb60de061026388319492581c29bc92d354703816  run-1-c4/obs/after.json
+    436993c82c32c651c5957af31cc18b239e42a3abdc1fed5a8a6dfae5c0e85ccf  run-1-c4/obs/agent-version.txt
+    803476f89bad9b70baf9370b7304a3a166de42648ca27c36dddd49d6c062a3b6  run-1-c4/obs/before.json
+    a5e8eb25ec71ed78661ee996707b91b63ade5e00f18493859d99f8023abcfb48  run-1-c4/obs/before.sha256
+    2266957ed9a639bd7264d714bfa798a961510bf2e50695c668ab8fc0c3f4e906  run-1-c4/obs/node-version.txt
