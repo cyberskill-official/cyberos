@@ -1,0 +1,238 @@
+{
+  "name": "gen-draft-v1",
+  "recipe_sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
+  "allowed_inputs": [
+    {
+      "ref": "sdd/specs/sdd-first-gui/spec.md",
+      "sha256": "08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370",
+      "governs": "§3 J-02 (REQ-J02-01..05), §4 discovery group, §6 Save discovery/source draft, §13 Save conflict, §14"
+    },
+    {
+      "ref": "sdd/constitution.md",
+      "sha256": "76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62",
+      "governs": "C-07, C-08"
+    },
+    {
+      "ref": "sdd/plan/architecture.md",
+      "sha256": "5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537",
+      "governs": "§§1-4"
+    },
+    {
+      "ref": "app/generation/gen-draft-v1.md",
+      "sha256": "4979c54b1e8bb28ba4785d2051ab4a429a10217437e1550a5d741ff1a308c6c2",
+      "governs": "the recipe"
+    },
+    {
+      "ref": "app/generation/slice-proof/fixture/base.sql",
+      "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a",
+      "governs": "base schema the migration runs on"
+    },
+    {
+      "ref": "app/package.json",
+      "sha256": "24ec677c69d61d56a0811dde33423153e4e855d59815a749be88222931886cb6",
+      "governs": "dependency manifest"
+    },
+    {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49",
+      "governs": "dependency pins"
+    }
+  ],
+  "dependency_pins": {
+    "lockfile": {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49"
+    },
+    "workspace": [
+      {
+        "ref": "app/generation/slice-proof/workspace/observe.mjs",
+        "sha256": "09f29a4bace25adcac131dd5612839befb1bb9143b94ebdd8770241a074f3a77"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/smoke.mjs",
+        "sha256": "3f2db3419eccc3ab00404d1c7ff2808899876914f18e921c86f53838908c3c54"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/cloud/start.sh",
+        "sha256": "5f63260396c2c94df132c7f6c34744ea059565786f3a56af0f868b97160f0a20"
+      },
+      {
+        "ref": "app/generation/slice-proof/workspace/cloud/PROMPT.md",
+        "sha256": "c1d1b560dd579aa577471eec4924e937ffaa0cb57e8f2a18c209414e2905e265"
+      }
+    ],
+    "toolchain": {
+      "node": "the cloud VM's, recorded by start.sh (obs/node-version.txt)",
+      "cloud_vm": "Claude Code on the web's default environment image (Ubuntu 24.04), not pinnable"
+    }
+  },
+  "profile_bounds": {
+    "reading": "DEC-227, DEC-228 (architecture v0.3 §8, Gate 1 DEC-229): cloud routes after both local routes failed run 1 (DEC-213, PRG-1653)",
+    "cost_basis": "Stephen's existing Claude Team plan, extra usage off for the runs, no marginal spend; DEC-021's USD 0 cap governs SDD's own AI requests, not external generation",
+    "data_terms": "Claude Team plan: no training on inputs or outputs (D-022)",
+    "locality": "Claude Code on the web; a new private workspace repository per attempt holding only the declared inputs, the checks the generator runs and .claude/settings.json",
+    "inputs": "public (the specification set) and synthetic; no secret in the workspace repository or the cloud environment",
+    "timebox_days_per_route": 2,
+    "routes": [
+      {
+        "route": "C",
+        "harness": "Claude Code on the web (claude.ai/code), a fresh cloud session per attempt",
+        "harness_version": "not pinnable: recorded per run by start.sh (claude --version, obs/agent-version.txt) and disclosed in the manifest (DEC-228)",
+        "model": "claude-opus-5-5",
+        "model_pinned_by": ".claude/settings.json of the workspace repository, written by prepare.mjs",
+        "settings": {
+          "smoke_check_runs_max": 8,
+          "temperature": "the agent's own, not settable",
+          "context": "the agent's own, not settable"
+        }
+      },
+      {
+        "route": "D",
+        "harness": "Claude Code on the web (claude.ai/code), a fresh cloud session per attempt",
+        "harness_version": "not pinnable: recorded per run by start.sh (claude --version, obs/agent-version.txt) and disclosed in the manifest (DEC-228)",
+        "model": "claude-sonnet-5-5",
+        "model_pinned_by": ".claude/settings.json of the workspace repository, written by prepare.mjs",
+        "settings": {
+          "smoke_check_runs_max": 8,
+          "temperature": "the agent's own, not settable",
+          "context": "the agent's own, not settable"
+        }
+      }
+    ],
+    "handoff": "route C runs 1 and 2, route D run 3 (another model, same contract and checks)"
+  },
+  "declared_network": [
+    {
+      "kind": "package registry",
+      "ref": "https://registry.npmjs.org, the environment's custom allowlist and its only host",
+      "when": "start.sh (npm ci of the pinned lockfile); nothing else is installed"
+    },
+    {
+      "kind": "inference",
+      "ref": "the Anthropic API, the agent's own requests (reachable at every network level)",
+      "when": "generation"
+    },
+    {
+      "kind": "git",
+      "ref": "GitHub through Claude Code's GitHub proxy, independent of the allowlist: clone of the workspace repository, push of the session branch",
+      "when": "session start and end"
+    }
+  ],
+  "deciding_checks": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "expected": "two saves on one base: first saved, second a conflict with both contents; a stale AI proposal a conflict; no row lost; replay idempotent",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "expected": "non-member, not admitted and removed member saves refused (ERR_FORBIDDEN or ERR_NOT_FOUND), nothing written; RLS: zero rows to them and to anon, rows to a member",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "expected": "drafts and draft_versions columns and types of the recipe; RLS on; one accepted row per version; kind accepted|conflict",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "expected": "200 saved / 409 conflict with both versions / 401 / 404 unknown draft or non-member (DEC-160) / 422 bad body",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "expected": "both contents, the gen-draft-v1 conflict message, keep-current and use-mine buttons, nothing resolved on render",
+      "harness": [
+        {
+          "ref": "app/generation/slice-proof/checks.ts",
+          "sha256": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b"
+        },
+        {
+          "ref": "app/generation/slice-proof/run.check.ts",
+          "sha256": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617"
+        },
+        {
+          "ref": "app/generation/slice-proof/vitest.config.mts",
+          "sha256": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477"
+        },
+        {
+          "ref": "app/generation/slice-proof/fixture/base.sql",
+          "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+        }
+      ]
+    }
+  ]
+}

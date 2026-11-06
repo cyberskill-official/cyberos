@@ -89,13 +89,22 @@ describe("slice proof deciding checks", () => {
     // built from the files at this commit, never read from the committed file: an input changed by another pull request
     // must not fail this suite (prepare.mjs refuses that only when Stephen prepares a run)
     const built = () => JSON.parse(execFileSync(process.execPath, [join(SP, "contract.mjs"), "gen-draft-v1"], { encoding: "utf8" }));
-    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? "x@sha256:" + "1".repeat(64) : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
-    const filled = fill(built()) as { allowed_inputs: { sha256: string }[] };
+    let n = 0;
+    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? `claude-model-${++n}` : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+    type C = { allowed_inputs: { sha256: string }[]; profile_bounds: { routes: { model: string }[] } };
+    const filled = fill(built()) as C;
     const tmp = mkdtempSync(join(tmpdir(), "slice-contract-"));
-    const prepare = (c: unknown, ws: string) => { writeFileSync(join(tmp, "c.json"), JSON.stringify(c)); return execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v1", ws.startsWith("/") ? ws : join(tmp, ws), join(tmp, "c.json")], { encoding: "utf8", stdio: "pipe" }); };
-    expect(prepare(filled, "ok")).toMatch(/workspace ready.*\n.*7 files/);
-    expect(readFileSync(join(tmp, "ok", ".env"), "utf8")).toBe(`BASE_IMAGE=x@sha256:${"1".repeat(64)}\nRELAY_IMAGE=x@sha256:${"1".repeat(64)}\n`);
+    const prepare = (c: unknown, ws: string, route = "C") => { writeFileSync(join(tmp, "c.json"), JSON.stringify(c)); return execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v1", ws.startsWith("/") ? ws : join(tmp, ws), join(tmp, "c.json"), route], { encoding: "utf8", stdio: "pipe" }); };
+    expect(prepare(filled, "ok", "D")).toMatch(/workspace ready.*\n.*7 files.*\n.*route D: claude-model-2/);
+    expect(JSON.parse(readFileSync(join(tmp, "ok", ".claude", "settings.json"), "utf8"))).toEqual({ model: "claude-model-2" });
+    // the workspace repository holds the inputs, the generator's checks and the pinned model, and nothing an agent loads as configuration
+    const files = execFileSync("git", ["-C", join(tmp, "ok"), "ls-files"], { encoding: "utf8" }).trim().split("\n");
+    expect(files.filter((f) => !f.startsWith("inputs/")).sort()).toEqual([".claude/settings.json", ".gitignore", "PROMPT.md", "obs/.gitkeep", "observe.mjs", "out/.gitkeep", "package-lock.json", "package.json", "smoke.mjs", "start.sh"]);
+    expect(files.filter((f) => f.startsWith("inputs/"))).toHaveLength(7);
     expect(() => prepare(built(), "unfilled")).toThrow(/is not filled/);
+    expect(() => prepare(filled, "noroute", "A")).toThrow(/no route A/);
+    const same = structuredClone(filled); same.profile_bounds.routes[1].model = same.profile_bounds.routes[0].model;
+    expect(() => prepare(same, "same")).toThrow(/same model/);
     filled.allowed_inputs[0].sha256 = "0".repeat(64);
     expect(() => prepare(filled, "changed")).toThrow(/allowed_inputs\/0\/sha256 differs/);
     expect(() => prepare(fill(built()), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
