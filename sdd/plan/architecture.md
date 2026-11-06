@@ -1,12 +1,12 @@
 ---
 id: PLAN-ARCH-001
 title: PLAN-01 detailed architecture proposals (T-PLAN01-01 … 08)
-version: 0.2
-approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header and the title line
-derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024
+version: 0.3
+approval: derived, never written here - the Gate 1 verdicts in sdd/records/decisions.md (DEC-039 onward) say whether this exact revision governs; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2). Content unchanged from 0.1 except this header, the title line and, in 0.3, §8's generation contract, isolation and exit conditions for the cloud routes (DEC-227)
+derives_from: SPEC-SDD-001 §§4–11; PLAN-SDD-001 §2, §5; ADR-001, ADR-002, ADR-003; DEC-014, DEC-016, DEC-019–DEC-024; DEC-213, DEC-227
 ---
 
-# PLAN-01 detailed architecture proposals v0.2
+# PLAN-01 detailed architecture proposals v0.3
 
 Labels: **B** accepted outcome · **P** proposed · **U** unresolved · **UF** unverified feasibility. Every proposal names at least one alternative. A proposal that would change a B outcome needs a product decision instead.
 
@@ -109,10 +109,10 @@ Pins for the first fixtures: Spec Kit at the research commit `2c0a57ab` (source 
 |---|---|
 | Slice | **Discovery draft persistence**: save/load a draft with `version`/`base_version` conflict detection (REQ-J02-04), membership-scoped read/save authorization (REQ-ACC, AC-02), the draft data contract (schema + API), and the conflict UI state (spec §13) |
 | Governing inputs | spec §3 J-02, §4 discovery group, §6 save operation, §7 n/a, §13 conflict state, §14 constraints; constitution C-07, C-08 |
-| Generation contract | recipe/prompt version `gen-draft-v1` (to be authored), allowed inputs = the sections above + this file §§1–4, dependency pins (lockfile), profile bounds = any eligible local profile (DEC-021), declared network = package registry + inference only |
-| Isolation | fresh clone into a fresh container/user profile; agent memory, global rules, skills, MCP tools disabled or captured and hashed; `.remember/` and any local agent state excluded |
+| Generation contract | recipe/prompt version `gen-draft-v1` (to be authored), allowed inputs = the sections above + this file §§1–4, dependency pins (lockfile), route bounds = the routes the frozen contract names, either local routes (a coding CLI and a local model on the workstation, digest-pinned; DEC-213) or cloud routes (Claude Code on the web under Stephen's existing plan, two different models, each pinned by exact model ID through the workspace's settings file, since a cloud model has no digest, and each run recording its agent version first, a different version disclosed in its manifest (REQ-SRC-06); DEC-227), declared network = package registry + inference only (for cloud routes: a custom network allowlist holding only the npm registry; the Anthropic API stays reachable for the agent's own inference requests); cost basis: Stephen's existing Claude plan with extra usage off for the runs, no marginal spend; DEC-021's USD 0 cap governs SDD's own paid AI requests and evaluation, not external generation (baseline D-023); data terms: the account is on a Claude Team plan, which does not train on inputs or outputs (D-022); inputs limited to the declared sections and synthetic data, no secret in the workspace or the cloud environment |
+| Isolation | fresh clone into a fresh container/user profile; agent memory, global rules, skills, MCP tools disabled or captured and hashed; `.remember/` and any local agent state excluded. For a cloud route: a fresh cloud session on a workspace repository that holds only the declared inputs and checks, with no CLAUDE.md, AGENTS.md, rules, skills, agents, hooks or MCP configuration beyond a declared, hashed `.claude/settings.json` that pins the model; Stephen starts each generation; the agent preparing the run never generates |
 | Deciding checks (pre-approved, read-only to the generator) | AC-08 race test (two saves + stale AI proposal); AC-02 denial subset (non-member read/save via direct API); schema conformance of `drafts`; API contract conformance; conflict UI state renders both versions |
-| Exit conditions | clean regeneration passes all deciding checks; an upstream repair (e.g., change the conflict message rule in the spec) survives regeneration; a handoff between two available local agents/models within bounds yields an output that passes the same checks; manifests and isolation observations retained; Gate 2 verdict on the exact output |
+| Exit conditions | clean regeneration passes all deciding checks; an upstream repair (e.g., change the conflict message rule in the spec) survives regeneration; a handoff between two available agents/models within bounds (two local routes, or two cloud routes with different models) yields an output that passes the same checks; manifests and isolation observations retained; Gate 2 verdict on the exact output |
 | Next bounded expansion | package readiness + Gate 1 transition |
 | Limitations | one slice, not the product; behaviour comparison, not identical bytes; undeclared agent inputs excluded only by the declared isolation procedure |
 
