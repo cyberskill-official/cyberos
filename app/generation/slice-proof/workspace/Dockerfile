@@ -8,9 +8,13 @@ ARG AGENT_INSTALL
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 python3-venv pipx \
  && rm -rf /var/lib/apt/lists/* && useradd -m -s /bin/bash gen && mkdir /work && chown gen /work
 COPY observe.mjs /usr/local/bin/observe.mjs
+WORKDIR /work
+# The pinned dependencies are installed as root, so code the generator runs (its smoke check runs its output) cannot
+# change them in place.
+COPY package.json package-lock.json /work/
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm cache clean --force
 USER gen
 ENV HOME=/home/gen PATH=/home/gen/.local/bin:$PATH
-WORKDIR /work
-COPY --chown=gen package.json package-lock.json /work/
-RUN npm ci --ignore-scripts --no-audit --no-fund && npm cache clean --force
 RUN test -n "$AGENT_INSTALL" && sh -c "$AGENT_INSTALL"
+# The generator's smoke check (contract r3), owned by root so the generator cannot change it
+COPY smoke.mjs /usr/local/lib/slice-smoke/smoke.mjs

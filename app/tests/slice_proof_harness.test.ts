@@ -101,6 +101,22 @@ describe("slice proof deciding checks", () => {
     expect(() => prepare(fill(built()), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
   });
 
+  it("the generator's smoke check passes the reference and reports a migration that does not apply, a missing export and a missing file", () => {
+    const smoke = (dir: string) => {
+      try { return { code: 0, out: execFileSync(process.execPath, [join(SP, "workspace", "smoke.mjs"), dir], { encoding: "utf8", stdio: "pipe",
+        env: { ...process.env, SMOKE_WORK: join(__dirname, ".."), SMOKE_BASE: join(SP, "fixture", "base.sql") } }) }; }
+      catch (e) { const x = e as { status: number; stdout: string }; return { code: x.status, out: x.stdout }; }
+    };
+    expect(smoke(candidate())).toEqual({ code: 0, out: "smoke check: the three files load\n" });
+    const bad = smoke(candidate("migration.sql", "returns jsonb language plpgsql", "returns jsonb language sql"));
+    expect(bad.code).toBe(1);
+    expect(bad.out).toMatch(/migration.sql: it does not apply after base.sql/);
+    const noExport = smoke(candidate("route.ts", "export function createPutHandler", "function createPutHandler"));
+    expect(noExport.out).toMatch(/route.ts: it exports no function createPutHandler/);
+    const empty = mkdtempSync(join(tmpdir(), "slice-candidate-"));
+    expect(smoke(empty).out).toMatch(/3 problem\(s\)[^]*ConflictView.tsx is missing or empty/);
+  });
+
   // Whether a committed contract file still matches the files it hashes is checked by prepare.mjs when a run starts, not
   // here: a dependency update elsewhere would otherwise fail this suite for an unrelated pull request.
   it.each(["gen-draft-v1", "gen-draft-v2"])("contract-%s.json names exactly the checks the harness runs, with the harness hashes", async (name) => {
