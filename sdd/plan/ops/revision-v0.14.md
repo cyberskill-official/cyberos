@@ -16,7 +16,7 @@ Both local routes failed run 1 within their timeboxes (13 attempts, best 1 of 5 
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/plan/architecture.md` | version 0.3; §8 generation contract: route bounds name local routes (DEC-213) or cloud routes (DEC-227), pinned by model ID with the agent version recorded; declared network for cloud routes (Q1); cost basis (Q2); inputs public or synthetic, no secret. §8 isolation: the cloud session's workspace repository holds only declared inputs, no agent configuration beyond a hashed settings file pinning the model. §8 exit conditions: "two available agents/models", local or cloud | DEC-213, DEC-227 |
+| `sdd/plan/architecture.md` | version 0.3; §8 generation contract: route bounds name local routes (DEC-213) or cloud routes (DEC-227), pinned by model ID with the agent version recorded; declared network for cloud routes, npm registry only (Q1); cost basis, Stephen's existing plan outside DEC-021's cap (Q2); data terms, Team plan (Q3); inputs the declared sections and synthetic data, no secret. §8 isolation: the cloud session's workspace repository holds only declared inputs, no agent configuration beyond a hashed settings file pinning the model. §8 exit conditions: "two available agents/models", local or cloud | DEC-213, DEC-227, DEC-228 |
 
 Not changed: `sdd/constitution.md` (v0.8; C-20 holds because the output is pushed to the repository and the records stay in ordinary files; C-22 and C-23 govern SDD's own inference, not external generation), `sdd/specs/**` (REQ-SRC-05 already allows declared inference and dependency access; REQ-SRC-06 already asks for the actual agent, model and settings "when observable" and the disclosure of unknown metadata), `sdd/plan/plan.md` (§5 already says "two available agents within approved bounds"; §4's DEC-021 rows govern SDD's AI profiles and evaluation), `sdd/tasks/**`, `sdd/plan/adr/**`, the baselines.
 
@@ -50,3 +50,15 @@ Not changed: `sdd/constitution.md` (v0.8; C-20 holds because the output is pushe
 4. The implementer session then drafts contract revision r5 with the cloud routes (DEC-227), for Stephen's approval.
 
 Until the Gate 1 verdict names the package commit, `status.py --check` on this branch reports the approved files as edited; that is expected for a package candidate.
+
+## 6. Package candidate 1 (2026-11-06)
+
+Commit `d74d07df8a04ce12a73c7b0fe3fcf96289cae7c3` on `rev/v0.14-2026-11-06`, from `impl/first-wave` d0051423. Subject SHA-256 at that commit (RV14 recomputes them):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/constitution.md` (unchanged, v0.8) | `76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62` |
+| `sdd/specs/sdd-first-gui/spec.md` (unchanged, v0.9) | `08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370` |
+| `sdd/plan/plan.md` (unchanged, v0.13) | `e9c961e51d9c0f8c1ede4eb07152e41735f107e10660bad8918bca8f6045c2d4` |
+| `sdd/plan/architecture.md` (v0.3) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
+| `sdd/tasks/tasks.md` (unchanged, v0.13) | `c8d122aa5960679ddf502c5a4c96bd5a00d29feac3ed5e116aec3153e53e5c30` |
