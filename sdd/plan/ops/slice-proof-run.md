@@ -49,8 +49,8 @@ repository so the recipe's paths hold, installs the pinned lockfile from the npm
 
 ## Before the first run (once)
 
-**Step 1 — Name the two models.** Route C (runs 1 and 2) and route D (run 3, the handoff) take two different exact model
-IDs, for example `claude-opus-5-5` and `claude-sonnet-5-5`. Done when you have both IDs.
+**Step 1 — The two models.** Route C (runs 1 and 2) and route D (run 3, the handoff) take two different exact model
+IDs; r5 names `claude-opus-5-5` and `claude-sonnet-5-5` (step 4). Nothing to do.
 
 **Step 2 — Check what your account would add to a cloud session.** A cloud session also loads the skills enabled on
 claude.ai and the connectors enabled on the session. At claude.ai, in Settings, turn off every skill and connector for
@@ -60,15 +60,11 @@ the runs, and check that extra usage is off (DEC-228). Done when none is enabled
 `slice-proof`: network access Custom, allowed hosts only `registry.npmjs.org`, no environment variables, no setup script.
 Done when the environment shows Custom with that one host.
 
-**Step 4 — Fill the two contracts.** From `app/` of the repository:
-```bash
-mkdir -p ~/slice-proof && cp generation/slice-proof/contract-gen-draft-v1.json generation/slice-proof/contract-gen-draft-v2.json ~/slice-proof/
-```
-In both copies replace the two `FILL:` model values, and nothing else: route C's and route D's model IDs from step 1.
-Then `grep -c FILL ~/slice-proof/contract-gen-draft-v*.json` must print `0` for each. Hand both files back and wait: the
-contracts and the deciding checks are approved and frozen before any generation (G3). The recording session keeps the
-approved files beside the earlier revisions (`sdd/records/evidence/source/2026-11-05/contract-gen-draft-v1.r5.approved.json`);
-the latest approved revision is the one to use.
+**Step 4 — The approved contracts.** For r5 this is done: route C `claude-opus-5-5`, route D `claude-sonnet-5-5`,
+approved by Stephen on 2026-11-06 (PRG-1665) and stored as
+`sdd/records/evidence/source/2026-11-05/contract-gen-draft-v1.r5.approved.json` and `-v2.r5.approved.json`. Any later
+revision of the filled values is approved the same way and stored beside them with its number; the latest approved
+revision is the one to use, and the contracts and deciding checks are frozen before any generation (G3).
 
 ## Each run (run 1, then 2, then 3)
 
@@ -88,7 +84,7 @@ filled values, a model that is no `claude-…` ID and two routes with the same m
 **Step 6 — Publish it as a new private repository.** One repository per attempt, so no session sees another attempt's
 output:
 ```bash
-cd ~/slice-proof/<ws> && gh repo create <owner>/slice-proof-<ws> --private --source . --push
+cd ~/slice-proof/<ws> && gh repo create cyberskill-official/slice-proof-<ws> --private --source . --push
 ```
 Done when it prints the repository URL. Claude Code on the web must be able to reach it (the Claude GitHub App on that
 owner, or the `gh` connection from `/web-setup`).
