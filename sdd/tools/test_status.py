@@ -733,6 +733,7 @@ class StatusCheck(unittest.TestCase):
         debt = sorted(set(re.findall(r"pending:(spec-debt-[\w-]+)", text)) - set(re.findall(r"resolves:(spec-debt-[\w-]+)", text)))
         if debt: self.prg("Fixture revision states open spec debt", "reported complete", "Claude (analyst)", " ".join(f"resolves:{d}" for d in debt), t="2099-01-01 10:01 +07")
         n = self.next_id("DEC")
+        real = len(re.findall(r"gate:2\s+verdict:", (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")))
         with open(self.root / "sdd/records/decisions.md", "a", encoding="utf-8") as f: f.write(self.gate2_row(n, "2099-01-01 10:05 +07") + "\n")
         with open(self.root / "sdd/records/standing.md", "a", encoding="utf-8") as f: f.write(f"\n- fixture DEC-{n:03d}\n")
         self.prg("session:end — fixture", "reported complete", "Claude (analyst)", "resolves:fx-s next: none", t="2099-01-01 10:06 +07")
@@ -745,7 +746,7 @@ class StatusCheck(unittest.TestCase):
             for p, t in saved.items(): (self.root / p).write_text(t, encoding="utf-8")
         self.assertEqual(code, 0, out[-3000:])
         self.assertIn(f"DEC-{n:03d} Gate 2 accept → {self.head[:8]}", out)
-        self.assertIn("Gate 2 verdicts: 2;", out)   # the fixture's, after the real ledger's DEC-207
+        self.assertIn(f"Gate 2 verdicts: {real + 1};", out)   # the fixture's, after the real ledger's own
         self.assertNotIn(f"DEC-{n:03d} has", out)   # the template's alternatives are escaped: the row has exactly 5 cells
 
     def test_real_ledger_reports_the_first_gate2_verdict_and_the_dry_run_has_no_gate_token(self):
