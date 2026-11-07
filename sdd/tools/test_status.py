@@ -752,8 +752,10 @@ class StatusCheck(unittest.TestCase):
     def test_real_ledger_reports_the_first_gate2_verdict_and_the_dry_run_has_no_gate_token(self):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
-        # DEC-207 is the only Gate 2 verdict; the dry run's rehearsed one must never count as a second
-        self.assertIn("Gate 2 verdicts: 1;", out); self.assertIn("DEC-207 Gate 2 accept → 3a378eed", out)
+        # the count is the ledger's real verdicts (DEC-207 first, DEC-231 second); the dry run's rehearsed one never counts
+        real = len(re.findall(r"gate:2\s+verdict:", (self.root / "sdd/records/decisions.md").read_text(encoding="utf-8")))
+        self.assertIn(f"Gate 2 verdicts: {real};", out); self.assertIn("DEC-207 Gate 2 accept → 3a378eed", out)
+        self.assertIn("DEC-231 Gate 2 accept → fc74ddd0", out)
         dry = (self.root / "sdd/records/gate2-dry-run.md").read_text(encoding="utf-8")
         self.assertIn("DRY RUN", dry.splitlines()[2])
         self.assertNotRegex(dry, r"gate:[12]|verdict:|GATE [12] —")
