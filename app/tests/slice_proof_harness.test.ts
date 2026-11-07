@@ -110,6 +110,39 @@ describe("slice proof deciding checks", () => {
     expect(() => prepare(fill(built()), join(SP, ".candidate-not-created"))).toThrow(/outside the repository/);
   });
 
+  it("manifest.mjs builds the run manifest from the workspace after a session, and refuses a model the contract has no route for", () => {
+    let n = 0;
+    const fill = (v: unknown): unknown => typeof v === "string" && v.startsWith("FILL") ? `claude-model-${++n}` : Array.isArray(v) ? v.map(fill) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+    const c = fill(JSON.parse(execFileSync(process.execPath, [join(SP, "contract.mjs"), "gen-draft-v2"], { encoding: "utf8" }))) as { allowed_inputs: { ref: string; sha256: string }[] };
+    const tmp = mkdtempSync(join(tmpdir(), "slice-manifest-")), ws = join(tmp, "ws"), cj = join(tmp, "c.json");
+    writeFileSync(cj, JSON.stringify(c));
+    execFileSync(process.execPath, [join(SP, "prepare.mjs"), "gen-draft-v2", ws, cj, "D"], { stdio: "pipe" });
+    // what a session leaves: observations, outputs and the checks' results, committed with the agent's trailers
+    const obs = (listed: string[]) => ({ user: 0, mounts: [], inputs: c.allowed_inputs, out: [{ file: "route.ts", sha256: "a".repeat(64) }], lockfile_sha256: "l",
+      home: { files: listed.length, listed }, network: { registry: "reached (HTTP 200)" }, env_names: ["HOME"] });
+    writeFileSync(join(ws, "obs/before.json"), JSON.stringify(obs([".claude/skills/synced/b/docx/SKILL.md"])));
+    writeFileSync(join(ws, "obs/after.json"), JSON.stringify(obs([".claude/skills/synced/b/docx/SKILL.md", "notes.txt"])));
+    writeFileSync(join(ws, "obs/agent-version.txt"), "2.1.319 (Claude Code)\n"); writeFileSync(join(ws, "obs/node-version.txt"), "v22.23.4\n");
+    writeFileSync(join(ws, "obs/before.sha256"), `${"b".repeat(64)}  obs/before.json\n`);
+    writeFileSync(join(ws, "results.json"), JSON.stringify({ recipe: "gen-draft-v2", harness: {}, all_checks_passed: true, output_hashes: { "route.ts": "a".repeat(64) }, results: [{ check: "ac08-race", outcome: "pass" }] }));
+    execFileSync("git", ["-C", ws, "remote", "add", "origin", "https://github.com/example/ws.git"]);
+    execFileSync("git", ["-C", ws, "add", "-A"]);
+    execFileSync("git", ["-C", ws, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "out\n\nCo-Authored-By: Claude X <x@invalid>\nClaude-Session: https://claude.ai/code/session_x"]);
+    const run = (...extra: string[]) => JSON.parse(execFileSync(process.execPath, [join(SP, "manifest.mjs"), "handoff", ws, cj, "HEAD", "T-SOURCE01-04", ...extra], { encoding: "utf8", stdio: "pipe" }));
+    const m = run("Sonnet, seen by Stephen");
+    expect(m.kind).toBe("handoff");
+    expect(m.agent_observed).toMatchObject({ route: "D", model_pinned: "claude-model-2", commit_coauthor: "Claude X <x@invalid>", model_seen_in_session: "Sonnet, seen by Stephen" });
+    expect(m.environment_ref).toMatchObject({ session: "https://claude.ai/code/session_x", repository: "https://github.com/example/ws" });
+    expect(m.output_commit).toBe(execFileSync("git", ["-C", ws, "rev-parse", "HEAD"], { encoding: "utf8" }).trim());
+    expect(m.source_hashes.package["sdd/specs/sdd-first-gui/spec.md"]).toMatch(/^[0-9a-f]{64}$/);
+    const iso = Object.fromEntries(m.isolation_observations.map((o: { observed: string }) => [o.observed, o]));
+    expect(iso["inputs equal the contract's allowed inputs"]).toMatchObject({ before: true, after: true });
+    expect(iso["home"].listed_added).toEqual(["notes.txt"]);
+    expect(iso["synced claude.ai content in the home before generation"]).toMatchObject({ skills: ["docx"], plugins: [] });
+    writeFileSync(join(ws, ".claude/settings.json"), JSON.stringify({ model: "claude-other" }));
+    expect(() => run()).toThrow(/no route of the contract/);
+  });
+
   it("the generator's smoke check passes the reference and reports a migration that does not apply, a missing export and a missing file", () => {
     const smoke = (dir: string) => {
       try { return { code: 0, out: execFileSync(process.execPath, [join(SP, "workspace", "smoke.mjs"), dir], { encoding: "utf8", stdio: "pipe",

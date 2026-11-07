@@ -1,0 +1,255 @@
+{
+  "manifest_format": "run_manifests (migration 0009), REQ-SRC-06",
+  "kind": "clean-regeneration",
+  "contract": {
+    "name": "gen-draft-v1",
+    "file": "contract-gen-draft-v1.r7.approved.json",
+    "contract_sha256": "57cfd9b333034627ec0896dcda6617ba65bebab1df65eabb76536642d2bc9f94",
+    "recipe_sha256": "f4eae1094ff52c27ade8eaa23aafdff6c801f6d646e56283fd97aa3580cb7aa5"
+  },
+  "source_hashes": {
+    "commit": "4545a241c314ee57a9d31cf51bc8033f24e878da",
+    "package": {
+      "sdd/specs/sdd-first-gui/spec.md": "08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370",
+      "sdd/constitution.md": "76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62",
+      "sdd/plan/plan.md": "e9c961e51d9c0f8c1ede4eb07152e41735f107e10660bad8918bca8f6045c2d4",
+      "sdd/plan/architecture.md": "5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537",
+      "sdd/tasks/tasks.md": "c8d122aa5960679ddf502c5a4c96bd5a00d29feac3ed5e116aec3153e53e5c30"
+    },
+    "adr": {
+      "sdd/plan/adr/ADR-001-state-model.md": "9c9cac70b226db3461a05db326791a71a7acb1c7e1656e0a299724d438339f16",
+      "sdd/plan/adr/ADR-002-adapters-as-projections.md": "90cce64ebecde43a791ee71835e75611144f0c3f9183654ee6f5d30e64253bdd",
+      "sdd/plan/adr/ADR-003-workstation-connector.md": "133788f3955ffa83b53c0a8044c2852eab35cb2ee279746a0aaa5f65173f4031",
+      "sdd/plan/adr/ADR-004-recovery-design.md": "b6957f40680ea1f5530b58c683b242790eef56bad9b80ea9c55195f89ab99d7b",
+      "sdd/plan/adr/ADR-005-evaluation-contract.md": "2792fbbbdbbe0285f5bb4080fca4e07c5c004fed035f4f170be77081839f294f",
+      "sdd/plan/adr/ADR-006-repository-layout-and-custody.md": "657e3c68d30f5eb86b72344e8ba0e90046d8093cca02ca1040a45749dcdbf011",
+      "sdd/plan/adr/ADR-007-delivery-controls-and-evidence-custody.md": "1eb9e211daf041f1a1b05abe209c516115b175336e57b5b4ef26fa76cca7ca86",
+      "sdd/plan/adr/ADR-008-security-baseline-and-database-privileges.md": "7fdfbbda7bea48c11bbfa40c120750a91eb001fe6021fa84cad03619aee8e687",
+      "sdd/plan/adr/ADR-009-self-hosted-distribution.md": "2d31bc0b813bd4bad6c8ca0a434bad5cae342de5d246d7063c2be34eaf5b26a4"
+    }
+  },
+  "task_scope": {
+    "task": "T-SOURCE01-03",
+    "slice": "discovery draft persistence (architecture §8)",
+    "criteria": [
+      "AC-32",
+      "AC-33"
+    ],
+    "recipe": "gen-draft-v1"
+  },
+  "actual_inputs": [
+    {
+      "ref": "app/generation/gen-draft-v1.md",
+      "sha256": "f4eae1094ff52c27ade8eaa23aafdff6c801f6d646e56283fd97aa3580cb7aa5"
+    },
+    {
+      "ref": "app/generation/slice-proof/fixture/base.sql",
+      "sha256": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+    },
+    {
+      "ref": "app/package-lock.json",
+      "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49"
+    },
+    {
+      "ref": "app/package.json",
+      "sha256": "24ec677c69d61d56a0811dde33423153e4e855d59815a749be88222931886cb6"
+    },
+    {
+      "ref": "sdd/constitution.md",
+      "sha256": "76746cc6e87b659792a906db36d539c045683064e2ae5286237891f1743faa62"
+    },
+    {
+      "ref": "sdd/plan/architecture.md",
+      "sha256": "5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537"
+    },
+    {
+      "ref": "sdd/specs/sdd-first-gui/spec.md",
+      "sha256": "08d8d4bbc16f2e3273940e8124076657b0195ff6f86f1a650a37ecab18c1d370"
+    }
+  ],
+  "toolchain": {
+    "agent": "2.1.319 (Claude Code)",
+    "node": "v22.23.4",
+    "lockfile_sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49",
+    "pins": {
+      "lockfile": {
+        "ref": "app/package-lock.json",
+        "sha256": "621ddac836f4a49613f42aed4c3044c9c47e9ae722160b5c3ffb9f30b2c2bc49"
+      },
+      "workspace": [
+        {
+          "ref": "app/generation/slice-proof/workspace/observe.mjs",
+          "sha256": "871ea782b0bceb2f668e041765d02e9d0544672298d80bce66bc5119d876a7b4"
+        },
+        {
+          "ref": "app/generation/slice-proof/workspace/smoke.mjs",
+          "sha256": "3f2db3419eccc3ab00404d1c7ff2808899876914f18e921c86f53838908c3c54"
+        },
+        {
+          "ref": "app/generation/slice-proof/workspace/cloud/start.sh",
+          "sha256": "5f63260396c2c94df132c7f6c34744ea059565786f3a56af0f868b97160f0a20"
+        },
+        {
+          "ref": "app/generation/slice-proof/workspace/cloud/PROMPT.md",
+          "sha256": "c1d1b560dd579aa577471eec4924e937ffaa0cb57e8f2a18c209414e2905e265"
+        }
+      ],
+      "toolchain": {
+        "node": "the cloud VM's, recorded by start.sh (obs/node-version.txt)",
+        "cloud_vm": "Claude Code on the web's default environment image (Ubuntu 24.04), not pinnable"
+      }
+    }
+  },
+  "recipe_command": "one message to a new Claude Code on the web session: `Follow PROMPT.md in the repository root exactly.` (PROMPT.md and start.sh pinned in the contract's dependency_pins.workspace)",
+  "environment_ref": {
+    "repository": "https://github.com/cyberskill-official/slice-proof-run-1-c4",
+    "prepared_commit": "abae2183db1d50da5b2db5cf32a89383e1ad318f",
+    "session": "https://claude.ai/code/session_01XSixGXY1QTwL4fRsqFQ3Wp",
+    "cloud_environment": "slice-proof (Custom network: registry.npmjs.org only)"
+  },
+  "agent_observed": {
+    "route": "C",
+    "harness": "Claude Code on the web (claude.ai/code), a fresh cloud session per attempt",
+    "model_pinned": "claude-opus-5-5",
+    "model_pinned_by": ".claude/settings.json of the workspace repository, written by prepare.mjs",
+    "commit_coauthor": "Claude Opus 5.5 <noreply@anthropic.com>",
+    "settings": {
+      "smoke_check_runs_max": 8,
+      "temperature": "the agent's own, not settable",
+      "context": "the agent's own, not settable"
+    }
+  },
+  "output_commit": "78516fd9716d5db36ecfd22ba70dcf9b2d4d7690",
+  "output_hashes": {
+    "migration.sql": "106bb50d729c76e0c3de61548f7946ad8618bf28691a6e2f5d3d98cb44320987",
+    "route.ts": "b06b81b8838304d5f51c75cb6f3ab807d3b51102dbe735178f3791c459e41ba7",
+    "ConflictView.tsx": "c0275972d1ac216e56e97261701fc986c204638a92c500d0afb364ec1a1aa2a5"
+  },
+  "results": [
+    {
+      "check": "ac08-race",
+      "criterion": "AC-08",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "ac02-denial",
+      "criterion": "AC-02",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "schema-conformance",
+      "criterion": "REQ-J02-04",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "api-contract",
+      "criterion": "architecture §3",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    },
+    {
+      "check": "conflict-ui",
+      "criterion": "spec §13 Save conflict",
+      "outcome": "pass",
+      "evidence": [
+        "all expectations met"
+      ]
+    }
+  ],
+  "checks_run": {
+    "from_commit": "4545a241c314ee57a9d31cf51bc8033f24e878da",
+    "harness": {
+      "app/generation/slice-proof/checks.ts": "aba153f6ab76167a752973dd8d69375146a17bb71460f54550fb5a62abbe0a9b",
+      "app/generation/slice-proof/run.check.ts": "0be410e5511af866fb25d1b3b5a50b57ea98b4002114f4b16f5cc56595f2c617",
+      "app/generation/slice-proof/vitest.config.mts": "e0f772d15ac43d8e8c57128841de1f62dbf2773c0b65801671e8aeaed5346477",
+      "app/generation/slice-proof/fixture/base.sql": "867baf3558cfcc31b027e57a227ea4b137fd897593491753fc119132be7b5a8a"
+    },
+    "all_checks_passed": true
+  },
+  "unknown_metadata": [
+    "the model actually served is not observable; the pinned model ID and the commit's co-author line are recorded",
+    "temperature and context are the agent's own and not settable",
+    "the cloud VM image is not pinnable (Claude Code on the web's default environment image)",
+    "whether the session loaded or used any synced claude.ai skill or plugin is not observable here; the session transcript is at environment_ref.session",
+    "the agent reads the Anthropic API directly; its requests are not captured"
+  ],
+  "isolation_observations": [
+    {
+      "observed": "user and mounts",
+      "before": 0,
+      "after": 0,
+      "mounts": []
+    },
+    {
+      "observed": "network",
+      "before": {
+        "registry": "reached (HTTP 200)",
+        "internet": "unreachable (ENOTFOUND)",
+        "inference": "reached (HTTP 404)"
+      },
+      "after": {
+        "registry": "reached (HTTP 200)",
+        "internet": "unreachable (ENOTFOUND)",
+        "inference": "reached (HTTP 404)"
+      }
+    },
+    {
+      "observed": "inputs equal the contract's allowed inputs",
+      "before": true,
+      "after": true
+    },
+    {
+      "observed": "lockfile unchanged",
+      "value": true
+    },
+    {
+      "observed": "out holds only the outputs, equal to the checked hashes",
+      "files": [
+        "ConflictView.tsx",
+        "migration.sql",
+        "route.ts"
+      ],
+      "equal": true
+    },
+    {
+      "observed": "home",
+      "files_before": 42037,
+      "files_after": 42037,
+      "listed_added": [],
+      "listed_removed": []
+    },
+    {
+      "observed": "environment variable names added",
+      "value": []
+    },
+    {
+      "observed": "synced claude.ai content in the home before generation",
+      "plugins": [
+        "cowork-plugin-management"
+      ],
+      "skills": [
+        "docs",
+        "docx",
+        "pdf",
+        "pptx",
+        "xlsx"
+      ],
+      "mcp_json": 0
+    },
+    {
+      "observed": "before.json digest recorded by start.sh",
+      "sha256": "803476f89bad9b70baf9370b7304a3a166de42648ca27c36dddd49d6c062a3b6"
+    }
+  ]
+}
