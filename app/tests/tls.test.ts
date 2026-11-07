@@ -193,9 +193,14 @@ describe("AC-40 source check (app/ and sdd/tools)", () => {
   const TOOLS = join(APP, "..", "sdd", "tools");
   const SKIP_DIRS = new Set(["node_modules", ".git", "reports", "__pycache__"]);
   const TEXT = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|toml|ya?ml|sh|py|sql|md|example|txt)$|^\.env\.example$/;
-  const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => {
+  // Parallel tests (slice_proof_harness) create and delete temp folders under app/: a path listed
+  // here may vanish before it is stat'ed or read, so ENOENT means "gone, nothing to scan".
+  const gone = <T>(fn: () => T, absent: T): T => {
+    try { return fn(); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return absent; throw e; }
+  };
+  const walk = (dir: string): string[] => gone(() => readdirSync(dir), [] as string[]).flatMap((f) => {
     const p = join(dir, f);
-    if (statSync(p).isDirectory()) return SKIP_DIRS.has(f) || f.startsWith(".next") ? [] : walk(p);
+    if (gone(() => statSync(p).isDirectory(), false)) return SKIP_DIRS.has(f) || f.startsWith(".next") ? [] : walk(p);
     return TEXT.test(f) && f !== "package-lock.json" ? [p] : [];
   });
   const rel = (p: string) => relative(join(APP, ".."), p).split("\\").join("/");
@@ -203,7 +208,7 @@ describe("AC-40 source check (app/ and sdd/tools)", () => {
   const HELPER = new Set(["app/installer/pg-connect.mjs", "app/installer/pg-connect.d.mts"]);   // scripts/ re-exports it
   const THIS = "app/tests/tls.test.ts";   // states the refused settings on purpose (section 1)
   const scan = (re: RegExp, keep: (f: string) => boolean) =>
-    files.filter((p) => keep(rel(p))).flatMap((p) => readFileSync(p, "utf8").split("\n").map((l, i) => [l, i] as const)
+    files.filter((p) => keep(rel(p))).flatMap((p) => gone(() => readFileSync(p, "utf8"), "").split("\n").map((l, i) => [l, i] as const)
       .filter(([l]) => re.test(l)).map(([, i]) => `${rel(p)}:${i + 1}`));
 
   it("scans the expected trees", () => {
