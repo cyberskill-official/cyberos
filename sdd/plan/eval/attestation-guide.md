@@ -52,25 +52,20 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    cd ~/Projects/cyberos/app && npm run connector -- inspect
    ```
    It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10, in the code pull request).
-6. **Issue a pairing code.** Sign in at `<SERVER>`, open the browser's developer console (⌥⌘J in Chrome) and paste:
-   ```js
-   await (await fetch('/api/v1/devices/pairing-codes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requestId: crypto.randomUUID() }) })).json()
-   ```
-   It worked if it shows `{status: "issued", code: "…", expires_in_seconds: 600}`. The code is valid for 10 minutes.
+6. **Issue a pairing code.** Sign in at `<SERVER>`, open **Workstation connections** from the home page, and press **Get a pairing code**.
+   It worked if the page shows `Code: XXXXXXXX` with the command to run. The code is valid for 10 minutes.
 7. **Pair the device.**
    ```bash
    cd ~/Projects/cyberos/app && npm run connector -- pair <code>
    ```
-   It worked if it prints `paired device <device id> (<route>) with <SERVER>`. Note the device id.
-8. **Affirm the statements and record the attestation.** Read every statement in `attestation-T2.md` for this runtime and confirm each one is true on this machine now. Then, in the same console, replace `<device id>` and `<config_sha256>` with the values from steps 7 and 5, and paste the block for the runtime.
-   - LM Studio:
-     ```js
-     const s = Object.fromEntries(['loopback_only','no_cloud_models','no_tool_integrations','chat_storage_off','logs_within_7_days','no_synced_copies','loss_reported_as_incident','runtime_auth_on','lm_link_off','serve_on_network_off','mcp_via_api_off'].map(k => [k, true]));
-     await (await fetch('/api/v1/devices/<device id>/attestations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ runtime: 'lmstudio', configSha256: '<config_sha256>', statements: s, requestId: crypto.randomUUID() }) })).json()
-     ```
-   - Ollama: the same, with the last four keys replaced by `'ollama_host_loopback','not_signed_in_cloud','no_api_key','context_set_explicitly'` and `runtime: 'ollama'`.
+   It worked if it prints `paired device <device id> (<route>) with <SERVER>`. Reload the page: the device appears under **Your paired devices** with that id, marked "not attested".
+8. **Affirm the statements and record the attestation.** Under the device, open **Attest <route> (tier T2)**, then:
+   1. Choose the runtime.
+   2. Paste the `config_sha256` from step 5.
+   3. Tick each statement only if it is true on this machine now. The page lists the statements of `attestation-T2.md` for that runtime.
+   4. Press **Record the attestation of <route>**. The button stays disabled until every statement is ticked and the digest has 64 hex characters.
 
-   It worked if it shows `{status: "attested", attestation_id: "…", …}`. Note the attestation id. It expires 30 days from now (DEC-083). Any change to the runtime, model, quantization or settings lapses it sooner.
+   It worked if the page says the device is attested and shows `attested as <attestation id> (<runtime>, digest …), valid until <date>`. Note the attestation id. It expires 30 days from now (DEC-083). Any change to the runtime, model, quantization or settings lapses it sooner.
 9. **Send the agent the record.** Send the route, device id, attestation id, `config_sha256`, runtime version, model id with its digest or quantization, source and licence, and the time of step 8. The next implementer session records it as the T-PLAN03-07 row. When Demo's row is recorded, `attest-demo-workstation` closes, and Stephen's Ollama row closes `ollama-reattest`.
 
 ## After the attestation
