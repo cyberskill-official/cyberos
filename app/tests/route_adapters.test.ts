@@ -105,6 +105,7 @@ describe("Ollama detection (plan §4.6: local manifest only, no :cloud, context 
     expect(o.proposal).toEqual({ intent: "x" }); expect(o.usage).toMatchObject({ prompt_tokens: 30, completion_tokens: 9 });
     expect(() => ollama.readResponse({ message: { role: "assistant", content: "", tool_calls: [{ function: { name: "x" } }] } }, OL, "u", {})).toThrow(JobRefused);
     expect(() => ollama.readResponse({ message: { role: "assistant", content: "hello" } }, OL, "u", {})).toThrow(/not JSON/);
+    expect(ollama.readResponse({ message: { role: "assistant", content: "{\"proposal\":{}}", tool_calls: [] } }, OL, "u", {}).proposal).toEqual({});
   });
 });
 

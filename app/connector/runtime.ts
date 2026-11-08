@@ -91,11 +91,14 @@ export function assertNoToolFields(body: Record<string, unknown>, allowed: reado
   }
 }
 
-/** Refuse tool output anywhere in a value: tool_calls / function_call keys, or tool_use / tool_call / function_call parts. */
+/** Refuse tool output anywhere in a value: tool_calls / function_call keys that carry a call, or tool_use / tool_call /
+ *  function_call parts. An empty list or null in either key carries none: LM Studio 0.4 sends "tool_calls": [] on
+ *  every plain answer. */
 export function containsToolOutput(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(containsToolOutput);
   if (!isObj(v)) return false;
-  if ("tool_calls" in v || "function_call" in v) return true;
+  const carries = (k: string) => k in v && v[k] != null && !(Array.isArray(v[k]) && (v[k] as unknown[]).length === 0);
+  if (carries("tool_calls") || carries("function_call")) return true;
   if (typeof v.type === "string" && ["tool_use", "tool_call", "function_call"].includes(v.type)) return true;
   return Object.values(v).some(containsToolOutput);
 }

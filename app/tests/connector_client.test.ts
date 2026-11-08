@@ -109,6 +109,8 @@ describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call 
     ["a legacy function_call", chat({ content: null, function_call: { name: "x", arguments: "{}" } })],
     ["finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}" }, finish_reason: "tool_calls" }] }],
     ["a tool_use part", { choices: [{ message: { content: [{ type: "tool_use", name: "fs" }] }, finish_reason: "stop" }] }],
+    ["an empty tool_calls list with finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}", tool_calls: [] }, finish_reason: "tool_calls" }] }],
+    ["tool_calls as an object", chat({ content: "{\"proposal\":{}}", tool_calls: {} })],
     ["a tool call inside the JSON content", chat({ content: JSON.stringify({ proposal: { intent: "x" }, tool_calls: [{ name: "shell" }] }) })],
   ])("refuses %s", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u", {}), "tool_call_output"));
   it.each([
@@ -117,8 +119,13 @@ describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call 
   it("warns when the runtime reports a different model than configured", () => {
     expect(readChatResponse(chat({ content: "{\"proposal\":{}}" }, { model: "other-model" }), RT, "u", {}).warnings[0]).toMatch(/reported model other-model/);
   });
+  it("reads an LM Studio 0.4 plain answer, which carries an empty tool_calls list (eval run 2026-11-08)", () => {
+    const raw = chat({ content: "{\"proposal\":{\"intent\":\"x\"}}", reasoning_content: "", tool_calls: [] });
+    expect(readChatResponse(raw, RT, "u", {}).proposal).toEqual({ intent: "x" });
+    expect(containsToolOutput({ tool_calls: null, function_call: null })).toBe(false);
+  });
   it("containsToolOutput finds markers at any depth", () => {
-    expect(containsToolOutput({ a: [{ b: { tool_calls: [] } }] })).toBe(true); expect(containsToolOutput({ a: [{ type: "text" }] })).toBe(false);
+    expect(containsToolOutput({ a: [{ b: { tool_calls: [{}] } }] })).toBe(true); expect(containsToolOutput({ a: [{ type: "text" }] })).toBe(false);
   });
 });
 
