@@ -62,7 +62,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
 8. **Affirm the statements and record the attestation.** Under the device, open **Attest <route> (tier T2)**, then:
    1. Choose the runtime.
    2. Paste the `config_sha256` from step 5.
-   3. Tick each statement only if it is true on this machine now. The page lists the statements of `attestation-T2.md` for that runtime.
+   3. Tick each statement only if it is true on this machine now. The page lists the statements the server requires; first read `attestation-T2.md` for the runtime, whose remaining points (stateless requests, auto-unload or keep-alive, checking server logs for prompt text) are understood, not ticked.
    4. Press **Record the attestation of <route>**. The button stays disabled until every statement is ticked and the digest has 64 hex characters.
 
    It worked if the page says the device is attested and shows `attested as <attestation id> (<runtime>, digest …), valid until <date>`. Note the attestation id. It expires 30 days from now (DEC-083). Any change to the runtime, model, quantization or settings lapses it sooner.

@@ -9,28 +9,30 @@ import { useActionStatus } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
 import { attestationStatements, type Runtime } from "@/ui/attestation";
 
-export type CurrentAttestation = { id: string; device_id: string; runtime: Runtime; config_sha256: string; attested_at: string; expires_at: string | null };
+export type CurrentAttestation = { id: string; runtime: Runtime; config_sha256: string; attested_at: string; expires_at: string | null };
 
 export function PairingCode() {
-  const s = useActionStatus(); const [code, setCode] = useState<string | null>(null);
+  const s = useActionStatus(); const [code, setCode] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   async function issue() {
-    s.begin();
+    s.begin(); setBusy(true);
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() }).catch(() => null);
     if (r?.ok) { setCode(r.data.code as string); s.say(`Pairing code ${r.data.code as string}, valid for 10 minutes.`); } else s.fail(refusal(r, "No code: "));
+    setBusy(false);
   }
-  return <div><button onClick={() => void issue()}>Get a pairing code</button>{code && <p>Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
+  return <div><button disabled={busy} onClick={() => void issue()}>Get a pairing code</button>{code && <p>Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
 }
 
 export function DeviceControls({ deviceId, name, attestationId }: { deviceId: string; name: string; attestationId: string | null }) {
-  const router = useRouter(); const s = useActionStatus(router);
+  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
   async function del(url: string, ok: string) {
-    s.begin();
+    s.begin(); setBusy(true);
     const r = await api(`${url}?requestId=${rid()}`, undefined, "DELETE").catch(() => null);
     if (r?.ok) s.say(ok, { refresh: true }); else s.fail(refusal(r, "Not done: "));
+    setBusy(false);
   }
   return <div>
-    {attestationId && <button onClick={() => void del(`/api/v1/attestations/${attestationId}`, `Attestation of ${name} revoked.`)}>Revoke the attestation of {name}</button>}{" "}
-    <button onClick={() => void del(`/api/v1/devices/${deviceId}`, `${name} revoked; run npm run connector -- forget on it.`)}>Revoke device {name}</button>
+    {attestationId && <button disabled={busy} onClick={() => void del(`/api/v1/attestations/${attestationId}`, `Attestation of ${name} revoked.`)}>Revoke the attestation of {name}</button>}{" "}
+    <button disabled={busy} onClick={() => void del(`/api/v1/devices/${deviceId}`, `${name} revoked; run npm run connector -- forget on it.`)}>Revoke device {name}</button>
     {s.region}
   </div>;
 }
@@ -38,12 +40,14 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
 export function AttestForm({ deviceId, name }: { deviceId: string; name: string }) {
   const router = useRouter(); const s = useActionStatus(router);
   const [runtime, setRuntime] = useState<Runtime>("lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
   const statements = attestationStatements(runtime);
-  const ready = /^[0-9a-f]{64}$/.test(digest) && statements.every(([k]) => ticked[k]);
+  const ready = !busy && /^[0-9a-f]{64}$/.test(digest) && statements.every(([k]) => ticked[k]);
   async function send() {
-    s.begin();
+    s.begin(); setBusy(true);
     const r = await api(`/api/v1/devices/${deviceId}/attestations`, { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])), requestId: rid() }).catch(() => null);
     if (r?.ok) { setTicked({}); setDigest(""); s.say(`${name} attested; valid for 30 days while its configuration stays the same.`, { refresh: true }); } else s.fail(refusal(r, "Not attested: "));
+    setBusy(false);
   }
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
