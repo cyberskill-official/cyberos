@@ -27,7 +27,7 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
   async function del(url: string, ok: string) {
     s.begin(); setBusy(true);
     const r = await api(`${url}?requestId=${rid()}`, undefined, "DELETE").catch(() => null);
-    if (r?.ok) s.say(ok, { refresh: true });   // stays busy: the refreshed page drops or changes these controls
+    if (r?.ok) s.say(ok, { refresh: true });   // stays busy: the refreshed page drops these controls or remounts them (keyed by the attestation)
     else { s.fail(refusal(r, "Not done: ")); setBusy(false); }
   }
   return <div>
@@ -54,8 +54,8 @@ export function AttestForm({ deviceId, name, current }: { deviceId: string; name
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Attest {name} (tier T2)</summary>
-        <p>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
-        <p><label>Runtime <select value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
+        <p id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
+        <p><label>Runtime <select aria-describedby={`attest-for-${deviceId}`} value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
           <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
         <fieldset><legend>I confirm on this workstation, now:</legend>
           {statements.map(([k, text]) => <p key={k}><label><input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} /> {text}</label></p>)}
