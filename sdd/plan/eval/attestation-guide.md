@@ -34,7 +34,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
      ```bash
      launchctl getenv OLLAMA_HOST; echo "OLLAMA_API_KEY=${OLLAMA_API_KEY:-unset}"; ollama list
      ```
-     It worked if the first line is empty or `127.0.0.1:11434`, the key prints `unset`, and no listed model ends in `:cloud` or `-cloud`. Then turn off Ollama's automatic updates (menu bar icon → Settings) so a silent update cannot lapse the attestation again (DR-2).
+     It worked if the first line is empty or `127.0.0.1:11434`, the key prints `unset`, and no listed model ends in `:cloud` or `-cloud`. Then turn off Ollama's automatic updates (menu bar icon → Settings) so a silent update cannot lapse the attestation again (DR-2). A Homebrew service (`brew services list` shows `ollama`) does not update itself: just do not run `brew upgrade` until the runs are done.
 3. **Write the connector configuration for this route.** Create the file `~/.config/cyberos-connector/<route>.json`, where `<route>` is `mac-lmstudio`, `mac-ollama` or `demo-lmstudio`:
    ```json
    { "server": "<SERVER>", "deviceName": "<route>",
