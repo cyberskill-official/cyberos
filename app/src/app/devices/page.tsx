@@ -11,6 +11,7 @@ export default async function DevicesPage() {
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;
   const db = transitionClient();
+  const { data: me } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   const { data: devices, error } = await db.from("devices").select("id, name, paired_at, revoked_at, last_seen_at").eq("user_id", actorId).order("paired_at", { ascending: false });
   if (error) console.error("devices: read failed:", error.message);
   // The current attestation as the server judges it (current_attestation, 0031: not superseded or revoked, within its expiry and
@@ -25,6 +26,7 @@ export default async function DevicesPage() {
   return (
     <Shell crumbs={[{ label: "Workstation connections" }]}>
       <h1>Workstation connections</h1>
+      {!me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization admin to admit it.</strong></p>}
       <Panel title="Pair a workstation">
         <p>The connector on your workstation pairs with a one-time code. Get a code, then run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder within 10 minutes.</p>
         <PairingCode />
@@ -38,7 +40,7 @@ export default async function DevicesPage() {
               {d.revoked_at ? <> — revoked</> : <>
                 {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : "not attested, or the attestation expired: protected content cannot use it (tier T2)"}
                 <DeviceControls deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />
-                <AttestForm deviceId={d.id as string} name={d.name as string} />
+                <AttestForm deviceId={d.id as string} name={d.name as string} current={a?.runtime ?? null} />
               </>}
             </li>);
         })}</ul>}

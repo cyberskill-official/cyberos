@@ -27,8 +27,8 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
   async function del(url: string, ok: string) {
     s.begin(); setBusy(true);
     const r = await api(`${url}?requestId=${rid()}`, undefined, "DELETE").catch(() => null);
-    if (r?.ok) s.say(ok, { refresh: true }); else s.fail(refusal(r, "Not done: "));
-    setBusy(false);
+    if (r?.ok) s.say(ok, { refresh: true });   // stays busy: the refreshed page drops or changes these controls
+    else { s.fail(refusal(r, "Not done: ")); setBusy(false); }
   }
   return <div>
     {attestationId && <button disabled={busy} onClick={() => void del(`/api/v1/attestations/${attestationId}`, `Attestation of ${name} revoked.`)}>Revoke the attestation of {name}</button>}{" "}
@@ -37,23 +37,26 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
   </div>;
 }
 
-export function AttestForm({ deviceId, name }: { deviceId: string; name: string }) {
-  const router = useRouter(); const s = useActionStatus(router);
-  const [runtime, setRuntime] = useState<Runtime>("lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
+/** `current` is the runtime of the device's current attestation, if any: the form starts on it, and choosing another runtime says
+ *  plainly that it replaces it (an Ollama attestation recorded on the LM Studio device by mistake, 2026-11-08). */
+export function AttestForm({ deviceId, name, current }: { deviceId: string; name: string; current?: Runtime | null }) {
+  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(false);
+  const [runtime, setRuntime] = useState<Runtime>(current ?? "lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const statements = attestationStatements(runtime);
   const ready = !busy && /^[0-9a-f]{64}$/.test(digest) && statements.every(([k]) => ticked[k]);
   async function send() {
     s.begin(); setBusy(true);
     const r = await api(`/api/v1/devices/${deviceId}/attestations`, { runtime, configSha256: digest, statements: Object.fromEntries(statements.map(([k]) => [k, true])), requestId: rid() }).catch(() => null);
-    if (r?.ok) { setTicked({}); setDigest(""); s.say(`${name} attested; valid for 30 days while its configuration stays the same.`, { refresh: true }); } else s.fail(refusal(r, "Not attested: "));
+    if (r?.ok) { setTicked({}); setDigest(""); setOpen(false); s.say(`${name} attested; valid for 30 days while its configuration stays the same.`, { refresh: true }); } else s.fail(refusal(r, "Not attested: "));
     setBusy(false);
   }
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <details><summary>Attest {name} (tier T2)</summary>
+      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Attest {name} (tier T2)</summary>
+        <p>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
         <p><label>Runtime <select value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
-          <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim())} size={64} pattern="[0-9a-f]{64}" /></label></p>
+          <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
         <fieldset><legend>I confirm on this workstation, now:</legend>
           {statements.map(([k, text]) => <p key={k}><label><input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} /> {text}</label></p>)}
         </fieldset>

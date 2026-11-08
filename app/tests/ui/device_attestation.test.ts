@@ -27,6 +27,13 @@ describe("workstation pairing and attestation in the GUI", () => {
     expect(html).toMatch(/<input[^>]*pattern="\[0-9a-f\]\{64\}"/);
     expect(html).toMatch(/<button type="submit" disabled="">Record the attestation of mac-lmstudio<\/button>/);
   });
+  it("the form names its device and, when the device is attested for another runtime, says recording replaces it", () => {
+    const same = renderToStaticMarkup(createElement(AttestForm, { deviceId: "d1", name: "mac-lmstudio", current: "lmstudio" }));
+    expect(same).toContain("This records the attestation of device <strong>mac-lmstudio</strong> only, <code>d1</code>."); expect(same).not.toContain("replaces");
+    expect(same).toMatch(/<option value="lmstudio" selected="">/);
+    const other = renderToStaticMarkup(createElement(AttestForm, { deviceId: "d1", name: "mac-lmstudio", current: "ollama" }));
+    expect(other).toMatch(/<option value="ollama" selected="">/);   // starts on the current runtime, so no replacement by default
+  });
   it("pairing offers a code button; device controls offer revocation, and attestation revocation only when one is current", () => {
     expect(renderToStaticMarkup(createElement(PairingCode))).toContain("<button>Get a pairing code</button>");
     const none = renderToStaticMarkup(createElement(DeviceControls, { deviceId: "d1", name: "mac", attestationId: null }));
