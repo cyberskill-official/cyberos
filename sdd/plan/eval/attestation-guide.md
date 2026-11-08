@@ -53,7 +53,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    ```
    It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10, in the code pull request).
 6. **Issue a pairing code.** Sign in at `<SERVER>`, open **Workstation connections** from the home page, and press **Get a pairing code**.
-   It worked if the page shows `Code: XXXXXXXX` with the command to run. The code is valid for 10 minutes.
+   It worked if the page shows `Code: ` followed by a 20-character code with the command to run. The code is valid for 10 minutes.
 7. **Pair the device.**
    ```bash
    cd ~/Projects/cyberos/app && npm run connector -- pair <code>
