@@ -92,7 +92,7 @@ export function assertNoToolFields(body: Record<string, unknown>, allowed: reado
 }
 
 /** Refuse tool output anywhere in a value: tool_calls / function_call keys that carry a call, or tool_use / tool_call /
- *  function_call parts. An empty tool_calls list or a null function_call carries none: LM Studio 0.4 sends "tool_calls": [] on
+ *  function_call parts. An empty list or null in either key carries none: LM Studio 0.4 sends "tool_calls": [] on
  *  every plain answer. */
 export function containsToolOutput(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(containsToolOutput);

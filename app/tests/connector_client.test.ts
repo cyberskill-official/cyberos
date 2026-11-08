@@ -109,6 +109,8 @@ describe("tool-call rejection on the way back (REQ-AI-11, plan §4.6: tool-call 
     ["a legacy function_call", chat({ content: null, function_call: { name: "x", arguments: "{}" } })],
     ["finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}" }, finish_reason: "tool_calls" }] }],
     ["a tool_use part", { choices: [{ message: { content: [{ type: "tool_use", name: "fs" }] }, finish_reason: "stop" }] }],
+    ["an empty tool_calls list with finish_reason tool_calls", { choices: [{ message: { content: "{\"proposal\":{}}", tool_calls: [] }, finish_reason: "tool_calls" }] }],
+    ["tool_calls as an object", chat({ content: "{\"proposal\":{}}", tool_calls: {} })],
     ["a tool call inside the JSON content", chat({ content: JSON.stringify({ proposal: { intent: "x" }, tool_calls: [{ name: "shell" }] }) })],
   ])("refuses %s", (_label, raw) => refusedWith(() => readChatResponse(raw, RT, "u", {}), "tool_call_output"));
   it.each([
