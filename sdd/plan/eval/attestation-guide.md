@@ -34,7 +34,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
      ```bash
      launchctl getenv OLLAMA_HOST; echo "OLLAMA_API_KEY=${OLLAMA_API_KEY:-unset}"; ollama list
      ```
-     It worked if the first line is empty or `127.0.0.1:11434`, the key prints `unset`, and no listed model ends in `:cloud` or `-cloud`. Then turn off Ollama's automatic updates (menu bar icon → Settings) so a silent update cannot lapse the attestation again (DR-2).
+     It worked if the first line is empty or `127.0.0.1:11434`, the key prints `unset`, and no listed model ends in `:cloud` or `-cloud`. Then turn off Ollama's automatic updates (menu bar icon → Settings) so a silent update cannot lapse the attestation again (DR-2). A Homebrew service (`brew services list` shows `ollama`) does not update itself: just do not run `brew upgrade` until the runs are done.
 3. **Write the connector configuration for this route.** Create the file `~/.config/cyberos-connector/<route>.json`, where `<route>` is `mac-lmstudio`, `mac-ollama` or `demo-lmstudio`:
    ```json
    { "server": "<SERVER>", "deviceName": "<route>",
@@ -53,7 +53,7 @@ Do one route at a time, from step 1 to step 9. Each step says how to tell it wor
    ```
    It worked if the command exits without an error, `tier_without_attestation` is `"T1"` and `failed_checks` is `[]`. Note `config_sha256` (64 hex characters) and `detection.context_length`. For Ollama, also run `ollama show gemma4:e4b` and note the license line. For LM Studio, note the model file's quantization and source repository from My Models. These go into the evidence (EVAL-RUNKIT step 10, in the code pull request).
 6. **Issue a pairing code.** Sign in at `<SERVER>`, open **Workstation connections** from the home page, and press **Get a pairing code**.
-   It worked if the page shows `Code: XXXXXXXX` with the command to run. The code is valid for 10 minutes.
+   It worked if the page shows `Code: ` followed by a 20-character code with the command to run. The code is valid for 10 minutes.
 7. **Pair the device.**
    ```bash
    cd ~/Projects/cyberos/app && npm run connector -- pair <code>
