@@ -1,0 +1,48 @@
+import { currentUserId, transitionClient } from "@/db/server";
+import { when } from "@/ui/ItemList";
+import { Gate, Panel, Shell } from "@/ui/Shell";
+import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
+export const dynamic = "force-dynamic";
+
+// Workstation connections of the signed-in member (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2): issue a
+// pairing code for the connector, see the paired devices and their current T2 attestation, attest or revoke. Only the member's own
+// devices are read (the server functions refuse anyone else's: 0010, 0029).
+export default async function DevicesPage() {
+  const actorId = await currentUserId();
+  if (!actorId) return <Gate state="signed-out" />;
+  const db = transitionClient();
+  const { data: devices, error } = await db.from("devices").select("id, name, paired_at, revoked_at, last_seen_at").eq("user_id", actorId).order("paired_at", { ascending: false });
+  if (error) console.error("devices: read failed:", error.message);
+  // The current attestation as the server judges it (current_attestation, 0031: not superseded or revoked, within its expiry and
+  // at most 30 days old), so the page never calls one current that the server would not.
+  const current = new Map<string, CurrentAttestation>(); const unknown = new Set<string>();
+  for (const d of (devices ?? []).filter((x) => !x.revoked_at)) {   // one call per device: a member has a handful
+    const { data: a, error: e } = await db.rpc("current_attestation", { p_device: d.id });
+    if (e) { console.error("devices: current_attestation failed:", e.message); unknown.add(d.id as string); }
+    else if (a) current.set(d.id as string, a as CurrentAttestation);
+  }
+  const until = (a: CurrentAttestation) => { const max = Date.parse(a.attested_at) + 30 * 86400_000; const e = a.expires_at ? Math.min(Date.parse(a.expires_at), max) : max; return when(new Date(e).toISOString()); };
+  return (
+    <Shell crumbs={[{ label: "Workstation connections" }]}>
+      <h1>Workstation connections</h1>
+      <Panel title="Pair a workstation">
+        <p>The connector on your workstation pairs with a one-time code. Get a code, then run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder within 10 minutes.</p>
+        <PairingCode />
+      </Panel>
+      <Panel title="Your paired devices">
+        {error ? <p>Your devices are unavailable right now; try again shortly.</p> : (devices ?? []).length === 0 ? <p>No device is paired yet.</p> : <ul>{(devices ?? []).map((d) => {
+          const a = current.get(d.id as string);
+          return (
+            <li key={d.id as string}>
+              <strong>{d.name as string}</strong> <small>device <code>{d.id as string}</code>, paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>
+              {d.revoked_at ? <> — revoked</> : <>
+                {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : "not attested, or the attestation expired: protected content cannot use it (tier T2)"}
+                <DeviceControls deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />
+                <AttestForm deviceId={d.id as string} name={d.name as string} />
+              </>}
+            </li>);
+        })}</ul>}
+      </Panel>
+    </Shell>
+  );
+}
