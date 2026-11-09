@@ -18,6 +18,7 @@
     "slice:check": "vitest run --config generation/slice-proof/vitest.config.mts"
   },
   "dependencies": {
+    "@cyberskill/design": "2.6.0",
     "@supabase/ssr": "^0.6.1",
     "@supabase/supabase-js": "^2.49.0",
     "@vercel/blob": "^2.8.1",

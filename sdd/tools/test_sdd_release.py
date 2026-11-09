@@ -291,6 +291,24 @@ class Builder(unittest.TestCase):
         self.assertIn(b"CyberSkill", files["release-notes.md"][0])
         self.assertIsNotNone(sdd_release.value_refusal(b"CyberSkill at cyberskill.world", "release-notes.md"))
 
+    def test_only_the_design_systems_exact_name_is_allowed_and_its_subpath_is_scanned(self):
+        # plan §13, DEC-239 (T-UI01-01): `@cyberskill/design` before "/", a quote, an escaped quote or the end of the text
+        traced = "app/functions/index.func/node_modules/@cyberskill/design/dist/styles.css"
+        (self.app / "static" / "package.json").write_text('{"dependencies": {"@cyberskill/design": "2.6.0", "next": "15.5.0"}}\n')
+        (self.app / "static" / "trace.json").write_text(json.dumps({"files": [traced]}) + "\n")
+        (self.app / "static" / "mod.js").write_text('const p = "{\\"@cyberskill/design\\":\\"2.6.0\\"}"; //# @cyberskill/design')
+        self.assertIn("app/static/package.json", self.build()[0])
+        for name in ("package.json", "trace.json", "mod.js"): (self.app / "static" / name).unlink()
+        for leak in ('{"dependencies": {"@cyberskill/design": "2.6.0"}, "repository": "github.com/cyberskill-official/design"}',
+                     '"@cyberskill/design": "2.6.0", "homepage": "https://cyberskill.world"',
+                     '"@cyberskill/design/prkbpllelbuiuqntyelk/x.css"', '"@cyberskill/design/sdd.cyberskill.world/x.css"',
+                     '"@CyberSkill/design"', '"@cyberskill/DESIGN/x.css"', '"@cyberskill/design-x"', '"@cyberskill/designer"',
+                     "k='" + __import__("base64").b64encode(b'"@cyberskill/design"').decode() + "'"):
+            with self.subTest(leak=leak):
+                (self.app / "static" / "leak.json").write_text(leak + "\n")
+                with self.assertRaisesRegex(ReleaseError, "deny-list"): self.build()
+        self.assertEqual(sdd_release.DENY[0], b"cyberskill")   # the allowance is in the scan; the list keeps the bare name
+
     def test_two_names_that_differ_only_in_case_are_refused(self):
         with self.assertRaisesRegex(ReleaseError, "differ only in case"):
             sdd_release.check({"app/static/A.js": (b"x", False), "app/static/a.js": (b"y", False)})

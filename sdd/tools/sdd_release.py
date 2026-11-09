@@ -92,6 +92,10 @@ DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllel
 
 
 NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
+# The one allowed name (plan §13, DEC-239): the design system's package, in lower case exactly as written, where the
+# character after it is "/", a quote (an escaped quote included) or the end of the text. Each scan removes that name alone
+# and applies the deny-list to the rest, its subpath included; DENY stays unchanged.
+ALLOWED_NAME = re.compile(rb"@cyberskill/design(?=[/\"']|\\\"|\Z)")
 
 
 class ReleaseError(Exception):
@@ -158,6 +162,7 @@ def value_refusal(data, name=""):
     that names the publisher (NAMED) the bare name is allowed and every other value still refused."""
     deny = tuple(v for v in DENY if not (name in NAMED and v == b"cyberskill"))
     for t in _texts(data):
+        t = ALLOWED_NAME.sub(b"", t)
         low = t.lower()
         v = next((v.decode() for v in deny if v in low), None)
         if v: return v

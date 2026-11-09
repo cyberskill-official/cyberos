@@ -21,6 +21,12 @@ export const DENY: Array<[string, RegExp]> = [
   ["CyberSkill preview host", /cyberos-preview\.vercel\.app/i],
 ];
 
+/** The one allowed name (plan §13, DEC-239; T-UI01-01): `@cyberskill/design`, in lower case exactly as written, as the module
+ *  of an import whose keyword is on the same line (`… from`, a side-effect `import`, a dynamic `import(`, a CSS `@import`
+ *  quoted or `url()`), followed by "/", a quote, an escaped quote or the end of the line. The scan removes that name alone and
+ *  applies DENY to the rest of the line, the subpath included; DENY stays unchanged. */
+export const ALLOWED_IMPORT = /(\bfrom\s*["']|\bimport\s*(?:\(\s*)?["']|@import\s+url\(\s*["']?)@cyberskill\/design(?=[/"']|\\"|$)/g;
+
 export type Finding = { file: string; line: number; what: string; text: string };
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : [p]; });
@@ -30,7 +36,8 @@ export function scanForCyberSkillValues(root: string): Finding[] {
   const out: Finding[] = [];
   for (const f of files(root)) {
     readFileSync(f, "utf8").split("\n").forEach((text, i) => {
-      for (const [what, re] of DENY) if (re.test(text)) out.push({ file: relative(root, f), line: i + 1, what, text: text.trim().slice(0, 160) });
+      const rest = text.replace(ALLOWED_IMPORT, "$1");
+      for (const [what, re] of DENY) if (re.test(rest)) out.push({ file: relative(root, f), line: i + 1, what, text: text.trim().slice(0, 160) });
     });
   }
   return out;
@@ -59,6 +66,24 @@ describe("no CyberSkill host or value in app/src (AC-DIST-06 source check)", () 
       const again = scanForCyberSkillValues(dir);
       for (const i of seeds.keys()) expect(again.some((f) => f.file === join("ui", `seeded-${i}.ts`)), seeds[i]).toBe(true);
       expect(new Set(again.map((f) => f.what))).toEqual(new Set(DENY.map(([w]) => w)));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  it("allows the design system's exact name only as an import's module, and scans its subpath (plan §13, T-UI01-01)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "no-cyberskill-"));
+    try {
+      const allowed = ['import "@cyberskill/design/styles.css";', 'import { Button } from "@cyberskill/design";', "export { Button } from '@cyberskill/design/react';",
+        'const m = await import("@cyberskill/design");', '@import "@cyberskill/design/styles.css";', "@import url(@cyberskill/design/tokens/colors.css);",
+        '@import url("@cyberskill/design/styles.css") layer(ds);', "import {", "  Button,", '} from "@cyberskill/design";'];
+      writeFileSync(join(dir, "allowed.tsx"), allowed.join("\n") + "\n");
+      expect(scanForCyberSkillValues(dir)).toEqual([]);
+      const refused = ['export const X = "@cyberskill/design";', 'import "@cyberskill/design-x";', 'import "@CyberSkill/design/styles.css";',
+        'import "@cyberskill/DESIGN/styles.css";', "import { Button } from", '  "@cyberskill/design";', 'import x from "@cyberskill/design/cyberskill.world.css";',
+        'import x from "@cyberskill/design/prkbpllelbuiuqntyelk";', '@import url("@cyberskill/design/x.css?h=fyqovubdjxlukxogjwoj");',
+        'import "@cyberskill/design"; const home = "https://cyberskill.world";', '// see @cyberskill/design', 'import "@cyberskill/designer";'];
+      writeFileSync(join(dir, "allowed.tsx"), refused.join("\n") + "\n");
+      // every line but 5 ("import { Button } from" holds no value; its module string on line 6 is refused)
+      expect([...new Set(scanForCyberSkillValues(dir).map((f) => f.line))]).toEqual([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
