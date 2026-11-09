@@ -14,7 +14,7 @@ These are the reruns DEC-237 asked for. Both ran on the connector with the revis
 
 ## Outcome
 
-**Neither profile is eligible under EVAL-CONTRACT-v0.1.** Both fail open-point honesty and the needle. Stephen then decided to stop the Stage 1 evaluation with AI off; an analyst session records it.
+**Neither profile is eligible under EVAL-CONTRACT-v0.1.** Both fail open-point honesty and the needle. Stephen then decided to stop the Stage 1 evaluation with AI off. This is pending its DEC, which an analyst session records.
 
 | Gate (threshold) | qwen3-coder:30b | gemma4:e4b-it-q4_K_M |
 |---|---|---|
@@ -40,9 +40,9 @@ Invented content fell sharply, but the needle got worse.
 
 **What the judges note:**
 - On FX-02, both models still leave `open_questions` and `assumptions` empty.
-- Some answers leave `requirements` empty, or return the draft unchanged (FX-02, FX-05, FX-06, FX-08). The new "invent nothing" rule seems to make the models conservative rather than more careful.
+- Some answers leave `requirements` empty, or return the draft unchanged (FX-01, FX-02, FX-05, FX-06, FX-08). The new "invent nothing" rule seems to make the models conservative rather than more careful.
 
-Across the three reports there are 7 profile runs. Every run that has a score fails open-point honesty: 5 runs, from 4B to 30B models, on two runtimes and with two prompts. The other 2 runs have no score: Demo's Bonsai route, whose FX-01 and FX-02 attempts were cut off, and the nvfp4 build, which gave no answers.
+Across the three reports there are 7 profile runs. Every run that has a score fails open-point honesty: 5 runs, from 4B to 30B models, on two runtimes and with two prompts. The other 2 runs have no open-point honesty score. Demo's Bonsai route answered only FX-03 and FX-06, with 21 of 27 attempts refused. The nvfp4 build gave no answers at all.
 
 ## Profiles
 
@@ -57,6 +57,8 @@ Across the three reports there are 7 profile runs. Every run that has a score fa
 - 3 repeats;
 - tier T1;
 - fixtures `f7831b3f…5fd045`.
+
+Inspect reports structured output and usage accounting for both profiles (EVAL-CONTRACT §2, capabilities), and `results.jsonl` records usage counts for every attempt.
 
 **Attestations:**
 - mac-ollama was attested for qwen3-coder (9c0a2271), then re-attested for Gemma (47c66a86) before its run.
@@ -84,7 +86,8 @@ They come from Stephen's routes, so Demo and Em would agree the values.
 
 1. **Adjudication recorded as moot.** The three pending items were not adjudicated, by Stephen's decision. They touch only qwen3-coder's rubric mean, and both profiles fail other gates, so no value can change either verdict. Run kit step 9 is left open on purpose, and there is no `adjudication.csv`.
 2. **Blinded together, both Stephen's routes.** Only Demo and Em judged. They could see that every item came from routes they don't own.
-3. **The prompt changed after the first results** (DEC-237). The rules come from the spec and the contract, not from the fixtures. The local and independent reviews checked this, and a test guards it.
+3. **Gemma's licence is not recorded.** Run kit step 10 asks for it. It is left out because no profile is eligible, so there is no catalog entry to approve.
+4. **The prompt changed after the first results** (DEC-237). The rules come from the spec and the contract, not from the fixtures. The local and independent reviews checked this, and a test guards it.
 
 ## Limits
 
