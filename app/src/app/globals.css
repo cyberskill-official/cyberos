@@ -3,6 +3,8 @@
  * Appearance only: no rule here hides, reorders or adds content. A design-system token that fails the colour-contrast
  * check (T-UI01-03) is overridden at the end, with its measured ratio; none fails at 2.6.0, so there is none. */
 
+/* the design system's reset clips the page sideways (overflow-x: clip); content wider than the page scrolls, as before */
+html, body { overflow-x: visible; }
 body {
   margin: 0 auto;
   max-width: 60rem;
