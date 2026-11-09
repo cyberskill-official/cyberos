@@ -14,7 +14,7 @@ These are the reruns DEC-237 asked for. Both ran on the connector with the revis
 
 ## Outcome
 
-**Neither profile is eligible under EVAL-CONTRACT-v0.1.** Both fail open-point honesty and the needle. Stephen then decided to stop the Stage 1 evaluation with AI off. This is pending its DEC, which an analyst session records.
+**Neither profile is eligible under EVAL-CONTRACT-v0.1.** Both fail open-point honesty and the needle. Stephen then decided to stop the Stage 1 evaluation with AI off. DEC-238 records it.
 
 | Gate (threshold) | qwen3-coder:30b | gemma4:e4b-it-q4_K_M |
 |---|---|---|
@@ -97,4 +97,4 @@ They come from Stephen's routes, so Demo and Em would agree the values.
 
 ## Next
 
-Stephen decided to stop the Stage 1 AI evaluation with AI off. AC-27 goes to Gate 2 as not met, with the evidence of all three reports. The catalog stays empty (DEC-194). An analyst session records the decision.
+Stephen decided to stop the Stage 1 AI evaluation with AI off. AC-27 goes to Gate 2 as not met, with the evidence of all three reports. The catalog stays empty (DEC-194). DEC-238 records the decision.

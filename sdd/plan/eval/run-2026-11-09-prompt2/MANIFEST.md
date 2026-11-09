@@ -29,7 +29,7 @@ There is no `adjudication.csv`: the three pending items were recorded as moot (r
 | `judges/judge-demo.csv` | `878e8df718fde13a24ef6f5e91bb9a49b058dc9509810bd145dab1d37bc89821` |
 | `judges/judge-em.csv` | `6418e994f5c8a99807e2f73792c8ef3a9ffa20863a27dd77974f62c81e6061f7` |
 | `report.json` | `00afc6d9ae642d1f483e1dae9aad076aa1eb89a968e4a0da27cb7992b541163e` |
-| `report.md` | `bee6ef7a6689e472b1b407e3a1975435dc14097dd101097412fd9588d1946d12` |
+| `report.md` | `46c2e4bbd1d75d03eaa788c24ea99e2a51a129a1a3a9e87665691f7bac62ccbe` |
 | `runs/2026-11-09T15-43-54-398Z-ollama-qwen3coder-30b-p2-816d/captures/001-FX-08-8k-r2.json` | `31e35a3a30dd703814ff93171882b7e0bbc6e9ea5d096c5c733716b189d163ed` |
 | `runs/2026-11-09T15-43-54-398Z-ollama-qwen3coder-30b-p2-816d/captures/002-FX-05-r2.json` | `08dfcd76a717bde62f99a64d011eb744bef184e6aafe73d318488e9c07138a88` |
 | `runs/2026-11-09T15-43-54-398Z-ollama-qwen3coder-30b-p2-816d/captures/003-FX-02-r3.json` | `dc4792448a664157e8246cf3146439133ba8bf32d313ad0b5a640f42702f6e9b` |
