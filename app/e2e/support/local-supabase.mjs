@@ -115,7 +115,8 @@ async function rpc(db, who, fn, args) {
     const i = (names ?? []).indexOf(k);
     if (i < 0) throw httpError(404, "PGRST202", `function public.${fn} has no argument ${k}`);
     const type = types[i]; const v = args[k];
-    params.push(v === null || v === undefined ? null : type.endsWith("[]") ? pgArray(v) : /^jsonb?$/.test(type) ? JSON.stringify(v) : typeof v === "object" ? JSON.stringify(v) : String(v));
+    // a boolean stays a boolean: PGlite refuses the string "true" for a boolean parameter (set_maintenance, set_adapter_config)
+    params.push(v === null || v === undefined ? null : typeof v === "boolean" ? v : type.endsWith("[]") ? pgArray(v) : /^jsonb?$/.test(type) ? JSON.stringify(v) : typeof v === "object" ? JSON.stringify(v) : String(v));
     parts.push(`${ident(k)} => $${params.length}::${type}`);
   }
   const call = `public.${ident(fn)}(${parts.join(", ")})`;

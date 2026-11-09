@@ -2,7 +2,7 @@
 // smoke fixtures (e2e/fixtures.ts) scan every screenshot state with it and assert focus after each refreshing action a spec
 // exercises, and a11y.selftest.spec.ts proves that a seeded unlabelled input and a seeded action leaving focus on the page body
 // each make it fail.
-//   scan        axe-core's rules for a control without a label or accessible name, a programmatic label on every input, select and
+//   scan        axe-core's rules for a control without a label or accessible name, its colour-contrast rule (T-UI01-03), a programmatic label on every input, select and
 //               textarea (axe also counts a placeholder as a name; REQ-UI-01 does not), and the live-region rule axe has none for:
 //               every action message (the shared region's [data-action-message], app/src/ui/announce.tsx) and every refusal's
 //               detail (app/src/ui/refusal.tsx, shown only as an action's result) sits inside a live region
@@ -13,17 +13,19 @@ import type { ElementHandle, Locator, Page } from "@playwright/test";
 
 /** axe-core rules for "a control without a label or accessible name" (inputs, selects, textareas, buttons, ARIA widgets). */
 export const NAME_RULES = ["label", "select-name", "button-name", "input-button-name", "aria-input-field-name", "aria-toggle-field-name", "aria-command-name"];
+/** The colour-contrast rule (T-UI01-03, plan §13): an added check on every screen reached, claiming no WCAG conformance (spec §13). */
+export const CONTRAST_RULES = ["color-contrast"];
 /** A live region: role status, alert or log, or an aria-live other than off. */
 export const LIVE = '[role="status"],[role="alert"],[role="log"],[aria-live]:not([aria-live="off"])';
 
 export type Violation = { rule: string; help: string; nodes: Array<{ target: string; html: string }> };
 export type Unannounced = { kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string };
-export type ScanReport = { url: string; at: string; axe: { version: string; rules: string[]; violations: Violation[]; passes: number }; liveRegions: { unannounced: Unannounced[] } };
+export type ScanReport = { url: string; at: string; axe: { version: string; rules: string[]; violations: Violation[]; passes: number; contrastUndetermined: number }; liveRegions: { unannounced: Unannounced[] } };
 export type FocusCheck = { action: string; settled: boolean; expected: "trigger" | "message" | "kept"; got: "trigger" | "message" | "kept" | "body" | "other"; active: string; ok: boolean };
 
 /** Scan the current screen state. A clean state has no violation and no unannounced message. */
 export async function scan(page: Page): Promise<ScanReport> {
-  const axe = await new AxeBuilder({ page }).withRules(NAME_RULES).analyze();
+  const axe = await new AxeBuilder({ page }).withRules([...NAME_RULES, ...CONTRAST_RULES]).analyze();
   const unannounced = await page.evaluate((live) => {
     const out: Array<{ kind: "action-message" | "refusal-detail" | "refusal-text"; text: string; html: string }> = [];
     const outside = (e: Element) => !e.closest(live);
@@ -60,7 +62,9 @@ export async function scan(page: Page): Promise<ScanReport> {
   if (unlabelled.length) violations.push({ rule: "programmatic-label", help: "Form controls have a label element, aria-label or aria-labelledby (not only a placeholder or title)", nodes: unlabelled });
   return {
     url: page.url(), at: new Date().toISOString(),
-    axe: { version: axe.testEngine.version, rules: [...NAME_RULES, "programmatic-label"], passes: axe.passes.length, violations },
+    axe: { version: axe.testEngine.version, rules: [...NAME_RULES, ...CONTRAST_RULES, "programmatic-label"], passes: axe.passes.length, violations,
+      // nodes axe could not decide (text over an image or gradient): not a pass, listed for the evidence reviewer
+      contrastUndetermined: axe.incomplete.filter((r) => CONTRAST_RULES.includes(r.id)).reduce((n, r) => n + r.nodes.length, 0) },
     liveRegions: { unannounced },
   };
 }
