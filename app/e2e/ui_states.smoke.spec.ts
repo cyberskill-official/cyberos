@@ -10,12 +10,15 @@ import { test, expect, content, PEOPLE } from "./fixtures";
 
 const rid = () => randomUUID();
 
-// a timed-out test body is not cancelled, so its `finally` may not have run: end maintenance and the GOD grant regardless
+// a timed-out test body is not cancelled, so its `finally` may not have run: undo again what this test started, and only that
+// (on staging, a maintenance window an operator opened is never ended here)
+const started = { maintenance: false, god: false };
 test.afterEach(async ({ harness }) => {
-  await harness.people("approver");
+  if (!started.maintenance && !started.god) return;
   const s = harness.id("approver");
-  await harness.rpc("set_maintenance", { p_active: false, p_reason: null, p_actor: s, p_request_id: rid() }).catch(() => undefined);
-  await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+  if (started.maintenance) await harness.rpc("set_maintenance", { p_active: false, p_reason: null, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+  if (started.god) await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+  started.maintenance = started.god = false;
 });
 
 test("UI-STATES 1 AI unavailable", async ({ page, harness }) => {
@@ -94,6 +97,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES override project");
   const s = harness.id("approver");
   await harness.rpc("grant_god", { p_user: s, p_actor: s, p_request_id: rid() });
+  started.god = true;
   try {
     const pkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: project, p_title: "Override package", p_actor: s, p_request_id: rid() });
     const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: pkg.package_id, p_predecessor: null, p_content: content("UI-STATES override"), p_actor: s, p_request_id: rid() });
@@ -157,6 +161,7 @@ test("UI-STATES 8 recovery in progress", async ({ page, harness }) => {
   const s = harness.id("approver");
   await harness.signInAs("approver");
   await harness.rpc("set_maintenance", { p_active: true, p_reason: "Synthetic recovery for state evidence", p_actor: s, p_request_id: rid() });
+  started.maintenance = true;
   try {
     await page.goto("/");
     const banner = page.getByRole("status").filter({ hasText: "Recovery in progress" });
