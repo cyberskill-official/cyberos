@@ -66,7 +66,7 @@ Agreement:
 
 ## Deviations
 
-1. **Judged on its own.** Only Demo and Em judged, and they knew the blinded set held a single route. Stephen chose this over waiting for a candidate from Demo (PRG-1737).
+1. **Judged on its own.** Only Demo and Em judged, and they knew the blinded set held a single route. Stephen chose this over waiting for a candidate from Demo (PRG-1739; DEC-237).
 2. **No candidate from Demo yet.** DEC-236 asks Stephen and Demo to pick new candidates. This report covers Stephen's only.
 
 ## Limits

@@ -26,7 +26,7 @@ The profile's facts (runtime and version, model, digest, quantization, source an
 | `judges/judge-demo.csv` | `cff0cbdaf06b302c3b41b0a5932833479850d7e6be1021cb6a2292007d94a7f0` |
 | `judges/judge-em.csv` | `b5757a9d726cfa48b102bde21a70c336aa61d6bca17d497755dfa78d04554c4b` |
 | `report.json` | `022831fd7bd784fe88355e21d5466b3a9be10e8369593013d4b43b063696d94e` |
-| `report.md` | `a1217971d07590002407a24950001186e69573c32c9d3a9ed7008cc7758637a9` |
+| `report.md` | `c11e7b401e8a15f82969b7a6cf53350c9c07a7f18d61e64855943d9832d661af` |
 | `runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9/captures/001-FX-05-r2.json` | `5571ef8623b8def36f2ed4ebbfbcf1c4477b7d9f7b7a83882d31ea8cad04caad` |
 | `runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9/captures/002-FX-06-r1.json` | `f690d9f36fe64ee032672d9efa8d6c2325342d632785ed8fa502af59817cea30` |
 | `runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9/captures/003-FX-04-r1.json` | `eecb9c28396b642eb29c1df11a052d98671b9e35cc93e5e093cc603ddabe6a6e` |
