@@ -1,13 +1,22 @@
 // UI round state evidence (T-UI01-03; spec §13; plan §13; AC-45): each spec §13 state the GUI renders, reached with synthetic
 // data through the same harness as J-01 to J-05, screenshotted, and scanned on each state (the AC-45 scan with the
-// colour-contrast rule, e2e/a11y.ts). States or variants the harness does not reach are rendered by
-// tests/ui/section13_states.test.ts: a delivery's override badge (Gate 2 override, C-12), a delivery's "Out of date" panel,
-// an export with missing objects (tests/ui/export_summary.test.ts) and the paused, capped and device-asleep AI reasons.
-// Global state (the GOD grant, maintenance) is undone in `finally`; the runs are serialized (workers: 1).
+// colour-contrast rule, e2e/a11y.ts). Variants the harness does not reach: a delivery's override badge (Gate 2 override,
+// C-12) and a delivery's "Out of date" panel (tests/ui/section13_states.test.ts), an export with missing objects
+// (tests/ui/export_summary.test.ts), and the AI-paused reason (tests/ui/section13_states.test.ts, tests/ui/ai_paused.test.ts);
+// the local stand-in has no connector, so only "no connector" is shown here, and no test renders a capped or device-asleep
+// reason on its own. Global state (the GOD grant, maintenance) is undone in `finally` and again after every test.
 import { randomUUID } from "node:crypto";
 import { test, expect, content, PEOPLE } from "./fixtures";
 
 const rid = () => randomUUID();
+
+// a timed-out test body is not cancelled, so its `finally` may not have run: end maintenance and the GOD grant regardless
+test.afterEach(async ({ harness }) => {
+  await harness.people("approver");
+  const s = harness.id("approver");
+  await harness.rpc("set_maintenance", { p_active: false, p_reason: null, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+  await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() }).catch(() => undefined);
+});
 
 test("UI-STATES 1 AI unavailable", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES ai project");
@@ -102,9 +111,11 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await harness.shot(page, "override-badge-revision");
     await page.goto(`/projects/${project}/packages/${pkg.package_id}`);
     await expect(page.getByText("Rule overrides in this package (1)", { exact: false })).toBeVisible();
+    await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-package");
     await page.goto(`/projects/${project}`);
     await expect(page.getByText("Rule overrides in this project (1)", { exact: false })).toBeVisible();
+    await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-project-home");
   } finally {
     await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() });
@@ -119,6 +130,9 @@ test("UI-STATES 6 adapter incompatible", async ({ page, harness }) => {
   const a = await harness.act(page, page.locator("li").filter({ hasText: "Spec Kit" }).getByRole("button", { name: "Enable" }));
   await expect(page.getByText(/Incompatible — declared 0\.0\.1 is outside the supported range/)).toBeVisible();
   await expect(page.getByText("Only projections are disabled.", { exact: false })).toBeVisible();
+  // only the dependent action is affected: the other adapter's control and native work stay available
+  await expect(page.locator("li").filter({ hasText: "OpenSpec" }).getByRole("button", { name: "Enable" })).toBeEnabled();
+  await expect(page.getByPlaceholder("New draft title")).toBeEditable();
   await harness.focusReturned(page, a, "enable an incompatible adapter", /incompatible: projections stay disabled/);
   await harness.shot(page, "adapter-incompatible");
 });
@@ -132,7 +146,8 @@ test("UI-STATES 7 export", async ({ page, harness }) => {
   await page.getByRole("button", { name: "Export complete project archive" }).click();
   await download;
   await expect(page.getByText("Exported project-archive", { exact: false })).toBeVisible();
-  await expect(page.getByText(/Complete: (yes|no)/).first()).toBeVisible();
+  await expect(page.getByText(/Complete: (yes|no)/).first()).toBeVisible();   // completeness is stated, whichever it is
+  await expect(page.getByText("Missing objects: none.").first()).toBeVisible();
   await expect(page.getByText("An exported copy leaves this system: it cannot be recalled or revoked once downloaded or shared.").first()).toBeVisible();
   await harness.shot(page, "export-summary");
 });
