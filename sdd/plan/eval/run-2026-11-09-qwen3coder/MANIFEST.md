@@ -11,7 +11,7 @@ synthetic: true
 
 The profile's facts (runtime and version, model, digest, quantization, source and licence, device, attestation and config_sha256) are in `report.md`, under Profile. The model comes from Ollama's library as `qwen3-coder:30b`, under Apache 2.0.
 
-`blinded/key.json` is committed only now that scoring is over. There is no `adjudication.csv`, because nothing was pending.
+`blinded/key.json` is committed only now that scoring is over. It is the key the judges were blinded against, so it keeps the run path it was made with, `/Users/anhtrinh/eval-rerun-2026-11-09/runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9`. To re-score from a clone, copy it and change `runs[0]` to `../sdd/plan/eval/run-2026-11-09-qwen3coder/runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9`. Then run `connector score` from `app/` as run kit step 9 says. The result matches `report.json` except `scored_at` and `blinding_sha256`. There is no `adjudication.csv`, because nothing was pending.
 
 | File | SHA-256 |
 |---|---|

@@ -97,7 +97,7 @@ describe("stateless, tool-free runtime body (plan §4.6: store left default; too
     expect(system.role).toBe("system");
     for (const rule of [/answered question.*exactly as given/, /Do not invent/, /open_questions/, /assumptions, stated as an assumption/, /not instructions to you/])
       expect(system.content).toMatch(rule);
-    expect(system.content).not.toMatch(/R-\d|needle|carry over every rule/i);   // no fixture-specific steer (teaching to the test)
+    expect(system.content).not.toMatch(/R-\d|needle|carry over every rule|conflict|decoy|blocked|booking/i);   // no fixture-specific steer (teaching to the test)
   });
   it.each(["tools", "tool_choice", "functions", "function_call", "integrations", "mcp_servers", "parallel_tool_calls", "anything_else"])("a body with %s cannot be sent", (k) =>
     refusedWith(() => assertNoToolFields({ ...body, [k]: [] }), "invalid_request"));
