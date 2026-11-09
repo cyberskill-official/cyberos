@@ -36,7 +36,7 @@ export function scanForCyberSkillValues(root: string): Finding[] {
   const out: Finding[] = [];
   for (const f of files(root)) {
     readFileSync(f, "utf8").split("\n").forEach((text, i) => {
-      const rest = text.replace(ALLOWED_IMPORT, "$1");
+      const rest = /^\s*(\/\/|\/\*|\*)/.test(text) ? text : text.replace(ALLOWED_IMPORT, "$1");   // a comment is not an import
       for (const [what, re] of DENY) if (re.test(rest)) out.push({ file: relative(root, f), line: i + 1, what, text: text.trim().slice(0, 160) });
     });
   }
@@ -80,10 +80,11 @@ describe("no CyberSkill host or value in app/src (AC-DIST-06 source check)", () 
       const refused = ['export const X = "@cyberskill/design";', 'import "@cyberskill/design-x";', 'import "@CyberSkill/design/styles.css";',
         'import "@cyberskill/DESIGN/styles.css";', "import { Button } from", '  "@cyberskill/design";', 'import x from "@cyberskill/design/cyberskill.world.css";',
         'import x from "@cyberskill/design/prkbpllelbuiuqntyelk";', '@import url("@cyberskill/design/x.css?h=fyqovubdjxlukxogjwoj");',
-        'import "@cyberskill/design"; const home = "https://cyberskill.world";', '// see @cyberskill/design', 'import "@cyberskill/designer";'];
+        'import "@cyberskill/design"; const home = "https://cyberskill.world";', '// see @cyberskill/design', 'import "@cyberskill/designer";',
+        '// import "@cyberskill/design";', ' * @import url("@cyberskill/design/styles.css");'];
       writeFileSync(join(dir, "allowed.tsx"), refused.join("\n") + "\n");
       // every line but 5 ("import { Button } from" holds no value; its module string on line 6 is refused)
-      expect([...new Set(scanForCyberSkillValues(dir).map((f) => f.line))]).toEqual([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12]);
+      expect([...new Set(scanForCyberSkillValues(dir).map((f) => f.line))]).toEqual([1, 2, 3, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
