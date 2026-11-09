@@ -64,8 +64,17 @@ Agreement:
 - weighted kappa 0.76;
 - nothing reached the adjudication rule, so there is no `adjudication.csv`.
 
+## Deviations
+
+1. **Judged on its own.** Only Demo and Em judged, and they knew the blinded set held a single route. Stephen chose this over waiting for a candidate from Demo (PRG-1737).
+2. **No candidate from Demo yet.** DEC-236 asks Stephen and Demo to pick new candidates. This report covers Stephen's only.
+
 ## Limits
 
 - One device, DC-A.
 - The repeats measure availability and latency more than variation in quality.
 - Demo is a judge and also the evidence reviewer (run kit step 11).
+
+## Next
+
+The discovery prompt is revised in the same pull request. Then qwen3-coder:30b and gemma4:e4b-it-q4_K_M are rerun under v0.1, with thresholds unchanged.
