@@ -1,0 +1,109 @@
+{
+  "url": "http://127.0.0.1:11434/api/chat",
+  "body": {
+    "model": "gemma4:e4b-it-q4_K_M",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You help a member refine a discovery draft for a software specification.\nRead the current draft and any selected context, then propose an improved draft.\nReply with exactly one JSON object of the form {\"proposal\": {...}} whose proposal has the same fields as the draft.\nDo not call tools or functions. Do not include any text outside the JSON object."
+      },
+      {
+        "role": "user",
+        "content": "{\"draft\":{\"title\":\"Library seat reservation\",\"intent\":\"We want a small module that lets students reserve a study seat in the Northlake Institute library. Seats are spread over three zones: a silent zone, a group zone where talking is allowed, and a computer zone with fixed workstations. A student should be able to book a seat for a time slot, see the bookings they hold, and cancel a booking they no longer need. Library staff should be able to block seats for maintenance, for example when a desk lamp is broken or a workstation is being replaced, and students should not end up sitting at a blocked seat. At the moment students leave bags on seats for hours, so we also want to stop people from hoarding seats, especially in the weeks before exams when the library is full. The module should be simple enough that a student can make a booking from a phone in under a minute. We have not decided anything else yet.\",\"answered_questions\":[],\"open_questions\":[],\"assumptions\":[],\"requirements\":[],\"acceptance_criteria\":[],\"plan_tasks\":[],\"non_goals\":[]},\"selected_context\":[]}"
+      }
+    ],
+    "stream": false,
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal"
+      ],
+      "properties": {
+        "proposal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "intent",
+            "answered_questions",
+            "open_questions",
+            "assumptions",
+            "requirements",
+            "acceptance_criteria",
+            "plan_tasks",
+            "non_goals"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "intent": {
+              "type": "string"
+            },
+            "answered_questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "question",
+                  "answer"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "open_questions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "assumptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "acceptance_criteria": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "plan_tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "non_goals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "options": {
+      "num_ctx": 40960,
+      "num_predict": 4096,
+      "temperature": 0
+    }
+  }
+}

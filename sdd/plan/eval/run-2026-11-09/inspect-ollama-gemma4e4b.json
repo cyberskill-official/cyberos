@@ -1,0 +1,37 @@
+{
+  "detection": {
+    "runtime": "ollama",
+    "runtime_version": "0.40.14",
+    "auth": "not_supported",
+    "warnings": [],
+    "model_present": true,
+    "model_local": true,
+    "local_basis": "in the local manifest with no remote host and not a cloud model",
+    "context_length": 131072,
+    "loaded": false,
+    "digest": "eb2177adf7646d15faead94fdad6d3e170dc8015653418a3b7d5d52a6380be5b",
+    "quantization": "nvfp4",
+    "model_size_bytes": 9461576343,
+    "capabilities": {
+      "structured_output": true,
+      "streaming": true,
+      "usage_accounting": true,
+      "tool_use_reported": true
+    }
+  },
+  "configuration": {
+    "context_length": 131072,
+    "digest": "eb2177adf7646d15faead94fdad6d3e170dc8015653418a3b7d5d52a6380be5b",
+    "endpoint": "http://127.0.0.1:11434",
+    "instance_config_sha256": null,
+    "model": "gemma4:e4b",
+    "model_size_bytes": 9461576343,
+    "num_ctx": 40960,
+    "quantization": "nvfp4",
+    "runtime": "ollama",
+    "runtime_version": "0.40.14"
+  },
+  "config_sha256": "0f30c87455dc91092748129c15e936e1b8d7e6a5c0ec0986eb9fe1100aa6918b",
+  "tier_without_attestation": "T1",
+  "failed_checks": []
+}

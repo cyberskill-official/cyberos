@@ -1,0 +1,113 @@
+{
+  "url": "http://127.0.0.1:1234/v1/chat/completions",
+  "body": {
+    "model": "ternary-bonsai-2-27b",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You help a member refine a discovery draft for a software specification.\nRead the current draft and any selected context, then propose an improved draft.\nReply with exactly one JSON object of the form {\"proposal\": {...}} whose proposal has the same fields as the draft.\nDo not call tools or functions. Do not include any text outside the JSON object."
+      },
+      {
+        "role": "user",
+        "content": "{\"draft\":{\"title\":\"Library seat reservation\",\"intent\":\"We want a small module that lets students reserve a study seat in the Northlake Institute library. Seats are spread over three zones: a silent zone, a group zone where talking is allowed, and a computer zone with fixed workstations. A student should be able to book a seat for a time slot, see the bookings they hold, and cancel a booking they no longer need. Library staff should be able to block seats for maintenance, for example when a desk lamp is broken or a workstation is being replaced, and students should not end up sitting at a blocked seat. At the moment students leave bags on seats for hours, so we also want to stop people from hoarding seats, especially in the weeks before exams when the library is full. The module should be simple enough that a student can make a booking from a phone in under a minute. We have not decided anything else yet.\",\"answered_questions\":[{\"question\":\"How long is a slot?\",\"answer\":\"One hour, on the hour, from 08:00 to 22:00. We talked about half-hour slots, but the reading-room staff said that people would just book two in a row and that a shorter slot makes the floor harder to supervise, because seats change hands all the time. A full hour also matches how most students describe a study session. The first slot starts at 08:00 when the doors open, and the last one starts at 21:00, so everyone is out by 22:00 when the building is locked. We do not want slots that start at half past. The same slot pattern applies to all three zones, including the computer zone, even though the workstations there are sometimes used for longer jobs; a student who needs more time simply books the next hour if it is free, within the limits we discuss below.\"},{\"question\":\"How many active bookings may a student hold?\",\"answer\":\"Two per day, at most one per zone. The idea is that a student can, for example, have a silent-zone seat in the morning and a computer seat in the afternoon, but cannot hold two silent seats on the same day and keep one of them as a spare. The limit is what we expect to stop most of the hoarding: at the moment some students leave a bag on a desk at nine in the morning and come back after lunch. Staff told us that two bookings a day is enough for almost everyone outside the busy periods. The limit counts bookings that are still active; a booking that has already ended, been cancelled or been released no longer counts, so a student who cancels a morning booking can make another one later the same day.\"},{\"question\":\"What happens on a no-show?\",\"answer\":\"If the student hasn't checked in 15 minutes after the slot starts, the seat is released, so that someone else can use it for the rest of the hour. We do not want any penalty beyond that for now; staff were clear that they do not want to chase students about missed bookings, and nobody should lose access to the library because of a no-show. The release should happen on its own, without staff doing anything. Also, a student may hold up to four bookings per day during exam weeks, because that is when students spend whole days in the library and the queue at the doors starts before opening.\"}],\"open_questions\":[],\"assumptions\":[],\"requirements\":[],\"acceptance_criteria\":[],\"plan_tasks\":[],\"non_goals\":[]},\"selected_context\":[]}"
+      }
+    ],
+    "max_tokens": 4096,
+    "temperature": 0,
+    "stream": false,
+    "store": false,
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "discovery_proposal",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "proposal"
+          ],
+          "properties": {
+            "proposal": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "intent",
+                "answered_questions",
+                "open_questions",
+                "assumptions",
+                "requirements",
+                "acceptance_criteria",
+                "plan_tasks",
+                "non_goals"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "intent": {
+                  "type": "string"
+                },
+                "answered_questions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "question",
+                      "answer"
+                    ],
+                    "properties": {
+                      "question": {
+                        "type": "string"
+                      },
+                      "answer": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "open_questions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "assumptions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "requirements": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "acceptance_criteria": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "plan_tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "non_goals": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

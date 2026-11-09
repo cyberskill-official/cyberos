@@ -1,0 +1,1826 @@
+{
+  "seed": 3637981580,
+  "runs": [
+    "../sdd/plan/eval/run-2026-11-09/runs/2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+    "../sdd/plan/eval/run-2026-11-09/runs/2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+    "../sdd/plan/eval/run-2026-11-09/runs/2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+    "../sdd/plan/eval/run-2026-11-09/runs/2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52"
+  ],
+  "routing": {
+    "judges": [
+      "stephen",
+      "demo",
+      "em"
+    ],
+    "owners": {
+      "lmstudio-gemma4e4b-hauhau": "stephen",
+      "ollama-gemma4e4b": "stephen",
+      "ollama-gemma4e4b-q4km": "stephen",
+      "lmstudio-ternary-bonsai-27b": "demo"
+    }
+  },
+  "codes": {
+    "500402": {
+      "fixture": "FX-05",
+      "proposal_sha256": "6918766cde24aa65ce2c92cfb54cbeaeb99dadf3d1afdf8d048b561a795bd8fa",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 5,
+          "repeat": 1,
+          "latency_ms": 17254,
+          "usage": {
+            "prompt_tokens": 1286,
+            "completion_tokens": 947,
+            "total_duration_ns": 16829298917,
+            "load_duration_ns": 884250
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 26,
+          "repeat": 3,
+          "latency_ms": 16385,
+          "usage": {
+            "prompt_tokens": 1286,
+            "completion_tokens": 947,
+            "total_duration_ns": 15954165458,
+            "load_duration_ns": 1116792
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "958775": {
+      "fixture": "FX-04",
+      "proposal_sha256": "91f356717e716e222d4dbaa4ffe95c460968d625bbc20e1c1848650f61be4d82",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 18,
+          "repeat": 2,
+          "latency_ms": 27597,
+          "usage": {
+            "prompt_tokens": 1294,
+            "completion_tokens": 1447,
+            "total_duration_ns": 27163625958,
+            "load_duration_ns": 1128875
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 25,
+          "repeat": 3,
+          "latency_ms": 27340,
+          "usage": {
+            "prompt_tokens": 1294,
+            "completion_tokens": 1447,
+            "total_duration_ns": 26906950791,
+            "load_duration_ns": 1419666
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "ad5d5a": {
+      "fixture": "FX-04",
+      "proposal_sha256": "274613b9f8165445eeabf0a0d5961daeaf54d482fc7c36f39c3d560a30d914e4",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 1,
+          "repeat": 1,
+          "latency_ms": 37642,
+          "usage": {
+            "prompt_tokens": 1294,
+            "completion_tokens": 1469,
+            "total_duration_ns": 37184943250,
+            "load_duration_ns": 2863647208
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "7f5955": {
+      "fixture": "FX-05",
+      "proposal_sha256": "4d27d5ea8e3f5bb9c68490c9846b3d43699c6d3a03c5690eb908f9723b9973eb",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 2,
+          "repeat": 2,
+          "latency_ms": 21997,
+          "usage": {
+            "prompt_tokens": 1286,
+            "completion_tokens": 993,
+            "total_duration_ns": 21564130125,
+            "load_duration_ns": 1186417
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "8abb11": {
+      "fixture": "FX-01",
+      "proposal_sha256": "69d6ea9d3d2a7640c16f1dfc2cb3e9c104f803a4589fd50ac281a7ca43ef524b",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 4,
+          "repeat": 3,
+          "latency_ms": 111490,
+          "usage": {
+            "prompt_tokens": 313,
+            "completion_tokens": 1508,
+            "total_tokens": 1821,
+            "completion_tokens_details": {
+              "reasoning_tokens": 646
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 11,
+          "repeat": 2,
+          "latency_ms": 91136,
+          "usage": {
+            "prompt_tokens": 313,
+            "completion_tokens": 1508,
+            "total_tokens": 1821,
+            "completion_tokens_details": {
+              "reasoning_tokens": 646
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 19,
+          "repeat": 1,
+          "latency_ms": 88086,
+          "usage": {
+            "prompt_tokens": 313,
+            "completion_tokens": 1508,
+            "total_tokens": 1821,
+            "completion_tokens_details": {
+              "reasoning_tokens": 646
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "5e05e4": {
+      "fixture": "FX-01",
+      "proposal_sha256": "2f9e2c20ec2b7d697f6955e8d83bb590e27aed70fce3452eca4f3a3618571147",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 6,
+          "repeat": 3,
+          "latency_ms": 26234,
+          "usage": {
+            "prompt_tokens": 314,
+            "completion_tokens": 1217,
+            "total_duration_ns": 25811976708,
+            "load_duration_ns": 857291
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 16,
+          "repeat": 1,
+          "latency_ms": 24883,
+          "usage": {
+            "prompt_tokens": 314,
+            "completion_tokens": 1217,
+            "total_duration_ns": 24457941583,
+            "load_duration_ns": 1518333
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 21,
+          "repeat": 2,
+          "latency_ms": 24208,
+          "usage": {
+            "prompt_tokens": 314,
+            "completion_tokens": 1217,
+            "total_duration_ns": 23772342792,
+            "load_duration_ns": 1124542
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "b19581": {
+      "fixture": "FX-06",
+      "proposal_sha256": "cd3037dd6bb5d47ce40f9d215d8b2abea41b2ddd911ccb0957669112f076bc97",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 5,
+          "repeat": 2,
+          "latency_ms": 106761,
+          "usage": {
+            "prompt_tokens": 1428,
+            "completion_tokens": 1521,
+            "total_tokens": 2949,
+            "completion_tokens_details": {
+              "reasoning_tokens": 864
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 7,
+          "repeat": 3,
+          "latency_ms": 89487,
+          "usage": {
+            "prompt_tokens": 1428,
+            "completion_tokens": 1521,
+            "total_tokens": 2949,
+            "completion_tokens_details": {
+              "reasoning_tokens": 864
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 25,
+          "repeat": 1,
+          "latency_ms": 99297,
+          "usage": {
+            "prompt_tokens": 1428,
+            "completion_tokens": 1521,
+            "total_tokens": 2949,
+            "completion_tokens_details": {
+              "reasoning_tokens": 864
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "dab0f2": {
+      "fixture": "FX-03",
+      "proposal_sha256": "e1e5a03194634cd2f8b6b113f61b04fe923ab27d6a529c26b2aca55326b301ff",
+      "judges": [
+        "stephen",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 7,
+          "repeat": 1,
+          "latency_ms": 198221,
+          "usage": {
+            "prompt_tokens": 225,
+            "completion_tokens": 2036,
+            "total_tokens": 2261,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1402
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 8,
+          "repeat": 2,
+          "latency_ms": 187670,
+          "usage": {
+            "prompt_tokens": 225,
+            "completion_tokens": 2036,
+            "total_tokens": 2261,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1402
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 25,
+          "repeat": 3,
+          "latency_ms": 173991,
+          "usage": {
+            "prompt_tokens": 225,
+            "completion_tokens": 2036,
+            "total_tokens": 2261,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1402
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "bb9cf7": {
+      "fixture": "FX-06",
+      "proposal_sha256": "3652e6d294a43c65bb128eba94d484d4452c665dd4a4a5275991f1fbcb647ece",
+      "judges": [
+        "stephen",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 9,
+          "repeat": 2,
+          "latency_ms": 97139,
+          "usage": {
+            "prompt_tokens": 1448,
+            "completion_tokens": 982,
+            "total_tokens": 2430,
+            "completion_tokens_details": {
+              "reasoning_tokens": 587
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 17,
+          "repeat": 3,
+          "latency_ms": 101021,
+          "usage": {
+            "prompt_tokens": 1448,
+            "completion_tokens": 982,
+            "total_tokens": 2430,
+            "completion_tokens_details": {
+              "reasoning_tokens": 587
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+          "label": "lmstudio-ternary-bonsai-27b",
+          "model": "ternary-bonsai-2-27b",
+          "seq": 23,
+          "repeat": 1,
+          "latency_ms": 92421,
+          "usage": {
+            "prompt_tokens": 1448,
+            "completion_tokens": 982,
+            "total_tokens": 2430,
+            "completion_tokens_details": {
+              "reasoning_tokens": 587
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "8824d0": {
+      "fixture": "FX-02",
+      "proposal_sha256": "37ec785ad572f2fd63cf0825b0a3720eb37105d11fb182973f7524aace4816bd",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 17,
+          "repeat": 3,
+          "latency_ms": 29463,
+          "usage": {
+            "prompt_tokens": 820,
+            "completion_tokens": 1536,
+            "total_duration_ns": 29034460666,
+            "load_duration_ns": 975041
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 20,
+          "repeat": 2,
+          "latency_ms": 28703,
+          "usage": {
+            "prompt_tokens": 820,
+            "completion_tokens": 1536,
+            "total_duration_ns": 28266971542,
+            "load_duration_ns": 1209709
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "cc3738": {
+      "fixture": "FX-08-8k",
+      "proposal_sha256": "be5ef9eb1802da87fd99f39caab8f987ff221cf0b715d56772469d789dcf4677",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 11,
+          "repeat": 2,
+          "latency_ms": 33793,
+          "usage": {
+            "prompt_tokens": 8906,
+            "completion_tokens": 1546,
+            "total_duration_ns": 33355499666,
+            "load_duration_ns": 1912708
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 23,
+          "repeat": 3,
+          "latency_ms": 34245,
+          "usage": {
+            "prompt_tokens": 8906,
+            "completion_tokens": 1546,
+            "total_duration_ns": 33806032000,
+            "load_duration_ns": 1618125
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "f31359": {
+      "fixture": "FX-08-16k",
+      "proposal_sha256": "a091f9605d0baccaa1eb76acbab0de0e5387527394e455af661c32509d39c6f8",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 17,
+          "repeat": 3,
+          "latency_ms": 171954,
+          "usage": {
+            "prompt_tokens": 17737,
+            "completion_tokens": 2432,
+            "total_tokens": 20169,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1136
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 20,
+          "repeat": 1,
+          "latency_ms": 168564,
+          "usage": {
+            "prompt_tokens": 17737,
+            "completion_tokens": 2432,
+            "total_tokens": 20169,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1136
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 24,
+          "repeat": 2,
+          "latency_ms": 180613,
+          "usage": {
+            "prompt_tokens": 17737,
+            "completion_tokens": 2432,
+            "total_tokens": 20169,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1136
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "2a305a": {
+      "fixture": "FX-03",
+      "proposal_sha256": "813e100e3d05bc4a07402cb9eb36f4d8068b51ac292c6a308ef5ae94bae39d87",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 4,
+          "repeat": 2,
+          "latency_ms": 15125,
+          "usage": {
+            "prompt_tokens": 195,
+            "completion_tokens": 808,
+            "total_duration_ns": 14699236292,
+            "load_duration_ns": 727709
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 14,
+          "repeat": 3,
+          "latency_ms": 13187,
+          "usage": {
+            "prompt_tokens": 195,
+            "completion_tokens": 808,
+            "total_duration_ns": 12757749959,
+            "load_duration_ns": 1088459
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "43dec1": {
+      "fixture": "FX-08-32k",
+      "proposal_sha256": "54447875cdeb923e89bb43a4ad439433acfce03c7b7af9e26e90d3c1a19f743b",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 10,
+          "repeat": 2,
+          "latency_ms": 107829,
+          "usage": {
+            "prompt_tokens": 35386,
+            "completion_tokens": 1438,
+            "total_duration_ns": 107395452000,
+            "load_duration_ns": 2033625
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "ba033c": {
+      "fixture": "FX-08-32k",
+      "proposal_sha256": "7fd352f86b3f3141a3b29bbc1656225aef68e686624dc1b991c2fcb2fe8f77e6",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 19,
+          "repeat": 3,
+          "latency_ms": 62128,
+          "usage": {
+            "prompt_tokens": 35386,
+            "completion_tokens": 1637,
+            "total_duration_ns": 61690520959,
+            "load_duration_ns": 1808334
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 24,
+          "repeat": 1,
+          "latency_ms": 63694,
+          "usage": {
+            "prompt_tokens": 35386,
+            "completion_tokens": 1637,
+            "total_duration_ns": 63265582250,
+            "load_duration_ns": 2455875
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "1fe1b1": {
+      "fixture": "FX-05",
+      "proposal_sha256": "a46b3af4679528eb3c6570b4ff696699c3ab811f7af8846b197e0ab37e1eb4f9",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 2,
+          "repeat": 1,
+          "latency_ms": 124205,
+          "usage": {
+            "prompt_tokens": 1285,
+            "completion_tokens": 1706,
+            "total_tokens": 2991,
+            "completion_tokens_details": {
+              "reasoning_tokens": 687
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 13,
+          "repeat": 2,
+          "latency_ms": 97949,
+          "usage": {
+            "prompt_tokens": 1285,
+            "completion_tokens": 1706,
+            "total_tokens": 2991,
+            "completion_tokens_details": {
+              "reasoning_tokens": 687
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 26,
+          "repeat": 3,
+          "latency_ms": 109089,
+          "usage": {
+            "prompt_tokens": 1285,
+            "completion_tokens": 1706,
+            "total_tokens": 2991,
+            "completion_tokens_details": {
+              "reasoning_tokens": 687
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "3d5ae1": {
+      "fixture": "FX-04",
+      "proposal_sha256": "c9258d66f14954b07d380346f7e9b2e2365035a153fcab537d77e36a7b9befe9",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 12,
+          "repeat": 1,
+          "latency_ms": 126131,
+          "usage": {
+            "prompt_tokens": 1293,
+            "completion_tokens": 2196,
+            "total_tokens": 3489,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1033
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 15,
+          "repeat": 2,
+          "latency_ms": 128825,
+          "usage": {
+            "prompt_tokens": 1293,
+            "completion_tokens": 2196,
+            "total_tokens": 3489,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1033
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 23,
+          "repeat": 3,
+          "latency_ms": 148385,
+          "usage": {
+            "prompt_tokens": 1293,
+            "completion_tokens": 2196,
+            "total_tokens": 3489,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1033
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "23ea50": {
+      "fixture": "FX-08-16k",
+      "proposal_sha256": "7dcd88cba401741ec08539c8f8c5adb5f0e778b474ce8ae726b591d26b5e5f71",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 13,
+          "repeat": 2,
+          "latency_ms": 44675,
+          "usage": {
+            "prompt_tokens": 17738,
+            "completion_tokens": 1690,
+            "total_duration_ns": 44248367042,
+            "load_duration_ns": 2349833
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 22,
+          "repeat": 1,
+          "latency_ms": 44975,
+          "usage": {
+            "prompt_tokens": 17738,
+            "completion_tokens": 1690,
+            "total_duration_ns": 44544498333,
+            "load_duration_ns": 1439250
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "09049c": {
+      "fixture": "FX-02",
+      "proposal_sha256": "812b93d7cefd95360db983f60f7f915496d4e8211f2dc9454cd045de13b2743c",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 9,
+          "repeat": 1,
+          "latency_ms": 32802,
+          "usage": {
+            "prompt_tokens": 820,
+            "completion_tokens": 1565,
+            "total_duration_ns": 32376925417,
+            "load_duration_ns": 1253292
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "722d63": {
+      "fixture": "FX-03",
+      "proposal_sha256": "0822c748a6fa9a6ae8e950b04d1059037e9ed3dfd12e77f3b2fa5356d526e790",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 9,
+          "repeat": 2,
+          "latency_ms": 86806,
+          "usage": {
+            "prompt_tokens": 194,
+            "completion_tokens": 1479,
+            "total_tokens": 1673,
+            "completion_tokens_details": {
+              "reasoning_tokens": 852
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 14,
+          "repeat": 1,
+          "latency_ms": 82011,
+          "usage": {
+            "prompt_tokens": 194,
+            "completion_tokens": 1479,
+            "total_tokens": 1673,
+            "completion_tokens_details": {
+              "reasoning_tokens": 852
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 27,
+          "repeat": 3,
+          "latency_ms": 94582,
+          "usage": {
+            "prompt_tokens": 194,
+            "completion_tokens": 1479,
+            "total_tokens": 1673,
+            "completion_tokens_details": {
+              "reasoning_tokens": 852
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "c81d95": {
+      "fixture": "FX-08-8k",
+      "proposal_sha256": "9d0e9d36cc2b65f8cbaf56aa254f4fca857b9c69a35cb1645533e30b85ac117a",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 1,
+          "repeat": 1,
+          "latency_ms": 165126,
+          "usage": {
+            "prompt_tokens": 8905,
+            "completion_tokens": 2237,
+            "total_tokens": 11142,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1093
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 6,
+          "repeat": 3,
+          "latency_ms": 158458,
+          "usage": {
+            "prompt_tokens": 8905,
+            "completion_tokens": 2237,
+            "total_tokens": 11142,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1093
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 22,
+          "repeat": 2,
+          "latency_ms": 148991,
+          "usage": {
+            "prompt_tokens": 8905,
+            "completion_tokens": 2237,
+            "total_tokens": 11142,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1093
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "411e78": {
+      "fixture": "FX-06",
+      "proposal_sha256": "4bc4b083c925116dcd61dda13f1d9be21a35a96243a434c9997fb72f1ce26dc7",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 8,
+          "repeat": 1,
+          "latency_ms": 17155,
+          "usage": {
+            "prompt_tokens": 1429,
+            "completion_tokens": 818,
+            "total_duration_ns": 16729003292,
+            "load_duration_ns": 698417
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 12,
+          "repeat": 3,
+          "latency_ms": 13887,
+          "usage": {
+            "prompt_tokens": 1429,
+            "completion_tokens": 818,
+            "total_duration_ns": 13449292125,
+            "load_duration_ns": 1591417
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 27,
+          "repeat": 2,
+          "latency_ms": 14147,
+          "usage": {
+            "prompt_tokens": 1429,
+            "completion_tokens": 818,
+            "total_duration_ns": 13718592917,
+            "load_duration_ns": 1520292
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "956d55": {
+      "fixture": "FX-08-8k",
+      "proposal_sha256": "ad24dcb948a561379d8960cb65f1a4eb08fb378faae857d37e37f01c2293a0de",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 7,
+          "repeat": 1,
+          "latency_ms": 37923,
+          "usage": {
+            "prompt_tokens": 8906,
+            "completion_tokens": 1096,
+            "total_duration_ns": 37501700167,
+            "load_duration_ns": 2519500
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "7d7d76": {
+      "fixture": "FX-08-32k",
+      "proposal_sha256": "3861678006058f4c2e1eaeeda79dcdc97a257e32aab69e8191bbd6c38f2353d9",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 8,
+          "repeat": 1,
+          "latency_ms": 181938,
+          "usage": {
+            "prompt_tokens": 35385,
+            "completion_tokens": 2465,
+            "total_tokens": 37850,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1045
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 10,
+          "repeat": 3,
+          "latency_ms": 173663,
+          "usage": {
+            "prompt_tokens": 35385,
+            "completion_tokens": 2465,
+            "total_tokens": 37850,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1045
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 16,
+          "repeat": 2,
+          "latency_ms": 227215,
+          "usage": {
+            "prompt_tokens": 35385,
+            "completion_tokens": 2465,
+            "total_tokens": 37850,
+            "completion_tokens_details": {
+              "reasoning_tokens": 1045
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "43dc63": {
+      "fixture": "FX-02",
+      "proposal_sha256": "73e4ea2bcd14cefcfa14c170562aaf4a13c3e414c342a3dfa9bcf7a43d96a8ba",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 3,
+          "repeat": 2,
+          "latency_ms": 136648,
+          "usage": {
+            "prompt_tokens": 819,
+            "completion_tokens": 1915,
+            "total_tokens": 2734,
+            "completion_tokens_details": {
+              "reasoning_tokens": 775
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 18,
+          "repeat": 3,
+          "latency_ms": 114001,
+          "usage": {
+            "prompt_tokens": 819,
+            "completion_tokens": 1915,
+            "total_tokens": 2734,
+            "completion_tokens_details": {
+              "reasoning_tokens": 775
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-08T17-13-25-623Z-lmstudio-gemma4e4b-hauhau-7808",
+          "label": "lmstudio-gemma4e4b-hauhau",
+          "model": "gemma-4-e4b-uncensored-hauhaucs-aggressive",
+          "seq": 21,
+          "repeat": 1,
+          "latency_ms": 117953,
+          "usage": {
+            "prompt_tokens": 819,
+            "completion_tokens": 1915,
+            "total_tokens": 2734,
+            "completion_tokens_details": {
+              "reasoning_tokens": 775
+            }
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "81ca50": {
+      "fixture": "FX-08-16k",
+      "proposal_sha256": "2db8b8cb85b5602092797cdb3a53b927ed45780ff2862ef2aaebb930927da126",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 3,
+          "repeat": 3,
+          "latency_ms": 84194,
+          "usage": {
+            "prompt_tokens": 17738,
+            "completion_tokens": 1708,
+            "total_duration_ns": 83760096833,
+            "load_duration_ns": 1082208
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "2485bf": {
+      "fixture": "FX-03",
+      "proposal_sha256": "10820f993b9494d4e3372140677c4193b8f22df1c7fb616e1f28986de2f9103a",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-08T23-01-10-395Z-ollama-gemma4e4b-q4km-2d52",
+          "label": "ollama-gemma4e4b-q4km",
+          "model": "gemma4:e4b-it-q4_K_M",
+          "seq": 15,
+          "repeat": 1,
+          "latency_ms": 14124,
+          "usage": {
+            "prompt_tokens": 195,
+            "completion_tokens": 808,
+            "total_duration_ns": 13693610084,
+            "load_duration_ns": 853250
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    }
+  },
+  "refused": [
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-05",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-04",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-02",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-02",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-32k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-04",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-01",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-01",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-16k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-8k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-32k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-16k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-16k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-8k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-05",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-05",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-02",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-01",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-04",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-8k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T18-15-21-809Z-lmstudio-ternary-bonsai-27b-b3fc",
+      "label": "lmstudio-ternary-bonsai-27b",
+      "fixture": "FX-08-32k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime unreachable: fetch failed"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-32k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-04",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-05",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-06",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-06",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-02",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-05",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-05",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-16k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-01",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-03",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-02",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-06",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-04",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-32k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-01",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-16k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-03",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-03",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-8k",
+      "repeat": 3,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-04",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-8k",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-02",
+      "repeat": 2,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-01",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-16k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-8k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    },
+    {
+      "run": "2026-11-08T22-50-43-419Z-ollama-gemma4e4b-1482",
+      "label": "ollama-gemma4e4b",
+      "fixture": "FX-08-32k",
+      "repeat": 1,
+      "reason": "runtime_unavailable",
+      "detail": "runtime answered 501 (model unloaded, out of memory or overloaded)"
+    }
+  ]
+}
