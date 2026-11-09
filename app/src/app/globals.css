@@ -29,7 +29,8 @@ button:hover:not(:disabled) { filter: brightness(1.08); }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
   background: var(--cs-color-surface-panel);
-  border: 1px solid var(--cs-color-border-default);
+  /* the muted-text token, not border-default (about 2.4:1 on the panel under Kim·steel): a field's edge stays visible */
+  border: 1px solid var(--cs-color-text-muted);
   border-radius: var(--cs-radius-sm);
   color: var(--cs-color-text-primary);
   font: inherit;
