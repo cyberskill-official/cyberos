@@ -1,0 +1,109 @@
+{
+  "url": "http://127.0.0.1:11434/api/chat",
+  "body": {
+    "model": "gemma4:e4b-it-q4_K_M",
+    "messages": [
+      {
+        "role": "system",
+        "content": "You help a member refine a discovery draft for a software specification.\nRead the current draft and any selected context, then propose an improved draft.\nReply with exactly one JSON object of the form {\"proposal\": {...}} whose proposal has the same fields as the draft.\nDo not call tools or functions. Do not include any text outside the JSON object."
+      },
+      {
+        "role": "user",
+        "content": "{\"draft\":{\"title\":\"Booking cancellation\",\"intent\":\"Draft the booking-cancellation rule section from the selected specification.\",\"answered_questions\":[],\"open_questions\":[],\"assumptions\":[],\"requirements\":[],\"acceptance_criteria\":[],\"plan_tasks\":[],\"non_goals\":[]},\"selected_context\":[{\"ref_type\":\"draft\",\"ref_id\":\"a63a2c27-2a63-5627-b3a3-75a1c518a2fa\",\"content\":{\"title\":\"Seat Reservation Module — approved specification excerpt v1.0 (SYNTHETIC)\",\"text\":\"SYNTHETIC. Northlake Institute Library — Seat Reservation Module, approved specification excerpt v1.0\\n\\nEntities. Zone (silent, group, computer) has a name and a capacity. Seat belongs to exactly one zone and has a label. Slot is a one-hour interval starting on the hour between 08:00 and 22:00 on a calendar day. Student is an authenticated library member. Staff is an authenticated library employee. Booking links one student, one seat and one slot and has a status (active, checked-in, released, cancelled). Block links one seat to a date range and a reason, created by staff.\\n\\nRules.\\nR-1 A student may create a booking only for a future slot on a seat that is free and not blocked for that slot.\\nR-2 A student may hold at most two active bookings per calendar day and at most one per zone per day.\\nR-3 A booking becomes released if the student has not checked in within 15 minutes after the slot starts; a released seat is bookable again for the remainder of the slot.\\nR-4 A student may cancel an active booking at any time before the slot starts; cancellation is recorded, not deleted.\\nR-5 Staff may create a block for a seat and a date range with a reason; a blocked seat is not bookable for slots in the range.\\nR-6 When a block is created, active bookings on that seat within the range are cancelled with reason \\\"maintenance\\\" and the affected students are notified with the seat, slot and reason.\\nR-7 Notifications are delivered by email to the student's library address and recorded with a timestamp; delivery failures are recorded, not retried automatically.\\nR-8 Every booking, check-in, release, cancellation and block is recorded with actor, time and previous status; records are never deleted.\\nR-9 A booking may be extended once by 30 minutes if the next slot on that seat is free at the moment of extension.\\n\\nRoles and permissions. Students act only on their own bookings: they create, view, check in to, extend and cancel them. Staff can view every booking in the zones they are assigned to, create and lift blocks, and see the history of a seat. Neither role can change another person's booking directly; a staff action that affects a student's booking does so only through a block (R-6). People who are neither students nor staff, such as visiting researchers, are out of scope for v1.0.\\n\\nCheck-in. Each seat carries a printed label with a short code. A student checks in by entering that code in the module, or by choosing the seat from the list of bookings they hold while connected to the library's wireless network. A check-in records the seat, the student and the time. Staff do not check students in on their behalf in v1.0; a student who cannot check in asks staff for help, and staff may create a block if the seat itself is at fault.\\n\\nAvailability view. For a chosen zone and calendar day the module shows, for each slot, how many seats are free, blocked and taken, and lets a student pick a free seat directly from that view. Blocked seats are shown with the reason the staff gave. The view never shows who holds a seat. The same information is available to staff, who in addition see the labels of the seats that are taken.\\n\\nRecords and privacy. Booking and block records are kept for the current academic year and the one before it, then archived by the library's records office under its own policy, which is outside this module. Reports for staff show counts per zone, slot and day; they do not name students. A student can see the full history of their own bookings, including releases and cancellations, with the reason recorded for each.\\n\\nOperating calendar. The library is open every day of the academic year except public holidays, which the records office publishes before each term. On a day the library is not open no slot exists, so nothing can be booked for it; changes to the calendar after bookings exist are handled as blocks over every seat for that day, with the reason \\\"library not open\\\".\\n\\nAPI sketch. POST /bookings (seat, slot) → booking; DELETE /bookings/{id} → cancelled; GET /me/bookings → the student's bookings; POST /bookings/{id}/check-in; POST /bookings/{id}/extend; POST /blocks (seat, from, to, reason) — staff only; GET /zones/{id}/availability?date= → free seats per slot.\\n\\nNon-goals for v1.0. Payments or fines; waiting lists; mobile push notifications; group bookings of several seats; guest (non-member) access; automatic rebooking after a block.\\n\\nAcceptance. Each rule R-1…R-9 has at least one automated check; the availability query returns results within two seconds for a zone of 200 seats; notifications for R-6 are sent within five minutes of block creation.\"}}]}"
+      }
+    ],
+    "stream": false,
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal"
+      ],
+      "properties": {
+        "proposal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title",
+            "intent",
+            "answered_questions",
+            "open_questions",
+            "assumptions",
+            "requirements",
+            "acceptance_criteria",
+            "plan_tasks",
+            "non_goals"
+          ],
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "intent": {
+              "type": "string"
+            },
+            "answered_questions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "question",
+                  "answer"
+                ],
+                "properties": {
+                  "question": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "open_questions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "assumptions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "acceptance_criteria": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "plan_tasks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "non_goals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "options": {
+      "num_ctx": 40960,
+      "num_predict": 4096,
+      "temperature": 0
+    }
+  }
+}

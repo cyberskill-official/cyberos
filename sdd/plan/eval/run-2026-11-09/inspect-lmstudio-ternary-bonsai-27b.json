@@ -1,0 +1,54 @@
+{
+  "detection": {
+    "runtime": "lmstudio",
+    "runtime_version": null,
+    "model_present": true,
+    "model_local": true,
+    "local_basis": "listed by the local runtime; LM Link use is not observable from the API (attestation)",
+    "context_length": 40960,
+    "loaded": true,
+    "digest": null,
+    "quantization": "Q2_0",
+    "model_size_bytes": 8557154784,
+    "instance_config": {
+      "context_length": 40960,
+      "eval_batch_size": 2048,
+      "physical_batch_size": 512,
+      "parallel": 4,
+      "flash_attention": true,
+      "lazy_mode": "auto",
+      "context_checkpoints": 32,
+      "reasoning_budget_message": "",
+      "speculative_draft_mtp": false,
+      "speculative_draft_simple": false,
+      "speculative_draft_model": "",
+      "speculative_draft_max_tokens": 3,
+      "speculative_draft_min_tokens": 0,
+      "speculative_draft_min_continue_probability": 0,
+      "offload_kv_cache_to_gpu": true
+    },
+    "capabilities": {
+      "structured_output": true,
+      "streaming": true,
+      "usage_accounting": true,
+      "tool_use_reported": false
+    },
+    "auth": "enforced",
+    "warnings": []
+  },
+  "configuration": {
+    "context_length": 40960,
+    "digest": null,
+    "endpoint": "http://127.0.0.1:1234",
+    "instance_config_sha256": "01cb1102b7e547465ff599c52a6c38c128a4b9f1dbf5f326e10dd4dc9168d702",
+    "model": "ternary-bonsai-2-27b",
+    "model_size_bytes": 8557154784,
+    "num_ctx": null,
+    "quantization": "Q2_0",
+    "runtime": "lmstudio",
+    "runtime_version": null
+  },
+  "config_sha256": "ab812aae630108b1a578c1313608c558cd373d1b8eaf890ec8e3034a5c3e2e8f",
+  "tier_without_attestation": "T1",
+  "failed_checks": []
+}
