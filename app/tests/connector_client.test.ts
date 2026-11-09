@@ -237,6 +237,16 @@ describe("runtime transport: no 300 s cut of its own, the job's signal is the on
   };
   const refusal = (p: Promise<unknown>) => p.then(() => { throw new Error("not refused"); }, (e) => { expect(e).toBeInstanceOf(JobRefused); return e as JobRefused; });
 
+  it("never goes through Node's fetch, whose transport cuts at 300 s; headers in any fetch form reach the runtime", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (() => { throw new Error("global fetch used"); }) as typeof fetch;
+    try {
+      await serve((req, res) => res.end(JSON.stringify({ auth: req.headers.authorization ?? null })), async (o) => {
+        for (const headers of [{ authorization: "Bearer t" }, new Headers({ authorization: "Bearer t" }), [["authorization", "Bearer t"]] as [string, string][]])
+          expect(await (await runtimeFetch(`${o}/v1/models`, { headers, signal: AbortSignal.timeout(5_000) })).json()).toEqual({ auth: "Bearer t" });
+      });
+    } finally { globalThis.fetch = real; }
+  });
   it("posts the body and reads a late answer through postJson", async () => {
     let got = "";
     await serve((req, res) => { req.on("data", (c) => (got += c)); req.on("end", () => setTimeout(() => { res.setHeader("content-type", "application/json"); res.end('{"ok":true}'); }, 300)); }, async (o) => {

@@ -219,16 +219,18 @@ export const runtimeFetch: typeof fetch = (input, init = {}) => new Promise<Resp
   const signal = init.signal ?? undefined;
   const fail = (e: unknown) => reject(signal?.aborted ? signal.reason : e);
   const url = new URL(String(input));
-  const req = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method: init.method ?? "GET", headers: init.headers as Record<string, string>, signal }, (res) => {
+  const req = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method: init.method ?? "GET", headers: Object.fromEntries(new Headers(init.headers)), signal }, (res) => {
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400) { res.destroy(); return fail(new TypeError(`runtime answered a redirect (${status}), refused`)); }
     const chunks: Buffer[] = [];
     res.on("data", (c: Buffer) => chunks.push(c));
     res.on("error", fail);
     res.on("end", () => {
-      const headers = new Headers();
-      for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
-      try { resolve(new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, headers })); } catch (e) { fail(e); }
+      try {
+        const headers = new Headers();
+        for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+        resolve(new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, headers }));
+      } catch (e) { fail(e); }
     });
   });
   req.on("error", fail);
