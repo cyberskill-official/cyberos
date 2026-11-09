@@ -47,7 +47,7 @@ From `app/package-lock.json`, runtime (non-development) packages, 2026-11-03:
 
 ## 5. The CyberSkill Design System (`@cyberskill/design`)
 
-The 1.0.0 user interface is being restyled on CyberSkill's own design system (DEC-222, DEC-223), version 2.1.0, from `github.com/cyberskill-official/design`:
+The 1.0.0 user interface is being restyled on CyberSkill's own design system (DEC-222, DEC-223), version 2.6.0 (DEC-239), installed from the npm registry as `@cyberskill/design` (source `github.com/cyberskill-official/design`):
 
 - The package is marked **UNLICENSED**. Its written **consumer grant** (`docs/consumer-grant.md` in that repository) lets CyberSkill use it in named CyberSkill products; SDD is treated as part of the listed product "CyberOS Agent Spine". The grant states that redistribution outside those products, including shipping it to others, is **not** covered.
 - Its fonts are under the **SIL Open Font License (OFL)**, and some vendored runtimes under **MIT**; they keep their own licences (`THIRD-PARTY-NOTICES.md` there).
