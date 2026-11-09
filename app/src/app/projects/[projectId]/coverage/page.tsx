@@ -8,7 +8,7 @@ type Unit = { unit: string; classification: string; rationale: string; provenanc
 const Provenance = ({ p }: { p: Record<string, unknown> | null }) => {
   const entries = Object.entries(p ?? {});
   return entries.length === 0 ? <em>none recorded</em>
-    : <ul style={{ margin: 0, paddingLeft: "1rem" }}>{entries.map(([k, v]) => <li key={k}>{k}: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>)}</ul>;
+    : <ul className="app-list-flush">{entries.map(([k, v]) => <li key={k}>{k}: <code>{typeof v === "string" ? v : JSON.stringify(v)}</code></li>)}</ul>;
 };
 export default async function CoveragePage({ params }: { params: Promise<{ projectId: string }> }) {
   const { projectId } = await params;

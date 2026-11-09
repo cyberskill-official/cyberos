@@ -95,9 +95,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
               <button disabled={!(resolutions[key] ?? "").trim()} onClick={() => void run(api(`/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, { resolution: resolutions[key], requestId: rid() }), `Finding ${f.seq} resolved.`)
                 .then((x) => { if (x.ok) setResolutions((cur) => ({ ...cur, [key]: "" })); })}>Resolve</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
-          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" style={{ width: "50%" }} />{" "}
-          <br /><label>Blocking findings, one per line (each blocks Gate 1 until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} style={{ width: "60%" }} /></label>
-          <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} style={{ width: "60%" }} /></label><br />
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}
+          <br /><label>Blocking findings, one per line (each blocks Gate 1 until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
+          <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label><br />
           <button onClick={() => void run(api(`/api/v1/revisions/${rev.id}/reviews`, { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length, requestId: rid() }), "Review recorded.")
             .then((x) => { if (x.ok) { setBlockingText(""); setOtherText(""); } })} disabled={!examined.trim()}>Record review</button></p>}
       </Panel>
@@ -105,7 +105,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
         <Panel title="Record a rule override (you may record overrides; process rules only; recorded and displayed, never silent)">
           <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
-            <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" style={{ width: "50%" }} />{" "}
+            <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
             <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/revisions/${rev.id}/overrides`, { projectId, rule, subjectSha256: subject, rationale, requestId: rid() }), `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`).then((r) => { if (r.ok) setRationale(""); })}>Record override on this content {subject.slice(0, 12)}…</button></p>
           <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
           <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
@@ -118,7 +118,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
             {needsReview && reviewOverride && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
-            <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} style={{ width: "50%" }} /></label><br />
+            <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
               <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the review by another member or an override of it; one override is named per verdict)</small>}</p>)}

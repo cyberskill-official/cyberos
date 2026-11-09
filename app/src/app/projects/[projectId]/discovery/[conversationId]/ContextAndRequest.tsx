@@ -99,14 +99,14 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
-        <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} style={{ width: "55%" }} />{" "}
+        <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
         <button onClick={() => void add()}>Select</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
       <p><button onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
       {s.region}
       {result && (
-        <div style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
+        <div className="cs-card cs-card--flat app-box">
           <p><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
           <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>

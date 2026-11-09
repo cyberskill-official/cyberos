@@ -63,12 +63,12 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
   const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired)) && gateRationale.trim() !== "";
   return (
-    <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".75rem", paddingTop: ".5rem" }}>
+    <div className="app-divided">
       {assessmentRefusal ? <div><strong>Assess</strong> — <small><Plain text={assessmentRefusal} /></small></div> : (
       <p><strong>Assess</strong>{" "}
         <select aria-label="Criterion to assess" value={criterion} onChange={(e) => setCriterion(e.target.value)}>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
         <select aria-label="Verdict" value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
-        <input aria-label="Assessment rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" style={{ width: "40%" }} />{" "}
+        <input aria-label="Assessment rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-md" />{" "}
         <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/assessments`, { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale, requestId: rid() }), "Assessment recorded.", () => setRationale(""))}>Record</button></p>)}
       {/* the attachments beside each criterion, for the evidence reviewer while assessing (AC-52) */}
       {!assessmentRefusal && <ul>{criteria.map((c) => { const atts = attachments.filter((e) => e.criterion_id === c && e.object_sha256);
@@ -76,24 +76,24 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       <p><strong>Finding</strong>{" "}
         <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
         <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
-        <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" style={{ width: "40%" }} />{" "}
+        <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" className="app-w-md" />{" "}
         <button disabled={!fText.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/findings`, { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText, requestId: rid() }), "Finding raised.", () => setFText(""))}>Raise</button></p>
       {findings.length > 0 && (
         <p><strong>Resolve / reopen</strong>{" "}
           <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
-          <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" style={{ width: "35%" }} />{" "}
+          <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
           <button disabled={!rText.trim() || !current} onClick={() => void run(api(`/api/v1/findings/${finding}/resolutions`, { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText, requestId: rid() }), "Recorded.", () => setRText(""))}>
             {current?.status === "open" ? "Resolve" : "Reopen"}</button></p>
       )}
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
-          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" style={{ width: "50%" }} />{" "}
+          <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" className="app-w-md" />{" "}
           <button disabled={!examined.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/reviews`, { submissionSha256: submissionSha, examined, requestId: rid() }), "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
         <div><strong>Rule override</strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
-          <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" style={{ width: "35%" }} />{" "}
+          <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={!oRationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/overrides`, { projectId, rule, subjectSha256: submissionSha, rationale: oRationale, requestId: rid() }),
             `Override of ${ruleName(rule)} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
           <small>At Gate 2 an override stands in for the review by another member or for evidence sufficiency. Never for actor, digest, a superseded revision, a newer version, attribution or out-of-scope work.</small>
@@ -105,7 +105,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           {scope.length > 0 && <span>Out-of-scope work: {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
           {evidenceOverride && !reviewRequired && <span>{evidence.length} blocker(s) — a recorded override of evidence sufficiency by {evidenceOverride.actor_email} stands in for it. </span>}
           <br /><label>Units this version changes (one path or component per line; checked against coverage inventory {generatedScope.coverage_version.slice(0, 12)}…)<br />
-            <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} style={{ width: "60%" }} /></label><br />
+            <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} className="app-w-md" /></label><br />
           {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>
             : inScope.length === 0 ? <small>Generated scope: <strong>not applicable</strong> (no changed unit is generated scope in this inventory version).</small>
             : <span><small>Generated scope <strong>applies</strong>: {inScope.join(", ")}. Attach</small>{" "}
@@ -119,7 +119,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
             {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
               run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
-          <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} style={{ width: "50%" }} /></label><br />
+          <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
           <button disabled={!acceptable} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,

@@ -21,7 +21,7 @@ export function ReconcileForm({ projectId, capabilityId, stateSha, candidates }:
     <div><strong>Reconcile</strong> <small>(state {stateSha.slice(0, 12)}…)</small>{" "}
       {candidates.length > 0 ? <>current accepted capability: <select aria-label="Current accepted capability" value={pick} onChange={(e) => setPick(e.target.value)}>{candidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>{" "}</>
         : <small>nothing accepted yet — record how the intents relate. </small>}
-      <input aria-label="How these changes relate" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="how these changes relate (required)" style={{ width: "40%" }} />{" "}
+      <input aria-label="How these changes relate" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="how these changes relate (required)" className="app-w-md" />{" "}
       <button disabled={!rationale.trim()} onClick={() => void submit()}>Record reconciliation</button>
       {s.region}</div>
   );
@@ -38,15 +38,15 @@ export function ReleaseForm({ projectId, accepted }: { projectId: string; accept
     if (r.ok) { setSel([]); setF({ versionLabel: "", deployedRef: "", schemaVersion: "", configSha256: "", note: "" }); s.say(`Release #${r.data.seq} recorded.`, { refresh: true }); } else s.fail(refused(r));
   }
   return (
-    <div style={{ borderTop: "1px solid #e5e7eb", marginTop: ".5rem", paddingTop: ".5rem" }}>
+    <div className="app-divided">
       <p><strong>Record a deployed release</strong> <small>(you are the release authority; this records a fact, it does not deploy and accepts nothing)</small></p>
       <p><input aria-label="Version label" value={f.versionLabel} onChange={set("versionLabel")} placeholder="version label" />{" "}
         <input aria-label="Deployment id or commit" value={f.deployedRef} onChange={set("deployedRef")} placeholder="deployment id / commit" />{" "}
         <input aria-label="Schema version (last migration)" value={f.schemaVersion} onChange={set("schemaVersion")} placeholder="schema version (last migration)" />{" "}
-        <input aria-label="Config snapshot SHA-256" value={f.configSha256} onChange={set("configSha256")} placeholder="config snapshot sha256" style={{ width: "28%" }} /></p>
-      {accepted.length > 0 && <fieldset><legend>Accepted deliveries included</legend>{accepted.map((a) => <label key={a.id} style={{ display: "block" }}>
+        <input aria-label="Config snapshot SHA-256" value={f.configSha256} onChange={set("configSha256")} placeholder="config snapshot sha256" className="app-w-sm" /></p>
+      {accepted.length > 0 && <fieldset><legend>Accepted deliveries included</legend>{accepted.map((a) => <label key={a.id} className="app-block">
         <input type="checkbox" checked={sel.includes(a.id)} onChange={(e) => setSel(e.target.checked ? [...sel, a.id] : sel.filter((x) => x !== a.id))} /> {a.label}</label>)}</fieldset>}
-      <p><input aria-label="Note (optional)" value={f.note} onChange={set("note")} placeholder="note (optional)" style={{ width: "50%" }} />{" "}
+      <p><input aria-label="Note (optional)" value={f.note} onChange={set("note")} placeholder="note (optional)" className="app-w-md" />{" "}
         <button disabled={!f.versionLabel.trim() || !f.deployedRef.trim() || !f.schemaVersion.trim() || !/^[0-9a-f]{64}$/.test(f.configSha256)} onClick={() => void submit()}>Record release</button></p>
       {s.region}
     </div>

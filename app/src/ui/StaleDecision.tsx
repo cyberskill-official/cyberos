@@ -5,7 +5,7 @@
 import { Plain } from "@/ui/refusal";
 export function StaleDecision({ message, cited, current, onReload }: { message: string; cited: string; current: string | null | undefined; onReload: () => void }) {
   return (
-    <div style={{ border: "1px solid #b45309", padding: ".75rem", borderRadius: 8 }}>
+    <div className="app-notice app-notice--warning">
       <strong>Decision refused — your view is out of date.</strong> <Plain text={message} />. You cited <code>{cited.slice(0, 12)}…</code>; the current subject is{" "}
       {current ? <code>{current.slice(0, 12)}…</code> : <em>unknown (reload to see it)</em>}. Nothing was substituted.{" "}
       <button onClick={onReload}>Reload the current subject</button>

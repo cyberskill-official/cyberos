@@ -75,5 +75,5 @@ export function plain(text: string): { text: string; refs: string[] } {
 /** A server text shown plainly, its rule references in a detail (inline; not inside a <p>). */
 export function Plain({ text }: { text: string }) {
   const p = plain(text);
-  return p.refs.length ? <>{p.text} <details style={{ display: "inline-block" }}><summary>Rules</summary>{p.refs.join("; ")}</details></> : <>{p.text}</>;
+  return p.refs.length ? <>{p.text} <details className="app-inline-block"><summary>Rules</summary>{p.refs.join("; ")}</details></> : <>{p.text}</>;
 }
