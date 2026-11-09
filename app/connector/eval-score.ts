@@ -202,7 +202,7 @@ export function scoreEvaluation(o: ScoreOptions) {
   });
 
   const report = {
-    scored_at: new Date().toISOString(), key_sha256: sha256(readFileSync(o.keyFile)), fixtures_sha256: sha256(fxRaw),
+    scored_at: new Date().toISOString(), blinding_sha256: sha256(readFileSync(o.keyFile)), fixtures_sha256: sha256(fxRaw),
     scoresheets: { ...Object.fromEntries(Object.entries(files).map(([j, f]) => [`judge_${j}_sha256`, sha256(readFileSync(f))])), adjudication_sha256: o.adjudication ? sha256(readFileSync(o.adjudication)) : null },
     thresholds: o.thresholdsPath ? { file_sha256: sha256(readFileSync(o.thresholdsPath)), contract: thresholds!.contract } : null,
     agreement: { pairs: pairs.length, within_one: pairs.length ? pairs.filter(([a, b]) => Math.abs(a - b) <= 1).length / pairs.length : null, weighted_kappa: weightedKappa(pairs) },
