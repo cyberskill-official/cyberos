@@ -7,6 +7,8 @@
 //   JSON object whose proposal has the draft's fields and types, which becomes the proposal (otherwise invalid_output, DR-1).
 //   Observed endpoint, model and usage are recorded with the result.
 import { createHash } from "node:crypto";
+import { request as httpRequest } from "node:http";
+import { request as httpsRequest } from "node:https";
 
 export type FailureReason = "tool_call_output" | "invalid_request" | "invalid_output" | "endpoint_refused" | "runtime_error" | "runtime_unavailable"
   | "route_not_local" | "capability_missing" | "assurance_unmet";
@@ -209,6 +211,29 @@ export function proposalShapeIssues(proposal: Record<string, unknown>, draft: un
   }
   return out.length > MAX_ISSUES ? [...out.slice(0, MAX_ISSUES), `and ${out.length - MAX_ISSUES} more`] : out;
 }
+
+/** fetch for the loopback runtime with no transport timeout of its own. Node's fetch (undici) cuts a response whose headers
+ *  take over 300 s ("fetch failed"), before the job's budget of up to 600 s; here the caller's signal is the only bound, and
+ *  an abort rethrows the signal's reason as fetch does (a TimeoutError stays one). A redirect is refused, never followed. */
+export const runtimeFetch: typeof fetch = (input, init = {}) => new Promise<Response>((resolve, reject) => {
+  const signal = init.signal ?? undefined;
+  const fail = (e: unknown) => reject(signal?.aborted ? signal.reason : e);
+  const url = new URL(String(input));
+  const req = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method: init.method ?? "GET", headers: init.headers as Record<string, string>, signal }, (res) => {
+    const status = res.statusCode ?? 0;
+    if (status >= 300 && status < 400) { res.destroy(); return fail(new TypeError(`runtime answered a redirect (${status}), refused`)); }
+    const chunks: Buffer[] = [];
+    res.on("data", (c: Buffer) => chunks.push(c));
+    res.on("error", fail);
+    res.on("end", () => {
+      const headers = new Headers();
+      for (let i = 0; i < res.rawHeaders.length; i += 2) headers.append(res.rawHeaders[i], res.rawHeaders[i + 1]);
+      try { resolve(new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, headers })); } catch (e) { fail(e); }
+    });
+  });
+  req.on("error", fail);
+  req.end(init.body as string | undefined);
+});
 
 /** A read-only runtime query (model lists, capabilities): the configured origin only, no redirects, bounded. */
 export async function getJson(fetchFn: typeof fetch, url: string, signal: AbortSignal, headers: Record<string, string> = {}, body?: unknown): Promise<{ status: number; data: unknown }> {

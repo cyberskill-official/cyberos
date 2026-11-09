@@ -21,6 +21,7 @@
 import { configPath, loadConfig } from "./config.ts";
 import { deviceAccount, platformStore, runtimeAccount } from "./credentials.ts";
 import { adapterFor } from "./adapters.ts";
+import { runtimeFetch } from "./runtime.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
 import { DeviceRefused, serverClient } from "./server.ts";
 import { pollLoop, runJob } from "./worker.ts";
@@ -74,7 +75,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const runtimeToken = () => (cfg.runtime.kind === "lmstudio" ? store.get(runtimeAccount(cfg.runtime.origin)) : Promise.resolve(null));
   if (cmd === "inspect") {
-    const det = await adapterFor(cfg.runtime.kind).detect({ fetchFn: fetch, rt: cfg.runtime, token: await runtimeToken(), signal: AbortSignal.timeout(15_000) });
+    const det = await adapterFor(cfg.runtime.kind).detect({ fetchFn: runtimeFetch, rt: cfg.runtime, token: await runtimeToken(), signal: AbortSignal.timeout(15_000) });
     const a = assess(cfg.runtime, det, await probeExposure(Number(new URL(cfg.runtime.origin).port)), "T2", null);
     console.log(JSON.stringify({ detection: det, configuration: configDigest(cfg.runtime, det).config, config_sha256: a.config_sha256, tier_without_attestation: a.tier, failed_checks: a.failed }, null, 2));
     return a.failed.length ? 1 : 0;
@@ -84,13 +85,13 @@ async function main(argv: string[]): Promise<number> {
     if (!fixtures || !out) { console.error("usage: eval <fixtures.json> <out dir> [--label L] [--repeats N] [--seed S]"); return 2; }
     const seed = flag(argv, "--seed");
     const r = await runEvaluation({ fixturesPath: fixtures, outDir: out, runtime: cfg.runtime, label: flag(argv, "--label") ?? `${cfg.runtime.kind}:${cfg.runtime.model}`,
-      repeats: Number(flag(argv, "--repeats") ?? 1), seed: seed ? Number(seed) : undefined, fetchFn: fetch, runtimeToken: await runtimeToken(), log });
+      repeats: Number(flag(argv, "--repeats") ?? 1), seed: seed ? Number(seed) : undefined, fetchFn: runtimeFetch, runtimeToken: await runtimeToken(), log });
     console.log(JSON.stringify(r.manifest.counts));
     log(`run written to ${r.runDir}`);
     return 0;
   }
   if (cmd === "run") {
-    const deps = { server, runtime: cfg.runtime, fetchFn: fetch, log, runtimeToken: await runtimeToken() };
+    const deps = { server, runtime: cfg.runtime, fetchFn: runtimeFetch, log, runtimeToken: await runtimeToken() };
     log(`serving ${cfg.runtime.kind} model ${cfg.runtime.model} at ${cfg.runtime.origin} for ${cfg.server} (config ${configPath()})`);
     if (argv.includes("--once")) {
       const c = await server.claim();

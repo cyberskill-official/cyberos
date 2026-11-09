@@ -6,10 +6,12 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
 import { resultRefusal } from "../connector/worker.ts";
-import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
+import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
 const RT: RuntimeConfig = { kind: "lmstudio", origin: "http://127.0.0.1:1234", model: "qwen3-8b" };
@@ -224,5 +226,41 @@ describe("which 422 on a posted result ends the job (second agent review on PR #
     expect(resultRefusal("proposal must be an object")).toBe("invalid_output");
     expect(resultRefusal("result must be an object")).toBe("invalid_output");
     for (const m of ["TypeError: fetch failed", "canceling statement due to statement timeout", "assurance T0 is never accepted", "", "invalid_output"]) expect(resultRefusal(m)).toBeNull();
+  });
+});
+
+describe("runtime transport: no 300 s cut of its own, the job's signal is the only bound", () => {
+  const serve = async (handler: (req: IncomingMessage, res: ServerResponse) => void, run: (origin: string) => Promise<void>) => {
+    const srv = createServer(handler);
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+    try { await run(`http://127.0.0.1:${(srv.address() as AddressInfo).port}`); } finally { srv.closeAllConnections(); srv.close(); }
+  };
+  const refusal = (p: Promise<unknown>) => p.then(() => { throw new Error("not refused"); }, (e) => { expect(e).toBeInstanceOf(JobRefused); return e as JobRefused; });
+
+  it("posts the body and reads a late answer through postJson", async () => {
+    let got = "";
+    await serve((req, res) => { req.on("data", (c) => (got += c)); req.on("end", () => setTimeout(() => { res.setHeader("content-type", "application/json"); res.end('{"ok":true}'); }, 300)); }, async (o) => {
+      expect(await postJson(runtimeFetch, `${o}/v1/chat/completions`, { a: 1 }, AbortSignal.timeout(5_000), { authorization: "Bearer t" })).toEqual({ ok: true });
+      expect(JSON.parse(got)).toEqual({ a: 1 });
+    });
+  });
+  it("a job budget that runs out before the headers is runtime_unavailable within the budget, as with fetch", async () => {
+    await serve(() => { /* never answers */ }, async (o) => {
+      const e = await refusal(postJson(runtimeFetch, `${o}/x`, {}, AbortSignal.timeout(200)));
+      expect(e.reason).toBe("runtime_unavailable");
+      expect(e.message).toMatch(/time budget/);
+    });
+  });
+  it("a redirect is refused, never followed; a 5xx stays runtime_unavailable", async () => {
+    await serve((req, res) => { res.statusCode = req.url === "/r" ? 302 : 503; if (req.url === "/r") res.setHeader("location", "http://example.com/"); res.end(); }, async (o) => {
+      expect((await refusal(postJson(runtimeFetch, `${o}/r`, {}, AbortSignal.timeout(5_000)))).reason).toBe("endpoint_refused");
+      expect((await refusal(postJson(runtimeFetch, `${o}/x`, {}, AbortSignal.timeout(5_000)))).reason).toBe("runtime_unavailable");
+    });
+  });
+  it("a GET through getJson reads status and JSON, and a 204 carries no body", async () => {
+    await serve((req, res) => { res.statusCode = req.url === "/empty" ? 204 : 200; res.end(req.url === "/empty" ? undefined : '{"data":[]}'); }, async (o) => {
+      expect(await getJson(runtimeFetch, `${o}/v1/models`, AbortSignal.timeout(5_000))).toEqual({ status: 200, data: { data: [] } });
+      expect(await getJson(runtimeFetch, `${o}/empty`, AbortSignal.timeout(5_000))).toEqual({ status: 204, data: null });
+    });
   });
 });
