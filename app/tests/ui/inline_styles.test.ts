@@ -13,7 +13,7 @@ const tsx = (dir: string): string[] =>
   readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? tsx(p) : p.endsWith(".tsx") ? [p] : []; });
 /** Each `style=` JSX attribute or `style:` createElement prop, as file:line. */
 export const inlineStyles = (name: string, text: string): string[] =>
-  text.split("\n").flatMap((l, i) => (/\bstyle\s*=\s*\{|[{,]\s*style\s*:/.test(l) ? [`${name}:${i + 1}`] : []));
+  text.split("\n").flatMap((l, i) => (/\bstyle\s*=\s*\{|(?:[{,]|\.\.\.\{)\s*["']?style["']?\s*:/.test(l) ? [`${name}:${i + 1}`] : []));
 
 describe("no inline style in app/src/app or app/src/ui (T-UI01-02)", () => {
   it("passes on the tree", () => {
@@ -26,6 +26,8 @@ describe("no inline style in app/src/app or app/src/ui (T-UI01-02)", () => {
     expect(inlineStyles("x.tsx", 'const a = <div style={{ color: "red" }}>a</div>;')).toEqual(["x.tsx:1"]);
     expect(inlineStyles("x.tsx", "const s = {};\nconst a = <span style={s}>a</span>;")).toEqual(["x.tsx:2"]);
     expect(inlineStyles("x.tsx", 'createElement("p", { style: { margin: 0 } }, "a");')).toEqual(["x.tsx:1"]);
+    expect(inlineStyles("x.tsx", 'const a = <p {...{style: s}} />;')).toEqual(["x.tsx:1"]);
+    expect(inlineStyles("x.tsx", 'const a = <p {...{ "style": s }} />;')).toEqual(["x.tsx:1"]);
     expect(inlineStyles("x.tsx", '<p className="app-warn">styled by a class</p>')).toEqual([]);
   });
 });

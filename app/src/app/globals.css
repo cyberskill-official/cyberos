@@ -1,7 +1,7 @@
 /* The application's own stylesheet (T-UI01-02, plan §13): layout and native controls on the design system's tokens
  * (element Kim, variant steel, set on <html> by the root layout), in place of the inline styles the pages had.
- * Appearance only: no rule here hides, reorders or adds content. Local token overrides that the colour-contrast check
- * needs (T-UI01-03) are at the end, each with its measured ratio. */
+ * Appearance only: no rule here hides, reorders or adds content. A design-system token that fails the colour-contrast
+ * check (T-UI01-03) is overridden at the end, with its measured ratio; none fails at 2.6.0, so there is none. */
 
 body {
   margin: 0 auto;
@@ -49,7 +49,8 @@ th, td { border-bottom: 1px solid var(--cs-color-border-default); padding: var(-
 .app-list-flush { margin: 0; padding-inline-start: var(--cs-space-4); }
 
 /* Boxes: a panel (section with a heading), a framed box, and the warning and danger notices */
-.app-panel, .app-box { margin-bottom: var(--cs-space-4); padding: var(--cs-space-4); }
+/* cs-card clips its content (overflow: hidden); a wide table in a panel must overflow as it did before the restyle */
+.app-panel, .app-box { margin-bottom: var(--cs-space-4); overflow: visible; padding: var(--cs-space-4); }
 .app-panel > h2 { font-size: var(--cs-text-h4, 1.1rem); margin-top: 0; }
 .app-notice { background: var(--cs-color-surface-panel); border: 1px solid var(--cs-color-border-default); border-radius: var(--cs-radius-md); margin-bottom: var(--cs-space-4); padding: var(--cs-space-3) var(--cs-space-4); }
 .app-notice--warning { border-inline-start: 4px solid var(--cs-color-semantic-warning); }
