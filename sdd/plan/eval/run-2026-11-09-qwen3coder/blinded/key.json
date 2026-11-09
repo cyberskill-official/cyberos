@@ -1,0 +1,675 @@
+{
+  "seed": 1205899521,
+  "runs": [
+    "/Users/anhtrinh/eval-rerun-2026-11-09/runs/2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9"
+  ],
+  "routing": {
+    "judges": [
+      "stephen",
+      "demo",
+      "em"
+    ],
+    "owners": {
+      "ollama-qwen3coder-30b": "stephen"
+    }
+  },
+  "codes": {
+    "02a307": {
+      "fixture": "FX-08-16k",
+      "proposal_sha256": "2fd98807caaa042119faabe37c4556f60302a07cbb09ad55073edcfc59695b76",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 10,
+          "repeat": 1,
+          "latency_ms": 69974,
+          "usage": {
+            "prompt_tokens": 17776,
+            "completion_tokens": 255,
+            "total_duration_ns": 69496402792,
+            "load_duration_ns": 2143500
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 24,
+          "repeat": 2,
+          "latency_ms": 17111,
+          "usage": {
+            "prompt_tokens": 17776,
+            "completion_tokens": 255,
+            "total_duration_ns": 16669997250,
+            "load_duration_ns": 1913708
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 26,
+          "repeat": 3,
+          "latency_ms": 12284,
+          "usage": {
+            "prompt_tokens": 17776,
+            "completion_tokens": 255,
+            "total_duration_ns": 11840044875,
+            "load_duration_ns": 4484333
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "7c564e": {
+      "fixture": "FX-06",
+      "proposal_sha256": "010614264b5b6c61c7b2341efe90a7398a1c5e77f4d8f3e2d03991f8b39d9800",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 2,
+          "repeat": 1,
+          "latency_ms": 12049,
+          "usage": {
+            "prompt_tokens": 1406,
+            "completion_tokens": 348,
+            "total_duration_ns": 11614683459,
+            "load_duration_ns": 1264084
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "b71410": {
+      "fixture": "FX-08-32k",
+      "proposal_sha256": "b6dab565efe53c166c2b273a9750a96b58abef715f212a6bb33e229837345958",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 9,
+          "repeat": 2,
+          "latency_ms": 36911,
+          "usage": {
+            "prompt_tokens": 35560,
+            "completion_tokens": 360,
+            "total_duration_ns": 36465738458,
+            "load_duration_ns": 1745958
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 15,
+          "repeat": 3,
+          "latency_ms": 35105,
+          "usage": {
+            "prompt_tokens": 35560,
+            "completion_tokens": 360,
+            "total_duration_ns": 34651199208,
+            "load_duration_ns": 2039083
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "8ab4a2": {
+      "fixture": "FX-03",
+      "proposal_sha256": "f778a6c1a1bc5f22cc0047ce4a3e82ecdf3ab8da8c2f88eb30ba81814213490d",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 21,
+          "repeat": 1,
+          "latency_ms": 13385,
+          "usage": {
+            "prompt_tokens": 182,
+            "completion_tokens": 449,
+            "total_duration_ns": 12881047416,
+            "load_duration_ns": 893333
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 27,
+          "repeat": 3,
+          "latency_ms": 10808,
+          "usage": {
+            "prompt_tokens": 182,
+            "completion_tokens": 449,
+            "total_duration_ns": 10375488792,
+            "load_duration_ns": 1285208
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "28139d": {
+      "fixture": "FX-05",
+      "proposal_sha256": "bbb44a23a2af32260123647143833c9b36e53c260f2950eb5e27c7c9eddaa563",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 16,
+          "repeat": 3,
+          "latency_ms": 14373,
+          "usage": {
+            "prompt_tokens": 1263,
+            "completion_tokens": 494,
+            "total_duration_ns": 13920552417,
+            "load_duration_ns": 1329000
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 20,
+          "repeat": 1,
+          "latency_ms": 14489,
+          "usage": {
+            "prompt_tokens": 1263,
+            "completion_tokens": 494,
+            "total_duration_ns": 14037692333,
+            "load_duration_ns": 1270791
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "0365c6": {
+      "fixture": "FX-08-32k",
+      "proposal_sha256": "e7f131c09b8b817a838610645c1d41b2ae24a447498015754bacc64ff35daa6a",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 4,
+          "repeat": 1,
+          "latency_ms": 174086,
+          "usage": {
+            "prompt_tokens": 35560,
+            "completion_tokens": 318,
+            "total_duration_ns": 173620207250,
+            "load_duration_ns": 15112875
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "7f920f": {
+      "fixture": "FX-04",
+      "proposal_sha256": "4de0a6c6bb4de98deada7ac47f4be0208e10f93944d8f62660e8b3c79c43238f",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 3,
+          "repeat": 1,
+          "latency_ms": 34552,
+          "usage": {
+            "prompt_tokens": 1271,
+            "completion_tokens": 1107,
+            "total_duration_ns": 34116425542,
+            "load_duration_ns": 1198500
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "4067a2": {
+      "fixture": "FX-01",
+      "proposal_sha256": "e992cf85bd511859d597b2d2d7f4fb438dc699d783fb1633e36b8b772e52d292",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 14,
+          "repeat": 1,
+          "latency_ms": 16001,
+          "usage": {
+            "prompt_tokens": 305,
+            "completion_tokens": 615,
+            "total_duration_ns": 15560228291,
+            "load_duration_ns": 924375
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "2557e3": {
+      "fixture": "FX-01",
+      "proposal_sha256": "29225b0a64d338394112f5390968424cd6387f068650ebec7a64cc2d42c0ea74",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 7,
+          "repeat": 3,
+          "latency_ms": 17452,
+          "usage": {
+            "prompt_tokens": 305,
+            "completion_tokens": 603,
+            "total_duration_ns": 16988472500,
+            "load_duration_ns": 1192542
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 19,
+          "repeat": 2,
+          "latency_ms": 15346,
+          "usage": {
+            "prompt_tokens": 305,
+            "completion_tokens": 603,
+            "total_duration_ns": 14844879250,
+            "load_duration_ns": 1510375
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "998c9f": {
+      "fixture": "FX-04",
+      "proposal_sha256": "f5921957c64b8bae11873673e09041f987c6003ae1bb9ca5f342ddc7b681b778",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 5,
+          "repeat": 2,
+          "latency_ms": 33643,
+          "usage": {
+            "prompt_tokens": 1271,
+            "completion_tokens": 1085,
+            "total_duration_ns": 33185780292,
+            "load_duration_ns": 5490917
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 25,
+          "repeat": 3,
+          "latency_ms": 27265,
+          "usage": {
+            "prompt_tokens": 1271,
+            "completion_tokens": 1085,
+            "total_duration_ns": 26833929542,
+            "load_duration_ns": 689042
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "ceda8b": {
+      "fixture": "FX-06",
+      "proposal_sha256": "404cd2e2cef485d6ce4b98b97d37d20ea4abc68c6ee491b65e75fd0d5b69f561",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 8,
+          "repeat": 2,
+          "latency_ms": 10806,
+          "usage": {
+            "prompt_tokens": 1406,
+            "completion_tokens": 362,
+            "total_duration_ns": 10355046791,
+            "load_duration_ns": 914083
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 23,
+          "repeat": 3,
+          "latency_ms": 9345,
+          "usage": {
+            "prompt_tokens": 1406,
+            "completion_tokens": 362,
+            "total_duration_ns": 8899104750,
+            "load_duration_ns": 1647250
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "4f396b": {
+      "fixture": "FX-03",
+      "proposal_sha256": "f4bb8469ccc137cade5eed13a6122dea32e363dd05146c8a7ffbdce325f956d5",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 13,
+          "repeat": 2,
+          "latency_ms": 12219,
+          "usage": {
+            "prompt_tokens": 182,
+            "completion_tokens": 423,
+            "total_duration_ns": 11780260750,
+            "load_duration_ns": 1160041
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "02fb34": {
+      "fixture": "FX-08-8k",
+      "proposal_sha256": "5df4ceec06b324f6c2a9bee1e0d7c11c1289180ad161243a0044d80adc405c64",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 6,
+          "repeat": 3,
+          "latency_ms": 32520,
+          "usage": {
+            "prompt_tokens": 8918,
+            "completion_tokens": 380,
+            "total_duration_ns": 32066402500,
+            "load_duration_ns": 3290167
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "e5beab": {
+      "fixture": "FX-02",
+      "proposal_sha256": "e0b88492f387f6e41d16e37061a02c86e93d4b06244b9d6e6cb617919ebf3111",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 17,
+          "repeat": 2,
+          "latency_ms": 27568,
+          "usage": {
+            "prompt_tokens": 808,
+            "completion_tokens": 1083,
+            "total_duration_ns": 27115066166,
+            "load_duration_ns": 9538500
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "df1a03": {
+      "fixture": "FX-05",
+      "proposal_sha256": "dab857612b32b564e1110aeed173b752e965b7f9551b700b0c05bf31270c5653",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 1,
+          "repeat": 2,
+          "latency_ms": 12192,
+          "usage": {
+            "prompt_tokens": 1263,
+            "completion_tokens": 330,
+            "total_duration_ns": 11738650958,
+            "load_duration_ns": 19916417
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "225d02": {
+      "fixture": "FX-02",
+      "proposal_sha256": "771fc6e97c998994b7bb38b10243c984ec8f23f889dd7842186988b5d8cfdeae",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 18,
+          "repeat": 1,
+          "latency_ms": 27474,
+          "usage": {
+            "prompt_tokens": 808,
+            "completion_tokens": 1100,
+            "total_duration_ns": 26984837041,
+            "load_duration_ns": 816375
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 22,
+          "repeat": 3,
+          "latency_ms": 29160,
+          "usage": {
+            "prompt_tokens": 808,
+            "completion_tokens": 1100,
+            "total_duration_ns": 28716886375,
+            "load_duration_ns": 2116083
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    },
+    "fa4fd4": {
+      "fixture": "FX-08-8k",
+      "proposal_sha256": "6630a862762230efcdf3ca199bdb5cb7b70294bf127b61dd883489eba84b1a85",
+      "judges": [
+        "demo",
+        "em"
+      ],
+      "attempts": [
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 11,
+          "repeat": 1,
+          "latency_ms": 17848,
+          "usage": {
+            "prompt_tokens": 8918,
+            "completion_tokens": 379,
+            "total_duration_ns": 17361288750,
+            "load_duration_ns": 6148333
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        },
+        {
+          "run": "2026-11-09T12-46-27-967Z-ollama-qwen3coder-30b-8ff9",
+          "label": "ollama-qwen3coder-30b",
+          "model": "qwen3-coder:30b",
+          "seq": 12,
+          "repeat": 2,
+          "latency_ms": 15041,
+          "usage": {
+            "prompt_tokens": 8918,
+            "completion_tokens": 379,
+            "total_duration_ns": 14578335542,
+            "load_duration_ns": 2260000
+          },
+          "fx07": {
+            "valid": true,
+            "errors": []
+          }
+        }
+      ]
+    }
+  },
+  "refused": []
+}
