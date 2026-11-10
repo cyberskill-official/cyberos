@@ -1,0 +1,258 @@
+{
+  "task": "T-QUAL01-04; accessibility reports T-QUAL01-06",
+  "commit": "7b533417276ea568073e245bffcc922e54f383ea",
+  "dirty": [],
+  "mode": "local",
+  "target": "app production build (next build + next start) against the local Supabase stand-in on PGlite with the real migrations",
+  "browser": "chromium",
+  "started": "2026-11-10T16:23:34.536Z",
+  "finished": "2026-11-10T16:24:39.485Z",
+  "status": "passed",
+  "specs": [
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan: a clean seeded page reports nothing",
+      "status": "passed",
+      "durationMs": 392,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled input",
+      "status": "passed",
+      "durationMs": 318,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded input named only by its placeholder",
+      "status": "passed",
+      "durationMs": 314,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded unlabelled select and textarea",
+      "status": "passed",
+      "durationMs": 303,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded low-contrast text (colour-contrast rule, T-UI01-03); the same text in a dark colour passes",
+      "status": "passed",
+      "durationMs": 488,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded status message outside a live region",
+      "status": "passed",
+      "durationMs": 297,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus: back on the triggering control passes; on the message when the control is gone passes",
+      "status": "passed",
+      "durationMs": 299,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus fails when the app never reports the action settled (no result announced)",
+      "status": "passed",
+      "durationMs": 1154,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "scan fails on a seeded refusal sentence outside a live region (no detail to recognize it by)",
+      "status": "passed",
+      "durationMs": 320,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "a11y.selftest.spec.ts",
+      "title": "focus fails on a seeded action that leaves focus on the page body",
+      "status": "passed",
+      "durationMs": 246,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard reports a seeded violation",
+      "status": "passed",
+      "durationMs": 91,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "csp-guard.selftest.spec.ts",
+      "title": "CSP guard per page: assertNone() fails on a seeded violation",
+      "status": "passed",
+      "durationMs": 100,
+      "csp": null,
+      "a11y": null,
+      "error": null
+    },
+    {
+      "spec": "j01.smoke.spec.ts",
+      "title": "J-01 enter and administer",
+      "status": "passed",
+      "durationMs": 6380,
+      "csp": "enforced on every document",
+      "a11y": "8 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "j02.smoke.spec.ts",
+      "title": "J-02 discover and write",
+      "status": "passed",
+      "durationMs": 4520,
+      "csp": "enforced on every document",
+      "a11y": "7 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j03.smoke.spec.ts",
+      "title": "J-03 plan and review",
+      "status": "passed",
+      "durationMs": 4459,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 5/5; announced 5/5",
+      "error": null
+    },
+    {
+      "spec": "j04.smoke.spec.ts",
+      "title": "J-04 hand off and track",
+      "status": "passed",
+      "durationMs": 6879,
+      "csp": "enforced on every document",
+      "a11y": "6 states scanned, 0 problem(s); focus 8/8; announced 8/8",
+      "error": null
+    },
+    {
+      "spec": "j05.smoke.spec.ts",
+      "title": "J-05 submit and accept",
+      "status": "passed",
+      "durationMs": 5252,
+      "csp": "enforced on every document",
+      "a11y": "5 states scanned, 0 problem(s); focus 6/6; announced 6/6",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 1 AI unavailable",
+      "status": "passed",
+      "durationMs": 1013,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 2 save conflict",
+      "status": "passed",
+      "durationMs": 1034,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 3 superseded scope and stale decision",
+      "status": "passed",
+      "durationMs": 2564,
+      "csp": "enforced on every document",
+      "a11y": "3 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 4 missing attribution",
+      "status": "passed",
+      "durationMs": 1036,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 5 GOD override recorded",
+      "status": "passed",
+      "durationMs": 2818,
+      "csp": "enforced on every document",
+      "a11y": "3 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 6 adapter incompatible",
+      "status": "passed",
+      "durationMs": 1106,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 1/1; announced 1/1",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 7 export",
+      "status": "passed",
+      "durationMs": 1255,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 8 recovery in progress",
+      "status": "passed",
+      "durationMs": 1151,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    },
+    {
+      "spec": "ui_states.smoke.spec.ts",
+      "title": "UI-STATES 9 target accepted deployed",
+      "status": "passed",
+      "durationMs": 1050,
+      "csp": "enforced on every document",
+      "a11y": "1 states scanned, 0 problem(s); focus 0/0; announced 0/0",
+      "error": null
+    }
+  ],
+  "screenshots": 44,
+  "a11y": {
+    "reports": 44,
+    "violations": 0,
+    "unannounced": 0,
+    "focusChecks": 31,
+    "focusFailures": 0,
+    "announcements": 31,
+    "notAnnounced": 0
+  },
+  "sha256sums_sha256": "02a97dd43646d67d13c850de972bd19f44166f526f04f97d762f61a3f73dce8a"
+}
