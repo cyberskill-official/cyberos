@@ -19,7 +19,7 @@ The note lists, from `sdd/records/progress.md`, `sdd/records/decisions.md`, `sdd
 |---|---|
 | Tasks bound to commits in the range | `commit:<sha> for:<task>` rows whose commit is in the range; the task's text in tasks.md; the binding row and the completion row |
 | **UNBOUND** tasks | a task that a commit subject in the range names, or whose `reported complete` row was added in the range, with no binding to a commit in the range — listed, never omitted |
-| Decisions recorded | DEC rows added in the range (bold title or first words, gate tokens) |
+| Decisions recorded | DEC rows added in the range, by id and time only, never their title or other text (DEC-246) |
 | Migrations added | files added under `app/supabase/migrations` in the range, SHA-256 at the end commit |
 | Open items closed | `resolves:<id>` tokens in rows added to either log in the range |
 | Schema digest | SHA-256 of `app/supabase/schema.snapshot.sql` at the end commit (T-QUAL01-02) |

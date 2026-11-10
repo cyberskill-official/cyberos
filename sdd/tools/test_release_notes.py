@@ -53,7 +53,7 @@ class ReleaseNotes(unittest.TestCase):
         with open(r / "sdd/records/decisions.md", "a") as f:
             f.write("| DEC-002 | 2026-10-02 11:00 +07 | **Gate 1 approved** for the seeded package. gate:1 verdict:approve "
                     f"subject:{cls.c1} scope:SDD-AAA-01 resolves:item-2 | S | x |\n")
-            f.write("| DEC-003 | 2026-10-02 noon, a@a.test | **Seeded person a@a.test approved the seeded choice** | Seeded Person | "
+            f.write("| DEC-003 | 2026-10-02 12:00 +07 (per a@a.test) | **Seeded person a@a.test approved the seeded choice** | Seeded Person | "
                     "seeded evidence |\n")
         cls.commit("records: seeded rows")
         cls.end = cls.head()
@@ -108,10 +108,10 @@ class ReleaseNotes(unittest.TestCase):
         note = self.run_tool(f"{self.base}..{self.end}")
         self.assertIn("| T-AAA-01 | First seeded task |", note)
         self.assertIn("| PRG-004 | PRG-002 |", note)
-        self.assertIn("\n- DEC-002 (2026-10-02 11:00 +07)\n- DEC-003 (—)\n", note)
+        self.assertIn("\n- DEC-002 (2026-10-02 11:00 +07)\n- DEC-003 (2026-10-02 12:00 +07)\n", note)
 
     def test_decisions_by_id_and_time_only(self):   # DEC-246: no title, address, name or other text of a decision row,
-        # nor a time cell that is not a timestamp (DEC-003 hides its address there)
+        # nor the text after a time cell's timestamp (DEC-003 hides an address there)
         note = self.run_tool(f"{self.base}..{self.end}")
         for text in ("a@a.test", "Seeded", "seeded choice", "Gate 1 approved", "gate:1", "verdict:", "SDD-AAA-01"):
             self.assertNotIn(text, note)

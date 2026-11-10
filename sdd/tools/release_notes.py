@@ -186,9 +186,9 @@ def build(start, end, ledger_rev=None, label=None):
     o.append("")
     o.append(f"## Decisions recorded in the range ({len(added_dec)})")
     o.append("")
-    for rid in added_dec:   # id and time only (DEC-246); a time cell that is not a timestamp is not copied either
-        t = dec_b[rid][0][1].strip() if len(dec_b[rid][0]) > 1 else ""
-        o.append(f"- {rid if DEC_ID.fullmatch(rid) else '(an id that is not DEC-nnn)'} ({t if STAMP.fullmatch(t) else '—'})")
+    for rid in added_dec:   # id and time only (DEC-246): the time cell's leading timestamp, never the text after it
+        t = STAMP.match(dec_b[rid][0][1].strip() if len(dec_b[rid][0]) > 1 else "")
+        o.append(f"- {rid if DEC_ID.fullmatch(rid) else '(an id that is not DEC-nnn)'} ({t.group(0) if t else '—'})")
     if not added_dec: o.append("None.")
     o.append("")
     o.append(f"## Migrations added in the range ({len(migs)})")
