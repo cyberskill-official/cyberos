@@ -6,9 +6,10 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-const CLASSES = ["governing-input", "generated", "transitional", "excluded", "external-dependency"] as const;
-const ELIG = ["eligible", "ineligible", "retired", "unavailable"] as const;
-const KINDS = ["clean-regeneration", "repair", "handoff", "expansion"] as const;
+// Exported so tests/value_sets.test.ts can pin each list to the database's check constraint (DEC-248 clause 1).
+export const CLASSES = ["governing-input", "generated", "transitional", "excluded", "external-dependency"] as const;
+export const ELIG = ["eligible", "ineligible", "retired", "unavailable"] as const;
+export const KINDS = ["clean-regeneration", "repair", "handoff", "expansion"] as const;
 export function oneOf<T extends string>(v: unknown, set: readonly T[], name: string): T {
   if (typeof v !== "string" || !(set as readonly string[]).includes(v)) throw new DomainError("UNPROCESSABLE", `${name} must be one of ${set.join(", ")}`);
   return v as T;

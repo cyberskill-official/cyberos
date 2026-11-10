@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { PROGRESS_STATUSES } from "@/domain/packages";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
@@ -24,7 +25,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
   return (
     <>
       <Panel title="Report progress (members)">
-        <p><input aria-label="Task id" value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task id (T-…)" /> <select aria-label="Progress status" value={status} onChange={(e) => setStatus(e.target.value)}>{["not started", "in progress", "blocked", "reported complete"].map((s) => <option key={s}>{s}</option>)}</select>{" "}
+        <p><input aria-label="Task id" value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task id (T-…)" /> <select aria-label="Progress status" value={status} onChange={(e) => setStatus(e.target.value)}>{PROGRESS_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>{" "}
           <input aria-label="Evidence or note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Evidence / note" className="app-w-md" /> <button onClick={() => void run(api(`/api/v1/packages/${packageId}/progress`, { taskRef: task || null, status, note: note || null, revisionId: currentApproved, requestId: rid() }), "Progress reported.")}>Report</button></p>
       </Panel>
       {isApprover && (
