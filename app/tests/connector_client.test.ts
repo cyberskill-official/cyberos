@@ -10,7 +10,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { resultRefusal } from "../connector/worker.ts";
+import { pollLoop, resultRefusal } from "../connector/worker.ts";
+import { DeviceRefused, ServerError, type Claimed, type ClaimResponse, type ServerClient } from "../connector/server.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
 
@@ -233,6 +234,40 @@ describe("which 422 on a posted result ends the job (second agent review on PR #
     expect(resultRefusal("proposal must be an object")).toBe("invalid_output");
     expect(resultRefusal("result must be an object")).toBe("invalid_output");
     for (const m of ["TypeError: fetch failed", "canceling statement due to statement timeout", "assurance T0 is never accepted", "", "invalid_output"]) expect(resultRefusal(m)).toBeNull();
+  });
+});
+
+describe("one job's error does not stop the poll loop; only a refused claim does (REC-AUDIT-005 H1)", () => {
+  // A request the connector refuses before any runtime call (validateRequest), so the job is reported with fail(): no runtime needed.
+  const claimed: Claimed = { status: "claimed", job_id: "j1", claim_id: "c1", lease_seconds: 60, expires_in_seconds: 600, request: { schema: "not-a-neutral-request" }, request_sha256: "x", material: null };
+  const client = (claim: () => Promise<ClaimResponse>, fail: ServerClient["fail"]): ServerClient => ({
+    pair: async () => { throw new Error("not used"); }, renew: async () => {}, result: async () => { throw new Error("not used"); }, claim, fail });
+  const loop = (server: ServerClient, logs: string[]) => pollLoop({ server, runtime: RT, fetchFn: fetch, sleep: async () => {}, renewEveryMs: 60_000, log: (m) => logs.push(m) });
+
+  it("a 422 the connector does not classify leaves that job to its lease; the loop goes on and ends when claim refuses the device", async () => {
+    let claims = 0; const logs: string[] = [];
+    const server = client(
+      async () => { claims++; if (claims === 1) return claimed; throw new DeviceRefused("server refused the device (403)"); },
+      async () => { throw new ServerError(422, "/fail answered 422 UNPROCESSABLE", "attestation lapsed (not the current attestation of this device)"); });
+    await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
+    expect(claims).toBe(2);
+    expect(logs.join("\n")).toMatch(/job j1 ended without an outcome: \/fail answered 422/);
+  });
+  it("a refusal of the device on one job's call does not end the loop either: the next claim decides", async () => {
+    let claims = 0; const logs: string[] = [];
+    const server = client(
+      async () => { claims++; if (claims === 1) return claimed; if (claims === 2) return { status: "none" }; throw new DeviceRefused("server refused the device (401)"); },
+      async () => { throw new DeviceRefused("server refused the device (403 membership no longer current)"); });
+    await expect(loop(server, logs)).rejects.toThrow(/401/);
+    expect(claims).toBe(3);
+  });
+  it("a claim answer that is none of claimed, busy or none is logged once, not idled over in silence", async () => {
+    let claims = 0; const logs: string[] = [];
+    const server = client(
+      async () => { claims++; if (claims < 3) return {} as ClaimResponse; throw new DeviceRefused("server refused the device (401)"); },
+      async () => ({ status: "failed" }));
+    await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
+    expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(1);
   });
 });
 
