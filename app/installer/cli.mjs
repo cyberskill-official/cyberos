@@ -25,7 +25,7 @@ import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyCo
 import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
-import { PreflightError, compareMigrations, preflight } from "./preflight.mjs";
+import { PreflightError, compareMigrations, preflight, releaseName } from "./preflight.mjs";
 import { ReportError, buildReport, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -33,7 +33,7 @@ import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.m
 export { readAppliedMigrations };
 
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
-              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
+              "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
               "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]";
 
@@ -100,7 +100,7 @@ export function parseArgs(argv) {
   // the operator is named in the report: one line, a name or an address (an S's address for upgrade)
   // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
   if (opts.operator !== undefined && (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
-  if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(opts.target)) return null;
+  if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-candidate\.[1-9][0-9]{0,5})?$/.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
   if (opts.acceptMissing !== undefined && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
   return opts;
@@ -144,7 +144,8 @@ export async function main(argv, io = {}) {
       catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
     }
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
-      if (opts.target !== release.manifest.version) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${release.manifest.version}); name the release you mean to install`);
+      // the exact build: a candidate is named with its number, and no candidate stands for its release (DEC-247)
+      if (opts.target !== releaseName(release.manifest)) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${releaseName(release.manifest)}); name the release you mean to install`);
       if (!opts.resume) {   // a resume takes no backup: the first run's --backup may be named again
         if (existsSync(opts.backup)) throw new PreflightError(`${opts.backup} already exists; the backup goes to a new directory`);
         try { accessSync(dirname(resolvePath(opts.backup)), fsConstants.W_OK); }
@@ -153,7 +154,7 @@ export async function main(argv, io = {}) {
     }
     if (opts.mode === "restore" && !existsSync(`${opts.backup}/manifest.json`)) throw new PreflightError(`${opts.backup} holds no backup (manifest.json)`);
     const kind = release.manifest.candidate ? "release candidate" : "release";
-    note(`preflight: sdd ${release.manifest.version} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
+    note(`preflight: sdd ${releaseName(release.manifest)} ${kind} verified (schema ${release.manifest.schema_version}, ${release.files.size} files)`);
     // (2) configuration
     const file = opts.config ? readConfigFile(opts.config) : {};
     secrets.push(...Object.values(file).filter(Boolean));
@@ -242,7 +243,7 @@ export async function main(argv, io = {}) {
     const digest = writeReport(reportPath, report, named);
     out(`report: ${reportPath} sha256 ${digest}`);
     const DONE = { install: "installed: database verified and application deployed", upgrade: "upgraded: database verified, application deployed, recovery flag off", restore: "restored: the backup is loaded and verified" };
-    out(done ? `${DONE[opts.mode]} (sdd ${release.manifest.version})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);
+    out(done ? `${DONE[opts.mode]} (sdd ${releaseName(release.manifest)})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);
     return done ? 0 : 1;
   } catch (e) {
     if (e instanceof PreflightError || e instanceof SignatureError || e instanceof ConfigError) { err(`refused: ${e.message}`); return 1; }

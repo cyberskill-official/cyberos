@@ -1,5 +1,5 @@
 # SDD self-hosted release (T-DIST01-03, T-DIST01-12; ADR-009 Decision 1; DEC-193, DEC-225, DEC-242): Stephen pushes a tag
-# sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate (a release candidate, marked so in release.json) on a commit of
+# sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate.N (release candidate N, numbered so in release.json, DEC-247) on a commit of
 # impl/first-wave; this workflow builds the archive from that commit (sdd/tools/sdd_release.py, over a vercel build made
 # in the same job), signs it with the release key and verifies the signature against the signer pinned in
 # app/installer/signer.pub. The signed archive is kept as this run's artifact; publishing it to the release channel
@@ -50,11 +50,13 @@ jobs:
         id: tag
         run: |
           set -euo pipefail
-          v="${GITHUB_REF_NAME#sdd-v}"; candidate=false
-          case "$v" in *-candidate) v="${v%-candidate}"; candidate=true ;; esac
-          if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
-            echo "::error::tag $GITHUB_REF_NAME is not sdd-vX.Y.Z or sdd-vX.Y.Z-candidate"; exit 1
+          # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate.N candidate N of it (N 1, 2, ..., no leading zero: DEC-247);
+          # nothing else builds, the unnumbered sdd-vX.Y.Z-candidate of PR #493 included, so the tags keep one scheme
+          v="${GITHUB_REF_NAME#sdd-v}"; candidate=
+          if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-candidate\.[1-9][0-9]{0,5})?'; then
+            echo "::error::tag $GITHUB_REF_NAME is not sdd-vX.Y.Z or sdd-vX.Y.Z-candidate.N"; exit 1
           fi
+          case "$v" in *-candidate.*) candidate="${v##*.}"; v="${v%-candidate.*}" ;; esac
           # no fetch: the checkout (fetch-depth 0) already holds every branch and keeps no credentials (kit run 37976777960)
           if ! git rev-parse -q --verify refs/remotes/origin/impl/first-wave >/dev/null; then
             echo "::error::the checkout holds no origin/impl/first-wave"; exit 1
@@ -63,15 +65,13 @@ jobs:
           if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
             echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
           fi
-          # the notes run from the previous release tag on this history (candidates skipped, so a release's notes cover
-          # everything since the last release), or for the first release from the Gate 1 subject that authorized
-          # SDD-DIST-01 (DEC-180, docs/releases/README.md); a describe that fails with such a tag present fails the run
-          released=$(git tag -l 'sdd-v*' --merged "$GITHUB_SHA^" | grep -v -- '-candidate$' || true)
-          if [ -n "$released" ]; then
-            from=$(git describe --tags --abbrev=0 --match 'sdd-v*' --exclude 'sdd-v*-candidate' "$GITHUB_SHA^")
-          else
-            from=ef1722a7d2c1215abf018820ae602317807ddab4
-          fi
+          # the notes run from the newest release tag on this history (sdd-vX.Y.Z exactly: a candidate, or a stray tag
+          # the check above refuses, never starts them, so a release's notes cover everything since the last release),
+          # or for the first release from the Gate 1 subject that authorized SDD-DIST-01 (DEC-180, docs/releases/README.md);
+          # a failed tag listing fails the run (its own assignment), only "no release tag yet" falls back
+          tags=$(git tag -l 'sdd-v*' --merged "$GITHUB_SHA^" --sort=-v:refname)
+          from=$(printf '%s\n' "$tags" | grep -Ex 'sdd-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' | sed -n 1p || true)
+          if [ -z "$from" ]; then from=ef1722a7d2c1215abf018820ae602317807ddab4; fi
           { echo "version=$v"; echo "candidate=$candidate"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -100,7 +100,7 @@ jobs:
           NOTES_FROM: ${{ steps.tag.outputs.notes_from }}
         run: |
           set -euo pipefail
-          flag=; if [ "$CANDIDATE" = true ]; then flag=--candidate; fi
+          flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi
           python3 sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" $flag --out "$RUNNER_TEMP/release"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1

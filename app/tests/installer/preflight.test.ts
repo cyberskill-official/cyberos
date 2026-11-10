@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { PreflightError, compareMigrations, readArchive, verifyRelease } from "../../installer/preflight.mjs";
+import { PreflightError, compareMigrations, readArchive, releaseName, verifyRelease } from "../../installer/preflight.mjs";
 import { SignatureError, pinnedSigner, verifySshsig } from "../../installer/signature.mjs";
 import { archiveOf, makeSigner, release, sshsig, tarGz, type Release, type Signer } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
@@ -40,7 +40,7 @@ async function run(argvFor: (a: string, s: string, c: string) => string[], archi
 const install = (a: string, s: string, c: string) => ["install", "--archive", a, "--signature", s, "--config", c, "--operator", "Test Operator",
   "--report", join(dirname(a), "install-report.json")];
 const upgrade = (a: string, s: string, c: string) => ["upgrade", "--archive", a, "--signature", s, "--config", c, "--operator", "owner@example.org",
-  "--target", "1.0.0", "--backup", join(dirname(a), "backup"), "--report", join(dirname(a), "upgrade-report.json")];
+  "--target", "1.0.0-candidate.1", "--backup", join(dirname(a), "backup"), "--report", join(dirname(a), "upgrade-report.json")];
 
 function refusedWithoutConnection(r: { code: number; w: ReturnType<typeof world>; out: string }, reason: RegExp) {
   expect(r.code).toBe(1);
@@ -169,6 +169,22 @@ describe("AC-DIST-05: refused before any connection", () => {
   });
 });
 
+describe("a release or numbered candidate N (DEC-247)", () => {
+  const signed = (edit: (r: Release) => void) => { const a = archiveOf(release({ edit })); return () => verifyRelease(a, sshsig(a, SIGNER), SIGNER.line); };
+  it("names a candidate with its number and a release without one", () => {
+    expect(releaseName(signed(() => {})().manifest)).toBe("1.0.0-candidate.1");
+    expect(releaseName(signed((r) => { r.manifest.candidate_number = 12; })().manifest)).toBe("1.0.0-candidate.12");
+    expect(releaseName(signed((r) => { r.manifest.candidate = false; delete r.manifest.candidate_number; })().manifest)).toBe("1.0.0");
+  });
+  it("refuses a candidate without a number from 1 to 999999, and a release or other value that names one", () => {
+    for (const edit of [(r: Release) => { delete r.manifest.candidate_number; }, (r: Release) => { r.manifest.candidate_number = 0; },
+      (r: Release) => { r.manifest.candidate_number = "1"; }, (r: Release) => { r.manifest.candidate_number = 1.5; },
+      (r: Release) => { r.manifest.candidate_number = 1_000_000; }, (r: Release) => { r.manifest.candidate = false; },
+      (r: Release) => { r.manifest.candidate = 1; }, (r: Release) => { delete r.manifest.candidate; delete r.manifest.candidate_number; }])
+      expect(signed(edit)).toThrow(/candidate/);
+  });
+});
+
 describe("the version comparison with the database (read only, after every other check)", () => {
   const applied = (...m: string[]) => m.map((x) => ({ version: x.slice(0, 4), name: x.slice(5) }));
   it("refuses a release older than the database before anything is written", async () => {
@@ -188,9 +204,9 @@ describe("the version comparison with the database (read only, after every other
   it("install on an empty database: every check passes, the pending migrations are listed, then applied (T-DIST01-05)", async () => {
     const w = world();
     const r = await run(install, archiveOf(release()), { w });
-    expect(r.out).toMatch(/preflight: sdd 1\.0\.0 release candidate verified \(schema 0003, \d+ files\)/);
+    expect(r.out).toMatch(/preflight: sdd 1\.0\.0-candidate\.1 release candidate verified \(schema 0003, \d+ files\)/);
     expect(r.out).toMatch(/3 migrations of this release pending \(0001 to 0003\)/);
-    expect(r.out).toMatch(/installed: database verified and application deployed \(sdd 1\.0\.0\)/);
+    expect(r.out).toMatch(/installed: database verified and application deployed \(sdd 1\.0\.0-candidate\.1\)/);
     expect(r.code).toBe(0);
   });
   it("install on a database that already holds migrations is refused (use upgrade); upgrade on an empty one too", async () => {
@@ -257,7 +273,7 @@ describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the rel
     const dir = tmp();
     const key = join(dir, "release_key");
     expect(spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key]).status).toBe(0);
-    const archive = archiveOf(release({ edit: (r: Release) => { r.manifest.candidate = false; } }));
+    const archive = archiveOf(release({ edit: (r: Release) => { r.manifest.candidate = false; delete r.manifest.candidate_number; } }));
     const a = join(dir, "sdd-1.0.0.tar.gz");
     writeFileSync(a, archive);
     expect(spawnSync("ssh-keygen", ["-Y", "sign", "-q", "-f", key, "-n", "sdd-release", a]).status).toBe(0);

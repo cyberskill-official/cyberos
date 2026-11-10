@@ -45,7 +45,7 @@ export function buildReport({ mode, outcome, operator, startedAt, finishedAt, ma
     ...extra,
     format: REPORT_FORMAT, mode, outcome, operator,
     started_at: startedAt, finished_at: finishedAt,
-    release: { version: manifest.version, candidate: Boolean(manifest.candidate), commit: manifest.commit, schema_version: manifest.schema_version, archive_sha256: archiveSha256 },
+    release: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), commit: manifest.commit, schema_version: manifest.schema_version, archive_sha256: archiveSha256 },
     schema_version: schemaVersion,
     configuration_digest: configDigest(values),
     configuration: FIELDS.map((f) => f.name),

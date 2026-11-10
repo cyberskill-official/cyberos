@@ -24,7 +24,7 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   if (signIn) checks.push(signIn);
   return {
     format: DIAGNOSTICS_FORMAT,
-    release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), schema_version: manifest.schema_version },
+    release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), schema_version: manifest.schema_version },
     installed_release: "not recorded by the installation; the migrations check compares the database with the release named",
     schema_version: applied.length ? applied[applied.length - 1].version : "none",
     configuration_digest: configDigest(values),
