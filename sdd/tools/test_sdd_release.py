@@ -546,7 +546,10 @@ class Workflow(unittest.TestCase):
             return r.stdout.strip() if r.returncode == 0 else None
         for tag, want in (("sdd-v1.0.0", "1.0.0|"), ("sdd-v1.0.0-candidate.1", "1.0.0|1"), ("sdd-v1.0.0-candidate.12", "1.0.0|12"),
                           ("sdd-v10.20.30-candidate.999999", "10.20.30|999999")):
-            with self.subTest(tag=tag): self.assertEqual(parse(tag), want)
+            with self.subTest(tag=tag):
+                self.assertEqual(parse(tag), want)
+                n = want.split("|")[1]   # every number the tag step takes is one the builder takes (the state rule, DEC-248)
+                if n: self.assertTrue(sdd_release.candidate_number_ok(int(n)))
         for tag in ("sdd-v1.0.0-candidate", "sdd-v1.0.0-candidate.0", "sdd-v1.0.0-candidate.01", "sdd-v1.0.0-rc1", "sdd-v1.0.0-candidate.1000000",
                     "sdd-v1.0.0-candidate.1-candidate.2", "sdd-v1.0.0-candidate.", "sdd-v1.0.0-candidate.1a", "sdd-v01.0.0", "sdd-v1.0"):
             with self.subTest(tag=tag): self.assertIsNone(parse(tag))

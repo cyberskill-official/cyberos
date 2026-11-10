@@ -288,6 +288,30 @@ describe.skipIf(!has("ssh-keygen", ["-?"]))("interop with ssh-keygen and the rel
       expect(py.status).toBe(0);
     }
   });
+  it("the installer and the release tool agree on every release kind (DEC-247, the state rule of DEC-248)", () => {
+    if (!has("python3", ["--version"])) return;
+    const dir = tmp();
+    const key = join(dir, "release_key");
+    expect(spawnSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key]).status).toBe(0);
+    const signer = readFileSync(`${key}.pub`, "utf8").trim();
+    const kinds: [string, (r: Release) => void][] = [
+      ["release", (r) => { r.manifest.candidate = false; delete r.manifest.candidate_number; }], ["candidate 1", () => {}],
+      ["candidate 999999", (r) => { r.manifest.candidate_number = 999999; }], ["no number", (r) => { delete r.manifest.candidate_number; }],
+      ["number 0", (r) => { r.manifest.candidate_number = 0; }], ["number 1000000", (r) => { r.manifest.candidate_number = 1_000_000; }],
+      ["number as text", (r) => { r.manifest.candidate_number = "1"; }], ["release with a number", (r) => { r.manifest.candidate = false; }],
+      ["candidate 1 as a number", (r) => { r.manifest.candidate = 1; }]];
+    for (const [i, [kind, edit]] of kinds.entries()) {
+      const archive = archiveOf(release({ edit }));
+      const a = join(dir, `k${i}.tar.gz`);
+      writeFileSync(a, archive);
+      expect(spawnSync("ssh-keygen", ["-Y", "sign", "-q", "-f", key, "-n", "sdd-release", a]).status).toBe(0);
+      let js: string | null = null;
+      try { js = releaseName(verifyRelease(archive, readFileSync(`${a}.sig`), signer).manifest); } catch { /* refused */ }
+      const py = spawnSync("python3", [join(ROOT, "sdd/tools/sdd_release.py"), "verify", "--archive", a, "--signature", `${a}.sig`, "--signer", `${key}.pub`], { encoding: "utf8" });
+      const pyName = py.status === 0 ? /^verified sdd (\S+) /.exec(py.stdout)?.[1] ?? "?" : null;
+      expect([kind, pyName], py.stderr).toEqual([kind, js]);
+    }
+  });
 });
 
 describe("plan §6 DIST-02", () => {
