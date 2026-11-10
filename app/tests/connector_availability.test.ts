@@ -114,6 +114,15 @@ describe("cancel and one request in flight (REQ-AI-09, REQ-AI-10)", () => {
     await expect(result(job, c.claim_id)).rejects.toThrow(/job not held/);
     expect(await view(job)).toMatchObject({ state: "cancelled", proposal_id: null });
   });
+  it("a claimed job past its deadline no longer blocks its conversation: a new request queues at once and is the one claimed next (REC-AUDIT-005 H9)", async () => {
+    const conv = await newConv(); const dead = await queue(conv);
+    expect((await claim()).job_id).toBe(dead);   // claimed; then the workstation sleeps past the job's deadline and nothing polls
+    await db.query(`update inference_jobs set expires_at = now() - interval '1 second', lease_until = now() - interval '1 second' where id = $1`, [dead]);
+    const next = await queue(conv);              // before 0102: refused "already waiting or running" until an unrelated poll swept the dead job
+    expect(await claim()).toMatchObject({ status: "claimed", job_id: next });
+    expect((await view(dead)).status).toBe("expired");
+    await rpc("cancel_inference_job", [next, U.demo, randomUUID()]);
+  });
   it("a refused request (AI paused) never blocks the conversation", async () => {
     const conv = await newConv();
     await rpc("set_ai_pause", [project, true, "x", U.stephen, randomUUID()]);
