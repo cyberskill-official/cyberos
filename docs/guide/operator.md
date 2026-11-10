@@ -213,7 +213,8 @@ people who have signed in, and create the first project with its approver. Keep 
 
 Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first
 (migrations, configuration changes, security fixes). The person who runs it is the organization's administrator, named by
-email, and names the target version, which must be the release given:
+email, and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
+test installations only, is named with its number, `X.Y.Z-candidate.N`, as its tag and the preflight line name it):
 
 ```bash
 node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator admin@example.org --target X.Y.Z --backup backups/before-X.Y.Z --config install.env

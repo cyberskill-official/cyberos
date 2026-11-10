@@ -74,7 +74,7 @@ export function release({ version = "1.0.0", migrations = MIGRATIONS, edit }: { 
   const links = new Map<string, string>([["app/functions/other.func", "api.func"]]);
   const r: Release = { files, links, manifest: {} };
   r.manifest = {
-    format: "cyberos/sdd-release/v1", version, schema_version: migrations[migrations.length - 1].slice(0, 4), commit: "0".repeat(40), candidate: true, licence: "placeholder",
+    format: "cyberos/sdd-release/v1", version, schema_version: migrations[migrations.length - 1].slice(0, 4), commit: "0".repeat(40), candidate: true, candidate_number: 1, licence: "placeholder",
     files: [...files].sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, d]) => ({ path, sha256: createHash("sha256").update(d).digest("hex"), size: d.length })),
     links: [...links].sort().map(([path, target]) => ({ path, target })),
   };

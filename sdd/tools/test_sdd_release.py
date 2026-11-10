@@ -38,7 +38,7 @@ class Builder(unittest.TestCase):
     def tearDown(self): shutil.rmtree(self.d)
 
     def build(self, **kw):
-        args = dict(version="1.0.0", rev="HEAD", app_build=self.app, catalog=self.catalog, notes=self.notes, candidate=True)
+        args = dict(version="1.0.0", rev="HEAD", app_build=self.app, catalog=self.catalog, notes=self.notes, candidate=1)
         args.update(kw)
         files, links = sdd_release.members(**args)
         self.links = links
@@ -82,7 +82,7 @@ class Builder(unittest.TestCase):
         migs = sorted(p.name for p in (HERE.parents[1] / "app/supabase/migrations").glob("*.sql"))
         self.assertEqual(sorted(n[len("migrations/"):] for n in names if n.startswith("migrations/")), migs)
         self.assertEqual(manifest["schema_version"], migs[-1][:4])
-        self.assertEqual((manifest["version"], manifest["candidate"], manifest["format"]), ("1.0.0", True, sdd_release.FORMAT))
+        self.assertEqual((manifest["version"], manifest["candidate"], manifest["candidate_number"], manifest["format"]), ("1.0.0", True, 1, sdd_release.FORMAT))
 
     def test_release_json_digests_match_the_files_and_the_build_is_reproducible(self):
         files, data = self.build()
@@ -356,6 +356,8 @@ class Builder(unittest.TestCase):
         with self.assertRaisesRegex(ReleaseError, "privilege catalog"): self.build(catalog=b'{"not": "a list"}')
         with self.assertRaisesRegex(ReleaseError, "--app-build"): self.build(app_build=self.d / "absent")
         with self.assertRaisesRegex(ReleaseError, "not X.Y.Z"): self.build(version="1.0")
+        for bad in (True, 0, -1, 1_000_000, "1", None):   # a candidate is numbered (DEC-247)
+            with self.subTest(candidate=bad), self.assertRaisesRegex(ReleaseError, "not a candidate number"): self.build(candidate=bad)
         (self.app / "static" / "link").symlink_to("/etc/hosts")
         with self.assertRaisesRegex(ReleaseError, "symlink out of the build output"): self.build()
 
@@ -371,7 +373,7 @@ class Signing(unittest.TestCase):
         (app / "static" / "index.html").write_text("<p>example.org</p>\n")
         (app / "functions" / "a.func").mkdir(parents=True); (app / "functions" / "a.func" / "index.js").write_text("1\n")
         (app / "functions" / "b.func").symlink_to("a.func")
-        files, links = sdd_release.members("1.0.0", "HEAD", app, json.dumps(CATALOG).encode(), b"# notes\n", candidate=True)
+        files, links = sdd_release.members("1.0.0", "HEAD", app, json.dumps(CATALOG).encode(), b"# notes\n", candidate=1)
         cls.archive = sdd_release.archive_bytes(files, links)
 
     @classmethod
@@ -381,6 +383,20 @@ class Signing(unittest.TestCase):
         sig = sign(self.d, self.key, self.archive, sdd_release.NAMESPACE)
         m = sdd_release.verify(self.archive, sig, self.signer)
         self.assertEqual(m["version"], "1.0.0")
+
+    def test_a_candidate_names_its_number_and_a_release_none(self):
+        self.assertEqual(sdd_release.release_name({"version": "1.0.0", "candidate": True, "candidate_number": 12}), "1.0.0-candidate.12")
+        self.assertEqual(sdd_release.release_name({"version": "1.0.0", "candidate": False}), "1.0.0")
+        for edit in ({"candidate_number": None}, {"candidate_number": 0}, {"candidate_number": "1"}, {"candidate": False},
+                     {"candidate": 1}, {"candidate": None}):
+            with self.subTest(edit=edit):
+                files = archive_files(self.archive)
+                manifest = json.loads(files["release.json"]); manifest.update(edit)
+                manifest = {k: v for k, v in manifest.items() if v is not None}
+                files["release.json"] = json.dumps(manifest).encode()
+                forged = rebuild(files, {"app/functions/b.func": "a.func"})
+                sig = sign(self.d, self.key, forged, sdd_release.NAMESPACE)
+                with self.assertRaisesRegex(ReleaseError, "candidate"): sdd_release.verify(forged, sig, self.signer)
 
     def test_a_changed_byte_another_key_or_the_kit_namespace_is_refused(self):
         sig = sign(self.d, self.key, self.archive, sdd_release.NAMESPACE)
@@ -426,7 +442,7 @@ class Signing(unittest.TestCase):
         try:
             buf = io.StringIO(); old, sys.stdout = sys.stdout, buf
             try:
-                rc = sdd_release.main(["build", "--version", "1.0.0", "--candidate", "--app-build", str(self.d / "output"),
+                rc = sdd_release.main(["build", "--version", "1.0.0", "--candidate", "12", "--app-build", str(self.d / "output"),
                                        "--notes-from", "HEAD~1", "--out", str(out)])
             finally: sys.stdout = old
         finally: sdd_release.clean_checkout, sdd_release.generated_catalog, sdd_release.generated_notes = real
@@ -437,7 +453,7 @@ class Signing(unittest.TestCase):
         pub = self.d / "signer.pub"; pub.write_text("# the pinned signer, commented as app/installer/signer.pub is\n" + self.signer + "\n")
         r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
-        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0 release candidate", r.stdout)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("verified sdd 1.0.0-candidate.12 release candidate", r.stdout)
         pub.write_text(self.signer + "\n" + self.other_signer + "\n")   # two key lines: which one is meant is not guessed
         r = subprocess.run([sys.executable, str(HERE / "sdd_release.py"), "verify", "--archive", str(out / "sdd-1.0.0.tar.gz"),
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
@@ -499,12 +515,44 @@ class Workflow(unittest.TestCase):
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
         self.assertLess(b.index("vercel@58.5.1 build"), b.index("sdd_release.py build"))
         # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
-        self.assertIn("git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\"", b); self.assertNotIn("|| echo ef1722a7", b)   # a failed describe fails
-        self.assertIn("--match 'sdd-v*' --exclude 'sdd-v*-candidate'", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b)
-        # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate a candidate (Stephen's choice A, 2026-11-10); nothing else builds
-        self.assertIn('*-candidate) v="${v%-candidate}"; candidate=true', b)
-        self.assertIn('if [ "$CANDIDATE" = true ]; then flag=--candidate; fi', b)
-        self.assertIn("grep -Eqx '(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)'", b)
+        self.assertIn("tags=$(git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\" --sort=-v:refname)\n", b)   # its own assignment: a failure fails
+        self.assertNotIn("|| echo ef1722a7", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b); self.assertNotIn("head -n", b)
+        self.assertIn('flag=; if [ -n "$CANDIDATE" ]; then flag="--candidate $CANDIDATE"; fi', b)
+
+    def test_the_notes_start_at_the_newest_release_tag_never_a_candidate_or_stray_tag(self):
+        b = self.build
+        script = b[b.index("tags=$(git tag -l"):b.index('          { echo "version=$v"')]
+        repo = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, repo)
+        g = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
+        g("init", "-q"); g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "a")
+        def start(*tags):
+            for t in tags: g("tag", "-f", t)
+            g("-c", "user.name=t", "-c", "user.email=t@example.org", "commit", "-q", "--allow-empty", "-m", "b")
+            env = {**os.environ, "GITHUB_SHA": g("rev-parse", "HEAD")}
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$from"'], cwd=repo, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr); return r.stdout.strip()
+        self.assertEqual(start(), "ef1722a7d2c1215abf018820ae602317807ddab4")   # no release yet
+        self.assertEqual(start("sdd-v1.0.0-candidate.1", "sdd-v1.0.0-candidate", "sdd-v1.0.0-rc1", "sdd-v1.0"), "ef1722a7d2c1215abf018820ae602317807ddab4")
+        self.assertEqual(start("sdd-v1.0.0"), "sdd-v1.0.0")
+        self.assertEqual(start("sdd-v1.0.10", "sdd-v1.0.9", "sdd-v1.1.0-candidate.2"), "sdd-v1.0.10")
+
+    def test_the_tag_names_a_release_or_a_numbered_candidate(self):
+        # DEC-247: sdd-vX.Y.Z or sdd-vX.Y.Z-candidate.N (N 1 to 999999, no leading zero); the step's own parsing, run
+        b = self.build
+        script = b[b.index('v="${GITHUB_REF_NAME#sdd-v}"'):b.index("# no fetch")]
+        def parse(tag):
+            r = subprocess.run(["bash", "-euo", "pipefail", "-c", script + 'echo "$v|$candidate"'], env={**os.environ, "GITHUB_REF_NAME": tag},
+                               capture_output=True, text=True)
+            return r.stdout.strip() if r.returncode == 0 else None
+        for tag, want in (("sdd-v1.0.0", "1.0.0|"), ("sdd-v1.0.0-candidate.1", "1.0.0|1"), ("sdd-v1.0.0-candidate.12", "1.0.0|12"),
+                          ("sdd-v10.20.30-candidate.999999", "10.20.30|999999")):
+            with self.subTest(tag=tag):
+                self.assertEqual(parse(tag), want)
+                n = want.split("|")[1]   # every number the tag step takes is one the builder takes (the state rule, DEC-248)
+                if n: self.assertTrue(sdd_release.candidate_number_ok(int(n)))
+        for tag in ("sdd-v1.0.0-candidate", "sdd-v1.0.0-candidate.0", "sdd-v1.0.0-candidate.01", "sdd-v1.0.0-rc1", "sdd-v1.0.0-candidate.1000000",
+                    "sdd-v1.0.0-candidate.1-candidate.2", "sdd-v1.0.0-candidate.", "sdd-v1.0.0-candidate.1a", "sdd-v01.0.0", "sdd-v1.0"):
+            with self.subTest(tag=tag): self.assertIsNone(parse(tag))
 
     def test_verify_checks_the_pinned_signer_and_publishes_nothing(self):
         v = self.verify

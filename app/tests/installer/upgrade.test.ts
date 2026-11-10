@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { openLocalAt, seed, U } from "../db";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
 import { main } from "../../installer/cli.mjs";
+import { releaseName, type Manifest } from "../../installer/preflight.mjs";
 import { APP, RELEASE_MIGRATIONS, tableRows } from "./_installed";
 import { archiveOf, makeSigner, release, sshsig, type Release } from "./_release";
 import { configFile, scanReports, tmp, world, type World } from "./_world";
@@ -86,7 +87,7 @@ async function runUpgrade(db: PGlite, w: World, r: Release = realRelease("1.0.0"
   w.io.signer = SIGNER.line;
   const report = join(dir, "upgrade-report.json"), backup = backupDir ?? join(dir, "backup");
   const code = await main(["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", operator,
-    "--target", r.manifest.version as string, "--backup", backup, "--report", report, ...extra], w.io);
+    "--target", releaseName(r.manifest as Manifest), "--backup", backup, "--report", report, ...extra], w.io);
   return { code, out: w.output(), report: existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) : null, backup, dir };
 }
 const openWindows = async (db: PGlite) => Number((await db.query<{ n: number }>(`select count(*)::int as n from maintenance_windows where ended_at is null`)).rows[0].n);
@@ -98,7 +99,7 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     for (const t of ["decisions", "package_revisions", "objects", "object_bindings", "projects", "users"]) expect((before[t] as unknown[]).length, t).toBeGreaterThan(0);
     const w = world();
     const r = await runUpgrade(db, w);
-    expect(r.out).toMatch(/upgraded: database verified, application deployed, recovery flag off \(sdd 1\.0\.0\)/);
+    expect(r.out).toMatch(/upgraded: database verified, application deployed, recovery flag off \(sdd 1\.0\.0-candidate\.1\)/);
     expect(r.code).toBe(0);
     expect(r.report.outcome).toBe("upgraded");
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup",
@@ -107,11 +108,11 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
     expect(await openWindows(db)).toBe(0);
-    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual([`upgrade to sdd 1.0.0, run ${r.report.run}`]);
+    expect((await db.query<{ reason: string }>(`select reason from maintenance_windows`)).rows.map((x) => x.reason)).toEqual([`upgrade to sdd 1.0.0-candidate.1, run ${r.report.run}`]);
     expect(r.report.run).toMatch(/^[0-9a-f]{8}$/);
     expect(w.state.deployed).toBe(true);
     expect(r.report.backup.manifest_sha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(r.report.target).toBe("1.0.0");
+    expect(r.report.target).toBe("1.0.0-candidate.1");
     expect(r.report.recovery_flag_on).toBe(false);
   });
 });
@@ -144,7 +145,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const report = join(dir, "restore-report.json");
     const code = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Test Operator",
       "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--report", report], w2.io);
-    expect(w2.output()).toMatch(/restored: the backup is loaded and verified \(sdd 0\.9\.0\)/);
+    expect(w2.output()).toMatch(/restored: the backup is loaded and verified \(sdd 0\.9\.0-candidate\.1\)/);
     expect(code).toBe(0);
     expect(await tableRows(target)).toEqual(original);
     expect(w2.state.deployed).toBe(true);   // the release's own application, onto the restored database
@@ -228,13 +229,13 @@ describe("a fault after apply, and the restore procedure", () => {
   });
   it("--resume is refused, and nothing touched, for a window that is not the named run's or a run that did not finish applying", async () => {
     const db = await installationAt("0093");
-    await db.query(`select set_maintenance(true, 'upgrade to sdd 1.0.0, run 00000000', $1, $2)`, [U.stephen, randomUUID()]);
+    await db.query(`select set_maintenance(true, 'upgrade to sdd 1.0.0-candidate.1, run 00000000', $1, $2)`, [U.stephen, randomUUID()]);
     const other = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "abcdef12"]);
     expect(other.code).toBe(1);
     expect(other.out).toMatch(/no open recovery window of run abcdef12 of this upgrade; nothing to resume/);
     const unfinished = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", "00000000"]);
     expect(unfinished.code).toBe(1);
-    expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0; restore instead/);
+    expect(unfinished.out).toMatch(/run 00000000 did not finish applying sdd 1\.0\.0-candidate\.1; restore instead/);
     expect(unfinished.report.recovery_flag_on).toBe(true);   // as the database holds it: that run's window is still open
     expect(unfinished.report.outcome).toBe("resume refused; nothing was changed by this run; run 00000000's recovery window stays open");
     expect(other.report.outcome).toBe("resume refused; nothing was changed by this run");
@@ -395,9 +396,26 @@ describe("refused before any connection", () => {
     w.io.signer = SIGNER.line;
     const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
     expect(await main([...base, "--target", "2.0.0", "--backup", join(dir, "b1"), "--report", join(dir, "r1.json")], w.io)).toBe(1);
-    expect(w.output()).toMatch(/--target 2\.0\.0 is not this release \(sdd 1\.0\.0\)/);
-    expect(await main([...base, "--target", "1.0.0", "--backup", dir, "--report", join(dir, "r2.json")], w.io)).toBe(1);
+    expect(w.output()).toMatch(/--target 2\.0\.0 is not this release \(sdd 1\.0\.0-candidate\.1\)/);
+    expect(await main([...base, "--target", "1.0.0-candidate.1", "--backup", dir, "--report", join(dir, "r2.json")], w.io)).toBe(1);
     expect(w.output()).toMatch(/already exists; the backup goes to a new directory/);
+    expect(w.calls.connect).toBe(0);
+  });
+  it("--target names the exact build: candidate N with its number, never its release or another candidate (DEC-247)", async () => {
+    const w = world();
+    const dir = tmp();
+    const archive = archiveOf(release({ edit: (r: Release) => { r.manifest.candidate_number = 2; } }));
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    const base = ["upgrade", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", S_EMAIL];
+    for (const [i, target] of ["1.0.0", "1.0.0-candidate.1", "1.0.0-candidate.3"].entries()) {
+      expect(await main([...base, "--target", target, "--backup", join(dir, `b${i}`), "--report", join(dir, `r${i}.json`)], w.io)).toBe(1);
+      expect(w.output()).toContain(`--target ${target} is not this release (sdd 1.0.0-candidate.2)`);
+    }
+    for (const target of ["1.0.0-candidate", "1.0.0-candidate.0", "1.0.0-candidate.01", "1.0.0-rc1"])   // not a release name: usage
+      expect(await main([...base, "--target", target, "--backup", join(dir, "bx"), "--report", join(dir, "rx.json")], w.io)).not.toBe(0);
     expect(w.calls.connect).toBe(0);
   });
   it("restore onto a database that already holds migrations", async () => {
