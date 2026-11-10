@@ -4,7 +4,7 @@
 The archive's list equals the allow-list; a seeded sdd/records/ file, approved-subject file, .env file, .git directory or
 deny-listed value fails the build; release.json's digests match the files; a test key signs, the verifier accepts, and a
 changed byte is refused. The builds read this repository's own migrations at HEAD, as a release candidate."""
-import gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
+import base64, gzip, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, unittest
 from unittest import mock
 from pathlib import Path
 
@@ -451,6 +451,76 @@ class Signing(unittest.TestCase):
                             "--signature", str(sig), "--signer", str(pub)], capture_output=True, text=True)
         self.assertEqual(r.returncode, 1); self.assertIn("no key line", r.stderr)
 
+
+
+class Workflow(unittest.TestCase):
+    """.github/workflows/sdd-release.yml, by its text, as test_kit_release.py checks kit-release.yml (release-ci-build,
+    dist01-03-workflow, DEC-225, DEC-242): the job that holds the key runs no repository code; publishing waits for the
+    release channel (T-DIST01-12)."""
+    ROOT = HERE.parents[1]
+
+    def setUp(self):
+        self.rel = (self.ROOT / ".github/workflows/sdd-release.yml").read_text()
+        jobs = self.rel[self.rel.index("\njobs:\n"):]
+        self.build = jobs[jobs.index("\n  build:\n"):jobs.index("\n  sign:\n")]
+        self.sign = jobs[jobs.index("\n  sign:\n"):jobs.index("\n  verify:\n")]
+        self.verify = jobs[jobs.index("\n  verify:\n"):]
+
+    def test_only_the_sign_job_holds_the_release_key_through_its_environment(self):
+        flows = sorted([*(self.ROOT / ".github/workflows").glob("*.y*ml")])
+        self.assertEqual([p.name for p in flows if "SDD_RELEASE_SIGNING_KEY" in p.read_text()], ["sdd-release.yml"])
+        # an environment secret reaches any job naming the environment, through toJSON(secrets) too
+        self.assertEqual([p.name for p in flows if re.search(r"(?m)environment: release\s*(#|$)", p.read_text())], ["sdd-release.yml"])
+        self.assertIn('tags: ["sdd-v*"]', self.rel)
+        self.assertIn("permissions: {}\nconcurrency:", self.rel)   # nothing by default; each job names its own
+        self.assertEqual(self.rel.count("environment: release"), 1); self.assertIn("    environment: release", self.sign)
+        self.assertEqual(self.rel.count("secrets.SDD_RELEASE_SIGNING_KEY"), 1); self.assertIn("secrets.SDD_RELEASE_SIGNING_KEY", self.sign)
+        self.assertNotIn("secrets.", self.build + self.verify)
+
+    def test_the_job_holding_the_key_runs_no_repository_code(self):
+        sign = self.sign
+        self.assertIn("permissions: {}", sign)
+        for no in ("actions/checkout", "python3", "sdd/tools", "npm", "npx", "node "): self.assertNotIn(no, sign)
+        self.assertEqual(sorted(set(re.findall(r"uses: (\S+)", sign))), ["actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c",
+                         "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"])
+        self.assertIn("/usr/bin/ssh-keygen -Y sign -n sdd-release -f", sign); self.assertIn("needs.build.outputs.sha256", sign)
+        self.assertLess(sign.index('rm -f "$a.sig"'), sign.index("ssh-keygen -Y sign"))   # a .sig from the artifact is never kept
+        self.assertIn('"$a" </dev/null', sign)
+        self.assertIn("umask 077", sign); self.assertLess(sign.index("trap '/usr/bin/rm -f \"$key\"' EXIT"), sign.index('> "$key"'))
+        self.assertLess(sign.index("/usr/bin/grep -Eqx"), sign.index('a="$RUNNER_TEMP'))   # the version is checked before any path
+
+    def test_the_build_is_from_a_full_clone_of_a_commit_of_impl_first_wave(self):
+        b = self.build
+        self.assertIn("fetch-depth: 0", b); self.assertIn("persist-credentials: false", b); self.assertNotIn("git fetch", b)
+        # the full ref, so a tag named origin/impl/first-wave cannot shadow the branch
+        self.assertIn('merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave', b)
+        self.assertIn("python3 sdd/tools/sdd_release.py build --version", b); self.assertIn("--app-build app/.vercel/output", b)
+        self.assertIn("vercel@58.5.1 build", b)   # the version the installer's preflight pins (app/installer/preflight.mjs)
+        self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
+        self.assertLess(b.index("vercel@58.5.1 build"), b.index("sdd_release.py build"))
+        # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
+        self.assertIn("git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\"", b); self.assertNotIn("|| echo ef1722a7", b)   # a failed describe fails
+        self.assertIn("--match 'sdd-v*' --exclude 'sdd-v*-candidate'", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b)
+        # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate a candidate (Stephen's choice A, 2026-11-10); nothing else builds
+        self.assertIn('*-candidate) v="${v%-candidate}"; candidate=true', b)
+        self.assertIn('if [ "$CANDIDATE" = true ]; then flag=--candidate; fi', b)
+        self.assertIn("grep -Eqx '(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)'", b)
+
+    def test_verify_checks_the_pinned_signer_and_publishes_nothing(self):
+        v = self.verify
+        self.assertIn("      contents: read", v); self.assertNotIn("packages: write", self.rel); self.assertNotIn("contents: write", self.rel)
+        self.assertIn("persist-credentials: false", v); self.assertIn("sparse-checkout: app/installer/signer.pub", v); self.assertIn("sparse-checkout-cone-mode: false", v)
+        self.assertNotRegex(v, r"(?m)^\s+(/usr/bin/)?python3 "); self.assertNotIn("sdd/tools", v)
+        self.assertIn("/usr/bin/ssh-keygen -Y verify -f \"$allowed\" -I sdd-release -n sdd-release", v)
+        self.assertIn("needs.build.outputs.sha256", v)
+        self.assertLess(v.index("ssh-keygen -Y verify"), v.index("retention-days: 90"))
+
+    def test_the_installer_pins_the_release_key_of_dec_242(self):
+        keys = [l for l in (self.ROOT / "app/installer/signer.pub").read_text().splitlines() if l.strip() and not l.startswith("#")]
+        self.assertEqual(len(keys), 1)
+        fp = "SHA256:" + base64.b64encode(hashlib.sha256(base64.b64decode(keys[0].split()[1])).digest()).decode().rstrip("=")
+        self.assertEqual(fp, "SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac")
+        self.assertIn(fp, (self.ROOT / "sdd/plan/ops/environment.md").read_text())   # the read-back of PRG-1776
 
 if __name__ == "__main__":
     unittest.main()

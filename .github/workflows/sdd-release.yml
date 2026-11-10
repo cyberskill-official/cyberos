@@ -1,0 +1,191 @@
+# SDD self-hosted release (T-DIST01-03, T-DIST01-12; ADR-009 Decision 1; DEC-193, DEC-225, DEC-242): Stephen pushes a tag
+# sdd-vX.Y.Z (a release) or sdd-vX.Y.Z-candidate (a release candidate, marked so in release.json) on a commit of
+# impl/first-wave; this workflow builds the archive from that commit (sdd/tools/sdd_release.py, over a vercel build made
+# in the same job), signs it with the release key and verifies the signature against the signer pinned in
+# app/installer/signer.pub. The signed archive is kept as this run's artifact; publishing it to the release channel
+# comes with that channel (T-DIST01-12), under its own decision rows.
+# The signing key (OpenSSH ed25519, no passphrase, namespace sdd-release) is the secret SDD_RELEASE_SIGNING_KEY of the
+# environment release, never of the repository or the organization: such a secret reaches every workflow any writer pushes.
+# On this plan (a private repository, GitHub Team) an environment has no required reviewers, so the control is the tag
+# ruleset protect-sdd-release-tags on refs/tags/sdd-v*, whose only bypass is the team sdd-release (Stephen alone), and the
+# environment's deployment policy, tags sdd-v* only (DEC-242): pushing the tag is the approval. The ancestor check below
+# runs from the tagged commit's own copy of this file, so it is a guard only. Whoever may create such a tag also decides
+# which commit the key signs and which workflow files run beside it: GitHub runs the tagged commit's own
+# .github/workflows/, so a merged change there can reach the key whatever this file's jobs say, and the key signs whatever
+# the tagged commit's tools and application build. Before tagging, Stephen reads
+# `git diff --stat <last reviewed commit> <commit to tag> -- .github/workflows/ sdd/tools/` and every change it lists
+# (the kit's rule, kit-release.yml). Repository and organization admins can
+# still change the ruleset and the environment, so the control holds only as far as the admins do.
+name: sdd release
+on:
+  push:
+    tags: ["sdd-v*"]
+permissions: {}
+concurrency:   # one run at a time; GitHub keeps one pending run per group, so a third tag pushed meanwhile cancels the
+  group: sdd-release   # second one's pending run: re-run it
+  cancel-in-progress: false
+# Three jobs, as kit-release.yml, so the one that holds the signing key runs no code from the repository: `build` runs the
+# tests, the records check, the application build and the release build of the tagged commit, with no secret; `sign` gets
+# the archive as an artifact, checks its SHA-256 against build's and signs it with /usr/bin/ssh-keygen by absolute path,
+# with no checkout; `verify` reads only app/installer/signer.pub, checks the archive's SHA-256 against build's, verifies
+# the signature with /usr/bin/ssh-keygen and only then stores the archive and its signature as the run's artifact. The
+# members themselves (allow-list, release.json digests and sizes) are checked by sdd_release.py at build and by the
+# installer before it extracts anything; verify checks only who signed which bytes.
+jobs:
+  build:
+    name: sdd release build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          fetch-depth: 0   # every commit and tag: a shallow clone drops commits from the release notes
+          persist-credentials: false
+      - name: The tag names a version and a commit of impl/first-wave
+        id: tag
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#sdd-v}"; candidate=false
+          case "$v" in *-candidate) v="${v%-candidate}"; candidate=true ;; esac
+          if ! printf '%s' "$v" | grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'; then
+            echo "::error::tag $GITHUB_REF_NAME is not sdd-vX.Y.Z or sdd-vX.Y.Z-candidate"; exit 1
+          fi
+          # no fetch: the checkout (fetch-depth 0) already holds every branch and keeps no credentials (kit run 37976777960)
+          if ! git rev-parse -q --verify refs/remotes/origin/impl/first-wave >/dev/null; then
+            echo "::error::the checkout holds no origin/impl/first-wave"; exit 1
+          fi
+          # the full ref: a tag named origin/impl/first-wave would shadow the short name (kit review 6087815755, M-1)
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
+            echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
+          fi
+          # the notes run from the previous release tag on this history (candidates skipped, so a release's notes cover
+          # everything since the last release), or for the first release from the Gate 1 subject that authorized
+          # SDD-DIST-01 (DEC-180, docs/releases/README.md); a describe that fails with such a tag present fails the run
+          released=$(git tag -l 'sdd-v*' --merged "$GITHUB_SHA^" | grep -v -- '-candidate$' || true)
+          if [ -n "$released" ]; then
+            from=$(git describe --tags --abbrev=0 --match 'sdd-v*' --exclude 'sdd-v*-candidate' "$GITHUB_SHA^")
+          else
+            from=ef1722a7d2c1215abf018820ae602317807ddab4
+          fi
+          { echo "version=$v"; echo "candidate=$candidate"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+      - name: Release tests and records check on the tagged commit
+        run: |
+          set -euo pipefail
+          python3 -m unittest sdd/tools/test_sdd_release.py sdd/tools/test_release_notes.py
+          python3 sdd/tools/status.py --check
+      - name: Build the application output (vercel build, offline, nothing deployed)
+        working-directory: app
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          # a stub project link: vercel build reads only the framework here, and installCommand "" stops it from
+          # running its own install, which rewrites package-lock.json and leaves the checkout unclean
+          echo '.vercel/' >> "$(git rev-parse --git-path info/exclude)"
+          mkdir -p .vercel
+          printf '{"projectId":"_","orgId":"_","settings":{"framework":"nextjs","installCommand":""}}\n' > .vercel/project.json
+          VERCEL_TELEMETRY_DISABLED=1 npx --yes vercel@58.5.1 build --yes
+      - name: Build the archive
+        id: build
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          CANDIDATE: ${{ steps.tag.outputs.candidate }}
+          NOTES_FROM: ${{ steps.tag.outputs.notes_from }}
+        run: |
+          set -euo pipefail
+          flag=; if [ "$CANDIDATE" = true ]; then flag=--candidate; fi
+          python3 sdd/tools/sdd_release.py build --version "$VERSION" --app-build app/.vercel/output --notes-from "$NOTES_FROM" $flag --out "$RUNNER_TEMP/release"
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/release/sdd-$VERSION.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
+        with:
+          name: sdd-archive
+          path: ${{ runner.temp }}/release/sdd-${{ steps.tag.outputs.version }}.tar.gz
+          retention-days: 1
+  sign:
+    name: sdd release sign
+    needs: build
+    runs-on: ubuntu-24.04
+    environment: release   # holds SDD_RELEASE_SIGNING_KEY; deployments only from sdd-v* tags (DEC-242)
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: sdd-archive
+          path: ${{ runner.temp }}/release
+      - name: Sign the archive with the release key (no repository code in this job)
+        env:
+          SIGNING_KEY: ${{ secrets.SDD_RELEASE_SIGNING_KEY }}
+          VERSION: ${{ needs.build.outputs.version }}
+          WANT: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$VERSION" | /usr/bin/grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::bad version"; exit 1; }
+          a="$RUNNER_TEMP/release/sdd-$VERSION.tar.gz"
+          got=$(/usr/bin/sha256sum "$a" | /usr/bin/cut -d' ' -f1)
+          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one build made ($got, not $WANT)"; exit 1; fi
+          if [ -z "$SIGNING_KEY" ]; then echo "::error::secret SDD_RELEASE_SIGNING_KEY is not set"; exit 1; fi
+          umask 077
+          key="$RUNNER_TEMP/signing-key"
+          trap '/usr/bin/rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          /usr/bin/rm -f "$a.sig"   # ssh-keygen keeps an existing .sig and exits 0 when it cannot ask; the artifact never supplies one
+          /usr/bin/ssh-keygen -Y sign -n sdd-release -f "$key" "$a" </dev/null
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
+        with:
+          name: sdd-signature
+          path: ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz.sig
+          retention-days: 1
+  verify:
+    name: sdd release verify
+    needs: [build, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: app/installer/signer.pub
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: sdd-archive
+          path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: sdd-signature
+          path: ${{ runner.temp }}/release
+      - name: Verify against the pinned signer (app/installer/signer.pub)
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          WANT: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$VERSION" | /usr/bin/grep -Eqx '(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)' || { echo "::error::bad version"; exit 1; }
+          a="$RUNNER_TEMP/release/sdd-$VERSION.tar.gz"
+          got=$(/usr/bin/sha256sum "$a" | /usr/bin/cut -d' ' -f1)
+          if [ "$got" != "$WANT" ]; then echo "::error::the archive is not the one build made ($got, not $WANT)"; exit 1; fi
+          # one key line; comment lines skipped, as the installer reads it (app/installer/signature.mjs)
+          n=$(/usr/bin/grep -c -v -e '^#' -e '^[[:space:]]*$' app/installer/signer.pub || true)
+          if [ "$n" != 1 ]; then echo "::error::signer.pub must hold exactly one key line ($n)"; exit 1; fi
+          keys=$(/usr/bin/grep -v -e '^#' -e '^[[:space:]]*$' app/installer/signer.pub)
+          allowed="$RUNNER_TEMP/allowed_signers"
+          printf 'sdd-release namespaces="sdd-release" %s\n' "$keys" > "$allowed"
+          /usr/bin/ssh-keygen -Y verify -f "$allowed" -I sdd-release -n sdd-release -s "$a.sig" < "$a"
+          echo "verified sdd-$VERSION.tar.gz sha256 $got"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
+        with:
+          name: ${{ github.ref_name }}
+          path: |
+            ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz
+            ${{ runner.temp }}/release/sdd-${{ needs.build.outputs.version }}.tar.gz.sig
+          retention-days: 90

@@ -60,10 +60,10 @@ describe("AC-DIST-05: refused before any connection", () => {
     const w = world(); w.io.signerFile = f;
     refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null, w }), /no release signer is pinned/);
   });
-  it("the pinned signer is DEC-185's candidate-only key, by its fingerprint; a release it did not sign is refused", async () => {
+  it("the pinned signer is the SDD release key of DEC-242, by its fingerprint; a release it did not sign is refused", async () => {
     const line = pinnedSigner();
     const blob = Buffer.from(line.split(" ")[1], "base64");
-    expect(`SHA256:${createHash("sha256").update(blob).digest("base64").replace(/=+$/, "")}`).toBe("SHA256:OkyysSCmuEEkqGPXcmYOnZ7ei3qqtCxnslfpy0Vxtw4");
+    expect(`SHA256:${createHash("sha256").update(blob).digest("base64").replace(/=+$/, "")}`).toBe("SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac");
     refusedWithoutConnection(await run(install, archiveOf(release()), { signer: null }), /different key than the pinned signer/);
   });
   it("an archive with one changed byte after signing", async () => {

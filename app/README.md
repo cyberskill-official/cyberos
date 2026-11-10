@@ -11,7 +11,7 @@ this directory is the only writable code location.
 - Gate 2 verdicts: DEC-207 accept `3a378eed`; DEC-231 accept `fc74ddd0`; DEC-241 accept `b4aa472d`.
 - Implementation: `app/` with 101 migrations (latest `0101_unit_path_loader_lows.sql`).
 - Main Supabase project schema: `0088_connector_renew_held_first` (PRG-1221); pushes only with Stephen's per-push authorization — see the standing register.
-- CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`.
+- CI: `.github/workflows/kit-release.yml`, `.github/workflows/review-evidence-rerun.yml`, `.github/workflows/review-evidence.yml`, `.github/workflows/sdd-gate.yml`, `.github/workflows/sdd-release.yml`.
 - Live view: `python3 sdd/tools/status.py`; what is in force: `sdd/records/standing.md`.
 <!-- END GENERATED STATUS -->
 
