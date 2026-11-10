@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "gate1-approved",
+  "screenshot": "05-gate1-approved.png",
+  "url": "http://127.0.0.1:3100/projects/17ffe03e-7d9d-4f52-a1c9-4d815bdcb4fa/packages/04c9ecf8-c170-4d8a-8e97-2713523e9b82/revisions/3c308dea-86e1-4eb7-95e0-1164efbd7d73",
+  "at": "2026-11-10T16:24:14.152Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "approve at Gate 1",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Gate 1 approved. Decision 22a0f47c-730b-4f95-89a8-b6c326286a8f on subject 32c32a",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Gate 1 approved\\. Decision .* on subject/",
+      "inLiveRegion": true
+    }
+  ]
+}

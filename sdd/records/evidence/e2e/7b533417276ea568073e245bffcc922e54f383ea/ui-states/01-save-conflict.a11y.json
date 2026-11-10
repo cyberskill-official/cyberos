@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "save-conflict",
+  "screenshot": "01-save-conflict.png",
+  "url": "http://127.0.0.1:3100/projects/80bda6db-b546-4623-91ee-66a0450c791f/drafts/6299cb0f-2651-4c42-8acb-b24048fdb131",
+  "at": "2026-11-10T16:24:28.356Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "save on a stale version",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Save",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Not saved: someone saved a newer version (both are shown below).",
+      "inLiveRegion": true
+    }
+  ]
+}
