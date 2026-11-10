@@ -16,11 +16,18 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   // approver is shown with its reason (spec section 13 row 1; REC-AUDIT-004 F-055).
   const { data: settings } = await db.from("project_settings").select("ai_paused, paused_reason").eq("project_id", projectId).maybeSingle();
   const aiState = discoveryAiState(settings as { ai_paused: boolean; paused_reason: string | null } | null);
+  // The conversation's live selections, read with the filter create_inference_request composes with (this conversation, not
+  // removed, oldest first), so the list shown is what a request sends, whoever selected it (AC-05; REC-AUDIT-005 H4). A failed
+  // read is an error, never an empty list: an empty list would again show less than is sent.
+  const { data: sel, error: selError } = await db.from("context_selections").select("id, ref_type, ref_id, content_sha256")
+    .eq("conversation_id", conversationId).is("removed_at", null).order("created_at");
+  if (selError) throw new Error(`the selected context could not be read: ${selError.message}`);
+  const selections = (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" },
       { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: "Draft" }, { label: "Discovery" }]}>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
-      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} />
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} />
     </Shell>
   );
 }

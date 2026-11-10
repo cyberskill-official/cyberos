@@ -46,10 +46,18 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
 }
 
-export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
+/** One live context selection as the list shows it. */
+export type ContextSelection = { id: string; refType: string; refId: string; sha: string };
+
+export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [] }: {
+  conversationId: string; draftId: string; pausedReason?: string | null;
+  /** The conversation's live selections as the page read them from the server: the list starts as what a request would send, not
+   *  empty (AC-05; REC-AUDIT-005 H4). */
+  initialSelections?: ContextSelection[];
+}) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
-  const [selections, setSelections] = useState<Array<{ id: string; refType: string; refId: string; sha: string }>>([]);
+  const [selections, setSelections] = useState<ContextSelection[]>(initialSelections);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   const s = useActionStatus();
   const [job, setJob] = useState<JobView | null>(null);
@@ -81,8 +89,10 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     // Not optimistic: the list changes only when the server removed the selection (AC-05: what is shown is what is sent).
     s.begin();
     const r = await call(`/api/v1/conversations/${conversationId}/context/${id}?requestId=${rid()}`, undefined, "DELETE");
-    const o = applyRemoval(selections, id, r); setSelections(o.selections);
-    if (r?.ok) s.say("Removed from the context."); else s.fail(o.message);
+    // Applied to the list as it is when the answer arrives, not as it was at the click: two quick removals must not put the
+    // first one back (REC-AUDIT-005). The message depends on the answer alone.
+    setSelections((cur) => applyRemoval(cur, id, r).selections);
+    if (r?.ok) s.say("Removed from the context."); else s.fail(applyRemoval(selections, id, r).message);
   }
   async function request() {
     // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
