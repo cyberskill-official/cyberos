@@ -1,0 +1,23 @@
+GUARD PASSED: HEAD 62c508362110b994e14edce07d1db18c626632bd; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+99a4e96bdba4268414835de9aaac5efa0068604b3e5a1bab0698be4b44d2f366  0102_state_audit_highs.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0102_state_audit_highs.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 1/1 reviewed files
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --yes --skip-vault --db-url postgresql://postgres.fyqovubdjxlukxogjwoj@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0102_state_audit_highs.sql
+ [Y/n] y
+Applying migration 0102_state_audit_highs.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
