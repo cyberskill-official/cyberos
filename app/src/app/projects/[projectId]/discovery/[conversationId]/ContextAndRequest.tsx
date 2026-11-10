@@ -115,7 +115,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   return (
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
-      {unread && <div role="alert">The selected context could not be loaded, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</div>}
+      {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
+      <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}

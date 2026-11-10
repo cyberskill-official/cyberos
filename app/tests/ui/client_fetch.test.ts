@@ -69,7 +69,7 @@ describe("the context list stays what is sent (REC-AUDIT-005 H4, review round 1)
   it("when the page could not read the selections, the section says so and neither selects nor composes; it never shows an empty list as if nothing were sent", () => {
     const render = (initialSelections: ContextSelection[] | null) => renderToStaticMarkup(createElement(ContextAndRequest, { conversationId: "c1", draftId: "d1", initialSelections }));
     const unread = render(null);
-    expect(unread).toMatch(/<div role="alert">The selected context could not be loaded[^<]*everything else on this screen still works\.<\/div>/);
+    expect(unread).toMatch(/<div role="status"><p><strong>The selected context could not be loaded<\/strong>[^<]*everything else on this screen still works\.<\/p><\/div>/);
     expect(unread).toMatch(/<button disabled="">Select<\/button>/);
     expect(unread).toMatch(/<button disabled="">Compose AI request/);
     const read = render([sel("a")]);
