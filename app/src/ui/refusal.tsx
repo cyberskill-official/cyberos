@@ -29,7 +29,7 @@ const str = (d: unknown, k: string): string | undefined =>
 
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
-  if (!r) return "The server could not be reached; check your connection and try again.";
+  if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
   if (!said) return `${what}; ${todo}.`;
@@ -38,7 +38,7 @@ export function refusalSentence(r: Resp): string {
 
 /** The code, the HTTP status and the server's message, for the detail. */
 export function refusalDetail(r: Resp): string | null {
-  if (!r) return null;
+  if (!r || r.status === 0) return null;
   const code = str(r.data, "error"), msg = str(r.data, "message");
   return code ? `${code} (${r.status})${msg && msg !== code ? `: ${msg}` : ""}` : `HTTP ${r.status}`;
 }

@@ -44,5 +44,8 @@ export const gate1Approve = (db: SupabaseClient, a: { revisionId: string; subjec
     { p_revision: a.revisionId, p_subject_sha256: a.subjectSha256, p_actor: a.actorId, p_request_id: a.requestId, p_override: a.overrideId ?? null, p_rationale: a.rationale ?? null });   // p_override: a recorded GOD override on this exact digest (T-GOD-02)
 export const setAuthorization = (db: SupabaseClient, a: { packageId: string; state: "active" | "paused"; reason: string | null; actorId: string; requestId: string }) =>
   call<{ status: "active" | "paused" }>(db, "set_authorization", { p_package: a.packageId, p_state: a.state, p_reason: a.reason, p_actor: a.actorId, p_request_id: a.requestId });
+/** The progress statuses, declared once for the app: the route validates against this list and the package screen offers it.
+ *  The database declares the same set in progress_reports_status_check; tests/value_sets.test.ts pins the two (DEC-248 clause 1). */
+export const PROGRESS_STATUSES = ["not started", "in progress", "blocked", "reported complete"] as const;
 export const reportProgress = (db: SupabaseClient, a: { packageId: string; revisionId: string | null; taskRef: string | null; status: string; note: string | null; actorId: string; requestId: string }) =>
   call<{ status: "reported"; report_id: string }>(db, "report_progress", { p_package: a.packageId, p_revision: a.revisionId, p_task_ref: a.taskRef, p_status: a.status, p_note: a.note, p_actor: a.actorId, p_request_id: a.requestId });

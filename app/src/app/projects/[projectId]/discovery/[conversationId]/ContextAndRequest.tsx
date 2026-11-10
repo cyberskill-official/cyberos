@@ -46,10 +46,30 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
 }
 
-export function ContextAndRequest({ conversationId, draftId, pausedReason = null }: { conversationId: string; draftId: string; pausedReason?: string | null }) {
+/** One live context selection as the list shows it. */
+export type ContextSelection = { id: string; refType: string; refId: string; sha: string };
+
+/** Remove one selection. Not optimistic: the list changes only when the server removed it (AC-05: what is shown is what is
+ *  sent), and it changes from the list as it is when the answer arrives, not as it was at the click, so two quick removals whose
+ *  answers cross do not put the first one back (REC-AUDIT-005). The message depends on the answer alone. */
+export async function removeSelection(id: string, d: { remove: (id: string) => Promise<Resp>;
+  setSelections: (u: (cur: ContextSelection[]) => ContextSelection[]) => void; say: (m: ReactNode) => void; fail: (m: ReactNode) => void }) {
+  const r = await d.remove(id);
+  d.setSelections((cur) => applyRemoval(cur, id, r).selections);
+  if (r?.ok) d.say("Removed from the context."); else d.fail(applyRemoval([], id, r).message);
+}
+
+export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [] }: {
+  conversationId: string; draftId: string; pausedReason?: string | null;
+  /** The conversation's live selections as the page read them from the server: the list starts as what a request would send, not
+   *  empty (AC-05; REC-AUDIT-005 H4). null: the page could not read them, so this section says so and neither selects nor
+   *  composes, while the rest of the screen stays usable (spec section 13: manual work stays available). */
+  initialSelections?: ContextSelection[] | null;
+}) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
-  const [selections, setSelections] = useState<Array<{ id: string; refType: string; refId: string; sha: string }>>([]);
+  const unread = initialSelections === null;
+  const [selections, setSelections] = useState<ContextSelection[]>(initialSelections ?? []);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   const s = useActionStatus();
   const [job, setJob] = useState<JobView | null>(null);
@@ -78,11 +98,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     setSelections((cur) => [...cur, { id: b.selection_id, refType, refId, sha: b.content_sha256 }]); s.say(`Selected ${refType}:${refId} as context.`);
   }
   async function remove(id: string) {
-    // Not optimistic: the list changes only when the server removed the selection (AC-05: what is shown is what is sent).
     s.begin();
-    const r = await call(`/api/v1/conversations/${conversationId}/context/${id}?requestId=${rid()}`, undefined, "DELETE");
-    const o = applyRemoval(selections, id, r); setSelections(o.selections);
-    if (r?.ok) s.say("Removed from the context."); else s.fail(o.message);
+    await removeSelection(id, { remove: (x) => call(`/api/v1/conversations/${conversationId}/context/${x}?requestId=${rid()}`, undefined, "DELETE"),
+      setSelections, say: s.say, fail: s.fail });
   }
   async function request() {
     // Classify before rendering (REC-AUDIT-004 F-056): an error body is a message, never a result; the screen and its text stay.
@@ -97,13 +115,15 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   return (
     <section aria-labelledby="c-title">
       <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
+      {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
+      <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
-        <button onClick={() => void add()}>Select</button>
+        <button disabled={unread} onClick={() => void add()}>Select</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
-      <p><button onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
+      <p><button disabled={unread} onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
       {s.region}
       {result && (
         <div className="cs-card cs-card--flat app-box">

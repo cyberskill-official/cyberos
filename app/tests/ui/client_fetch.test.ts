@@ -5,6 +5,10 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { ContextAndRequest, removeSelection, type ContextSelection } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { api } from "@/ui/api";
 import { applyRemoval } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
@@ -26,5 +30,51 @@ describe("discovery client calls are guarded and removals are not optimistic (au
     expect(applyRemoval(sel, "a", forbidden)).toEqual({ selections: sel, message: refusal(forbidden, "Not removed: ", still) });
     expect(applyRemoval(sel, "a", null)).toEqual({ selections: sel, message: refusal(null, "Not removed: ", still) });
     expect(applyRemoval(sel, "a", { ok: true, status: 200, data: { status: "removed" } })).toEqual({ selections: [sel[1]], message: "" });
+  });
+  it("api() resolves to a not-ok result when the request gets no answer, so every caller's not-ok branch runs; a body that cannot be serialized still throws (REC-AUDIT-005 H12)", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
+    try {
+      expect(await api("/api/v1/anything", { a: 1 })).toEqual({ ok: false, status: 0, data: null });
+      const loop: Record<string, unknown> = {}; loop.self = loop;
+      await expect(api("/api/v1/anything", loop)).rejects.toThrow(TypeError);
+    } finally { globalThis.fetch = real; }
+  });
+});
+
+describe("the context list stays what is sent (REC-AUDIT-005 H4, review round 1)", () => {
+  const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+  const sel = (id: string): ContextSelection => ({ id, refType: "draft", refId: `d-${id}`, sha: "0123456789abcdef" });
+  const removed = { ok: true, status: 200, data: { status: "removed" } };
+
+  it("two quick removals whose answers cross remove both: each is applied to the list as it is when its answer arrives", async () => {
+    let list = [sel("a"), sel("b")]; const said: ReactNode[] = [];
+    const deps = (answer: Promise<typeof removed>) => ({ remove: () => answer, setSelections: (u: (cur: ContextSelection[]) => ContextSelection[]) => { list = u(list); },
+      say: (m: ReactNode) => { said.push(m); }, fail: () => { throw new Error("no refusal expected"); } });
+    let answerA!: (v: typeof removed) => void;
+    const first = removeSelection("a", deps(new Promise((r) => { answerA = r; })));   // clicked first, answered last
+    await removeSelection("b", deps(Promise.resolve(removed)));
+    expect(list.map((x) => x.id)).toEqual(["a"]);
+    answerA(removed); await first;
+    expect(list).toEqual([]);
+    expect(said).toEqual(["Removed from the context.", "Removed from the context."]);
+  });
+  it("a refused removal keeps the selection listed and announces the refusal", async () => {
+    let list = [sel("a")]; const failed: ReactNode[] = [];
+    const forbidden = { ok: false, status: 403, data: { error: "FORBIDDEN" } };
+    await removeSelection("a", { remove: async () => forbidden, setSelections: (u) => { list = u(list); }, say: () => { throw new Error("no success expected"); }, fail: (m) => { failed.push(m); } });
+    expect(list.map((x) => x.id)).toEqual(["a"]);
+    expect(failed).toEqual([refusal(forbidden, "Not removed: ", " It is still part of the context.")]);
+  });
+  it("when the page could not read the selections, the section says so and neither selects nor composes; it never shows an empty list as if nothing were sent", () => {
+    const render = (initialSelections: ContextSelection[] | null) => renderToStaticMarkup(createElement(ContextAndRequest, { conversationId: "c1", draftId: "d1", initialSelections }));
+    const unread = render(null);
+    expect(unread).toMatch(/<div role="status"><p><strong>The selected context could not be loaded<\/strong>[^<]*everything else on this screen still works\.<\/p><\/div>/);
+    expect(unread).toMatch(/<button disabled="">Select<\/button>/);
+    expect(unread).toMatch(/<button disabled="">Compose AI request/);
+    const read = render([sel("a")]);
+    expect(read).not.toContain("could not be loaded");
+    expect(read).not.toMatch(/<button disabled=""/);
+    expect(read).toContain("<code>draft:d-a</code>");
   });
 });

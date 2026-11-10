@@ -136,17 +136,27 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   }
 }
 
-/** Poll for work: every 2 s after a job, backing off to 15 s while there is none (architecture §7). Stops on a device refusal. */
+/** Poll for work: every 2 s after a job, backing off to 15 s while there is none (architecture §7). Stops on a device refusal
+ *  from claim, and only there: an error from one job (a server answer runJob does not classify, a refusal that concerns that job
+ *  alone, such as a membership that ended) leaves the job to its lease and the loop goes on, because the next claim decides
+ *  whether the device is still accepted (REC-AUDIT-005 H1). */
 export async function pollLoop(d: WorkerDeps & { stop?: () => boolean; minPollMs?: number; maxPollMs?: number }): Promise<void> {
   const sleep = d.sleep ?? defaultSleep; const log = d.log ?? (() => {});
-  const min = d.minPollMs ?? 2000; const max = d.maxPollMs ?? 15000; let wait = min;
+  const min = d.minPollMs ?? 2000; const max = d.maxPollMs ?? 15000; let wait = min; let oddClaim = false;
   while (!d.stop?.()) {
     let c;
     try { c = await d.server.claim(); } catch (e) {
       if (e instanceof DeviceRefused) throw e;
       log(`claim failed: ${(e as Error).message}`); await sleep(wait); wait = Math.min(max, wait * 2); continue;
     }
-    if (c.status === "claimed") { const o = await runJob(c, d); log(`job ${o.jobId}: ${o.kind}`); wait = min; continue; }
+    if (c.status === "claimed") {
+      wait = min;
+      try { const o = await runJob(c, d); log(`job ${o.jobId}: ${o.kind}`); }
+      catch (e) { log(`job ${c.job_id} ended without an outcome: ${(e as Error).message}; its lease will lapse`); await sleep(wait); }
+      continue;
+    }
+    const status: unknown = (c as { status?: unknown }).status;   // the server's JSON as it came, not as it is typed
+    if (status !== "busy" && status !== "none" && !oddClaim) { oddClaim = true; log("claim answered an unexpected body (not claimed, busy or none): check the server address"); }
     await sleep(wait); wait = Math.min(max, Math.round(wait * 1.5));
   }
 }

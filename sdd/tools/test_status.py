@@ -174,6 +174,17 @@ class StatusCheck(unittest.TestCase):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md")
         self.assertFails(r"without `deviations:`")
 
+    def test_task_status_is_one_of_the_four_declared_words(self):   # REC-AUDIT-005 H7: another word skipped every completion rule
+        self.prg("task:T-GUI01-01 — fixture", "Reported complete", "Claude (implementer)", "files: AGENTS.md")
+        self.assertFails(r"task:T-GUI01-01 status 'Reported complete' is not one of not started / in progress / blocked / reported complete")
+
+    def test_task_status_words_are_the_ones_agents_md_declares(self):   # one declaration: AGENTS.md's task-row line (DEC-248 clause 1)
+        line = next(l for l in (REPO / "AGENTS.md").read_text(encoding="utf-8").splitlines() if l.startswith("- Task rows carry"))
+        said = re.search(r"\(`([^`]+)`\)", line).group(1).split(" / ")
+        used = re.search(r'^TASK_STATUS = re\.compile\(r"\(([^)]+)\)', (REPO / "sdd/tools/status.py").read_text(encoding="utf-8"), re.M).group(1).split("|")
+        self.assertEqual(used, said)
+        self.assertEqual(len(said), 4)
+
     def test_files_must_exist_in_git(self):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
                  "files: app/src/nowhere/ghost.tsx. deviations: none. docs: none")

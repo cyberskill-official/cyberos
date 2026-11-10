@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { CurrentQuestion, HistoryItem } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
-import { ContextAndRequest } from "./ContextAndRequest";
+import { ContextAndRequest, type ContextSelection } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { applyDisabled, type Resp } from "@/ui/outcomes";
@@ -17,9 +17,10 @@ const rid = () => crypto.randomUUID();
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
 const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [] }: {
   conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
+  selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
@@ -112,7 +113,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
-      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} />
+      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} />
 
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>

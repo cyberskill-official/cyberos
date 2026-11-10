@@ -3,9 +3,9 @@ import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { DomainError } from "@/domain/errors";
 import { requireUuid } from "@/domain/membership";
-import { reportProgress } from "@/domain/packages";
+import { PROGRESS_STATUSES, reportProgress } from "@/domain/packages";
 import { actor, handle, json } from "../../../../_lib";
-const STATUSES = ["not started", "in progress", "blocked", "reported complete"];
+const STATUSES: readonly string[] = PROGRESS_STATUSES;
 export const POST = (req: Request, ctx: { params: Promise<{ packageId: string }> }) => handle(async () => {
   const { packageId } = await ctx.params; const actorId = await actor(); const b = await json(req);
   if (typeof b.status !== "string" || !STATUSES.includes(b.status)) throw new DomainError("UNPROCESSABLE", `status must be one of ${STATUSES.join(", ")}`);
