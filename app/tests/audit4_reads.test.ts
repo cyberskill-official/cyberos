@@ -5,6 +5,8 @@
 //          is_current_member(project, user) is no longer executable by authenticated (C-07, AC-02 direct requests).
 // Probed with the user's session (role authenticated, auth.uid() = the user), as the Data API would.
 import { describe, it, expect, beforeAll } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { asUser, open, seed, U, type Db } from "./db";
 
 let db: Db; let project: string;
@@ -26,6 +28,20 @@ describe("F-035 organization policy and the profile catalog need admission", () 
     await asUser(db, U.demo, async () => {
       expect(await count("org_policy")).toBe(1);
       expect(await count("profiles")).toBe(1);
+    });
+  });
+});
+
+describe("REC-AUDIT-005 H11 the spend cap reaches no account that is not admitted (AC-02)", () => {
+  it("allowance_status() takes no actor, so nothing under src/ calls it: a route doing so with the service role answered any signed-in account", () => {
+    const src = join(__dirname, "..", "src");
+    const users = (readdirSync(src, { recursive: true }) as string[])
+      .filter((f) => /\.tsx?$/.test(f) && /allowance_status|allowanceStatus/.test(readFileSync(join(src, f), "utf8")));
+    expect(users).toEqual([]);
+  });
+  it("and a session cannot call the function itself", async () => {
+    await asUser(db, U.pending, async () => {
+      await expect(db.query(`select allowance_status()`)).rejects.toThrow(/permission denied/);
     });
   });
 });

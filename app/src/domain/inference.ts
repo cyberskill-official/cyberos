@@ -27,8 +27,6 @@ export type InferenceRequestResult = {
 export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: string; profileId: string | null; operation: string; promptVersion: string; actorId: string; requestId: string }) =>
   call<InferenceRequestResult>(db, "create_inference_request", { p_conversation: a.conversationId, p_profile: a.profileId, p_operation: a.operation, p_prompt_version: a.promptVersion, p_actor: a.actorId, p_request_id: a.requestId });
 
-export const allowanceStatus = (db: SupabaseClient) => call<InferenceRequestResult["allowance"]>(db, "allowance_status", {});
-
 /** HTTP status for a captured request: 202 queued, 423 profile unavailable or AI paused, 402 cap (architecture §3). */
 export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === "queued" ? 202 : r.reason === "cap" ? 402 : 423);
 
