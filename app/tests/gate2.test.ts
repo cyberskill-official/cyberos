@@ -330,6 +330,22 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     const after = await rpc("delivery_view", [s.delivery_id, U.demo]);
     expect(after.submissions[0].decision.generated_scope).toMatchObject({ applies: true, condition: "proof", run_manifest_id: r.run_manifest_id });
   });
+  it("REC-AUDIT-005 H8: a proof assessed by the person who now holds the gate no longer counts for an undecided version", async () => {
+    const R2 = "00000000-0000-4000-8000-000000000006";
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R2}', 'reviewer2@example.test', now()) on conflict do nothing`);
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) on conflict do nothing`, [project, R2, U.stephen]);
+    const r = await run({ output: "commit H8 proof" }); await proof(r.run_manifest_id); const s = await ready("commit H8 proof", [r.run_manifest_id]);
+    expect(await proofBlockers(s, r.run_manifest_id)).toEqual([]);
+    await rpc("designate_evidence_reviewer", [project, R2, U.stephen, randomUUID()]);
+    await rpc("appoint_approver", [project, R, U.stephen, randomUUID()]);
+    try {
+      expect((await proofBlockers(s, r.run_manifest_id)).join(" ")).toMatch(/lack an independent assessment/);
+    } finally {
+      await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+      await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
+    }
+    expect(await proofBlockers(s, r.run_manifest_id)).toEqual([]);
+  });
 });
 
 // REC-AUDIT-004 F-028: spec section 7 step 3 ("missing bytes ... block acceptance"), AC-16. Evidence whose attachment binding was
@@ -351,5 +367,34 @@ describe("Gate 2 rechecks evidence attachments (audit4-F028)", () => {
     await db.query(`update object_bindings set tombstoned_at = now() where sha256 = $1 and project_id = $2`, [SHA, project]);
     expect(await rpc("acceptance_blockers", [s.submission_id])).toContain(`criterion AC-16 evidence attachment ${SHA.slice(0, 12)} is no longer bound to this project (tombstoned or missing)`);
     await expect(accept(s)).rejects.toThrow(/no longer bound to this project/);
+  });
+});
+
+// REC-AUDIT-005 H8 (REQ-ACC-07 "never the approver"; migration 0102). record_assessment refuses the approver when an assessment is
+// written; roles change afterwards, so the same independence is checked again where the assessment is used, at the gate.
+describe("Gate 2 — an acceptance does not rest on assessments its approver recorded (REC-AUDIT-005 H8)", () => {
+  const R2 = "00000000-0000-4000-8000-000000000006";
+  it("the former evidence reviewer, appointed approver, cannot accept on their own assessments; the evidence reviewer's reassessment clears it; an accepted version reads as before", async () => {
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R2}', 'reviewer2@example.test', now()) on conflict do nothing`);
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3) on conflict do nothing`, [project, R2, U.stephen]);
+    const before = await submit({ output: "commit h8 accepted before the role change" }); await assessAll(before);
+    expect((await accept(before)).status).toBe("accepted");
+    const s = await submit({ output: "commit h8" }); await assessAll(s);
+    expect(await rpc("acceptance_blockers", [s.submission_id])).toEqual([]);
+    // S designates another evidence reviewer, then appoints R approver: R now holds the gate over deliveries R assessed
+    await rpc("designate_evidence_reviewer", [project, R2, U.stephen, randomUUID()]);
+    await rpc("appoint_approver", [project, R, U.stephen, randomUUID()]);
+    try {
+      const own = ["AC-16", "AC-17"].map((c) => `criterion ${c} was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)`);
+      expect(await rpc("acceptance_blockers", [s.submission_id])).toEqual(own);
+      await expect(accept(s, R)).rejects.toThrow(/criterion AC-16 was assessed by the current approver/);
+      expect(await rpc("acceptance_blockers", [before.submission_id])).toEqual([]);   // decided before: history reads the same
+      await assessAll(s, R2);
+      expect(await rpc("acceptance_blockers", [s.submission_id])).toEqual([]);
+      expect((await accept(s, R)).status).toBe("accepted");
+    } finally {
+      await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+      await rpc("designate_evidence_reviewer", [project, R, U.stephen, randomUUID()]);
+    }
   });
 });
