@@ -499,6 +499,7 @@ class Workflow(unittest.TestCase):
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
         self.assertLess(b.index("vercel@58.5.1 build"), b.index("sdd_release.py build"))
         # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
+        self.assertIn("git tag -l 'sdd-v*' --merged \"$GITHUB_SHA^\"", b); self.assertNotIn("|| echo ef1722a7", b)   # a failed describe fails
         self.assertIn("--match 'sdd-v*' --exclude 'sdd-v*-candidate'", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b)
         # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate a candidate (Stephen's choice A, 2026-11-10); nothing else builds
         self.assertIn('*-candidate) v="${v%-candidate}"; candidate=true', b)
