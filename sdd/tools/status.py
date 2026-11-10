@@ -919,10 +919,16 @@ def names_checks(line):
                for m in re.finditer(r"checks:(?!" + FIELD_TOKENS + r")([^|]*?)(?=" + FIELD_TOKENS + r"|\||$)", line))
 ends_after = lambda n: next((num(j) for j, c_, l_ in prg if mark(c_) == "end" and num(j) > n), None)
 complete_tasks = {}
+# The four status words AGENTS.md declares for a task row's status cell; a qualifier may follow the word. Every completion rule
+# below keys on the prefix "reported complete", so a row under any other word ("done", "Reported complete") would skip them all
+# (REC-AUDIT-005 H7).
+TASK_STATUS = re.compile(r"(not started|in progress|blocked|reported complete)(?![\w-])")
 for i, c, line in prg:
     m = re.search(r"task:(" + TID + r")(?![\w-])", c[2])
     if not m: continue
     tid = m.group(1)
+    if num(i) >= ENFORCE_PRG and not TASK_STATUS.match(c[3]):
+        fail(f"{i} task:{tid} status {c[3][:40]!r} is not one of not started / in progress / blocked / reported complete (AGENTS.md)")
     if c[3].startswith("reported complete"): complete_tasks[tid] = i
     if num(i) < ENFORCE_PRG or not c[3].startswith("reported complete"): continue
     for field in ("files:", "deviations:", "docs:"):

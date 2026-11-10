@@ -174,6 +174,10 @@ class StatusCheck(unittest.TestCase):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)", "files: AGENTS.md")
         self.assertFails(r"without `deviations:`")
 
+    def test_task_status_is_one_of_the_four_declared_words(self):   # REC-AUDIT-005 H7: another word skipped every completion rule
+        self.prg("task:T-GUI01-01 — fixture", "Reported complete", "Claude (implementer)", "files: AGENTS.md")
+        self.assertFails(r"task:T-GUI01-01 status 'Reported complete' is not one of not started / in progress / blocked / reported complete")
+
     def test_files_must_exist_in_git(self):
         self.prg("task:T-GUI01-01 — fixture", "reported complete", "Claude (implementer)",
                  "files: app/src/nowhere/ghost.tsx. deviations: none. docs: none")
