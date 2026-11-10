@@ -32,13 +32,13 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
       {handoffs.length === 0 ? <p>No handoffs yet.</p> : <ul>{handoffs.map((h) => <li key={h.id}>
         {when(h.at)} by {h.by}: tasks {h.task_ids.join(", ")} · base <code>{h.base_ref}</code>{h.patch_ref ? <> · work <code>{h.patch_ref}</code></> : null}
         {h.from_agent || h.to_agent ? <> · {h.from_agent ?? "?"} → {h.to_agent ?? "?"}</> : null}{h.previous_id ? " · continues an earlier handoff" : ""}{" "}
-        <strong style={{ color: h.verify.may_continue ? "#166534" : "#b45309" }}>{h.verify.may_continue ? "may continue" : `stop: ${h.verify.reasons.join("; ")}`}</strong>{" "}
+        <strong className={h.verify.may_continue ? "app-ok" : "app-warn"}>{h.verify.may_continue ? "may continue" : `stop: ${h.verify.reasons.join("; ")}`}</strong>{" "}
         <button onClick={() => void download(h.id)}>Download</button></li>)}</ul>}
       {revisionId && authorization === "active" ? <div>
         <p><strong>Hand off the current approved revision</strong></p>
-        <p>{tasks.map((t) => <label key={t.id} style={{ marginRight: "1rem" }}><input type="checkbox" checked={sel.includes(t.id)} onChange={(e) => setSel(e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} /> {t.id}{t.title ? ` — ${t.title}` : ""}</label>)}</p>
-        <p><input aria-label="Base (required)" value={base} onChange={(e) => setBase(e.target.value)} placeholder="base (e.g. main@abc1234) — required" style={{ width: "16rem" }} />{" "}
-          <input aria-label="Work so far" value={patch} onChange={(e) => setPatch(e.target.value)} placeholder="work so far (branch, patch, worktree)" style={{ width: "16rem" }} /></p>
+        <p>{tasks.map((t) => <label key={t.id} className="app-gap-end"><input type="checkbox" checked={sel.includes(t.id)} onChange={(e) => setSel(e.target.checked ? [...sel, t.id] : sel.filter((x) => x !== t.id))} /> {t.id}{t.title ? ` — ${t.title}` : ""}</label>)}</p>
+        <p><input aria-label="Base (required)" value={base} onChange={(e) => setBase(e.target.value)} placeholder="base (e.g. main@abc1234) — required" className="app-w-sm" />{" "}
+          <input aria-label="Work so far" value={patch} onChange={(e) => setPatch(e.target.value)} placeholder="work so far (branch, patch, worktree)" className="app-w-sm" /></p>
         <p><input aria-label="From agent" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="from agent (label)" />{" "}<input aria-label="To agent" value={to} onChange={(e) => setTo(e.target.value)} placeholder="to agent (label)" />{" "}
           {handoffs.length > 0 && <select aria-label="Continues handoff" value={prev} onChange={(e) => setPrev(e.target.value)}><option value="">(not a continuation)</option>
             {handoffs.map((h) => <option key={h.id} value={h.id}>continues {when(h.at)} ({h.task_ids.join(", ")})</option>)}</select>}{" "}

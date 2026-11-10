@@ -8,7 +8,7 @@ import { when } from "@/ui/ItemList";
 export function MaintenanceBanner({ state }: { state: MaintenanceState | null }) {
   if (!state?.active) return null;
   return (
-    <div role="status" style={{ background: "#fee2e2", border: "1px solid #b91c1c", borderRadius: 8, padding: ".75rem 1rem", marginBottom: "1rem" }}>
+    <div role="status" className="app-notice app-notice--danger">
       <strong>Recovery in progress</strong>
       {` — the system is read-only since ${when(state.started_at)}${state.reason ? `: ${state.reason}` : ""}. Records stay readable; nothing can be changed until it ends. No approval is reconstructed.`}
     </div>

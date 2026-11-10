@@ -10,7 +10,7 @@ export function ProjectActions({ projectId, drafts }: { projectId: string; draft
   // each result is announced (T-QUAL01-06): a success names what was created, since the cleared field disables its button
   const run = async (p: Promise<ApiResult>, ok: string) => { s.begin(); const r = await p; if (r.ok) s.say(ok, { refresh: true }); else s.fail(refusal(r)); return r; };
   return (
-    <div style={{ display: "grid", gap: ".5rem" }}>
+    <div className="app-stack">
       <p><input aria-label="New draft title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New draft title" /> <button onClick={() => void run(api(`/api/v1/projects/${projectId}/drafts`, { title, requestId: rid() }), `Draft "${title}" created.`).then((r) => { if (r.ok) setTitle(""); })} disabled={!title.trim()}>Create draft</button></p>
       <p><select aria-label="Draft to discover from" value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.map((d) => <option key={d.id} value={d.id}>{d.title || d.id}</option>)}</select>{" "}
         <input aria-label="Intent" value={intent} onChange={(e) => setIntent(e.target.value)} placeholder="Intent" /> <button onClick={() => void run(api(`/api/v1/projects/${projectId}/conversations`, { draftId: draft, intent, requestId: rid() }), "Discovery started.")} disabled={!draft}>Start discovery</button></p>

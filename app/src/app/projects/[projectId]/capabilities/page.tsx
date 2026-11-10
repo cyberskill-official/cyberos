@@ -16,7 +16,6 @@ type View = { project: { id: string; name: string }; is_approver: boolean; is_re
   accepted_submissions: Array<{ submission_id: string; delivery_title: string; version: number; package_title: string; decided_at: string; capabilities: string[] }>;
   releases: Array<{ id: string; seq: number; version_label: string; deployed_ref: string; schema_version: string; config_sha256: string; note: string | null; by: string; at: string;
     items: Array<{ submission_id: string; delivery_title: string; version: number }> }> };
-const warn = { background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem" } as const;
 
 // Target vs accepted vs deployed (T-GUI04-04; spec §13; AC-30; C-15): three separate facts per capability, none derived from another.
 export default async function CapabilitiesPage({ params }: { params: Promise<{ projectId: string }> }) {
@@ -39,14 +38,14 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
         return (
           <Panel key={c.capability_id} title={`${c.capability_id}${c.overlap_open ? " — overlap: reconciliation needed" : ""}`}>
             <table><thead><tr><th>Target (current approved intent)</th><th>Accepted (exact delivery, Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
-              <td style={{ verticalAlign: "top" }}>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
+              <td>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
                 <li key={t.revision_id}><Link href={`${pk(t.package_id)}/revisions/${t.revision_id}`}>{t.package_title} #{t.rev}</Link> {sha(t.revision_sha256)}</li>)}</ul>}</td>
-              <td style={{ verticalAlign: "top" }}>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {when(cur.decided_at)})</small></>
+              <td>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {when(cur.decided_at)})</small></>
                 : c.accepted.length ? <em>undetermined until the overlap is reconciled</em> : <em>nothing accepted</em>}
-                {c.intent_changed_since_acceptance && <div><span style={warn}>Intent changed since acceptance</span> — the accepted delivery implements an earlier revision.</div>}</td>
-              <td style={{ verticalAlign: "top" }}>{c.deployed ? <>{c.deployed.version_label} (release #{c.deployed.seq}, {c.deployed.deployed_ref})</> : <em>not deployed</em>}
-                {c.accepted_not_deployed && <div><span style={warn}>Accepted, not deployed</span></div>}
-                {c.deployed_differs_from_accepted && <div><span style={warn}>Deployed differs from accepted</span></div>}</td>
+                {c.intent_changed_since_acceptance && <div><span className="app-tag">Intent changed since acceptance</span> — the accepted delivery implements an earlier revision.</div>}</td>
+              <td>{c.deployed ? <>{c.deployed.version_label} (release #{c.deployed.seq}, {c.deployed.deployed_ref})</> : <em>not deployed</em>}
+                {c.accepted_not_deployed && <div><span className="app-tag">Accepted, not deployed</span></div>}
+                {c.deployed_differs_from_accepted && <div><span className="app-tag">Deployed differs from accepted</span></div>}</td>
             </tr></tbody></table>
             {c.accepted.length > 1 && <p><small>Latest accepted per package: {c.accepted.map((a, i) => <span key={a.submission_id}>{i ? " · " : ""}{accLink(a)} ({a.package_title})</span>)}</small></p>}
             {c.last_reconciliation && <p><small>Reconciled (v{c.last_reconciliation.version}) by {c.last_reconciliation.by} at {when(c.last_reconciliation.at)}: {c.last_reconciliation.rationale}

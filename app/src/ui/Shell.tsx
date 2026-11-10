@@ -7,14 +7,14 @@ import { InstallationConfigError, organizationName } from "@/config/installation
 import { when } from "@/ui/ItemList";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
-  <form method="post" action="/auth/signout" style={{ display: "inline" }}><button type="submit">Sign out</button></form>
+  <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
 );
 export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; label: string }>; children: ReactNode }) {
   return (
     <main>
-      <nav aria-label="Breadcrumb" style={{ fontSize: ".9rem", marginBottom: "1rem" }}>
+      <nav aria-label="Breadcrumb" className="app-crumbs">
         <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
-        <div style={{ float: "right" }}><SignOut /></div>
+        <div className="app-signout"><SignOut /></div>
       </nav>
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
       <PageStatus>{children}</PageStatus>
@@ -54,7 +54,7 @@ const SignInPrompt = () => {
   return <p>Sign in to continue. <a href="/auth/signin">Sign in with your {name} Google account</a></p>;
 };
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section style={{ border: "1px solid #d1d5db", borderRadius: 8, padding: "1rem", marginBottom: "1rem" }}><h2 style={{ marginTop: 0, fontSize: "1.1rem" }}>{title}</h2>{children}</section>
+  <section className="cs-card cs-card--flat app-panel"><h2>{title}</h2>{children}</section>
 );
 export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}…</code> : <em>none</em>);
 
@@ -62,11 +62,11 @@ export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}�
 export type Override = { id: string; rule_id: string; subject_kind?: string; subject_id?: string; subject_sha256?: string; actor_id: string; actor_email: string; rationale: string; at: string };
 /** Badge for a decision that names an override; rationale one click away (§13). */
 export const OverrideBadge = ({ decision, o }: { decision: string; o: Override | null | undefined }) => o ? (
-  <details style={{ display: "inline-block", verticalAlign: "middle" }}>
-    <summary style={{ cursor: "pointer", background: "#fef3c7", border: "1px solid #b45309", borderRadius: 6, padding: "0 .4rem", fontSize: ".85rem", listStyle: "none" }}>
+  <details className="app-inline-block">
+    <summary className="app-tag app-tag-summary">
       {decision} — {ruleName(o.rule_id)} overridden by {o.actor_email} ({when(o.at)})</summary>
-    <div style={{ fontSize: ".85rem", padding: ".25rem .5rem" }}>Rationale: {o.rationale}</div>
-    <div style={{ fontSize: ".85rem", padding: "0 .5rem" }}><small>Rule {o.rule_id}, recorded under the GOD role</small></div>
+    <div className="app-detail">Rationale: {o.rationale}</div>
+    <div className="app-detail"><small>Rule {o.rule_id}, recorded under the GOD role</small></div>
   </details>) : null;
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
 export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
@@ -74,6 +74,6 @@ export const OverrideList = ({ overrides, title = "Rule overrides" }: { override
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
       <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {when(o.at)}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}
-      <details><summary>Rationale</summary><p style={{ margin: ".25rem 0" }}>{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small></details></li>)}</ul>}
+      <details><summary>Rationale</summary><p className="app-tight">{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small></details></li>)}</ul>}
   </Panel>
 );

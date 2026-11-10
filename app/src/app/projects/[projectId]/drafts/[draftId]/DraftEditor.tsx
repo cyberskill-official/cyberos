@@ -44,7 +44,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
       {recovered !== null && <p><button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
         <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
-      <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} style={{ width: "100%", fontFamily: "monospace" }} />
+      <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full cs-mono" />
       <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
       {s.region}
       {conflict && (

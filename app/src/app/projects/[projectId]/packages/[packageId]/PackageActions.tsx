@@ -25,7 +25,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
     <>
       <Panel title="Report progress (members)">
         <p><input aria-label="Task id" value={task} onChange={(e) => setTask(e.target.value)} placeholder="Task id (T-…)" /> <select aria-label="Progress status" value={status} onChange={(e) => setStatus(e.target.value)}>{["not started", "in progress", "blocked", "reported complete"].map((s) => <option key={s}>{s}</option>)}</select>{" "}
-          <input aria-label="Evidence or note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Evidence / note" style={{ width: "40%" }} /> <button onClick={() => void run(api(`/api/v1/packages/${packageId}/progress`, { taskRef: task || null, status, note: note || null, revisionId: currentApproved, requestId: rid() }), "Progress reported.")}>Report</button></p>
+          <input aria-label="Evidence or note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Evidence / note" className="app-w-md" /> <button onClick={() => void run(api(`/api/v1/packages/${packageId}/progress`, { taskRef: task || null, status, note: note || null, revisionId: currentApproved, requestId: rid() }), "Progress reported.")}>Report</button></p>
       </Panel>
       {isApprover && (
         <Panel title="Authorization (approver only; separate from progress)">
@@ -38,7 +38,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
         </Panel>
       )}
       <Panel title="Record a lesson (becomes a proposal, never an edit)">
-        <p><input aria-label="Lesson" value={lesson} onChange={(e) => setLesson(e.target.value)} style={{ width: "70%" }} /> <button onClick={() => void run(api(`/api/v1/projects/${projectId}/lessons`, { packageId, revisionId: currentApproved, text: lesson, requestId: rid() }), "Lesson proposed.").then((r) => { if (r.ok) setLesson(""); })} disabled={!lesson.trim()}>Propose</button></p>
+        <p><input aria-label="Lesson" value={lesson} onChange={(e) => setLesson(e.target.value)} className="app-w-md" /> <button onClick={() => void run(api(`/api/v1/projects/${projectId}/lessons`, { packageId, revisionId: currentApproved, text: lesson, requestId: rid() }), "Lesson proposed.").then((r) => { if (r.ok) setLesson(""); })} disabled={!lesson.trim()}>Propose</button></p>
       </Panel>
       {s.region}
     </>

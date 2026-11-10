@@ -25,7 +25,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     <main>
       <h1>CyberOS — SDD</h1>
       {/* a div, not a p: SignOut is a form, which a p may not contain (home-signout-nesting) */}
-      <div style={{ margin: "1em 0" }}>{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask your organization admin to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<Link href="/devices">Workstation connections</Link> · <SignOut /></div>
+      <div className="app-spaced">{me?.email ?? actorId}{me?.admitted_at ? "" : " — signed in but not yet admitted; ask your organization admin to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<Link href="/devices">Workstation connections</Link> · <SignOut /></div>
       <Panel title={`Where you left off${waitingCount ? ` — ${waitingCount} waiting on you` : ""}`}>
         {rvError ? <p>The resume view is unavailable right now; your projects are listed below.</p>
           : waitingCount === 0 && resume.projects.every((p) => p.recent.length === 0) ? <p>Nothing is waiting on you.</p>

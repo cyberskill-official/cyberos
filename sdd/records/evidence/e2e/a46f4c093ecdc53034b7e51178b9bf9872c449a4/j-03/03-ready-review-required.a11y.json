@@ -1,0 +1,55 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "ready-review-required",
+  "screenshot": "03-ready-review-required.png",
+  "url": "http://127.0.0.1:3100/projects/fbfc6bf3-85e7-4782-9e83-89f93d91cc40/packages/ae0de9ac-e4aa-49f4-bc4a-220a558db4c5/revisions/2cd27d79-d463-4903-aca4-473c5b1cca4d",
+  "at": "2026-11-09T19:50:22.903Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "declare contribution",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Declare",
+      "ok": true
+    },
+    {
+      "action": "mark ready",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Marked ready.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Contribution declared.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Marked ready.",
+      "inLiveRegion": true
+    }
+  ]
+}

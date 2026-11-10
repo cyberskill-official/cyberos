@@ -33,9 +33,9 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
   }
   return (
     <Panel title="Toolkit projections — optional exports; they never decide anything">
-      <p>{v.adapters.map((c) => <span key={c.adapter} style={{ marginRight: "1rem" }}>{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
+      <p>{v.adapters.map((c) => <span key={c.adapter} className="app-gap-end">{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
         {c.generation ? <small> (settings version {c.generation})</small> : null}{" "}
-        {c.enabled && c.probe && !c.probe.compatible ? <small style={{ color: "#b45309" }}>incompatible — {c.probe.reasons.join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>
+        {c.enabled && c.probe && !c.probe.compatible ? <small className="app-warn">incompatible — {c.probe.reasons.join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>
           : c.enabled && projectable && <button onClick={() => void run(c.adapter)}>Project this revision</button>}</span>)}</p>
       {!projectable && <p><small>Only an approved revision is projected.</small></p>}
       {v.projections.length === 0 ? <p>No projections of this revision.</p> : <ul>{v.projections.map((p) => <li key={p.id}>

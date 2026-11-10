@@ -41,6 +41,13 @@ base("scan fails on a seeded unlabelled select and textarea", async ({ page: p }
   expect(found.some((x) => x.startsWith("label:"))).toBe(true);
 });
 
+base("scan fails on a seeded low-contrast text (colour-contrast rule, T-UI01-03); the same text in a dark colour passes", async ({ page: p }) => {
+  await seed(p, page(`<p id="faint" style="color:#bbbbbb;background:#ffffff">Recorded under the GOD role</p>${REGIONS}`));
+  expect(problems(await scan(p))).toEqual([expect.stringMatching(/^color-contrast: #faint/)]);
+  await seed(p, page(`<p id="dark" style="color:#45210e;background:#ffffff">Recorded under the GOD role</p>${REGIONS}`));
+  expect(problems(await scan(p))).toEqual([]);
+});
+
 base("scan fails on a seeded status message outside a live region", async ({ page: p }) => {
   await seed(p, page(`<div><span data-action-message>Recorded.</span></div>
     <div>Not done: refused. <details><summary>Details</summary><code>CONFLICT (409)</code></details></div>${REGIONS}`));

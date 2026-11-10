@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import "@cyberskill/design/styles.css";
+import "./globals.css";
 import type { MaintenanceState } from "@/domain/maintenance";
 import { loadView } from "@/ui/load";
 import { MaintenanceBanner } from "@/ui/Maintenance";
@@ -19,5 +21,5 @@ async function maintenance(): Promise<MaintenanceState | null> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const state = await maintenance();
-  return (<html lang="en"><body style={{ fontFamily: "system-ui, sans-serif", margin: "2rem", maxWidth: 960 }}><MaintenanceBanner state={state} />{children}</body></html>);
+  return (<html lang="en" data-theme="light" data-cs-element="kim" data-cs-variant="steel"><body><MaintenanceBanner state={state} />{children}</body></html>);
 }

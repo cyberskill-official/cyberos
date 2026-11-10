@@ -95,7 +95,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     // a navigation to the new revision, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
     s.say("Revision created (unapproved)."); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);
   }
-  const area = { style: { width: "100%" } };
+  const area = { className: "app-w-full" };
   return (
     <Panel title="New revision (predecessor = the revision you are editing)">
       <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
@@ -130,7 +130,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
       <p><label>Non-goals (one per line)<br /><textarea value={form.nonGoals} onChange={(e) => set({ nonGoals: e.target.value })} rows={3} {...area} /></label></p>
       <p><label>Policy version <input value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
       <details><summary>Other fields (advanced)</summary>
-        <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} style={{ width: "100%", fontFamily: "monospace" }} /></label>
+        <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full cs-mono" /></label>
       </details>
       <p><button onClick={() => void create()}>Create revision</button></p>
       {s.region}

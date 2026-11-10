@@ -80,9 +80,9 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   }
 
   return (
-    <div style={{ display: "grid", gap: "1.5rem" }}>
+    <div className="app-stack-lg">
       <div role="status">{!aiState.available && (
-        <aside style={{ border: "1px solid #6b7280", padding: ".75rem 1rem", borderRadius: 8 }}>
+        <aside className="cs-card cs-card--flat app-box">
           <strong>AI assistance unavailable</strong> — {aiState.reason}. Everything below works manually; drafts are preserved.
         </aside>
       )}</div>
@@ -90,12 +90,12 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         <h2 id="q-title">Current question{state ? ` (${state.remaining_open} open)` : ""}</h2>
         {state?.question ? (
           <>
-            <p style={{ fontSize: "1.1rem" }}>{state.question.text} <small>({state.question.source})</small></p>
-            <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} style={{ width: "100%" }} placeholder="Your answer" />
+            <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
+            <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
             <div><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
           </>
         ) : <p>No open question. Queue one below.</p>}
-        <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" style={{ width: "70%" }} />{" "}
+        <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
           <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue</button></p>
         {s.region}
       </section>
@@ -108,7 +108,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
             {a.status === "visible" && <button aria-label={`Confirm: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm</button>}{" "}
             <button aria-label={`Retract: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract</button></li>))}</ul>
-        <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" style={{ width: "70%" }} />{" "}
+        <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" className="app-w-md" />{" "}
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
@@ -117,7 +117,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
-        <textarea aria-label="Proposal (JSON)" value={proposal} onChange={(e) => setProposal(e.target.value)} rows={8} style={{ width: "100%", fontFamily: "monospace" }} placeholder='{"intent": "..."}' />
+        <textarea aria-label="Proposal (JSON)" value={proposal} onChange={(e) => setProposal(e.target.value)} rows={8} className="app-w-full cs-mono" placeholder='{"intent": "..."}' />
         <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
         {conflict && <ConflictState conflict={conflict}
           onRetryOnCurrent={(cur) => { setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
