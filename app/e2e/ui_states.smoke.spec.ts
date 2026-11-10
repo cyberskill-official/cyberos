@@ -96,8 +96,8 @@ test("UI-STATES 4 missing attribution", async ({ page, harness }) => {
 test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES override project");
   const s = harness.id("approver");
-  await harness.rpc("grant_god", { p_user: s, p_actor: s, p_request_id: rid() });
-  started.god = true;
+  // "unchanged" means the approver already held GOD: that grant is not this test's to revoke
+  started.god = (await harness.rpc<{ status: string }>("grant_god", { p_user: s, p_actor: s, p_request_id: rid() })).status === "granted";
   try {
     const pkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: project, p_title: "Override package", p_actor: s, p_request_id: rid() });
     const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: pkg.package_id, p_predecessor: null, p_content: content("UI-STATES override"), p_actor: s, p_request_id: rid() });
@@ -122,7 +122,8 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-project-home");
   } finally {
-    await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() });
+    if (started.god) await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() });
+    started.god = false;
   }
 });
 
@@ -160,8 +161,8 @@ test("UI-STATES 8 recovery in progress", async ({ page, harness }) => {
   await harness.people("approver");
   const s = harness.id("approver");
   await harness.signInAs("approver");
-  await harness.rpc("set_maintenance", { p_active: true, p_reason: "Synthetic recovery for state evidence", p_actor: s, p_request_id: rid() });
-  started.maintenance = true;
+  // "unchanged" means a window was already open (an operator's): it is not this test's to end
+  started.maintenance = (await harness.rpc<{ status: string }>("set_maintenance", { p_active: true, p_reason: "Synthetic recovery for state evidence", p_actor: s, p_request_id: rid() })).status === "set";
   try {
     await page.goto("/");
     const banner = page.getByRole("status").filter({ hasText: "Recovery in progress" });
@@ -170,7 +171,8 @@ test("UI-STATES 8 recovery in progress", async ({ page, harness }) => {
     await expect(banner).toContainText("No approval is reconstructed.");
     await harness.shot(page, "recovery-in-progress");
   } finally {
-    await harness.rpc("set_maintenance", { p_active: false, p_reason: null, p_actor: s, p_request_id: rid() });
+    if (started.maintenance) await harness.rpc("set_maintenance", { p_active: false, p_reason: null, p_actor: s, p_request_id: rid() });
+    started.maintenance = false;
   }
 });
 
