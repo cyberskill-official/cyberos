@@ -6557,7 +6557,7 @@ CREATE OR REPLACE FUNCTION public.revision_attachments(p_revision uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select coalesce(jsonb_agg(jsonb_build_object('sha256', s, 'path', 'objects/' || s, 'size', o.size_bytes, 'present', (o.sha256 is not null and b.id is not null))), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('sha256', s, 'path', 'objects/' || s, 'size', o.size_bytes, 'present', false /* a task bundle carries no object bytes, so each attachment is listed as missing (0102) */)), '[]'::jsonb)
   from package_revisions r
   cross join lateral jsonb_array_elements_text(coalesce(r.content->'attachments', '[]'::jsonb)) as s
   left join objects o on o.sha256 = s

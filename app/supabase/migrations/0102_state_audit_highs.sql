@@ -14,6 +14,9 @@
 --   manifest only. Each bound attachment is now listed with present false, so completeness.missing names it and complete is
 --   false whenever the project has a live binding (REQ-EXP-02: "or mark them missing explicitly"). Export rows already written
 --   keep their manifests. A recovery import of a new archive records each attachment as missing (0093). tests/exports.test.ts.
+--   The task bundle had the same claim through revision_attachments (its only caller is export_task_bundle): "present" was "the
+--   object exists and its binding is live", while a bundle carries records, the trace and the manifest only. It is repaired the
+--   same way (last block of this file; review of batch B, medium 1).
 -- - H2 (bootstrap_load; AC-19, DEC-208): a loaded Gate 2 acceptance names the delivered version it accepts. The loader wrote the
 --   revision's digest as the decision's subject, where gate2_accept writes the submission's; trace_submission reads "accepted" as
 --   decision digest = submission digest, so a loaded acceptance showed ACCEPTED on the delivery page and "accepted: false" in the
@@ -118,3 +121,17 @@ $function$;
 
 revoke execute on function acceptance_blockers_unscoped(uuid), generation_proof_assessor_ok(uuid, uuid) from public, anon, authenticated;
 grant execute on function acceptance_blockers_unscoped(uuid), generation_proof_assessor_ok(uuid, uuid) to service_role;
+
+-- H10, the task bundle: every attachment a revision lists is marked missing, because the bundle carries no object bytes.
+do $$
+declare v_fn constant regprocedure := 'revision_attachments(uuid)'::regprocedure; v_def text;
+  v_old constant text := $a$'present', (o.sha256 is not null and b.id is not null))$a$;
+  v_new constant text := $a$'present', false /* a task bundle carries no object bytes, so each attachment is listed as missing (0102) */)$a$;
+begin
+  v_def := pg_get_functiondef(v_fn);
+  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
+    raise exception '0102: anchor not found exactly once in %', v_fn;
+  end if;
+  execute replace(v_def, v_old, v_new);
+  execute format('revoke execute on function %s from public, anon, authenticated; grant execute on function %s to service_role', v_fn, v_fn);
+end $$;
