@@ -1,0 +1,28 @@
+GUARD PASSED: HEAD 3417c28588ecb6186c4ff40cb2d63bc5c60bfddb; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+99a4e96bdba4268414835de9aaac5efa0068604b3e5a1bab0698be4b44d2f366  0102_state_audit_highs.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 102, latest 0102
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 74 tables, non-empty only):
+  installation_decisions: 1
+  installation_settings: 1
+  maintenance_windows: 1
+  org_admins: 1
+  org_policy: 1
+  request_log: 1
+  users: 6
+  total rows: 12
+project names: none
+
+RESULT: privileges and RLS as expected
