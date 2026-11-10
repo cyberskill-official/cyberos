@@ -3691,7 +3691,7 @@ begin
     union all select jsonb_build_object('type', 'review', 'id', id, 'version', subject_sha256, 'path', 'records/reviews/' || id || '.json', 'sha256', canonical_sha256(to_jsonb(rv))) from reviews rv where project_id = p_project
     union all select jsonb_build_object('type', 'draft_version', 'id', id, 'version', coalesce(version::text, 'conflict'), 'path', 'records/draft_versions/' || id || '.json', 'sha256', content_sha256) from draft_versions where project_id = p_project
   ) s;
-  select coalesce(jsonb_agg(jsonb_build_object('sha256', b.sha256, 'path', 'objects/' || b.sha256, 'size', o.size_bytes, 'present', o.sha256 is not null)), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('sha256', b.sha256, 'path', 'objects/' || b.sha256, 'size', o.size_bytes, 'present', false /* the archive carries no object bytes, so each live binding is listed as missing (0102) */)), '[]'::jsonb)
     into v_att from object_bindings b left join objects o on o.sha256 = b.sha256 where b.project_id = p_project and b.tombstoned_at is null;
   select coalesce(jsonb_agg(a->>'sha256'), '[]'::jsonb) into v_missing from jsonb_array_elements(v_att) a where not (a->>'present')::boolean;
   select coalesce(jsonb_agg(jsonb_build_object('at', created_at, 'operation', operation, 'actor_id', actor_id, 'request_id', request_id) order by created_at), '[]'::jsonb)

@@ -78,7 +78,10 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     const types = e.manifest.records.map((r: any) => r.type);
     expect(types).toEqual(expect.arrayContaining(["package_revision", "decision"]));
     expect(e.manifest.records.find((r: any) => r.type === "decision").version).toBe(rev.content_sha256);
-    expect(e.manifest.completeness.complete).toBe(true);   // archive lists live bindings; the unbound MISSING sha is not a project object
+    // REC-AUDIT-005 H10: the archive carries no attachment bytes, so every live binding is listed as not present and the archive
+    // is not complete (REQ-EXP-02 "or mark them missing explicitly"). The unbound MISSING sha is not a project object.
+    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
+    expect(e.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
     expect(e.manifest.schemaVersion).toBe("1.0.0");
   });

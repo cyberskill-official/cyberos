@@ -34,7 +34,7 @@ export function PackageActions({ projectId, packageId, isApprover, authorization
             {authorization === "active" ? <button onClick={() => void run(api(`/api/v1/packages/${packageId}/authorization`, { state: "paused", reason, requestId: rid() }), "Paused.")}>Pause</button>
               : <button onClick={() => void run(api(`/api/v1/packages/${packageId}/authorization`, { state: "active", reason, requestId: rid() }), "Resumed.")}>Resume</button>}{" "}
             <button onClick={() => void exportArchive()}>Export complete project archive</button></p>
-          <p><small>Scope: the whole project (revisions, decisions, reviews, draft versions, history and bound attachments). {EXPORT_WARNING}</small></p>
+          <p><small>Scope: the whole project (revisions, decisions, reviews, draft versions and history). Bound attachments are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
           {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}
         </Panel>
       )}
