@@ -5,13 +5,15 @@
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import type { ReactElement } from "react";
-import { boot, as, state, serverMock } from "../api/_harness";
+import { createElement, type ReactElement } from "react";
+import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
-import { applyCall } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
+import { applyCall, Discovery } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
+import { POST as applyRoute } from "@/app/api/v1/proposals/[proposalId]/apply/route";
+import { POST as proposeRoute } from "@/app/api/v1/conversations/[conversationId]/proposals/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const q = async (fn: string, args: unknown[]) =>
@@ -59,22 +61,52 @@ describe("the discovery page shows the context a request will send (REC-AUDIT-00
 // REC-AUDIT-005 H3 (REQ-J02-02 "offers editable AI proposals"; REQ-AI-02): a stored AI proposal is shown on the discovery screen,
 // where the member loads it into the box, edits it and applies that same proposal. Before, the screen said "Proposal ready" and
 // nothing read the proposal, so it stayed "proposed" for good and the home queue linked to a page that did not show it.
-describe("the discovery page offers a stored AI proposal (REC-AUDIT-005 H3)", () => {
-  it("shows the newest AI proposal still proposed, with the control that loads it; none when there is none", async () => {
+describe("the discovery page offers every stored AI proposal, and applying one ends it (REC-AUDIT-005 H3)", () => {
+  const page = async () => renderToStaticMarkup(await DiscoveryPage({ params: Promise.resolve({ projectId: state.project, conversationId: conversation }) }));
+  const add = async (intent: string, base: number, status = "proposed", ageSeconds = 0) => (await state.db!.query<{ id: string; created_at: Date }>(
+    `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by, created_at)
+     values ($1, $2, 'ai', $3, $4, $5, $6, now() - ($7 || ' seconds')::interval) returning id, created_at`,
+    [conversation, state.project, base, JSON.stringify({ intent }), status, U.demo, ageSeconds])).rows[0];
+  const status = async (id: string) => (await state.db!.query<{ status: string }>(`select status from proposals where id = $1`, [id])).rows[0].status;
+  const draftNow = async () => (await state.db!.query<{ v: number; content: { intent: string } }>(
+    `select d.current_version as v, dv.content from drafts d join draft_versions dv on dv.draft_id = d.id and dv.version = d.current_version and dv.kind = 'accepted' where d.id = $1`, [kept])).rows[0];
+  const apply = (id: string, body: Record<string, unknown>) => res(applyRoute(req("POST", { ...body, requestId: rid() }), ctx({ proposalId: id })));
+  let older: { id: string; created_at: Date }; let newer: { id: string; created_at: Date };
+
+  it("lists each AI proposal still proposed, newest first, with its own control; an applied one is not listed; none when there is none", async () => {
     as(U.demo);
-    const page = async () => renderToStaticMarkup(await DiscoveryPage({ params: Promise.resolve({ projectId: state.project, conversationId: conversation }) }));
-    expect(await page()).not.toContain("An AI proposal is ready");
-    const add = (intent: string, status = "proposed") => state.db!.query(
-      `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by, created_at)
-       values ($1, $2, 'ai', 1, $3, $4, $5, now() + ($6 || ' seconds')::interval)`, [conversation, state.project, JSON.stringify({ intent }), status, U.demo, intent.length]);
-    await add("older"); await add("the newest one"); await add("applied already, far the newest", "applied");
+    expect(await page()).not.toContain("AI proposal");
+    older = await add("older", 1, "proposed", 120); newer = await add("the newer one", 1, "proposed", 60); await add("applied already", 1, "applied", 0);
     const html = await page();
-    expect(html).toContain("An AI proposal is ready");
-    expect(html).toMatch(/<button[^>]*>Load it into the box<\/button>/);
-    expect(html.match(/An AI proposal is ready/g)).toHaveLength(1);
+    expect(html).toContain("2 AI proposals are ready, newest first.");
+    const times = [...html.matchAll(/AI proposal of <time dateTime="([^"]+)"/g)].map((m) => m[1]);
+    expect(times).toEqual([newer.created_at.toISOString(), older.created_at.toISOString()]);
+    expect(html.match(/>Load it into the box<\/button>/g)).toHaveLength(2);
   });
-  it("applies a loaded AI proposal by its id with the edited text, and files a manual proposal otherwise", () => {
+  it("a loaded AI proposal is applied by its own id with the edited text and ends applied; a manual one is proposed first", async () => {
     expect(applyCall("p-ai", { intent: "edited" })).toEqual({ propose: false, proposalId: "p-ai", body: { content: { intent: "edited" } } });
     expect(applyCall(null, { intent: "typed" })).toEqual({ propose: true, proposalId: null, body: {} });
+    as(U.demo);
+    const r = await apply(newer.id, applyCall(newer.id, { intent: "the newer one, edited by the member" }).body);
+    expect(r.status).toBe(200); expect(r.body.proposal_status).toBe("applied");
+    expect(await status(newer.id)).toBe("applied");
+    expect(await draftNow()).toMatchObject({ v: 2, content: { intent: "the newer one, edited by the member" } });
+    expect(await page()).toContain("An AI proposal is ready.");   // only the older one is left to offer
+  });
+  it("a stale AI proposal ends conflicted, is no longer offered, and a retry goes through a manual proposal on the current version", async () => {
+    as(U.demo);
+    const stale = await apply(older.id, applyCall(older.id, { intent: "older, edited" }).body);   // its base version 1 is behind the draft's 2
+    expect(stale.status).toBe(409); expect(await status(older.id)).toBe("conflicted");
+    expect(await page()).not.toContain("AI proposal");
+    const again = await apply(older.id, { content: { intent: "older, edited" } });                 // the id is cleared on the screen: this is what a retry by id would get
+    expect(again.status).toBe(422);
+    const manual = await res(proposeRoute(req("POST", { baseVersion: 2, content: { intent: "older, edited" }, source: "manual", requestId: rid() }), ctx({ conversationId: conversation })));
+    expect(manual.status).toBeLessThan(300);
+    const done = await apply(manual.body.proposal_id, applyCall(null, { intent: "older, edited" }).body);
+    expect(done.status).toBe(200); expect(await draftNow()).toMatchObject({ v: 3, content: { intent: "older, edited" } });
+  });
+  it("a failed read of the AI proposals is stated, not shown as none", () => {
+    const html = renderToStaticMarkup(createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 1, aiState: { available: true }, aiProposals: null }));
+    expect(html).toContain("The AI proposals could not be loaded");
   });
 });

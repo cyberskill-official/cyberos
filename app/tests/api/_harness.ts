@@ -27,7 +27,7 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
  *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
 function fromTable(rls: boolean) {
   return (table: string) => {
-    let cols = "*"; let orderBy = ""; let lim = ""; const where: Array<[string, unknown]> = []; const nulls: string[] = [];
+    let cols = "*"; let orderBy = ""; const where: Array<[string, unknown]> = []; const nulls: string[] = [];
     const rows = async (limit: string) => {
       const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
       const conds = [...where.map(([c], i) => `"${c}" = $${i + 1}`), ...nulls.map((c) => `"${c}" is null`)];
@@ -41,10 +41,10 @@ function fromTable(rls: boolean) {
       return r.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r[0] ?? null, error: null };
     };
     // A list read is the builder itself awaited, as with supabase-js; is(column, null) and order(column) are the filters the pages use.
-    const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows(lim).then((data) => ok({ data, error: null }));
+    const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows("").then((data) => ok({ data, error: null }));
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
-      order: (c: string, o?: { ascending?: boolean }) => ((orderBy = ` order by "${c}"${o?.ascending === false ? " desc" : ""}`), b), limit: (n: number) => ((lim = ` limit ${Number(n)}`), b), maybeSingle, then,
+      order: (c: string, o?: { ascending?: boolean }) => ((orderBy = ` order by "${c}"${o?.ascending === false ? " desc" : ""}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
     return b;
   };
