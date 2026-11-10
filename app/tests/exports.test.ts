@@ -65,12 +65,18 @@ describe("AC-12 identified task bundle", () => {
 });
 
 describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
-  it("lists present and missing attachments explicitly and reports incompleteness", async () => {
+  // REC-AUDIT-005 H10, the task bundle (review of batch B, medium 1): a bundle carries records, the trace and the manifest, never
+  // objects/<sha256> bytes, so every attachment the revision lists is marked missing explicitly, held or not (REQ-EXP-02, AC-23).
+  it("a task bundle lists every attachment explicitly as not present and reports incompleteness", async () => {
     const e = await rpc("export_task_bundle", [rev.revision_id, null, U.stephen, randomUUID()]);
+    // compared as sets: the function aggregates without an order, so the list's order is not part of the contract
+    expect(e.manifest.attachments).toHaveLength(2);
     expect(e.manifest.attachments).toEqual(expect.arrayContaining([
-      expect.objectContaining({ sha256: PRESENT, present: true, path: `objects/${PRESENT}` }),
+      expect.objectContaining({ sha256: PRESENT, present: false, path: `objects/${PRESENT}` }),
       expect.objectContaining({ sha256: MISSING, present: false })]));
-    expect(e.manifest.completeness).toEqual({ complete: false, missing: [MISSING], externalOnly: [] });
+    expect(e.manifest.completeness).toMatchObject({ complete: false, externalOnly: [] });
+    expect([...e.manifest.completeness.missing].sort()).toEqual([PRESENT, MISSING].sort());
+    expect(Object.keys(e.files).some((f) => f.startsWith("objects/"))).toBe(false);   // the bytes really are not in the bundle
   });
   it("complete archive: current approver only (member refused), retains revisions, decisions, reviews and draft versions with hashes, plus history", async () => {
     await expect(rpc("export_project_archive", [project, U.demo, randomUUID()])).rejects.toThrow(/current approver/);
@@ -78,7 +84,10 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     const types = e.manifest.records.map((r: any) => r.type);
     expect(types).toEqual(expect.arrayContaining(["package_revision", "decision"]));
     expect(e.manifest.records.find((r: any) => r.type === "decision").version).toBe(rev.content_sha256);
-    expect(e.manifest.completeness.complete).toBe(true);   // archive lists live bindings; the unbound MISSING sha is not a project object
+    // REC-AUDIT-005 H10: the archive carries no attachment bytes, so every live binding is listed as not present and the archive
+    // is not complete (REQ-EXP-02 "or mark them missing explicitly"). The unbound MISSING sha is not a project object.
+    expect(e.manifest.attachments).toEqual([expect.objectContaining({ sha256: PRESENT, present: false })]);
+    expect(e.manifest.completeness).toMatchObject({ complete: false, missing: [PRESENT] });
     expect(e.history.some((h: any) => h.operation === "gate1_approve")).toBe(true);
     expect(e.manifest.schemaVersion).toBe("1.0.0");
   });

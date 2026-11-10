@@ -144,7 +144,7 @@ authorized-packages: SDD-UI-01 — DEC-240
 - **Preview environment** `cyberos-preview` on Vercel against the `pilot` database branch (staging until PRG-1084), test data only, authorized for the pilot; no release or live use - DEC-158 (preview-setup done, PRG-1079). Its pilot work runs on its own database branch `pilot`, migrated after staging under per-push authorization; the suite never runs there - DEC-159 (pilot-db-setup done: the preview points at `pilot` since PRG-1084).
 - **Refused pages and API answers** give 404 to a non-member (and for what does not exist) and 403 to a member whose role does not allow it; signed-out stays the sign-in prompt - DEC-160, DEC-163 (open: denial-page-status until the app does so).
 - **First Gate 2 scope** includes AC-47 to AC-56 (T-READY01-01 covers AC-44–56, depends on T-PILOT01-01 to -10) - DEC-161, carried by revision v0.10 (Gate 1 DEC-164).
-- **State rule** in force as a working rule (AGENTS.md Rules): every change that adds or touches state is written and reviewed against its five clauses; a whole-application state audit runs before each Gate 2 candidate - DEC-248. Its source audit REC-AUDIT-005 (sdd/records/audit-2026-11-10-state-machines.md) is open: sm-audit-highs (batch A fixed: H1, H4, H7, H11, H12, PRG-1821; Verify under sm-batch-a-verify), sm-audit-mediums, sm-audit-lows, sm-audit-gaps, sm-gap-revision. Its two gate checks are in place (PRG-1822).
+- **State rule** in force as a working rule (AGENTS.md Rules): every change that adds or touches state is written and reviewed against its five clauses; a whole-application state audit runs before each Gate 2 candidate - DEC-248. Its source audit REC-AUDIT-005 (sdd/records/audit-2026-11-10-state-machines.md) is open: sm-audit-highs (batch A fixed: H1, H4, H7, H11, H12, PRG-1821; batch B fixed: H2, H8, H9, H10 in migration 0102, PRG-1829, on no database yet; Verify under sm-batch-a-verify and sm-batch-b-verify; open: H3, H5, H6), sm-audit-mediums, sm-audit-lows, sm-audit-gaps, sm-gap-revision. Its two gate checks are in place (PRG-1822).
 
 ## 4. Spend and environment facts
 
@@ -195,6 +195,8 @@ authorized-packages: SDD-UI-01 — DEC-240
 | main-cutover | SETUP-01 cut-over: reset main or a new project for the live installation, which decides main's 0089 to 0097 (DEC-218) | PRG-1570 |
 | kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
 | sm-gap-revision | Whether and when a revision carries the REC-AUDIT-005 fixes on which the spec is silent (H5: only the approver takes a unit out of generated scope; H6: who binds a generation contract; others marked in its section 2) | PRG-1811 |
+| mig-0102-push | Authorize migration 0102 for staging with the remote suite, then for pilot and main per push (DEC-066) | PRG-1830 |
+| h2-loaded-rows-check | Before 0102 reaches a database that has 0098: count the Gate 2 decisions a seed load wrote with the revision's digest, and decide how they are treated (the rows are immutable) | PRG-1830 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 

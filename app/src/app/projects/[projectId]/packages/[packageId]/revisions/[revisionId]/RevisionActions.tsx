@@ -127,7 +127,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
         {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
-        <p><small>Scope: this approved revision and its tasks, with the attachments it names. {EXPORT_WARNING}</small></p>
+        <p><small>Scope: this approved revision and its tasks. The attachments it names are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
         {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</Panel>}
       {s.region}
     </>

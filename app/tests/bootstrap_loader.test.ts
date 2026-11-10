@@ -275,6 +275,12 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(missing).toBe(0);
     const sub = (await db.query<{ id: string }>(`select submission_id as id from decisions where project_id = $1 and gate = 2`, [pid])).rows[0].id;
     expect((await db.query<{ r: unknown[] }>(`select acceptance_blockers_unscoped($1) as r`, [sub])).rows[0].r).toEqual([]);
+    // REC-AUDIT-005 H2: the loaded acceptance names the delivered version it accepts, as gate2_accept writes it, so every reader
+    // that compares the decision with the submission agrees it is accepted (the trace, a task bundle), not only the delivery page
+    const acc = (await db.query<{ decided: string; delivered: string; revision: string }>(
+      `select d.subject_sha256 as decided, s.content_sha256 as delivered, s.revision_sha256 as revision from decisions d join submissions s on s.id = d.submission_id where d.project_id = $1 and d.gate = 2`, [pid])).rows[0];
+    expect(acc.decided).toBe(acc.delivered); expect(acc.delivered).not.toBe(acc.revision);
+    expect((await db.query<{ r: Json }>(`select trace_submission($1, $2, '[]'::jsonb, '[]'::jsonb) as r`, [sub, acc.revision])).rows[0].r).toMatchObject({ accepted: true });
     const p = (await db.query<Json>(`select source_ref, original_actor, original_at, loaded_by from bootstrap_provenance where source_ref = 'DEC-911'`)).rows[0];
     expect(p).toMatchObject({ source_ref: "DEC-911", original_actor: U.stephen, loaded_by: U.stephen });
     expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-05T06:00:00.000Z");
