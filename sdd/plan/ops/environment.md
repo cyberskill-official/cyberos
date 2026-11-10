@@ -51,6 +51,17 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | OAuth client for Supabase Auth | **created** — "CyberOS Supabase Auth" (Web), redirect https://prkbpllelbuiuqntyelk.supabase.co/auth/v1/callback; consent screen Internal (PRG-050) |
 | Admitted pilot accounts | Stephen Cheng `thai-anh.trinh@cyberskill.world` (approver); Demo `demo@cyberskill.world` (reviewer) — DEC-013, DEC-030 |
 
+## GitHub release signing (DEC-225, DEC-242)
+
+| Item | Value |
+|---|---|
+| Team allowed to create `sdd-v*` tags | `sdd-release` (id 20606031, closed), only member Stephen (`zintaen`) |
+| Environment | `release`, deployment rule: tags `sdd-v*` only; no required reviewers (GitHub Team, private repository): pushing the tag is the approval |
+| Signing key | secret `SDD_RELEASE_SIGNING_KEY` (set 2026-11-10T07:56:12Z), OpenSSH ed25519 without passphrase, namespace `sdd-release`; offline copy in Stephen's password manager; key files deleted from his Mac |
+| Public half | `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHIAMrquQKgBzaVdOdq0a9/IPrqJoYxc1aqBWuqXx+28 sdd release` |
+| Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
+| Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
+
 ## Change log
 
 | Date | Change | By |
@@ -66,3 +77,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-14 | Schema row: staging was still shown at 0035 after PRG-794 brought it to 0074; it now points at the `staging-schema:` token (REC-AUDIT-004 F-085) | Claude (implementer), from PRG-794 |
 | 2026-10-16 | Schema row: main at 0082 after the push of 0036 to 0082 (PRG-987) | Claude (implementer), from PRG-987 |
 | 2026-10-22 | Pilot preview `cyberos-preview` recorded (DEC-158, DEC-159, PRG-1079, PRG-1087); runbook §9 added (T-PILOT01-10) | Claude, from the records |
+| 2026-11-10 | GitHub release signing set by Stephen as DEC-242 names it; read back by gh api (PRG-1776) | Claude, from API read-back |
