@@ -470,7 +470,7 @@ class Workflow(unittest.TestCase):
         flows = sorted([*(self.ROOT / ".github/workflows").glob("*.y*ml")])
         self.assertEqual([p.name for p in flows if "SDD_RELEASE_SIGNING_KEY" in p.read_text()], ["sdd-release.yml"])
         # an environment secret reaches any job naming the environment, through toJSON(secrets) too
-        self.assertEqual([p.name for p in flows if re.search(r"environment: release\b", p.read_text())], ["sdd-release.yml"])
+        self.assertEqual([p.name for p in flows if re.search(r"(?m)environment: release\s*(#|$)", p.read_text())], ["sdd-release.yml"])
         self.assertIn('tags: ["sdd-v*"]', self.rel)
         self.assertIn("permissions: {}\nconcurrency:", self.rel)   # nothing by default; each job names its own
         self.assertEqual(self.rel.count("environment: release"), 1); self.assertIn("    environment: release", self.sign)
@@ -486,6 +486,8 @@ class Workflow(unittest.TestCase):
         self.assertIn("/usr/bin/ssh-keygen -Y sign -n sdd-release -f", sign); self.assertIn("needs.build.outputs.sha256", sign)
         self.assertLess(sign.index('rm -f "$a.sig"'), sign.index("ssh-keygen -Y sign"))   # a .sig from the artifact is never kept
         self.assertIn('"$a" </dev/null', sign)
+        self.assertIn("umask 077", sign); self.assertLess(sign.index("trap '/usr/bin/rm -f \"$key\"' EXIT"), sign.index('> "$key"'))
+        self.assertLess(sign.index("/usr/bin/grep -Eqx"), sign.index('a="$RUNNER_TEMP'))   # the version is checked before any path
 
     def test_the_build_is_from_a_full_clone_of_a_commit_of_impl_first_wave(self):
         b = self.build
@@ -497,12 +499,16 @@ class Workflow(unittest.TestCase):
         self.assertIn('"installCommand":""', b)   # vercel's own install rewrites package-lock.json; the build needs a clean checkout
         self.assertLess(b.index("vercel@58.5.1 build"), b.index("sdd_release.py build"))
         # the notes start at the previous sdd-v* tag, or at the Gate 1 subject that authorized SDD-DIST-01 (DEC-180)
-        self.assertIn("--match 'sdd-v*'", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b)
+        self.assertIn("--match 'sdd-v*' --exclude 'sdd-v*-candidate'", b); self.assertIn("ef1722a7d2c1215abf018820ae602317807ddab4", b)
+        # sdd-vX.Y.Z is a release, sdd-vX.Y.Z-candidate a candidate (Stephen's choice A, 2026-11-10); nothing else builds
+        self.assertIn('*-candidate) v="${v%-candidate}"; candidate=true', b)
+        self.assertIn('if [ "$CANDIDATE" = true ]; then flag=--candidate; fi', b)
+        self.assertIn("grep -Eqx '(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)'", b)
 
     def test_verify_checks_the_pinned_signer_and_publishes_nothing(self):
         v = self.verify
         self.assertIn("      contents: read", v); self.assertNotIn("packages: write", self.rel); self.assertNotIn("contents: write", self.rel)
-        self.assertIn("sparse-checkout: app/installer/signer.pub", v); self.assertIn("sparse-checkout-cone-mode: false", v)
+        self.assertIn("persist-credentials: false", v); self.assertIn("sparse-checkout: app/installer/signer.pub", v); self.assertIn("sparse-checkout-cone-mode: false", v)
         self.assertNotRegex(v, r"(?m)^\s+(/usr/bin/)?python3 "); self.assertNotIn("sdd/tools", v)
         self.assertIn("/usr/bin/ssh-keygen -Y verify -f \"$allowed\" -I sdd-release -n sdd-release", v)
         self.assertIn("needs.build.outputs.sha256", v)

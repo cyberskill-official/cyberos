@@ -21,14 +21,16 @@ on:
   push:
     tags: ["sdd-v*"]
 permissions: {}
-concurrency:
-  group: sdd-release
+concurrency:   # one run at a time; GitHub keeps one pending run per group, so a third tag pushed meanwhile cancels the
+  group: sdd-release   # second one's pending run: re-run it
   cancel-in-progress: false
 # Three jobs, as kit-release.yml, so the one that holds the signing key runs no code from the repository: `build` runs the
 # tests, the records check, the application build and the release build of the tagged commit, with no secret; `sign` gets
 # the archive as an artifact, checks its SHA-256 against build's and signs it with /usr/bin/ssh-keygen by absolute path,
 # with no checkout; `verify` reads only app/installer/signer.pub, checks the archive's SHA-256 against build's, verifies
-# the signature with /usr/bin/ssh-keygen and only then stores the archive and its signature as the run's artifact.
+# the signature with /usr/bin/ssh-keygen and only then stores the archive and its signature as the run's artifact. The
+# members themselves (allow-list, release.json digests and sizes) are checked by sdd_release.py at build and by the
+# installer before it extracts anything; verify checks only who signed which bytes.
 jobs:
   build:
     name: sdd release build
@@ -61,9 +63,15 @@ jobs:
           if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/impl/first-wave; then
             echo "::error::$GITHUB_SHA is not on impl/first-wave: a release is built only from reviewed, merged code"; exit 1
           fi
-          # the notes run from the previous sdd-v* tag on this history, or for the first release from the Gate 1 subject
-          # that authorized SDD-DIST-01 (DEC-180, docs/releases/README.md)
-          from=$(git describe --tags --abbrev=0 --match 'sdd-v*' "$GITHUB_SHA^" 2>/dev/null || echo ef1722a7d2c1215abf018820ae602317807ddab4)
+          # the notes run from the previous release tag on this history (candidates skipped, so a release's notes cover
+          # everything since the last release), or for the first release from the Gate 1 subject that authorized
+          # SDD-DIST-01 (DEC-180, docs/releases/README.md); a describe that fails with such a tag present fails the run
+          released=$(git tag -l 'sdd-v*' --merged "$GITHUB_SHA^" | grep -v -- '-candidate$' || true)
+          if [ -n "$released" ]; then
+            from=$(git describe --tags --abbrev=0 --match 'sdd-v*' --exclude 'sdd-v*-candidate' "$GITHUB_SHA^")
+          else
+            from=ef1722a7d2c1215abf018820ae602317807ddab4
+          fi
           { echo "version=$v"; echo "candidate=$candidate"; echo "notes_from=$from"; } >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
