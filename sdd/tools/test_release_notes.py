@@ -53,6 +53,8 @@ class ReleaseNotes(unittest.TestCase):
         with open(r / "sdd/records/decisions.md", "a") as f:
             f.write("| DEC-002 | 2026-10-02 11:00 +07 | **Gate 1 approved** for the seeded package. gate:1 verdict:approve "
                     f"subject:{cls.c1} scope:SDD-AAA-01 resolves:item-2 | S | x |\n")
+            f.write("| DEC-003 | 2026-10-02 noon, a@a.test | **Seeded person a@a.test approved the seeded choice** | Seeded Person | "
+                    "seeded evidence |\n")
         cls.commit("records: seeded rows")
         cls.end = cls.head()
 
@@ -85,7 +87,7 @@ class ReleaseNotes(unittest.TestCase):
     def test_seeded_ledger_yields_exactly_its_bound_tasks_and_decisions(self):
         f = self.facts(f"{self.base}..{self.end}")
         self.assertEqual(f["bound"], {"T-AAA-01": [self.c1], "T-AAA-05": [self.c_mig, self.c5]})
-        self.assertEqual(f["decisions"], ["DEC-002"])
+        self.assertEqual(f["decisions"], ["DEC-002", "DEC-003"])
         self.assertEqual(f["migrations"], ["app/supabase/migrations/0002_new.sql"])
         self.assertEqual(f["closed"], ["item-2", "item-1"])
 
@@ -106,13 +108,19 @@ class ReleaseNotes(unittest.TestCase):
         note = self.run_tool(f"{self.base}..{self.end}")
         self.assertIn("| T-AAA-01 | First seeded task |", note)
         self.assertIn("| PRG-004 | PRG-002 |", note)
-        self.assertIn("- DEC-002 (2026-10-02 11:00 +07): Gate 1 approved — `gate:1 verdict:approve", note)
+        self.assertIn("\n- DEC-002 (2026-10-02 11:00 +07)\n- DEC-003 (—)\n", note)
+
+    def test_decisions_by_id_and_time_only(self):   # DEC-246: no title, address, name or other text of a decision row,
+        # nor a time cell that is not a timestamp (DEC-003 hides its address there)
+        note = self.run_tool(f"{self.base}..{self.end}")
+        for text in ("a@a.test", "Seeded", "seeded choice", "Gate 1 approved", "gate:1", "verdict:", "SDD-AAA-01"):
+            self.assertNotIn(text, note)
 
     def test_gate_range_uses_the_verdict_subjects(self):
         with open(self.root / "sdd/records/decisions.md", "a") as f:
-            f.write(f"| DEC-003 | 2026-10-03 11:00 +07 | **Gate 1 again** gate:1 verdict:approve subject:{self.end} | S | x |\n")
+            f.write(f"| DEC-004 | 2026-10-03 11:00 +07 | **Gate 1 again** gate:1 verdict:approve subject:{self.end} | S | x |\n")
         try:
-            f = self.facts("--gates", "DEC-002", "DEC-003")
+            f = self.facts("--gates", "DEC-002", "DEC-004")
             self.assertEqual(sorted(f["bound"]), ["T-AAA-05"])   # c1 is the start subject, excluded
         finally:
             self.git("checkout", "-q", "--", "sdd/records/decisions.md")
