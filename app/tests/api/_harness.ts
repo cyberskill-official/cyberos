@@ -43,7 +43,8 @@ function fromTable(rls: boolean) {
     // A list read is the builder itself awaited, as with supabase-js; is(column, null) and order(column) are the filters the pages use.
     const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows("").then((data) => ok({ data, error: null }));
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
-      is: (c: string, _v: null) => (nulls.push(c), b), order: (c: string) => ((orderBy = ` order by "${c}"`), b), maybeSingle, then,
+      is: (c: string, _v: null) => (nulls.push(c), b),
+      order: (c: string, o?: { ascending?: boolean }) => ((orderBy = ` order by "${c}"${o?.ascending === false ? " desc" : ""}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it
     return b;
   };

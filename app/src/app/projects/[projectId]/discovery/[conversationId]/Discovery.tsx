@@ -20,7 +20,7 @@ const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [] }: {
   conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
-  selections?: ContextSelection[];   // the conversation's live context selections, read by the page
+  selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");

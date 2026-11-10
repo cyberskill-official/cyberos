@@ -52,7 +52,8 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
 }
 
 // ---------- responses the client must classify before rendering (F-056) ----------
-/** A route response as the shared api() helper returns it (null: the request itself failed). */
+/** A route response as the shared api() helper returns it. A request that got no answer is status 0 from api() itself, or null
+ *  where a caller still wraps it in `.catch(() => null)`; @/ui/refusal words both the same way. */
 export type Resp = { ok: boolean; status: number; data: unknown } | null;
 const field = (d: unknown, k: string): string | undefined => (d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined);
 

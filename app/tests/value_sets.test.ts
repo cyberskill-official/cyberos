@@ -1,6 +1,8 @@
 // The state rule, clause 1 (DEC-248; REC-AUDIT-005 section 5, first class): a value set is declared once, and every other layer
-// imports that declaration or is tested against it. The database declares its sets in check constraints (and the override rules
-// in override_rules()); each list the app exports for the same set is pinned to it here, so the two cannot drift apart unseen.
+// imports that declaration or is tested against it. The database declares its sets in check constraints, in override_rules()
+// and in a function's own `not in (...)` list; the lists named in PINNED below are pinned to them here, so the two cannot drift
+// apart unseen. Sets the app still copies by hand elsewhere (job status, evidence result, adapter names) are not pinned yet:
+// REC-AUDIT-005 section 5, open item sm-audit-lows.
 // The snapshot is the generated current schema, kept current by the gate (npm run schema:check).
 // To pin another set: export its list from the domain module that wraps the table and add one line to PINNED.
 import { describe, it, expect } from "vitest";
@@ -9,21 +11,24 @@ import { join } from "node:path";
 import { PROGRESS_STATUSES } from "@/domain/packages";
 import { CLASSES, ELIG, KINDS } from "@/domain/source";
 import { OVERRIDE_RULES } from "@/domain/god";
+import { FAILURE_REASONS } from "@/domain/connector";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
 const quoted = (list: string) => [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
-/** The values of a set the schema declares: `<name>_check`, a `column = ANY (ARRAY[...])` constraint, or `<name>()`, a function
- *  that selects one array literal. */
-export function declared(name: string, text = snapshot): string[] {
+/** The values of a set the schema declares: `<name>_check`, a `column = ANY (ARRAY[...])` constraint; `<name>()`, a function
+ *  that selects one array literal; or `<function>/<parameter>`, that function's own `<parameter> not in (...)` list. */
+function declared(name: string, text = snapshot): string[] {
   const check = name.endsWith("_check") && new RegExp(`CONSTRAINT ${name} CHECK \\(\\(\\w+ = ANY \\(ARRAY\\[([^\\]]+)\\]\\)\\)\\)`).exec(text);
   const fn = name.endsWith("()") && new RegExp(`FUNCTION public\\.${name.slice(0, -2)}\\(\\)[^$]*\\$function\\$\\s*select array\\[([^\\]]+)\\];`).exec(text);
-  const m = check || fn;
+  const param = /^(\w+)\/(\w+)$/.exec(name);
+  const inFn = param && new RegExp(`CREATE OR REPLACE FUNCTION public\\.${param[1]}\\((?:(?!CREATE OR REPLACE FUNCTION)[\\s\\S])*?${param[2]} not in \\(([^)]+)\\)`).exec(text);
+  const m = check || fn || inFn;
   if (!m) throw new Error(`the schema snapshot declares no value set named ${name}`);
   return quoted(m[1]);
 }
 /** What differs between the database's set and the app's list: nothing when they hold the same values. */
-export const drift = (name: string, list: readonly string[], text = snapshot) => {
+const drift = (name: string, list: readonly string[], text = snapshot) => {
   const db = declared(name, text);
   return { missingInApp: db.filter((v) => !list.includes(v)), unknownToDatabase: list.filter((v) => !db.includes(v)) };
 };
@@ -34,6 +39,7 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["coverage_units_eligibility_check", ELIG],
   ["run_manifests_kind_check", KINDS],
   ["override_rules()", OVERRIDE_RULES],
+  ["connector_fail/p_reason", FAILURE_REASONS],
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
@@ -46,5 +52,7 @@ describe("a value set is declared once: the app's lists equal the database's (DE
     expect(drift("override_rules()", ["C-10"]).missingInApp).toEqual(["C-11", "C-12", "C-26", "C-06-membership"]);
     expect(() => declared("progress_reports_state_check")).toThrow(/declares no value set/);
     expect(() => declared("no_such_rules()")).toThrow(/declares no value set/);
+    expect(drift("connector_fail/p_reason", FAILURE_REASONS.filter((r) => r !== "assurance_unmet")).missingInApp).toEqual(["assurance_unmet"]);
+    expect(() => declared("connector_fail/p_nothing")).toThrow(/declares no value set/);   // a parameter that function does not list
   });
 });
