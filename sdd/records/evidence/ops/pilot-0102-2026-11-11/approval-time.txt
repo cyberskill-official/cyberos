@@ -1,0 +1,1 @@
+authorized 2026-11-11 00:16:31 +0700: Stephen answered "Yes, push to pilot" to: push exactly 0102_state_audit_highs.sql (SHA-256 99a4e96bdba4268414835de9aaac5efa0068604b3e5a1bab0698be4b44d2f366), the same bytes as on staging, to the pilot branch fyqovubdjxlukxogjwoj through the pinned guard; from impl/first-wave 62c50836 (merge of PR #505)
