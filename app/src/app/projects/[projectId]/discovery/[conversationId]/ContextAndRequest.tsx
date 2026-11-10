@@ -59,12 +59,14 @@ export async function removeSelection(id: string, d: { remove: (id: string) => P
   if (r?.ok) d.say("Removed from the context."); else d.fail(applyRemoval([], id, r).message);
 }
 
-export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [] }: {
+export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [], onProposalReady }: {
   conversationId: string; draftId: string; pausedReason?: string | null;
   /** The conversation's live selections as the page read them from the server: the list starts as what a request would send, not
    *  empty (AC-05; REC-AUDIT-005 H4). null: the page could not read them, so this section says so and neither selects nor
    *  composes, while the rest of the screen stays usable (spec section 13: manual work stays available). */
   initialSelections?: ContextSelection[] | null;
+  /** Called once when a followed job completes, so the page reads the stored proposal (REC-AUDIT-005 H3). */
+  onProposalReady?: () => void;
 }) {
   const [refType, setRefType] = useState<"draft" | "object">("draft");
   const [refId, setRefId] = useState(draftId);
@@ -74,6 +76,10 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const s = useActionStatus();
   const [job, setJob] = useState<JobView | null>(null);
   const queuedId = result?.status === "queued" ? result.job_id : null;
+  const completedId = job?.state === "completed" ? job.job_id : null;
+  // once per completed job: the id changes only on that transition; the callback is left out so a new function each render does not re-fire it
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the transition to completed, not when the parent re-renders
+  useEffect(() => { if (completedId) onProposalReady?.(); }, [completedId]);
   useEffect(() => {
     if (!queuedId) return;
     let stop = false;

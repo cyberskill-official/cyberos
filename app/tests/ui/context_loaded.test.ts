@@ -11,6 +11,7 @@ import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
+import { applyCall } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const q = async (fn: string, args: unknown[]) =>
@@ -52,5 +53,28 @@ describe("the discovery page shows the context a request will send (REC-AUDIT-00
     const ctx = (sent.request as unknown as { selected_context: Array<{ ref_type: string; ref_id: string }> }).selected_context;
     expect(ctx.map((c) => `${c.ref_type}:${c.ref_id}`)).toEqual([`draft:${kept}`, `draft:${byAnother}`]);
     expect([...html.matchAll(/<code>(draft:[0-9a-f-]+)<\/code>/g)].map((m) => m[1])).toEqual(ctx.map((c) => `${c.ref_type}:${c.ref_id}`));
+  });
+});
+
+// REC-AUDIT-005 H3 (REQ-J02-02 "offers editable AI proposals"; REQ-AI-02): a stored AI proposal is shown on the discovery screen,
+// where the member loads it into the box, edits it and applies that same proposal. Before, the screen said "Proposal ready" and
+// nothing read the proposal, so it stayed "proposed" for good and the home queue linked to a page that did not show it.
+describe("the discovery page offers a stored AI proposal (REC-AUDIT-005 H3)", () => {
+  it("shows the newest AI proposal still proposed, with the control that loads it; none when there is none", async () => {
+    as(U.demo);
+    const page = async () => renderToStaticMarkup(await DiscoveryPage({ params: Promise.resolve({ projectId: state.project, conversationId: conversation }) }));
+    expect(await page()).not.toContain("An AI proposal is ready");
+    const add = (intent: string, status = "proposed") => state.db!.query(
+      `insert into proposals (conversation_id, project_id, source, base_version, content, status, created_by, created_at)
+       values ($1, $2, 'ai', 1, $3, $4, $5, now() + ($6 || ' seconds')::interval)`, [conversation, state.project, JSON.stringify({ intent }), status, U.demo, intent.length]);
+    await add("older"); await add("the newest one"); await add("applied already, far the newest", "applied");
+    const html = await page();
+    expect(html).toContain("An AI proposal is ready");
+    expect(html).toMatch(/<button[^>]*>Load it into the box<\/button>/);
+    expect(html.match(/An AI proposal is ready/g)).toHaveLength(1);
+  });
+  it("applies a loaded AI proposal by its id with the edited text, and files a manual proposal otherwise", () => {
+    expect(applyCall("p-ai", { intent: "edited" })).toEqual({ propose: false, proposalId: "p-ai", body: { content: { intent: "edited" } } });
+    expect(applyCall(null, { intent: "typed" })).toEqual({ propose: true, proposalId: null, body: {} });
   });
 });

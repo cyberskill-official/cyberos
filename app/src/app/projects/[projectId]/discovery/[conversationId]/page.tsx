@@ -23,12 +23,18 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const { data: sel, error: selError } = await db.from("context_selections").select("id, ref_type, ref_id, content_sha256")
     .eq("conversation_id", conversationId).is("removed_at", null).order("created_at");
   if (selError) console.error(`discovery page: the selected context could not be read: ${selError.message}`);
+  // The newest AI proposal still proposed (REQ-J02-02; REC-AUDIT-005 H3): the screen offers it for editing and applying.
+  const { data: ai, error: aiError } = await db.from("proposals").select("id, content, created_at")
+    .eq("conversation_id", conversationId).eq("source", "ai").eq("status", "proposed").order("created_at", { ascending: false }).limit(1);
+  if (aiError) console.error(`discovery page: the AI proposal could not be read: ${aiError.message}`);
+  const aiRow = ai?.[0];
+  const aiProposal = aiRow ? { id: aiRow.id as string, content: aiRow.content as Record<string, unknown>, created_at: String(aiRow.created_at instanceof Date ? aiRow.created_at.toISOString() : aiRow.created_at) } : null;
   const selections = selError ? null : (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" },
       { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: "Draft" }, { label: "Discovery" }]}>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
-      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} />
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} aiProposal={aiProposal} />
     </Shell>
   );
 }
