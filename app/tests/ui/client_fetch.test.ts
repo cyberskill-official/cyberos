@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { api } from "@/ui/api";
 import { applyRemoval } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
@@ -26,5 +27,14 @@ describe("discovery client calls are guarded and removals are not optimistic (au
     expect(applyRemoval(sel, "a", forbidden)).toEqual({ selections: sel, message: refusal(forbidden, "Not removed: ", still) });
     expect(applyRemoval(sel, "a", null)).toEqual({ selections: sel, message: refusal(null, "Not removed: ", still) });
     expect(applyRemoval(sel, "a", { ok: true, status: 200, data: { status: "removed" } })).toEqual({ selections: [sel[1]], message: "" });
+  });
+  it("api() resolves to a not-ok result when the request gets no answer, so every caller's not-ok branch runs; a body that cannot be serialized still throws (REC-AUDIT-005 H12)", async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
+    try {
+      expect(await api("/api/v1/anything", { a: 1 })).toEqual({ ok: false, status: 0, data: null });
+      const loop: Record<string, unknown> = {}; loop.self = loop;
+      await expect(api("/api/v1/anything", loop)).rejects.toThrow(TypeError);
+    } finally { globalThis.fetch = real; }
   });
 });

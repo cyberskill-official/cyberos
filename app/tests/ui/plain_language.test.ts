@@ -131,6 +131,9 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(refusalSentence(r(412))).toBe(refusalSentence(r(412, "STALE")));
     expect(refusalSentence(r(418))).toMatch(/^The request was refused;/);
     expect(refusalSentence(null)).toMatch(/^The server could not be reached;/);
+    // status 0 is what api() resolves to when the request got no answer (REC-AUDIT-005 H12): the same sentence, no detail
+    expect(refusalSentence({ ok: false, status: 0, data: null })).toMatch(/^The server could not be reached;/);
+    expect(refusalDetail({ ok: false, status: 0, data: null })).toBeNull();
     expect(refusalDetail(r(422, "UNPROCESSABLE", "a review states what was examined (DEC-036)"))).toBe("UNPROCESSABLE (422): a review states what was examined (DEC-036)");
     expect(refusalDetail(r(500))).toBe("HTTP 500");
     expect(refusalDetail(null)).toBeNull();
