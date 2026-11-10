@@ -3,7 +3,7 @@ id: REC-AUDIT-005
 kind: audit-record
 title: State-machine audit - implicit and partly declared state in app/, sdd/tools and the workflows, with a decision and a break-check for each confirmed defect
 date: 2026-11-10
-status: dated record; facts as of impl/first-wave 70968eca (the ten pull requests merged after it, #488 to #497, were not read). Read-only audit - nothing was run and nothing was changed while auditing. Findings are resolved in later sessions; this file changes only by a dated note in section 9
+status: dated record; facts as of impl/first-wave 70968eca (the ten pull requests merged after it, #488 to #497, were not read; section 9 lists the in-scope files they changed). Read-only audit - nothing was run and nothing was changed while auditing. Findings are resolved in later sessions; this file changes only by a dated note in section 9
 scope: app/ (schema snapshot and migrations 0001..0101, src/domain, src/app/api/v1, pages and client components, src/ui, connector, installer, scripts, generation), sdd/tools, .github/workflows; compared against spec sections 5, 7, 10 and 13 and architecture sections 2, 3 and 7
 requested_by: Stephen Cheng (in session 2026-11-10 - "Find all of the implicit state machines in my app. Make the best decision that will elevate all three - the user experience (UX), developer experience (DX), and agent experience (AX) always, without breaking anything.")
 author: Claude (analyst lead); thirteen read-only finder agents (one per area and one on the agent experience); per batch of at most twelve defects, two verifiers (one tracing the code, one checking intent, handling and tracking in the records), one decision agent and one break-check agent; one class reader for the low notes; one completeness critic
@@ -1202,4 +1202,4 @@ A change must improve user, developer or agent experience and worsen none; where
 
 ## 9. Dated notes
 
-None yet.
+- 2026-11-10, same session, before the first merge. Source: `git diff --stat 70968eca 1c6b965b -- app sdd/tools .github`, first read by a parallel session and passed on at Stephen's request, then run again here. The ten pull requests #488 to #497 changed these files in the audit's scope: `.github/workflows/sdd-release.yml` (new, 191 lines), `sdd/tools/release_notes.py` (18 lines), `app/installer/signature.mjs` (4 lines), `app/installer/signer.pub`, and three test files (`app/tests/installer/preflight.test.ts`, `sdd/tools/test_release_notes.py`, `sdd/tools/test_sdd_release.py`). What follows: (1) `sdd-release.yml` was not audited and joins section 7 (open item sm-audit-gaps); (2) the process-tooling class decision in section 5 proposes an edit to `release_notes.py`, which is re-read against the new version before it is applied; (3) nothing under `app/src`, `app/supabase`, `app/connector` or in `sdd/tools/status.py` changed, so the twelve high findings stand on unchanged files.
