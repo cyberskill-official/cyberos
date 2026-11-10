@@ -22,7 +22,7 @@ describe("the report's fields (AC-DIST-02)", () => {
   it("names the release, every file's digest, the schema version, the configuration digest, the steps, the checks and the operator", () => {
     const rep = base();
     expect(rep.format).toBe(REPORT_FORMAT);
-    expect(rep.release).toEqual({ version: "1.0.0", candidate: true, commit: "0".repeat(40), schema_version: "0003", archive_sha256: "a".repeat(64) });
+    expect(rep.release).toEqual({ version: "1.0.0", candidate: true, candidate_number: 1, commit: "0".repeat(40), schema_version: "0003", archive_sha256: "a".repeat(64) });
     expect(rep.schema_version).toBe("0003");
     expect(rep.configuration_digest).toMatch(/^[0-9a-f]{64}$/);
     expect(rep.files.length).toBe(release().files.size);

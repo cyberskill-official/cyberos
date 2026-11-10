@@ -5,7 +5,7 @@ import type { Check } from "./verify.mjs";
 export declare const DIAGNOSTICS_FORMAT: string;
 export declare class DiagnosticsError extends Error {}
 export type Diagnostics = {
-  format: string; release_named: { version: string; candidate: boolean; schema_version?: string }; installed_release: string;
+  format: string; release_named: { version: string; candidate: boolean; candidate_number?: number; schema_version?: string }; installed_release: string;
   schema_version: string; configuration_digest: string; checks: Check[];
 };
 export declare function diagnose(db: QueryDb, opts: { manifest: Manifest; migrations: Migration[]; catalog: readonly DeclaredEntry[]; values: Record<string, string>; signIn?: Check }): Promise<Diagnostics>;

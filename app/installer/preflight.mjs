@@ -202,6 +202,11 @@ export function verifyRelease(archive, signature, signer) {
   files.delete("release.json");
   if (!manifest || typeof manifest !== "object" || manifest.format !== FORMAT || typeof manifest.version !== "string" || !VERSION.test(manifest.version))
     throw new PreflightError(`release.json is not a ${FORMAT} manifest with a version`);
+  // a candidate names its number N (sdd-vX.Y.Z-candidate.N, DEC-247), a release names none
+  if (manifest.candidate === true) {
+    if (!Number.isInteger(manifest.candidate_number) || manifest.candidate_number < 1 || manifest.candidate_number > 999999)
+      throw new PreflightError("release.json marks a candidate without its candidate_number");
+  } else if (manifest.candidate !== false || "candidate_number" in manifest) throw new PreflightError("release.json is neither a release nor a numbered candidate");
   const entries = manifest.files;
   if (!Array.isArray(entries) || entries.some((f) => !f || typeof f !== "object" || typeof f.path !== "string")) throw new PreflightError("release.json lists no files");
   const listed = new Map();
@@ -254,6 +259,9 @@ export function tracedPaths(files) {
   }
   return out;
 }
+
+/** X.Y.Z for a release, X.Y.Z-candidate.N for candidate N: the version as its tag names it (DEC-247). */
+export const releaseName = (manifest) => manifest.version + (manifest.candidate ? `-candidate.${manifest.candidate_number}` : "");
 
 // ---------- version comparison ----------
 /** The release's migrations in order, as {version, name} ("migrations/0094_first_owner.sql" → 0094, first_owner). */

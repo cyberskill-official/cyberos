@@ -15,6 +15,7 @@ import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
 import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
+import { releaseName } from "./preflight.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
@@ -68,7 +69,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
   const ok = (step, detail) => steps.push({ step, result: "ok", detail, at: at() });
   const failed = (step, detail) => steps.push({ step, result: "failed", detail, at: at() });
   let actor, backup = null, flagOn = false, resumed = false;
-  const target = release.manifest.version;
+  const target = releaseName(release.manifest);   // a candidate with its number, as --target names it (DEC-247)
   // each run names its window: a later run resumes only the run it names (--resume), and clears only its own window
   const runId = resume ?? randomUUID().slice(0, 8);
   const reason = `upgrade to sdd ${target}, run ${runId}`;
