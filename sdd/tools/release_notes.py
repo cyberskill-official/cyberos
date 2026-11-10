@@ -13,7 +13,8 @@ The note states facts from the logs and git only; it adds no text of its own:
     as written in tasks.md, the binding row and the completion row; a task that a commit subject in the range names,
     or whose completion row was added in the range, but that no row binds to a commit in the range is listed as
     UNBOUND — never omitted;
-  - decisions: DEC rows added to decisions.md in the range (id, time, the row's bold title or its first words);
+  - decisions: DEC rows added to decisions.md in the range, by id and time only, never their title or other text
+    (DEC-246: every release ships the note, and a decision row may name a person, an address or an internal choice);
   - migrations: files added under the migrations directory in the range, with SHA-256 at <to>;
   - open items closed: `resolves:<id>` tokens in rows added to either log in the range;
   - schema digest: SHA-256 of the committed schema snapshot at <to>, when one exists (plan §3.1).
@@ -31,6 +32,8 @@ MIGRATIONS = CFG["implementation"]["migrations"].strip("/")
 SNAPSHOT = CFG["implementation"]["schema_snapshot"].strip("/")   # "" = no schema dump to compare (sdd.toml)
 TASK_ID = r"(?:T-[A-Z]+\d*-\d+[a-z]?|RW-[A-Z]+-\d+)"
 TITLE_WIDTH = 160
+DEC_ID = re.compile(r"DEC-\d+")
+STAMP = re.compile(r"\d{4}-\d\d-\d\d(?: \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?)?")
 
 
 def git(*args, check=True):
@@ -86,11 +89,6 @@ def task_titles(text):
             cells = sdd_config.cells(line)
             out.setdefault(m.group(1), cells[1] if len(cells) > 1 else "")
     return out
-
-
-def decision_title(cell):
-    m = re.search(r"\*\*(.+?)\*\*", cell)
-    return clip(m.group(1) if m else cell)
 
 
 def build(start, end, ledger_rev=None, label=None):
@@ -188,11 +186,9 @@ def build(start, end, ledger_rev=None, label=None):
     o.append("")
     o.append(f"## Decisions recorded in the range ({len(added_dec)})")
     o.append("")
-    for rid in added_dec:
-        cells, line = dec_b[rid]
-        gate = re.search(r"gate:[12]\s+verdict:\w+(?:\s+subject:[0-9a-f]{7,40})?(?:\s+scope:\S+)?", line)
-        o.append(f"- {rid} ({cells[1] if len(cells) > 1 else ''}): {decision_title(cells[2] if len(cells) > 2 else '')}"
-                 + (f" — `{gate.group(0)}`" if gate else ""))
+    for rid in added_dec:   # id and time only (DEC-246): the time cell's leading timestamp, never the text after it
+        t = STAMP.match(dec_b[rid][0][1].strip() if len(dec_b[rid][0]) > 1 else "")
+        o.append(f"- {rid if DEC_ID.fullmatch(rid) else '(an id that is not DEC-nnn)'} ({t.group(0) if t else '—'})")
     if not added_dec: o.append("None.")
     o.append("")
     o.append(f"## Migrations added in the range ({len(migs)})")
