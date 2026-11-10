@@ -41,8 +41,8 @@ export function parseSigner(line) {
 }
 
 /**
- * The pinned signer's key line from installer/signer.pub (comment lines skipped): DEC-185's candidate-only key until
- * the release key of T-DIST01-12 replaces it. A file with no key line refuses every release here.
+ * The pinned signer's key line from installer/signer.pub (comment lines skipped): the SDD release key of T-DIST01-12
+ * (DEC-242). A file with no key line refuses every release here.
  */
 export function pinnedSigner(file = PINNED_SIGNER_FILE) {
   let text;
