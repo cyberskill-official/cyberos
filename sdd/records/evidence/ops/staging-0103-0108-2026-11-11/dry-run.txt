@@ -1,0 +1,23 @@
+GUARD PASSED: HEAD 996f2a5f00c54d566952208c211679fb667adc0c; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+4f1cbfbded19211903550e28375dc769bc918555b803c64dcca649d5239df71d  0103_generated_scope_approver.sql
+d4e988697a194b4006338dce6d6e773ade4d1b1aba54fab0884cff284d0994a0  0104_contract_approver.sql
+2aaacb2373bd7258295dfba2a650f6cabb71a2da4f002ceccad70fef57d61ab1  0105_pause_reaches_requests.sql
+387cfafe06f7a4b4776a2027f7a0af23433349b7b25b0affcbef5da8958ade8d  0106_discard_proposal.sql
+5cb11f6596dc09f6f566bb7a531c966540b1eb05b4cc8d18d681a778ded4a6a3  0107_proof_on_delivery_page.sql
+48151b813967f97f6f8c347982f353631d6cfb717762ba62bb6ef88f4e88bef8  0108_attestation_listing.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0103_generated_scope_approver.sql
+ • 0104_contract_approver.sql
+ • 0105_pause_reaches_requests.sql
+ • 0106_discard_proposal.sql
+ • 0107_proof_on_delivery_page.sql
+ • 0108_attestation_listing.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 6/6 reviewed files
