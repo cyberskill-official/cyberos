@@ -10,9 +10,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { OWNER_RECOVERY_REFUSALS, main, parseArgs } from "../../installer/cli.mjs";
 import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
-import { U, seed } from "../db";
+import { AUTH_STAND_IN, U, seed } from "../db";
 import { installed } from "./_installed";
-import { DB_PASSWORD, SECRET_NAMES, configFile, scanReports, tmp, values, world } from "./_world";
+import { DB_PASSWORD, SECRET_NAMES, VERCEL_TOKEN_FIXTURE, configFile, scanReports, tmp, values, world } from "./_world";
 
 const NEW_OWNER = "new.owner@example.org";
 const REASON = "The owner left on 2026-11-01; their account is closed";
@@ -22,6 +22,7 @@ const line = (o: { email?: string; operator?: string; reason?: string } = {}) =>
 /** A world whose database is PGlite with every migration applied, S present unless `owner` is false (S's email inside the domain). */
 async function pglite({ owner = true } = {}) {
   const db = await installed();
+  await db.exec(AUTH_STAND_IN);   // start_owner_recovery reads the current owner's auth account (none here: the users row's email stands)
   if (owner) { await seed(db); await db.query(`update users set email = 'owner@example.org' where id = $1`, [U.stephen]); }
   const w = world();
   w.io.connect = () => {
@@ -76,6 +77,17 @@ describe("recover-owner: refused before any connection (exit 1, nothing written)
     expect(existsSync(report)).toBe(false);
     expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) }).toEqual(before);
   });
+  it("a report the secret scan would refuse (an email that carries a configured secret): nothing recorded, no connection", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) };
+    expect(await main([...line({ email: `${VERCEL_TOKEN_FIXTURE}@example.org` }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(w.output()).toMatch(/refused: the report would carry the value of VERCEL_TOKEN\b.*; nothing was recorded/);
+    expect(secretsIn(w.output())).toEqual([]);
+    expect([w.calls.connect, w.calls.fetch.length]).toEqual([0, 0]);
+    expect(existsSync(report)).toBe(false);
+    expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) }).toEqual(before);
+  });
   it("a report path that exists already", async () => {
     const { w } = await pglite();
     const dir = tmp(); const report = join(dir, "recover-owner-report.json"); writeFileSync(report, "earlier\n");
@@ -111,6 +123,24 @@ describe("recover-owner on an installation with an S (PGlite, every migration)",
     expect(s.findings).toEqual([]);
     // the one write is the function call: no statement of the installer writes a table itself
     expect(w.calls.queries.filter((q) => /^\s*(insert|update|delete|truncate)\b/i.test(q))).toEqual([]);
+  });
+
+  it("the report cannot be written after the call: it says the owner recovery IS recorded, with its time and expiry, never the email; exit 1", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    const connect = w.io.connect!;
+    w.io.connect = (...a: Parameters<typeof connect>) => {   // the report path is taken by someone else while the database records it
+      const c = connect(...a) as unknown as { query: (sql: string, p?: unknown[]) => Promise<unknown> };
+      return { ...c, query: async (sql: string, p?: unknown[]) => { const r = await c.query(sql, p); if (/start_owner_recovery/.test(sql)) writeFileSync(report, "taken\n"); return r; } } as never;
+    };
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    const [d] = await rows(db, `select to_jsonb(decided_at) #>> '{}' as at, to_jsonb(decided_at + interval '${OWNER_RECOVERY_DAYS} days') #>> '{}' as until, email from installation_decisions`);
+    expect(d.email).toBe(NEW_OWNER);   // recorded
+    expect(w.output()).toContain(`the owner recovery IS recorded (decision at ${d.at}, pending until ${d.until}); diagnostics show it`);
+    expect(w.output()).toMatch(/failed: report: .*already exists/);
+    expect(w.output()).not.toContain(NEW_OWNER);
+    expect(secretsIn(w.output())).toEqual([]);
+    expect(readFileSync(report, "utf8")).toBe("taken\n");
   });
 
   it("a second command replaces the first: only the latest email is pending", async () => {

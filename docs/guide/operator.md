@@ -236,23 +236,27 @@ their account) do you, the operator, start an owner recovery with the same confi
 node installer/cli.mjs recover-owner --email new.owner@example.org --operator "Your Name" --reason "The owner left on 2026-11-01; their account is closed" --config install.env
 ```
 
-`--email` is the new owner's address, inside `GOOGLE_WORKSPACE_DOMAIN`; `--operator` is your name, recorded as given;
-`--reason` says why, because the command cannot check that the owner is lost. `--report FILE` names the report (default
-`recover-owner-report.json`; never overwritten). It runs the same preflight as install, with no connection before it passes,
-and is refused before connecting for an address outside the sign-in domain or an operator or reason that carries a configured
-secret; the database refuses the current owner's own address, and an installation that has never had an owner (there the first
-owner signs in with `FIRST_OWNER_EMAIL`, and a wrong one is corrected by installing again). Exit codes: 0 recorded, 1 refused or
-failed (`refused: …` means nothing was changed), 2 a wrong command line.
+`--email` is the new owner's address, inside `GOOGLE_WORKSPACE_DOMAIN`; `--operator` is your name, recorded as given; `--reason`
+says why, because the command cannot check that the owner is lost. `--report FILE` names the report (default
+`recover-owner-report.json`; never overwritten). It takes no release, so it checks no archive or signature and no tool versions;
+before it connects it checks that the installer's dependencies are installed, that no ambient variable would change the database
+connection or its certificate checks (as install refuses them), that the report file does not exist yet and its folder can be
+written, and the configuration, and it is refused there for an address outside the sign-in domain, an operator or reason that
+carries a configured secret, or a report that would carry one; the database refuses the current owner's own address, and an
+installation that has never had an owner (there the first owner signs in with `FIRST_OWNER_EMAIL`, and a wrong one is corrected
+by installing again). Exit codes: 0 recorded, 1 refused or failed (`refused: …` means nothing was changed), 2 a wrong command
+line.
 
-The command changes no role by itself. It records a pending owner recovery and a decision with the time, your name, the
-reason and the email, and writes the report (no secret is in it). The new owner then signs in to the application with Google,
-with exactly that address: that sign-in admits them if they were not admitted, makes them the organization owner and ends the
-former owner's role in one step, recorded as a decision. Their account must be a Google sign-in verified for that address, with
-no password and no other sign-in method; any other sign-in changes nothing. The pending owner recovery lapses seven days after
-the command; run the command again to start a new one. A wrong address is replaced by running the command again with the right
-one (only the latest is honoured); an owner who can still sign in cancels it on the administration screen ("Owner recovery"),
-or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its email. It
-grants nothing else: the people who may record rule overrides keep that right until the new owner changes it.
+The command changes no role by itself. It records a pending owner recovery and a decision with the time, your name, the reason
+and the email, and writes the report (no secret is in it). If the report cannot be written after that, the command says the
+owner recovery is recorded and prints its time and expiry; diagnostics show it. The new owner then signs in to the application
+with Google, with exactly that address: that sign-in admits them if they were not admitted, makes them the organization owner
+and ends the former owner's role in one step, recorded as a decision. Their account must be a Google sign-in verified for that
+address, with no password and no other sign-in method; any other sign-in changes nothing. The pending owner recovery lapses
+seven days after the command; run the command again to start a new one. A wrong address is replaced by running the command again
+with the right one (only the latest is honoured); an owner who can still sign in cancels it on the administration screen ("Owner
+recovery"), or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
+email. It grants nothing else: the people who may record rule overrides keep that right until the new owner changes it.
 
 ## 6. Upgrade
 

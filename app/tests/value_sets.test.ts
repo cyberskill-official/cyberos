@@ -14,7 +14,7 @@ import { GATE1_OVERRIDE_RULES, GATE2_OVERRIDE_RULES, OVERRIDE_RULES } from "@/do
 import { FAILURE_REASONS } from "@/domain/connector";
 import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
 import { PROPOSAL_STATUSES } from "@/domain/discovery";
-import { INSTALLATION_DECISION_METHODS } from "@/domain/membership";
+import { HANDOVER_REFUSALS, INSTALLATION_DECISION_METHODS } from "@/domain/membership";
 import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
@@ -62,6 +62,30 @@ describe("a value set is declared once: the app's lists equal the database's (DE
     expect(() => declared("no_such_rules()")).toThrow(/declares no value set/);
     expect(drift("connector_fail/p_reason", FAILURE_REASONS.filter((r) => r !== "assurance_unmet")).missingInApp).toEqual(["assurance_unmet"]);
     expect(() => declared("connector_fail/p_nothing")).toThrow(/declares no value set/);   // a parameter that function does not list
+  });
+});
+
+// REQ-DIST-14 (AC-64; DEC-248 clause 4): every reason the handover can return has its sentence, and every sentence a reason. Read
+// from the functions as the snapshot holds them: hand_over_org_admin's and move_org_admin's own refusals, and the identity checks'
+// reasons (owner_identity_refusal's return values), which move_org_admin passes on.
+describe("the handover's refusals equal the reasons its functions return (AC-64)", () => {
+  const body = (fn: string, text = snapshot) => {
+    const at = text.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}(`);
+    if (at < 0) throw new Error(`the schema snapshot defines no function ${fn}`);
+    return text.slice(at, text.indexOf("$function$;", at));
+  };
+  const reasons = (text = snapshot) => [...new Set([
+    ...[...`${body("hand_over_org_admin", text)}${body("move_org_admin", text)}`.matchAll(/'reason', '([a-z-]+)'/g)].map((m) => m[1]),
+    ...[...body("owner_identity_refusal", text).matchAll(/return '([a-z-]+)'/g)].map((m) => m[1]),
+  ])].sort();
+  it("HANDOVER_REFUSALS", () => {
+    expect(reasons().length).toBeGreaterThan(5);
+    expect(Object.keys(HANDOVER_REFUSALS).sort()).toEqual(reasons());
+  });
+  it("a seeded new reason is seen", () => {
+    const seeded = snapshot.replace("'reason', 'self'", "'reason', 'self-again'");
+    expect(reasons(seeded)).toContain("self-again");
+    expect(reasons(seeded)).not.toEqual(Object.keys(HANDOVER_REFUSALS).sort());
   });
 });
 

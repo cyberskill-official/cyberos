@@ -71,14 +71,16 @@ export function OwnerHandover({ users }: { users: AdminUser[] }) {
   );
 }
 
-/** S cancels the pending owner recovery (REQ-DIST-15, AC-65; migration 0111): recorded as a decision with S and the time; the
- *  refreshed page then shows none pending. */
-export function OwnerRecoveryCancel({ email }: { email: string }) {
+/** S cancels the pending owner recovery the screen shows, named by its decision id (REQ-DIST-15, AC-65; migration 0111): recorded
+ *  as a decision with S and the time; the refreshed page then shows none pending. When the operator replaced it meanwhile the
+ *  server refuses (`replaced`), nothing is cancelled, and the page is refreshed to show the one pending now. */
+export function OwnerRecoveryCancel({ decisionId, email }: { decisionId: string; email: string }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
       <button aria-label={`Cancel the owner recovery naming ${email}`} disabled={busy}
-        onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", body: {} }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`)}>Cancel the owner recovery</button>
+        onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", body: { decisionId } }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`,
+          { refreshAfter: (r) => r.data?.reason === "replaced" })}>Cancel the owner recovery</button>
       {region}
     </div>
   );

@@ -361,10 +361,13 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
     await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id]);
     return id;
   };
-  it("a second current row for the same person is refused by the index", async () => {
+  // local only, as the next test: 0110's org_admins_one_current (one current row in all) refuses the same insert, so it is dropped
+  // inside the rolled-back transaction and the refusal must name this index: without org_admins_current_uq the insert succeeds
+  it.skipIf(REMOTE)("a second current row for the same person is refused by the index", async () => {
     await withRollback(db, async () => {
+      await db.exec(`drop index org_admins_one_current`);   // rolled back with the rest
       const id = await someone("twice.admin@first-owner.example.test");
-      await expect(db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id])).rejects.toThrow(/org_admins_current_uq|duplicate key|unique/);
+      await expect(db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id])).rejects.toThrow(/org_admins_current_uq/);
     });
   });
   // local only: the block is run after dropping the index inside a rolled-back transaction, which a shared remote database should not go through
@@ -511,6 +514,16 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
     });
   });
 
+  it("the one move refuses the current owner as the new owner (already-owner) and changes nothing", async () => {
+    // hand_over_org_admin refuses oneself first (self) and there is one current owner, so this answer is move_org_admin's own
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const before = await world();
+      expect(await rpc("move_org_admin", [s, "handover", s, randomUUID()])).toEqual({ status: "refused", reason: "already-owner" });
+      expect(await world()).toEqual(before);
+    });
+  });
+
   it("a second current S row is refused by the index over all current rows", async () => {
     await withRollback(db, async () => {
       const other = await admitted("second.owner");
@@ -566,7 +579,8 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
   const start = (email: string, operator = "Pat Operator", reason = "The owner left; their account is closed", req: string = randomUUID()) =>
     rpc("start_owner_recovery", [email, operator, reason, req]);
   const recover = (actor: string, req: string = randomUUID()) => rpc("recover_owner", [actor, req]);
-  const cancel = (actor: string, req: string = randomUUID()) => rpc("cancel_owner_recovery", [actor, req]);
+  /** A cancel of the pending owner recovery named by its decision id (any id when nothing is pending). */
+  const cancel = (actor: string, decisionId: unknown = randomUUID(), req: string = randomUUID()) => rpc("cancel_owner_recovery", [actor, decisionId, req]);
   const handOver = (to: string, actor: string) => rpc("hand_over_org_admin", [to, actor, randomUUID()]);
   const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
   const emailOf = async (id: string) => (await db.query<{ email: string }>(`select lower(email) as email from auth.users where id = $1`, [id])).rows[0].email;
@@ -628,7 +642,8 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       for (const k of ["owners", "users", "memberships", "god", "logged"] as const) expect(after[k], k).toEqual(before[k]);
       expect(await currentOwner()).toEqual([s]);
       // the administration screen's read (S only) shows it with its expiry; the diagnostics read shows time and method, never the email
-      expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: true, email, started_at: r.started_at, expires_at: r.expires_at });
+      expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: true, decision_id: r.decision_id, email, started_at: r.started_at, expires_at: r.expires_at,
+        operator: "Pat Operator", reason: "The owner left; their account is closed" });
       await db.exec("savepoint view");
       await expect(rpc("owner_recovery_view", [heir])).rejects.toThrow(/ERR_FORBIDDEN/);
       await db.exec("rollback to savepoint view");
@@ -648,6 +663,18 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       for (const op of ["", "   ", "x".repeat(201)]) expect(await start(unique("x"), op)).toEqual({ status: "refused", reason: "malformed-operator" });
       for (const why of ["", "  ", "x".repeat(1001)]) expect(await start(unique("x"), "Op", why)).toEqual({ status: "refused", reason: "malformed-reason" });
       expect(await start(` ${ownerEmail.toUpperCase()} `)).toEqual({ status: "refused", reason: "current-owner" });
+      expect(await world()).toEqual(before);
+    });
+  });
+
+  it("refused for the current owner's present address when their auth account's email has changed since the users row was written", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const present = unique("renamed.owner");   // the address the recovered sign-in would match: the auth account's
+      expect((await db.query(`update auth.users set email = $2 where id = $1 returning id`, [s, present])).rows).toHaveLength(1);
+      expect((await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email).not.toBe(present);
+      const before = await world();
+      expect(await start(` ${present.toUpperCase()} `)).toEqual({ status: "refused", reason: "current-owner" });
       expect(await world()).toEqual(before);
     });
   });
@@ -742,12 +769,12 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       const heir = await signedIn("heir"); const member = await signedIn("member", { admitted: true });
       expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
       const email = await emailOf(heir);
-      await start(email);
+      const started = await start(email);
       const before = await world();
-      for (const who of [member, heir, randomUUID()]) expect(await cancel(who)).toEqual({ status: "refused", reason: "not-owner" });
+      for (const who of [member, heir, randomUUID()]) expect(await cancel(who, started.decision_id)).toEqual({ status: "refused", reason: "not-owner" });
       expect(await world()).toEqual(before);
       const req = randomUUID();
-      const r = await cancel(s, req);
+      const r = await cancel(s, started.decision_id, req);
       expect(r).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
       const after = await world();
       expect(added(before, after)).toEqual([expect.objectContaining({ id: r.decision_id, method: "owner-recovery-cancelled",
@@ -757,8 +784,22 @@ describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owne
       expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: false });
       expect(await recover(heir)).toEqual({ status: "nothing" });
       expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
-      expect(await cancel(s, req)).toEqual(r);   // a retry of the same request replays the answer
+      expect(await cancel(s, started.decision_id, req)).toEqual(r);   // a retry of the same request replays the answer
       const { logged: _l, ...a } = after; const { logged: _l2, ...b } = await world(); expect(b).toEqual(a);
+    });
+  });
+
+  it("a cancel names the one it means: the one shown, replaced by the operator meanwhile, is refused as replaced and nothing is cancelled", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const shown = await start(unique("shown")); const now = await start(unique("now"));
+      const before = await world();
+      expect(await cancel(s, shown.decision_id)).toEqual({ status: "refused", reason: "replaced" });
+      expect(await cancel(s, null)).toEqual({ status: "refused", reason: "replaced" });   // naming none is not naming this one
+      expect(await world()).toEqual(before);
+      expect(await pending()).toMatchObject({ decision_id: now.decision_id });
+      expect(await cancel(s, now.decision_id)).toMatchObject({ status: "cancelled" });
+      expect(await pending()).toMatchObject({ email: null });
     });
   });
 

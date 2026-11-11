@@ -43,19 +43,24 @@ export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-
 // when it is replaced by a second command, cancelled by the current S, ended by a handover or used by the named person's verified
 // sign-in. No route starts one.
 export const OWNER_RECOVERY_DAYS = 7;
-export type OwnerRecoveryView = { pending: false } | { pending: true; email: string; started_at: string; expires_at: string };
+/** The pending owner recovery as S's screen reads it: the decision that recorded it (the cancel names it), the email, the times,
+ *  and the operator and reason the command recorded (operator-typed text). */
+export type OwnerRecoveryView = { pending: false }
+  | { pending: true; decision_id: string; email: string; started_at: string; expires_at: string; operator: string; reason: string };
 /** The cancel's refusals, each naming its state; the sentence for each is here, the route reads it. */
 export const OWNER_RECOVERY_CANCEL_REFUSALS = {
   "not-owner": "Only the current organization owner can cancel an owner recovery",
   none: "No owner recovery is pending",
   lapsed: "The owner recovery has already lapsed; nothing is pending",
+  replaced: "The operator replaced that owner recovery with a new one, which is still pending; check the one shown now and cancel it if you did not expect it",
 } as const;
 export type OwnerRecoveryCancelRefusal = keyof typeof OWNER_RECOVERY_CANCEL_REFUSALS;
 export type OwnerRecoveryCancelResult =
   | { status: "cancelled"; method: "owner-recovery-cancelled"; decision_id: string; decided_at: string }
   | { status: "refused"; reason: OwnerRecoveryCancelRefusal };
-export const cancelOwnerRecovery = (db: SupabaseClient, a: { actorId: string; requestId: string }) =>
-  call<OwnerRecoveryCancelResult>(db, "cancel_owner_recovery", { p_actor: a.actorId, p_request_id: a.requestId });
+/** Cancels the pending owner recovery the screen showed, named by its decision id: another one pending is refused as `replaced`. */
+export const cancelOwnerRecovery = (db: SupabaseClient, a: { actorId: string; decisionId: string; requestId: string }) =>
+  call<OwnerRecoveryCancelResult>(db, "cancel_owner_recovery", { p_actor: a.actorId, p_decision_id: a.decisionId, p_request_id: a.requestId });
 /** The sign-in callback's recovered sign-in: `nothing` for every sign-in a pending owner recovery does not name, whatever the reason. */
 export type RecoverOwnerResult =
   | { status: "moved"; method: "owner-recovery-sign-in"; from_user_id: string | null; to_user_id: string; decision_id: string; decided_at: string }

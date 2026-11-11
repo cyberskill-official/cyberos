@@ -130,7 +130,7 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the pending owner recovery and its email, read inside the owner-recovery functions; reads installation_settings" },
   { kind: "function", object: "public.start_owner_recovery(text, text, text, uuid)", since: "0111",
     reason: "the operator's installer command only (with the database credentials); no route or client starts an owner recovery" },
-  { kind: "function", object: "public.cancel_owner_recovery(uuid, uuid)", since: "0111",
+  { kind: "function", object: "public.cancel_owner_recovery(uuid, uuid, uuid)", since: "0111",
     reason: "S's cancel, called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.recover_owner(uuid, uuid)", since: "0111",
     reason: "the recovered sign-in, called by the sign-in callback as the service role; a client call would choose its own actor" },

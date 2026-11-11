@@ -2729,30 +2729,32 @@ end $function$;
 GRANT EXECUTE ON FUNCTION public.cancel_inference_job(p_job uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- cancel_owner_recovery
-CREATE OR REPLACE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_request_id uuid)
+CREATE OR REPLACE FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-declare v_resp jsonb; v_email text; v_id uuid; v_at timestamptz;
+declare v_resp jsonb; v_email text; v_pending uuid; v_id uuid; v_at timestamptz;
 begin
   perform maintenance_guard();
   lock table installation_settings in exclusive mode;
   v_resp := replay(p_request_id, 'cancel_owner_recovery', p_actor); if v_resp is not null then return v_resp; end if;
   if not is_org_admin(p_actor) then return jsonb_build_object('status', 'refused', 'reason', 'not-owner'); end if;
-  select email into v_email from owner_recovery_pending();
+  select email, decision_id into v_email, v_pending from owner_recovery_pending();
   if v_email is null then
     return jsonb_build_object('status', 'refused', 'reason',
       case when exists (select 1 from installation_settings where owner_recovery_email is not null) then 'lapsed' else 'none' end);
   end if;
+  -- the one the screen showed, or none: a cancel never ends an owner recovery its sender has not seen
+  if v_pending is distinct from p_decision_id then return jsonb_build_object('status', 'refused', 'reason', 'replaced'); end if;
   insert into installation_decisions (method, actor_id, email, request_id) values ('owner-recovery-cancelled', p_actor, v_email, p_request_id)
     returning id, decided_at into v_id, v_at;
   update installation_settings set owner_recovery_email = null, owner_recovery_started_at = null, owner_recovery_decision_id = null, updated_at = now() where id = 1;
   return log_and_return(p_request_id, 'cancel_owner_recovery', p_actor, jsonb_build_object('status', 'cancelled',
     'method', 'owner-recovery-cancelled', 'decision_id', v_id, 'decided_at', v_at));
 end $function$;
-GRANT EXECUTE ON FUNCTION public.cancel_owner_recovery(p_actor uuid, p_request_id uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.cancel_owner_recovery(p_actor uuid, p_decision_id uuid, p_request_id uuid) TO service_role;
 
 -- canonical_sha256
 CREATE OR REPLACE FUNCTION public.canonical_sha256(p jsonb)
@@ -5289,7 +5291,9 @@ AS $function$
 declare v jsonb;
 begin
   if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN' using errcode = 'P0001'; end if;
-  select jsonb_build_object('pending', true, 'email', email, 'started_at', started_at, 'expires_at', expires_at) into v from owner_recovery_pending();
+  select jsonb_build_object('pending', true, 'decision_id', p.decision_id, 'email', p.email, 'started_at', p.started_at, 'expires_at', p.expires_at,
+           'operator', d.operator, 'reason', d.reason) into v
+  from owner_recovery_pending() p join installation_decisions d on d.id = p.decision_id;
   return coalesce(v, jsonb_build_object('pending', false));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.owner_recovery_view(p_actor uuid) TO service_role;
@@ -7661,7 +7665,8 @@ begin
   if v_op = '' or length(v_op) > 200 then return jsonb_build_object('status', 'refused', 'reason', 'malformed-operator'); end if;
   if v_reason = '' or length(v_reason) > 1000 then return jsonb_build_object('status', 'refused', 'reason', 'malformed-reason'); end if;
   if not exists (select 1 from org_admins) then return jsonb_build_object('status', 'refused', 'reason', 'never-owned'); end if;
-  if exists (select 1 from org_admins a join users u on u.id = a.user_id where a.effective_to is null and lower(btrim(u.email)) = v_email) then
+  if exists (select 1 from org_admins a join users u on u.id = a.user_id left join auth.users au on au.id = a.user_id
+             where a.effective_to is null and v_email in (lower(btrim(u.email)), lower(btrim(au.email)))) then
     return jsonb_build_object('status', 'refused', 'reason', 'current-owner');
   end if;
   v_replaced := exists (select 1 from owner_recovery_pending());

@@ -133,7 +133,8 @@ export default async function AdminPage() {
             : <><p>An owner recovery is pending since {when(recovery.started_at)}: {recovery.email} becomes the organization owner at their next
                 verified sign-in, which ends your role. It lapses on {when(recovery.expires_at)}. A handover also ends it. If you did not expect
                 it, cancel it and ask your operator why it was started.</p>
-              <OwnerRecoveryCancel email={recovery.email} /></>}
+              <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p>
+              <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
         </Panel>
       </section>
       <Panel title="Rule overrides (who may record an override of a process rule)">

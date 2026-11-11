@@ -11,7 +11,7 @@ import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from 
 import { configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
-import { seed } from "../db";
+import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
 import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
@@ -49,7 +49,7 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
   it("shows a pending owner recovery by its time and method only, never its email", async () => {
     const db = await installed();
     expect((await run(db)).owner_recovery).toEqual({ pending: false });
-    await seed(db);
+    await seed(db); await db.exec(AUTH_STAND_IN);   // start_owner_recovery reads the owner's auth account
     const named = "recovered.marker@example.org";
     const r = (await db.query<{ r: { started_at: string; expires_at: string } }>(`select start_owner_recovery($1, 'Operator Marker', 'Reason Marker', gen_random_uuid()) as r`, [named])).rows[0].r;
     const d = await run(db);
