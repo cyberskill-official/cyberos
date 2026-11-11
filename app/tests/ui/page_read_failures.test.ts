@@ -1,0 +1,103 @@
+// REC-AUDIT-005 ui-server-1: how a page answers a signed-out visitor and a read that failed. The real pages render as server markup
+// against the PGlite-backed harness; a read is made to fail by naming its table or function in `broken` (the harness itself throws
+// on a query error, so the failure is stubbed here with the { data: null, error } a database outage gives supabase-js).
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+import { boot, as, state, serverMock, ctx, req, res } from "../api/_harness";
+import { U } from "../db";
+const broken = vi.hoisted(() => ({ table: "", rpc: "" }));
+vi.mock("@/db/server", () => {
+  const m = serverMock(); const error = { message: "connection terminated unexpectedly" };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a stand-in for the supabase-js query builder the pages chain
+  const failing: any = { select: () => failing, eq: () => failing, in: () => failing, is: () => failing, order: () => failing,
+    maybeSingle: async () => ({ data: null, error }), then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error }).then(ok) };
+  const wrap = <C extends { from: (t: string) => unknown; rpc: (fn: string, a: Record<string, unknown>) => Promise<unknown> }>(c: C) => ({ ...c,
+    from: (t: string) => (t === broken.table ? failing : c.from(t)),
+    rpc: async (fn: string, a: Record<string, unknown>) => (fn === broken.rpc ? { data: null, error } : c.rpc(fn, a)) });
+  return { ...m, transitionClient: () => wrap(m.transitionClient()), sessionClient: async () => wrap(await m.sessionClient()) };
+});
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
+import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
+import ProjectPage from "@/app/projects/[projectId]/page";
+import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import { GET as getDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the tests read its documented fields
+const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const NOT_FOUND = "NEXT_HTTP_ERROR_FALLBACK;404";
+/** The page's markup, or the digest of the interrupt it threw (notFound); any other error is thrown, as the error boundary gets it. */
+async function render(page: Promise<ReactElement> | ReactElement): Promise<{ html?: string; digest?: string }> {
+  try { return { html: renderToStaticMarkup(await page) }; }
+  catch (e) { const digest = (e as { digest?: string }).digest; if (!digest) throw e; return { digest }; }
+}
+const p = <T,>(x: T) => ({ params: Promise.resolve(x) });
+let draft: string; let conversation: string;
+
+beforeAll(async () => {
+  await boot();
+  draft = (await q("create_draft", [state.project, "Read failures", U.demo, randomUUID()])).draft_id;
+  conversation = (await q("start_conversation", [state.project, draft, "read failures", U.demo, randomUUID()])).conversation_id;
+});
+afterEach(() => { broken.table = ""; broken.rpc = ""; as(U.demo); });
+
+describe("draft and discovery pages: the shared gate, and a failed read is an error, not 'not found' (ui-server-1 #0, #1)", () => {
+  it("signed out: the sign-in prompt with its link, as on every other page", async () => {
+    as(null);
+    for (const page of [DraftPage(p({ projectId: state.project, draftId: draft })), DiscoveryPage(p({ projectId: state.project, conversationId: conversation }))]) {
+      const { html } = await render(page);
+      expect(html).toContain("Sign in to continue.");
+      expect(html).toContain('<a href="/auth/signin">');
+    }
+  });
+  it("a failed read of an existing draft or conversation reaches the error boundary", async () => {
+    as(U.demo);
+    broken.table = "drafts";
+    await expect(render(DraftPage(p({ projectId: state.project, draftId: draft })))).rejects.toThrow(/database error: connection terminated/);
+    broken.table = "conversations";
+    await expect(render(DiscoveryPage(p({ projectId: state.project, conversationId: conversation })))).rejects.toThrow(/could not be read: connection terminated/);
+  });
+  it("a missing or malformed id still answers 404, and the draft API answers a malformed id 404 and a failed read 500", async () => {
+    as(U.demo);
+    for (const id of [randomUUID(), "not-a-uuid"]) {
+      expect((await render(DraftPage(p({ projectId: state.project, draftId: id })))).digest).toBe(NOT_FOUND);
+      expect((await render(DiscoveryPage(p({ projectId: state.project, conversationId: id })))).digest).toBe(NOT_FOUND);
+    }
+    expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: "not-a-uuid" })))).status).toBe(404);
+    broken.table = "drafts";
+    expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(500);
+  });
+});
+
+describe("a failed view read reaches the error boundary; a malformed id is 404 (ui-server-1 #2)", () => {
+  it("the page throws to app/error.tsx (retry and a way home) instead of a bare 'Something went wrong.' with 200", async () => {
+    as(U.demo);
+    broken.rpc = "project_view";
+    await expect(render(ProjectPage(p({ projectId: state.project })))).rejects.toThrow("page view read failed");
+  });
+  it("a project id that is no UUID answers 404, like a missing one", async () => {
+    as(U.demo);
+    expect((await render(ProjectPage(p({ projectId: "not-a-uuid" })))).digest).toBe(NOT_FOUND);
+  });
+});
+
+describe("package page: a failed optional read is said, not shown as empty (ui-server-1 #4)", () => {
+  it("deliveries, handoffs and the project's drafts each say they are unavailable; the handoff panel and its export stay", async () => {
+    as(U.demo);
+    const pkg = (await q("create_package", [state.project, "Optional reads", U.stephen, randomUUID()])).package_id;
+    const page = () => render(PackagePage(p({ projectId: state.project, packageId: pkg })));
+    const ok = (await page()).html!;
+    for (const t of ["deliveries are unavailable", "handoffs are unavailable", "drafts are unavailable"]) expect(ok).not.toContain(t);
+    broken.rpc = "package_deliveries";
+    expect((await page()).html).toContain("The deliveries are unavailable right now.");
+    broken.rpc = "package_handoffs";
+    const ho = (await page()).html!;
+    expect(ho).toContain("The handoffs are unavailable right now; you can still export a new one.");
+    expect(ho).toContain("Agent handoffs");
+    broken.rpc = "project_view";
+    expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
+  });
+});

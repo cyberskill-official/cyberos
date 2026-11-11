@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
-import type { SaveResult } from "@/domain/drafts";
-import { api } from "@/ui/api";
+import { useEffect, useRef, useState } from "react";
+import type { DraftContent, SaveResult } from "@/domain/drafts";
+import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
-import { saveOutcome, unsavedKey } from "@/ui/outcomes";
+import { intentRequest, saveOutcome, unsavedKey } from "@/ui/outcomes";
 import { ConflictState } from "./ConflictState";
 
 // Unsaved text survives failures (REQ-J02-04; spec section 13; REC-AUDIT-004 F-097): every save outcome is a visible state, and the
@@ -15,26 +15,59 @@ const store = {
   del: (k: string) => { try { sessionStorage.removeItem(k); } catch { /* unavailable */ } },
 };
 
-export function DraftEditor({ projectId, draftId, initialVersion, initialContent }: {
+/** What "Re-apply mine on top of current" saves (REC-AUDIT-005 db-discovery-ai-1#3): the text in the box when it was edited after
+ *  the conflict appeared, else the contribution the conflict kept ("yours"). `atConflict` is the box's text when the conflict
+ *  appeared, null when the box no longer held the text that was sent (typed while the save was in flight). Throws on invalid JSON. */
+export const keptContent = (text: string, atConflict: string | null, yours: DraftContent): { content: DraftContent; edited: boolean } =>
+  text === atConflict ? { content: yours, edited: false } : { content: JSON.parse(text) as DraftContent, edited: true };
+
+export function DraftEditor({ projectId, draftId, initialVersion, initialContent, initialConflict = null }: {
   projectId: string; draftId: string; initialVersion: number; initialContent: Record<string, unknown>;
+  /** The viewer's save conflict still to reconcile, read by the page (readDraft): opened from the resume queue, another tab or a
+   *  later visit, the page shows it as the tab that saved did (REC-AUDIT-005 db-discovery-ai-1#0). */
+  initialConflict?: Extract<SaveResult, { status: "conflict" }> | null;
 }) {
   const saved = JSON.stringify(initialContent, null, 2);
   const [version, setVersion] = useState(initialVersion);
   const [text, setText] = useState(saved);
   const [recovered, setRecovered] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
+  const [conflict, setConflict] = useState(initialConflict);
   const s = useActionStatus();
   const key = unsavedKey(draftId);
+  // busy while a save is in flight (a double click saved twice on one version and reported the user's own save as a conflict);
+  // one request id per intent (this draft, this version, this content), reused after an unanswered save, so save_draft replays
+  // the save that did happen instead of recording it again as a conflict (REC-AUDIT-005 db-discovery-ai-1#1, #2)
+  const [saving, setSaving] = useState(false);
+  const intent = useRef<{ key: string; id: string } | null>(null);
+  const typed = useRef(saved);                      // the box's text now, for a save's answer that arrives after an await
+  const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
   useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
-  const edit = (v: string) => { setText(v); store.set(key, v); };
+  const put = (v: string) => { setText(v); typed.current = v; };
+  const edit = (v: string) => { put(v); store.set(key, v); };
 
-  async function save(expectedVersion: number, content: Record<string, unknown>) {
-    const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: crypto.randomUUID() }, "PUT").catch(() => null);
-    const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
-    if (o.kind === "conflict") { setConflict(o.conflict); s.fail("Not saved: someone saved a newer version (both are shown below)."); return; }
-    if (o.kind === "message") { s.fail(o.message); return; }
-    store.del(key); setVersion(o.version); setConflict(null); s.say(`Saved as version ${o.version}`);
+  // `sent` is the box's text at the click; `shown`: put the saved content in the box when it is not what the box holds
+  async function save(expectedVersion: number, content: DraftContent, sent: string, shown = false) {
+    setSaving(true);
+    try {
+      intent.current = intentRequest(intent.current, JSON.stringify([draftId, expectedVersion, content]), rid);
+      const r = await api(`/api/v1/projects/${projectId}/drafts/${draftId}`, { expectedVersion, content, requestId: intent.current.id }, "PUT").catch(() => null);
+      const o = saveOutcome<Extract<SaveResult, { status: "conflict" }>>(r);
+      if (o.kind === "message") { s.fail(o.message); return; }   // no answer or a refusal: the same intent keeps its request id
+      intent.current = null;
+      if (o.kind === "conflict") { atConflict.current = typed.current === sent ? sent : null; setConflict(o.conflict); s.fail("Not saved: someone saved a newer version (both are shown below)."); return; }
+      // the kept copy goes only when it is the text that was saved: text typed while the save was in flight stays kept
+      if (store.get(key) === sent) store.del(key);
+      if (shown && typed.current === sent) put(JSON.stringify(content, null, 2));
+      setVersion(o.version); setConflict(null); s.say(`Saved as version ${o.version}`);
+    } finally { setSaving(false); }
+  }
+  function keepMine(yours: DraftContent, base: number) {
+    if (saving) return;
+    s.begin();
+    let k;
+    try { k = keptContent(text, atConflict.current, yours); } catch { s.fail("Content must be valid JSON"); return; }
+    setVersion(base); void save(base, k.content, text, !k.edited);
   }
 
   return (
@@ -42,15 +75,16 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       <p>Draft version {version}</p>
       {/* the notice in the status region, its buttons outside it, so they are not read out as part of it (PR #350 review N-6) */}
       <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
-      {recovered !== null && <p><button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
-        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
+      {/* both buttons leave with the choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
+      {recovered !== null && <p><button onClick={() => { s.begin(); put(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
+        <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full cs-mono" />
-      <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
+      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
       {s.region}
       {conflict && (
-        <ConflictState conflict={conflict}
-          onRetryOnCurrent={(cur) => { setVersion(cur.version); setText(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
-          onKeepMine={(yours) => { s.begin(); setVersion(conflict.current.version); void save(conflict.current.version, yours.content); }} />
+        <ConflictState conflict={conflict} busy={saving}
+          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version. The conflict stays in your queue until you save."); }}
+          onKeepMine={(yours) => keepMine(yours.content, conflict.current.version)} />
       )}
     </div>
   );

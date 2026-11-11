@@ -160,6 +160,9 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     // no remedy in the message: the code's what-to-do follows, once
     expect(refusalSentence(r(422, "UNPROCESSABLE", "finding 3 is already resolved; a resolution is never changed")))
       .toBe("Finding 3 is already resolved; a resolution is never changed; deal with what it names, then try again.");
+    // a FORBIDDEN reason is not followed by the approver/admin remedy, which names the wrong person for it (REC-AUDIT-005 domain-1#0)
+    expect(refusalSentence(r(403, "FORBIDDEN", "only the requester cancels its request")))
+      .toBe("Only the requester cancels its request; ask someone whose role allows it if this needs doing.");
   });
 
   it("the export-kind refusal shows no process id (review N1)", () => {
@@ -183,6 +186,16 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     const p = plain("approved under C-11 by DEC-045 per D-026 and U-06 (REQ-UI-02, C-05a)");
     expect(p.text).toBe("approved under the review by another member by a process rule per a process rule and a process rule");
     expect(p.refs).toEqual(["REQ-UI-02, C-05a", "C-11", "DEC-045", "D-026", "U-06"]);
+  });
+
+  // review round 1: only "finding F-n" was reworded, so "only the member who raised F-3 resolves it" showed "raised F-3"
+  it("plain() words every standalone finding number, and nothing that only contains one", () => {
+    expect(plain("only the member who raised F-3 or the approver resolves it").text).toBe("only the member who raised finding 3 or the approver resolves it");
+    expect(plain("finding F-12 is already resolved").text).toBe("finding 12 is already resolved");
+    expect(plain("criterion F-1 has no deciding check; see F-8.").text).toBe("criterion F-1 has no deciding check; see F-8.");   // a package's own ids stay as written
+    expect(readFileSync("src/ui/refusal.tsx", "utf8")).not.toMatch(/\(\?<[!=]/);   // no lookbehind: it does not parse on older Safari
+    expect(plain("REF-3, F-3a, F-x, AF-3 and X-F-3 stay").text).toBe("REF-3, F-3a, F-x, AF-3 and X-F-3 stay");
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "finding F-3 is already resolved"))).not.toMatch(/F-3/);
   });
 
   it("Plain moves the rule references of a server text into a detail", () => {

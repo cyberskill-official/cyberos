@@ -30,7 +30,8 @@ export type MirrorStores = { source: SourceStore; mirror: MirrorStore };
 
 export type MirrorStatus = "pending" | "mirrored" | "failed";
 export type ObjectRow = { sha256: string; size_bytes: number; mime: string; storage_path: string; mirror_status: MirrorStatus };
-export type Mismatch = { sha256: string; side: "source" | "mirror"; kind: "missing" | "size" | "hash"; detail: string; repaired: boolean };
+/** "unreadable": a read of that side failed or did not answer in time; the object is neither judged nor repaired that run. */
+export type Mismatch = { sha256: string; side: "source" | "mirror"; kind: "missing" | "size" | "hash" | "unreadable"; detail: string; repaired: boolean };
 export type ParityReport = {
   schema: "mirror-parity/1"; started_at: string; finished_at: string; store: string;
   source: { prefix: string; listed: number }; mirror: { prefix: string; listed: number };
@@ -38,7 +39,8 @@ export type ParityReport = {
   /** Set when the sweep stopped at its deadline: `unchecked` objects were not reached (counted in `unverified`). */
   stopped?: "deadline"; unchecked?: number;
   counts: { ok: number; hash_verified: number; unverified: number; repaired: number; repair_failed: number;
-            missing_in_mirror: number; mirror_mismatch: number; missing_in_source: number; source_mismatch: number; orphans_in_mirror: number };
+            missing_in_mirror: number; mirror_mismatch: number; mirror_unreadable: number;
+            missing_in_source: number; source_mismatch: number; source_unreadable: number; orphans_in_mirror: number };
   mismatches: Mismatch[]; orphans: string[];
 };
 
@@ -172,6 +174,12 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
   const add = (row: ObjectRow, side: Mismatch["side"], kind: Mismatch["kind"], detail: string) => {
     const m = { sha256: row.sha256, side, kind, detail, repaired: false }; mismatches.push(m); return m;
   };
+  /** A read that failed or did not answer within its timeout is a finding of its own: the object's status stays, it is not
+   *  repaired this run, and the sweep goes on to the next one; only the deadline stops the sweep (REC-AUDIT-005 db-storage-ops-1#7). */
+  const unreadable = (row: ObjectRow, side: Mismatch["side"], path: string, e: unknown) => {
+    if (e instanceof DeadlineReached) throw e;
+    add(row, side, "unreadable", `could not read ${path}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 1000));
+  };
   // 1. listings: presence and size on each side, for every object
   const listed = new Map<string, { source: boolean; mirror: boolean }>();
   for (const row of rows) {
@@ -218,20 +226,26 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
     const l = listed.get(row.sha256)!;
     let source: Uint8Array | null | undefined; let mirrorGood = false; let mirrorBad = !l.mirror;
     if (toHash.has(row.sha256)) {
+      let failed = false;
       if (l.source) {
-        source = await stores.source.read(row.storage_path);
-        if (!source || source.byteLength !== row.size_bytes || sha256Of(source) !== row.sha256) add(row, "source", "hash", `bytes at ${row.storage_path} do not hash to the object's SHA-256`);
+        try { source = await stores.source.read(row.storage_path); } catch (e) { unreadable(row, "source", row.storage_path, e); failed = true; }
+        if (!failed && (!source || source.byteLength !== row.size_bytes || sha256Of(source) !== row.sha256)) add(row, "source", "hash", `bytes at ${row.storage_path} do not hash to the object's SHA-256`);
       }
       if (l.mirror) {
-        const m = await stores.mirror.read(mirrorPath(row.sha256));
-        mirrorGood = !!m && m.byteLength === row.size_bytes && sha256Of(m) === row.sha256;
-        if (!mirrorGood) { mirrorBad = true; add(row, "mirror", "hash", `bytes at ${mirrorPath(row.sha256)} do not hash to the object's SHA-256`); }
+        try {
+          const m = await stores.mirror.read(mirrorPath(row.sha256));
+          mirrorGood = !!m && m.byteLength === row.size_bytes && sha256Of(m) === row.sha256;
+          if (!mirrorGood) { mirrorBad = true; add(row, "mirror", "hash", `bytes at ${mirrorPath(row.sha256)} do not hash to the object's SHA-256`); }
+        } catch (e) { unreadable(row, "mirror", mirrorPath(row.sha256), e); failed = true; }
       }
+      if (failed) { unverified++; return; }   // not verified, not repaired, its status unchanged
       if (l.source && l.mirror) hashVerified++;
     } else unverified++;
 
     if (mirrorBad) {   // 3. repair the mirror from a verified source; a failure leaves the status failed with its reason
-      const r = await copy(stores, row, { source, mirrorPresent: mirrorList.has(mirrorPath(row.sha256)) });   // copy re-verifies the source
+      let r: { ok: boolean; detail: string };
+      try { r = await copy(stores, row, { source, mirrorPresent: mirrorList.has(mirrorPath(row.sha256)) }); }   // copy re-verifies the source
+      catch (e) { unreadable(row, "source", row.storage_path, e); return; }   // copy throws only when its source read does
       for (const m of mismatches) if (m.sha256 === row.sha256 && m.side === "mirror") m.repaired = r.ok;
       if (r.ok) repaired++; else repairFailed++;
       await setStatus(db, row, r.ok ? "mirrored" : "failed", `sweeper: ${r.detail}`);
@@ -239,7 +253,9 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
     if (!mismatches.some((m) => m.sha256 === row.sha256)) ok++;
   }
 
-  const count = (side: Mismatch["side"], missing: boolean) => mismatches.filter((m) => m.side === side && (m.kind === "missing") === missing).length;
+  // an unreadable read is counted on its own, never as a mismatch: nothing was judged about its bytes (review round 1)
+  const count = (side: Mismatch["side"], kind: "missing" | "mismatch" | "unreadable") => mismatches.filter((m) => m.side === side
+    && (kind === "mismatch" ? m.kind === "size" || m.kind === "hash" : m.kind === kind)).length;
   const unresolvedCount = mismatches.filter((m) => !m.repaired).length + orphans.length;
   const report: ParityReport = {
     schema: "mirror-parity/1", started_at: started, finished_at: now().toISOString(), store: MIRROR_STORE,
@@ -247,8 +263,9 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
     objects: rows.length, parity: mismatches.length === 0 && orphans.length === 0 && unchecked === 0, unresolved: unresolvedCount, hash_cursor: nextCursor,
     ...(unchecked > 0 ? { stopped: "deadline" as const, unchecked } : {}),
     counts: { ok, hash_verified: hashVerified, unverified, repaired, repair_failed: repairFailed,
-              missing_in_mirror: count("mirror", true), mirror_mismatch: count("mirror", false),
-              missing_in_source: count("source", true), source_mismatch: count("source", false), orphans_in_mirror: orphans.length },
+              missing_in_mirror: count("mirror", "missing"), mirror_mismatch: count("mirror", "mismatch"), mirror_unreadable: count("mirror", "unreadable"),
+              missing_in_source: count("source", "missing"), source_mismatch: count("source", "mismatch"), source_unreadable: count("source", "unreadable"),
+              orphans_in_mirror: orphans.length },
     mismatches, orphans,
   };
   await call(db, "record_mirror_parity", { p_report: report });

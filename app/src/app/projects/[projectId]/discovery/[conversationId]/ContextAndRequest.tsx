@@ -4,10 +4,10 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason, or refused in
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { focusLost, useActionStatus } from "@/ui/announce";
 import { aiRefusalText, applyRemoval, composeOutcome, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
@@ -15,7 +15,7 @@ const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
 
-const FINAL: readonly string[] = ["completed", "failed", "expired", "cancelled", "refused"];
+const FINAL: readonly JobView["state"][] = ["completed", "failed", "expired", "cancelled", "refused"];
 /** The job state to show after a read (L-10): a non-final state of the same job never replaces a final one — a poll sent before the
  *  cancel and answered after the re-read would put the Cancel button back and re-announce "waiting". */
 export const nextJob = (current: JobView | null, read: JobView): JobView =>
@@ -36,9 +36,14 @@ const REFUSED: Record<RefusalReason, string> = {
 };
 export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
 
-/** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final). */
-export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob }): Promise<boolean> {
+/** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final).
+ *  A refusal of the read (the session ended, the membership ended: 4xx) is final: the job is no longer shown and `lost` says why.
+ *  A read that got no answer or a server error is polled again, and `contact` says whether the server answered, so the screen
+ *  does not say "waiting" with no sign that it lost contact (REC-AUDIT-005 db-discovery-ai-3#1). */
+export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob; lost?: (r: Resp) => void; contact?: (answered: boolean) => void }): Promise<boolean> {
   const r = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  if (r && !r.ok && r.status > 0 && r.status < 500) { d.lost?.(r); d.setJob(() => null); return false; }
+  d.contact?.(!!r?.ok);
   if (!r?.ok) return true;
   const v = r.data as JobView; d.setJob((cur) => nextJob(cur, v));
   return !FINAL.includes(v.state);
@@ -55,6 +60,11 @@ export async function cancelRequest(jobId: string, d: { call: (url: string, body
   if (r?.ok) d.say("Request cancelled."); else d.fail(refusal(r, "Not cancelled: "));
 }
 
+/** The conversation's request in flight as the page read it (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): followed and
+ *  shown after a reload as it was before; cancellable only by its requester (cancel_inference_job). `view`: its state as the job
+ *  route gives it, null when that read failed (the first poll reads it). */
+export type OpenJob = { id: string; mine: boolean; view: JobView | null };
+
 /** One live context selection as the list shows it. */
 export type ContextSelection = { id: string; refType: string; refId: string; sha: string };
 
@@ -68,12 +78,14 @@ export async function removeSelection(id: string, d: { remove: (id: string) => P
   if (r?.ok) d.say("Removed from the context."); else d.fail(applyRemoval([], id, r).message);
 }
 
-export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [], onProposalReady }: {
+export function ContextAndRequest({ conversationId, draftId, pausedReason = null, initialSelections = [], openJob = null, onProposalReady }: {
   conversationId: string; draftId: string; pausedReason?: string | null;
   /** The conversation's live selections as the page read them from the server: the list starts as what a request would send, not
    *  empty (AC-05; REC-AUDIT-005 H4). null: the page could not read them, so this section says so and neither selects nor
    *  composes, while the rest of the screen stays usable (spec section 13: manual work stays available). */
   initialSelections?: ContextSelection[] | null;
+  /** The request in flight the page read; "unread": that read failed, so this section says it cannot tell. */
+  openJob?: OpenJob | null | "unread";
   /** Called once when a followed job completes, so the page reads the stored proposal (REC-AUDIT-005 H3). */
   onProposalReady?: () => void;
 }) {
@@ -83,26 +95,43 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   const [selections, setSelections] = useState<ContextSelection[]>(initialSelections ?? []);
   const [result, setResult] = useState<InferenceRequestResult | null>(null);
   const s = useActionStatus();
-  const [job, setJob] = useState<JobView | null>(null);
-  const queuedId = result?.status === "queued" ? result.job_id : null;
+  const open = openJob === "unread" ? null : openJob;
+  const [job, setJob] = useState<JobView | null>(open?.view ?? null);
+  // the job followed: the one this screen queued, else the one in flight when the page was read; the server's job is the only
+  // source of what is shown about it, so a reload shows it again
+  const [followed, setFollowed] = useState<{ id: string; mine: boolean } | null>(open && { id: open.id, mine: open.mine });
+  const followedId = followed?.id ?? null;
+  // what the polls say of their own, in the job's status region: never an action's result, so no action's focus return is touched
+  const [pollNote, setPollNote] = useState<ReactNode>(null);
   const completedId = job?.state === "completed" ? job.job_id : null;
   // once per completed job: the id changes only on that transition; the callback is left out so a new function each render does not re-fire it
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the transition to completed, not when the parent re-renders
   useEffect(() => { if (completedId) onProposalReady?.(); }, [completedId]);
+  // A poll that reaches a final state removes the Cancel button; when it had focus, focus goes to the job's state, not to the page
+  // body (REQ-UI-01; REC-AUDIT-005 ui-client-1#1). Done here, not through the action hook: a poll is not an action, so it neither
+  // takes an action's focus return nor counts as a settled result.
+  const cancelButton = useRef<HTMLButtonElement>(null); const jobState = useRef<HTMLDivElement>(null); const cancelFocused = useRef(false);
   useEffect(() => {
-    if (!queuedId) return;
+    if (!cancelFocused.current || !job || !FINAL.includes(job.state)) return;
+    cancelFocused.current = false;
+    if (focusLost(document.activeElement as HTMLElement | null, null, document.body)) jobState.current?.focus();
+  }, [job]);
+  useEffect(() => {
+    if (!followedId) return;
     let stop = false;
     const tick = async () => {
-      const again = await pollJob(queuedId, { call, setJob: (u) => { if (!stop) setJob(u); } });
+      const again = await pollJob(followedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); },
+        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ")); },
+        contact: (answered) => { if (!stop) setPollNote((n) => (answered ? null : n ?? "Lost contact with the server; still trying to follow the AI request.")); } });
       if (!stop && again) setTimeout(() => void tick(), 3000);
     };
     void tick();
     return () => { stop = true; };
-  }, [queuedId]);
+  }, [followedId]);
   async function cancel() {
-    if (!queuedId) return;
+    if (!followedId) return;
     s.begin();
-    await cancelRequest(queuedId, { call, setJob, say: s.say, fail: s.fail });
+    await cancelRequest(followedId, { call, setJob, say: s.say, fail: s.fail });
   }
 
   async function add() {
@@ -123,7 +152,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     const r = await api(`/api/v1/inference/requests`, { conversationId, profileId: null, requestId: rid() }).catch(() => null);
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }
-    setJob(null); setResult(o.result); s.say(`AI request composed: ${o.result.status === "queued" ? "queued" : "not sent"}; it is shown below.`);
+    if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }
+    setResult(o.result); s.say(o.result.status === "queued" ? "AI request sent: queued; the exact request is shown below." : "AI request not sent; the request it would have sent is shown below.");
   }
   const reason = result ? aiRefusalText(result.reason, pausedReason) : null;
 
@@ -138,31 +168,35 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         <button disabled={unread} onClick={() => void add()}>Select</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
-      <p><button disabled={unread} onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
+      <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
       {s.region}
       {result && (
         <div className="cs-card cs-card--flat app-box">
-          <p><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
+          {/* "Queued" gives way to the job's own state once it is read, so the two never disagree */}
+          <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
           <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>
       )}
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
-      <FollowedJob job={result ? job : null} />
+      {/* a state of the page at load: the region is always rendered, only its content is conditional (REQ-UI-01) */}
+      <div role="status">{openJob === "unread" && <p>Whether an AI request of this conversation is waiting or running could not be read. Reload the page to try again.</p>}</div>
+      <div tabIndex={-1} ref={jobState}><FollowedJob job={job} mine={followed?.mine ?? true} note={pollNote} /></div>
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
-      {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button onClick={() => void cancel()}>Cancel request</button></p>}
+      {followed?.mine && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button ref={cancelButton} onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
   );
 }
 
 /** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
-export function FollowedJob({ job }: { job: JobView | null }) {
+export function FollowedJob({ job, mine = true, note = null }: { job: JobView | null; mine?: boolean; note?: ReactNode }) {
+  const whose = mine ? "your workstation" : "the workstation of the member who sent it";
   return (
     <div role="status">
       {job && (
         <p>
           {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
-            : job.state === "waiting" ? <>Waiting for your workstation.</>
-            : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+            : job.state === "waiting" ? <>Waiting for {whose}.</>
+            : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
             : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
@@ -170,6 +204,7 @@ export function FollowedJob({ job }: { job: JobView | null }) {
           {" "}Manual editing stays fully available.
         </p>
       )}
+      {note && <div>{note}</div>}
     </div>
   );
 }

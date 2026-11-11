@@ -6,7 +6,6 @@ import { refusal } from "@/ui/refusal";
 
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
-const NO_PROFILE = "no evaluated profile is enabled for this project (shared cap USD 0)";
 
 /** The reason sentence for a refused AI request. */
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
@@ -16,10 +15,16 @@ export function aiRefusalText(reason: AiReason | string, pausedReason: string | 
   return null;
 }
 
-/** The discovery screen's AI banner from the project's settings row (no profile is enabled in this wave: DEC-021, ADR-005). */
-export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: string | null } | null): { available: false; reason: string } {
+/** The discovery screen's AI banner from the project's settings row and its profiles (project_profiles_view; null when that read
+ *  failed). create_inference_request decides (inference_request_refusal, 0100/0105); this only mirrors its order for the request the
+ *  screen sends, which names no profile so the project's default is used: paused first, then no enabled default profile. A failed
+ *  profiles read is unavailable, never available (no silent fallback). The cap is not predicted: a request over it is refused and
+ *  that refusal shown (REC-AUDIT-005 db-gates-2#4). */
+export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: string | null } | null,
+  profiles: ReadonlyArray<{ is_default: boolean; enabled: boolean }> | null): { available: false; reason: string } | { available: true } {
   if (settings?.ai_paused) return { available: false, reason: aiRefusalText("paused", settings.paused_reason)! };
-  return { available: false, reason: NO_PROFILE };
+  if (!profiles?.some((p) => p.is_default && p.enabled)) return { available: false, reason: aiRefusalText("profile_unavailable", null)! };
+  return { available: true };
 }
 
 // ---------- draft saves (F-097) ----------
@@ -85,6 +90,17 @@ export const applyDisabled = (pending: boolean, proposal: string): boolean => pe
  *  instead of storing it twice; a changed intent gets a new id (review round 1: Record proof made a new id per click). */
 export const intentRequest = (prev: { key: string; id: string } | null, key: string, fresh: () => string): { key: string; id: string } =>
   prev && prev.key === key ? prev : { key, id: fresh() };
+
+/** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
+ *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice. An intent keeps its id
+ *  until that intent succeeds; a refusal or no answer keeps it for the retry. */
+export function intentIds(fresh: () => string) {
+  const ids = new Map<string, string>();
+  return {
+    id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
+    answered: (key: string, ok: boolean) => { if (ok) ids.delete(key); },
+  };
+}
 
 /** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
  *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the

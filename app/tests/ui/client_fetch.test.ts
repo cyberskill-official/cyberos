@@ -71,7 +71,7 @@ describe("the context list stays what is sent (REC-AUDIT-005 H4, review round 1)
     const unread = render(null);
     expect(unread).toMatch(/<div role="status"><p><strong>The selected context could not be loaded<\/strong>[^<]*everything else on this screen still works\.<\/p><\/div>/);
     expect(unread).toMatch(/<button disabled="">Select<\/button>/);
-    expect(unread).toMatch(/<button disabled="">Compose AI request/);
+    expect(unread).toMatch(/<button disabled="">Send AI request/);
     const read = render([sel("a")]);
     expect(read).not.toContain("could not be loaded");
     expect(read).not.toMatch(/<button disabled=""/);

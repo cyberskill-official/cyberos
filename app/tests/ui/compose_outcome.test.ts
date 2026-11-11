@@ -3,8 +3,11 @@
 // first; only a captured-request body is rendered as a result, every other response is a message and the screen stays.
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
-import type { ReactElement } from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement, type ReactElement } from "react";
 import { composeOutcome } from "@/ui/outcomes";
+import { ContextAndRequest } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import { refusal } from "@/ui/refusal";
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const kept = " Your text is still here.";
@@ -32,5 +35,19 @@ describe("composing an AI request never renders an error body as a result (audit
     expect(composeOutcome({ ok: false, status: 500, data: null })).toEqual({ kind: "message", message: refusal({ ok: false, status: 500, data: null }, "Not sent: ", kept) });
     expect(composeOutcome({ ok: true, status: 200, data: { unexpected: true } }).kind).toBe("message");
     expect(composeOutcome(null)).toEqual({ kind: "message", message: refusal(null, "Not sent: ", kept) });
+  });
+});
+
+// REC-AUDIT-005 db-discovery-ai-2#3 (REQ-J02-03, AC-05): the button said "inspect before anything is sent", but the request is
+// queued at the click and a connected workstation can take it at once; nothing is held back for inspection. The label and the
+// announcement say what happens; the captured request is still shown.
+describe("the AI request button and its announcement say the request is sent", () => {
+  it("the label names sending to the workstation; the announcement follows the result's status", () => {
+    const html = renderToStaticMarkup(createElement(ContextAndRequest, { conversationId: "c1", draftId: "d1" }));
+    expect(html).toContain("<button>Send AI request to your workstation (the exact request is shown below)</button>");
+    expect(html).not.toMatch(/inspect before anything is sent/i);
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx"), "utf8");
+    expect(src).toContain(`s.say(o.result.status === "queued" ? "AI request sent: queued; the exact request is shown below." : "AI request not sent; the request it would have sent is shown below.");`);
+    expect(src).not.toContain("AI request composed");
   });
 });

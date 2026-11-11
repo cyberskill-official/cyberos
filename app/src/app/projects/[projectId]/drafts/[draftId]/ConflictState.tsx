@@ -5,8 +5,9 @@ import type { SaveResult } from "@/domain/drafts";
 
 type Conflict = Extract<SaveResult, { status: "conflict" }>;
 
-export function ConflictState({ conflict, onRetryOnCurrent, onKeepMine }: {
+export function ConflictState({ conflict, busy = false, onRetryOnCurrent, onKeepMine }: {
   conflict: Conflict;
+  busy?: boolean;                                              // a save is in flight: re-applying waits for its answer
   onRetryOnCurrent: (current: Conflict["current"]) => void;   // rebase: edit from the current version
   onKeepMine: (yours: Conflict["yours"]) => void;              // re-submit my content on the current version
 }) {
@@ -19,8 +20,8 @@ export function ConflictState({ conflict, onRetryOnCurrent, onKeepMine }: {
         <article><h3>Yours (on v{conflict.yours.base_version})</h3><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
       </div>
       <p>
-        <button onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
-        <button onClick={() => onKeepMine(conflict.yours)}>Re-apply mine on top of current</button>
+        <button disabled={busy} onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
+        <button disabled={busy} onClick={() => onKeepMine(conflict.yours)}>Re-apply mine on top of current</button>
       </p>
     </section>
   );

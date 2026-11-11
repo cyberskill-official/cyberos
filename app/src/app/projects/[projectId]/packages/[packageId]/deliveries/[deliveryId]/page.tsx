@@ -76,7 +76,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
         : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
-      {v.submissions.map((s) => (
+      {v.submissions.map((s) => {
+        // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
+        const decidable = s.is_latest && s.is_current_revision && !s.decision;
+        return (
         <Panel key={s.id} title={`Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`}>
           {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
@@ -97,8 +100,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.findings.length > 0 && <><p><strong>Findings</strong></p><ul>{s.findings.map((f) => (
             <li key={f.id}>{findingLabel(f.code)} [{f.severity.replace("_", "-")}{f.criterion_id ? `, ${f.criterion_id}` : ""}] <strong>{f.status}</strong> — {f.text} <small>(raised by {f.raised_by})</small>
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
-          {s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
-            : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>}
+          {/* blockers are Gate 2 blockers only on a version Gate 2 can still decide; on an accepted or earlier version they stay listed
+              as open issues (tombstoned evidence, open findings), never as "no blockers" (REC-AUDIT-005 db-delivery-1#2, #4) */}
+          {decidable ? (s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
+            : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>)
+            : s.acceptance_blockers.length > 0 && <><p><strong>Open issues on this version{s.decision ? " (the acceptance stands)" : " (this version cannot be accepted)"}:</strong></p>
+              <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
           {s.named_runs.length > 0 && <><p><strong>Runs this version names</strong></p><ul>{s.named_runs.map((r) => (
@@ -110,14 +117,14 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} />}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} attachments={s.evidence} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
-            isApprover={v.is_approver} canAccept={v.is_approver && s.is_latest && s.is_current_revision && !s.decision}
+            isApprover={v.is_approver} canAccept={v.is_approver && decidable}
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
-            projectId={v.delivery.project_id} isGod={v.is_god && s.is_latest && s.is_current_revision && !s.decision} overrideRules={v.override_rules}
+            projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
             reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
-            generatedScope={s.generated_scope} />
+            generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
-        </Panel>
-      ))}
+        </Panel>);
+      })}
     </Shell>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
@@ -24,6 +24,9 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   const setD = (i: number, p: Partial<Decl>) => setDecls(decls.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const setE = (i: number, p: Partial<Ev>) => setEv((cur) => cur.map((e, j) => (j === i ? { ...e, ...p } : e)));
   const [att, setAtt] = useState<Record<number, ReactNode>>({});
+  // an upload in flight per evidence row (REC-AUDIT-005 db-storage-ops-1#2): picks counts each row's picks, so only the newest
+  // writes; Submit is off while any row is uploading
+  const picks = useRef<Record<number, number>>({}); const [uploading, setUploading] = useState<Record<number, true>>({});
   // DEC-133: the version names the runs that produced it; only runs whose output commit is the delivered version can be named
   const [named, setNamed] = useState<string[]>([]);
   // the page lists the project's newest runs; an older run is named by its id, and the server checks it (project, output commit)
@@ -52,7 +55,10 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   // the private bucket through the signed upload URL, and the server verifies them before binding them to the project.
   async function attach(i: number, file: File | undefined) {
     if (!file) return;
-    const say = (t: ReactNode) => setAtt((a) => ({ ...a, [i]: t }));
+    const pick = (picks.current[i] = (picks.current[i] ?? 0) + 1);
+    const current = () => picks.current[i] === pick;   // a later pick on this row supersedes this one, which then writes nothing
+    const say = (t: ReactNode) => { if (current()) setAtt((a) => ({ ...a, [i]: t })); };
+    setUploading((u) => ({ ...u, [i]: true })); setE(i, { object_sha256: "" });
     try {
       say("computing SHA-256…");
       const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -65,9 +71,11 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         const b = await api(`/api/v1/attachments/${s.data.upload_id}/bind`, { requestId: rid() });
         if (!b.ok) { say(refusal(b, "Not attached: ")); return; }
       }
+      if (!current()) return;
       setE(i, { object_sha256: sha256 });
       say(`bound ${sha256.slice(0, 12)} (${file.size} bytes)`);
     } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
+    finally { if (current()) setUploading((u) => { const n = { ...u }; delete n[i]; return n; }); }
   }
   async function submit() {
     s.begin();
@@ -145,7 +153,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><small>Rows without a summary are not submitted; a criterion without evidence stays listed as a blocker.</small></p>
       </Panel>
       <Panel title="Note"><textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" /></Panel>
-      <p><button onClick={() => void submit()} disabled={busy || !outputRef.trim() || (!delivery && !title.trim())}>Submit (records only — does not accept)</button></p>
+      <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())}>Submit (records only — does not accept)</button></p>
       {s.region}
     </>
   );

@@ -49,7 +49,8 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
             </tr></tbody></table>
             {c.accepted.length > 1 && <p><small>Latest accepted per package: {c.accepted.map((a, i) => <span key={a.submission_id}>{i ? " · " : ""}{accLink(a)} ({a.package_title})</span>)}</small></p>}
             {c.last_reconciliation && <p><small>Reconciled (v{c.last_reconciliation.version}) by {c.last_reconciliation.by} at {when(c.last_reconciliation.at)}: {c.last_reconciliation.rationale}
-              {c.last_reconciliation.stale ? " — the state has changed since; reconcile again." : ""}</small></p>}
+              {/* stale and overlap_open are separate facts: a new reconciliation is asked for only while there is an overlap to reconcile (REC-AUDIT-005 db-delivery-2#3) */}
+              {!c.last_reconciliation.stale ? "" : c.overlap_open ? " — the state has changed since; reconcile again." : " — the state has changed since; it is no longer an overlap, so there is nothing to reconcile."}</small></p>}
             {c.overlap_open && (v.is_approver
               ? <ReconcileForm projectId={projectId} capabilityId={c.capability_id} stateSha={c.state_sha256}
                   candidates={c.accepted.map((a) => ({ id: a.submission_id, label: `${a.delivery_title} v${a.version} (${a.package_title})` }))} />

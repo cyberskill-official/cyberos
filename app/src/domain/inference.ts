@@ -25,6 +25,8 @@ export const deselectContext = (db: SupabaseClient, a: { selectionId: string; ac
  *  refuse a result (REQ-AI-13); 'cap' is the allowance refused at creation. */
 export const JOB_STATUSES = ["refused", "queued", "claimed", "completed", "expired", "cancelled", "failed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+/** A job in flight: what the database's one-request-in-flight rule counts per conversation (inference_jobs_one_in_flight). */
+export const IN_FLIGHT_STATUSES = ["queued", "claimed"] as const satisfies readonly JobStatus[];
 export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable"] as const;
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 

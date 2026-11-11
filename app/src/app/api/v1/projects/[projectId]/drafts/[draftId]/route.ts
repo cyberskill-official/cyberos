@@ -23,8 +23,9 @@ export async function PUT(req: Request, ctx: Ctx) {
 export async function GET(_req: Request, ctx: Ctx) {
   const { projectId, draftId } = await ctx.params;
   try {
-    if (!(await currentUserId())) throw new DomainError("UNAUTHENTICATED");
-    return NextResponse.json(await readDraft(await sessionClient(), projectId, draftId));
+    const actorId = await currentUserId();
+    if (!actorId) throw new DomainError("UNAUTHENTICATED");
+    return NextResponse.json(await readDraft(await sessionClient(), projectId, draftId, actorId));
   } catch (e) {
     return errorResponse(e);
   }

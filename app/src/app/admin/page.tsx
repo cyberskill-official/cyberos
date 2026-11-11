@@ -3,6 +3,7 @@ import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
+import type { RecoveryImport as Imported } from "@/domain/recovery";
 import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
@@ -14,7 +15,18 @@ type View = {
     members: Array<{ user_id: string; email: string }> }>;
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
-  records: { claim: number }; events: { claim: number }; actors: { unmapped: string[] }; imported_by: string; created_at: string };
+  imported_by: string; created_at: string } & Pick<Imported, "records" | "events" | "attachments" | "actors">;
+/** Every outcome an import recorded, in plain words; a list item names those that are not zero (REC-AUDIT-005 db-storage-ops-1#9). */
+const OUTCOMES: Array<["records" | "events" | "attachments", Array<[string, string]>]> = [
+  ["records", [["claim", "kept as claims"], ["claimed_before", "already claimed by an earlier import"], ["held", "already held here"],
+    ["differs", "differ from this project's own, which stands"], ["missing", "declared missing"]]],
+  ["events", [["claim", "kept as claims"], ["claimed_before", "already claimed by an earlier import"], ["present", "already held here"]]],
+  ["attachments", [["held", "already held here"], ["bytes_verified", "checked against their SHA-256 but not stored"], ["missing", "declared missing"]]],
+];
+const outcomes = (i: RecoveryImport): string => OUTCOMES.flatMap(([group, names]) => {
+  const n = i[group] as Record<string, number>; const said = names.filter(([k]) => n[k] > 0).map(([k, w]) => `${n[k]} ${w}`);
+  return said.length ? [`${group}: ${said.join(", ")}`] : [];
+}).join("; ") || "nothing kept, held or missing";
 type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; source_commit: string; project: string; rows: Record<string, number>; loaded_at: string; loaded_by: string };
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
@@ -77,7 +89,7 @@ export default async function AdminPage() {
           {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}
           {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
             <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
-              {i.complete ? "" : ", incomplete"}; {i.records.claim} records and {i.events.claim} events claimed; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
+              {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
         </Panel>
       </section>
       <section id="ai-profiles">

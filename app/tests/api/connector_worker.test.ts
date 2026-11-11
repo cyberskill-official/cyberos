@@ -182,6 +182,9 @@ describe("negative route tests (plan §4.6)", () => {
     ["a nested {type: \"tool_use\"}", (b: Record<string, unknown>) => ({ ...b, warnings: [{ type: "tool_use" }] }), "tool_call_output", /^tool-call outputs are rejected/],
     ["a proposal that is not an object", (b: Record<string, unknown>) => ({ ...b, proposal: "x" }), "invalid_output", /^proposal must be an object$/],
     ["a proposal off the draft's shape (DEC-093)", (b: Record<string, unknown>) => ({ ...b, proposal: { intent: 5 } }), "invalid_output", /^invalid_output: proposal does not match the draft's fields: /],
+    // REC-AUDIT-005 db-discovery-ai-2#6: check_result_assurance's refusal, so a rewording of it fails here
+    ["an observed assurance below the job's tier", (b: Record<string, unknown>) => ({ ...b, observed: { ...(b.observed as object), assurance: { ...((b.observed as { assurance: object }).assurance), tier: "T0" } } }),
+      "assurance_unmet", /^assurance T0 below the required T1$/],
   ] as const)("connector_result's own refusal of %s, through the real route, ends the job failed with its reason; nothing proposed", async (_what, mutate, reason, message) => {
     // third agent review on PR #262, point 1 (result-refusal-route-test), and the review on PR #265, finding 5: resultRefusal must
     // match what connector_result really raises, so a migration that rewords a refusal fails here instead of rethrowing at run time
@@ -210,6 +213,22 @@ describe("negative route tests (plan §4.6)", () => {
     expect(o.kind).toBe("stored"); expect(dropped).toBe(2);
     expect((await state.db!.query<{ n: number }>(`select count(*)::int as n from proposals where content = '{"intent":"once"}'::jsonb`)).rows[0].n).toBe(1);
     expect((await jobRow(job)).status).toBe("completed");
+  });
+  // REC-AUDIT-005 db-discovery-ai-3#4: a 403 about one held job (connector_held_job refuses a membership that ended with
+  // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
+  it("a 403 on the result of one job (membership ended) ends that job as lease lost; the next claim is answered, the device is not dropped", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const base = serverFetch(); let failCalls = 0;
+    const forbidding = serverClient(SERVER, () => store.get(SERVER), (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const p = new URL(String(input)).pathname; if (p.endsWith("/fail")) failCalls++;
+      return p.endsWith("/result") ? new Response(JSON.stringify({ error: "FORBIDDEN", message: "FORBIDDEN" }), { status: 403 }) : base(input, init);
+    }) as typeof fetch);
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: forbidding, runtime: RT, fetchFn: runtime(answer(JSON.stringify({ proposal: { intent: "valid" } }))).fetchFn, sleep: async () => {} });
+    expect(o).toMatchObject({ kind: "lease_lost", jobId: job }); expect((o as { detail: string }).detail).toMatch(/refused the device \(403/);
+    expect(failCalls).toBe(0); expect(await proposalsFor(job)).toBe(0);
+    const next = await server().claim();   // answered (this device still holds the job until its lease lapses), not refused
+    expect(next.status).toBe("busy");
+    await server().fail(c.job_id, c.claim_id, "runtime_error", "test cleanup: end the held job", rid());
   });
   it("revoked pairing mid-job: the renewal fails, the runtime call is aborted, nothing is posted", async () => {
     const job = await queueJob(); const c = await claimed();

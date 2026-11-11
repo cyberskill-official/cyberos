@@ -78,3 +78,22 @@ describe("organization administration screens (audit4-F053)", () => {
     expect(renderToStaticMarkup(ItemList({ items: rv.admission }))).toMatch(/<a href="\/admin#admission">Signed in, not yet admitted: pending@example\.test<\/a>/);
   });
 });
+
+// REC-AUDIT-005 db-storage-ops-1#9: the import list showed only the claims of records and events, so an import whose records
+// contradict this project's own looked like one with none. Every outcome the import recorded that is not zero is now named.
+describe("the recovery import list names every outcome of an import (db-storage-ops-1#9)", () => {
+  const row = async (summary: Record<string, unknown>, complete: boolean) => state.db!.query(`insert into recovery_imports (project_id, export_id, manifest, manifest_sha256,
+    provenance, identity_map, summary, complete, imported_by, request_id) values ($1, $2, '{}', $3, 'recorded-export', '{}', $4, $5, $6, $7)`,
+    [state.project, randomUUID(), randomUUID().replace(/-/g, "").padEnd(64, "0"), JSON.stringify(summary), complete, U.stephen, randomUUID()]);
+  it("records that differ, events claimed before and attachments checked or missing are shown in plain words; an import with none says so", async () => {
+    await row({ records: { held: 1, differs: 2, claim: 3, claimed_before: 0, missing: 1 }, events: { present: 0, claimed_before: 4, claim: 5 },
+      attachments: { held: 0, bytes_verified: 6, missing: 1 }, actors: { mapped: [], unmapped: ["x"] } }, false);
+    await row({ records: { held: 0, differs: 0, claim: 0, claimed_before: 0, missing: 0 }, events: { present: 0, claimed_before: 0, claim: 0 },
+      attachments: { held: 0, bytes_verified: 0, missing: 0 }, actors: { mapped: [], unmapped: [] } }, true);
+    as(U.stephen);
+    const html = (await admin()).replace(/<!-- -->/g, "");
+    expect(html).toContain(", incomplete; records: 3 kept as claims, 1 already held here, 2 differ from this project&#x27;s own, which stands, 1 declared missing;"
+      + " events: 5 kept as claims, 4 already claimed by an earlier import; attachments: 6 checked against their SHA-256 but not stored, 1 declared missing; 1 people unmapped");
+    expect(html).toContain("; nothing kept, held or missing; 0 people unmapped");
+  });
+});

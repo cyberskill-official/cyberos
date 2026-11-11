@@ -12,11 +12,13 @@ export class DomainError extends Error {
  *  errors; anything else (a constraint, a cast, a missing relation, a server fault) is returned as a plain Error, which the route
  *  layer answers with 500 {error: INTERNAL} and logs server-side, so database text never reaches the client (REC-AUDIT-004 F-038).
  *  ERR_MAINTENANCE (recovery in progress, DEC-126, migrations 0060 and 0061) is checked first, so it is never mapped as another tag;
- *  it is answered 503 with its message, which names the time the window started (since 0061 it no longer carries S's reason). */
+ *  it is answered 503 with its message, which names the time the window started (since 0061 it no longer carries S's reason).
+ *  A FORBIDDEN keeps its reason, a fixed role rule (a bare tag keeps the code as its message); a NOT_FOUND never does, so a
+ *  reason cannot confirm to a non-member that a record exists (DEC-160). */
 export function fromPostgres(err: { message?: string } | null): DomainError | Error {
   const m = err?.message ?? "";
   if (m.includes("ERR_MAINTENANCE")) return new DomainError("UNAVAILABLE", m.replace(/^.*?ERR_MAINTENANCE:?\s*/, ""));
-  if (m.includes("ERR_FORBIDDEN")) return new DomainError("FORBIDDEN");
+  if (m.includes("ERR_FORBIDDEN")) return new DomainError("FORBIDDEN", m.replace(/^.*ERR_FORBIDDEN:?\s*/, "") || undefined);
   if (m.includes("ERR_NOT_FOUND")) return new DomainError("NOT_FOUND");
   if (m.includes("ERR_CONFLICT")) return new DomainError("CONFLICT", m.replace(/^.*ERR_CONFLICT:?\s*/, ""));
   if (m.includes("ERR_STALE")) return new DomainError("STALE", m.replace(/^.*ERR_STALE:?\s*/, ""));

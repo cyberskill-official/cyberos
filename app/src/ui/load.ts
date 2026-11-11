@@ -5,6 +5,7 @@ export async function loadView<T>(fn: string, args: Record<string, unknown>): Pr
   const actorId = await currentUserId();
   if (!actorId) return { actorId: null };
   const { data, error } = await transitionClient().rpc(fn, { ...args, p_actor: actorId });
-  if (error) return { actorId, error: error.message.includes("ERR_FORBIDDEN") ? "FORBIDDEN" : error.message.includes("ERR_NOT_FOUND") ? "NOT_FOUND" : "ERROR" };
+  // a malformed id (the uuid cast fails) names nothing: 404 like a missing one, not a failed read (REC-AUDIT-005 ui-server-1#2)
+  if (error) return { actorId, error: error.message.includes("ERR_FORBIDDEN") ? "FORBIDDEN" : error.message.includes("ERR_NOT_FOUND") || error.message.includes("invalid input syntax for type uuid") ? "NOT_FOUND" : "ERROR" };
   return { actorId, data: data as T };
 }

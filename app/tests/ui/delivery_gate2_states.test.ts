@@ -1,0 +1,123 @@
+// REC-AUDIT-005 db-delivery-1 (spec section 5 Delivery row: changes requested is shown as an acceptance blocker; section 6 Gate 2,
+// C-32: attribution is never overridden). The delivery page rendered as server markup of the real page against the PGlite harness.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
+import { boot, as, state, serverMock } from "../api/_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function; the test reads its documented fields
+const q = async (fn: string, args: unknown[]) => (await state.db!.query<{ r: any }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const rid = () => randomUUID();
+const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer (AC-41)
+type Rev = { revision_id: string; content_sha256: string };
+type Sub = { submission_id: string; delivery_id: string; content_sha256: string };
+const content = (plan: string) => JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.6",
+  adr_refs: [], plan: { text: plan }, tasks: [{ id: "T-1" }], criteria: [{ id: "AC-01", text: "t", check: "c" }] });
+async function approved(pkg: string, pred: string | null, plan: string): Promise<Rev> {
+  const r = await q("create_revision", [pkg, pred, content(plan), U.demo, rid()]);
+  await q("declare_contribution", [r.revision_id, U.demo, "authored", null, U.demo, rid()]);
+  await q("mark_ready", [r.revision_id, r.content_sha256, U.demo, rid()]);
+  await q("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]);
+  return r;
+}
+const submit = (pkg: string, delivery: string | null, r: Rev, output: string, declarations: unknown[] = [{ human_id: U.demo, role: "contributor" }]): Promise<Sub> =>
+  q("submit_delivery", [pkg, delivery, delivery ? null : `Delivery ${output}`, r.revision_id, r.content_sha256, output, null, null, JSON.stringify(declarations),
+    JSON.stringify([{ criterion_id: "AC-01", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
+const satisfied = (s: Sub) => q("record_assessment", [s.submission_id, s.content_sha256, "AC-01", "satisfied", "checked", R, rid()]);
+const deliveryPage = async (pkg: string, delivery: string) =>
+  renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
+/** The markup of one version's panel (newest version first on the page). */
+const panel = (html: string, version: number) => { const start = html.indexOf(`Version ${version} — `); return html.slice(start, html.indexOf("</section>", start)); };
+
+beforeAll(async () => {
+  await boot();
+  await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'reviewer@example.test', now())`);
+  await q("add_member", [state.project, R, U.stephen, rid()]);
+  await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
+  as(U.stephen);
+});
+
+describe("acceptance blockers are shown as such only on a version Gate 2 can still decide (db-delivery-1#2, #4)", () => {
+  it("an earlier version with every criterion satisfied does not say it has no acceptance blockers", async () => {
+    const pkg = (await q("create_package", [state.project, "Earlier version", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const v1 = await submit(pkg, null, r, "commit one");
+    await satisfied(v1);
+    await submit(pkg, v1.delivery_id, r, "commit two");
+    const html = await deliveryPage(pkg, v1.delivery_id);
+    const earlier = panel(html, 1);
+    expect(earlier).toContain("Version 1 — commit one");
+    expect(earlier).not.toContain("No acceptance blockers.");
+    expect(earlier).not.toContain("Would block acceptance at Gate 2");
+    expect(panel(html, 2)).toContain("Would block acceptance at Gate 2:");   // the latest, undecided version keeps the Gate 2 list
+  });
+
+  it("an accepted version whose revision is superseded keeps its open issues visible, not as Gate 2 blockers", async () => {
+    const pkg = (await q("create_package", [state.project, "Accepted then superseded", U.stephen, rid()])).package_id;
+    const r1 = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r1, "commit accepted");
+    await satisfied(s);
+    await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })]);
+    expect(await deliveryPage(pkg, s.delivery_id)).toContain("<strong>Accepted at Gate 2</strong>");
+    await approved(pkg, r1.revision_id, "v2");
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("ACCEPTED (Gate 2)");
+    expect(html).not.toContain("Would block acceptance at Gate 2");
+    expect(html).not.toContain("No acceptance blockers.");
+    expect(html).toMatch(/Open issues on this version[^<]*<\/strong><\/p><ul><li>out of date/);
+  });
+});
+
+// REC-AUDIT-005 db-delivery-1#7: attribution is never overridden (spec section 6 Gate 2; C-32), and gate2_accept refuses a version
+// with no contributor before it looks at a cited override. The Gate 2 panel treated "no accountable contributor declared" as one more
+// blocker a recorded override of evidence sufficiency stands in for, and offered "Accept … citing the override".
+describe("Gate 2 never offers an override for missing attribution, and names what is missing first (db-delivery-1#7)", () => {
+  const SRC = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "ReviewActions.tsx"), "utf8");
+  it("an unattributed version with an evidence override is not said to be covered by it", async () => {
+    await q("grant_god", [U.stephen, U.stephen, rid()]);
+    const pkg = (await q("create_package", [state.project, "Unattributed with override", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit unattributed", []);
+    await q("record_override", [state.project, "C-12", "delivery", s.submission_id, s.content_sha256, "evidence waived for the test", U.stephen, rid()]);
+    await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("<strong>Gate 2</strong>");
+    expect(html).not.toMatch(/blocker\(s\) — a recorded override of evidence sufficiency by [^<]* stands in for it/);
+    expect(html).toContain("No accountable contributor is declared on this version; no override stands in for attribution.");
+    // the button's condition has the attribution term, beside the terms the other UI tests pin
+    expect(SRC).toMatch(/const acceptable = changedUnits\.length > 0 && scope\.length === 0 && pendingAck\.length === 0 && attributed && /);
+  });
+  it("a clean version names the missing units and rationale, not another member's review", async () => {
+    const pkg = (await q("create_package", [state.project, "Clean version", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit clean");
+    await satisfied(s);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("<strong>No acceptance blockers.</strong>");
+    expect(html).not.toContain("Needs another member&#x27;s review.");
+    expect(html).toContain("State the changed units and the rationale.");
+  });
+  // review round 1: with a review required, the hint named the review before the missing units and rationale (the audit's
+  // break-check for Gate 2 acceptance: those are named first; "Needs another member's review." only once they are stated)
+  it("a version that needs another member's review names the missing units and rationale first", async () => {
+    const pkg = (await q("create_package", [state.project, "Approver contributed", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit by the approver", [{ human_id: U.stephen, role: "contributor" }]);
+    await satisfied(s);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("required — the approver contributed to this delivery");
+    expect(html).not.toContain("Needs another member&#x27;s review.");
+    expect(html).toContain("State the changed units and the rationale.");
+    expect(SRC).toMatch(/: toState \? `State \$\{toState\}\.`\s*: reviewRequired && reviewOverride === null \?/);
+  });
+});

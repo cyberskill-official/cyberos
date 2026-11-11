@@ -24,16 +24,19 @@ export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; lab
 }
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
  *  project the person is not a member of (the view functions answer NOT_FOUND for both since migration 0086, so existence is never confirmed), 403
- *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. */
+ *  where the page says FORBIDDEN means a role the person lacks (`role`: /admin is S only). Signed-out keeps the sign-in prompt. A
+ *  failed read (ERROR) is thrown to the error boundary (app/error.tsx), which offers a retry and a way home (REC-AUDIT-005 ui-server-1#2). */
 export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "FORBIDDEN" | "NOT_FOUND" | "ERROR"; role?: boolean; signin?: string }) => {
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
-  return <main>{state === "signed-out" ? <><SignInReason reason={signin} /><SignInPrompt /></> : <p>Something went wrong.</p>}</main>;
+  if (state === "ERROR") throw new Error("page view read failed");
+  return <main><SignInReason reason={signin} /><SignInPrompt /></main>;
 };
 /** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
  *  per known value, never the value itself, so the address cannot put words on the page. */
 const SIGNIN_REASONS: Record<string, string> = {
   expired: "Your session expired after 7 days without use. Sign in again.",
+  ended: "Your session ended. Sign in again.",
   "missing-code": "Sign-in did not finish. Try again.",
   failed: "Sign-in did not finish. Try again.",
   "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",

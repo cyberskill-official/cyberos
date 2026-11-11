@@ -55,7 +55,9 @@ export async function GET(req: Request) {
   try {
     const r = await firstOwner(service, { userId: data.user.id, requestId: crypto.randomUUID(), configuredEmail: configuredFirstOwner() });
     if (r.status === "admitted") landing = "/admin";
-    else if (r.reason === "not-configured" || r.reason === "misconfigured") console.error(`auth/callback: first-owner step refused: ${r.reason}`);
+    // every refusal while no S exists, so the operator sees why the owner was not admitted; "closed" (an S exists) is the normal
+    // path and is not logged. The reason is a fixed word from first_owner, never the email (REC-AUDIT-005 db-gates-2#0).
+    else if (r.reason !== "closed") console.error(`auth/callback: first-owner step refused: ${r.reason}`);
   } catch (e) { console.error("auth/callback: first-owner step failed:", (e as Error).message); }
   await markUsed(binding);
   return withCookies(NextResponse.redirect(`${url.origin}${landing}`));

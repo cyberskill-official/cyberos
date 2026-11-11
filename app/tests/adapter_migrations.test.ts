@@ -94,7 +94,7 @@ describe("AC-28 pins and detection: no automatic upgrade; unknown versions and f
 describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failures change nothing", () => {
   it("a target version that is not shipped is refused; only the approver migrates", async () => {
     await expect(dry("9.9.9")).rejects.toThrow(/not shipped in this build/);
-    await expect(dry("0.2.0", U.demo)).rejects.toThrow(/FORBIDDEN/);
+    await expect(dry("0.2.0", U.demo)).rejects.toMatchObject({ code: "FORBIDDEN", message: "only the designated approver migrates project adapters" });
   });
 
   it("a failed dry-run (target output invalid) is recorded as failed; apply is refused; the configuration and projections continue", async () => {
@@ -175,5 +175,33 @@ describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failur
         await expect(db.query(`select project_projection_sources($1,'speckit',$2)`, [project, U.demo])).rejects.toThrow(/permission denied/);
       });
     }
+  });
+});
+
+// REC-AUDIT-005 db-discovery-ai-4#3 (ADR-001: one idempotency boundary): a retry of a request that already succeeded gets its stored
+// response, as the SQL writers give it (maintenance_guard, then replay, then the checks), before any check made in TypeScript: the
+// recomputed report of an apply, the newest step of a rollback, the "not enabled" of a projection. Explicit request ids, so they replay.
+describe("a retried request that already succeeded returns its stored response, not a refusal", () => {
+  const rb = randomUUID(), ap = randomUUID(), pr = randomUUID();
+  let applyBody: Record<string, unknown>;
+  it("rollback, apply and projection retries replay; a projection retry replays after the adapter is disabled", async () => {
+    const r1 = await rollbackMigration(client(), project, { adapter: "speckit", requestId: rb }, U.stephen, REG);
+    expect(r1.status).toBe("rolled_back");
+    expect(await rollbackMigration(client(), project, { adapter: "speckit", requestId: rb }, U.stephen, REG)).toEqual(r1);
+    applyBody = { adapter: "speckit", toVersion: "0.2.0", reportSha256: (await dry("0.2.0")).report_sha256, requestId: ap };
+    const a1 = await applyMigration(client(), project, applyBody, U.stephen, REG);
+    expect(a1.status).toBe("applied");
+    expect(await applyMigration(client(), project, applyBody, U.stephen, REG)).toEqual(a1);
+    const p1 = await projectRevision(client(), rev.revision_id, { adapter: "speckit", requestId: pr }, U.demo, REG);
+    expect(p1.status).toBe("published");
+    await setAdapterConfig(client(), project, { adapter: "speckit", enabled: false, requestId: randomUUID() }, U.stephen, REG);
+    expect(await projectRevision(client(), rev.revision_id, { adapter: "speckit", requestId: pr }, U.demo, REG))
+      .toMatchObject({ status: "published", projection_id: p1.projection_id, manifest_sha256: p1.manifest_sha256 });
+  });
+  it("while recovery is in progress a retry is refused like the write itself (maintenance first), then replays again", async () => {
+    await rpc("set_maintenance", [true, "restore drill", U.stephen, randomUUID()]);
+    await expect(applyMigration(client(), project, applyBody, U.stephen, REG)).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await rpc("set_maintenance", [false, null, U.stephen, randomUUID()]);
+    expect((await applyMigration(client(), project, applyBody, U.stephen, REG)).status).toBe("applied");
   });
 });

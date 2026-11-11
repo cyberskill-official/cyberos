@@ -4,9 +4,15 @@
 // yields its submitter, never the form (L-6). Focus staying where the person moved during a slow action (L-8) is asserted in the J-04
 // smoke against the real hook.
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
 import { triggerOf } from "@/ui/announce";
-import { asCancelled, cancelRequest, nextJob, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { asCancelled, cancelRequest, FollowedJob, nextJob, pollJob } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 import type { Resp } from "@/ui/outcomes";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 
 // The job as the screen holds it, updated the way React applies a state updater: the tests run the same updaters the component
 // passes to setJob (review L-12), so a handler that bypassed nextJob or skipped the cancelled patch fails here.
@@ -73,6 +79,33 @@ describe("L-10: a read answered late never overwrites a final state of the same 
     expect(s.get()).toBe(asleep);
     expect(await pollJob("j1", { call: async () => ok(job("completed")), setJob: s.setJob })).toBe(false);
     expect(s.get()?.state).toBe("completed");
+  });
+  // REC-AUDIT-005 db-discovery-ai-3#1: a failed poll meant "poll again" forever, the screen still saying "Waiting" with no sign it
+  // lost contact; a refused read (the session or the membership ended) is final, and a read with no answer is said to be retried
+  it("the poll: a refused read (4xx) is final, the job is no longer shown and the refusal is passed on; contact is not claimed", async () => {
+    for (const status of [401, 403, 404]) {
+      const s = screen(asleep); const lost: Resp[] = []; const contact: boolean[] = [];
+      const r: Resp = { ok: false, status, data: { error: "x" } };
+      expect(await pollJob("j1", { call: async () => r, setJob: s.setJob, lost: (x) => lost.push(x), contact: (a) => contact.push(a) })).toBe(false);
+      expect(s.get()).toBeNull(); expect(lost).toEqual([r]); expect(contact).toEqual([]);
+    }
+  });
+  it("the poll: no answer or a server error keeps polling, says contact was lost, and an answered read says it is back", async () => {
+    for (const r of [null, { ok: false, status: 0, data: null }, { ok: false, status: 503, data: { error: "UNAVAILABLE" } }] as Resp[]) {
+      const s = screen(asleep); const lost: Resp[] = []; const contact: boolean[] = [];
+      const d = { setJob: s.setJob, lost: (x: Resp) => lost.push(x), contact: (a: boolean) => contact.push(a) };
+      expect(await pollJob("j1", { call: async () => r, ...d })).toBe(true);
+      expect(s.get()).toBe(asleep); expect(lost).toEqual([]);
+      await pollJob("j1", { call: async () => ok(job("running")), ...d });
+      expect(contact).toEqual([false, true]);
+    }
+  });
+  it("the screen shows what the polls say in the job's own status region", () => {
+    expect(renderToStaticMarkup(createElement(FollowedJob, { job: asleep, note: "Lost contact with the server; still trying to follow the AI request." })))
+      .toMatch(/^<div role="status"><p>.*<\/p><div>Lost contact with the server; still trying to follow the AI request\.<\/div><\/div>$/);
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx"), "utf8");
+    expect(src).toMatch(/lost: \(r\) => \{ if \(!stop\) setPollNote\(refusal\(r, "Lost track of the AI request: "\)\); \}/);
+    expect(src).toMatch(/<FollowedJob job=\{job\} mine=\{followed\?\.mine \?\? true\} note=\{pollNote\} \/>/);
   });
   it("the cancel's re-read goes through the same rule: a stale waiting re-read after a cancelled poll does not undo it", async () => {
     const s = screen(job("cancelled"));

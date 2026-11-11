@@ -3,9 +3,11 @@
 // configuration (without CRON_SECRET nothing is authorized, as the ops routes). For the scheduler: 503 while the Blob token is
 // unset or while S has recovery in progress (maintenance_guard, 0060; no alert, S chose it). 200 carries the parity report also
 // recorded in mirror_parity_runs (0089) and `alerted`: a sweep leaving unresolved findings alerts the operators through the
-// notifier (src/ops/alerts.ts; runbook sections 1 and 4). A sweep that throws is alerted too and answers 500, even when the
-// alert itself fails (both errors reach the function log). The sweep has its own deadline below the function limit (700 s;
-// MIRROR_SWEEP_DEADLINE_MS overrides it): at the deadline it stops, records the partial report (`stopped: "deadline"`) and alerts.
+// notifier (src/ops/alerts.ts; runbook sections 1 and 4); an object whose read failed or did not answer within its timeout is
+// one such finding (`unreadable`), and the sweep goes on to the others. A sweep that throws (a listing or the database failing)
+// is alerted too and answers 500, even when the alert itself fails (both errors reach the function log). The sweep has its own
+// deadline below the function limit (700 s; MIRROR_SWEEP_DEADLINE_MS overrides it): at the deadline it stops, records the partial
+// report (`stopped: "deadline"`) and alerts.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { mirrorConfigured, mirrorStores } from "@/db/mirrorStores";

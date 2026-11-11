@@ -17,9 +17,18 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
   });
   it("the discovery banner reflects the project's pause instead of a constant", () => {
-    expect(discoveryAiState({ ai_paused: true, paused_reason: "budget review" })).toEqual({ available: false, reason: "AI assistance is paused by the project's approver: budget review" });
-    expect(discoveryAiState(null)).toEqual({ available: false, reason: "no evaluated profile is enabled for this project (shared cap USD 0)" });
-    expect(discoveryAiState({ ai_paused: false, paused_reason: null })).toEqual({ available: false, reason: "no evaluated profile is enabled for this project (shared cap USD 0)" });
+    const on = [{ is_default: true, enabled: true }];
+    expect(discoveryAiState({ ai_paused: true, paused_reason: "budget review" }, on)).toEqual({ available: false, reason: "AI assistance is paused by the project's approver: budget review" });
+  });
+  // REC-AUDIT-005 db-gates-2#4: the banner said unavailable whatever the project's profiles; it now mirrors create_inference_request
+  it("the discovery banner is available only with an enabled default profile and no pause; a failed profiles read is unavailable", () => {
+    const none = { available: false, reason: "no enabled profile is eligible for this project" };
+    expect(discoveryAiState(null, [{ is_default: true, enabled: true }])).toEqual({ available: true });
+    expect(discoveryAiState({ ai_paused: false, paused_reason: null }, [{ is_default: false, enabled: true }, { is_default: true, enabled: true }])).toEqual({ available: true });
+    expect(discoveryAiState({ ai_paused: false, paused_reason: null }, [])).toEqual(none);
+    expect(discoveryAiState(null, [{ is_default: false, enabled: true }])).toEqual(none);   // selected or enabled, but no default
+    expect(discoveryAiState(null, [{ is_default: true, enabled: false }])).toEqual(none);   // the default disabled by S
+    expect(discoveryAiState(null, null)).toEqual(none);                                      // the profiles could not be read
   });
 });
 

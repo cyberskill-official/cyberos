@@ -131,7 +131,7 @@ Migration 0100 (`profile_catalog_default`) prepares the path. It enables nothing
 13. **Enablement (Stephen, only after those decisions and the migration's authorized push to the target database, DEC-159).**
     - **(a)** Admin → profile catalog: add the entry. **(b)** Confirm the D-022 conditions and enable it.
     - **(c)** Project page, as approver: select the profile for the project and mark it as default.
-    - **(d)** On a discovery page, **Compose AI request**. It worked if the request queues with the default profile instead of `profile_unavailable`.
+    - **(d)** On a discovery page, **Send AI request**. It worked if the request queues with the default profile instead of `profile_unavailable`.
     - **(e)** Run the paired connector (`npm run connector -- run --once`). It worked if a proposal appears for review, editable and not applied.
 
     This is the AC-27 "via GUI" walk-through for the later Gate 2.

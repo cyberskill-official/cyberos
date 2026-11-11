@@ -8,9 +8,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
+import { selectedDraft } from "@/ui/outcomes";
 
 type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
 type Criterion = { id: string; text: string; check: string; rest?: Rest };
@@ -75,32 +76,33 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const contentOf = (id: string) => revisions.find((r) => r.id === id)?.content;
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
-  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const s = useActionStatus(router);
+  const [picked, setDraft] = useState(drafts[0]?.draft_id ?? ""); const draft = selectedDraft(picked, drafts.map((d) => ({ id: d.draft_id })));
+  const { guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
     setForm((f) => ({ ...f, [k]: (f[k] as Array<RevisionFormState[K][number]>).map((x, j) => (j === i ? { ...x, ...p } : x)) }));
   function pickPredecessor(id: string) { setPred(id); setForm(id ? contentToForm(contentOf(id)) : EMPTY_FORM); }
-  async function fillFromDraft() {
+  const fillFromDraft = () => guard(async () => {
     s.begin();
     const r = await api(`/api/v1/projects/${projectId}/drafts/${draft}`);
     if (!r.ok) { s.fail(refusal(r, "Not filled: ")); return; }
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
     s.say("Filled from the draft's latest version; review it, then create the revision.");
-  }
-  async function create() {
+  });
+  const create = () => guard(async () => {
     s.begin();
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
     const r = await api(`/api/v1/packages/${packageId}/revisions`, { predecessorId: pred || null, content, requestId: rid() });
     if (!r.ok) { s.fail(refusal(r, "Not created: ")); return; }
     // a navigation to the new revision, not a refresh of this page: the new page starts at its top (T-QUAL01-06)
     s.say("Revision created (unapproved)."); router.refresh(); router.push(`/projects/${projectId}/packages/${packageId}/revisions/${r.data.revision_id}`);
-  }
+  });
   const area = { className: "app-w-full" };
   return (
     <Panel title="New revision (predecessor = the revision you are editing)">
       <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
       <p><label>Draft <select value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.length === 0 && <option value="">no drafts</option>}{drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{d.title}</option>)}</select></label>{" "}
-        <button onClick={() => void fillFromDraft()} disabled={!draft}>Fill the form from draft</button></p>
+        <button onClick={() => void fillFromDraft()} disabled={busy || !draft}>Fill the form from draft</button></p>
       <fieldset><legend>Specification</legend>
         <p><label>Title <input value={form.title} onChange={(e) => set({ title: e.target.value })} /></label></p>
         <p><label>Text<br /><textarea value={form.text} onChange={(e) => set({ text: e.target.value })} rows={4} {...area} /></label></p>
@@ -132,8 +134,8 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
       <details><summary>Other fields (advanced)</summary>
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full cs-mono" /></label>
       </details>
-      <p><button onClick={() => void create()}>Create revision</button></p>
-      {s.region}
+      <p><button disabled={busy} onClick={() => void create()}>Create revision</button></p>
+      {region}
     </Panel>
   );
 }

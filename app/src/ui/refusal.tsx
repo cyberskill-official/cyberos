@@ -16,8 +16,9 @@ const SENTENCE: Record<string, [string, string]> = {
   UNAVAILABLE: ["The service is not available right now, for example during maintenance", "try again later"],
   INTERNAL: ["Something went wrong on the server", "try again, and tell your organization admin if it keeps happening"],
 };
-/** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields. */
-const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again" };
+/** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields; a 403 reason names the
+ *  role that may act, often not the approver or the admin. */
+const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again", FORBIDDEN: "ask someone whose role allows it if this needs doing" };
 /** One remedy (review N2): a server message that already says what to do gets no second one. It does when one of its
  *  ";"-separated clauses starts with an imperative of this list, or when it says who acts on each ("… resolves each"). Every
  *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot). */
@@ -70,7 +71,8 @@ const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w
 /** A server text with its rule references moved out: the plain text and the references. */
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
-  const t = text.replace(/\bfinding F-(\d+)\b/g, "finding $1").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  // F-n: only the two shapes the database writes ("raised F-n", "finding F-n"); a package's own F-n ids stay; no lookbehind, which older Safari cannot parse
+  const t = text.replace(/\b(raised |finding )F-(\d+)(?![\w-])/g, (_m, lead: string, n: string) => (lead === "finding " ? "" : lead) + "finding " + n).replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }
