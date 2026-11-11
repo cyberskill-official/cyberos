@@ -15,7 +15,8 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { GET, POST } from "@/app/api/v1/projects/[projectId]/coverage/route";
 import CoveragePage from "@/app/projects/[projectId]/coverage/page";
-import { startingVersion } from "@/app/projects/[projectId]/coverage/CoverageActions";
+import { classOptions, startingVersion } from "@/app/projects/[projectId]/coverage/CoverageActions";
+import { CLASSES } from "@/domain/source";
 
 beforeAll(async () => { await boot(); });
 
@@ -110,6 +111,15 @@ describe("REQ-SRC-08 leaving generated scope through the route (AC-59)", () => {
     const html = await renderPage(state.project);
     expect(html).toMatch(/<input[^>]*aria-label="Unit \(path or component\)"[^>]*list="([^"]+)"/);
     expect(html).toContain('<option value="app/src/r5-gen">');
+    // review round 1: the options come from CLASSES; a member who is not the approver is offered only generated for a generated unit
+    expect(classOptions(units, " app/src/r5-gen ", false)).toEqual(["generated"]);
+    expect(classOptions(units, "app/src/r5-gen", true)).toEqual(CLASSES);
+    expect(classOptions(units, "app/src/new-unit", false)).toEqual(CLASSES);
+    const offered = (h: string) => [...h.match(/<select aria-label="Classification"[^>]*>(.*?)<\/select>/)![1].matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map((m) => m[1]);
+    expect(offered(html)).toEqual([...CLASSES]);   // the approver, no unit chosen
+    as(U.demo); const member = await renderPage(state.project); as(U.stephen);
+    expect(offered(member)).toEqual([...CLASSES]);   // no unit chosen yet: nothing to keep generated
+    expect(member).not.toContain("only the approver takes a unit out of generated scope");
   });
 });
 

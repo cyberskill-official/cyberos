@@ -72,7 +72,8 @@ $a$),
 $a$, $a$  v_job := connector_held_job(v_dev.id, v_dev.user_id, p_job, p_claim);
   v_reason := inference_request_refusal(v_job.project_id, v_job.profile_id);
   if v_reason is not null then   -- REQ-AI-13: answered, not raised, so ending the job and releasing its reservation commit (0105)
-    update inference_jobs set status = 'refused', refusal_reason = v_reason, lease_until = null, claim_id = null where id = p_job;
+    update inference_jobs set status = 'refused', refusal_reason = v_reason, completed_at = now(), lease_until = null, claim_id = null
+     where id = p_job;
     update allowance_reservations set status = 'released', amount_usd = 0 where job_id = p_job and status = 'reserved';
     v_resp := jsonb_build_object('status', 'refused', 'job_id', p_job, 'reason', v_reason, 'proposed', false);
     insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'connector_result', v_dev.user_id, v_resp);

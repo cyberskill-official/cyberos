@@ -147,22 +147,29 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         </div>
       )}
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
-      <div role="status">
-          {result && job && (
-            <p>
-              {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
-                : job.state === "waiting" ? <>Waiting for your workstation.</>
-                : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
-                : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
-                : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
-                : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
-              {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
-              {" "}Manual editing stays fully available.
-            </p>
-          )}
-      </div>
+      <FollowedJob job={result ? job : null} />
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
       {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
+  );
+}
+
+/** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
+export function FollowedJob({ job }: { job: JobView | null }) {
+  return (
+    <div role="status">
+      {job && (
+        <p>
+          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
+            : job.state === "waiting" ? <>Waiting for your workstation.</>
+            : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+            : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
+            : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
+            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
+          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
+          {" "}Manual editing stays fully available.
+        </p>
+      )}
+    </div>
   );
 }

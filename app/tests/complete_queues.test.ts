@@ -115,4 +115,44 @@ describe("AC-47 complete queues", () => {
     expect(by("submit_delivery")).toEqual([deliveryHref]);
     expect(by("create_revision").every((h) => /\/revisions\/[0-9a-f-]{36}$/.test(h))).toBe(true);
   });
+
+  // AC-61 clauses (review round 1): a Gate 2 decision on the version that names the run ends the item; a proof by the evidence
+  // reviewer of that time keeps it ended after the designation moves to another member. Last in this file: it adds deliveries
+  // and changes the designation.
+  describe("a run awaiting a proof (AC-61)", () => {
+    const R2 = "00000000-0000-4000-8000-000000000006";
+    let contract: Record<string, string>;
+    const runOf = async (output: string) => (await rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration", "{}", "{}",
+      JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]), "{}", "agent", "env", "{}", output, JSON.stringify({ "x.ts": "d".repeat(64) }),
+      JSON.stringify([{ check: "c", criterion: "AC-47", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id;
+    const deliver = (title: string, output: string, run: string) => rpc("submit_delivery", [pkg, null, title, rev.revision_id, rev.content_sha256, output, null, "Claude Code",
+      JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-47", result: "pass", summary: "ok" }, { criterion_id: "AC-36", result: "pass", summary: "ok" }]),
+      null, U.demo, rid(), JSON.stringify([run])]);
+    const listed = async (actor: string, run: string) => (await ofKind(actor, "proof")).filter((w) => w.label.includes(run.slice(0, 8)));
+    beforeAll(async () => {
+      contract = await rpc("create_generation_contract", [project, null, "gen-q2", "f".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+        "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-47" }]), U.demo, rid()]);
+    });
+
+    it("a Gate 2 decision on the version that names the run removes the evidence reviewer's item", async () => {
+      const run = await runOf("a1a1a1a1");
+      const s = await deliver("Decided delivery", "a1a1a1a1", run);
+      expect(await listed(R, run)).toHaveLength(1);
+      for (const c of ["AC-47", "AC-36"]) await rpc("record_assessment", [s.submission_id, s.content_sha256, c, "satisfied", `${c} checked`, R, rid()]);
+      await rpc("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
+        JSON.stringify({ applies: false, changed_units: ["app/src/hand-written.ts"], coverage_version: await rpc("coverage_inventory_version", [project]) })]);
+      expect(await listed(R, run)).toEqual([]);
+    });
+
+    it("a proof by the evidence reviewer of that time keeps the item absent for a newly designated evidence reviewer", async () => {
+      const run = await runOf("b2b2b2b2");
+      await deliver("Proved delivery", "b2b2b2b2", run);
+      await rpc("record_proof", [run, "pass", null, "[]", R, rid()]);
+      expect(await listed(R, run)).toEqual([]);
+      await db.exec(`insert into users (id, email, admitted_at) values ('${R2}', 'reviewer2@example.test', now())`);
+      await rpc("add_member", [project, R2, U.stephen, rid()]);
+      await rpc("designate_evidence_reviewer", [project, R2, U.stephen, rid()]);
+      expect(await listed(R2, run)).toEqual([]);
+    });
+  });
 });

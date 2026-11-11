@@ -24,6 +24,8 @@ language sql stable security definer set search_path = public as $$
    where device_id = p_device and superseded_at is null and revoked_at is null
      and now() < attestation_ends_at(attested_at, expires_at)
 $$;
+revoke execute on function current_attestation(uuid) from public, anon, authenticated;
+grant execute on function current_attestation(uuid) to service_role;
 
 create or replace function attestation_listing(p_actor uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$

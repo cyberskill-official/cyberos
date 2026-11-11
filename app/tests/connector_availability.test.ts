@@ -173,6 +173,7 @@ describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
     expect(r).toEqual({ status: "refused", job_id: a, reason: "paused", proposed: false });
     expect(await rpc("connector_result", [TOK, a, ca.claim_id, JSON.stringify({ proposal: { intent: "x" }, observed: T1 }), key])).toEqual(r);   // replayed, not re-run
     expect(await ended(a)).toEqual({ status: "refused", refusal_reason: "paused", result_proposal_id: null, proposals: 0 });
+    expect((await db.query(`select completed_at from inference_jobs where id = $1 and completed_at is not null`, [a])).rows).toHaveLength(1);   // ended now, as connector_fail does
     expect(await reservation(a)).toEqual(["released"]);
     expect(await fail(TOK3, b, cb.claim_id)).toMatchObject({ status: "failed", job_id: b });
     expect((await row(b)).status).toBe("failed");

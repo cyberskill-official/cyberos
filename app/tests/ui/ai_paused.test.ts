@@ -2,9 +2,12 @@
 // create_inference_request refuses with reason 'paused' when the approver paused AI; the screen showed "Not sent." with no reason
 // and a hard-coded banner. The discovery banner and the refusal text now carry the pause and the approver's reason.
 import { describe, it, expect } from "vitest";
+import { createRequire } from "node:module";
+import { createElement, type ReactElement } from "react";
+import type { JobView } from "@/domain/inference";
 import { aiRefusalText, discoveryAiState } from "@/ui/outcomes";
 import { REFUSAL_REASONS } from "@/domain/inference";
-import { refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
+import { FollowedJob, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 
 describe("AI paused state is shown with its reason (audit4-F055)", () => {
   it("a 'paused' refusal names the pause and the approver's reason", () => {
@@ -30,5 +33,14 @@ describe("a followed request ended by a pause or a profile change is shown with 
     }
     expect(refusedText("paused")).toBe("AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed");
     expect(refusedText("profile_unavailable")).toBe("its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available");
+  });
+  it("the followed job's status region shows a refused request's plain sentence (review round 1)", () => {
+    const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+    const job: JobView = { job_id: "j1", status: "refused", state: "refused", reason: "paused", failure: null, attempts: 1, availability: [], expires_at: null,
+      proposal_id: null, stale_draft: null, assurance_tier: null, workstation: { paired_devices: 1, last_seen_at: null, connected: false }, manual_work_available: true };
+    const html = renderToStaticMarkup(createElement(FollowedJob, { job }));
+    expect(html).toBe(`<div role="status"><p><strong>AI request ended</strong> — ${refusedText("paused")}. Manual editing stays fully available.</p></div>`);
+    expect(html).not.toContain("paused:");   // no code on screen
+    expect(renderToStaticMarkup(createElement(FollowedJob, { job: null }))).toBe(`<div role="status"></div>`);   // the region is there before a state
   });
 });

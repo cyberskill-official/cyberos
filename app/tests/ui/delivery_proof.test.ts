@@ -5,6 +5,8 @@
 // and this page, no screen recorded a proof. The real page and route run against the PGlite-backed harness.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
@@ -13,6 +15,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
 import { proofCall } from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ProofActions";
+import { intentRequest } from "@/ui/outcomes";
 import { POST as proofRoute } from "@/app/api/v1/run-manifests/[runId]/proofs/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -62,6 +65,7 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     const html = await page();
     expect(html).toContain(`run ${named.slice(0, 8)} (clean-regeneration) for commit p1`);
     expect(html).toContain(control(named));
+    expect(html).toContain(`<button aria-label="Record proof for run ${named.slice(0, 8)}">Record proof</button>`);   // names its run (review round 1)
     expect(html).toContain(`aria-label="Proof notes for run ${named.slice(0, 8)}"`);
     expect(html).toMatch(new RegExp(`aria-label="Generated units the proof of run ${named.slice(0, 8)} covers"[^>]*>.*<option value="${UNIT}">`));
     const item = html.slice(html.indexOf(`run ${named.slice(0, 8)} (`));
@@ -96,5 +100,21 @@ describe("a regeneration proof is recorded on the delivery page (AC-61)", () => 
     const r = await post(unnamed, "fail", "outputs differ", []);
     expect(r.status).toBe(201);
     expect((await state.db!.query<{ run_manifest_id: string }>(`select run_manifest_id from proofs where id = $1`, [r.body.proof_id])).rows[0].run_manifest_id).toBe(unnamed);
+  });
+});
+
+// Review round 1: Record proof had no busy state and made a new request id per click, so a double click stored two proofs.
+describe("Record proof sends one proof per intent", () => {
+  it("a retry of the same intent reuses its request id; a changed intent gets a new one", () => {
+    let n = 0; const fresh = () => `id-${++n}`;
+    const a = intentRequest(null, "k1", fresh);
+    expect(intentRequest(a, "k1", fresh)).toBe(a);
+    expect(intentRequest(a, "k2", fresh)).toEqual({ key: "k2", id: "id-2" });
+  });
+  it("the control is off while a record is in flight or the page refreshes, and sends the intent's request id", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "ProofActions.tsx"), "utf8");
+    expect(src).toMatch(/setBusy\(true\);\s*try \{[\s\S]*\} finally \{ setBusy\(false\); \}/);
+    expect(src).toMatch(/intent\.current = intentRequest\(intent\.current, [^;]+\);\s*const r = await api\(c\.url, \{ \.\.\.c\.body, requestId: intent\.current\.id \}\)/);
+    expect(src).toMatch(/disabled=\{busy \|\| s\.refreshing\} onClick=\{\(\) => void record\(\)\}>Record proof</);
   });
 });
