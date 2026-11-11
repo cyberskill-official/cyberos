@@ -42,14 +42,15 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       <p>Draft version {version}</p>
       {/* the notice in the status region, its buttons outside it, so they are not read out as part of it (PR #350 review N-6) */}
       <div role="status">{recovered !== null && <p>Unsaved text from an earlier visit is kept in this tab.</p>}</div>
-      {recovered !== null && <p><button onClick={() => { setText(recovered); setRecovered(null); }}>Restore it</button>{" "}
-        <button onClick={() => { store.del(key); setRecovered(null); }}>Discard it</button></p>}
+      {/* both buttons leave with the choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
+      {recovered !== null && <p><button onClick={() => { s.begin(); setText(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
+        <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full cs-mono" />
       <div><button onClick={() => { s.begin(); try { void save(version, JSON.parse(text)); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict}
-          onRetryOnCurrent={(cur) => { setVersion(cur.version); setText(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
+          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); setText(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
           onKeepMine={(yours) => { s.begin(); setVersion(conflict.current.version); void save(conflict.current.version, yours.content); }} />
       )}
     </div>

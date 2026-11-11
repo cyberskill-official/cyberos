@@ -4,10 +4,10 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason, or refused in
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
+import { focusLost, useActionStatus } from "@/ui/announce";
 import { aiRefusalText, applyRemoval, composeOutcome, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
@@ -89,11 +89,20 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   // once per completed job: the id changes only on that transition; the callback is left out so a new function each render does not re-fire it
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the transition to completed, not when the parent re-renders
   useEffect(() => { if (completedId) onProposalReady?.(); }, [completedId]);
+  // A poll that reaches a final state removes the Cancel button; when it had focus, focus goes to the job's state, not to the page
+  // body (REQ-UI-01; REC-AUDIT-005 ui-client-1#1). Done here, not through the action hook: a poll is not an action, so it neither
+  // takes an action's focus return nor counts as a settled result.
+  const cancelButton = useRef<HTMLButtonElement>(null); const jobState = useRef<HTMLDivElement>(null); const cancelFocused = useRef(false);
+  useEffect(() => {
+    if (!cancelFocused.current || !job || !FINAL.includes(job.state)) return;
+    cancelFocused.current = false;
+    if (focusLost(document.activeElement as HTMLElement | null, null, document.body)) jobState.current?.focus();
+  }, [job]);
   useEffect(() => {
     if (!queuedId) return;
     let stop = false;
     const tick = async () => {
-      const again = await pollJob(queuedId, { call, setJob: (u) => { if (!stop) setJob(u); } });
+      const again = await pollJob(queuedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); } });
       if (!stop && again) setTimeout(() => void tick(), 3000);
     };
     void tick();
@@ -147,9 +156,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         </div>
       )}
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
-      <FollowedJob job={result ? job : null} />
+      <div tabIndex={-1} ref={jobState}><FollowedJob job={result ? job : null} /></div>
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
-      {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button onClick={() => void cancel()}>Cancel request</button></p>}
+      {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button ref={cancelButton} onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
   );
 }

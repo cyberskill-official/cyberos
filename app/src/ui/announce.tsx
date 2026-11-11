@@ -66,7 +66,8 @@ const PageStatusContext = createContext<PageRegion | null>(null);
  *  there is one) remembers the control the person used; `say(message)` shows the result (`tone: "alert"` for a refusal or error)
  *  and, with `refresh`, re-reads the server page in a transition (pass the router); focus moves when the result and the refreshed
  *  page are both on the screen. `note(message)` shows a message that is not an action's result. Render `region` where the message
- *  belongs (a <div> container, never inside a <p>: a refusal carries a <details>). */
+ *  belongs (a <div> container, never inside a <p>: a refusal carries a <details>). An area shows only its latest result: a later
+ *  message replaces the one before it. */
 export function useActionStatus(router?: { refresh: () => void }, o: { page?: boolean } = {}) {
   const page = useContext(PageStatusContext);
   const [shown, setShown] = useState<Shown>({ message: "", tone: "status", seq: 0 });
@@ -80,8 +81,11 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
   }, [st, page]);
   const show = useCallback((message: ReactNode, tone: Tone) => setShown((s) => ({ message, tone, seq: s.seq + 1 })), []);
   const say = useCallback((message: ReactNode, opt: { tone?: Tone; refresh?: boolean } = {}) => {
+    // every result places focus once settled (REC-AUDIT-005 ui-client-1#1): a second action's result arriving after the first one
+    // settled keeps the trigger the arming handed over, and moves focus only when it was lost (focusLost), never the body
     const { due, trigger } = st.arming.take("result");
-    if (due) { st.due = true; st.trigger = trigger; }
+    if (due) st.trigger = trigger;
+    st.due = true;
     show(message, opt.tone ?? "status");
     if (opt.refresh && router) startTransition(() => router.refresh());
   }, [st, show, router]);

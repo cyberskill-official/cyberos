@@ -169,9 +169,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         )}
         <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full cs-mono" placeholder='{"intent": "..."}' />
         <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
+        {/* the conflict panel leaves with either choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
         {conflict && <ConflictState conflict={conflict}
-          onRetryOnCurrent={(cur) => { setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); }}
-          onKeepMine={(yours) => { setVersion(conflict.current.version); setProposal(JSON.stringify(yours.content, null, 2)); setConflict(null); }} />}
+          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
+          onKeepMine={(yours) => { s.begin(); setVersion(conflict.current.version); setProposal(JSON.stringify(yours.content, null, 2)); setConflict(null); s.say("Your text is in the box on the current version; apply it when ready."); }} />}
       </section>
     </div>
   );
