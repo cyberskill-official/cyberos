@@ -3,13 +3,17 @@ import { discoveryAiState } from "@/ui/outcomes";
 import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
-import { Shell } from "@/ui/Shell";
+import { Gate, Shell } from "@/ui/Shell";
+import { UUID } from "@/domain/membership";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
   const { projectId, conversationId } = await params;
-  if (!(await currentUserId())) return <main><p>Sign in to continue.</p></main>;
+  if (!(await currentUserId())) return <Gate state="signed-out" />;
+  if (!UUID.test(projectId) || !UUID.test(conversationId)) notFound();   // a malformed id names no conversation (and is no query error)
   const db = await sessionClient();   // member-scoped read under RLS
-  const { data: conv } = await db.from("conversations").select("id, intent, draft_id, drafts(current_version)").eq("id", conversationId).eq("project_id", projectId).maybeSingle();
+  // a failed read reaches the error boundary, never "not found" (REC-AUDIT-005 ui-server-1#1)
+  const { data: conv, error: convError } = await db.from("conversations").select("id, intent, draft_id, drafts(current_version)").eq("id", conversationId).eq("project_id", projectId).maybeSingle();
+  if (convError) throw new Error(`discovery page: the conversation could not be read: ${convError.message}`);
   if (!conv) notFound();   // missing, or not readable under RLS (not a member): 404 either way (denial-page-status, 1A)
   const drafts = conv.drafts as unknown as { current_version: number } | { current_version: number }[] | null;
   const version = Array.isArray(drafts) ? drafts[0]?.current_version ?? 0 : drafts?.current_version ?? 0;

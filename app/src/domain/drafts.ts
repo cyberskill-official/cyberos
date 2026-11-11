@@ -2,6 +2,7 @@
 // All writes go through the save_draft transition function; this module carries no authority of its own.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import { UUID } from "./membership";
 
 export type DraftContent = Record<string, unknown>;
 export type SaveResult =
@@ -29,7 +30,9 @@ export async function createDraft(db: SupabaseClient, projectId: string, title: 
 
 /** Member-scoped read under RLS with the user's own session (per-retrieval check, T-GUI01-04). */
 export async function readDraft(session: SupabaseClient, projectId: string, draftId: string) {
-  const { data: draft } = await session.from("drafts").select("id, project_id, title, current_version").eq("id", draftId).eq("project_id", projectId).maybeSingle();
+  if (!UUID.test(projectId) || !UUID.test(draftId)) throw new DomainError("NOT_FOUND");   // a malformed id names no draft (and is no query error)
+  const { data: draft, error } = await session.from("drafts").select("id, project_id, title, current_version").eq("id", draftId).eq("project_id", projectId).maybeSingle();
+  if (error) throw fromPostgres(error);   // a failed read is an error, not a missing draft (REC-AUDIT-005 ui-server-1#1)
   if (!draft) throw new DomainError("NOT_FOUND"); // RLS makes non-member reads indistinguishable from absent
   const { data: current } = await session.from("draft_versions").select("version, content, content_sha256, created_by, created_at")
     .eq("draft_id", draftId).eq("kind", "accepted").eq("version", draft.current_version).maybeSingle();
