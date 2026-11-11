@@ -851,8 +851,10 @@ for i, c, line in prg:
     elif k == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
 if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
-# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started
-spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]] if locked and locked[0] == "analyst" else [])
+# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started, while
+# the lock is young: a stale lock covers nothing, as in CI, which never has the lock (REC-AUDIT-005 tools-ci-1#7)
+spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]]
+                    if locked and locked[0] == "analyst" and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600 else [])
 for i, c, line in decs:
     t = when(c[1])
     if t is None or first_session is None or t < first_session: continue

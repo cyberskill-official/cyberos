@@ -1109,6 +1109,12 @@ class StatusCheck(unittest.TestCase):
         self.lock("kind=implementer started=2099-01-01 10:00 +07 branch=records/x what=fixture")
         self.assertFails(rf"{d} written outside any analyst session")
 
+    def test_a_stale_analyst_lock_covers_no_decision(self):   # REC-AUDIT-005 tools-ci-1#7: as in CI, which has no lock
+        d = self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
+        self.lock(f"kind=analyst started={old:%Y-%m-%d %H:%M} +07 branch=records/x what=fixture")
+        self.assertFails(rf"{d} written outside any analyst session")
+
     def test_row_length_from_the_cut_over(self):   # DEC-155 (c)
         n = self.next_id("PRG"); self.set_enforcement(row_chars_from_prg=n)
         self.archive_records(); a = f"PRG-{n:03d}"   # records_archive.py's carry row lists every open id: no length bound
