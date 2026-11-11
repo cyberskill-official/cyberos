@@ -13,6 +13,7 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
 import { applyCall, Discovery } from "@/app/projects/[projectId]/discovery/[conversationId]/Discovery";
 import { POST as applyRoute } from "@/app/api/v1/proposals/[proposalId]/apply/route";
+import { POST as discardRoute } from "@/app/api/v1/proposals/[proposalId]/discard/route";
 import { POST as proposeRoute } from "@/app/api/v1/conversations/[conversationId]/proposals/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -97,7 +98,10 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     as(U.demo);
     const stale = await apply(older.id, applyCall(older.id, { intent: "older, edited" }).body);   // its base version 1 is behind the draft's 2
     expect(stale.status).toBe(409); expect(await status(older.id)).toBe("conflicted");
-    expect(await page()).not.toContain("AI proposal");
+    // REQ-J02-07 (AC-58): a conflicted proposal stays listed, to be discarded, but is no longer offered for loading or applying
+    const html = await page();
+    expect(html).toContain(`AI proposal of <time dateTime="${older.created_at.toISOString()}"`);
+    expect(html).not.toContain(">Load it into the box</button>"); expect(html).not.toMatch(/AI proposals? (is|are) ready/);
     const again = await apply(older.id, { content: { intent: "older, edited" } });                 // the id is cleared on the screen: this is what a retry by id would get
     expect(again.status).toBe(422);
     const manual = await res(proposeRoute(req("POST", { baseVersion: 2, content: { intent: "older, edited" }, source: "manual", requestId: rid() }), ctx({ conversationId: conversation })));
@@ -105,8 +109,33 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     const done = await apply(manual.body.proposal_id, applyCall(null, { intent: "older, edited" }).body);
     expect(done.status).toBe(200); expect(await draftNow()).toMatchObject({ v: 3, content: { intent: "older, edited" } });
   });
-  it("a failed read of the AI proposals is stated, not shown as none", () => {
-    const html = renderToStaticMarkup(createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 1, aiState: { available: true }, aiProposals: null }));
-    expect(html).toContain("The AI proposals could not be loaded");
+  it("a failed read of the proposals is stated, not shown as none", () => {
+    const html = renderToStaticMarkup(createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 1, aiState: { available: true }, proposals: null }));
+    expect(html).toContain("The proposals could not be loaded");
+  });
+
+  // T-STATE01-04, AC-58 (REQ-J02-07; DEC-252; REC-AUDIT-005 db-discovery-ai-1#6): the screen lists the conversation's proposed and
+  // conflicted proposals, whatever their source, each with a Discard control; a conflicted one has no load or apply; a discarded
+  // one is no longer listed. Before, a conflicted proposal had no exit and the screen did not show it.
+  it("lists each proposed and conflicted proposal with a named Discard control; a conflicted one offers no load; discarding removes it", async () => {
+    as(U.demo);
+    const manual = await res(proposeRoute(req("POST", { baseVersion: 3, content: { intent: "typed" }, source: "manual", requestId: rid() }), ctx({ conversationId: conversation })));
+    const fresh = await add("fresh", 3, "proposed", 0);
+    let html = await page();
+    const listed = [...html.matchAll(/(AI|Manual) proposal of <time dateTime="[^"]+">/g)].map((m) => m[1]);
+    expect(listed).toEqual(["AI", "Manual", "AI"]);   // newest first: fresh, the manual one, the conflicted older one
+    expect(html.match(/>Discard<\/button>/g)).toHaveLength(3);
+    expect(html.match(/<button aria-label="Discard the (AI|manual) proposal of [^"]+"[^>]*>Discard<\/button>/g)).toHaveLength(3);
+    expect(html.match(/>Load it into the box<\/button>/g)).toHaveLength(1);   // only the proposed AI one
+    expect(html).toContain("conflicted");
+    expect(html).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);
+    as(U.stephen);
+    const r = await res(discardRoute(req("POST", { requestId: rid() }), ctx({ proposalId: older.id })));
+    expect(r.status).toBe(200); expect(await status(older.id)).toBe("discarded");
+    as(U.demo);
+    html = await page();
+    expect(html).not.toContain(`dateTime="${older.created_at.toISOString()}"`);
+    expect(html.match(/>Discard<\/button>/g)).toHaveLength(2);
+    expect(await status(manual.body.proposal_id)).toBe("proposed"); expect(await status(fresh.id)).toBe("proposed");
   });
 });

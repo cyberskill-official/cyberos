@@ -3,7 +3,7 @@
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CurrentQuestion, HistoryItem } from "@/domain/discovery";
+import type { CurrentQuestion, HistoryItem, Source } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection } from "./ContextAndRequest";
@@ -18,18 +18,19 @@ const rid = () => crypto.randomUUID();
 const call = (url: string, body?: unknown, method?: string): Promise<Resp> => api(url, body, method).catch(() => null);
 const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
-/** A stored AI proposal the page read for this conversation (REC-AUDIT-005 H3). */
-export type AiProposal = { id: string; content: Record<string, unknown>; created_at: string };
+/** A stored proposal of this conversation still to act on, read by the page (REC-AUDIT-005 H3; REQ-J02-07): a proposed AI one can
+ *  be loaded and applied; any one can be discarded; a conflicted one cannot be applied. */
+export type ListedProposal = { id: string; source: Source; status: "proposed" | "conflicted"; content: Record<string, unknown>; created_at: string };
 /** What "Apply to draft" sends: a loaded AI proposal is applied by its own id with the edited text, so that proposal itself ends
  *  applied or conflicted; with none loaded, the text is filed as a manual proposal first, as before. */
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], aiProposals = [] }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], proposals = [] }: {
   conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
   selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
-  aiProposals?: AiProposal[] | null;        // every AI proposal still proposed, newest first, read by the page on each render; null: the read failed
+  proposals?: ListedProposal[] | null;      // every proposal proposed or conflicted, newest first, read by the page on each render; null: the read failed
 }) {
   const [state, setState] = useState<CurrentQuestion | null>(null);
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
@@ -40,6 +41,8 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   const box = useRef<HTMLTextAreaElement>(null);
   // the AI proposal whose text is in the box; cleared by any apply outcome, so a retry never re-applies a proposal that ended
   const [aiLoaded, setAiLoaded] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState<string | null>(null);   // the proposal being discarded: every Discard is busy until settled
+  const aiProposals = (proposals ?? []).filter((x) => x.source === "ai" && x.status === "proposed");
 
   // re-reads the conversation and returns the response; the caller says what it means (a failed load is not an action's result)
   const refresh = useCallback(async () => {
@@ -77,7 +80,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
     if (r?.ok) await done(`Assumption ${status}.`); else s.fail(refused(`Assumption not ${status}`, r));
   }
   // the button that loads disables itself (the box now holds text), so focus goes to the box and the result is announced (REQ-UI-01)
-  function loadAi(x: AiProposal) {
+  function loadAi(x: ListedProposal) {
     s.begin(); setProposal(JSON.stringify(x.content, null, 2)); setAiLoaded(x.id); box.current?.focus();
     s.say("The AI proposal is in the box; edit it, then apply.");
   }
@@ -89,7 +92,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
     try { await proposeAndApply(content); } finally { setApplying(false); }
   }
   async function proposeAndApply(content: Record<string, unknown>) {
-    const c = applyCall(aiLoaded && aiProposals?.some((x) => x.id === aiLoaded) ? aiLoaded : null, content); setAiLoaded(null);
+    const c = applyCall(aiLoaded && aiProposals.some((x) => x.id === aiLoaded) ? aiLoaded : null, content); setAiLoaded(null);
     let id = c.proposalId;
     if (c.propose) {
       const p = await call(`/api/v1/conversations/${conversationId}/proposals`, { baseVersion: version, content, source: "manual", requestId: rid() });
@@ -102,6 +105,15 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
     if (!a?.ok) { s.fail(refused("Not applied", a)); if (!c.propose) router.refresh(); return; }
     const v = (a.data as { version: number }).version;
     setVersion(v); s.say(`Applied to the draft as version ${v}. Approval is unaffected.`, { refresh: !c.propose });
+  }
+  // REQ-J02-07: the refreshed page no longer lists it, so focus goes to the message announcing the result (REQ-UI-01)
+  async function discard(x: ListedProposal) {
+    s.begin(); setDiscarding(x.id);
+    try {
+      const r = await call(`/api/v1/proposals/${x.id}/discard`, { requestId: rid() });
+      if (r?.ok) { if (aiLoaded === x.id) setAiLoaded(null); s.say("Proposal discarded. Its text stays stored with the conversation; no draft changed.", { refresh: true }); }
+      else { s.fail(refused("Not discarded", r)); router.refresh(); }
+    } finally { setDiscarding(null); }
   }
 
   return (
@@ -142,14 +154,17 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
-        {aiProposals === null && <p>The AI proposals could not be loaded, so none is listed here. Reload the page to try again; a proposal you type still applies.</p>}
-        {aiProposals && aiProposals.length > 0 && (
+        {proposals === null && <p>The proposals could not be loaded, so none is listed here. Reload the page to try again; a proposal you type still applies.</p>}
+        {aiProposals.length > 0 && <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiLoaded ? " The box already holds text; clear it to load one." : ""}</p>}
+        {proposals && proposals.length > 0 && (
           <>
-            <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiLoaded ? " The box already holds text; clear it to load one." : ""}</p>
-            <ul>{aiProposals.map((x) => (
-              <li key={x.id}>AI proposal of <time dateTime={x.created_at}>{when(x.created_at)}</time>{" "}
-                <button aria-label={`Load the AI proposal of ${when(x.created_at)} into the box`} disabled={proposal.trim() !== ""} onClick={() => loadAi(x)}>Load it into the box</button>
-                {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>))}</ul>
+            <p>Proposals not applied, newest first. Discarding one keeps its text stored with the conversation and changes no draft.</p>
+            <ul>{proposals.map((x) => { const at = when(x.created_at); const kind = x.source === "ai" ? "AI" : "manual"; return (
+              <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
+                {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
+                {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
+                <button aria-label={`Discard the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard</button>
+                {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}
         <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full cs-mono" placeholder='{"intent": "..."}' />

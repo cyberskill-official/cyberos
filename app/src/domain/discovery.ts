@@ -43,6 +43,9 @@ export const propose = (db: SupabaseClient, a: { conversationId: string; baseVer
   call<{ status: "proposed"; proposal_id: string }>(db, "propose", { p_conversation: a.conversationId, p_base_version: a.baseVersion, p_content: a.content, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
 export const applyProposal = (db: SupabaseClient, a: { proposalId: string; content: Record<string, unknown> | null; actorId: string; requestId: string }) =>
   call<{ proposal_id: string; proposal_status: "applied" | "conflicted" } & SaveResult>(db, "apply_proposal", { p_proposal: a.proposalId, p_content: a.content, p_actor: a.actorId, p_request_id: a.requestId });
+// A proposed or conflicted proposal ends discarded, who and when stored on it; its content stays, no draft changes (REQ-J02-07, 0106).
+export const discardProposal = (db: SupabaseClient, a: { proposalId: string; actorId: string; requestId: string }) =>
+  call<{ status: "discarded"; proposal_id: string }>(db, "discard_proposal", { p_proposal: a.proposalId, p_actor: a.actorId, p_request_id: a.requestId });
 
 export function requireStatus(v: unknown): "confirmed" | "retracted" {
   if (v !== "confirmed" && v !== "retracted") throw new DomainError("UNPROCESSABLE", "status must be confirmed or retracted");
