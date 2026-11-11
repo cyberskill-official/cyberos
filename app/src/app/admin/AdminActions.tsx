@@ -42,10 +42,12 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
 }
 
+/** One request id per intent (the same name and approver until a success), so a resubmit after a lost answer replays the
+ *  project created, never a second one (REC-AUDIT-005 db-discovery-ai-4#0). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
   const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
   return (
-    <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/projects", { name, approverId: approver, requestId: rid() }), `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
+    <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run({ url: "/api/v1/projects", body: { name, approverId: approver } }, `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
       <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
       <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
       <button type="submit" disabled={busy || !name.trim() || !approver}>Create project</button>{region}
