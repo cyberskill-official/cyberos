@@ -153,7 +153,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     const o = composeOutcome<InferenceRequestResult>(r);
     if (o.kind === "message") { s.fail(o.message); return; }
     if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }
-    setResult(o.result); s.say(`AI request composed: ${o.result.status === "queued" ? "queued" : "not sent"}; it is shown below.`);
+    setResult(o.result); s.say(o.result.status === "queued" ? "AI request sent: queued; the exact request is shown below." : "AI request not sent; the request it would have sent is shown below.");
   }
   const reason = result ? aiRefusalText(result.reason, pausedReason) : null;
 
@@ -168,7 +168,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         <button disabled={unread} onClick={() => void add()}>Select</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
-      <p><button disabled={unread} onClick={() => void request()}>Compose AI request (inspect before anything is sent)</button></p>
+      <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
       {s.region}
       {result && (
         <div className="cs-card cs-card--flat app-box">
