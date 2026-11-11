@@ -148,6 +148,18 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   }
 }
 
+/** `connector run`'s stop (REC-AUDIT-005 connector-1#5): the first SIGINT or SIGTERM stops the loop after the current job; a
+ *  second quits at once (130), and the job it cuts off is claimed again when its lease lapses. */
+export function stopOnSignals(log: (m: string) => void, proc: { on(signal: "SIGINT" | "SIGTERM", fn: () => void): unknown; exit(code: number): unknown } = process): () => boolean {
+  let stopping = false;
+  const onSignal = () => {
+    if (stopping) { proc.exit(130); return; }
+    stopping = true; log("stopping after the current job; press Ctrl-C again to quit now");
+  };
+  proc.on("SIGINT", onSignal); proc.on("SIGTERM", onSignal);
+  return () => stopping;
+}
+
 /** Poll for work: every 2 s after a job, backing off to 15 s while there is none (architecture §7). Stops on a device refusal
  *  from claim, and only there: an error from one job (a server answer runJob does not classify, a refusal that concerns that job
  *  alone, such as a membership that ended) leaves the job to its lease and the loop goes on, because the next claim decides

@@ -2,6 +2,7 @@
 // AC-27; plan §4.6 negative tests): endpoint restriction, protected credential store, request validation before dispatch,
 // stateless allow-listed runtime bodies with no tool fields, and tool-call rejection on the way back.
 import { describe, it, expect } from "vitest";
+import { EventEmitter } from "node:events";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { EndpointRefused, runtimeOrigin, runtimeUrl, serverOrigin } from "../connector/endpoint.ts";
 import { CredentialStoreUnavailable, deviceAccount, macKeychain, memoryStore, platformStore, runtimeAccount, secretService, type Exec } from "../connector/credentials.ts";
-import { pollLoop, resultRefusal } from "../connector/worker.ts";
+import { pollLoop, resultRefusal, stopOnSignals } from "../connector/worker.ts";
 import { DeviceRefused, ServerError, type Claimed, type ClaimResponse, type ServerClient } from "../connector/server.ts";
 import { JobRefused, assertNoToolFields, buildChatBody, containsToolOutput, failIfDown, getJson, parseProposal, postJson, proposalShapeIssues, readChatResponse, runtimeFetch, validateRequest, type RuntimeConfig } from "../connector/runtime.ts";
 import { parseConfig } from "../connector/config.ts";
@@ -275,6 +276,23 @@ describe("one job's error does not stop the poll loop; only a refused claim does
     await expect(loop(server, logs)).rejects.toBeInstanceOf(DeviceRefused);
     expect(logs.filter((m) => /unexpected/.test(m))).toHaveLength(1);
   });
+});
+
+// REC-AUDIT-005 connector-1#5: only SIGINT was handled and only by a flag, so a second Ctrl-C was swallowed until the loop
+// ended, and a service stop (SIGTERM) killed the process mid-job
+describe("connector run stops on SIGINT or SIGTERM after the current job; a second signal quits at once", () => {
+  const proc = () => { const e = new EventEmitter(); const exits: number[] = []; return { e, exits, p: { on: (s: "SIGINT" | "SIGTERM", fn: () => void) => e.on(s, fn), exit: (c: number) => { exits.push(c); } } }; };
+  for (const [first, second] of [["SIGINT", "SIGINT"], ["SIGTERM", "SIGINT"], ["SIGTERM", "SIGTERM"]] as const) {
+    it(`${first}, then ${second}`, () => {
+      const { e, exits, p } = proc(); const logs: string[] = [];
+      const stop = stopOnSignals((m) => logs.push(m), p);
+      expect(stop()).toBe(false);
+      e.emit(first);
+      expect(stop()).toBe(true); expect(exits).toEqual([]); expect(logs).toEqual(["stopping after the current job; press Ctrl-C again to quit now"]);
+      e.emit(second);
+      expect(exits).toEqual([130]);
+    });
+  }
 });
 
 describe("runtime transport: no 300 s cut of its own, the job's signal is the only bound", () => {
