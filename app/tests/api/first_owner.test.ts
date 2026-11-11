@@ -119,6 +119,20 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     } finally { await restoreOwner(); }
   });
 
+  // REC-AUDIT-005 db-gates-2#0: while no S exists, every refusal of the first-owner step is logged with its reason (never the email),
+  // so the operator learns why the owner was not admitted; once an S exists ("closed") nothing is logged
+  it("while no S exists, a refused first-owner step logs its reason, never the email", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await signIn(await identity("someone.else@first-owner.example.test"));
+      await signIn(await identity(await ownerEmail("owNer@first-owner.example.test"), { verified: false }));
+      const logged = errors.mock.calls.flat().join("\n");
+      expect(logged).toMatch(/first-owner step refused: other-email/);
+      expect(logged).toMatch(/first-owner step refused: unverified/);
+      expect(logged).not.toMatch(/first-owner\.example\.test/);
+    } finally { errors.mockRestore(); await restoreOwner(); }
+  });
+
   it("a failing first-owner step (recovery in progress) leaves the sign-in working and records nothing", async () => {
     const before = await recorded();
     const configured = await identity(await ownerEmail("OWNER@first-owner.example.test"));   // configured before the window: the setter is a write too
@@ -150,7 +164,9 @@ describe("AC-DIST-08 through the sign-in callback", () => {
 
   it("any later sign-in, the owner's own or another verified sign-in of the configured email, is refused and records nothing", async () => {
     const before = await recorded();
-    expect(await signIn(owner)).toBe(`${ORIGIN}/`);
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try { expect(await signIn(owner)).toBe(`${ORIGIN}/`); } finally { errors.mockRestore(); }
+    expect(errors.mock.calls.flat().join(" ")).not.toMatch(/first-owner step refused/);   // "closed" is the normal path: not logged (db-gates-2#0)
     if (!REMOTE) {   // a second account of the configured email exists only on PGlite: Supabase Auth keeps one account per email
       const twin = await identity("owner@first-owner.EXAMPLE.TEST");
       expect(await signIn(twin)).toBe(`${ORIGIN}/`);
@@ -158,6 +174,7 @@ describe("AC-DIST-08 through the sign-in callback", () => {
     }
     expect(await recorded()).toEqual(before);
   });
+
 });
 
 describe("the sign-in domain is enforced at the callback (PR #361 review low 4; hd is only a hint to Google)", () => {
