@@ -25,3 +25,19 @@ const SPECIFIC: Record<Runtime, Array<[string, string]>> = {
   ],
 };
 export const attestationStatements = (runtime: Runtime): Array<[string, string]> => [...COMMON, ...SPECIFIC[runtime]];
+
+/** When an attestation ends, as attestation_ends_at (0031, 0108) computes it: its expiry, at most 30 days after it was made. */
+export const attestationEnds = (a: { attested_at: string; expires_at: string | null }): string => {
+  const max = Date.parse(a.attested_at) + 30 * 86400_000;
+  return new Date(a.expires_at ? Math.min(Date.parse(a.expires_at), max) : max).toISOString();
+};
+
+/** Why a device has no current attestation, for its owner (REC-AUDIT-005 db-discovery-ai-3#7; spec section 13: an unavailable state
+ *  with its reason), from its newest attestation not replaced by a newer one: none, revoked (by the owner or an organization admin,
+ *  the only two revoke_attestation allows), else expired, the states attestation_listing (0108) gives. `when` words a time. */
+export function noAttestationText(last: { attested_at: string; expires_at: string | null; revoked_at: string | null; revoked_by: string | null } | null,
+  actorId: string, when: (at: string) => string): string {
+  if (!last) return "never attested";
+  if (last.revoked_at) return `attestation revoked ${when(last.revoked_at)} by ${last.revoked_by === actorId ? "you" : "an organization admin"}`;
+  return `attestation expired ${when(attestationEnds(last))}`;
+}

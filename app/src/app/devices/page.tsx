@@ -1,6 +1,7 @@
 import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
+import { attestationEnds, noAttestationText } from "@/ui/attestation";
 import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
 export const dynamic = "force-dynamic";
 
@@ -17,13 +18,21 @@ export default async function DevicesPage() {
   if (error) console.error("devices: read failed:", error.message);
   // The current attestation as the server judges it (current_attestation, 0031: not superseded or revoked, within its expiry and
   // at most 30 days old), so the page never calls one current that the server would not.
-  const current = new Map<string, CurrentAttestation>(); const unknown = new Set<string>();
+  // With none current, why (REC-AUDIT-005 db-discovery-ai-3#7): the newest attestation not replaced by a newer one says whether
+  // the device was never attested, or its attestation was revoked (when, by whom) or expired (when).
+  const current = new Map<string, CurrentAttestation>(); const unknown = new Set<string>(); const none = new Map<string, string>();
   for (const d of (devices ?? []).filter((x) => !x.revoked_at)) {   // one call per device: a member has a handful
     const { data: a, error: e } = await db.rpc("current_attestation", { p_device: d.id });
-    if (e) { console.error("devices: current_attestation failed:", e.message); unknown.add(d.id as string); }
-    else if (a) current.set(d.id as string, a as CurrentAttestation);
+    if (e) { console.error("devices: current_attestation failed:", e.message); unknown.add(d.id as string); continue; }
+    if (a) { current.set(d.id as string, a as CurrentAttestation); continue; }
+    const { data: last, error: le } = await db.from("device_attestations").select("attested_at, expires_at, revoked_at, revoked_by")
+      .eq("device_id", d.id).is("superseded_at", null).order("attested_at", { ascending: false }).limit(1);
+    if (le) { console.error("devices: attestation history read failed:", le.message); unknown.add(d.id as string); continue; }
+    const iso = (t: unknown) => (t == null ? null : new Date(t as string).toISOString());
+    const l = last?.[0];
+    none.set(d.id as string, noAttestationText(l ? { attested_at: iso(l.attested_at)!, expires_at: iso(l.expires_at), revoked_at: iso(l.revoked_at), revoked_by: l.revoked_by as string | null } : null, actorId, when));
   }
-  const until = (a: CurrentAttestation) => { const max = Date.parse(a.attested_at) + 30 * 86400_000; const e = a.expires_at ? Math.min(Date.parse(a.expires_at), max) : max; return when(new Date(e).toISOString()); };
+  const until = (a: CurrentAttestation) => when(attestationEnds(a));
   return (
     <Shell crumbs={[{ label: "Workstation connections" }]}>
       <h1>Workstation connections</h1>
@@ -39,7 +48,7 @@ export default async function DevicesPage() {
             <li key={d.id as string}>
               <strong>{d.name as string}</strong> <small>device <code>{d.id as string}</code>, paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>
               {d.revoked_at ? <> — revoked</> : <>
-                {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : "not attested, or the attestation expired: protected content cannot use it (tier T2)"}
+                {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : `${none.get(d.id as string)}: protected content cannot use it (tier T2)`}
                 <DeviceControls key={a?.id ?? "none"} deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />
                 <AttestForm deviceId={d.id as string} name={d.name as string} current={a?.runtime ?? null} />
               </>}
