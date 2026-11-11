@@ -26,6 +26,14 @@ describe("harness from(): errors are loud, hidden rows are absent", () => {
     expect(data).toEqual({ id: U.demo });
   });
 
+  it("each order() adds a sort key and limit() caps a list read, as in supabase-js", async () => {
+    as(U.demo);
+    const all = (await serverMock().transitionClient().from("users").select("id, email").order("email", { ascending: false }).order("id")) as unknown as { data: { id: string; email: string }[] };
+    expect(all.data.map((u) => u.email)).toEqual(all.data.map((u) => u.email).sort().reverse());
+    const one = (await serverMock().transitionClient().from("users").select("id").order("email", { ascending: false }).order("id").limit(1)) as unknown as { data: { id: string }[] };
+    expect(one.data).toEqual([{ id: all.data[0].id }]);
+  });
+
   it("a query error throws instead of reading as absent", async () => {
     as(U.demo);
     await expect((await session()).from("users").select("no_such_column").eq("id", U.demo).maybeSingle()).rejects.toThrow(/no_such_column/);

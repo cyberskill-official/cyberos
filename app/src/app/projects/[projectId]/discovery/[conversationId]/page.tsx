@@ -30,9 +30,10 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   if (selError) console.error(`discovery page: the selected context could not be read: ${selError.message}`);
   // Every proposal of this conversation still to act on, proposed or conflicted, newest first (REQ-J02-02, REQ-J02-07; REC-AUDIT-005
   // H3 and db-discovery-ai-1#6): the screen offers a proposed AI one for editing and applying and each one for discarding, so none
-  // stays out of reach. A failed read is passed on as null and stated, not shown as none.
+  // stays out of reach. A failed read is passed on as null and stated, not shown as none. Two proposals stored at the same instant
+  // are ordered by id, so the list is the same on every read.
   const { data: ps, error: psError } = await db.from("proposals").select("id, source, status, content, created_at")
-    .eq("conversation_id", conversationId).in("status", [...OPEN_PROPOSAL_STATUSES]).order("created_at", { ascending: false });
+    .eq("conversation_id", conversationId).in("status", [...OPEN_PROPOSAL_STATUSES]).order("created_at", { ascending: false }).order("id");
   if (psError) console.error(`discovery page: the proposals could not be read: ${psError.message}`);
   const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as OpenProposalStatus,
     content: x.content as Record<string, unknown>, created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));

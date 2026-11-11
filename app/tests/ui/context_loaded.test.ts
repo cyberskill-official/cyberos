@@ -120,6 +120,8 @@ describe("the discovery page offers every stored AI proposal, and applying one e
   it("lists each proposed and conflicted proposal with a named Discard control; a conflicted one offers no load; discarding removes it", async () => {
     as(U.demo);
     const manual = await res(proposeRoute(req("POST", { baseVersion: 3, content: { intent: "typed" }, source: "manual", requestId: rid() }), ctx({ conversationId: conversation })));
+    // distinct times, set explicitly: the two inserts below can share a clock reading, and "newest first" is then not fixed
+    await state.db!.query(`update proposals set created_at = now() - interval '30 seconds' where id = $1`, [manual.body.proposal_id]);
     const fresh = await add("fresh", 3, "proposed", 0);
     let html = await page();
     const listed = [...html.matchAll(/(AI|Manual) proposal of <time dateTime="[^"]+">/g)].map((m) => m[1]);
