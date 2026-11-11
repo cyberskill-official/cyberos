@@ -214,6 +214,17 @@ describe("negative route tests (plan §4.6)", () => {
     expect((await state.db!.query<{ n: number }>(`select count(*)::int as n from proposals where content = '{"intent":"once"}'::jsonb`)).rows[0].n).toBe(1);
     expect((await jobRow(job)).status).toBe("completed");
   });
+  // REC-AUDIT-005 connector-1#1: one renewal answered 503 counted as the lease lost, so the runtime call was aborted and the
+  // job waited for its lease to lapse; a renewal is retried on a transport error or 5xx like result and fail
+  it("one renewal answered 503 mid-job is retried: the lease is kept and the result is stored", async () => {
+    const job = await queueJob(); const c = await claimed();
+    let renews = 0;
+    const blip = server((path, r) => (path.endsWith("/renew") && renews++ === 0 ? new Response(JSON.stringify({ error: "UNAVAILABLE", message: "try again" }), { status: 503 }) : r));
+    const rt = runtime(answer(JSON.stringify({ proposal: { intent: "kept" } })), { delayMs: 300 });
+    const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: blip, runtime: RT, fetchFn: rt.fetchFn, renewEveryMs: 50, sleep: async () => {} });
+    expect(o.kind).toBe("stored"); expect(renews).toBeGreaterThan(1);
+    expect((await jobRow(job)).status).toBe("completed");
+  });
   // REC-AUDIT-005 db-discovery-ai-3#4: a 403 about one held job (connector_held_job refuses a membership that ended with
   // ERR_FORBIDDEN) ended `connector run` as "device refused"; it ends that job, and the device goes on claiming
   it("a 403 on the result of one job (membership ended) ends that job as lease lost; the next claim is answered, the device is not dropped", async () => {

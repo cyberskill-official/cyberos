@@ -204,6 +204,25 @@ you how far it got, and install refuses a database that already holds migrations
 support with the diagnostics of section 8. Exit code 2
 means the command line was wrong; the usage is printed.
 
+**When install stopped after it changed the database.** If the last line is `not installed: apply failed after the push
+started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …`, the database
+may hold some or all of the release's migrations, and install refuses a database that holds any. Upgrade cannot finish it
+either: it needs an organization administrator, and there is none until the first owner signs in to a deployed application.
+Run diagnostics (section 8) with the same configuration file: when its `schema_version` is `none`, the push failed on its
+first migration and the database is still empty, so you can fix the cause and run install again on the same project (step 4);
+starting on a new project is then not needed, though it does no harm. Otherwise start again on a new project. Before you
+delete anything, make sure the project holds no one's work: the install report shows no deploy step marked ok (the
+application was never deployed onto that database), and in the Supabase project → Authentication → Users nobody is listed
+(nobody has signed in). Then:
+
+1. Delete that Supabase project.
+2. Create a new one and prepare it as in section 2, steps 1 and 3: in the Google OAuth client, add the new project's
+   callback `https://<new ref>.supabase.co/auth/v1/callback` to the authorized redirect URIs.
+3. In Vercel, point `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` at the new
+   project (section 2, step 5), and write a configuration file for it (section 3).
+4. Fix the cause the install report names (its failed step or check), then run install again with a new `--report FILE`:
+   install refuses a report file that already exists, so the first run's report is kept.
+
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
 closes for good, and later administrators are appointed in the application. Go to Organization administration, admit the
@@ -226,7 +245,8 @@ node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.
 1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
 2. a **backup** of every table into the backup directory, read back and verified;
 3. the **recovery flag** on: the application turns read-only for everyone, with a banner;
-4. a check that nothing was written between the backup and the flag;
+4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
+   directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
 5. **apply** the new migrations, then **verify** (as for install);
 6. **deploy** the new application;
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
@@ -237,6 +257,12 @@ report) and stops with exit code 1. When every migration was applied (verify, th
 the cause and run the command again with `--resume RUN-ID` and a new `--report FILE` (the run id is in the report and the
 output; a resume takes no new backup, and a report is never overwritten): it finishes the upgrade. When apply stopped part
 way, resume is refused; restore the backup instead (section 7).
+
+A run stopped from outside (Ctrl-C, a killed process, a power cut) after the recovery flag went on and before apply, for
+example during the stored files step, changed nothing, but its flag stays on and the application stays read-only. `--resume`
+is refused for it (nothing was applied), and a new run is refused while the flag is on: the organization administrator ends it
+under Organization administration → "Recovery in progress (maintenance)" with **End recovery**, then you run the upgrade
+again with a new `--backup` directory.
 
 ## 7. Recover: export, restore, drill
 
@@ -265,7 +291,7 @@ every table file in that directory's `tables/` subfolder. The restore refuses a 
 **What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
 a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
-restore uses them by itself; a file storage could not give back intact is named in the backup step's line and in the backup's
+restore uses them by itself; a file storage could not give back intact is named in the stored files step's line and in the backup's
 `objects-unreadable.txt`, and you supply it with `--objects` as for an export. For an export, download the Blob store's `objects/` folder (the attachment mirror: one file per attachment,
 named by its SHA-256) into a local directory and name it with `--objects DIR`. Before it writes anything, the restore checks
 that every file the backup names is at hand with its recorded SHA-256, and refuses otherwise, naming the count; so a refused

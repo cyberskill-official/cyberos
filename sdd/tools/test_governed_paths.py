@@ -375,6 +375,9 @@ class GovernedPaths(unittest.TestCase):
         self.write("sdd/tools/governed_paths.py", "print('weaker')\n"); self.commit("weaken")
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/tools/governed_paths.py modified", out)
+        # REC-AUDIT-005 tools-ci-1#11: the advice names what re-runs the check; a title edit alone does not
+        self.assertIn("in the head commit's message and push, or in the pull request title and then push a new commit", out)
+        self.assertIn("editing the title alone starts no run, and a re-run replays the old title", out)
         git(self.root, "rm", "-q", "sdd/tools/governed_paths.py"); self.commit("drop the checker")
         code, out = self.run_tool("--base", base)
         self.assertEqual(code, 1, out); self.assertIn("enforcement change: sdd/tools/governed_paths.py deleted", out)

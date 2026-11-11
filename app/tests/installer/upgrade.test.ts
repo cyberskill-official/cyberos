@@ -103,7 +103,7 @@ describe.each(["0092", "0093"])("upgrade from the installation of the release up
     expect(r.code).toBe(0);
     expect(r.report.outcome).toBe("upgraded");
     expect(r.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup",
-      "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "deploy", "recovery flag off"]);
+      "stored files", "migration list (before)", "stage", "dry run", "migration list (before push)", "push", "migration list (after)", "deploy", "recovery flag off"]);
     const after = await tableRows(db, FLAG_TABLES);
     for (const [t, rows] of Object.entries(before)) expect(after[t], t).toEqual(rows);
     expect((await db.query<{ n: number }>(`select count(*)::int as n from supabase_migrations.schema_migrations`)).rows[0].n).toBe(NAMES.length);
@@ -128,7 +128,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(await openWindows(db)).toBe(1);
     expect(w.state.deployed).toBe(false);
     expect(r.report.recovery_flag_on).toBe(true);
-    expect(r.out).toMatch(/If only the deploy failed: fix its cause and run the same upgrade again/);
+    expect(r.out).toMatch(/If verify or the deploy failed: fix its cause and run the same upgrade again/);
     expect(r.out).toMatch(/To go back instead, restore:/);
     expect(r.report.restore_procedure.join("\n")).toContain(`--manifest-sha256 ${r.report.backup.manifest_sha256}`);
 
@@ -179,9 +179,41 @@ describe("a fault after apply, and the restore procedure", () => {
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
     const db = await installationAt("0093");
     const r = await runUpgrade(db, world({ deploy: { status: 1 } }), realRelease("1.0.0"), S_EMAIL, (w) => { w.state.files.clear(); });
-    expect(r.report.steps.find((s: { step: string }) => s.step === "backup").detail).toMatch(new RegExp(`0 stored files saved, each checked; 1 not readable intact from storage \\(${FILE_SHA}\\)`));
+    expect(r.report.steps.find((s: { step: string }) => s.step === "stored files").detail).toMatch(new RegExp(`0 stored files saved, each checked; 1 not readable intact from storage \\(${FILE_SHA}\\)`));
     expect(readFileSync(join(r.backup, "objects-unreadable.txt"), "utf8")).toBe(`${FILE_SHA}\n`);
     expect(r.report.restore_procedure.join("\n")).toMatch(/--objects <a copy of the Blob store's objects\/ folder>/);
+  });
+  // REC-AUDIT-005 installer-scripts-1#6: every stored file was downloaded between the backup and the flag, so a write in that
+  // (long) window failed the upgrade; they are downloaded under the flag, after the check that nothing was written
+  it("the stored files are downloaded under the recovery flag, after the no-writes check; a failure there clears the flag", async () => {
+    const db = await installationAt("0093");
+    const windowsAtDownload: number[] = [];
+    const r = await runUpgrade(db, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const f = x.io.fetch!;
+      x.io.fetch = (async (url: string | URL, init?: RequestInit) => {
+        if (String(url).includes("/storage/v1/object/authenticated/")) windowsAtDownload.push(await openWindows(db));
+        return f(url as string, init);
+      }) as typeof fetch;
+    });
+    expect(r.code).toBe(0);
+    expect(windowsAtDownload).toEqual([1]);
+    expect(r.report.steps.find((s: { step: string }) => s.step === "backup").detail).not.toMatch(/stored files/);
+
+    const db2 = await installationAt("0093");
+    const failing = await runUpgrade(db2, world(), realRelease("1.0.0"), S_EMAIL, (x) => {
+      const connect = x.io.connect!;
+      x.io.connect = (url, o) => {
+        const c = connect(url, o) as { query: (s: string, p?: unknown[]) => Promise<unknown> };
+        const q = c.query;
+        c.query = async (sql: string, params?: unknown[]) => { if (sql.includes("storage_path as path from public.objects")) throw Object.assign(new Error("connection reset"), { code: "ECONNRESET" }); return q(sql, params); };
+        return c as never;
+      };
+    });
+    expect(failing.code).toBe(1);
+    expect(failing.report.outcome).toBe("upgrade failed before apply; nothing was changed");
+    expect(failing.out).toMatch(/FAIL stored files: failed \(ECONNRESET\)/);
+    expect(failing.report.steps.map((s: { step: string }) => s.step)).toEqual(["authorization", "backup", "recovery flag on", "no writes since the backup", "stored files", "recovery flag off"]);
+    expect(await openWindows(db2)).toBe(0);
   });
   it("more than 20 stored files accepted as lost all reach the report, also when the restore stops after the loss was accepted (review L-a of PR #384)", async () => {
     const db = await installationAt("0093");
@@ -216,6 +248,12 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(first.report.restore_procedure.join("\n")).toContain(`run the same upgrade again with --resume ${first.report.run}`);
     const plain = await runUpgrade(db, world());   // without --resume: refused, the run's window untouched
     expect(plain.out).toMatch(/a recovery is already in progress/);
+    expect(await openWindows(db)).toBe(1);
+    // REC-AUDIT-005 installer-scripts-1#4: a resume whose deploy fails again names where the first backup's manifest SHA-256 is,
+    // and how to compute it from that directory if the first report is lost
+    const failedAgain = await runUpgrade(db, world({ deploy: { status: 1 } }), realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", first.report.run], first.backup);
+    expect(failedAgain.code).toBe(1);
+    expect(failedAgain.report.restore_procedure.join("\n")).toContain("--manifest-sha256 <its manifest SHA-256, in the first attempt's report (if that is lost: shasum -a 256 / sha256sum <the first attempt's backup directory>/manifest.json)>");
     expect(await openWindows(db)).toBe(1);
     const w = world();
     // the operator names the first run's (existing) backup directory again, as is natural: a resume takes no backup
@@ -290,6 +328,13 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(await openWindows(db)).toBe(1);
     expect(w.state.deployed).toBe(false);
     expect(r.report.restore_procedure.join("\n")).toContain("whose newest migration is 0093");
+    // REC-AUDIT-005 installer-scripts-1#4: every migration was applied, so the cause fixed (Google sign-in on), --resume finishes
+    expect(r.report.restore_procedure.join("\n")).toContain(`If verify or the deploy failed: fix its cause and run the same upgrade again with --resume ${r.report.run}`);
+    const w2 = world();
+    const again = await runUpgrade(db, w2, realRelease("1.0.0"), S_EMAIL, () => {}, ["--resume", r.report.run], r.backup);
+    expect(again.code).toBe(0);
+    expect(await openWindows(db)).toBe(0);
+    expect(w2.state.deployed).toBe(true);
   });
   it("restore refuses a backup taken at another migration than the release's, before writing anything", async () => {
     const db = await installationAt("0093");

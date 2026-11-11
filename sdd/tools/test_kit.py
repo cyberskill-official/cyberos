@@ -12,7 +12,7 @@ SDD_ROOT, unmodified. A clean scaffold must pass; each seeded fault must fail. N
 Python 3.10+, standard library only. TomlFallback checks the built-in TOML subset parser against tomllib (where
 it exists) and re-runs this whole file and the repository's own records check with the parser forced.
 """
-import contextlib, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest, unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -261,6 +261,30 @@ class Kit(unittest.TestCase):
         root, _ = sdd_init.init(d, {k: v for k, v in VALUES.items() if k != "branch"}, out=lines.append)
         self.assertEqual(sdd_config.load(root / "sdd/sdd.toml")[0]["implementation"]["branch"], "trunk")
         self.assertTrue(any("the repository's current branch" in l for l in lines), lines)
+
+    def test_a_scaffold_cut_short_names_its_way_out(self):   # REC-AUDIT-005 tools-ci-2#4
+        real_run, real_copy = subprocess.run, shutil.copy2
+        def docs_fails(args, *a, **kw):
+            if any(str(x).endswith("sdd_docs.py") for x in args): return subprocess.CompletedProcess(args, 1, "", "boom")
+            return real_run(args, *a, **kw)
+        with unittest.mock.patch.object(sdd_init.subprocess, "run", docs_fails), self.assertRaises(SystemExit) as e:
+            sdd_init.init(self.tmp / "nodocs", VALUES, out=QUIET)
+        self.assertTrue((self.tmp / "nodocs/sdd/sdd.toml").is_file())   # every file is written; only the block is left
+        self.assertIn(f"remaining step is: SDD_ROOT={(self.tmp / 'nodocs').resolve()} python3 {sdd_init.HERE / 'sdd_docs.py'} --write", str(e.exception))
+        def copy_fails(src, dst, *a, **kw):
+            if Path(dst).name == "status.py": raise OSError("disk full")
+            return real_copy(src, dst, *a, **kw)
+        legacy = self.tmp / "legacy"; legacy.mkdir()
+        values = {**VALUES, "impl_dir": "none", "migrations": "none", "legacy_tip": "none"}
+        with unittest.mock.patch.object(sdd_init.shutil, "copy2", copy_fails), self.assertRaises(SystemExit) as e:
+            sdd_init.adopt(legacy, values, out=QUIET)
+        msg = str(e.exception)
+        self.assertFalse((legacy / "sdd/sdd.toml").exists())   # the marker adopt refuses on is written last
+        self.assertIn("OSError: disk full", msg); self.assertIn("\n  AGENTS.md\n", msg); self.assertIn("\n  sdd/tools/status.py\nto recover: delete exactly these paths, then run adopt again", msg)
+        for p in msg.split("\n  ")[1:]:   # the recovery it names works
+            p = legacy / p.split("\n")[0]; shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+        _, _, aside, _ = sdd_init.adopt(legacy, values, out=QUIET)
+        self.assertEqual(aside, {}); self.assertEqual(sdd_init.verify(legacy, out=QUIET), 0)
 
     def test_adopt_never_writes_through_a_dangling_symlink(self):   # nit 2
         legacy = self.tmp / "linked"; legacy.mkdir()

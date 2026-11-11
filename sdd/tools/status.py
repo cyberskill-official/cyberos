@@ -427,8 +427,11 @@ else: warn("sdd/tasks/tasks.md missing — no task board")
 # 8. Open items and direction (tokens across both logs, processed in order so an item can be re-opened)
 h("Open items (pending: not yet resolves:)")
 state, opened, ever_resolved = {}, {}, set()
-TOKEN = re.compile(r"(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
-for i, c, line in decs + prg:
+TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")
+# REC-AUDIT-005 tools-ci-1#3: both logs replayed in row-time order (an unreadable time last, as NOW; ties keep decisions
+# then progress, file order), the one order the open-items list, the standing-register check and 9e all read
+IN_TIME = [r for *_, r in sorted(((when(c[1]) or NOW), n_, (i, c, line)) for n_, (i, c, line) in enumerate(decs + prg))]
+for i, c, line in IN_TIME:
     for m in TOKEN.finditer(line):
         k = m.group(2)
         if m.group(1) == "pending":
@@ -436,7 +439,7 @@ for i, c, line in decs + prg:
             state[k] = True
         else: state[k] = False; ever_resolved.add(k)
 resolved_ids = ever_resolved
-open_items = [k for k, v in state.items() if v]
+open_items = [k for k in dict.fromkeys(m.group(2) for _, _, line in decs + prg for m in TOKEN.finditer(line)) if state.get(k)]   # listed in first mention, file order
 for k in open_items:
     i, t, subj = opened[k]; age = when(t)
     age_txt = f"{(NOW - age).days}d" if age else "?"
@@ -493,7 +496,7 @@ if STANDING.is_file():
     log_dates = [m.group(1) for l_ in st_lines[log_at:] for m in [re.match(r"\| (\d{4}-\d\d-\d\d) \|", l_)] if m] + archived_log   # DEC-155 (d)
     st_enforced = not OPEN_FROM or bool(log_dates and max(log_dates) >= OPEN_FROM)
     closed_by = {}   # id -> the row that last resolved it
-    for i, c, line in decs + prg:
+    for i, c, line in IN_TIME:
         for m in TOKEN.finditer(line):
             if m.group(1) == "resolves": closed_by[m.group(2)] = i
     ID_ = r"`?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)`?"
@@ -587,7 +590,13 @@ if LOCK.is_file():
     else:
         locked = (m.group(1), when(m.group(2))); age = (NOW - locked[1]).total_seconds() / 3600
         if age < LIVE_SESSION_HOURS: warn(f"session lock: {m.group(1)} session since {m.group(2)} ({age:.1f} h) — POSSIBLY LIVE: coordinate before writing (branch {m.group(3)}: {short(m.group(4), 80)})")
-        else: warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {m.group(3)}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}")
+        else:
+            # REC-AUDIT-005 tools-ci-1#8: say whether the session's commits are in, or which row likely closed it; not for
+            # the current branch, always an ancestor of HEAD while its uncommitted work may be anywhere (review round 1 #4)
+            b = m.group(3); closer = next((i for i, c in ends if when(c[1]) and when(c[1]) >= locked[1]), None)
+            hint = (f"; branch {b} is merged into HEAD: its commits are in HEAD" if b != branch and not b.startswith("-") and git("merge-base", "--is-ancestor", b, "HEAD") is not None
+                    else f"; possibly closed by {closer}, the first session:end row after its start" if closer else "; no session:end row is dated after its start")
+            warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {b}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}{hint}")
 if starts:
     last_s = starts[-1]; last_e = ends[-1] if ends else None
     if not last_e or num(last_e[0]) < num(last_s[0]):
@@ -848,8 +857,10 @@ for i, c, line in prg:
     elif k == "end" and sessions and sessions[-1][3] is None: sessions[-1][3] = when(c[1])
 if unclosed: warn(f"sessions with no session:end, treated as ended at the next session:start: {', '.join(unclosed)}")
 first_session = sessions[0][1] if sessions else None   # before the session convention there is nothing to compare
-# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started
-spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]] if locked and locked[0] == "analyst" else [])
+# DEC-155 (b): a decision after the last session row is inside the session an analyst lock marks, once it started, while
+# the lock is young: a stale lock covers nothing, as in CI, which never has the lock (REC-AUDIT-005 tools-ci-1#7)
+spans = sessions + ([["lock", max(locked[1], prev_row[1]) if prev_row and prev_row[1] else locked[1], "analyst", None]]
+                    if locked and locked[0] == "analyst" and (NOW - locked[1]).total_seconds() < LIVE_SESSION_HOURS * 3600 else [])
 for i, c, line in decs:
     t = when(c[1])
     if t is None or first_session is None or t < first_session: continue
@@ -991,9 +1002,8 @@ for i, c, line in prg:
     if len(line) > LONG_ROW and not rule_c and not is_carry: warn(f"{i} is {len(line)} characters — move detail into a dated annex and cite it")
 
 # 9e. spec debt blocks gate verdicts
-events = sorted(((when(c[1]) or NOW), n_, i, line) for n_, (i, c, line) in enumerate(decs + prg))
 debt = {}
-for t, _, i, line in events:
+for i, _, line in IN_TIME:
     if i.startswith("DEC") and num(i) >= ENFORCE_DEC and re.search(r"gate:[12]\s+verdict:", line):
         open_debt = sorted(k for k, v in debt.items() if v)
         if open_debt: fail(f"{i} records a gate verdict while spec debt is open: {', '.join(open_debt)} — the revision must state it first")   # REC-AUDIT-002 F-07

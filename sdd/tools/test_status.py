@@ -401,6 +401,18 @@ class StatusCheck(unittest.TestCase):
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
         self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
+    def test_open_items_replay_both_logs_in_time_order(self):   # REC-AUDIT-005 tools-ci-1#3: the order 9e reads
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.prg("Fixture opens an item a later decision closes", "in progress", "Claude (analyst)", "pending:fx-late owner tester due now", t="2099-01-01 10:01 +07")
+        self.prg("Fixture resolves spec debt a later decision opens", "in progress", "Claude (analyst)", "resolves:spec-debt-DEC-901", t="2099-01-01 10:01 +07")
+        self.dec("Fixture decision resolves:fx-late and opens pending:spec-debt-DEC-901", t="2099-01-01 10:05 +07")
+        self.prg("Fixture quotes no-pending:fx-quoted", "in progress", "Claude (analyst)", "a hyphen before the token opens nothing", t="2099-01-01 10:06 +07")
+        code, out = run(self.root)
+        items = self.section(out, "Open items")
+        self.assertNotRegex(items, r"\n  fx-late +open")
+        self.assertRegex(items, r"\n  spec-debt-DEC-901 +open")
+        self.assertNotRegex(items, r"\n  fx-quoted +open")
+
     # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
     def git_(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True).stdout.strip()
@@ -776,6 +788,15 @@ class StatusCheck(unittest.TestCase):
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
 
+    def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
+        docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                                      capture_output=True, text=True, timeout=60).stdout
+        before = re.search(r"- Governing approved subject: .*", docs()).group(0)
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:reject subject:{'d' * 40}")
+        out = docs()
+        self.assertIn(f"{d} reject `dddddddd`", out)   # the verdicts line lists the reject
+        self.assertIn(before, out)                     # the governing subject stays the last approval
+
     # DEC-155 (records diet): the archive, one row per session, the session lock and the row length. Each new
     # [enforcement] key is written into the copy's sdd/sdd.toml by the test; without them nothing changes (test_00)
     def set_enforcement(self, **kv):
@@ -1095,6 +1116,25 @@ class StatusCheck(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 0, out[-3000:])
         self.lock("kind=implementer started=2099-01-01 10:00 +07 branch=records/x what=fixture")
+        self.assertFails(rf"{d} written outside any analyst session")
+
+    def test_a_stale_lock_says_whether_its_branch_is_merged_or_which_row_closed_it(self):   # REC-AUDIT-005 tools-ci-1#8
+        old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
+        here = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "branch", "-f", "records/merged-fixture", "HEAD"], cwd=self.root, check=True)   # merged, not current
+        for branch, needle in (("records/merged-fixture", r"\(4\d h, branch records/merged-fixture\) — .*\.sdd/session\.lock; branch records/merged-fixture is merged into HEAD: its commits are in HEAD\n"),
+                               # review round 1 #4: the current branch is always "merged"; its uncommitted work is not in
+                               (here, rf"\(4\d h, branch {re.escape(here)}\) — .*\.sdd/session\.lock; possibly closed by PRG-\d+, the first session:end row after its start"),
+                               ("records/never-pushed", r"\(4\d h, branch records/never-pushed\) — .*\.sdd/session\.lock; possibly closed by PRG-\d+, the first session:end row after its start")):
+            with self.subTest(branch):
+                self.lock(f"kind=implementer started={old:%Y-%m-%d %H:%M} +07 branch={branch} what=fixture")
+                code, out = run(self.root)
+                self.assertRegex(self.section(out, "Sessions and direction"), r"WARNING: stale session lock: implementer session since \S+ \S+ \+07 " + needle)
+
+    def test_a_stale_analyst_lock_covers_no_decision(self):   # REC-AUDIT-005 tools-ci-1#7: as in CI, which has no lock
+        d = self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
+        old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
+        self.lock(f"kind=analyst started={old:%Y-%m-%d %H:%M} +07 branch=records/x what=fixture")
         self.assertFails(rf"{d} written outside any analyst session")
 
     def test_row_length_from_the_cut_over(self):   # DEC-155 (c)

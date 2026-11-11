@@ -102,8 +102,9 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const sleep = d.sleep ?? defaultSleep; const retries = d.retries ?? 3; const log = d.log ?? (() => {});
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
   const lease = new AbortController(); let leaseLost: string | null = null;
+  // a renewal is retried on a transport error, a timeout or a 5xx like result and fail; a 412 or a refusal ends the lease at once
   const renewer = setInterval(() => {
-    d.server.renew(job.job_id, job.claim_id).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
+    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   try {
     let outcome;
@@ -145,6 +146,18 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   } finally {
     clearInterval(renewer);
   }
+}
+
+/** `connector run`'s stop (REC-AUDIT-005 connector-1#5): the first SIGINT or SIGTERM stops the loop after the current job; a
+ *  second quits at once (130), and the job it cuts off is claimed again when its lease lapses. */
+export function stopOnSignals(log: (m: string) => void, proc: { on(signal: "SIGINT" | "SIGTERM", fn: () => void): unknown; exit(code: number): unknown } = process): () => boolean {
+  let stopping = false;
+  const onSignal = () => {
+    if (stopping) { proc.exit(130); return; }
+    stopping = true; log("stopping after the current job; press Ctrl-C again to quit now");
+  };
+  proc.on("SIGINT", onSignal); proc.on("SIGTERM", onSignal);
+  return () => stopping;
 }
 
 /** Poll for work: every 2 s after a job, backing off to 15 s while there is none (architecture §7). Stops on a device refusal

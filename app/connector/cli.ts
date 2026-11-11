@@ -24,7 +24,7 @@ import { adapterFor } from "./adapters.ts";
 import { runtimeFetch } from "./runtime.ts";
 import { assess, configDigest, probeExposure } from "./assurance.ts";
 import { DeviceRefused, serverClient } from "./server.ts";
-import { pollLoop, runJob } from "./worker.ts";
+import { pollLoop, runJob, stopOnSignals } from "./worker.ts";
 import { blindRuns, runEvaluation } from "./eval.ts";
 import { scoreEvaluation } from "./eval-score.ts";
 
@@ -98,8 +98,7 @@ async function main(argv: string[]): Promise<number> {
       if (c.status !== "claimed") { log(`no job (${c.status})`); return 0; }
       const o = await runJob(c, deps); log(JSON.stringify(o)); return o.kind === "stored" ? 0 : 1;
     }
-    let stopping = false; process.on("SIGINT", () => { stopping = true; });
-    await pollLoop({ ...deps, stop: () => stopping });
+    await pollLoop({ ...deps, stop: stopOnSignals(log) });   // only here: `run --once` keeps Node's own Ctrl-C
     return 0;
   }
   console.error("usage: pair <code> | run [--once] | forget | runtime-token | inspect | eval <fixtures> <out> | blind <out> <runs…> | score <key> <a.csv> <b.csv> <fixtures> <report>"); return 2;
