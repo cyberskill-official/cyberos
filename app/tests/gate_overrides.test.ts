@@ -76,6 +76,20 @@ describe("AC-09: only an override of C-10 stands in for the readiness condition"
     }
     expect((await approve(r.revision_id, r.content_sha256)).status).toBe("approved");      // plain approval still works
   });
+
+  // REQ-J05-09 (AC-62, T-STATE01-06): the two rules no gate honours may still be recorded by direct request; neither changes Gate 1
+  it("C-26 and C-06-membership recorded by direct request change no Gate 1 outcome, cited or not", async () => {
+    const cur = await current();
+    const r = await newRev(cur, { plan: { text: "unhonoured" } }); await declare(r.revision_id, U.stephen); await ready(r.revision_id, r.content_sha256);
+    for (const rule of ["C-26", "C-06-membership"]) {
+      const o = await override(r.revision_id, r.content_sha256, rule);
+      expect(o.status).toBe("recorded");
+      await expect(approve(r.revision_id, r.content_sha256)).rejects.toThrow(/review required/);
+      await expect(approve(r.revision_id, r.content_sha256, o.override_id)).rejects.toThrow(/does not apply to this gate/);
+    }
+    expect(await current()).toBe(cur);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where revision_id = $1`, [r.revision_id])).rows[0].n).toBe(0);
+  });
 });
 
 describe("AC-18: an override never substitutes for actor, digest, ordering or an existing decision", () => {

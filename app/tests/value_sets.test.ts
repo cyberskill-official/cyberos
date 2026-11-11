@@ -1,17 +1,20 @@
 // The state rule, clause 1 (DEC-248; REC-AUDIT-005 section 5, first class): a value set is declared once, and every other layer
 // imports that declaration or is tested against it. The database declares its sets in check constraints, in override_rules()
 // and in a function's own `not in (...)` list; the lists named in PINNED below are pinned to them here, so the two cannot drift
-// apart unseen. Sets the app still copies by hand elsewhere (job status, evidence result, adapter names) are not pinned yet:
+// apart unseen. Sets the app still copies by hand elsewhere (evidence result, adapter names) are not pinned yet:
 // REC-AUDIT-005 section 5, open item sm-audit-lows.
 // The snapshot is the generated current schema, kept current by the gate (npm run schema:check).
 // To pin another set: export its list from the domain module that wraps the table and add one line to PINNED.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROGRESS_STATUSES } from "@/domain/packages";
 import { CLASSES, ELIG, KINDS } from "@/domain/source";
-import { OVERRIDE_RULES } from "@/domain/god";
+import { GATE1_OVERRIDE_RULES, GATE2_OVERRIDE_RULES, OVERRIDE_RULES } from "@/domain/god";
 import { FAILURE_REASONS } from "@/domain/connector";
+import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
+import { PROPOSAL_STATUSES } from "@/domain/discovery";
+import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
 const quoted = (list: string) => [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]);
@@ -40,6 +43,9 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["run_manifests_kind_check", KINDS],
   ["override_rules()", OVERRIDE_RULES],
   ["connector_fail/p_reason", FAILURE_REASONS],
+  ["inference_jobs_status_check", JOB_STATUSES],
+  ["inference_jobs_refusal_reason_check", REFUSAL_REASONS],   // REQ-AI-13: the reasons a request is refused at creation, hand-out or result (0105)
+  ["proposals_status_check", PROPOSAL_STATUSES],   // REQ-J02-07: discarded has its writer since 0106 (plan §14)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
@@ -54,5 +60,28 @@ describe("a value set is declared once: the app's lists equal the database's (DE
     expect(() => declared("no_such_rules()")).toThrow(/declares no value set/);
     expect(drift("connector_fail/p_reason", FAILURE_REASONS.filter((r) => r !== "assurance_unmet")).missingInApp).toEqual(["assurance_unmet"]);
     expect(() => declared("connector_fail/p_nothing")).toThrow(/declares no value set/);   // a parameter that function does not list
+  });
+});
+
+// REQ-J05-09 (AC-62, T-STATE01-06): the rules each gate honours are mirrored once in the domain module; here they are read from the
+// gate functions as the database holds them (the literal each passes to gate_override_rule), so a change on either side fails.
+describe("the rules each gate honours equal the list its gate function accepts (AC-62)", () => {
+  let db: Db;
+  beforeAll(async () => { db = await open(); });
+  const honoured = (definition: string) => {
+    const m = /gate_override_rule\([^;]*?array\[([^\]]+)\]/.exec(definition);
+    if (!m) throw new Error("the function passes no rule list to gate_override_rule");
+    return quoted(m[1]);
+  };
+  it.each([["gate1_approve", GATE1_OVERRIDE_RULES], ["gate2_accept", GATE2_OVERRIDE_RULES]] as const)("%s", async (fn, list) => {
+    const defs = (await db.query<{ d: string }>(`select pg_get_functiondef(p.oid) as d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = $1`, [fn])).rows;
+    expect(defs).toHaveLength(1);
+    expect(honoured(defs[0].d)).toEqual([...list]);
+    expect(list.every((r) => (OVERRIDE_RULES as readonly string[]).includes(r))).toBe(true);
+  });
+  it("a seeded difference is seen", () => {
+    expect(honoured("v := gate_override_rule(p_override, 'revision', p_revision, v_sha, array['C-10', 'C-12']);")).not.toEqual([...GATE1_OVERRIDE_RULES]);
+    expect(() => honoured("select 1;")).toThrow(/no rule list/);
   });
 });

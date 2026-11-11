@@ -1,5 +1,6 @@
 import { currentUserId, sessionClient } from "@/db/server";
 import { discoveryAiState } from "@/ui/outcomes";
+import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
@@ -23,19 +24,20 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const { data: sel, error: selError } = await db.from("context_selections").select("id, ref_type, ref_id, content_sha256")
     .eq("conversation_id", conversationId).is("removed_at", null).order("created_at");
   if (selError) console.error(`discovery page: the selected context could not be read: ${selError.message}`);
-  // Every AI proposal of this conversation that is still proposed, newest first (REQ-J02-02; REC-AUDIT-005 H3): the screen offers
-  // each for editing and applying, so none stays out of reach. A failed read is passed on as null and stated, not shown as none.
-  const { data: ai, error: aiError } = await db.from("proposals").select("id, content, created_at")
-    .eq("conversation_id", conversationId).eq("source", "ai").eq("status", "proposed").order("created_at", { ascending: false });
-  if (aiError) console.error(`discovery page: the AI proposals could not be read: ${aiError.message}`);
-  const aiProposals = aiError ? null : (ai ?? []).map((x) => ({ id: x.id as string, content: x.content as Record<string, unknown>,
-    created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
+  // Every proposal of this conversation still to act on, proposed or conflicted, newest first (REQ-J02-02, REQ-J02-07; REC-AUDIT-005
+  // H3 and db-discovery-ai-1#6): the screen offers a proposed AI one for editing and applying and each one for discarding, so none
+  // stays out of reach. A failed read is passed on as null and stated, not shown as none.
+  const { data: ps, error: psError } = await db.from("proposals").select("id, source, status, content, created_at")
+    .eq("conversation_id", conversationId).in("status", [...OPEN_PROPOSAL_STATUSES]).order("created_at", { ascending: false });
+  if (psError) console.error(`discovery page: the proposals could not be read: ${psError.message}`);
+  const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as OpenProposalStatus,
+    content: x.content as Record<string, unknown>, created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
   const selections = selError ? null : (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" },
       { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: "Draft" }, { label: "Discovery" }]}>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
-      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} aiProposals={aiProposals} />
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} />
     </Shell>
   );
 }

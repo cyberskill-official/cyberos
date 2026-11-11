@@ -2,10 +2,10 @@
 // Selected context picker (only this project's references; REQ-AI-06) and the inspectable outbound request
 // (REQ-J02-03): the exact neutral request is shown with its hash, together with cap/reset and the refusal reason (§13).
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
-// its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason; it can be
-// cancelled; manual editing stays available throughout.
+// its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason, or refused in
+// plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
 import { useEffect, useState, type ReactNode } from "react";
-import type { InferenceRequestResult, JobView } from "@/domain/inference";
+import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { aiRefusalText, applyRemoval, composeOutcome, type Resp } from "@/ui/outcomes";
@@ -26,6 +26,15 @@ export const asCancelled = (cur: JobView | null): JobView | null => (cur ? { ...
 /** How the screen's job state is set: a React state updater. The component passes its setJob unchanged, so the rules above are
  *  applied here and tested through the updaters themselves (review L-12). */
 type SetJob = (u: (cur: JobView | null) => JobView | null) => void;
+
+/** Why a followed request ended refused, in plain words (REQ-AI-13, REQ-UI-02: no code on screen). A request is refused after it
+ *  was sent when AI is paused or its profile is disabled or deselected; nothing is proposed and a new request is needed. */
+const REFUSED: Record<RefusalReason, string> = {
+  paused: "AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed",
+  profile_unavailable: "its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available",
+  cap: "the shared allowance cap would be exceeded, so nothing was proposed",
+};
+export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
 
 /** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final). */
 export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob }): Promise<boolean> {
@@ -138,21 +147,29 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         </div>
       )}
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
-      <div role="status">
-          {result && job && (
-            <p>
-              {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
-                : job.state === "waiting" ? <>Waiting for your workstation.</>
-                : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
-                : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
-                : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
-              {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
-              {" "}Manual editing stays fully available.
-            </p>
-          )}
-      </div>
+      <FollowedJob job={result ? job : null} />
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
       {result && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
+  );
+}
+
+/** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
+export function FollowedJob({ job }: { job: JobView | null }) {
+  return (
+    <div role="status">
+      {job && (
+        <p>
+          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
+            : job.state === "waiting" ? <>Waiting for your workstation.</>
+            : job.state === "running" ? <>Your workstation is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
+            : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
+            : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
+            : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
+          {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
+          {" "}Manual editing stays fully available.
+        </p>
+      )}
+    </div>
   );
 }

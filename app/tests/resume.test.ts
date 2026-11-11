@@ -114,3 +114,15 @@ describe("AC-36 resume view", () => {
     }
   });
 });
+
+// AC-58 (REQ-J02-07, REQ-J01-04; migration 0106): a discarded proposal is no longer an item to act on.
+describe("a discarded proposal drops out of the resume view (AC-58)", () => {
+  it("the member's unapplied-proposal item goes once the proposal is discarded; the proposal is still stored", async () => {
+    expect(kinds(await view(U.demo), project)).toContain("proposal");
+    const p = (await db.query<{ id: string }>(`select id from proposals where conversation_id = $1 and status = 'proposed'`, [conv])).rows;
+    expect(p).toHaveLength(1);
+    await rpc("discard_proposal", [p[0].id, U.demo, randomUUID()]);
+    expect(kinds(await view(U.demo), project)).not.toContain("proposal");
+    expect((await db.query<{ status: string }>(`select status from proposals where id = $1`, [p[0].id])).rows[0].status).toBe("discarded");
+  });
+});

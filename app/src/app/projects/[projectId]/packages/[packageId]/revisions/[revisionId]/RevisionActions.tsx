@@ -12,6 +12,7 @@ import { OverrideBadge, OverrideList, Panel, sha, type Override } from "@/ui/She
 import { StaleDecision } from "@/ui/StaleDecision";
 import { downloadZip } from "@/ui/zip";
 import { Plain, refusal, ruleName } from "@/ui/refusal";
+import { gateRules } from "@/domain/god";
 import { when } from "@/ui/ItemList";
 
 export type RevisionView = {
@@ -104,7 +105,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
       <OverrideList overrides={v.overrides} title="Rule overrides on this revision" />
       {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
         <Panel title="Record a rule override (you may record overrides; process rules only; recorded and displayed, never silent)">
-          <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
+          <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
             <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
             <button disabled={!rationale.trim()} onClick={() => void run(api(`/api/v1/revisions/${rev.id}/overrides`, { projectId, rule, subjectSha256: subject, rationale, requestId: rid() }), `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`).then((r) => { if (r.ok) setRationale(""); })}>Record override on this content {subject.slice(0, 12)}…</button></p>
           <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>

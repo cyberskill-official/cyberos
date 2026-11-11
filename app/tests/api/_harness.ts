@@ -30,7 +30,7 @@ function fromTable(rls: boolean) {
     let cols = "*"; let orderBy = ""; const where: Array<[string, unknown]> = []; const nulls: string[] = [];
     const rows = async (limit: string) => {
       const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
-      const conds = [...where.map(([c], i) => `"${c}" = $${i + 1}`), ...nulls.map((c) => `"${c}" is null`)];
+      const conds = [...where.map(([c, v], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" = $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
       const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
       try { return (rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q()).rows; }
@@ -40,9 +40,10 @@ function fromTable(rls: boolean) {
       const r = await rows(" limit 2");
       return r.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r[0] ?? null, error: null };
     };
-    // A list read is the builder itself awaited, as with supabase-js; is(column, null) and order(column) are the filters the pages use.
+    // A list read is the builder itself awaited, as with supabase-js; is(column, null), in(column, values) and order(column) are the filters the pages use.
     const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows("").then((data) => ok({ data, error: null }));
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
+      in: (c: string, v: unknown[]) => (where.push([c, v]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
       order: (c: string, o?: { ascending?: boolean }) => ((orderBy = ` order by "${c}"${o?.ascending === false ? " desc" : ""}`), b), maybeSingle, then,
       upsert: async () => ({ error: null }), _table: table };   // upsert: a no-op, as the stub before it

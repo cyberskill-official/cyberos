@@ -2,7 +2,8 @@ import { loadView } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
-import { AddProfileForm, AdmissionList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import type { AttestationRow, AttestationState } from "@/domain/connector";
+import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,12 @@ export default async function AdminPage() {
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
   const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
+  const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
+  const attestations = "data" in al ? al.data.attestations : null;
+  const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
+    current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
+    revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
+  };
   return (
     <Shell crumbs={[{ label: "Organization administration" }]}>
       <h1>Organization administration</h1>
@@ -83,6 +90,14 @@ export default async function AdminPage() {
               {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
               <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
           {catalog && <><h3>Add a profile to the catalog</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
+        </Panel>
+      </section>
+      <section id="attestations">
+        <Panel title="Workstation attestations">
+          <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner attests it again.</p>
+          {!attestations ? <p>The attestation list is unavailable right now.</p> : attestations.length === 0 ? <p>No workstation has been attested yet.</p> :
+            <AttestationList rows={attestations.map((a) => ({ id: a.attestation_id, device: a.device_name, owner: a.owner_email, current: a.state === "current",
+              text: `${a.device_name} (${a.owner_email}): ${a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration ${sha(a.config_sha256)}, attested ${when(a.attested_at)}, until ${when(a.expires_at)} — ${STATE[a.state](a)}` }))} />}
         </Panel>
       </section>
       {"data" in sl && <Panel title="Seed load (this product's records, loaded once)">

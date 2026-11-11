@@ -33,6 +33,20 @@ export function AdmissionList({ pending }: { pending: Array<{ user_id: string; e
   );
 }
 
+/** Every device's attestations with their state (REQ-AI-14); a current one has a Revoke control posting to the existing revoke
+ *  route. One result region for the list: the revoked row's control leaves the refreshed page. */
+export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: string; current: boolean }> }) {
+  const { run, region, busy } = useAction();
+  return (
+    <div>
+      <ul>{rows.map((a) => <li key={a.id}>{a.text}{a.current && <>{" "}
+        <button aria-label={`Revoke attestation of ${a.device}, owned by ${a.owner}`} disabled={busy}
+          onClick={() => void run(api(`/api/v1/attestations/${a.id}?requestId=${rid()}`, undefined, "DELETE"), `Attestation of ${a.device} (${a.owner}) revoked.`)}>Revoke attestation</button></>}</li>)}</ul>
+      {region}
+    </div>
+  );
+}
+
 export function GodToggle({ userId, email, isGod }: { userId: string; email: string; isGod: boolean }) {
   const { run, region, busy } = useAction();
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;

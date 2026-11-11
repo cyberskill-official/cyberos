@@ -134,3 +134,53 @@ describe("0085 backfill of retracted_at (pr315 nit)", () => {
     expect(Date.parse(r.rows[0].t)).toBe(Date.parse("2026-03-01T00:00:00Z"));
   });
 });
+
+// T-STATE01-04 deciding evidence: AC-58 (REQ-J02-07; DEC-252; REC-AUDIT-005 db-discovery-ai-1#6). A conflicted proposal had no exit:
+// it sat in the resume view for good. Since 0106 any current member discards a proposed or conflicted one; who and when are stored
+// on the proposal, its content stays, no draft changes; an applied or already discarded one, and a non-member, are refused.
+describe("discarding a proposal (AC-58, migration 0106)", () => {
+  let d: string; let c: string;
+  const prop = async (base: number) => (await rpc("propose", [c, base, JSON.stringify({ intent: `on v${base}` }), "manual", U.stephen, randomUUID()])).proposal_id as string;
+  const row = async (id: string) => (await db.query<{ status: string; content: unknown; discarded_by: string | null; discarded_at: Date | null }>(
+    `select status, content, discarded_by, discarded_at from proposals where id = $1`, [id])).rows[0];
+  const draftNow = async () => (await db.query<{ v: number; n: number }>(
+    `select d.current_version as v, (select count(*)::int from draft_versions x where x.draft_id = d.id) as n from drafts d where d.id = $1`, [d])).rows[0];
+  const discard = (id: string, actor = U.demo, r = randomUUID()) => rpc("discard_proposal", [id, actor, r]);
+  beforeAll(async () => {
+    d = (await rpc("create_draft", [project, "Discard", U.stephen, randomUUID()])).draft_id;
+    await rpc("save_draft", [project, d, 0, JSON.stringify({ intent: "v1" }), U.stephen, randomUUID()]);
+    c = (await rpc("start_conversation", [project, d, "Discard", U.stephen, randomUUID()])).conversation_id;
+  });
+
+  it("a member discards a proposed and a conflicted proposal: who and when stored, content kept, no draft changed; a retry replays", async () => {
+    const proposed = await prop(1);
+    const conflicted = await prop(0); await rpc("apply_proposal", [conflicted, null, U.stephen, randomUUID()]);
+    expect((await row(conflicted)).status).toBe("conflicted");
+    const before = await draftNow(); const t0 = Date.now() - 1000;
+    for (const id of [proposed, conflicted]) {
+      const r = randomUUID(); const out = await discard(id, U.demo, r);
+      expect(out).toEqual({ status: "discarded", proposal_id: id });
+      const x = await row(id);
+      expect(x).toMatchObject({ status: "discarded", discarded_by: U.demo, content: { intent: id === proposed ? "on v1" : "on v0" } });
+      expect(new Date(x.discarded_at!).getTime()).toBeGreaterThan(t0);
+      expect(await discard(id, U.demo, r)).toEqual(out);   // replay by request id
+    }
+    expect(await draftNow()).toEqual(before);
+  });
+  it("an applied or already discarded proposal is refused with its state named; a non-member gets not-found; nothing changes", async () => {
+    const applied = await prop(1); await rpc("apply_proposal", [applied, null, U.stephen, randomUUID()]);
+    await expect(discard(applied)).rejects.toThrow(/ERR_UNPROCESSABLE: proposal already applied/);
+    expect(await row(applied)).toMatchObject({ status: "applied", discarded_by: null, discarded_at: null });
+    const twice = await prop(2); await discard(twice, U.stephen);
+    await expect(discard(twice)).rejects.toThrow(/ERR_UNPROCESSABLE: proposal already discarded/);
+    expect((await row(twice)).discarded_by).toBe(U.stephen);
+    const open = await prop(2);
+    await expect(discard(open, U.outsider)).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(discard(randomUUID(), U.demo)).rejects.toThrow(/ERR_NOT_FOUND/);
+    expect(await row(open)).toMatchObject({ status: "proposed", discarded_by: null, discarded_at: null });
+  });
+  it("a discarded proposal cannot be applied", async () => {
+    const p = await prop(2); await discard(p);
+    await expect(rpc("apply_proposal", [p, null, U.stephen, randomUUID()])).rejects.toThrow(/already discarded/);
+  });
+});

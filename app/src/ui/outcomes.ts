@@ -81,6 +81,11 @@ export function selectedDraft(picked: string, drafts: ReadonlyArray<{ id: string
  *  on one base version, so the second apply recorded a conflict version) and while there is nothing to apply. */
 export const applyDisabled = (pending: boolean, proposal: string): boolean => pending || !proposal.trim();
 
+/** One request id per intent: a retry of the same intent (same key) reuses the id, so the server's request-id replay answers it
+ *  instead of storing it twice; a changed intent gets a new id (review round 1: Record proof made a new id per click). */
+export const intentRequest = (prev: { key: string; id: string } | null, key: string, fresh: () => string): { key: string; id: string } =>
+  prev && prev.key === key ? prev : { key, id: fresh() };
+
 /** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
  *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the
  *  scope blockers as their own field (0079), so nothing is recognized by the wording of a message (release-readiness-lows). */

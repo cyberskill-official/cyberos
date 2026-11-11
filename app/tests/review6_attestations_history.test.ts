@@ -63,4 +63,13 @@ describe("review6 low 4: device_attestations rows are never deleted or rewritten
     const by = Object.fromEntries(rows.map((r) => [r.id, [r.superseded, r.revoked]]));
     expect(by).toEqual({ [first]: [true, true], [second]: [false, true], [third]: [true, false], [fourth]: [false, false] });
   });
+
+  it("the listing derives one state per row from those columns: a revoked row is revoked even when also superseded (T-STATE01-07, 0108)", async () => {
+    const third = (await db.query<{ id: string }>(`select id from device_attestations where device_id = $1 and superseded_at is not null and revoked_at is null`, [device])).rows[0].id;
+    const fourth = ((await rpc("current_attestation", [device])) as { id: string }).id;
+    const rows = (await rpc("attestation_listing", [U.stephen])).attestations as Array<{ attestation_id: string; state: string }>;
+    const state = Object.fromEntries(rows.filter((r) => [first, second, third, fourth].includes(r.attestation_id)).map((r) => [r.attestation_id, r.state]));
+    expect(state).toEqual({ [first]: "revoked", [second]: "revoked", [third]: "superseded", [fourth]: "current" });
+    await expect(rpc("attestation_listing", [U.demo])).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
 });

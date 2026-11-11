@@ -27,6 +27,13 @@ export type HistoryItem =
   | { kind: "answered"; question_id: string; seq: number; question: string; answer: string; source: Source; at: string }
   | { kind: "retracted"; id: string; text: string; source: Source; at: string | null };
 
+/** The statuses of a proposal, declared once (DEC-248 (1), plan §14; tests/value_sets.test.ts pins them to proposals_status_check).
+ *  The open ones are still to act on: listed on the discovery screen and in the resume view (REQ-J02-07). */
+export const PROPOSAL_STATUSES = ["proposed", "applied", "conflicted", "discarded"] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+export const OPEN_PROPOSAL_STATUSES = ["proposed", "conflicted"] as const satisfies readonly ProposalStatus[];
+export type OpenProposalStatus = (typeof OPEN_PROPOSAL_STATUSES)[number];
+
 export const startConversation = (db: SupabaseClient, a: { projectId: string; draftId: string; intent: string; actorId: string; requestId: string }) =>
   call<{ status: "started"; conversation_id: string }>(db, "start_conversation", { p_project: a.projectId, p_draft: a.draftId, p_intent: a.intent, p_actor: a.actorId, p_request_id: a.requestId });
 export const askQuestion = (db: SupabaseClient, a: { conversationId: string; text: string; source: Source; actorId: string; requestId: string }) =>
@@ -42,7 +49,10 @@ export const setAssumptionStatus = (db: SupabaseClient, a: { assumptionId: strin
 export const propose = (db: SupabaseClient, a: { conversationId: string; baseVersion: number; content: Record<string, unknown>; source: Source; actorId: string; requestId: string }) =>
   call<{ status: "proposed"; proposal_id: string }>(db, "propose", { p_conversation: a.conversationId, p_base_version: a.baseVersion, p_content: a.content, p_source: a.source, p_actor: a.actorId, p_request_id: a.requestId });
 export const applyProposal = (db: SupabaseClient, a: { proposalId: string; content: Record<string, unknown> | null; actorId: string; requestId: string }) =>
-  call<{ proposal_id: string; proposal_status: "applied" | "conflicted" } & SaveResult>(db, "apply_proposal", { p_proposal: a.proposalId, p_content: a.content, p_actor: a.actorId, p_request_id: a.requestId });
+  call<{ proposal_id: string; proposal_status: Extract<ProposalStatus, "applied" | "conflicted"> } & SaveResult>(db, "apply_proposal", { p_proposal: a.proposalId, p_content: a.content, p_actor: a.actorId, p_request_id: a.requestId });
+// A proposed or conflicted proposal ends discarded, who and when stored on it; its content stays, no draft changes (REQ-J02-07, 0106).
+export const discardProposal = (db: SupabaseClient, a: { proposalId: string; actorId: string; requestId: string }) =>
+  call<{ status: "discarded"; proposal_id: string }>(db, "discard_proposal", { p_proposal: a.proposalId, p_actor: a.actorId, p_request_id: a.requestId });
 
 export function requireStatus(v: unknown): "confirmed" | "retracted" {
   if (v !== "confirmed" && v !== "retracted") throw new DomainError("UNPROCESSABLE", "status must be confirmed or retracted");

@@ -37,11 +37,54 @@ describe("AC-31 coverage inventory", () => {
   });
 });
 
+// REC-AUDIT-005 H5 (REQ-SRC-08, AC-59; migration 0103): only the approver takes a unit out of generated scope, and Gate 2 counts
+// a unit as generated unless the version that took it out was recorded by the approver of that time.
+describe("REQ-SRC-08 leaving generated scope (AC-59)", () => {
+  const rec = (unit: string, cls: string, actor: string, why = "h5") => rpc("record_coverage_unit", [project, unit, cls, why, "{}", "eligible", actor, randomUUID()]);
+  const direct = (unit: string, cls: string, actor: string, at = "now()") =>
+    db.query(`insert into coverage_units (project_id, unit, classification, rationale, eligibility, created_at, created_by) values ($1, $2, $3, 'written directly', 'eligible', ${at}, $4)`, [project, unit, cls, actor]);
+  const counted = (unit: string) => rpc("generated_units_changed", [project, [`${unit}/a.ts`]]);
+  it("record_coverage_unit refuses a non-approver taking a generated unit out; the approver's, a member's keeping it generated and another unit are stored", async () => {
+    expect((await rec("app/src/s5", "generated", U.demo)).status).toBe("recorded");               // entering generated scope stays open
+    for (const c of ["governing-input", "transitional", "excluded", "external-dependency"]) await expect(rec("app/src/s5", c, U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
+    expect((await rec("app/src/s5", "generated", U.demo, "rationale edited")).status).toBe("recorded");
+    expect((await rec("app/src/s5-other", "excluded", U.demo)).status).toBe("recorded");
+    expect(await counted("app/src/s5")).toEqual(["app/src/s5"]);
+    expect((await rec("app/src/s5", "transitional", U.stephen)).status).toBe("recorded");
+    expect(await counted("app/src/s5")).toEqual([]);
+    expect((await rec("app/src/s5", "excluded", U.demo)).status).toBe("recorded");                // already out of generated scope
+    expect(await counted("app/src/s5")).toEqual([]);
+  });
+  it("a unit taken out by anyone but the approver of that time, written directly, still counts as generated scope", async () => {
+    await direct("app/src/d5", "generated", U.demo); await direct("app/src/d5", "transitional", U.demo);
+    expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
+    expect(await rpc("generated_changes", [project, ["app/src/d5/a.ts", "app/src/elsewhere.ts"]])).toEqual(["app/src/d5/a.ts"]);
+    await direct("app/src/d5", "excluded", U.stephen);                                             // a later version by the approver does not take it out again
+    expect(await counted("app/src/d5")).toEqual(["app/src/d5"]);
+    // S, but before S was the approver: not the approver of that time
+    await direct("app/src/t5", "generated", U.demo, "'2000-01-01'"); await direct("app/src/t5", "transitional", U.stephen, "'2000-01-02'");
+    expect(await counted("app/src/t5")).toEqual(["app/src/t5"]);
+    await direct("app/src/a5", "generated", U.demo); await direct("app/src/a5", "transitional", U.stephen);
+    expect(await counted("app/src/a5")).toEqual([]);
+  });
+});
+
 describe("AC-32/33 contract, run manifest and proof records", () => {
   it("a contract is frozen by hash with deciding checks approved before generation; checks are mandatory", async () => {
     await expect(rpc("create_generation_contract", [project, null, "gen-draft-v1", sha(recipe), JSON.stringify(ALLOWED), JSON.stringify({ lockfile_sha256: "c".repeat(64) }), JSON.stringify({ profiles: "any eligible local" }), JSON.stringify(["registry.npmjs.org", "inference endpoint"]), JSON.stringify([]), U.demo, randomUUID()])).rejects.toThrow(/deciding checks must be approved/);
     contract = await rpc("create_generation_contract", [project, null, "gen-draft-v1", sha(recipe), JSON.stringify(ALLOWED), JSON.stringify({ lockfile_sha256: "c".repeat(64) }), JSON.stringify({ profiles: "any eligible local" }), JSON.stringify(["registry.npmjs.org", "inference endpoint"]), JSON.stringify(CHECKS), U.demo, randomUUID()]);
     expect(contract).toMatchObject({ status: "frozen", version: 1 }); expect(contract.contract_sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+  // REC-AUDIT-005 H6 (REQ-SRC-09, AC-60; migration 0104): binding a contract to a revision is the approver's, whatever its status
+  it("only the approver binds a contract to a revision; a member's unbound contract is stored", async () => {
+    const pkg = (await rpc("create_package", [project, "Contracts", U.stephen, randomUUID()])).package_id;
+    const content = JSON.stringify({ spec_set: {}, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: {}, tasks: [{ id: "T" }], criteria: [{ id: "AC-60", text: "t", check: "c" }] });
+    const r = await rpc("create_revision", [pkg, null, content, U.demo, randomUUID()]);
+    const bind = (revision: string | null, actor: string) => rpc("create_generation_contract", [project, revision, "gen-bound", sha(recipe), JSON.stringify(ALLOWED), "{}", "{}", "[]", JSON.stringify(CHECKS), actor, randomUUID()]);
+    await expect(bind(r.revision_id, U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from generation_contracts where revision_id = $1`, [r.revision_id])).rows[0].n).toBe(0);
+    expect(await bind(null, U.demo)).toMatchObject({ status: "frozen" });
+    expect(await bind(r.revision_id, U.stephen)).toMatchObject({ status: "frozen" });
   });
   it("a run manifest citing the frozen contract with declared inputs and exactly the approved checks is recorded", async () => {
     const r = await run(); expect(r).toMatchObject({ status: "recorded", all_checks_passed: true });

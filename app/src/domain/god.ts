@@ -6,6 +6,14 @@ import { DomainError, fromPostgres } from "./errors";
 /** Closed list of overridable PROCESS rules (C-32). Mirrors override_rules() in the database, which is the authority. */
 export const OVERRIDE_RULES = ["C-10", "C-11", "C-12", "C-26", "C-06-membership"] as const;
 export type OverrideRule = (typeof OVERRIDE_RULES)[number];
+/** The rules each gate honours (REQ-J05-09): the literal lists gate1_approve and gate2_accept pass to gate_override_rule, mirrored
+ *  once here (tests/value_sets.test.ts reads both functions and fails when they differ). The other rules of the closed list are
+ *  recorded by direct request and honoured by no gate. */
+export const GATE1_OVERRIDE_RULES = ["C-10", "C-11"] as const satisfies readonly OverrideRule[];
+export const GATE2_OVERRIDE_RULES = ["C-11", "C-12"] as const satisfies readonly OverrideRule[];
+/** The rules the gate of a subject kind honours: Gate 1 for a revision, Gate 2 for a delivery version; none for anything else. */
+export const gateRules = (kind: string | undefined): readonly string[] =>
+  kind === "revision" ? GATE1_OVERRIDE_RULES : kind === "delivery" ? GATE2_OVERRIDE_RULES : [];
 
 export function requireRule(v: unknown): OverrideRule {
   if (typeof v !== "string" || !(OVERRIDE_RULES as readonly string[]).includes(v))

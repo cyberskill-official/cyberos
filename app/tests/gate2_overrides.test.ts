@@ -114,6 +114,18 @@ describe("AC-16: only a cited C-12 override stands in for evidence sufficiency",
     expect(await decisions(s)).toBe(0);
     expect((await accept(s)).status).toBe("accepted");                                    // plain acceptance still works
   });
+
+  // REQ-J05-09 (AC-62, T-STATE01-06): the two rules no gate honours may still be recorded by direct request; neither changes Gate 2
+  it("C-26 and C-06-membership recorded by direct request change no Gate 2 outcome, cited or not", async () => {
+    const s = await submit({ contributor: U.stephen, output: "commit unhonoured" }); await assessAll(s);
+    for (const rule of ["C-26", "C-06-membership"]) {
+      const o = await override(s, rule);
+      expect(o.status).toBe("recorded");
+      await expect(accept(s)).rejects.toThrow(/review required/);
+      await expect(accept(s, o.override_id)).rejects.toThrow(/does not apply to this gate/);
+    }
+    expect(await decisions(s)).toBe(0);
+  });
 });
 
 describe("AC-42: only a GOD override of C-12 on the same delivered version stands in for the generated-scope proof (T-EVID01-01)", () => {
