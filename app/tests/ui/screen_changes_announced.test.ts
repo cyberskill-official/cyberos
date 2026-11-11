@@ -21,7 +21,7 @@ describe("every screen change is announced and places focus (ui-client-1 #1; REQ
   it("draft editor: Restore it, Discard it and Continue from current go through the hook", () => {
     expect(editor).toMatch(/onClick=\{\(\) => \{ s\.begin\(\); put\(recovered\); setRecovered\(null\); s\.say\("Unsaved text restored\."\); \}\}>Restore it</);
     expect(editor).toMatch(/onClick=\{\(\) => \{ s\.begin\(\); store\.del\(key\); setRecovered\(null\); s\.say\("Unsaved text discarded\."\); \}\}>Discard it</);
-    expect(editor).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\."\); \}\}/);
+    expect(editor).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\. The conflict stays in your queue until you save\."\); \}\}/);
   });
   it("discovery: both conflict choices go through the hook", () => {
     expect(discovery).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\."\); \}\}/);

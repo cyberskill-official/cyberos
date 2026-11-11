@@ -28,15 +28,30 @@ export async function createDraft(db: SupabaseClient, projectId: string, title: 
   return data as { status: "created"; draft_id: string; version: number };
 }
 
-/** Member-scoped read under RLS with the user's own session (per-retrieval check, T-GUI01-04). */
-export async function readDraft(session: SupabaseClient, projectId: string, draftId: string) {
+/** Member-scoped read under RLS with the user's own session (per-retrieval check, T-GUI01-04). With `actorId`, also the actor's
+ *  save conflict still to reconcile on this draft, as the conflict state shows it (REC-AUDIT-005 db-discovery-ai-1#0): their
+ *  newest conflict version with no later accepted save of theirs, the rule resume_view declares for its "Save conflict to
+ *  reconcile" item, which links here. */
+export async function readDraft(session: SupabaseClient, projectId: string, draftId: string, actorId?: string) {
   if (!UUID.test(projectId) || !UUID.test(draftId)) throw new DomainError("NOT_FOUND");   // a malformed id names no draft (and is no query error)
   const { data: draft, error } = await session.from("drafts").select("id, project_id, title, current_version").eq("id", draftId).eq("project_id", projectId).maybeSingle();
   if (error) throw fromPostgres(error);   // a failed read is an error, not a missing draft (REC-AUDIT-005 ui-server-1#1)
   if (!draft) throw new DomainError("NOT_FOUND"); // RLS makes non-member reads indistinguishable from absent
   const { data: current } = await session.from("draft_versions").select("version, content, content_sha256, created_by, created_at")
     .eq("draft_id", draftId).eq("kind", "accepted").eq("version", draft.current_version).maybeSingle();
-  return { ...draft, current };
+  return { ...draft, current, conflict: actorId ? await openConflict(session, draftId, actorId, draft.current_version, current?.content as DraftContent | undefined) : null };
+}
+
+async function openConflict(session: SupabaseClient, draftId: string, actorId: string, version: number, content: DraftContent | undefined): Promise<Extract<SaveResult, { status: "conflict" }> | null> {
+  const mine = () => session.from("draft_versions").select("base_version, content, content_sha256, created_at").eq("draft_id", draftId).eq("created_by", actorId);
+  const { data: c, error } = await mine().eq("kind", "conflict").order("created_at", { ascending: false }).limit(1);
+  if (error) throw fromPostgres(error);
+  if (!c?.length) return null;
+  const { data: later, error: e2 } = await mine().eq("kind", "accepted").gt("created_at", c[0].created_at).limit(1);
+  if (e2) throw fromPostgres(e2);
+  if (later?.length) return null;
+  return { status: "conflict", current: { version, content: content ?? {} },
+    yours: { base_version: c[0].base_version as number, content: c[0].content as DraftContent, content_sha256: c[0].content_sha256 as string } };
 }
 
 export function validateSaveBody(body: unknown): { expectedVersion: number; content: DraftContent; requestId: string } {

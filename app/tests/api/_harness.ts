@@ -27,10 +27,10 @@ export function uploadSigned(key: string, bytes: Uint8Array<ArrayBuffer>, xUpser
  *  one level of parentheses) are not implemented: they are dropped from the select and read as absent. */
 function fromTable(rls: boolean) {
   return (table: string) => {
-    let cols = "*"; const orderBy: string[] = []; let lim = ""; const where: Array<[string, unknown]> = []; const nulls: string[] = [];
+    let cols = "*"; const orderBy: string[] = []; let lim = ""; const where: Array<[string, unknown, string?]> = []; const nulls: string[] = [];
     const rows = async (limit: string) => {
       const plain = cols.replace(/(\w+:)?[\w!]+\([^)]*\)/g, "").split(",").map((c) => c.trim()).filter(Boolean);
-      const conds = [...where.map(([c, v], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" = $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
+      const conds = [...where.map(([c, v, op], i) => (Array.isArray(v) ? `"${c}" = any($${i + 1})` : `"${c}" ${op ?? "="} $${i + 1}`)), ...nulls.map((c) => `"${c}" is null`)];
       const sql = `select ${plain.map((c) => (c === "*" ? c : `"${c}"`)).join(", ") || "*"} from public."${table}" where ${conds.join(" and ") || "true"}${orderBy.length ? ` order by ${orderBy.join(", ")}` : ""}${limit}`;
       const q = () => state.db!.query<Record<string, unknown>>(sql, where.map(([, v]) => v));
       try { return (rls ? await asRole(state.db!, "authenticated", q, { sub: state.actor }) : await q()).rows; }
@@ -40,11 +40,11 @@ function fromTable(rls: boolean) {
       const r = await rows(" limit 2");
       return r.length > 1 ? { data: null, error: { message: "more than one row" } } : { data: r[0] ?? null, error: null };
     };
-    // A list read is the builder itself awaited, as with supabase-js; is(column, null), in(column, values), order(column) (each
+    // A list read is the builder itself awaited, as with supabase-js; is(column, null), in(column, values), gt(column, value), order(column) (each
     // call adds a key, as in supabase-js) and limit(n) are the filters the pages use.
     const then = <T,>(ok: (v: { data: Record<string, unknown>[]; error: null }) => T) => rows(lim).then((data) => ok({ data, error: null }));
     const b = { select: (c: string) => ((cols = c), b), eq: (c: string, v: unknown) => (where.push([c, v]), b),
-      in: (c: string, v: unknown[]) => (where.push([c, v]), b),
+      in: (c: string, v: unknown[]) => (where.push([c, v]), b), gt: (c: string, v: unknown) => (where.push([c, v, ">"]), b),
       is: (c: string, _v: null) => (nulls.push(c), b),
       order: (c: string, o?: { ascending?: boolean }) => (orderBy.push(`"${c}"${o?.ascending === false ? " desc" : ""}`), b),
       limit: (n: number) => ((lim = ` limit ${Math.trunc(n)}`), b), maybeSingle, then,

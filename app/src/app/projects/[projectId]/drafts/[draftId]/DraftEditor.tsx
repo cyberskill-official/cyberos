@@ -21,14 +21,17 @@ const store = {
 export const keptContent = (text: string, atConflict: string | null, yours: DraftContent): { content: DraftContent; edited: boolean } =>
   text === atConflict ? { content: yours, edited: false } : { content: JSON.parse(text) as DraftContent, edited: true };
 
-export function DraftEditor({ projectId, draftId, initialVersion, initialContent }: {
+export function DraftEditor({ projectId, draftId, initialVersion, initialContent, initialConflict = null }: {
   projectId: string; draftId: string; initialVersion: number; initialContent: Record<string, unknown>;
+  /** The viewer's save conflict still to reconcile, read by the page (readDraft): opened from the resume queue, another tab or a
+   *  later visit, the page shows it as the tab that saved did (REC-AUDIT-005 db-discovery-ai-1#0). */
+  initialConflict?: Extract<SaveResult, { status: "conflict" }> | null;
 }) {
   const saved = JSON.stringify(initialContent, null, 2);
   const [version, setVersion] = useState(initialVersion);
   const [text, setText] = useState(saved);
   const [recovered, setRecovered] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
+  const [conflict, setConflict] = useState(initialConflict);
   const s = useActionStatus();
   const key = unsavedKey(draftId);
   // busy while a save is in flight (a double click saved twice on one version and reported the user's own save as a conflict);
@@ -37,7 +40,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   const [saving, setSaving] = useState(false);
   const intent = useRef<{ key: string; id: string } | null>(null);
   const typed = useRef(saved);                      // the box's text now, for a save's answer that arrives after an await
-  const atConflict = useRef<string | null>(null);   // the box's text when the conflict appeared (keptContent)
+  const atConflict = useRef<string | null>(saved);  // the box's text when the conflict appeared (keptContent); a read one: at load
 
   useEffect(() => { const copy = store.get(key); if (copy !== null && copy !== saved) setRecovered(copy); }, [key, saved]);
   const put = (v: string) => { setText(v); typed.current = v; };
@@ -80,7 +83,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict}
-          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
+          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version. The conflict stays in your queue until you save."); }}
           onKeepMine={(yours) => keepMine(yours.content, conflict.current.version)} />
       )}
     </div>
