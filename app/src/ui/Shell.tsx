@@ -36,6 +36,7 @@ export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "F
  *  per known value, never the value itself, so the address cannot put words on the page. */
 const SIGNIN_REASONS: Record<string, string> = {
   expired: "Your session expired after 7 days without use. Sign in again.",
+  ended: "Your session ended. Sign in again.",
   "missing-code": "Sign-in did not finish. Try again.",
   failed: "Sign-in did not finish. Try again.",
   "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",

@@ -186,6 +186,7 @@ describe("a missing configuration value refuses by name instead of failing the r
     process.env[ENV.organizationName] = "Example Organization";
     expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "wrong-domain" }))).toContain("not in this organization&#x27;s domain");
     expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "expired" }))).toContain("Your session expired");
+    expect(renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "ended" }))).toContain("Your session ended. Sign in again.");   // REC-AUDIT-005 domain-1#6
     const odd = renderToStaticMarkup(createElement(Gate, { state: "signed-out", signin: "<b>pwned</b>" }));
     expect(odd).not.toContain("pwned");
     expect(odd).not.toContain('role="alert"');

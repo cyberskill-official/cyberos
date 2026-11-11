@@ -81,6 +81,24 @@ describe("AC-37 idle bound: 7 days without use (DEC-072)", () => {
     ];
     for (const c of cases) expect((await mw("/projects/x", c.cookies)).status).toBe(307);
   });
+  it("only a marker past the bound or dated in the future says 'expired'; a missing or invalid one says the session ended (REC-AUDIT-005 domain-1#6)", async () => {
+    const where = async (c: { cookies: Array<{ name: string; value: string }> }) => (await mw("/projects/x", c.cookies)).headers.get("location");
+    expect(await where(await signedIn(U.demo, null))).toBe(`${ORIGIN}/?signin=ended`);                              // no marker at all
+    expect(await where(await signedIn(U.demo, 8 * DAY, { tamper: true }))).toBe(`${ORIGIN}/?signin=ended`);         // forged
+    expect(await where(await signedIn(U.demo, 0, { markerSid: randomUUID() }))).toBe(`${ORIGIN}/?signin=ended`);    // another session's
+    expect(await where(await signedIn(U.demo, -2 * DAY))).toBe(`${ORIGIN}/?signin=expired`);                         // future-dated
+    const api = await mw("/api/v1/projects", (await signedIn(U.demo, null)).cookies);
+    expect(api.status).toBe(401); expect(await api.json()).toMatchObject({ error: "UNAUTHENTICATED", message: "session ended; sign in again" });
+  });
+  it("the idle bound ends this browser's session only, not the person's sessions on other devices (REC-AUDIT-005 domain-1#7)", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", (i: RequestInfo | URL, init?: RequestInit) => { urls.push(typeof i === "string" ? i : i instanceof URL ? i.href : i.url); return auth.fetch(i, init); });
+    const { sid, cookies } = await signedIn(U.demo, 8 * DAY);
+    await mw("/projects/x", cookies);
+    const logout = urls.filter((u) => new URL(u).pathname === "/auth/v1/logout");
+    expect(logout).toHaveLength(1); expect(new URL(logout[0]).searchParams.get("scope")).toBe("local");
+    expect(auth.revoked.has(sid)).toBe(true);
+  });
   it("the server-side identity is null for a session past the bound even though Auth still accepts its token (not only Max-Age)", async () => {
     await boot();
     const stale = await signedIn(U.demo, SESSION_IDLE_SECONDS * 1000 + 60_000);

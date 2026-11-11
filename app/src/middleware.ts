@@ -2,8 +2,9 @@
 // - session refresh: a session within the idle bound is refreshed through the server client (an expired access token is
 //   exchanged with Supabase Auth) and every cookie it writes takes the shared options (sessionCookieOptions);
 // - idle bound: a session whose server-signed last-use marker is missing, forged or older than 7 days (DEC-072) is refused
-//   whatever its cookie's lifetime — the session is revoked at Supabase Auth, the cookies are cleared, pages are sent to
-//   sign-in and API calls get 401; otherwise the marker is renewed (last use = now).
+//   whatever its cookie's lifetime — this browser's session (not the person's other devices) is revoked at Supabase Auth, the
+//   cookies are cleared, pages are sent to sign-in and API calls get 401, saying why: a marker past the bound (or dated in the
+//   future) "expired after 7 days without use", a missing or invalid one "ended"; otherwise the marker is renewed (last use = now).
 // Authority is never taken from the cookie: membership is checked on every protected request by the transitions/views.
 // Security headers (T-SEC01-02; AC-38; ADR-008 §2): every response leaving here — page, API, attachment download, error,
 // redirect — carries the headers of src/security/headers.ts, with a fresh CSP nonce that the request also carries so
@@ -54,13 +55,14 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
 
   const supabase = cookieClient(req.cookies, sink, origin);
   if (idle.state === "idle") {
-    try { await supabase.auth.signOut(); } catch { /* revocation is best effort; the cookies are cleared below */ }
+    try { await supabase.auth.signOut({ scope: "local" }); } catch { /* revocation is best effort; the cookies are cleared below */ }
     const name = authCookieName();
     for (const c of req.cookies.getAll())
       if (c.name === LAST_USE_COOKIE || c.name === name || c.name.startsWith(`${name}.`)) sink.set(c.name, "", sessionCookieOptions(origin, { remove: true }));
+    const expired = idle.reason === "expired";
     if (path.startsWith("/api/"))
-      return finish(NextResponse.json({ error: "UNAUTHENTICATED", message: "session expired after 7 days without use; sign in again", signin: "/auth/signin" }, { status: 401 }));
-    return finish(NextResponse.redirect(new URL("/?signin=expired", origin)));
+      return finish(NextResponse.json({ error: "UNAUTHENTICATED", message: expired ? "session expired after 7 days without use; sign in again" : "session ended; sign in again", signin: "/auth/signin" }, { status: 401 }));
+    return finish(NextResponse.redirect(new URL(expired ? "/?signin=expired" : "/?signin=ended", origin)));
   }
 
   // refreshes an expired access token (the refreshed cookies arrive through `sink`); a revoked session is cleared by it
