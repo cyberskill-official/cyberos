@@ -11,7 +11,7 @@ import type { ExternalToolConfig, Projection } from "@/adapters/types";
 import { DomainError, fromPostgres } from "./errors";
 import { requireUuid } from "./membership";
 import { requireSha } from "./packages";
-import { pinnedVersion, probeFor, toRevisionInput } from "./projections";
+import { pinnedVersion, probeFor, replayed, toRevisionInput } from "./projections";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -81,20 +81,26 @@ export async function dryRunMigration(db: SupabaseClient, projectId: string, b: 
 
 export async function applyMigration(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const adapter = adapterOf(b); const to = versionOf(b.toVersion); const sha = requireSha(b.reportSha256, "reportSha256"); const requestId = requireUuid(b.requestId, "requestId");
+  type Applied = { status: "applied"; from_version: string; to_version: string; generation: number; backup_generation: number };
+  const stored = await replayed<Applied>(db, requestId, "apply_adapter_migration", actorId);   // before the recomputed report, which a done apply changes
+  if (stored) return stored;
   const src = await call<Sources>(db, "project_projection_sources", { p_project: projectId, p_adapter: adapter, p_actor: actorId });
   const again = migrationReport(src, adapter, pinnedVersion(src.config), to, registry);
   const againSha = await call<string>(db, "canonical_sha256", { p: again });
   if (againSha !== sha) throw new DomainError("STALE", "the revisions, adapters or configuration changed since the dry-run; dry-run again");
-  return call<{ status: "applied"; from_version: string; to_version: string; generation: number; backup_generation: number }>(db, "apply_adapter_migration", {
+  return call<Applied>(db, "apply_adapter_migration", {
     p_project: projectId, p_adapter: adapter, p_to: to, p_report_sha256: sha, p_probe: probeFor(registry, adapter, to, src.config.declared ?? {}), p_actor: actorId, p_request_id: requestId });
 }
 
 export async function rollbackMigration(db: SupabaseClient, projectId: string, b: Record<string, unknown>, actorId: string, registry: VersionRegistry = ADAPTER_VERSIONS) {
   const adapter = adapterOf(b); const requestId = requireUuid(b.requestId, "requestId");
+  type RolledBack = { status: "rolled_back"; from_version: string; to_version: string; generation: number };
+  const stored = await replayed<RolledBack>(db, requestId, "rollback_adapter_migration", actorId);   // before the newest-step check, which a done rollback changes
+  if (stored) return stored;
   const v = await call<{ adapters: Array<Cfg & { adapter: string }>; migrations: Array<{ adapter: string; step: string; from_version: string; to_version: string }> }>(db, "project_adapters", { p_project: projectId, p_actor: actorId });
   const last = v.migrations.find((m) => m.adapter === adapter && (m.step === "applied" || m.step === "rolled_back"));
   if (!last || last.step !== "applied") throw new DomainError("UNPROCESSABLE", "no applied migration to roll back");
   const cfg = v.adapters.find((a) => a.adapter === adapter)!;
-  return call<{ status: "rolled_back"; from_version: string; to_version: string; generation: number }>(db, "rollback_adapter_migration", {
+  return call<RolledBack>(db, "rollback_adapter_migration", {
     p_project: projectId, p_adapter: adapter, p_probe: probeFor(registry, adapter, last.from_version, cfg.declared ?? {}), p_actor: actorId, p_request_id: requestId });
 }

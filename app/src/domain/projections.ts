@@ -12,6 +12,13 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
+/** The stored response of a request already done, or null. A retry gets it before any check made here, in the order the SQL
+ *  writers keep (maintenance_guard, then replay, then the checks; ADR-001): recovery in progress still refuses it, another
+ *  operation or actor on the id is ERR_CONFLICT (REC-AUDIT-005 db-discovery-ai-4#3). */
+export async function replayed<T>(db: SupabaseClient, requestId: string, op: string, actorId: string): Promise<T | null> {
+  await call(db, "maintenance_guard", {});
+  return call<T | null>(db, "replay", { p_request_id: requestId, p_op: op, p_actor: actorId });
+}
 type Source = { revision_id: string; rev: number; status: string; content: Record<string, unknown>; content_sha256: string; created_at: string; package_id: string;
   package_title: string; project_id: string; project_name: string; package_ordinal: number; config: { enabled: boolean; generation: number; declared: ExternalToolConfig; probe: unknown; adapter_version: string | null };
   predecessor: { revision_id: string; rev: number; content: Record<string, unknown>; content_sha256: string } | null };
@@ -42,6 +49,9 @@ export async function projectRevision(db: SupabaseClient, revisionId: string, b:
   const name = typeof b.adapter === "string" ? b.adapter : "";
   if (!["speckit", "openspec"].includes(name)) throw new DomainError("UNPROCESSABLE", "adapter must be speckit or openspec (catalog)");
   const requestId = requireUuid(b.requestId, "requestId");
+  type Published = { status: "published" | "unchanged"; projection_id: string; manifest_sha256: string; files: number };
+  const stored = await replayed<Published>(db, requestId, "record_projection", actorId);   // its stored fields only: no losses, gaps or diagnostics
+  if (stored) return stored;
   const src = await call<Source>(db, "projection_source", { p_revision: revisionId, p_adapter: name, p_actor: actorId });
   if (!src.config.enabled) throw new DomainError("UNPROCESSABLE", `adapter ${name} is not enabled for this project; native work is unaffected`);
   const pin = pinnedVersion(src.config) ?? latestVersion(registry, name);    // legacy rows without a pin: the newest shipped
@@ -53,7 +63,7 @@ export async function projectRevision(db: SupabaseClient, revisionId: string, b:
   const p: Projection = adapter.project(input, { configGeneration: src.config.generation });
   const diagnostics = adapter.validateProjection(p, input);
   if (diagnostics.some((d) => d.severity === "error")) throw new ProjectionInvalid(diagnostics);
-  const r = await call<{ status: "published" | "unchanged"; projection_id: string; manifest_sha256: string; files: number }>(db, "record_projection", {
+  const r = await call<Published>(db, "record_projection", {
     p_revision: revisionId, p_revision_sha256: p.sourceSha256, p_adapter: p.adapter, p_adapter_version: p.adapterVersion, p_template_digest: p.templateDigest,
     p_config_generation: p.configGeneration, p_namespace: p.namespace, p_files: p.files, p_mapping: p.mapping, p_loss: p.loss, p_diagnostics: diagnostics,
     p_actor: actorId, p_request_id: requestId });
