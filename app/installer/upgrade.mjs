@@ -1,7 +1,7 @@
 // Installer upgrade and restore (T-DIST01-06; ADR-009 Decision 3; REQ-DIST-06; AC-DIST-04, plan §6 DIST-04).
 // upgrade, in this order: the operator, an S, names the target release (authorization, recorded in the report) → the
 // backup, verified readable → the recovery flag on (DEC-126: writes refused) → proof that no write landed between the
-// backup and the flag → apply (migration list, dry run, push, migration list: installer/apply.mjs) → verify → deploy the
+// backup and the flag → the stored files the backup's tables name, downloaded under the flag (reads stay allowed) → apply (migration list, dry run, push, migration list: installer/apply.mjs) → verify → deploy the
 // new application build → the flag off → upgrade-report.json. A failure before apply clears the flag and changes nothing.
 // A failure after apply (the push started, verify failed or the deploy failed) leaves the flag on and the old application
 // serving read-only, prints the restore procedure and stops: the new application is never deployed over a failed check.
@@ -121,17 +121,13 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     else ok("authorization", `S names the target, sdd ${target}; run ${runId}`);
   } catch (e) { return stopBeforeApply("authorization", `failed (${code(e) || "unexpected"})`); }
 
-  // backup, then the flag, then proof that nothing was written in between (skipped when resuming: the database is
-  // already under the flag since the first attempt's backup)
+  // backup, then the flag, then proof that nothing was written in between, then the stored files (skipped when resuming: the
+  // database is already under the flag since the first attempt's backup). The table backup precedes the flag, which
+  // export_snapshot refuses under; the file download follows the check, so the writable gap is one snapshot, not every file.
   if (!resumed) try {
     const applied = await withClient(readAppliedMigrations);
     backup = await withClient((c) => takeBackup(c, { dir: backupDir, migration: applied.length ? applied[applied.length - 1].version : "none" }));
-    // the stored files too (accounts-files.mjs): the backup's tables name them, a restore uploads them from <backup>/objects
-    const s = await saveFiles({ values, fetch, files: await withClient(referencedFiles), dir: join(backupDir, "objects") });
-    backup.unreadable = s.unreadable;
-    if (s.unreadable.length) writeFileSync(join(backupDir, "objects-unreadable.txt"), s.unreadable.join("\n") + "\n", { flag: "wx", mode: 0o600 });
-    const gap = s.unreadable.length ? `; ${s.unreadable.length} not readable intact from storage (${s.unreadable.slice(0, 5).join(", ")}${s.unreadable.length > 5 ? ", …" : ""}): a restore takes them from the Blob mirror's copy with --objects` : "";
-    ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back; ${s.saved} stored files saved, each checked${gap}`);
+    ok("backup", `${backup.tables} tables, ${backup.rows} rows, manifest sha256 ${backup.manifestSha256}, read back`);
   } catch (e) { return stopBeforeApply("backup", e instanceof BackupError ? e.message : `failed (${code(e) || "unexpected"})`); }
   if (!resumed) {
     try { await flag(true); ok("recovery flag on", "writes refused from now on"); }
@@ -142,6 +138,14 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       if (changed.length) return stopBeforeApply("no writes since the backup", `written between the backup and the flag: ${changed.join(", ")}; run the upgrade again`);
       ok("no writes since the backup", "every table equal to the backup's");
     } catch (e) { return stopBeforeApply("no writes since the backup", `failed (${code(e) || "unexpected"})`); }
+    // the stored files (accounts-files.mjs): the backup's tables name them, a restore uploads them from <backup>/objects
+    try {
+      const s = await saveFiles({ values, fetch, files: await withClient(referencedFiles), dir: join(backupDir, "objects") });
+      backup.unreadable = s.unreadable;
+      if (s.unreadable.length) writeFileSync(join(backupDir, "objects-unreadable.txt"), s.unreadable.join("\n") + "\n", { flag: "wx", mode: 0o600 });
+      const gap = s.unreadable.length ? `; ${s.unreadable.length} not readable intact from storage (${s.unreadable.slice(0, 5).join(", ")}${s.unreadable.length > 5 ? ", …" : ""}): a restore takes them from the Blob mirror's copy with --objects` : "";
+      ok("stored files", `${s.saved} stored files saved, each checked${gap}`);
+    } catch (e) { return stopBeforeApply("stored files", `failed (${code(e) || "unexpected"})`); }
   }
 
   // apply, verify, deploy: from the push on, whatever goes wrong (an unexpected error too) keeps the flag on, prints the

@@ -226,7 +226,8 @@ node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.
 1. preflight and configuration as for install; the database must already hold an earlier release's migrations;
 2. a **backup** of every table into the backup directory, read back and verified;
 3. the **recovery flag** on: the application turns read-only for everyone, with a banner;
-4. a check that nothing was written between the backup and the flag;
+4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
+   directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
 5. **apply** the new migrations, then **verify** (as for install);
 6. **deploy** the new application;
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
