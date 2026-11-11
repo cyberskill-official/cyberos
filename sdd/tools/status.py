@@ -590,7 +590,12 @@ if LOCK.is_file():
     else:
         locked = (m.group(1), when(m.group(2))); age = (NOW - locked[1]).total_seconds() / 3600
         if age < LIVE_SESSION_HOURS: warn(f"session lock: {m.group(1)} session since {m.group(2)} ({age:.1f} h) — POSSIBLY LIVE: coordinate before writing (branch {m.group(3)}: {short(m.group(4), 80)})")
-        else: warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {m.group(3)}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}")
+        else:
+            # REC-AUDIT-005 tools-ci-1#8: say whether the session's work is in, or which row likely closed it
+            b = m.group(3); closer = next((i for i, c in ends if when(c[1]) and when(c[1]) >= locked[1]), None)
+            hint = (f"; branch {b} is merged into HEAD: the session's work is in" if not b.startswith("-") and git("merge-base", "--is-ancestor", b, "HEAD") is not None
+                    else f"; possibly closed by {closer}, the first session:end row after its start" if closer else "; no session:end row is dated after its start")
+            warn(f"stale session lock: {m.group(1)} session since {m.group(2)} ({age:.0f} h, branch {b}) — it may have stopped mid-work; check the working tree, then remove {LOCK.relative_to(ROOT).as_posix()}{hint}")
 if starts:
     last_s = starts[-1]; last_e = ends[-1] if ends else None
     if not last_e or num(last_e[0]) < num(last_s[0]):

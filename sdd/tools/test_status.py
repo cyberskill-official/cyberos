@@ -1109,6 +1109,16 @@ class StatusCheck(unittest.TestCase):
         self.lock("kind=implementer started=2099-01-01 10:00 +07 branch=records/x what=fixture")
         self.assertFails(rf"{d} written outside any analyst session")
 
+    def test_a_stale_lock_says_whether_its_branch_is_merged_or_which_row_closed_it(self):   # REC-AUDIT-005 tools-ci-1#8
+        old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
+        here = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()
+        for branch, needle in ((here, rf"\(4\d h, branch {re.escape(here)}\) — .*\.sdd/session\.lock; branch {re.escape(here)} is merged into HEAD: the session's work is in"),
+                               ("records/never-pushed", r"\(4\d h, branch records/never-pushed\) — .*\.sdd/session\.lock; possibly closed by PRG-\d+, the first session:end row after its start")):
+            with self.subTest(branch):
+                self.lock(f"kind=implementer started={old:%Y-%m-%d %H:%M} +07 branch={branch} what=fixture")
+                code, out = run(self.root)
+                self.assertRegex(self.section(out, "Sessions and direction"), r"WARNING: stale session lock: implementer session since \S+ \S+ \+07 " + needle)
+
     def test_a_stale_analyst_lock_covers_no_decision(self):   # REC-AUDIT-005 tools-ci-1#7: as in CI, which has no lock
         d = self.dec("**Fixture decision.**", t="2099-01-01 10:05 +07")
         old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
