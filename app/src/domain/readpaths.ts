@@ -5,6 +5,12 @@ import { DomainError, fromPostgres } from "./errors";
 export const EVIDENCE_BUCKET = process.env.SUPABASE_EVIDENCE_BUCKET ?? "evidence";
 export const ACCESS_URL_SECONDS = 60;
 
+/** A storage error that is not "the object is not there": the store did not answer (a network failure, an abort or a timeout,
+ *  which storage-js wraps as StorageUnknownError) or answered a server error (5xx). Any other answer (Storage says "Object not
+ *  found" with 400) reads as absent (REC-AUDIT-005 db-storage-ops-1#6). Structural, so it takes a StorageError or a plain {message}. */
+export const storageUnavailable = (e: { name?: string; status?: unknown } | null): boolean =>
+  !!e && (e.name === "StorageUnknownError" || (typeof e.status === "number" && e.status >= 500));
+
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
   if (error) throw fromPostgres(error);

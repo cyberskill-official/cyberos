@@ -4,7 +4,7 @@
 // by a page. The job logic and its tests use the interfaces in src/domain/mirror.ts, not this file.
 import { del, get, list, put } from "@vercel/blob";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { EVIDENCE_BUCKET } from "@/domain/readpaths";
+import { EVIDENCE_BUCKET, storageUnavailable } from "@/domain/readpaths";
 import { EXPORTS_PREFIX, exportWriteTimeoutMs, type ExportStore } from "@/domain/export";
 import { MIRROR_CALL_TIMEOUT_MS, type Listed, type MirrorStore, type MirrorStores, type SourceStore } from "@/domain/mirror";
 
@@ -39,6 +39,9 @@ export function supabaseSource(db: SupabaseClient, bucket = EVIDENCE_BUCKET): So
     list: (prefix) => walk(prefix.replace(/\/+$/, "")),
     read: async (path) => {
       const { data, error } = await store.download(path, {}, { signal: abort() });
+      // null only when the object is not there; a store that did not answer throws, so a copy stays pending and the sweep
+      // records the read as unreadable, never as a lost source (REC-AUDIT-005 db-storage-ops-1#6)
+      if (storageUnavailable(error)) throw new Error(`storage read ${path}: ${error!.message}`);
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
   };
