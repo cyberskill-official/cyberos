@@ -199,7 +199,7 @@ authorized-packages: SDD-UI-01 — DEC-240
 | drill-env | Set up the drill environment cyberos-drill and its restore project, guided, before the drill; remove after (DEC-210) | PRG-1570 |
 | main-cutover | SETUP-01 cut-over: reset main or a new project for the live installation, which decides main's 0089 to 0097 (DEC-218) | PRG-1570 |
 | kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
-| mig-0109-push | Authorize migration 0109 (REC-AUDIT-005 mediums batch B) for staging with the remote suite, then for pilot and main per push, with the read-only count of duplicate current S rows first (DEC-066) | PRG-1935 |
+| mig-0109-push | Authorize migration 0109 (REC-AUDIT-005 mediums batch B) for main, with the read-only count of duplicate current S rows first (DEC-066); staging and pilot are at 0109 (PRG-1945, PRG-1950) | PRG-1935 |
 | mig-0103-0108-push | Authorize migrations 0103 to 0108 (SDD-STATE-01) for main, with the read-only count of plan §14 first (DEC-066); staging and pilot are at 0108 (PRG-1902, PRG-1907) | PRG-1896 |
 | mig-0102-push | Authorize migration 0102 for staging with the remote suite, then for pilot and main per push (DEC-066) | PRG-1830 |
 | h2-loaded-rows-check | Before 0102 reaches a database that has 0098: count the Gate 2 decisions a seed load wrote with the revision's digest, and decide how they are treated (the rows are immutable) | PRG-1830 |

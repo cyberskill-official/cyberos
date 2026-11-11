@@ -1,0 +1,33 @@
+GUARD PASSED: HEAD 2648c3e741d752c56af30745094c816fb72a0abd; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+7197707c72a2d847a6f001f58f6394dcf3a9d59dfa862da25eecf6c912df52a0  0109_state_audit_mediums.sql
+database: project ref fyqovubdjxlukxogjwoj (from PILOT_DATABASE_URL)
+migrations applied: 109, latest 0109
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 74 tables, non-empty only):
+  approver_assignments: 1
+  device_attestations: 9
+  devices: 3
+  draft_versions: 2
+  drafts: 1
+  memberships: 2
+  org_admins: 1
+  org_policy: 1
+  pairing_codes: 3
+  projects: 1
+  request_log: 19
+  users: 2
+  total rows: 45
+project names: "CyberOS — SDD (first project)"
+
+RESULT: privileges and RLS as expected
