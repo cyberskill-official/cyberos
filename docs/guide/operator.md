@@ -204,6 +204,19 @@ you how far it got, and install refuses a database that already holds migrations
 support with the diagnostics of section 8. Exit code 2
 means the command line was wrong; the usage is printed.
 
+**When install stopped after it changed the database.** If the last line is `not installed: apply failed after the push
+started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …`, the database
+already holds migrations, so a second install refuses it. Upgrade cannot finish it either: it needs an organization
+administrator, and there is none until the first owner signs in to a deployed application. The application was never
+deployed onto that database, so it holds no one's work; start again on a new project:
+
+1. Delete that Supabase project.
+2. Create a new one and prepare it as in section 2, steps 1 and 3: in the Google OAuth client, add the new project's
+   callback `https://<new ref>.supabase.co/auth/v1/callback` to the authorized redirect URIs.
+3. In Vercel, point `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` at the new
+   project (section 2, step 5), and write a configuration file for it (section 3).
+4. Fix the cause the install report names (its failed step or check), then run install again.
+
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
 closes for good, and later administrators are appointed in the application. Go to Organization administration, admit the
