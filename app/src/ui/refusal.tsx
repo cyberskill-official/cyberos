@@ -52,7 +52,9 @@ export function refusal(r: Resp, lead = "", tail = ""): ReactNode {
 
 // ---------- rule references in text written by the database (blockers, refusals shown as states) ----------
 /** Process rules a screen names, in plain words (the identifier stays in the detail). */
-const RULES: Record<string, string> = { "C-10": "the readiness condition", "C-11": "the review by another member", "C-12": "evidence sufficiency" };
+/** Its keys cover override_rules(), the closed list (REQ-J05-09: each rule named in plain words, no two alike; tests/ui/override_rules). */
+const RULES: Record<string, string> = { "C-10": "the readiness condition", "C-11": "the review by another member", "C-12": "evidence sufficiency",
+  "C-26": "per-action authorization", "C-06-membership": "an admission or membership prerequisite" };
 export const ruleName = (id: string): string => RULES[id] ?? "another process rule";
 /** A finding's number as the database writes it ("F-3") in plain words. */
 export const findingLabel = (code: string): string => code.replace(/^F-(\d+)$/, "Finding $1");

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { forbidden, notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ruleName } from "@/ui/refusal";
+import { gateRules } from "@/domain/god";
 import { PageStatus } from "@/ui/announce";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
@@ -60,6 +61,10 @@ export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}�
 
 // ---- GOD overrides (D-026; spec §13 badge "<decision> — <rule> overridden by GOD <holder> (<time>)"; AC-34: never silent) ----
 export type Override = { id: string; rule_id: string; subject_kind?: string; subject_id?: string; subject_sha256?: string; actor_id: string; actor_email: string; rationale: string; at: string };
+/** REQ-J05-09: in the detail of an override the gate of its subject does not honour (C-26 and the membership rule on either kind,
+ *  C-12 on a revision, C-10 on a delivery version), the plain statement that no gate honours it. */
+const NotHonoured = ({ o }: { o: Override }) => o.subject_kind && !gateRules(o.subject_kind).includes(o.rule_id)
+  ? <div className="app-detail"><small>No gate honours this override: it is recorded and shown, and changes no decision.</small></div> : null;
 /** Badge for a decision that names an override; rationale one click away (§13). */
 export const OverrideBadge = ({ decision, o }: { decision: string; o: Override | null | undefined }) => o ? (
   <details className="app-inline-block">
@@ -67,6 +72,7 @@ export const OverrideBadge = ({ decision, o }: { decision: string; o: Override |
       {decision} — {ruleName(o.rule_id)} overridden by {o.actor_email} ({when(o.at)})</summary>
     <div className="app-detail">Rationale: {o.rationale}</div>
     <div className="app-detail"><small>Rule {o.rule_id}, recorded under the GOD role</small></div>
+    <NotHonoured o={o} />
   </details>) : null;
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
 export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
@@ -74,6 +80,6 @@ export const OverrideList = ({ overrides, title = "Rule overrides" }: { override
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
       <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {when(o.at)}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}
-      <details><summary>Rationale</summary><p className="app-tight">{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small></details></li>)}</ul>}
+      <details><summary>Rationale</summary><p className="app-tight">{o.rationale}</p><small>Rule {o.rule_id} (C-32, GOD role) · override {o.id}</small><NotHonoured o={o} /></details></li>)}</ul>}
   </Panel>
 );

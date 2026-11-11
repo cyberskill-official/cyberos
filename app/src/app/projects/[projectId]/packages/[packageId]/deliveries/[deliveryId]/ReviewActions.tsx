@@ -8,6 +8,7 @@ import { gate2Refusal, overlap, proofBlockers, splitBlockers, unacknowledged, ty
 import { StaleDecision } from "@/ui/StaleDecision";
 import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Plain, findingLabel, refusal, ruleName } from "@/ui/refusal";
+import { gateRules } from "@/domain/god";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
@@ -92,7 +93,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       )}
       {isGod && (
         <div><strong>Rule override</strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
-          <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
+          <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.filter((r) => gateRules("delivery").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={!oRationale.trim()} onClick={() => void run(api(`/api/v1/submissions/${submissionId}/overrides`, { projectId, rule, subjectSha256: submissionSha, rationale: oRationale, requestId: rid() }),
             `Override of ${ruleName(rule)} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
