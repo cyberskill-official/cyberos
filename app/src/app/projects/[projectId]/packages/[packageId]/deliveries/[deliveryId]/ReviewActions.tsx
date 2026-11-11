@@ -26,11 +26,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   // the finding acted on is the one shown: the pick while it is listed, else the first listed (a refresh can change the list)
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState(""); const s = useActionStatus(router);
   const run = async (p: Promise<ApiResult>, ok: string, reset: () => void) => {
-    s.begin(); const r = await p; if (r.ok) { reset(); s.say(ok, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
+    s.begin(); setRefused(null); const r = await p; if (r.ok) { reset(); s.say(ok, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
   };
   // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a
   // reload, 409 shows the existing decision; nothing is substituted or retried.
   const [refused, setRefused] = useState<Gate2Refusal | null>(null);
+  // the refusal's way out (REC-AUDIT-005 ui-client-1#4): the notice closes and the page is read again, so a current view no longer says it is out of date
+  const reload = () => { s.begin(); setRefused(null); s.say("Showing the current subject.", { refresh: true }); };
   const accept = async (p: Promise<ApiResult>, ok: string) => {
     s.begin(); setRefused(null);
     const r = await p.catch(() => null);
@@ -132,7 +134,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           <small>{!acceptable ? pendingAck.length > 0 && changedUnits.length > 0 && scope.length === 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first.` : (reviewRequired && blockers.length ? "Needs the review by another member (or an override of it) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review.")
             : "Your explicit decision; nothing accepts automatically."}</small></div>
       )}
-      {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={() => router.refresh()} />}
+      {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={reload} />}
       {refused?.kind === "decided" && <div><strong>{refused.message}</strong></div>}
       {s.region}
     </div>

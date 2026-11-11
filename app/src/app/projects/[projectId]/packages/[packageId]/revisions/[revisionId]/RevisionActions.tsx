@@ -34,7 +34,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const [rule, setRule] = useState("C-11"); const [rationale, setRationale] = useState("");
   const s = useActionStatus(router); const [stale, setStale] = useState<{ message: string; current?: string } | null>(null); const [decided, setDecided] = useState<{ verdict: string; actor_id: string; decided_at: string } | null>(null);
   const [exported, setExported] = useState<{ id: string; manifest: ExportManifest } | null>(null);
-  const run = async (p: Promise<ApiResult>, okMsg: string) => { s.begin(); const r = await p; if (r.ok) s.say(okMsg, { refresh: true }); else s.fail(refusal(r, "Not done: ")); return r; };
+  const run = async (p: Promise<ApiResult>, okMsg: string) => { s.begin(); setStale(null); setDecided(null); const r = await p; if (r.ok) s.say(okMsg, { refresh: true }); else s.fail(refusal(r, "Not done: ")); return r; };
+  // the refusal's way out (REC-AUDIT-005 ui-client-1#4): the notice closes and the page is read again, so a current view no longer says it is out of date
+  const reload = () => { s.begin(); setStale(null); setDecided(null); s.say("Showing the current subject.", { refresh: true }); };
 
   async function approve(overrideId: string | null = null) {
     s.begin(); setStale(null); setDecided(null);
@@ -124,7 +126,7 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
               <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the review by another member or an override of it; one override is named per verdict)</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
-        {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={() => router.refresh()} />}
+        {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
         {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {rev.status === "approved" && <Panel title="Export"><p><button onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
