@@ -102,8 +102,9 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
   const sleep = d.sleep ?? defaultSleep; const retries = d.retries ?? 3; const log = d.log ?? (() => {});
   const requestId = randomUUID();                     // one key per job: result or failure, retried with the same key
   const lease = new AbortController(); let leaseLost: string | null = null;
+  // a renewal is retried on a transport error, a timeout or a 5xx like result and fail; a 412 or a refusal ends the lease at once
   const renewer = setInterval(() => {
-    d.server.renew(job.job_id, job.claim_id).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
+    withRetry(() => d.server.renew(job.job_id, job.claim_id), retries, sleep).catch((e: unknown) => { leaseLost = (e as Error).message; lease.abort(); });
   }, d.renewEveryMs ?? Math.max(1000, (job.lease_seconds * 1000) / 3));
   try {
     let outcome;
