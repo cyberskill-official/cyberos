@@ -25,7 +25,10 @@ describe("every screen change is announced and places focus (ui-client-1 #1; REQ
   });
   it("discovery: both conflict choices go through the hook", () => {
     expect(discovery).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\."\); \}\}/);
-    expect(discovery).toMatch(/onKeepMine=\{\(yours\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\([^)]*\); \}\}/);
+    // re-apply applies (db-discovery-ai-1#4): it begins in the hook, and the apply's result is said or failed, the panel leaving on success
+    expect(discovery).toMatch(/onKeepMine=\{\(\) => void keepMine\(conflict\.current\.version\)\}/);
+    expect(discovery).toMatch(/async function keepMine\(base: number\) \{\s*if \(applying\) return;\s*s\.begin\(\);/);
+    expect(discovery).toMatch(/setVersion\(v\); setConflict\(null\); s\.say\(`Applied to the draft/);
   });
   it("a poll that removes a focused Cancel button moves focus to the job's state, without the action hook", () => {
     expect(context).toMatch(/<div tabIndex=\{-1\} ref=\{jobState\}><FollowedJob /);
