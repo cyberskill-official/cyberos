@@ -2,6 +2,8 @@
 // C-32: attribution is never overridden). The delivery page rendered as server markup of the real page against the PGlite harness.
 import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
@@ -72,5 +74,37 @@ describe("acceptance blockers are shown as such only on a version Gate 2 can sti
     expect(html).not.toContain("Would block acceptance at Gate 2");
     expect(html).not.toContain("No acceptance blockers.");
     expect(html).toMatch(/Open issues on this version[^<]*<\/strong><\/p><ul><li>out of date/);
+  });
+});
+
+// REC-AUDIT-005 db-delivery-1#7: attribution is never overridden (spec section 6 Gate 2; C-32), and gate2_accept refuses a version
+// with no contributor before it looks at a cited override. The Gate 2 panel treated "no accountable contributor declared" as one more
+// blocker a recorded override of evidence sufficiency stands in for, and offered "Accept … citing the override".
+describe("Gate 2 never offers an override for missing attribution, and names what is missing first (db-delivery-1#7)", () => {
+  const SRC = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "deliveries", "[deliveryId]", "ReviewActions.tsx"), "utf8");
+  it("an unattributed version with an evidence override is not said to be covered by it", async () => {
+    await q("grant_god", [U.stephen, U.stephen, rid()]);
+    const pkg = (await q("create_package", [state.project, "Unattributed with override", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit unattributed", []);
+    await q("record_override", [state.project, "C-12", "delivery", s.submission_id, s.content_sha256, "evidence waived for the test", U.stephen, rid()]);
+    await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
+      JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("<strong>Gate 2</strong>");
+    expect(html).not.toMatch(/blocker\(s\) — a recorded override of evidence sufficiency by [^<]* stands in for it/);
+    expect(html).toContain("No accountable contributor is declared on this version; no override stands in for attribution.");
+    // the button's condition has the attribution term, beside the terms the other UI tests pin
+    expect(SRC).toMatch(/const acceptable = changedUnits\.length > 0 && scope\.length === 0 && pendingAck\.length === 0 && attributed && /);
+  });
+  it("a clean version names the missing units and rationale, not another member's review", async () => {
+    const pkg = (await q("create_package", [state.project, "Clean version", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit clean");
+    await satisfied(s);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("<strong>No acceptance blockers.</strong>");
+    expect(html).not.toContain("Needs another member&#x27;s review.");
+    expect(html).toContain("State the changed units and the rationale.");
   });
 });

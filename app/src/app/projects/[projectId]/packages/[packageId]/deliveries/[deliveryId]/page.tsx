@@ -121,7 +121,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
             reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
-            generatedScope={s.generated_scope} />
+            generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
         </Panel>);
       })}

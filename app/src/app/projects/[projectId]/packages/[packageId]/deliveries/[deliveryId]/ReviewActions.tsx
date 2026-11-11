@@ -17,9 +17,11 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, attachments, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope }: {
+export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, attachments, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
   deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; attachments: Array<{ criterion_id: string; object_sha256: string | null }>; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
-  projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext }) {
+  projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext;
+  /** a contributor is declared on this version: attribution, which no override stands in for (C-32; gate2_accept checks it first) */
+  attributed: boolean }) {
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
@@ -65,7 +67,18 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const reviewOverride = reviewRequired ? last("C-11") : null; const evidenceOverride = evidence.length || gsUnproved ? last("C-12") : null;
   // the one override this verdict would name; acceptance is possible only if it covers every unmet condition
   const cite = reviewRequired ? reviewOverride : evidenceOverride;
-  const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired)) && gateRationale.trim() !== "";
+  const acceptable = changedUnits.length > 0 && scope.length === 0 && pendingAck.length === 0 && attributed && (!reviewRequired || reviewOverride !== null) && ((evidence.length === 0 && !gsUnproved) || (evidenceOverride !== null && !reviewRequired)) && gateRationale.trim() !== "";
+  // what the button waits for, in the order of the terms above (REC-AUDIT-005 db-delivery-1#7): a review is named only when one is required
+  const toState = [changedUnits.length === 0 && "the changed units", !gateRationale.trim() && "the rationale"].filter(Boolean).join(" and ");
+  const oneOverride = "Needs the review by another member (or an override of it) and no blockers; one override is named per verdict.";
+  const hint = acceptable ? "Your explicit decision; nothing accepts automatically."
+    : !attributed ? "No contributor is declared, so this version cannot be accepted."
+    : scope.length > 0 ? "Out-of-scope work blocks acceptance."
+    : pendingAck.length > 0 && changedUnits.length > 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first.`
+    : reviewRequired && reviewOverride === null ? (evidence.length || gsUnproved ? oneOverride : "Needs another member's review.")
+    : reviewRequired && (evidence.length || gsUnproved) ? oneOverride
+    : (evidence.length || gsUnproved) && evidenceOverride === null ? (evidence.length ? `${evidence.length} blocker(s) — see above` : "The generated-scope proof would be refused — see above.")
+    : `State ${toState}.`;
   return (
     <div className="app-divided">
       {assessmentRefusal ? <div><strong>Assess</strong> — <small><Plain text={assessmentRefusal} /></small></div> : (
@@ -107,7 +120,8 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <div><strong>Gate 2</strong>{" "}
           {reviewOverride && <span>You contributed; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
           {scope.length > 0 && <span>Out-of-scope work: {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
-          {evidenceOverride && !reviewRequired && <span>{evidence.length} blocker(s) — a recorded override of evidence sufficiency by {evidenceOverride.actor_email} stands in for it. </span>}
+          {!attributed && <span>No accountable contributor is declared on this version; no override stands in for attribution. </span>}
+          {evidenceOverride && !reviewRequired && attributed && <span>{evidence.length} blocker(s) — a recorded override of evidence sufficiency by {evidenceOverride.actor_email} stands in for it. </span>}
           <br /><label>Units this version changes (one path or component per line; checked against coverage inventory {generatedScope.coverage_version.slice(0, 12)}…)<br />
             <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} className="app-w-md" /></label><br />
           {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>
@@ -131,8 +145,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
               cite ? `Accepted at Gate 2 — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at Gate 2.")}>
             {cite ? `Accept this exact version citing the override of ${ruleName(cite.rule_id)}` : "Accept this exact version"}</button>{" "}
-          <small>{!acceptable ? pendingAck.length > 0 && changedUnits.length > 0 && scope.length === 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first.` : (reviewRequired && blockers.length ? "Needs the review by another member (or an override of it) and no blockers; one override is named per verdict." : blockers.length ? `${blockers.length} blocker(s) — see above` : "Needs another member's review.")
-            : "Your explicit decision; nothing accepts automatically."}</small></div>
+          <small>{hint}</small></div>
       )}
       {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={reload} />}
       {refused?.kind === "decided" && <div><strong>{refused.message}</strong></div>}
