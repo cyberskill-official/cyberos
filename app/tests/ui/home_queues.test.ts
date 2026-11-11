@@ -7,7 +7,9 @@ vi.mock("@/db/server", () => {
   const rpc: Record<string, unknown> = {
     my_projects: [], is_org_admin: false,
     resume_view: { admission: [], projects: [{ project_id: "p1", name: "Project", is_approver: true,
-      waiting: [{ kind: "blocked", label: "Blocked — 1 unresolved blocking finding (the raiser or you resolve each): P — revision #1", href: "/projects/p1/packages/k1/revisions/r1", at: null }],
+      waiting: [{ kind: "blocked", label: "Blocked — 1 unresolved blocking finding (the raiser or you resolve each): P — revision #1", href: "/projects/p1/packages/k1/revisions/r1", at: null },
+        // T-STATE01-05 (REQ-J05-08, AC-61): a run awaiting a proof opens the delivery page whose latest undecided version names it
+        { kind: "proof", label: "Run awaiting a proof: clean-regeneration run 1234abcd for c1 — D — version 1", href: "/projects/p1/packages/k1/deliveries/d2", at: null }],
       recent: [{ operation: "submit_delivery", at: "2026-10-18T00:00:00Z", href: "/projects/p1/packages/k1/deliveries/d1" }, { operation: "old_operation", at: "2026-10-17T00:00:00Z" }] }] },
   };
   const client = {
@@ -27,5 +29,9 @@ describe("home: complete queues (AC-47)", () => {
     expect(html).toContain("old operation (");
     expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/revisions\/r1">Blocked — 1 unresolved blocking finding/);
     expect(html).not.toContain("Ready for your Gate 1 decision");
+  });
+  it("links a run awaiting a proof to the delivery page that names it (REQ-J05-08)", async () => {
+    const html = renderToStaticMarkup(await Home({}));
+    expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d2">Run awaiting a proof: clean-regeneration run 1234abcd/);
   });
 });
