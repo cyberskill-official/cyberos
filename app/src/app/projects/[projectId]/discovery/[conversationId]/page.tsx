@@ -1,5 +1,6 @@
 import { currentUserId, sessionClient } from "@/db/server";
 import { discoveryAiState } from "@/ui/outcomes";
+import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
 import { Shell } from "@/ui/Shell";
@@ -27,9 +28,9 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   // H3 and db-discovery-ai-1#6): the screen offers a proposed AI one for editing and applying and each one for discarding, so none
   // stays out of reach. A failed read is passed on as null and stated, not shown as none.
   const { data: ps, error: psError } = await db.from("proposals").select("id, source, status, content, created_at")
-    .eq("conversation_id", conversationId).in("status", ["proposed", "conflicted"]).order("created_at", { ascending: false });
+    .eq("conversation_id", conversationId).in("status", [...OPEN_PROPOSAL_STATUSES]).order("created_at", { ascending: false });
   if (psError) console.error(`discovery page: the proposals could not be read: ${psError.message}`);
-  const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as "proposed" | "conflicted",
+  const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as OpenProposalStatus,
     content: x.content as Record<string, unknown>, created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
   const selections = selError ? null : (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (

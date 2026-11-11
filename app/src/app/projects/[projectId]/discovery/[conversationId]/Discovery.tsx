@@ -3,7 +3,7 @@
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CurrentQuestion, HistoryItem, Source } from "@/domain/discovery";
+import type { CurrentQuestion, HistoryItem, OpenProposalStatus, Source } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
 import { ContextAndRequest, type ContextSelection } from "./ContextAndRequest";
@@ -20,7 +20,7 @@ const refused = (what: string, r: Resp) => refusal(r, `${what}: `);
 
 /** A stored proposal of this conversation still to act on, read by the page (REC-AUDIT-005 H3; REQ-J02-07): a proposed AI one can
  *  be loaded and applied; any one can be discarded; a conflicted one cannot be applied. */
-export type ListedProposal = { id: string; source: Source; status: "proposed" | "conflicted"; content: Record<string, unknown>; created_at: string };
+export type ListedProposal = { id: string; source: Source; status: OpenProposalStatus; content: Record<string, unknown>; created_at: string };
 /** What "Apply to draft" sends: a loaded AI proposal is applied by its own id with the edited text, so that proposal itself ends
  *  applied or conflicted; with none loaded, the text is filed as a manual proposal first, as before. */
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>

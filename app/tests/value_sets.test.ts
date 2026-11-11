@@ -13,6 +13,7 @@ import { CLASSES, ELIG, KINDS } from "@/domain/source";
 import { GATE1_OVERRIDE_RULES, GATE2_OVERRIDE_RULES, OVERRIDE_RULES } from "@/domain/god";
 import { FAILURE_REASONS } from "@/domain/connector";
 import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
+import { PROPOSAL_STATUSES } from "@/domain/discovery";
 import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
@@ -44,6 +45,7 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["connector_fail/p_reason", FAILURE_REASONS],
   ["inference_jobs_status_check", JOB_STATUSES],
   ["inference_jobs_refusal_reason_check", REFUSAL_REASONS],   // REQ-AI-13: the reasons a request is refused at creation, hand-out or result (0105)
+  ["proposals_status_check", PROPOSAL_STATUSES],   // REQ-J02-07: discarded has its writer since 0106 (plan §14)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
