@@ -14,12 +14,15 @@ describe("a stale or already-decided notice closes on reload and on the area's n
   it("Gate 2: reload closes the notice and announces the refreshed view; each action closes it first", () => {
     expect(gate2).toMatch(/const reload = \(\) => \{ s\.begin\(\); setRefused\(null\); s\.say\("Showing the current subject\.", \{ refresh: true \}\); \};/);
     expect(gate2).toMatch(/<StaleDecision [^>]*onReload=\{reload\} \/>/);
-    expect(gate2).toMatch(/const run = async [^\n]*\n\s*s\.begin\(\); setRefused\(null\); const r = await p;/);
+    // every action closes the notice first, then runs through the shared action hook (REC-AUDIT-005 db-delivery-2#5)
+    expect(gate2).toMatch(/const run = \(c: ActionCall, ok: string, reset: \(\) => void\) => \{ setRefused\(null\); return act\.run\(c, ok, \{ onOk: reset \}\); \};/);
+    expect(gate2).toMatch(/const accept = [^\n]*act\.guard\(async \(\) => \{\n\s*s\.begin\(\); setRefused\(null\);/);
   });
   it("Gate 1: reload closes both notices and announces the refreshed view; each action closes them first", () => {
     expect(gate1).toMatch(/const reload = \(\) => \{ s\.begin\(\); setStale\(null\); setDecided\(null\); s\.say\("Showing the current subject\.", \{ refresh: true \}\); \};/);
     expect(gate1).toMatch(/<StaleDecision [^>]*onReload=\{reload\} \/>/);
-    expect(gate1).toMatch(/const run = async [^{]*\{ s\.begin\(\); setStale\(null\); setDecided\(null\); const r = await p;/);
+    expect(gate1).toMatch(/const run = \(c: ActionCall, okMsg: string, onOk\?: \(\) => void\) => \{ setStale\(null\); setDecided\(null\); return act\.run\(c, okMsg, \{ onOk \}\); \};/);
+    expect(gate1).toMatch(/const approve = [^\n]*act\.guard\(async \(\) => \{\n\s*s\.begin\(\); setStale\(null\); setDecided\(null\);/);
   });
   it("no reload bypasses the action hook", () => {
     for (const src of [gate1, gate2]) expect(src).not.toMatch(/onReload=\{\(\) => router\.refresh\(\)\}/);

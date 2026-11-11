@@ -9,7 +9,11 @@
 // (PageStatus, rendered by the Shell); focus moves only when it was lost, never away from where the person went meanwhile; a
 // message of the screen's own (`note`: a failed load, a poll) neither takes nor cancels an action's focus return; the trigger is
 // the control the event came from, since Safari and Firefox on macOS do not focus a clicked button.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { api, rid, type ApiResult } from "@/ui/api";
+import { intentRequest } from "@/ui/outcomes";
+import { refusal } from "@/ui/refusal";
 
 /** What focusTarget reads of an element: an HTMLElement in the browser, a plain object in the unit tests. */
 export type Focusable = { isConnected: boolean; disabled?: boolean; hidden?: boolean; closest?: (s: string) => unknown; checkVisibility?: () => boolean };
@@ -120,6 +124,40 @@ export function useActionStatus(router?: { refresh: () => void }, o: { page?: bo
     </div>
   );
   return { begin, say, fail, note, adopt, clear, region, message: shown.message, refreshing };
+}
+
+/** A request an action sends: the route, its JSON body without the request id, and the method (POST when a body is given). */
+export type ActionCall = { url: string; body: Record<string, unknown>; method?: string };
+
+/** One action area's requests (DEC-248 clause 5; REC-AUDIT-005 db-delivery-2#5). `busy` is true from the click until the result and
+ *  the page it refreshes are on the screen, so every trigger of the area is disabled meanwhile (`disabled={busy || …}`): a double
+ *  click no longer records twice. `run(call, ok)` sends one request: a call given as `{ url, body }` gets one request id per intent
+ *  (intentRequest: a retry of the same request after no answer or a refusal reuses it, so the server replays a committed one, and a
+ *  success starts a new intent); a request already started (a promise) is sent as it is. Success announces `ok` (a sentence, or one
+ *  made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
+ *  `opt.fail` for a refusal worded by the caller). `guard(f)` keeps the area busy around an action with its own handling (a stale
+ *  decision, an export, a download, a navigation). Render `region` where the messages belong. */
+export function useAction(o: { lead?: string } = {}) {
+  const router = useRouter(); const s = useActionStatus(router);
+  const [pending, setPending] = useState(false); const intent = useRef<{ key: string; id: string } | null>(null);
+  const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
+  const send = (c: ActionCall | Promise<ApiResult>): Promise<ApiResult> => {
+    if (c instanceof Promise) return c;
+    intent.current = intentRequest(intent.current, JSON.stringify([c.method ?? "POST", c.url, c.body]), rid);
+    return api(c.url, { ...c.body, requestId: intent.current.id }, c.method);
+  };
+  const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
+    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; fail?: (r: ApiResult) => ReactNode | null } = {}) => guard(async (): Promise<ApiResult | null> => {
+    s.begin();
+    const lead = opt.lead ?? o.lead ?? "";
+    try {
+      const r = await send(c);
+      if (r.ok) { intent.current = null; opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
+      else s.fail(opt.fail?.(r) ?? refusal(r, lead));
+      return r;
+    } catch { s.fail(refusal(null, lead)); return null; }
+  });
+  return { run, guard, busy: pending || s.refreshing, region: s.region, s };
 }
 
 /** The page's own result region, which outlives every action area below it (M-1): the Shell renders it above the page content. */

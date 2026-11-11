@@ -1,30 +1,19 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, rid, type ApiResult } from "@/ui/api";
-import { useActionStatus } from "@/ui/announce";
-import { refusal } from "@/ui/refusal";
+import { api, rid } from "@/ui/api";
+import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
 /** Runs one action and announces its result, refreshing the page on success (organization administration, REC-AUDIT-004 F-053;
- *  live region and focus return, T-QUAL01-06). `run(p, ok)`: `ok` is the result sentence. */
-function useAction() {
-  const router = useRouter(); const s = useActionStatus(router); const [busy, setBusy] = useState(false);
-  const run = async (p: Promise<ApiResult>, ok: string) => {
-    s.begin(); setBusy(true);
-    try { const r = await p; if (r.ok) s.say(ok, { refresh: true }); else s.fail(refusal(r, "Not done: ")); return r; }
-    catch { s.fail(refusal(null, "Not done: ")); return null; }
-    finally { setBusy(false); }
-  };
-  return { run, region: s.region, busy };
-}
+ *  live region and focus return, T-QUAL01-06), through the shared action hook (REC-AUDIT-005 db-delivery-2#5). */
+const useAdminAction = () => useAction({ lead: "Not done: " });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
  *  refreshed page, so the result is announced, and focused, outside the rows. */
 export function AdmissionList({ pending }: { pending: Array<{ user_id: string; email: string; signedIn: string }> }) {
-  const { run, region, busy } = useAction();
+  const { run, region, busy } = useAdminAction();
   return (
     <div>
       <ul>{pending.map((u) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
@@ -37,7 +26,7 @@ export function AdmissionList({ pending }: { pending: Array<{ user_id: string; e
 /** Every device's attestations with their state (REQ-AI-14); a current one has a Revoke control posting to the existing revoke
  *  route. One result region for the list: the revoked row's control leaves the refreshed page. */
 export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: string; current: boolean }> }) {
-  const { run, region, busy } = useAction();
+  const { run, region, busy } = useAdminAction();
   return (
     <div>
       <ul>{rows.map((a) => <li key={a.id}>{a.text}{a.current && <>{" "}
@@ -49,12 +38,12 @@ export function AttestationList({ rows }: { rows: Array<{ id: string; device: st
 }
 
 export function GodToggle({ userId, email, isGod }: { userId: string; email: string; isGod: boolean }) {
-  const { run, region, busy } = useAction();
+  const { run, region, busy } = useAdminAction();
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
 }
 
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
-  const { run, region, busy } = useAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
+  const { run, region, busy } = useAdminAction(); const [name, setName] = useState(""); const [approver, setApprover] = useState(users[0]?.user_id ?? "");
   return (
     <form aria-label="Create project" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/projects", { name, approverId: approver, requestId: rid() }), `Project "${name}" created.`).then((r) => { if (r?.ok) setName(""); }); }}>
       <label>Name <input value={name} onChange={(e) => setName(e.target.value)} /></label>{" "}
@@ -67,7 +56,7 @@ export function CreateProjectForm({ users }: { users: AdminUser[] }) {
 export function ProjectRoles({ projectId, name, approverId, reviewerId, users, members }: {
   projectId: string; name: string; approverId: string; reviewerId: string; users: AdminUser[]; members: Array<{ user_id: string; email: string }>;
 }) {
-  const { run, region, busy } = useAction(); const [approver, setApprover] = useState(approverId); const [reviewer, setReviewer] = useState(reviewerId);
+  const { run, region, busy } = useAdminAction(); const [approver, setApprover] = useState(approverId); const [reviewer, setReviewer] = useState(reviewerId);
   return (
     <div>
       <label>Approver <select aria-label={`Approver of ${name}`} value={approver} onChange={(e) => setApprover(e.target.value)}>
@@ -84,7 +73,7 @@ export function ProjectRoles({ projectId, name, approverId, reviewerId, users, m
 /** S starts or ends recovery (spec section 13 "Recovery in progress", DEC-126): while it runs every write is refused and every
  *  page shows the read-only banner with the reason given here. Ending it is the one write that still works. */
 export function MaintenanceControl({ active }: { active: boolean }) {
-  const { run, region, busy } = useAction(); const [reason, setReason] = useState("");
+  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState("");
   const send = (on: boolean) => void run(api("/api/v1/admin/maintenance", { active: on, reason: reason.trim() || null, requestId: rid() }), on ? "Recovery started: the system is read-only." : "Recovery ended.").then((r) => { if (r?.ok) setReason(""); });
   return (
     <div>
@@ -103,7 +92,7 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
   projectId: string; members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>;
   ai: { paused: boolean; reason: string | null; updated_by: string | null };
 }) {
-  const { run, region, busy } = useAction(); const [picked, setAdd] = useState(candidates[0]?.user_id ?? "");
+  const { run, region, busy } = useAdminAction(); const [picked, setAdd] = useState(candidates[0]?.user_id ?? "");
   // the member added is the one shown: the pick while it is still a candidate, else the first (an added one leaves the list)
   const add = selectedDraft(picked, candidates.map((c) => ({ id: c.user_id }))); const [reason, setReason] = useState("");
   return (
@@ -132,7 +121,7 @@ async function base64Of(f: File): Promise<string> {
  *  the project archive downloads, the origin when this installation did not record the export, and an identity map, one
  *  "archive-actor-id email" pair per line. The server checks everything again and stores what the archive asserts as claims. */
 export function RecoveryImportForm({ projects, users }: { projects: Array<{ project_id: string; name: string }>; users: AdminUser[] }) {
-  const { run, region, busy } = useAction();
+  const { run, region, busy } = useAdminAction();
   const [projectId, setProjectId] = useState(projects[0]?.project_id ?? ""); const [file, setFile] = useState<File | null>(null);
   const [origin, setOrigin] = useState(""); const [map, setMap] = useState("");
   const submit = async () => {
@@ -164,7 +153,7 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
 /** S adds a catalog entry with its evaluation record (T-PLAN03-09; REQ-AI-03, REQ-AI-04, AC-06; 0100). The entry starts disabled;
  *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. */
 export function AddProfileForm() {
-  const { run, region, busy } = useAction();
+  const { run, region, busy } = useAdminAction();
   const empty = { name: "", runtime: "lmstudio", modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
   const [f, setF] = useState(empty);
   const field = (k: keyof typeof empty, label: string, extra: Record<string, unknown> = {}) =>
@@ -187,7 +176,7 @@ export function AddProfileForm() {
 /** S enables or disables one inference profile (REQ-DIST-08, REQ-AI-01; 0095). AI is off until then: before the Enable control S
  *  reads the D-022 conditions (the server's text) and confirms them; the server refuses an enable without that confirmation. */
 export function ProfileControl({ profileId, name, enabled, conditions, conditionsSha256 }: { profileId: string; name: string; enabled: boolean; conditions: string; conditionsSha256: string }) {
-  const { run, region, busy } = useAction(); const [confirmed, setConfirmed] = useState(false);
+  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
   const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/enablement`, { enabled: on, conditionsSha256: on && confirmed ? conditionsSha256 : null, requestId: rid() }),
     on ? `Profile ${name} enabled.` : `Profile ${name} disabled.`).then((r) => { if (r?.ok) setConfirmed(false); });
   // one wrapper in both states, so the result region stays mounted when the state flips and its announcement is read

@@ -44,7 +44,7 @@ describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-
     expect(html).toContain(REASON);
     expect(html).toContain("make a new revision that can be marked ready, or ask S to appoint another approver");
     expect(SRC).toMatch(/const twoOverrides = rev\.status === "draft" && needsReview;/);
-    expect(SRC).toMatch(/<button disabled=\{!gateRationale\.trim\(\) \|\| twoOverrides\}/);
+    expect(SRC).toMatch(/<button disabled=\{busy \|\| !gateRationale\.trim\(\) \|\| twoOverrides\}/);
   });
   it("a recorded review override is not said to stand in on such a draft", async () => {
     await q("record_override", [state.project, "C-11", "revision", rev.revision_id, rev.content_sha256, "review waived for the test", U.stephen, rid()]);
