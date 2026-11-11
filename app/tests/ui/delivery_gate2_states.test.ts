@@ -107,4 +107,17 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
     expect(html).not.toContain("Needs another member&#x27;s review.");
     expect(html).toContain("State the changed units and the rationale.");
   });
+  // review round 1: with a review required, the hint named the review before the missing units and rationale (the audit's
+  // break-check for Gate 2 acceptance: those are named first; "Needs another member's review." only once they are stated)
+  it("a version that needs another member's review names the missing units and rationale first", async () => {
+    const pkg = (await q("create_package", [state.project, "Approver contributed", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit by the approver", [{ human_id: U.stephen, role: "contributor" }]);
+    await satisfied(s);
+    const html = await deliveryPage(pkg, s.delivery_id);
+    expect(html).toContain("required — the approver contributed to this delivery");
+    expect(html).not.toContain("Needs another member&#x27;s review.");
+    expect(html).toContain("State the changed units and the rationale.");
+    expect(SRC).toMatch(/: toState \? `State \$\{toState\}\.`\s*: reviewRequired && reviewOverride === null \?/);
+  });
 });

@@ -114,7 +114,7 @@ describe("copy-on-bind and the hourly parity sweeper on synthetic objects (T-PLA
     const r = await sweep("clean: list and SHA-256 parity");
     expect(r).toMatchObject({ objects: 8, parity: true, unresolved: 0, mismatches: [], orphans: [], hash_cursor: null });
     expect(r.counts).toEqual({ ok: 8, hash_verified: 8, unverified: 0, repaired: 0, repair_failed: 0, missing_in_mirror: 0, mirror_mismatch: 0,
-      missing_in_source: 0, source_mismatch: 0, orphans_in_mirror: 0 });
+      mirror_unreadable: 0, missing_in_source: 0, source_mismatch: 0, source_unreadable: 0, orphans_in_mirror: 0 });
     expect(w.mirror.writes.length).toBe(writes);
   });
 
@@ -128,7 +128,7 @@ describe("copy-on-bind and the hourly parity sweeper on synthetic objects (T-PLA
     w.mirror.files.set(orphan, { bytes: bytesOf(200), contentType: "text/plain" });                            // no object row
     const r = await sweep("faults injected: 3 mirror faults repaired, source faults and the orphan reported");
     expect(r.counts).toEqual({ ok: 3, hash_verified: 5, unverified: 0, repaired: 3, repair_failed: 1, missing_in_mirror: 2, mirror_mismatch: 2,
-      missing_in_source: 1, source_mismatch: 1, orphans_in_mirror: 1 });
+      mirror_unreadable: 0, missing_in_source: 1, source_mismatch: 1, source_unreadable: 0, orphans_in_mirror: 1 });
     expect(r).toMatchObject({ parity: false, unresolved: 4, orphans: [orphan] });
     const kinds = r.mismatches.map((m) => [w.objs.findIndex((x) => x.sha === m.sha256), m.side, m.kind, m.repaired]);
     expect(kinds.sort()).toEqual([[2, "mirror", "missing", true], [3, "mirror", "hash", true], [4, "mirror", "size", true],
@@ -261,7 +261,8 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     const before = (await w.db.query(`select 1 from mirror_parity_runs`)).rows.length;
     const r = await sweepMirror(w.client, w.stores, { now: clock, deadlineMs: 60_000, callTimeoutMs: 50 });
     expect(r).toMatchObject({ parity: false, unresolved: 1, objects: 2,
-      counts: { ok: 1, hash_verified: 1, unverified: 1, repaired: 0, repair_failed: 0, mirror_mismatch: 1, missing_in_mirror: 0, source_mismatch: 0 } });
+      counts: { ok: 1, hash_verified: 1, unverified: 1, repaired: 0, repair_failed: 0, mirror_mismatch: 0, mirror_unreadable: 1, missing_in_mirror: 0,
+                source_mismatch: 0, source_unreadable: 0 } });   // review round 1: unreadable is its own count, not corrupted bytes
     expect(r.mismatches).toEqual([{ sha256: w.objs[0].sha, side: "mirror", kind: "unreadable", detail: expect.stringMatching(/timed out after 50 ms/), repaired: false }]);
     expect((await statusOf(w.db))[w.objs[0].sha]).toBe("mirrored");
     expect((await w.db.query(`select 1 from mirror_parity_runs`)).rows.length).toBe(before + 1);
@@ -275,7 +276,9 @@ describe("the sweep's own deadline and per-call timeouts (below the 800 s functi
     expect(r.mismatches.filter((m) => m.sha256 === w.objs[0].sha).map((m) => [m.side, m.kind, m.repaired]).sort())
       .toEqual([["mirror", "missing", false], ["source", "unreadable", false]]);
     expect(r.mismatches.find((m) => m.kind === "unreadable")!.detail).toMatch(/store unavailable \(503\)/);
-    expect(r.counts).toMatchObject({ ok: 1, hash_verified: 1, unverified: 1, repaired: 0, repair_failed: 0, source_mismatch: 1 });
+    expect(r.counts).toMatchObject({ ok: 1, hash_verified: 1, unverified: 1, repaired: 0, repair_failed: 0, source_mismatch: 0, source_unreadable: 1 });
+    expect(r.parity).toBe(false);
+    expect(parityAlert(r)).toMatchObject({ source: "mirror-sweeper", severity: "critical" });
     expect((await statusOf(w.db))[w.objs[0].sha]).toBe("pending");
     expect((await w.db.query(`select 1 from object_mirror_log where sha256 = $1`, [w.objs[0].sha])).rows).toEqual([]);
     expect(w.mirror.files.has(mirrorPath(w.objs[0].sha))).toBe(false);

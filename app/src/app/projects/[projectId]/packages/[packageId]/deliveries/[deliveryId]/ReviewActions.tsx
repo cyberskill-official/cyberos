@@ -73,10 +73,11 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     : !attributed ? "No contributor is declared, so this version cannot be accepted."
     : scope.length > 0 ? "Out-of-scope work blocks acceptance."
     : pendingAck.length > 0 && changedUnits.length > 0 ? `Acknowledge ${pendingAck.length} uncounted out-of-scope run(s) first.`
+    // missing units or rationale before the review (the audit's break-check for Gate 2 acceptance, review round 1)
+    : toState ? `State ${toState}.`
     : reviewRequired && reviewOverride === null ? (evidence.length || gsUnproved ? oneOverride : "Needs another member's review.")
-    : reviewRequired && (evidence.length || gsUnproved) ? oneOverride
-    : (evidence.length || gsUnproved) && evidenceOverride === null ? (evidence.length ? `${evidence.length} blocker(s) — see above` : "The generated-scope proof would be refused — see above.")
-    : `State ${toState}.`;
+    : reviewRequired ? oneOverride
+    : evidence.length ? `${evidence.length} blocker(s) — see above` : "The generated-scope proof would be refused — see above.";
   return (
     <div className="app-divided">
       {assessmentRefusal ? <div><strong>Assess</strong> — <small><Plain text={assessmentRefusal} /></small></div> : (

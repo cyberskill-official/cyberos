@@ -91,6 +91,17 @@ export const applyDisabled = (pending: boolean, proposal: string): boolean => pe
 export const intentRequest = (prev: { key: string; id: string } | null, key: string, fresh: () => string): { key: string; id: string } =>
   prev && prev.key === key ? prev : { key, id: fresh() };
 
+/** An action area's request ids, one per intent (REC-AUDIT-005 db-delivery-2#5, review round 1): with one intent per area, A sent
+ *  with no answer (but committed), then B succeeding, gave the retry of A a new id and recorded it twice. An intent keeps its id
+ *  until that intent succeeds; a refusal or no answer keeps it for the retry. */
+export function intentIds(fresh: () => string) {
+  const ids = new Map<string, string>();
+  return {
+    id: (key: string): string => { let id = ids.get(key); if (id === undefined) ids.set(key, (id = fresh())); return id; },
+    answered: (key: string, ok: boolean) => { if (ok) ids.delete(key); },
+  };
+}
+
 /** A version's acceptance blockers split into the out-of-scope ones (AC-29), which no GOD override stands in for (C-32;
  *  gate2_accept refuses them before any cited override, 0076), and the rest, which a C-12 override may. delivery_view gives the
  *  scope blockers as their own field (0079), so nothing is recognized by the wording of a message (release-readiness-lows). */

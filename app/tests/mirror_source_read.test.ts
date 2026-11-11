@@ -21,10 +21,25 @@ describe("the evidence bucket read tells absent from unavailable (db-storage-ops
   it("storageUnavailable: no answer or a 5xx is unavailable; a 4xx or a plain message is the object not being there", () => {
     expect(storageUnavailable({ name: "StorageUnknownError" })).toBe(true);
     expect(storageUnavailable({ name: "StorageApiError", status: 503 })).toBe(true);
-    expect(storageUnavailable({ name: "StorageApiError", status: 400 })).toBe(false);   // Storage answers "Object not found" with 400
+    expect(storageUnavailable({ name: "StorageApiError", status: 400, message: "Object not found" })).toBe(false);   // Storage answers a missing object with 400
     expect(storageUnavailable({ name: "StorageApiError", status: 404 })).toBe(false);
-    expect(storageUnavailable({ message: "Object not found" } as { name?: string })).toBe(false);
+    expect(storageUnavailable({ message: "Object not found" })).toBe(true);   // no status: storage-js gave no answer of the store's
     expect(storageUnavailable(null)).toBe(false);
+  });
+  // review round 1: every 4xx read as the object not being there, so a wrong service key (401, 403) or a wrong bucket (400 "Bucket
+  // not found") logged "source object missing". Absent is now a 404, or the 400 Storage answers a missing object with; storage-js
+  // 2.117.2 builds it as StorageApiError(message, status, statusCode = body.statusCode || body.code || status, code = body.code).
+  const missingObject = { name: "StorageApiError", status: 400, statusCode: "404", code: "NoSuchKey", message: "Object not found" };
+  it("only a missing object reads as absent: a wrong key or a wrong bucket throws as unavailable", async () => {
+    const read = (error: Record<string, unknown>) => supabaseSource(answering(error)).read("evidence/p/a");
+    expect(await read(missingObject)).toBeNull();
+    expect(await read({ name: "StorageApiError", status: 400, statusCode: "404", message: "Object not found" })).toBeNull();
+    expect(await read({ name: "StorageApiError", status: 404, statusCode: "404", message: "Object not found" })).toBeNull();
+    await expect(read({ name: "StorageApiError", status: 401, statusCode: "401", message: "Invalid Compact JWS" })).rejects.toThrow(/storage read evidence\/p\/a: Invalid Compact JWS/);
+    await expect(read({ name: "StorageApiError", status: 403, statusCode: "403", message: "new row violates row-level security policy" })).rejects.toThrow(/row-level security/);
+    await expect(read({ name: "StorageApiError", status: 400, statusCode: "404", code: "NoSuchBucket", message: "Bucket not found" })).rejects.toThrow(/Bucket not found/);
+    await expect(read({ name: "StorageApiError", status: 404, statusCode: "404", message: "Bucket not found" })).rejects.toThrow(/Bucket not found/);
+    await expect(read({ name: "StorageApiError", status: 400, statusCode: "400", message: "Invalid key" })).rejects.toThrow(/Invalid key/);
   });
   it("supabaseSource.read: bytes, null for an absent object, and a throw when the store did not answer", async () => {
     expect(await supabaseSource(answering(null)).read("evidence/p/a")).toEqual(new Uint8Array([1, 2, 3]));

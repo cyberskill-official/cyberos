@@ -39,7 +39,8 @@ export type ParityReport = {
   /** Set when the sweep stopped at its deadline: `unchecked` objects were not reached (counted in `unverified`). */
   stopped?: "deadline"; unchecked?: number;
   counts: { ok: number; hash_verified: number; unverified: number; repaired: number; repair_failed: number;
-            missing_in_mirror: number; mirror_mismatch: number; missing_in_source: number; source_mismatch: number; orphans_in_mirror: number };
+            missing_in_mirror: number; mirror_mismatch: number; mirror_unreadable: number;
+            missing_in_source: number; source_mismatch: number; source_unreadable: number; orphans_in_mirror: number };
   mismatches: Mismatch[]; orphans: string[];
 };
 
@@ -252,7 +253,9 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
     if (!mismatches.some((m) => m.sha256 === row.sha256)) ok++;
   }
 
-  const count = (side: Mismatch["side"], missing: boolean) => mismatches.filter((m) => m.side === side && (m.kind === "missing") === missing).length;
+  // an unreadable read is counted on its own, never as a mismatch: nothing was judged about its bytes (review round 1)
+  const count = (side: Mismatch["side"], kind: "missing" | "mismatch" | "unreadable") => mismatches.filter((m) => m.side === side
+    && (kind === "mismatch" ? m.kind === "size" || m.kind === "hash" : m.kind === kind)).length;
   const unresolvedCount = mismatches.filter((m) => !m.repaired).length + orphans.length;
   const report: ParityReport = {
     schema: "mirror-parity/1", started_at: started, finished_at: now().toISOString(), store: MIRROR_STORE,
@@ -260,8 +263,9 @@ export async function sweepMirror(db: SupabaseClient, raw: MirrorStores, opts: {
     objects: rows.length, parity: mismatches.length === 0 && orphans.length === 0 && unchecked === 0, unresolved: unresolvedCount, hash_cursor: nextCursor,
     ...(unchecked > 0 ? { stopped: "deadline" as const, unchecked } : {}),
     counts: { ok, hash_verified: hashVerified, unverified, repaired, repair_failed: repairFailed,
-              missing_in_mirror: count("mirror", true), mirror_mismatch: count("mirror", false),
-              missing_in_source: count("source", true), source_mismatch: count("source", false), orphans_in_mirror: orphans.length },
+              missing_in_mirror: count("mirror", "missing"), mirror_mismatch: count("mirror", "mismatch"), mirror_unreadable: count("mirror", "unreadable"),
+              missing_in_source: count("source", "missing"), source_mismatch: count("source", "mismatch"), source_unreadable: count("source", "unreadable"),
+              orphans_in_mirror: orphans.length },
     mismatches, orphans,
   };
   await call(db, "record_mirror_parity", { p_report: report });

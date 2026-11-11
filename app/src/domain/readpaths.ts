@@ -5,11 +5,18 @@ import { DomainError, fromPostgres } from "./errors";
 export const EVIDENCE_BUCKET = process.env.SUPABASE_EVIDENCE_BUCKET ?? "evidence";
 export const ACCESS_URL_SECONDS = 60;
 
-/** A storage error that is not "the object is not there": the store did not answer (a network failure, an abort or a timeout,
- *  which storage-js wraps as StorageUnknownError) or answered a server error (5xx). Any other answer (Storage says "Object not
- *  found" with 400) reads as absent (REC-AUDIT-005 db-storage-ops-1#6). Structural, so it takes a StorageError or a plain {message}. */
-export const storageUnavailable = (e: { name?: string; status?: unknown } | null): boolean =>
-  !!e && (e.name === "StorageUnknownError" || (typeof e.status === "number" && e.status >= 500));
+/** A storage error that is not "the object is not there" (REC-AUDIT-005 db-storage-ops-1#6). Absent is only a 404, or the 400 Storage
+ *  answers a missing object with (storage-js 2.117.2: StorageApiError, message "Object not found", statusCode "404", code
+ *  "NoSuchKey" when the server sends one), and never a missing bucket (same statusCode, message "Bucket not found"). Anything else is
+ *  the store unavailable: no answer (StorageUnknownError: a network failure, an abort or a timeout), a 5xx, a wrong service key
+ *  (401, 403) or a wrong bucket. Structural, so it takes a StorageError or a plain {message}. */
+export const storageUnavailable = (e: { name?: string; status?: unknown; code?: unknown; message?: string } | null): boolean => {
+  if (!e) return false;
+  const msg = e.message ?? "";
+  const absent = e.code !== "NoSuchBucket" && !/bucket not found/i.test(msg)
+    && (e.status === 404 || (e.status === 400 && (e.code === "NoSuchKey" || /object not found/i.test(msg))));
+  return !absent;
+};
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);

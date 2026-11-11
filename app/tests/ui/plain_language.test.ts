@@ -188,6 +188,15 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     expect(p.refs).toEqual(["REQ-UI-02, C-05a", "C-11", "DEC-045", "D-026", "U-06"]);
   });
 
+  // review round 1: only "finding F-n" was reworded, so "only the member who raised F-3 resolves it" showed "raised F-3"
+  it("plain() words every standalone finding number, and nothing that only contains one", () => {
+    expect(plain("only the member who raised F-3 or the approver resolves it").text).toBe("only the member who raised finding 3 or the approver resolves it");
+    expect(plain("finding F-12 is already resolved").text).toBe("finding 12 is already resolved");
+    expect(plain("F-7 is open; see F-8.").text).toBe("finding 7 is open; see finding 8.");
+    expect(plain("REF-3, F-3a, F-x, AF-3 and X-F-3 stay").text).toBe("REF-3, F-3a, F-x, AF-3 and X-F-3 stay");
+    expect(refusalSentence(r(422, "UNPROCESSABLE", "F-3 is already resolved"))).not.toMatch(/F-3/);
+  });
+
   it("Plain moves the rule references of a server text into a detail", () => {
     const html = renderToStaticMarkup(createElement(Plain, { text: "no contribution declared (U-06)" }));
     expect(onScreen(html).trim()).toMatch(/^no contribution declared\s+Rules$/);

@@ -71,7 +71,7 @@ const BARE = /\b(?:C-\d{2}[a-z]?|DEC-\d{3}|D-0\d{2}|U-\d{2})\b|\bREQ-[A-Z0-9][\w
 /** A server text with its rule references moved out: the plain text and the references. */
 export function plain(text: string): { text: string; refs: string[] } {
   const refs: string[] = [];
-  const t = text.replace(/\bfinding F-(\d+)\b/g, "finding $1").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
+  const t = text.replace(/(?:\bfinding )?(?<![\w-])F-(\d+)(?![\w-])/g, "finding $1").replace(/\bGOD override\b/g, "rule override").replace(/\bGOD holders?\b/g, "override-right holder").replace(/\bGOD\b/g, "override-right holder").replace(PAREN, (m) => { refs.push(m.trim().slice(1, -1).trim()); return ""; })
     .replace(BARE, (id) => { refs.push(id); return RULES[id] ?? "a process rule"; });
   return { text: t, refs };
 }

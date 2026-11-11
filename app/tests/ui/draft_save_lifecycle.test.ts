@@ -13,6 +13,9 @@ vi.mock("@/db/server", () => serverMock());
 import { PUT as draftPut } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 import { keptContent } from "@/app/projects/[projectId]/drafts/[draftId]/DraftEditor";
 import { intentRequest } from "@/ui/outcomes";
+import { createElement, type ReactElement } from "react";
+import { createRequire } from "node:module";
+import { ConflictState } from "@/app/projects/[projectId]/drafts/[draftId]/ConflictState";
 
 const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "drafts", "[draftId]", "DraftEditor.tsx"), "utf8");
 beforeAll(boot);
@@ -65,5 +68,22 @@ describe("Re-apply mine saves the box when it was edited after the conflict, els
     expect(src).toMatch(/onKeepMine=\{\(yours\) => keepMine\(yours\.content, conflict\.current\.version\)\}/);
     expect(src).toMatch(/if \(store\.get\(key\) === sent\) store\.del\(key\);/);
     expect(src).not.toMatch(/\n\s*store\.del\(key\); setVersion/);
+  });
+});
+
+// review round 1: "Re-apply mine" returned silently while a save was in flight (keepMine's guard); the button now shows it is off
+describe("Re-apply mine is off while a save is in flight", () => {
+  const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+  const conflict = { status: "conflict" as const, current: { version: 2, content: { intent: "theirs" } }, yours: { base_version: 1, content: { intent: "mine" }, content_sha256: "a".repeat(64) } };
+  const html = (busy?: boolean) => renderToStaticMarkup(createElement(ConflictState, { conflict, busy, onRetryOnCurrent: () => undefined, onKeepMine: () => undefined } as Parameters<typeof ConflictState>[0]));
+  it("the conflict panel disables Re-apply mine while busy, and only then", () => {
+    expect(html(true)).toMatch(/<button disabled="">Re-apply mine on top of current<\/button>/);
+    expect(html(false)).toMatch(/<button>Re-apply mine on top of current<\/button>/);
+    expect(html()).toMatch(/<button>Re-apply mine on top of current<\/button>/);
+  });
+  it("the draft editor and Discovery pass their in-flight state to it", () => {
+    expect(src).toMatch(/<ConflictState conflict=\{conflict\} busy=\{saving\}/);
+    const discovery = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "Discovery.tsx"), "utf8");
+    expect(discovery).toMatch(/<ConflictState conflict=\{conflict\} busy=\{applying\}/);
   });
 });
