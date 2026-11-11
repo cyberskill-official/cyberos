@@ -13,6 +13,7 @@ import { DeviceRefused, LeaseLost, ServerError, type Claimed, type ServerClient 
 export type JobOutcome =
   | { kind: "stored"; jobId: string; proposalId: string; staleDraft: boolean }
   | { kind: "failed"; jobId: string; reason: string; detail: string }
+  | { kind: "refused"; jobId: string; reason: string }
   | { kind: "lease_lost"; jobId: string; detail: string };
 
 export type WorkerDeps = {
@@ -115,6 +116,10 @@ export async function runJob(job: Claimed, d: WorkerDeps): Promise<JobOutcome> {
     if (leaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: leaseLost };
     try {
       const r = await withRetry(() => d.server.result(job.job_id, job.claim_id, outcome, requestId), retries, sleep);
+      if (r.status === "refused") {   // REQ-AI-13: the server ended the request and stored nothing; final, no retry, no failure report
+        log(`job ${job.job_id} result refused by the server: ${r.reason}; nothing was stored`);
+        return { kind: "refused", jobId: job.job_id, reason: r.reason };
+      }
       return { kind: "stored", jobId: job.job_id, proposalId: r.proposal_id, staleDraft: r.stale_draft };
     } catch (e) {
       if (e instanceof LeaseLost) return { kind: "lease_lost", jobId: job.job_id, detail: e.message };

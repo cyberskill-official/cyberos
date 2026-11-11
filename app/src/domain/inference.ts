@@ -19,8 +19,17 @@ export const selectContext = (db: SupabaseClient, a: { conversationId: string; r
 export const deselectContext = (db: SupabaseClient, a: { selectionId: string; actorId: string; requestId: string }) =>
   call<{ status: "removed" }>(db, "deselect_context", { p_selection: a.selectionId, p_actor: a.actorId, p_request_id: a.requestId });
 
+/** An inference job's statuses and the reasons a request is refused, declared once (DEC-248 clause 1): pinned to the database's
+ *  inference_jobs_status_check and inference_jobs_refusal_reason_check in tests/value_sets.test.ts. 'paused' and
+ *  'profile_unavailable' are the creation conditions (inference_request_refusal, 0105), which also end a queued request and
+ *  refuse a result (REQ-AI-13); 'cap' is the allowance refused at creation. */
+export const JOB_STATUSES = ["refused", "queued", "claimed", "completed", "expired", "cancelled", "failed"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable"] as const;
+export type RefusalReason = (typeof REFUSAL_REASONS)[number];
+
 export type InferenceRequestResult = {
-  status: "queued" | "refused"; reason: "profile_unavailable" | "cap" | "paused" | null; job_id: string;
+  status: "queued" | "refused"; reason: RefusalReason | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
 };
@@ -32,8 +41,8 @@ export const inferenceHttpStatus = (r: InferenceRequestResult) => (r.status === 
 
 /** What the GUI shows for one job (0030; spec §13): waiting / running / completed / failed / expired / cancelled, or
  *  "unavailable" with its reason while no paired workstation of the requester is connected. Never rerouted. */
-export type JobView = {
-  job_id: string; status: string; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
+export type JobView = {   // reason: the refusal reason for refused, the failure reason for failed, plain text otherwise
+  job_id: string; status: JobStatus; state: "waiting" | "unavailable" | "running" | "completed" | "failed" | "expired" | "cancelled" | "refused";
   reason: string | null; failure: { reason: string; detail: string } | null; attempts: number;
   availability: Array<{ at: string; event: "lease_lapsed" | "expired_waiting" | "expired_running"; device_id?: string; detail: string }>;
   expires_at: string | null; proposal_id: string | null; stale_draft: boolean | null; assurance_tier: string | null;

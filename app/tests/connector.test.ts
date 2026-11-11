@@ -97,7 +97,11 @@ describe("claim, lease, result", () => {
 describe("§13 paused state", () => {
   it("A pauses AI for the project: requests are refused with reason paused; manual save still works; member cannot pause", async () => {
     await expect(rpc("set_ai_pause", [project, true, "x", U.demo, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+    const before = await request(); expect(before.status).toBe("queued");
     await rpc("set_ai_pause", [project, true, "evaluation pending", U.stephen, randomUUID()]);
+    // REQ-AI-13, AC-57: the request queued before the pause ended refused in the same change and is never handed out
+    expect((await db.query(`select status, refusal_reason from inference_jobs where id = $1`, [before.job_id])).rows[0]).toEqual({ status: "refused", refusal_reason: "paused" });
+    expect((await rpc("connector_claim", [TOK])).status).toBe("none");
     expect(await request()).toMatchObject({ status: "refused", reason: "paused" });
     const cur = (await db.query<{ current_version: number }>(`select current_version from drafts where id = $1`, [draft])).rows[0].current_version;
     expect((await rpc("save_draft", [project, draft, cur, JSON.stringify({ intent: "manual still fine" }), U.demo, randomUUID()])).status).toBe("saved");

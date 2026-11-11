@@ -332,3 +332,27 @@ describe("sleep, disconnect and unload end to end (T-AIPORT01-04; REQ-AI-10; AC-
   });
 });
 const ok2 = (intent: string) => runtime(answer(JSON.stringify({ proposal: { intent } })));
+
+describe("a pause while the workstation works (REQ-AI-13, AC-57; T-STATE01-03)", () => {
+  it("the result is answered refused through the real route: the worker takes it as final (one post, no retry, no failure report), nothing is proposed, the job ends refused", async () => {
+    const job = await queueJob(); const c = await claimed();
+    const posts: string[] = []; const base = serverFetch((p, r) => { posts.push(p.split("/").pop()!); return r; });
+    const counting = serverClient(SERVER, () => store.get(SERVER), base);
+    // the approver pauses AI while the model generates
+    const pausing = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (new URL(String(input)).pathname === "/v1/chat/completions")
+        await state.db!.query(`select set_ai_pause($1, true, 'budget review', $2, $3)`, [state.project, U.stephen, rid()]);
+      return runtime(answer(JSON.stringify({ proposal: { intent: "made before the pause" } }))).fetchFn(input, init);
+    }) as typeof fetch;
+    const logs: string[] = [];
+    try {
+      const o = await runJob(c, { runtimeToken: LM_TOKEN, probe: notExposed, server: counting, runtime: RT, fetchFn: pausing, sleep: async () => {}, log: (m) => logs.push(m) });
+      expect(o).toEqual({ kind: "refused", jobId: job, reason: "paused" });
+      expect(posts.filter((p) => p === "result")).toHaveLength(1); expect(posts).not.toContain("fail");
+      expect(logs.join("\n")).toMatch(/result refused by the server: paused/);
+      expect(await jobRow(job)).toMatchObject({ status: "refused", result: null }); expect(await proposalsFor(job)).toBe(0);
+    } finally {
+      await state.db!.query(`select set_ai_pause($1, false, null, $2, $3)`, [state.project, U.stephen, rid()]);
+    }
+  });
+});

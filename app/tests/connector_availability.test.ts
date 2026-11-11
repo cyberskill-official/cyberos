@@ -2,7 +2,7 @@
 // "AI unavailable … or device asleep", AC-27; plan §4.9 rule 3): sleep and disconnect are recorded as availability events;
 // a result computed under an earlier claim is rejected; the job is never offered to another member's device; the GUI view states
 // "unavailable" with its reason while no paired workstation is connected; manual work continues; cancel; one request in flight.
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { randomUUID, createHash } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
 
@@ -129,5 +129,94 @@ describe("cancel and one request in flight (REQ-AI-09, REQ-AI-10)", () => {
     expect((await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).status).toBe("refused");
     await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);
     expect((await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).status).toBe("queued");
+  });
+});
+
+// REQ-AI-13, AC-57 (plan §6 row 57; T-STATE01-03, DEC-251): the conditions a request met when it was created (AI not paused, its
+// profile enabled and selected for the project) are read again at hand-out and at the result. A pause, a disable or a deselection
+// ends the affected queued requests refused in the same change; a result for a request already handed out is answered refused with
+// the reason code, stores nothing, ends the request refused and releases its reservation; a failure report for it is accepted.
+describe("a pause reaches requests under way (REQ-AI-13, AC-57)", () => {
+  let TOK3: string;
+  const reservation = async (job: string) => (await db.query<{ status: string }>(`select status from allowance_reservations where job_id = $1`, [job])).rows.map((r) => r.status);
+  const ended = async (job: string) => (await db.query<{ status: string; refusal_reason: string | null; result_proposal_id: string | null; proposals: number }>(
+    `select j.status, j.refusal_reason, j.result_proposal_id, (select count(*)::int from proposals p where p.conversation_id = j.conversation_id) as proposals
+       from inference_jobs j where j.id = $1`, [job])).rows[0];
+  const queueWith = async (p: string) => (await rpc("create_inference_request", [await newConv(), p, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).job_id as string;
+  const fail = (tok: string, job: string, claimId: unknown) => rpc("connector_fail", [tok, job, claimId, "runtime_error", "stopped", randomUUID()]);
+  /** A synthetic catalog entry S can enable again through set_profile_enabled (it has an evaluation record), selected for the project. */
+  const freshProfile = async () => {
+    const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, evaluation_sha256) values ($1, 'lmstudio', 'local', 'm', true, 'T1', repeat('a', 64)) returning id`, [`syn-${randomUUID()}`])).rows[0].id;
+    await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, p, U.stephen]);
+    return p;
+  };
+
+  const clear = () => db.query(`update inference_jobs set status = 'cancelled', lease_until = null, claim_id = null where status in ('queued', 'claimed')`);
+  // each case starts with AI resumed and nothing in flight, so one failing case does not decide the next
+  afterEach(async () => { await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]); await clear(); });
+  beforeAll(async () => {
+    await clear();   // earlier tests' leftovers
+    TOK3 = h("device-availability-2");
+    await rpc("pair_device", [(await rpc("create_pairing_code", [U.demo, randomUUID()])).code, "Demo's second Mac", TOK3]);
+  });
+
+  it("pausing ends queued requests refused (paused) and none is handed out; a result for one handed out before is refused, stores nothing and releases its reservation; a failure report is accepted; after resume they stay ended and a new request is claimed", async () => {
+    const a = await queue(); const ca = await claim(); expect(ca.job_id).toBe(a);
+    const b = await queue(); const cb = await claim(TOK3); expect(cb.job_id).toBe(b);
+    const c = await queue();
+    await rpc("set_ai_pause", [project, true, "budget review", U.stephen, randomUUID()]);
+    expect(await ended(c)).toMatchObject({ status: "refused", refusal_reason: "paused" });                 // in the same change
+    expect(await reservation(c)).toEqual(["released"]);
+    expect(await view(c)).toMatchObject({ status: "refused", state: "refused", reason: "paused" });
+    const key = randomUUID();
+    const r = await rpc("connector_result", [TOK, a, ca.claim_id, JSON.stringify({ proposal: { intent: "x" }, observed: T1 }), key]);
+    expect(r).toEqual({ status: "refused", job_id: a, reason: "paused", proposed: false });
+    expect(await rpc("connector_result", [TOK, a, ca.claim_id, JSON.stringify({ proposal: { intent: "x" }, observed: T1 }), key])).toEqual(r);   // replayed, not re-run
+    expect(await ended(a)).toEqual({ status: "refused", refusal_reason: "paused", result_proposal_id: null, proposals: 0 });
+    expect(await reservation(a)).toEqual(["released"]);
+    expect(await fail(TOK3, b, cb.claim_id)).toMatchObject({ status: "failed", job_id: b });
+    expect((await row(b)).status).toBe("failed");
+    expect((await claim()).status).toBe("none"); expect((await claim(TOK3)).status).toBe("none");
+    await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);
+    expect((await ended(a)).status).toBe("refused"); expect((await ended(c)).status).toBe("refused"); expect((await row(b)).status).toBe("failed");
+    const d = await queue(); expect(await claim()).toMatchObject({ status: "claimed", job_id: d });
+    await rpc("cancel_inference_job", [d, U.demo, randomUUID()]);
+  });
+
+  it.each([
+    ["disabled in the catalog", (p: string) => rpc("set_profile_enabled", [p, false, null, U.stephen, randomUUID()]),
+      async (p: string) => rpc("set_profile_enabled", [p, true, (await rpc("profile_catalog_view", [U.stephen])).conditions_sha256, U.stephen, randomUUID()])],
+    ["deselected for the project", (p: string) => rpc("select_project_profile", [project, p, false, false, U.stephen, randomUUID()]),
+      (p: string) => rpc("select_project_profile", [project, p, true, false, U.stephen, randomUUID()])],
+  ])("a profile %s: its queued requests end refused (profile_unavailable), a result is refused, a failure report is accepted, other profiles' requests proceed; selecting it again revives nothing", async (_what, takeAway, giveBack) => {
+    const p = await freshProfile();
+    const a = await queueWith(p); const ca = await claim(); expect(ca.job_id).toBe(a);
+    const b = await queueWith(p); const cb = await claim(TOK3); expect(cb.job_id).toBe(b);
+    const c = await queueWith(p); const other = await queue();
+    await takeAway(p);
+    expect(await ended(c)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable" });
+    expect(await reservation(c)).toEqual(["released"]);
+    expect((await row(other)).status).toBe("queued");                                                     // another profile's request is untouched
+    expect(await result(a, ca.claim_id)).toEqual({ status: "refused", job_id: a, reason: "profile_unavailable", proposed: false });
+    expect(await ended(a)).toEqual({ status: "refused", refusal_reason: "profile_unavailable", result_proposal_id: null, proposals: 0 });
+    expect(await reservation(a)).toEqual(["released"]);
+    expect(await fail(TOK3, b, cb.claim_id)).toMatchObject({ status: "failed" });
+    expect(await claim()).toMatchObject({ status: "claimed", job_id: other });
+    await rpc("cancel_inference_job", [other, U.demo, randomUUID()]);
+    await giveBack(p);
+    expect((await ended(a)).status).toBe("refused"); expect((await ended(c)).status).toBe("refused");
+    const d = await queueWith(p); expect(await claim()).toMatchObject({ status: "claimed", job_id: d });
+    await rpc("cancel_inference_job", [d, U.demo, randomUUID()]);
+  });
+
+  it("a queued request that no longer meets the conditions however that came about (a direct write) is never handed out: the hand-out ends it refused and takes the next", async () => {
+    const p = await freshProfile();
+    const stale = await queueWith(p); const next = await queue();
+    await db.query(`delete from project_profiles where profile_id = $1`, [p]);                             // not through select_project_profile
+    expect((await row(stale)).status).toBe("queued");
+    expect(await claim()).toMatchObject({ status: "claimed", job_id: next });
+    expect(await ended(stale)).toMatchObject({ status: "refused", refusal_reason: "profile_unavailable" });
+    expect(await reservation(stale)).toEqual(["released"]);
+    await rpc("cancel_inference_job", [next, U.demo, randomUUID()]);
   });
 });

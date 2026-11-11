@@ -3,6 +3,8 @@
 // and a hard-coded banner. The discovery banner and the refusal text now carry the pause and the approver's reason.
 import { describe, it, expect } from "vitest";
 import { aiRefusalText, discoveryAiState } from "@/ui/outcomes";
+import { REFUSAL_REASONS } from "@/domain/inference";
+import { refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 
 describe("AI paused state is shown with its reason (audit4-F055)", () => {
   it("a 'paused' refusal names the pause and the approver's reason", () => {
@@ -15,5 +17,18 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
     expect(discoveryAiState({ ai_paused: true, paused_reason: "budget review" })).toEqual({ available: false, reason: "AI assistance is paused by the project's approver: budget review" });
     expect(discoveryAiState(null)).toEqual({ available: false, reason: "no evaluated profile is enabled for this project (shared cap USD 0)" });
     expect(discoveryAiState({ ai_paused: false, paused_reason: null })).toEqual({ available: false, reason: "no evaluated profile is enabled for this project (shared cap USD 0)" });
+  });
+});
+
+// REQ-AI-13, AC-57 (T-STATE01-03): a request already sent that a pause or a profile change ended is shown as ended with its reason
+// in plain words; the screen showed the raw code ("No AI result — refused: paused").
+describe("a followed request ended by a pause or a profile change is shown with its reason in plain words (REQ-AI-13)", () => {
+  it("each refusal reason the database declares has its own sentence, with no code in it", () => {
+    for (const r of REFUSAL_REASONS) {
+      expect(refusedText(r)).not.toBe(refusedText("unknown"));
+      expect(refusedText(r)).not.toContain("_");   // no code on screen (REQ-UI-02)
+    }
+    expect(refusedText("paused")).toBe("AI assistance was paused for this project, so nothing was proposed; send a new request once it is resumed");
+    expect(refusedText("profile_unavailable")).toBe("its AI profile is no longer enabled or selected for this project, so nothing was proposed; send a new request when a profile is available");
   });
 });

@@ -1,7 +1,7 @@
 // The state rule, clause 1 (DEC-248; REC-AUDIT-005 section 5, first class): a value set is declared once, and every other layer
 // imports that declaration or is tested against it. The database declares its sets in check constraints, in override_rules()
 // and in a function's own `not in (...)` list; the lists named in PINNED below are pinned to them here, so the two cannot drift
-// apart unseen. Sets the app still copies by hand elsewhere (job status, evidence result, adapter names) are not pinned yet:
+// apart unseen. Sets the app still copies by hand elsewhere (evidence result, adapter names) are not pinned yet:
 // REC-AUDIT-005 section 5, open item sm-audit-lows.
 // The snapshot is the generated current schema, kept current by the gate (npm run schema:check).
 // To pin another set: export its list from the domain module that wraps the table and add one line to PINNED.
@@ -12,6 +12,7 @@ import { PROGRESS_STATUSES } from "@/domain/packages";
 import { CLASSES, ELIG, KINDS } from "@/domain/source";
 import { OVERRIDE_RULES } from "@/domain/god";
 import { FAILURE_REASONS } from "@/domain/connector";
+import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
 const quoted = (list: string) => [...list.matchAll(/'([^']*)'/g)].map((m) => m[1]);
@@ -40,6 +41,8 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["run_manifests_kind_check", KINDS],
   ["override_rules()", OVERRIDE_RULES],
   ["connector_fail/p_reason", FAILURE_REASONS],
+  ["inference_jobs_status_check", JOB_STATUSES],
+  ["inference_jobs_refusal_reason_check", REFUSAL_REASONS],   // REQ-AI-13: the reasons a request is refused at creation, hand-out or result (0105)
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {

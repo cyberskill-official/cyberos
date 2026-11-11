@@ -15,7 +15,9 @@ export type ServerClient = {
   pair(code: string, deviceName: string): Promise<{ device_id: string; device_token: string }>;
   claim(): Promise<ClaimResponse>;
   renew(jobId: string, claimId: string): Promise<void>;
-  result(jobId: string, claimId: string, body: Record<string, unknown>, requestId: string): Promise<{ status: "stored"; proposal_id: string; stale_draft: boolean }>;
+  /** "refused": the request no longer meets its creation conditions (AI paused, profile disabled or deselected; REQ-AI-13): the
+   *  server ended it and stored nothing. Final, never retried. */
+  result(jobId: string, claimId: string, body: Record<string, unknown>, requestId: string): Promise<{ status: "stored"; proposal_id: string; stale_draft: boolean } | { status: "refused"; reason: string }>;
   fail(jobId: string, claimId: string, reason: string, detail: string, requestId: string): Promise<{ status: "failed" }>;
 };
 
