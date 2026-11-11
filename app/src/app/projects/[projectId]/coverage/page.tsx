@@ -27,7 +27,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
               {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
-      <CoverageActions projectId={projectId} />
+      <CoverageActions projectId={projectId} units={l.data} />
     </Shell>
   );
 }

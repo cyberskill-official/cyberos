@@ -1,15 +1,23 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
-export function CoverageActions({ projectId }: { projectId: string }) {
-  const router = useRouter(); const [unit, setUnit] = useState(""); const [cls, setCls] = useState("transitional"); const [why, setWhy] = useState(""); const [elig, setElig] = useState("eligible"); const s = useActionStatus(router);
+type Current = { unit: string; classification: string; eligibility: string };
+/** The version a re-record starts from: the unit's current classification and eligibility, so a member editing a generated unit's
+ *  rationale keeps it generated instead of taking it out of generated scope, which only the approver may (REQ-SRC-08). */
+export const startingVersion = (units: Current[], name: string) => {
+  const u = units.find((x) => x.unit === name.trim()); return u && { classification: u.classification, eligibility: u.eligibility };
+};
+export function CoverageActions({ projectId, units }: { projectId: string; units: Current[] }) {
+  const listId = useId(); const router = useRouter(); const [unit, setUnit] = useState(""); const [cls, setCls] = useState("transitional"); const [why, setWhy] = useState(""); const [elig, setElig] = useState("eligible"); const s = useActionStatus(router);
   return (
     <Panel title="Record or update a unit (new version; history kept)">
-      <p><input aria-label="Unit (path or component)" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="path or component" className="app-w-md" />{" "}
+      <p><input aria-label="Unit (path or component)" list={listId} value={unit} placeholder="path or component" className="app-w-md"
+          onChange={(e) => { setUnit(e.target.value); const v = startingVersion(units, e.target.value); if (v) { setCls(v.classification); setElig(v.eligibility); } }} />
+        <datalist id={listId}>{units.map((u) => <option key={u.unit} value={u.unit} />)}</datalist>{" "}
         <select aria-label="Classification" value={cls} onChange={(e) => setCls(e.target.value)}>{["governing-input", "generated", "transitional", "external-dependency", "excluded"].map((c) => <option key={c}>{c}</option>)}</select>{" "}
         <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{["eligible", "ineligible", "retired", "unavailable"].map((c) => <option key={c}>{c}</option>)}</select></p>
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}

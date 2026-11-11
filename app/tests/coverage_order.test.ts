@@ -48,7 +48,9 @@ describe("coverage unit current version is deterministic under a created_at tie 
     expect(await current(unit)).toEqual([expect.objectContaining({ id: v[1].id, rationale: "newer" })]);
     const inv = (await rpc<InventoryEntry[]>("coverage_inventory", [project, U.stephen])).filter((x) => x.unit === unit);
     expect(inv).toEqual([expect.objectContaining({ classification: "transitional", rationale: "newer", versions: 2 })]);   // listed once
-    expect(await rpc<string[]>("generated_units_changed", [project, [`${unit}/a.ts`]])).toEqual([]);
+    // REQ-SRC-08 (AC-59; 0103): the newer version took the unit out of generated scope, but U.demo, who wrote it directly, is not
+    // the approver of that time, so Gate 2 still counts the unit as generated (was: [], the classification of the current version alone)
+    expect(await rpc<string[]>("generated_units_changed", [project, [`${unit}/a.ts`]])).toEqual([unit]);
   });
 
   it("record_proof copies the current version of a tied unit", async () => {

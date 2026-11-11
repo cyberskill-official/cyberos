@@ -346,6 +346,24 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     }
     expect(await proofBlockers(s, r.run_manifest_id)).toEqual([]);
   });
+
+  // REC-AUDIT-005 H5 (REQ-SRC-08, AC-59; migration 0103): a unit counts as generated scope unless the version that took it out was
+  // recorded by the approver of that time, however that version was written.
+  it("REC-AUDIT-005 H5: a unit a non-approver took out of generated scope, written directly, still needs the proof; a not-applicable decision is refused", async () => {
+    const rec = (unit: string, cls: string, actor: string) => rpc("record_coverage_unit", [project, unit, cls, "h5", "{}", "eligible", actor, randomUUID()]);
+    await rec("app/src/h5", "generated", U.stephen);
+    await expect(rec("app/src/h5", "excluded", U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
+    await db.query(`insert into coverage_units (project_id, unit, classification, rationale, eligibility, created_by) values ($1, 'app/src/h5', 'excluded', 'written directly', 'eligible', $2)`, [project, U.demo]);
+    await rec("app/src/h5", "transitional", U.demo);                     // already out: a member's later version does not take it out
+    const s = await ready("commit H5"); const v = await version();
+    await expect(acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/h5/x.ts"], coverage_version: v }))).rejects.toThrow(/generated scope applies — the delivery changes generated unit\(s\) app\/src\/h5/);
+    await expect(acceptGs(s, JSON.stringify({ applies: true, changed_units: ["app/src/h5/x.ts"], coverage_version: v }))).rejects.toThrow(/no generation manifest is attached/);
+    expect((await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0].generated_scope.generated_units).toContain("app/src/h5");
+    // the approver's version takes a unit out: the delivery changing it records non-applicability
+    await rec("app/src/h5b", "generated", U.stephen); await rec("app/src/h5b", "transitional", U.stephen);
+    const a = await acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/h5b/x.ts"], coverage_version: await version() }));
+    expect(a.generated_scope).toMatchObject({ applies: false, condition: "not_applicable", generated_units: [] });
+  });
 });
 
 // REC-AUDIT-004 F-028: spec section 7 step 3 ("missing bytes ... block acceptance"), AC-16. Evidence whose attachment binding was

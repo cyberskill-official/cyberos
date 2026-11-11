@@ -15,6 +15,7 @@ vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { GET, POST } from "@/app/api/v1/projects/[projectId]/coverage/route";
 import CoveragePage from "@/app/projects/[projectId]/coverage/page";
+import { startingVersion } from "@/app/projects/[projectId]/coverage/CoverageActions";
 
 beforeAll(async () => { await boot(); });
 
@@ -86,6 +87,29 @@ describe("T-EVID01-03 coverage page (AC-31): kept — the linked route serves me
     as(null);
     expect(await renderPage(state.project)).toContain("Sign in to continue.");
     as(U.stephen);
+  });
+});
+
+// REC-AUDIT-005 H5 (REQ-SRC-08, AC-59; migration 0103), through the route: only the approver takes a unit out of generated scope.
+describe("REQ-SRC-08 leaving generated scope through the route (AC-59)", () => {
+  const post = (b: Record<string, unknown>) => res(POST(req("POST", { requestId: randomUUID(), rationale: "h5", ...b }), ctx({ projectId: state.project })));
+  it("403 for a member taking a generated unit to another classification · 201 for the approver's, a member's keeping it generated, another unit", async () => {
+    as(U.demo); expect((await post({ unit: "app/src/r5", classification: "generated" })).status).toBe(201);
+    for (const c of ["governing-input", "transitional", "excluded", "external-dependency"]) expect((await post({ unit: "app/src/r5", classification: c })).status).toBe(403);
+    expect((await post({ unit: "app/src/r5", classification: "generated", rationale: "rationale edited" })).status).toBe(201);
+    expect((await post({ unit: "app/src/r5-other", classification: "transitional" })).status).toBe(201);
+    as(U.stephen); expect((await post({ unit: "app/src/r5", classification: "excluded" })).status).toBe(201);
+    as(U.demo); expect((await post({ unit: "app/src/r5", classification: "transitional" })).status).toBe(201);   // already out
+    as(U.stephen);
+  });
+  it("the control starts a re-record from the unit's current version, so a member editing a generated unit's rationale keeps it generated", async () => {
+    as(U.stephen); expect((await post({ unit: "app/src/r5-gen", classification: "generated", eligibility: "ineligible" })).status).toBe(201);
+    const units = (await res(GET(req("GET"), ctx({ projectId: state.project })))).body;
+    expect(startingVersion(units, " app/src/r5-gen ")).toEqual({ classification: "generated", eligibility: "ineligible" });
+    expect(startingVersion(units, "app/src/new-unit")).toBeUndefined();
+    const html = await renderPage(state.project);
+    expect(html).toMatch(/<input[^>]*aria-label="Unit \(path or component\)"[^>]*list="([^"]+)"/);
+    expect(html).toContain('<option value="app/src/r5-gen">');
   });
 });
 
