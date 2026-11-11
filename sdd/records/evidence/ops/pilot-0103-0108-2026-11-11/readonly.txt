@@ -1,0 +1,38 @@
+GUARD PASSED: HEAD 16f417b03d4463692c1897f5d6927ae75b827729; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+4f1cbfbded19211903550e28375dc769bc918555b803c64dcca649d5239df71d  0103_generated_scope_approver.sql
+d4e988697a194b4006338dce6d6e773ade4d1b1aba54fab0884cff284d0994a0  0104_contract_approver.sql
+2aaacb2373bd7258295dfba2a650f6cabb71a2da4f002ceccad70fef57d61ab1  0105_pause_reaches_requests.sql
+387cfafe06f7a4b4776a2027f7a0af23433349b7b25b0affcbef5da8958ade8d  0106_discard_proposal.sql
+5cb11f6596dc09f6f566bb7a531c966540b1eb05b4cc8d18d681a778ded4a6a3  0107_proof_on_delivery_page.sql
+48151b813967f97f6f8c347982f353631d6cfb717762ba62bb6ef88f4e88bef8  0108_attestation_listing.sql
+database: project ref fyqovubdjxlukxogjwoj (from PILOT_DATABASE_URL)
+migrations applied: 102, latest 0102
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 74 tables, non-empty only):
+  approver_assignments: 1
+  device_attestations: 9
+  devices: 3
+  draft_versions: 2
+  drafts: 1
+  memberships: 2
+  org_admins: 1
+  org_policy: 1
+  pairing_codes: 3
+  projects: 1
+  request_log: 19
+  users: 2
+  total rows: 45
+project names: "CyberOS — SDD (first project)"
+
+RESULT: privileges and RLS as expected
