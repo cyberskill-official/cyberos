@@ -29,7 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sdd_config
 
 cells = sdd_config.cells   # the shared table-row parser (REC-AUDIT-004 F-106)
-TOKEN = re.compile(r"(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")   # status.py's open-item tokens
+TOKEN = re.compile(r"(?<![\w-])(pending|resolves):([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)")   # status.py's open-item tokens
 MARK = re.compile(r"\s*session:(start|end)(?![\w-])")   # status.py's mark(): a marker counts only opening the subject
 SEPARATOR = re.compile(r"\|(?:\s*:?-+:?\s*\|)+\s*")
 LOCK = re.compile(r"kind=(?:analyst|implementer|other) started=(\d{4}-\d\d-\d\d \d\d:\d\d) [+-]\d\d(?::?\d\d)? branch=\S+ what=.*")   # status.py's lock line
@@ -68,11 +68,17 @@ def ledger(arch, planned):
 
 
 def open_items(lines):
-    """Ids a pending: opened and no later resolves: closed, in status.py's order (first mention)."""
+    """Ids a pending: opened and no later resolves: closed, replayed as status.py does (REC-AUDIT-005 tools-ci-1#3): in
+    row-time order, stable so ties keep the given order (decisions first), an unreadable time last; listed in first
+    mention, given order. The time is the cell's leading 'YYYY-MM-DD HH:MM [+ZZ]' (no zone = +07, the records' clock)"""
+    def at(l):
+        c = cells(l); m = re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?", c[1].strip()) if len(c) > 1 else None
+        t = sdd_config.parse_time(m.group(0)) if m else None
+        return (t is None, t or 0)
     state = {}
-    for l in lines:
+    for l in sorted(lines, key=at):
         for m in TOKEN.finditer(l): state[m.group(2)] = m.group(1) == "pending"
-    return [k for k, v in state.items() if v]
+    return [k for k in dict.fromkeys(m.group(2) for l in lines for m in TOKEN.finditer(l)) if state[k]]
 
 
 def common(root, arch, name, month, now, planned):

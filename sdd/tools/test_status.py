@@ -401,6 +401,18 @@ class StatusCheck(unittest.TestCase):
         self.dec(f"**Fixture gate.** gate:1 verdict:approve subject:{self.head}", t="2099-01-01 10:05 +07")
         self.assertFails(r"gate verdict while spec debt is open: .*spec-debt-DEC-900")
 
+    def test_open_items_replay_both_logs_in_time_order(self):   # REC-AUDIT-005 tools-ci-1#3: the order 9e reads
+        self.prg("session:start — analyst session, fixture", "in progress", "Claude (analyst)", "pending:fx-s owner tester due now", t="2099-01-01 10:00 +07")
+        self.prg("Fixture opens an item a later decision closes", "in progress", "Claude (analyst)", "pending:fx-late owner tester due now", t="2099-01-01 10:01 +07")
+        self.prg("Fixture resolves spec debt a later decision opens", "in progress", "Claude (analyst)", "resolves:spec-debt-DEC-901", t="2099-01-01 10:01 +07")
+        self.dec("Fixture decision resolves:fx-late and opens pending:spec-debt-DEC-901", t="2099-01-01 10:05 +07")
+        self.prg("Fixture quotes no-pending:fx-quoted", "in progress", "Claude (analyst)", "a hyphen before the token opens nothing", t="2099-01-01 10:06 +07")
+        code, out = run(self.root)
+        items = self.section(out, "Open items")
+        self.assertNotRegex(items, r"\n  fx-late +open")
+        self.assertRegex(items, r"\n  spec-debt-DEC-901 +open")
+        self.assertNotRegex(items, r"\n  fx-quoted +open")
+
     # T-EVID01-02 (REC-AUDIT-002 F-06 "stored report per task"; ADR-007 §8): stored reports and the rows that cite them
     def git_(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, capture_output=True, text=True).stdout.strip()

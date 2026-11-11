@@ -177,6 +177,12 @@ class Archive(unittest.TestCase):
         self.assertEqual(carry, f"| PRG-008 | 2026-10-17 14:15 +07 | archive: PRG-001 to PRG-003 moved verbatim to "
                                 f"sdd/records/archive/progress-2026-08.md (SHA-256 {digest}, DEC-155) | reported complete | {ACTOR} | open: F, G, C, E |")
 
+    def test_open_items_replay_in_time_order_and_list_in_first_mention(self):   # REC-AUDIT-005 tools-ci-1#3, as status.py
+        dec = "| DEC-002 | 2026-08-05 08:00 +07 | **Fixture.** resolves:X pending:Y | Tester | fixture |"
+        prg = [row(1, "2026-08-01 09:00 +07", "work", "pending:X resolves:Y"), row(2, "2026-08-06 09:00 +07", "work", "no-pending:Z")]
+        self.assertEqual(ra.open_items([dec] + prg), ["Y"])   # X opened before the decision closed it; Y after its resolve
+        self.assertEqual(ra.open_items([row(1, "unreadable", "work", "pending:P"), row(2, "2026-08-01 09:00 +07", "work", "resolves:P")]), ["P"])
+
     def test_second_month_appends_to_the_manifest_and_counts_earlier_archives(self):
         self.move("2026-08")
         with open(self.root / "sdd/records/progress.md", "a", encoding="utf-8") as f: f.write(row(9, "2026-10-17 15:00 +07", "work", "pending:H") + "\n")
