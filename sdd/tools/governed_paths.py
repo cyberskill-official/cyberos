@@ -403,9 +403,12 @@ def main(argv=None):
     undeclared = bool(enforcement) and not declared(root)
     if enforcement and not undeclared: print(f"governed paths: the enforcement change is declared with {TOKEN}")
     if undeclared:
-        print(f"governed paths: this change alters the gate's own enforcement; if that is intended, put {TOKEN} in the pull "
-              "request title or the head commit's message, so the change is visible and deliberate (review 6130228167 M1; "
-              "what controls it is who may push and merge, DEC-117 and DEC-097)")
+        # REC-AUDIT-005 tools-ci-1#11: the run reads the title from its event, so a title edit alone re-runs nothing
+        print(f"governed paths: this change alters the gate's own enforcement; if that is intended, put {TOKEN} in the head "
+              "commit's message and push, or in the pull request title and then push a new commit (an empty one, git commit "
+              "--allow-empty, counts) or close and reopen the pull request: editing the title alone starts no run, and a "
+              "re-run replays the old title. So the change is visible and deliberate (review 6130228167 M1; what controls "
+              "it is who may push and merge, DEC-117 and DEC-097)")
     if bad:
         for p in bad: print(f"not governed: {p if p.isprintable() else repr(p)}")   # a newline in a name cannot forge a line
         print(f"governed paths: {len(bad)} of {len(paths)} changed files in {scope} lie outside {where}. SDD governs only "
