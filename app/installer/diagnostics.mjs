@@ -5,6 +5,8 @@
 // the first owner not required: the step is closed once an S exists) with the number of enabled inference profiles, and the
 // configuration digest (installer/report.mjs). Never content: no record, attachment, identity, prompt or configured value;
 // the text is secret-scanned before it is printed, as a report is. Nothing is sent anywhere: the operator chooses what to share.
+// A pending owner recovery (REQ-DIST-15, migration 0111) is shown by its time and method only, never its email
+// (owner_recovery_status); null on a database from before it.
 import { readAppliedMigrations } from "./apply.mjs";
 import { configDigest, secretFindings } from "./report.mjs";
 import { verifyDatabase } from "./verify.mjs";
@@ -22,6 +24,8 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
   const enabled = Number((await db.query(`select count(*)::int as n from public.profiles where enabled`)).rows[0]?.n ?? 0);
   checks.push({ name: "inference profiles", ok: true, detail: enabled ? `${enabled} enabled` : "none enabled: AI is off" });
   if (signIn) checks.push(signIn);
+  const hasRecovery = (await db.query(`select to_regprocedure('public.owner_recovery_status()') is not null as present`)).rows[0]?.present;
+  const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
   return {
     format: DIAGNOSTICS_FORMAT,
     release_named: { version: manifest.version, candidate: Boolean(manifest.candidate), ...(manifest.candidate ? { candidate_number: manifest.candidate_number } : {}), schema_version: manifest.schema_version },
@@ -29,6 +33,7 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     schema_version: applied.length ? applied[applied.length - 1].version : "none",
     configuration_digest: configDigest(values),
     checks,
+    owner_recovery: ownerRecovery,
   };
 }
 

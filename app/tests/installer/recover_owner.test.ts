@@ -1,0 +1,153 @@
+// T-OWNER01-02 deciding evidence, installer part (REQ-DIST-15, AC-65; plan section 6 row 65; AC-DIST-02 kept for the new report).
+// `cli.mjs recover-owner` follows install and upgrade: the same preflight (the installer's dependency, no ambient database or TLS
+// variable, the report path) with no connection, the configuration, then the email checked against the configured sign-in domain
+// and the operator and reason checked to carry no configured secret, still with no connection; then one call of
+// start_owner_recovery on PGlite with every migration applied. It records a pending owner recovery and a decision with time,
+// method, operator, reason and email, changes no role, and writes a report that the secret scan (the gate's gitleaks rules where
+// installed, and the configured values) finds clean although the configuration holds seeded secrets. Exit codes 0, 1, 2.
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { OWNER_RECOVERY_REFUSALS, main, parseArgs } from "../../installer/cli.mjs";
+import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
+import { U, seed } from "../db";
+import { installed } from "./_installed";
+import { DB_PASSWORD, SECRET_NAMES, configFile, scanReports, tmp, values, world } from "./_world";
+
+const NEW_OWNER = "new.owner@example.org";
+const REASON = "The owner left on 2026-11-01; their account is closed";
+const line = (o: { email?: string; operator?: string; reason?: string } = {}) =>
+  ["recover-owner", "--email", o.email ?? NEW_OWNER, "--operator", o.operator ?? "Pat Operator", "--reason", o.reason ?? REASON];
+
+/** A world whose database is PGlite with every migration applied, S present unless `owner` is false (S's email inside the domain). */
+async function pglite({ owner = true } = {}) {
+  const db = await installed();
+  if (owner) { await seed(db); await db.query(`update users set email = 'owner@example.org' where id = $1`, [U.stephen]); }
+  const w = world();
+  w.io.connect = () => {
+    w.calls.connect++;
+    return { connect: async () => {}, query: (sql: string, params?: unknown[]) => { w.calls.queries.push(sql); return db.query(sql, params) as never; }, end: async () => {} };
+  };
+  return { db, w };
+}
+const rows = async (db: Awaited<ReturnType<typeof installed>>, sql: string) => (await db.query<Record<string, unknown>>(sql)).rows;
+const roles = async (db: Awaited<ReturnType<typeof installed>>) => ({
+  owners: await rows(db, `select * from org_admins order by id`), users: await rows(db, `select * from users order by id`),
+  memberships: await rows(db, `select * from memberships order by id`), god: await rows(db, `select * from god_holders order by id`) });
+const secretsIn = (text: string) => [...SECRET_NAMES.map((n) => values()[n]), DB_PASSWORD].filter((s) => text.includes(s));
+
+describe("recover-owner: the command line (exit 2)", () => {
+  it("takes --email, --operator and --reason, with --config and --report; no release, nothing else", async () => {
+    expect(parseArgs([...line(), "--config", "c.env", "--report", "r.json"])).toMatchObject({ mode: "recover-owner", email: NEW_OWNER, operator: "Pat Operator", reason: REASON });
+    const w = world();
+    for (const argv of [["recover-owner", "--email", NEW_OWNER, "--operator", "Op"], ["recover-owner", "--email", NEW_OWNER, "--reason", "r"],
+      ["recover-owner", "--operator", "Op", "--reason", "r"], [...line(), "--archive", "a.tar.gz"], [...line(), "--signature", "a.sig"],
+      [...line(), "--target", "1.2.3"], line({ reason: "two\nlines" }), line({ email: "a\u0007@example.org" }), line({ reason: "x".repeat(1001) }),
+      line({ operator: "  " }), line({ email: "" })])
+      expect(await main(argv, w.io), argv.join(" ")).toBe(2);
+    expect(w.output()).toContain("cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]");
+    expect(w.calls.connect).toBe(0);
+  });
+});
+
+describe("recover-owner: refused before any connection (exit 1, nothing written)", () => {
+  const cases: Array<[string, (dir: string) => { argv: string[]; env?: Record<string, string> }, RegExp]> = [
+    ["an ambient DATABASE_URL", (d) => ({ argv: [...line(), "--config", configFile(d)], env: { DATABASE_URL: "postgres://elsewhere/db" } }), /ambient environment: DATABASE_URL is set/],
+    ["an ambient PGHOST", (d) => ({ argv: [...line(), "--config", configFile(d)], env: { PGHOST: "elsewhere" } }), /ambient environment: PGHOST is set/],
+    ["an email outside the sign-in domain", (d) => ({ argv: [...line({ email: "new.owner@elsewhere.org" }), "--config", configFile(d)] }), /--email must be one address inside GOOGLE_WORKSPACE_DOMAIN/],
+    ["a subdomain of the sign-in domain", (d) => ({ argv: [...line({ email: "new.owner@mail.example.org" }), "--config", configFile(d)] }), /inside GOOGLE_WORKSPACE_DOMAIN/],
+    ["a malformed email", (d) => ({ argv: [...line({ email: "not-an-address" }), "--config", configFile(d)] }), /inside GOOGLE_WORKSPACE_DOMAIN/],
+    ["a bad configuration", (d) => { const v = values(); delete (v as Record<string, string>).SDD_DATABASE_URL; return { argv: [...line(), "--config", configFile(d, v)] }; }, /configuration: SDD_DATABASE_URL is not set/],
+    ["a reason that carries a configured secret", (d) => ({ argv: [...line({ reason: `see ${values().GOOGLE_OAUTH_CLIENT_SECRET}` }), "--config", configFile(d)] }), /--operator or --reason would record the value of GOOGLE_OAUTH_CLIENT_SECRET/],
+    ["an operator that carries the database password", (d) => ({ argv: [...line({ operator: `Op ${DB_PASSWORD}` }), "--config", configFile(d)] }), /--operator or --reason would record the value of/],
+  ];
+  it.each(cases.map(([label], i) => [label, i] as const))("%s", async (_label, i) => {
+    const [, make, message] = cases[i];
+    const { db, w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    const { argv, env } = make(dir);
+    if (env) w.io.env = env;
+    const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) };
+    expect(await main([...argv, "--report", report], w.io)).toBe(1);
+    expect(w.output()).toMatch(message);
+    expect(w.output()).toMatch(/refused: /);
+    expect(secretsIn(w.output())).toEqual([]);
+    expect([w.calls.connect, w.calls.fetch.length]).toEqual([0, 0]);
+    expect(existsSync(report)).toBe(false);
+    expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`), settings: await rows(db, `select * from installation_settings`) }).toEqual(before);
+  });
+  it("a report path that exists already", async () => {
+    const { w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json"); writeFileSync(report, "earlier\n");
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(w.output()).toMatch(/refused: .*already exists; a report is never overwritten/);
+    expect([w.calls.connect, readFileSync(report, "utf8")]).toEqual([0, "earlier\n"]);
+  });
+});
+
+describe("recover-owner on an installation with an S (PGlite, every migration)", () => {
+  it("records a pending owner recovery and a decision with time, method, operator, reason and email; changes no role; writes a clean report", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    const before = await roles(db);
+    expect(await main([...line({ email: " New.Owner@Example.org " }), "--config", configFile(dir), "--report", report], w.io)).toBe(0);
+    expect(w.output()).toMatch(/owner recovery pending: the person named takes the organization owner role at their next verified sign-in, until .*; no role has changed/);
+    const d = await rows(db, `select method, actor_id, operator, reason, email, decided_at from installation_decisions`);
+    expect(d).toEqual([expect.objectContaining({ method: "owner-recovery-started", actor_id: null, operator: "Pat Operator", reason: REASON, email: NEW_OWNER })]);
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe(NEW_OWNER);
+    expect(await roles(db)).toEqual(before);   // no org_admins row, admission, membership or override holding changed
+    // the report: the command, the outcome, the owner recovery; no secret, no database URL
+    const text = readFileSync(report, "utf8"); const r = JSON.parse(text);
+    expect(r).toMatchObject({ mode: "recover-owner", outcome: "owner recovery pending", operator: "Pat Operator",
+      owner_recovery: { email: NEW_OWNER, reason: REASON, method: "owner-recovery-started", replaced_a_pending_one: false } });
+    expect(new Date(r.owner_recovery.expires_at).getTime() - new Date(r.owner_recovery.started_at).getTime()).toBe(OWNER_RECOVERY_DAYS * 86_400_000);
+    expect(r.configuration).toContain("SDD_DATABASE_URL");
+    expect(secretsIn(text)).toEqual([]);
+    expect(secretsIn(w.output())).toEqual([]);
+    expect(text).not.toMatch(/postgres(ql)?:\/\//);
+    // the gate's scan over this report (gitleaks where installed) with the seeded secrets of the configuration
+    const s = scanReports([dir]);
+    expect(s.reports).toBe(1);
+    expect(s.findings).toEqual([]);
+    // the one write is the function call: no statement of the installer writes a table itself
+    expect(w.calls.queries.filter((q) => /^\s*(insert|update|delete|truncate)\b/i.test(q))).toEqual([]);
+  });
+
+  it("a second command replaces the first: only the latest email is pending", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp();
+    expect(await main([...line(), "--config", configFile(dir), "--report", join(dir, "first-report.json")], w.io)).toBe(0);
+    expect(await main([...line({ email: "other.owner@example.org" }), "--config", configFile(dir), "--report", join(dir, "second-report.json")], w.io)).toBe(0);
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBe("other.owner@example.org");
+    expect(JSON.parse(readFileSync(join(dir, "second-report.json"), "utf8")).owner_recovery.replaced_a_pending_one).toBe(true);
+    expect(w.output()).toContain("(it replaces the one pending before)");
+  });
+
+  it("refused by the database for the current owner's own email: exit 1, no report, nothing changed", async () => {
+    const { db, w } = await pglite();
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    const before = { ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`) };
+    expect(await main([...line({ email: "OWNER@example.org" }), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(w.output()).toContain(`refused: ${OWNER_RECOVERY_REFUSALS["current-owner"]}; nothing was changed`);
+    expect(existsSync(report)).toBe(false);
+    expect({ ...(await roles(db)), decisions: await rows(db, `select * from installation_decisions`) }).toEqual(before);
+  });
+});
+
+describe("recover-owner where no S has ever existed", () => {
+  it("is refused by the database (the first-owner step applies there): exit 1, no report, nothing recorded", async () => {
+    const { db, w } = await pglite({ owner: false });
+    const dir = tmp(); const report = join(dir, "recover-owner-report.json");
+    expect(await main([...line(), "--config", configFile(dir), "--report", report], w.io)).toBe(1);
+    expect(w.output()).toContain(`refused: ${OWNER_RECOVERY_REFUSALS["never-owned"]}; nothing was changed`);
+    expect(existsSync(report)).toBe(false);
+    expect(await rows(db, `select * from installation_decisions`)).toEqual([]);
+    expect((await rows(db, `select owner_recovery_email as e from installation_settings`))[0].e).toBeNull();
+  });
+  it("names every refusal the database can give in the operator's words", () => {
+    const sql = readFileSync(join(__dirname, "..", "..", "supabase", "migrations", "0111_owner_recovery.sql"), "utf8");
+    const body = sql.slice(sql.indexOf("create or replace function start_owner_recovery("), sql.indexOf("end $$;", sql.indexOf("create or replace function start_owner_recovery(")));
+    const codes = [...body.matchAll(/'reason', '([a-z-]+)'/g)].map((m) => m[1]).sort();
+    expect(Object.keys(OWNER_RECOVERY_REFUSALS).sort()).toEqual(codes);
+  });
+});

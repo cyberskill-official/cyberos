@@ -11,12 +11,14 @@ import { randomUUID } from "node:crypto";
 import { createElement, type ReactElement } from "react";
 import { boot, as, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
+import { when } from "@/ui/ItemList";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
   forbidden: () => { throw new Error("403 forbidden page"); }, notFound: () => { throw new Error("404 page"); } }));
-import { OwnerHandover, confirmsName, type AdminUser } from "@/app/admin/AdminActions";
+import { OwnerHandover, OwnerRecoveryCancel, confirmsName, type AdminUser } from "@/app/admin/AdminActions";
 import AdminPage from "@/app/admin/page";
 import { POST as handover } from "@/app/api/v1/admin/owner/handover/route";
+import { POST as cancelRecovery } from "@/app/api/v1/admin/owner/recovery/cancel/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
 const user = (n: number, o: Partial<AdminUser> = {}): AdminUser => ({ user_id: `u${n}`, email: `person${n}@example.test`, admitted_at: "2026-11-01T00:00:00Z", is_god: false, is_org_admin: false, ...o });
@@ -94,5 +96,54 @@ describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen (
     await expect(admin()).rejects.toThrow("403 forbidden page");
     as(heir);
     expect(await admin()).toContain('<section id="owner-handover">');   // the new owner has the owner's screen
+  });
+});
+
+// T-OWNER01-02 (REQ-DIST-15, AC-65; REQ-UI-01, REQ-UI-02; DEC-248 (5)): the administration screen's "Owner recovery" section shows S a
+// pending owner recovery with the person it names, its start and its expiry, and a "Cancel the owner recovery" control that names the
+// person, goes through the shared action hook and announces its result; with none pending it says so in plain words.
+describe("the owner recovery cancel control (AC-65)", () => {
+  const html = renderToStaticMarkup(createElement(OwnerRecoveryCancel, { email: "person2@example.test" }));
+  it("is a button with an accessible name naming the person, its result announced in the page's live regions", () => {
+    expect(html).toContain('<button aria-label="Cancel the owner recovery naming person2@example.test">Cancel the owner recovery</button>');
+    expect(html).toMatch(/<div role="status"[^>]*><\/div><div role="alert"/);
+  });
+  it("goes through the shared action hook: one request id per intent, busy until settled", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "admin", "AdminActions.tsx"), "utf8");
+    const fn = src.slice(src.indexOf("export function OwnerRecoveryCancel("), src.indexOf("\n}\n", src.indexOf("export function OwnerRecoveryCancel(")));
+    expect(fn).toContain("useAdminAction()");
+    expect(fn).toMatch(/run\(\{ url: "\/api\/v1\/admin\/owner\/recovery\/cancel", body: \{\} \}/);
+    expect(fn).toMatch(/disabled=\{busy\}/);
+  });
+});
+
+// PGlite only, as the block above: its own installation, an owner recovery recorded as the installer's command records it
+describe.skipIf(!!process.env.STAGING_DATABASE_URL)("the administration screen's owner recovery section (AC-65)", () => {
+  const named = `named.${randomUUID().slice(0, 8)}@first-owner.example.test`;
+  beforeAll(async () => { await boot(); });
+  const admin = async () => renderToStaticMarkup(await AdminPage());
+  it("none pending: says so; pending: the person, its start and expiry and the cancel control; after the cancel: none pending again", async () => {
+    as(U.stephen);
+    const none = onScreen(await admin());
+    expect(none).toContain("No owner recovery is pending.");
+    expect(none).not.toContain("Cancel the owner recovery");
+    const r = (await state.db!.query<{ r: { started_at: string; expires_at: string } }>(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2) as r`, [named, randomUUID()])).rows[0].r;
+    const page = await admin();
+    expect(page).toContain('<section id="owner-recovery">');
+    const text = onScreen(page).replace(/\s+/g, " ");
+    expect(text).toContain(`An owner recovery is pending since ${when(r.started_at)}: ${named} becomes the organization owner at their next verified sign-in, which ends your role. It lapses on ${when(r.expires_at)}.`);
+    expect(page).toContain(`<button aria-label="Cancel the owner recovery naming ${named}">Cancel the owner recovery</button>`);
+    expect(onScreen(page)).not.toMatch(RULE_IDS);
+    expect(onScreen(page)).not.toMatch(/\bGOD\b/);
+    expect((await res(cancelRecovery(req("POST", { requestId: randomUUID() })))).status).toBe(200);
+    expect(onScreen(await admin())).toContain("No owner recovery is pending.");
+  });
+  it("a member's request to cancel is refused through the route and the screen is the role's 403 page for them", async () => {
+    await state.db!.query(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2)`, [named, randomUUID()]);
+    as(U.demo);
+    expect((await res(cancelRecovery(req("POST", { requestId: randomUUID() })))).status).toBe(403);
+    await expect(admin()).rejects.toThrow("403 forbidden page");
+    as(U.stephen);
+    expect(await admin()).toContain(`Cancel the owner recovery naming ${named}`);
   });
 });

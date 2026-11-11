@@ -186,3 +186,65 @@ describe("the sign-in domain is enforced at the callback (PR #361 review low 4; 
     expect(await recorded()).toEqual(before);
   });
 });
+
+// T-OWNER01-02 (REQ-DIST-15, AC-65; plan section 6 row 65; migration 0111), callback part: with an S present and an owner recovery
+// pending (recorded as the installer's command records it), the callback offers the recovered sign-in before the ordinary step. The
+// named person's verified Google-only sign-in lands on the admin page as the only S, admitted, with a decision; their second sign-in
+// and every sign-in the owner recovery does not name get the answer any other sign-in gets and change nothing; nothing logged names
+// an email; the first-owner step stays refused.
+describe("AC-65 the recovered sign-in through the callback", () => {
+  const unique = (name: string) => `${name}.${randomUUID().slice(0, 8)}@first-owner.example.test`;
+  const start = async (email: string) => (await db.query<{ r: { status: string } }>(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2) as r`, [email, randomUUID()])).rows[0].r;
+  const owners = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
+  beforeAll(async () => { if (!REMOTE) await db.exec(`alter table auth.users add column if not exists encrypted_password text`); });
+
+  it("a sign-in the pending owner recovery does not name: the same answer as any other sign-in, nothing changed, no email logged", async () => {
+    const baseline = await signIn(await identity(unique("plain")));   // no owner recovery pending: the ordinary answer
+    expect(baseline).toBe(`${ORIGIN}/`);
+    const s = await owners();
+    const cases: Array<[string, () => Promise<{ named: string; who: Identity }>]> = [
+      ["another email", async () => ({ named: unique("named"), who: await identity(unique("someone")) })],
+      ["an unverified email", async () => { const e = unique("unverified"); return { named: e, who: await identity(e, { verified: false }) }; }],
+      ["an account with a password", async () => {
+        const e = unique("password"); const who = await identity(e);
+        await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [who.id, "$2a$10$" + "x".repeat(53)]);
+        return { named: e, who }; }],
+      ["an account with a non-Google identity", async () => {
+        const e = unique("linked"); const who = await identity(e);
+        await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'email')`, [`e-${who.id}`, who.id, JSON.stringify({ email: e, email_verified: true })]);
+        return { named: e, who }; }],
+    ];
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const [what, make] of cases) {
+        const { named, who } = await make();
+        expect((await start(named)).status, what).toBe("started");
+        const before = await recorded();
+        expect(await signIn(who), what).toBe(baseline);
+        expect(await recorded(), what).toEqual(before);
+        expect((await db.query<{ admitted_at: string | null }>(`select admitted_at from users where id = $1`, [who.id])).rows[0], what).toEqual({ admitted_at: null });
+      }
+      expect(errors.mock.calls.flat().join("\n")).not.toMatch(/first-owner\.example\.test|owner recovery/);
+    } finally { errors.mockRestore(); }
+    expect(await owners()).toEqual(s);
+  });
+
+  it("the named person's verified sign-in lands on the admin page as the only S, admitted, with a decision; a second sign-in changes nothing; the first-owner step stays refused", async () => {
+    const [former] = await owners();
+    const heir = await identity(unique("heir"));
+    await start(heir.email);
+    const before = await recorded();
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    try { expect(await signIn(heir)).toBe(`${ORIGIN}/admin`); } finally { errors.mockRestore(); }
+    expect(errors.mock.calls.flat().join("\n")).not.toMatch(/first-owner\.example\.test/);
+    expect(await owners()).toEqual([heir.id]);
+    expect((await db.query<{ ok: boolean }>(`select is_admitted($1) and not is_org_admin($2) as ok`, [heir.id, former])).rows[0].ok).toBe(true);
+    const d = (await db.query<{ method: string; actor_id: string; email: string }>(`select method, actor_id, email from installation_decisions where method = 'owner-recovery-sign-in'`)).rows;
+    expect(d).toEqual([{ method: "owner-recovery-sign-in", actor_id: heir.id, email: heir.email }]);
+    expect(await recorded()).toEqual({ a: before.a + 1, d: before.d + 1, u: before.u + 1 });
+    const after = await recorded();
+    expect(await signIn(heir)).toBe(`${ORIGIN}/`);   // a second sign-in: the ordinary answer, nothing changed
+    expect(await recorded()).toEqual(after);
+    expect((await db.query<{ r: { status: string; reason: string } }>(`select first_owner($1, $2) as r`, [heir.id, randomUUID()])).rows[0].r).toEqual({ status: "refused", reason: "closed" });
+  });
+});

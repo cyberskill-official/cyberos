@@ -14,6 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { asRole, open, seed, U, withRollback, withSessions, type Db } from "./db";
 import { PRIVILEGE_CATALOG, NO_CLIENT_ACCESS } from "./privilege-catalog";
+import { OWNER_RECOVERY_DAYS } from "@/domain/membership";
 
 const REMOTE = !!process.env.STAGING_DATABASE_URL;
 /** A function answer or a row read back: plain JSON values (timestamps from PGlite may come back as Date). */
@@ -158,6 +159,17 @@ describe("AC-DIST-08 refusals record nothing (plan section 6 DIST-08)", () => {
       await restoreOwner();
     }
     expect(await recorded()).toEqual(before);
+  });
+});
+
+// T-OWNER01-02 (AC-65; migration 0111): this block runs while the installation has never had an S (the first owner is admitted below)
+describe("AC-65 an owner recovery is refused where no S has ever existed", () => {
+  it("never-owned, and nothing is recorded: the first-owner step applies there", async () => {
+    expect(await count(`org_admins`)).toBe(0);
+    const before = { ...(await recorded()), settings: (await db.query(`select * from installation_settings`)).rows };
+    expect(await rpc("start_owner_recovery", ["new.owner@first-owner.example.test", "Operator", "The owner left", randomUUID()]))
+      .toEqual({ status: "refused", reason: "never-owned" });
+    expect({ ...(await recorded()), settings: (await db.query(`select * from installation_settings`)).rows }).toEqual(before);
   });
 });
 
@@ -540,6 +552,288 @@ describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0
       expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "not-owner" });
     });
     expect(await currentOwner()).toEqual([a]);
+  });
+});
+
+// T-OWNER01-02 (REQ-DIST-15, AC-65; plan section 6 row 65; migration 0111), function level: the operator's command records a pending
+// owner recovery and its decision and changes no role; the named person's verified Google-only sign-in (recover_owner, called by the
+// sign-in callback) moves the role through move_org_admin, admitting them if needed; every other sign-in gets one answer and changes
+// nothing; a second command replaces it, the current S cancels it, a handover ends it, seven days lapse it. Time is controlled by
+// writing the stored start time back inside the test's transaction, never by waiting.
+describe("AC-65 owner recovery (start_owner_recovery, recover_owner, cancel_owner_recovery; 0111)", () => {
+  const SQL = readFileSync(join(__dirname, "..", "supabase", "migrations", "0111_owner_recovery.sql"), "utf8");
+  const unique = (name: string) => `${name}.${randomUUID().slice(0, 8)}@first-owner.example.test`;
+  const start = (email: string, operator = "Pat Operator", reason = "The owner left; their account is closed", req: string = randomUUID()) =>
+    rpc("start_owner_recovery", [email, operator, reason, req]);
+  const recover = (actor: string, req: string = randomUUID()) => rpc("recover_owner", [actor, req]);
+  const cancel = (actor: string, req: string = randomUUID()) => rpc("cancel_owner_recovery", [actor, req]);
+  const handOver = (to: string, actor: string) => rpc("hand_over_org_admin", [to, actor, randomUUID()]);
+  const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
+  const emailOf = async (id: string) => (await db.query<{ email: string }>(`select lower(email) as email from auth.users where id = $1`, [id])).rows[0].email;
+  const at = (v: unknown) => new Date(String(v instanceof Date ? v.toISOString() : v)).toISOString();
+  /** A person who signed in (auth account, Google identity, users row), not admitted unless said. */
+  const signedIn = async (name: string, o: Parameters<typeof person>[1] & { admitted?: boolean } = {}) => {
+    const id = await person(unique(name), o);
+    if (o.admitted) await db.query(`update users set admitted_at = now(), admitted_by = id where id = $1`, [id]);
+    return id;
+  };
+  const pending = async () => (await db.query<Json>(`select owner_recovery_email as email, owner_recovery_started_at as started_at,
+    owner_recovery_decision_id as decision_id from installation_settings where id = 1`)).rows[0] ?? null;
+  /** The decisions recorded between two reads of the world (one transaction gives them one time, so not by position). */
+  const added = (before: { decisions: Json[] }, after: { decisions: Json[] }) => after.decisions.filter((d) => !before.decisions.some((b) => b.id === d.id));
+  /** Every row an owner recovery may write or must leave alone. */
+  const world = async () => {
+    const all = async (sql: string) => (await db.query<Json>(sql)).rows;
+    return {
+      owners: await all(`select * from org_admins order by effective_from, id`),
+      decisions: await all(`select * from installation_decisions order by decided_at, id`),
+      settings: await all(`select * from installation_settings`),
+      users: await all(`select id, email, admitted_at, admitted_by from users order by id`),
+      memberships: await all(`select * from memberships order by id`),
+      god: await all(`select * from god_holders order by id`),
+      logged: await all(`select request_id, operation from request_log where operation in ('recover_owner', 'cancel_owner_recovery') order by request_id`),
+    };
+  };
+
+  it("one derived state, one move: the functions read owner_recovery_pending under the owner lock, and the role moves only through move_org_admin", () => {
+    for (const fn of ["start_owner_recovery", "cancel_owner_recovery", "recover_owner"]) {
+      const body = SQL.slice(SQL.indexOf(`create or replace function ${fn}(`), SQL.indexOf("end $$;", SQL.indexOf(`create or replace function ${fn}(`)));
+      const lock = body.indexOf("lock table installation_settings in exclusive mode;");
+      expect(body.indexOf("perform maintenance_guard();"), fn).toBeLessThan(lock);
+      for (const read of ["owner_recovery_pending()", "from org_admins", "is_org_admin(p_actor)", "replay(p_request_id"]) if (body.includes(read)) expect(body.indexOf(read), `${fn} ${read}`).toBeGreaterThan(lock);
+      expect(body, fn).not.toMatch(/insert into org_admins|update org_admins/);
+    }
+    const recoverBody = SQL.slice(SQL.indexOf("create or replace function recover_owner("));
+    expect(recoverBody).toContain("move_org_admin(p_actor, 'owner-recovery-sign-in', p_actor, p_request_id)");
+    expect(recoverBody).toContain("owner_identity_refusal(p_actor, v_email)");   // the first owner's identity checks, the one function
+    expect(SQL).toContain("now() < owner_recovery_started_at + interval '7 days'");
+  });
+
+  it("the command records a pending owner recovery and a decision with time, method, operator, reason and email, and changes no role", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const heir = await signedIn("heir");
+      const before = await world();
+      const req = randomUUID();
+      const email = await emailOf(heir);
+      const r = await start(`  ${email.toUpperCase()} `, "  Pat Operator ", " The owner left; their account is closed ", req);
+      expect(r).toMatchObject({ status: "started", method: "owner-recovery-started", replaced: false });
+      expect(new Date(String(r.expires_at)).getTime() - new Date(String(r.started_at)).getTime()).toBe(OWNER_RECOVERY_DAYS * 86_400_000);
+      const after = await world();
+      expect(added(before, after)).toEqual([expect.objectContaining({ id: r.decision_id, method: "owner-recovery-started",
+        actor_id: null, operator: "Pat Operator", reason: "The owner left; their account is closed", email, request_id: req })]);
+      expect(at(added(before, after)[0].decided_at)).toBe(at(r.started_at));
+      expect(await pending()).toMatchObject({ email, decision_id: r.decision_id });
+      expect(at((await pending())!.started_at)).toBe(at(r.started_at));
+      for (const k of ["owners", "users", "memberships", "god", "logged"] as const) expect(after[k], k).toEqual(before[k]);
+      expect(await currentOwner()).toEqual([s]);
+      // the administration screen's read (S only) shows it with its expiry; the diagnostics read shows time and method, never the email
+      expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: true, email, started_at: r.started_at, expires_at: r.expires_at });
+      await db.exec("savepoint view");
+      await expect(rpc("owner_recovery_view", [heir])).rejects.toThrow(/ERR_FORBIDDEN/);
+      await db.exec("rollback to savepoint view");
+      const status = await rpc("owner_recovery_status", []);
+      expect(status).toEqual({ pending: true, method: "owner-recovery-started", started_at: r.started_at, expires_at: r.expires_at });
+      expect(JSON.stringify(status)).not.toContain("first-owner.example.test");
+    });
+  });
+
+  it("refused, recording nothing: a malformed email, no operator, no reason, the current owner's own email", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const ownerEmail = (await db.query<{ email: string }>(`select email from users where id = $1`, [s])).rows[0].email;
+      const before = await world();
+      for (const bad of ["", "   ", "no-at-sign", "two@@first-owner.example.test", "a@b", "a b@first-owner.example.test", `${"x".repeat(320)}@first-owner.example.test`])
+        expect(await start(bad), bad).toEqual({ status: "refused", reason: "malformed-email" });
+      for (const op of ["", "   ", "x".repeat(201)]) expect(await start(unique("x"), op)).toEqual({ status: "refused", reason: "malformed-operator" });
+      for (const why of ["", "  ", "x".repeat(1001)]) expect(await start(unique("x"), "Op", why)).toEqual({ status: "refused", reason: "malformed-reason" });
+      expect(await start(` ${ownerEmail.toUpperCase()} `)).toEqual({ status: "refused", reason: "current-owner" });
+      expect(await world()).toEqual(before);
+    });
+  });
+
+  for (const admittedBefore of [false, true]) {
+    it(`the named person's verified Google-only sign-in (${admittedBefore ? "already admitted" : "not yet admitted"}) makes them the only S in one act with a decision; a second sign-in changes nothing; override holders and memberships unchanged`, async () => {
+      await withRollback(db, async () => {
+        const [s] = await currentOwner();
+        await rpc("grant_god", [s, s, randomUUID()]);   // S holds the override right: it stays with them (DEC-262)
+        const heir = await signedIn("heir", { admitted: admittedBefore });
+        const email = await emailOf(heir);
+        await start(email);
+        const before = await world(); const formerRow = before.owners.find((o) => o.user_id === s && o.effective_to === null)!;
+        const req = randomUUID();
+        const r = await recover(heir, req);
+        expect(r).toMatchObject({ status: "moved", method: "owner-recovery-sign-in", from_user_id: s, to_user_id: heir });
+        const after = await world();
+        expect(await currentOwner()).toEqual([heir]);
+        const ended = after.owners.find((o) => o.id === formerRow.id)!;
+        expect(at(ended.effective_to)).toBe(at(r.decided_at));
+        expect({ ...ended, effective_to: null }).toEqual(formerRow);
+        expect(after.owners.find((o) => o.user_id === heir)).toMatchObject({ created_by: heir, effective_to: null });
+        expect(after.owners).toHaveLength(before.owners.length + 1);
+        expect(added(before, after)).toEqual([expect.objectContaining({ id: r.decision_id, method: "owner-recovery-sign-in",
+          actor_id: heir, operator: null, reason: null, email, request_id: req })]);
+        expect(await pending()).toMatchObject({ email: null, started_at: null, decision_id: null });   // used: it ends
+        const heirRow = (u: Json[]) => u.find((x) => x.id === heir)!;
+        if (admittedBefore) expect(heirRow(after.users)).toEqual(heirRow(before.users));
+        else { expect(heirRow(after.users).admitted_at).toBeTruthy(); expect(heirRow(after.users).admitted_by).toBe(heir); }
+        expect(after.users.filter((u) => u.id !== heir)).toEqual(before.users.filter((u) => u.id !== heir));
+        expect(after.memberships).toEqual(before.memberships);
+        expect(after.god).toEqual(before.god);
+        expect(after.god.filter((g) => g.effective_to === null).map((g) => g.user_id)).toContain(s);
+        // a second sign-in by them, the former owner's, a retry of the same request: nothing more; the first-owner step stays refused
+        expect(await recover(heir)).toEqual({ status: "nothing" });
+        expect(await recover(s)).toEqual({ status: "nothing" });
+        expect(await recover(heir, req)).toEqual(r);
+        expect(await firstOwner(heir)).toEqual({ status: "refused", reason: "closed" });
+        expect(await rpc("is_admitted", [s])).toBe(true);
+        const { logged: _l, decisions: _d, ...rest } = await world(); const { logged: _l2, decisions: _d2, ...restAfter } = after;
+        expect(rest).toEqual(restAfter);
+        expect((await world()).decisions).toEqual(after.decisions);
+      });
+    });
+  }
+
+  it("another email, an unverified one, a password, a non-Google identity, an AI or service identity: the same answer, nothing changed", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const cases: Array<[string, () => Promise<{ named: string; signer: string }>]> = [
+        ["another email", async () => ({ named: unique("named"), signer: await signedIn("someone") })],
+        ["an unverified email", async () => { const p = await signedIn("unverified", { verified: false }); return { named: await emailOf(p), signer: p }; }],
+        ["a Google identity for another address", async () => { const p = await signedIn("changed", { identityEmail: unique("elsewhere") }); return { named: await emailOf(p), signer: p }; }],
+        ["an account with a password", async () => {
+          const p = await signedIn("password"); await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [p, "$2a$10$" + "x".repeat(53)]);
+          return { named: await emailOf(p), signer: p }; }],
+        ["an account with a non-Google identity", async () => {
+          const p = await signedIn("linked");
+          await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'email')`, [`e-${p}`, p, JSON.stringify({ email: await emailOf(p), email_verified: true })]);
+          return { named: await emailOf(p), signer: p }; }],
+        ["an anonymous account", async () => { const p = await signedIn("anon", { anonymous: true }); return { named: await emailOf(p), signer: p }; }],
+        ["a service role account", async () => { const p = await signedIn("svc", { role: "service_role" }); return { named: await emailOf(p), signer: p }; }],
+      ];
+      for (const [what, make] of cases) {
+        const { named, signer } = await make();
+        expect((await start(named)).status, what).toBe("started");
+        const before = await world();
+        expect(await recover(signer), what).toEqual({ status: "nothing" });
+        expect(await world(), what).toEqual(before);
+      }
+      expect(await currentOwner()).toEqual([s]);
+    });
+  });
+
+  it("a second command replaces the first: only the latest email is honoured", async () => {
+    await withRollback(db, async () => {
+      const first = await signedIn("first"); const second = await signedIn("second");
+      const a = await start(await emailOf(first)); const b = await start(await emailOf(second));
+      expect(b).toMatchObject({ status: "started", replaced: true });
+      expect(await pending()).toMatchObject({ email: await emailOf(second), decision_id: b.decision_id });
+      expect(await count(`installation_decisions where id = any($1::uuid[]) and method = 'owner-recovery-started'`, [[a.decision_id, b.decision_id]])).toBe(2);
+      const before = await world();
+      expect(await recover(first)).toEqual({ status: "nothing" });
+      expect(await world()).toEqual(before);
+      expect(await recover(second)).toMatchObject({ status: "moved", to_user_id: second });
+    });
+  });
+
+  it("a cancel by the current S ends it, recorded with actor and time; a cancel by anyone else is refused and changes nothing; then the sign-in changes nothing", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const heir = await signedIn("heir"); const member = await signedIn("member", { admitted: true });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
+      const email = await emailOf(heir);
+      await start(email);
+      const before = await world();
+      for (const who of [member, heir, randomUUID()]) expect(await cancel(who)).toEqual({ status: "refused", reason: "not-owner" });
+      expect(await world()).toEqual(before);
+      const req = randomUUID();
+      const r = await cancel(s, req);
+      expect(r).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
+      const after = await world();
+      expect(added(before, after)).toEqual([expect.objectContaining({ id: r.decision_id, method: "owner-recovery-cancelled",
+        actor_id: s, operator: null, reason: null, email, request_id: req })]);
+      expect(at(added(before, after)[0].decided_at)).toBe(at(r.decided_at));
+      expect(await pending()).toMatchObject({ email: null });
+      expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: false });
+      expect(await recover(heir)).toEqual({ status: "nothing" });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "none" });
+      expect(await cancel(s, req)).toEqual(r);   // a retry of the same request replays the answer
+      const { logged: _l, ...a } = after; const { logged: _l2, ...b } = await world(); expect(b).toEqual(a);
+    });
+  });
+
+  it("a handover ends it; afterwards the named person's sign-in changes nothing", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const heir = await signedIn("heir"); const other = await signedIn("other", { admitted: true });
+      await start(await emailOf(heir));
+      expect(await handOver(other, s)).toMatchObject({ status: "moved", to_user_id: other });
+      expect(await pending()).toMatchObject({ email: null });
+      const before = await world();
+      expect(await recover(heir)).toEqual({ status: "nothing" });
+      expect(await world()).toEqual(before);
+      expect(await currentOwner()).toEqual([other]);
+    });
+  });
+
+  it("seven days after the command it lapses: shown until then, afterwards the sign-in changes nothing and a cancel finds it lapsed", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const heir = await signedIn("heir");
+      await start(await emailOf(heir));
+      // the transaction's now() is the command's time: written back to one second short of seven days, then to seven days
+      await db.query(`update installation_settings set owner_recovery_started_at = owner_recovery_started_at - interval '${OWNER_RECOVERY_DAYS} days' + interval '1 second'`);
+      expect(await rpc("owner_recovery_view", [s])).toMatchObject({ pending: true });
+      expect(await rpc("owner_recovery_status", [])).toMatchObject({ pending: true });
+      await db.query(`update installation_settings set owner_recovery_started_at = owner_recovery_started_at - interval '1 second'`);
+      expect(await rpc("owner_recovery_view", [s])).toEqual({ pending: false });
+      expect(await rpc("owner_recovery_status", [])).toEqual({ pending: false });
+      const before = await world();
+      expect(await recover(heir)).toEqual({ status: "nothing" });
+      expect(await cancel(s)).toEqual({ status: "refused", reason: "lapsed" });
+      expect(await world()).toEqual(before);
+      expect(await currentOwner()).toEqual([s]);
+    });
+  });
+
+  it("a handover and the recovered sign-in, one after the other either way and queued at once: one S, the pending owner recovery used at most once", async () => {
+    for (const order of ["recover first", "handover first", "at once"] as const) {
+      await withRollback(db, async () => {
+        const [s] = await currentOwner();
+        const heir = await signedIn("heir"); const other = await signedIn("other", { admitted: true });
+        await start(await emailOf(heir));
+        const rs = order === "recover first" ? [await recover(heir), await handOver(other, s)]
+          : order === "handover first" ? [await handOver(other, s), await recover(heir)]
+          : await Promise.all([recover(heir), handOver(other, s)]);   // PGlite: one connection, the calls queue; the race below is real Postgres
+        expect(rs.filter((r) => r.status === "moved"), order).toHaveLength(1);
+        expect(await count(`org_admins where effective_to is null`)).toBe(1);
+        expect(await count(`installation_decisions where method = 'owner-recovery-sign-in'`)).toBeLessThanOrEqual(1);
+        expect(await pending()).toMatchObject({ email: null });
+      });
+    }
+  });
+
+  it.skipIf(!REMOTE)("on real Postgres the recovered sign-in and a handover at once: the second waits for the first's open transaction, one S", async () => {
+    const [s] = await currentOwner();
+    const heir = await signedIn("race.heir"); const other = await signedIn("race.other", { admitted: true });
+    await start(await emailOf(heir));
+    await withSessions(db, 2, async ([sa, sb]) => {
+      await sa.query("begin");
+      const ra = (await sa.query<{ r: Json }>(call("recover_owner", [heir, randomUUID()]), [heir, randomUUID()])).rows[0].r;
+      expect(ra.status).toBe("moved");
+      let done = false;
+      const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [other, s, randomUUID()]), [other, s, randomUUID()]).finally(() => { done = true; });
+      for (let t = 0; ; t += 50) {
+        if (done) throw new Error("hand_over_org_admin did not wait for the recovered sign-in: no lock orders them");
+        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
+        if (t > 10_000) throw new Error("the handover never blocked on the recovered sign-in");
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await sa.query("commit");
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "not-owner" });
+    });
+    expect(await currentOwner()).toEqual([heir]);
+    expect(await pending()).toMatchObject({ email: null });
   });
 });
 

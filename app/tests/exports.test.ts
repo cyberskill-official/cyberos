@@ -105,7 +105,9 @@ describe("AC-23 archive and explicit missing objects; U-04 boundaries", () => {
     // nothing else in the database accepts an archive, a manifest or a recovery
     const importers = await db.query<{ proname: string }>(
       `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname ~* '(import|restore|recover)'`);
-    expect(importers.rows.map((r) => r.proname).sort()).toEqual(["import_project_archive", "recovery_imports_view"]);
+    // (the owner recovery of migration 0111 moves the owner role at a verified sign-in and takes no archive, manifest or record)
+    expect(importers.rows.map((r) => r.proname).sort()).toEqual(["cancel_owner_recovery", "import_project_archive", "owner_recovery_pending", "owner_recovery_status",
+      "owner_recovery_view", "recover_owner", "recovery_imports_view", "start_owner_recovery"]);
     // the claimed authority did not arrive: no such decision, Demo is not the approver and is still refused the archive
     expect((await db.query<{ n: number }>(`select count(*)::int n from decisions where id = $1`, [forgedDecision.id])).rows[0].n).toBe(0);
     expect(await rpc("is_current_approver", [project, U.demo])).toBe(false);

@@ -71,6 +71,19 @@ export function OwnerHandover({ users }: { users: AdminUser[] }) {
   );
 }
 
+/** S cancels the pending owner recovery (REQ-DIST-15, AC-65; migration 0111): recorded as a decision with S and the time; the
+ *  refreshed page then shows none pending. */
+export function OwnerRecoveryCancel({ email }: { email: string }) {
+  const { run, region, busy } = useAdminAction();
+  return (
+    <div>
+      <button aria-label={`Cancel the owner recovery naming ${email}`} disabled={busy}
+        onClick={() => void run({ url: "/api/v1/admin/owner/recovery/cancel", body: {} }, `The owner recovery naming ${email} is cancelled; nobody takes the role through it.`)}>Cancel the owner recovery</button>
+      {region}
+    </div>
+  );
+}
+
 /** One request id per intent (the same name and approver until a success), so a resubmit after a lost answer replays the
  *  project created, never a second one (REC-AUDIT-005 db-discovery-ai-4#0). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {
