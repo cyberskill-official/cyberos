@@ -6,7 +6,7 @@ directory, never on the working repository's evidence.
 
   python3 -m unittest sdd/tools/test_archive_evidence.py
 """
-import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, zipfile
+import hashlib, io, json, os, shutil, subprocess, sys, tempfile, unittest, unittest.mock, zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -100,6 +100,27 @@ class Archive(unittest.TestCase):
         d = self.root / "sdd/records/evidence/staging" / C2; d.mkdir(parents=True)
         (d / "vitest.json").write_bytes(report())
         self.assertIn(f"stored file without a manifest row: evidence/staging/{C2}/vitest.json", self.verify()[1])
+
+    def test_a_rerun_adds_the_row_of_a_stored_file_that_has_none(self):   # REC-AUDIT-005 tools-ci-2#2
+        src = self.file("r.json", report())
+        for kind, commit, extra in (("ci", C1, {}), ("staging", C2, {"run": "2026-10-05 09:00 +07 suite", "progress": "PRG-260"})):
+            with self.subTest(kind):
+                d = self.root / "sdd/records/evidence" / kind / commit; d.mkdir(parents=True)
+                shutil.copyfile(src, d / "vitest.json")   # a run stopped after the copy, before the row
+                self.assertTrue(any("without a manifest row" in p for p in self.verify()[1]))
+                dest, _, added = ae.archive(kind, commit, src, root=self.root, **extra)
+                self.assertTrue(added); self.assertEqual(self.verify()[1], [])
+                text = self.manifest.read_text(encoding="utf-8")
+                self.assertFalse(ae.archive(kind, commit, src, root=self.root, **extra)[2])   # then a no-op again
+                self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
+
+    def test_a_copy_that_does_not_match_leaves_no_file(self):   # REC-AUDIT-005 tools-ci-2#2
+        src = self.file("r.json", report())
+        with unittest.mock.patch.object(ae.shutil, "copyfile", lambda a, b: Path(b).write_bytes(b"torn")):
+            with self.assertRaisesRegex(SystemExit, "copy does not match"):
+                ae.archive("ci", C1, src, root=self.root)
+        self.assertFalse((self.root / f"sdd/records/evidence/ci/{C1}/vitest.json").exists())
+        self.assertTrue(ae.archive("ci", C1, src, root=self.root)[2])   # the rerun stores it
 
     def test_fetch_downloads_the_named_artifact_with_gh(self):
         buf = io.BytesIO()
