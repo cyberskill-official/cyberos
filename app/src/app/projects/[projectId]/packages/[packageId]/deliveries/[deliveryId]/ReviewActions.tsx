@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import type { Override } from "@/ui/Shell";
-import { gate2Refusal, overlap, proofBlockers, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
+import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { EvidenceLink } from "@/ui/EvidenceLink";
 import { Plain, findingLabel, refusal, ruleName } from "@/ui/refusal";
@@ -23,7 +23,8 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const router = useRouter();
   const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
-  const [finding, setFinding] = useState(findings[0]?.id ?? ""); const [rText, setRText] = useState(""); const s = useActionStatus(router);
+  // the finding acted on is the one shown: the pick while it is listed, else the first listed (a refresh can change the list)
+  const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState(""); const s = useActionStatus(router);
   const run = async (p: Promise<ApiResult>, ok: string, reset: () => void) => {
     s.begin(); const r = await p; if (r.ok) { reset(); s.say(ok, { refresh: true }); } else s.fail(refusal(r, "Not recorded: "));
   };

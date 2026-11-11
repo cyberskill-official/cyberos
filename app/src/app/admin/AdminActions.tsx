@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
+import { selectedDraft } from "@/ui/outcomes";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -102,7 +103,9 @@ export function ProjectAdminPanel({ projectId, members, candidates, ai }: {
   projectId: string; members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>;
   ai: { paused: boolean; reason: string | null; updated_by: string | null };
 }) {
-  const { run, region, busy } = useAction(); const [add, setAdd] = useState(candidates[0]?.user_id ?? ""); const [reason, setReason] = useState("");
+  const { run, region, busy } = useAction(); const [picked, setAdd] = useState(candidates[0]?.user_id ?? "");
+  // the member added is the one shown: the pick while it is still a candidate, else the first (an added one leaves the list)
+  const add = selectedDraft(picked, candidates.map((c) => ({ id: c.user_id }))); const [reason, setReason] = useState("");
   return (
     <div>
       <ul>{members.map((m) => <li key={m.user_id}>{m.email}{m.is_approver ? " (approver)" : <> <button aria-label={`Remove ${m.email}`} disabled={busy} onClick={() => void run(api(`/api/v1/projects/${projectId}/members/${m.user_id}?requestId=${rid()}`, undefined, "DELETE"), `${m.email} removed from the project.`)}>Remove</button></>}</li>)}</ul>

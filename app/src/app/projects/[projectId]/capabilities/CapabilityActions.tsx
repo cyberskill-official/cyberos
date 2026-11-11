@@ -4,12 +4,13 @@ import { useState } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { refusal } from "@/ui/refusal";
+import { selectedDraft } from "@/ui/outcomes";
 type Opt = { id: string; label: string };
 const refused = (r: ApiResult) => refusal(r, "Not recorded: ");
 
 // The designated approver reconciles one exact overlap state; a stale view is refused, never substituted (AC-30).
 export function ReconcileForm({ projectId, capabilityId, stateSha, candidates }: { projectId: string; capabilityId: string; stateSha: string; candidates: Opt[] }) {
-  const router = useRouter(); const [pick, setPick] = useState(candidates[0]?.id ?? ""); const [rationale, setRationale] = useState(""); const s = useActionStatus(router);
+  const router = useRouter(); const [picked, setPick] = useState(candidates[0]?.id ?? ""); const pick = selectedDraft(picked, candidates); const [rationale, setRationale] = useState(""); const s = useActionStatus(router);
   async function submit() {
     s.begin();
     const r = await api(`/api/v1/projects/${projectId}/capabilities/${encodeURIComponent(capabilityId)}/reconciliations`,

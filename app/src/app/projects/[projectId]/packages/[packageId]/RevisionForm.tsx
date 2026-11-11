@@ -11,6 +11,7 @@ import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
+import { selectedDraft } from "@/ui/outcomes";
 
 type Rest = Record<string, unknown>;   // a predecessor's keys the form does not edit, written back as they were
 type Criterion = { id: string; text: string; check: string; rest?: Rest };
@@ -75,7 +76,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   const contentOf = (id: string) => revisions.find((r) => r.id === id)?.content;
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
-  const [draft, setDraft] = useState(drafts[0]?.draft_id ?? ""); const s = useActionStatus(router);
+  const [picked, setDraft] = useState(drafts[0]?.draft_id ?? ""); const draft = selectedDraft(picked, drafts.map((d) => ({ id: d.draft_id }))); const s = useActionStatus(router);
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
     setForm((f) => ({ ...f, [k]: (f[k] as Array<RevisionFormState[K][number]>).map((x, j) => (j === i ? { ...x, ...p } : x)) }));
