@@ -19,13 +19,13 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
 };
 const rid = () => randomUUID();
 const EXEMPT = ["authorize_object_access", "set_maintenance"];
-/** The 82 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
+/** The 84 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
  *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
- *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106). */
-const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
+ *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; appoint_org_admin and end_org_admin since 0109). */
+const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver appoint_org_admin ask_question bind_attachment
   bootstrap_load bootstrap_prov cancel_inference_job connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
   create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
-  designate_evidence_reviewer discard_proposal expire_jobs export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive log_and_return
+  designate_evidence_reviewer discard_proposal end_org_admin expire_jobs export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive log_and_return
   mark_ready pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
   record_coverage_unit record_export_run record_handoff record_lesson record_migration_dry_run record_mirror_parity record_object_mirror record_override record_projection record_proof record_release
   record_review record_run_manifest record_submission_review remove_member report_progress reserve_allowance resolve_finding resolve_review_finding

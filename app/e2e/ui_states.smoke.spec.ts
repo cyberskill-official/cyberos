@@ -52,33 +52,42 @@ test("UI-STATES 2 save conflict", async ({ page, harness }) => {
   await harness.shot(page, "save-conflict");
 });
 
-/** A package whose first revision is approved and whose second, created without that predecessor, is out of date. */
-async function supersededPair(harness: Parameters<Parameters<typeof test>[2]>[0]["harness"], project: string) {
-  const first = await harness.approvedRevision(project, "reviewer", content("UI-STATES approved"));
+/** A ready revision on `pred`, authored by the reviewer (so the approver needs no review to approve it). */
+async function readyOn(harness: Parameters<Parameters<typeof test>[2]>[0]["harness"], packageId: string, pred: string, label: string) {
   const r = harness.id("reviewer");
-  const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: first.packageId, p_predecessor: null, p_content: content("UI-STATES superseded"), p_actor: r, p_request_id: rid() });
+  const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: packageId, p_predecessor: pred, p_content: content(label), p_actor: r, p_request_id: rid() });
   await harness.rpc("declare_contribution", { p_revision: rev.revision_id, p_human: r, p_kind: "authored", p_agent_label: null, p_actor: r, p_request_id: rid() });
   await harness.rpc("mark_ready", { p_revision: rev.revision_id, p_subject_sha256: rev.content_sha256, p_actor: r, p_request_id: rid() });
-  return { packageId: first.packageId, revisionId: rev.revision_id };
+  return rev;
 }
 
+// Two ready revisions build on the approved one. The page of one is loaded while it is still decidable; its sibling is then
+// approved, so the click is refused as stale (412). After Reload the revision is out of date and offers no Approve: the page says
+// why and the way on (REC-AUDIT-005 db-gates-1#5; an out-of-date revision has had no Approve button since 0109).
 test("UI-STATES 3 superseded scope and stale decision", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES stale project", ["reviewer"]);
-  const { packageId, revisionId } = await supersededPair(harness, project);
+  const first = await harness.approvedRevision(project, "reviewer", content("UI-STATES approved"));
+  const packageId = first.packageId;
+  const pending = await readyOn(harness, packageId, first.revisionId, "UI-STATES superseded");
+  const sibling = await readyOn(harness, packageId, first.revisionId, "UI-STATES sibling");
   await harness.signInAs("approver");
-  await page.goto(`/projects/${project}/packages/${packageId}`);
-  await expect(page.getByText("(out of date: superseded scope)")).toBeVisible();
-  await harness.shot(page, "package-out-of-date");
-  await page.goto(`/projects/${project}/packages/${packageId}/revisions/${revisionId}`);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Out of date (superseded scope: its predecessor is no longer the current approved revision)");
-  await harness.shot(page, "revision-out-of-date");
+  await page.goto(`/projects/${project}/packages/${packageId}/revisions/${pending.revision_id}`);
   await page.getByLabel("Gate 1 rationale (one line)").fill("state evidence");
+  await harness.rpc("gate1_approve", { p_revision: sibling.revision_id, p_subject_sha256: sibling.content_sha256, p_actor: harness.id("approver"), p_request_id: rid(), p_override: null, p_rationale: "sibling first" });
   const a = await harness.act(page, page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ }));
   await expect(page.getByText("Decision refused — your view is out of date.")).toBeVisible();
   await expect(page.getByText("Nothing was substituted.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload the current subject" })).toBeVisible();
   await harness.focusReturned(page, a, "approve a stale subject", "Not approved: your view is out of date (see below).");
   await harness.shot(page, "stale-decision-refused");
+  await page.getByRole("button", { name: "Reload the current subject" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Out of date (superseded scope: its predecessor is no longer the current approved revision)");
+  await expect(page.getByText("This revision cannot be approved: it builds on a revision that is no longer the current approved one.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Approve this content/ })).toHaveCount(0);
+  await harness.shot(page, "revision-out-of-date");
+  await page.goto(`/projects/${project}/packages/${packageId}`);
+  await expect(page.getByText("(out of date: superseded scope)")).toBeVisible();
+  await harness.shot(page, "package-out-of-date");
 });
 
 test("UI-STATES 4 missing attribution", async ({ page, harness }) => {

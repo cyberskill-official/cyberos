@@ -34,6 +34,8 @@ export type InferenceRequestResult = {
   status: "queued" | "refused"; reason: RefusalReason | null; job_id: string;
   request: Record<string, unknown>; request_sha256: string;
   allowance: { cap_usd: string; reset_period: string; period: string; reserved_usd: string; settled_usd: string };
+  /** The pause reason in force when a 'paused' refusal was made, else null (0109); absent from a response logged before 0109. */
+  paused_reason?: string | null;
 };
 export const createInferenceRequest = (db: SupabaseClient, a: { conversationId: string; profileId: string | null; operation: string; promptVersion: string; actorId: string; requestId: string }) =>
   call<InferenceRequestResult>(db, "create_inference_request", { p_conversation: a.conversationId, p_profile: a.profileId, p_operation: a.operation, p_prompt_version: a.promptVersion, p_actor: a.actorId, p_request_id: a.requestId });

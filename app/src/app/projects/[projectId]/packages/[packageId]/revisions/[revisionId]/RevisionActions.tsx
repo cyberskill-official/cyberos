@@ -25,7 +25,7 @@ export type RevisionView = {
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
 };
 
-export function RevisionActions({ projectId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
+export function RevisionActions({ projectId, packageId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
   const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
   const [human, setHuman] = useState(actorId); const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
@@ -68,7 +68,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const reviewOverride = last(onSubject.filter((o) => o.rule_id === "C-11"));
   const readinessOverride = last(onSubject.filter((o) => o.rule_id === "C-10"));
   const needsReview = v.actor_contributed && !reviewedByOther;
-  const decidable = rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null);
+  // an out-of-date revision is refused by gate1_approve through the same revision_out_of_date (0109), so it offers no Approve: the
+  // panel says why and the way on instead (spec section 13 "reconciled resubmission path shown"; REC-AUDIT-005 db-gates-1#5)
+  const decidable = !rev.out_of_date && (rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null));
   // a draft the approver contributed to with no review by another member needs the readiness condition and the review overridden,
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
@@ -131,6 +133,8 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
             {twoOverrides && <small> This verdict would need two overrides, of the readiness condition and of the review by another member, and a verdict names one.
               To go on, make a new revision that can be marked ready, or ask S to appoint another approver.</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
+        {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
+          To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
         {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>

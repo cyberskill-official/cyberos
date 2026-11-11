@@ -118,6 +118,21 @@ describe("T-GUI03-03 authorization and progress", () => {
     expect(await rpc("current_authorization", [pkg])).toBe("active");
     expect((await db.query<{ n: number }>(`select count(*)::int as n from authorizations where package_id = $1`, [pkg])).rows[0].n).toBe(3);
   });
+  // REC-AUDIT-005 db-gates-1#2 (0109): progress names a revision of its own package. A revision of another package (here, of another
+  // project) was linked and showed in that revision's trace and task bundles; an unknown id was an untagged foreign-key error (500).
+  it("progress citing a revision of another package or an unknown revision is NOT_FOUND and records nothing; a non-member still gets NOT_FOUND first", async () => {
+    const other = (await db.query<{ id: string }>(`insert into projects (name, created_by) values ('Other project', $1) returning id`, [U.stephen])).rows[0].id;
+    await db.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $2)`, [other, U.stephen]);
+    await db.query(`insert into approver_assignments (project_id, user_id, created_by) values ($1, $2, $2)`, [other, U.stephen]);
+    const otherPkg = (await rpc("create_package", [other, "Other package", U.stephen, randomUUID()])).package_id;
+    const foreign = (await rpc("create_revision", [otherPkg, null, content(), U.stephen, randomUUID()])).revision_id;
+    const before = (await db.query<{ n: number }>(`select count(*)::int as n from progress_reports`)).rows[0].n;
+    await expect(rpc("report_progress", [pkg, foreign, "T-GUI01-03", "in progress", "x", U.demo, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("report_progress", [pkg, randomUUID(), "T-GUI01-03", "in progress", "x", U.demo, randomUUID()])).rejects.toThrow(/ERR_NOT_FOUND/);
+    await expect(rpc("report_progress", [pkg, foreign, "T-GUI01-03", "in progress", "x", U.outsider, randomUUID()])).rejects.toThrow(/^ERR_NOT_FOUND$/);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from progress_reports`)).rows[0].n).toBe(before);
+    expect((await rpc("report_progress", [pkg, null, "T-GUI01-03", "in progress", "no revision named", U.demo, randomUUID()])).status).toBe("reported");
+  });
 });
 
 // REC-AUDIT-004 F-023: the two AC-10 cases plan section 6 row 10 names beside approver contribution and unresolved attribution.

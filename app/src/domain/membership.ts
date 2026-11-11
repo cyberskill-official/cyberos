@@ -33,6 +33,13 @@ export type FirstOwnerResult =
 export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: string; configuredEmail: string | null }) =>
   call<FirstOwnerResult>(db, "first_owner", { p_actor: a.userId, p_request_id: a.requestId, p_configured_email: a.configuredEmail });
 
+// Later organization admins (REQ-DIST-07 "later owners are appointed only through the GUI by S"; REC-AUDIT-005 db-gates-1#11;
+// migration 0109): S appoints an admitted user as S or ends a current S's role; the last current S cannot be ended.
+export const appointOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "appointed" | "unchanged"; user_id: string; org_admin_id?: string }>(db, "appoint_org_admin", { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+export const endOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
+  call<{ status: "ended" | "unchanged"; user_id: string }>(db, "end_org_admin", { p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+
 export const createProject = (db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
   call<{ status: "created"; project_id: string; approver_id: string }>(db, "create_project", { p_name: a.name, p_approver: a.approverId, p_actor: a.actorId, p_request_id: a.requestId });
 

@@ -130,6 +130,18 @@ describe("cancel and one request in flight (REQ-AI-09, REQ-AI-10)", () => {
     await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]);
     expect((await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).status).toBe("queued");
   });
+  // REC-AUDIT-005 db-gates-2#5 (0109; spec.md:247 "with reason"): the refusal carries the pause reason in force when it was refused,
+  // so a page opened before the pause shows that reason, not the settings it read at load (or "no reason given")
+  it("a refusal for a pause carries the pause's reason; any other answer carries none", async () => {
+    const conv = await newConv();
+    await rpc("set_ai_pause", [project, true, "budget review", U.stephen, randomUUID()]);
+    try {
+      expect(await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()])).toMatchObject({ status: "refused", reason: "paused", paused_reason: "budget review" });
+    } finally { await rpc("set_ai_pause", [project, false, null, U.stephen, randomUUID()]); }
+    const q = await rpc("create_inference_request", [conv, profile, "discovery.propose", "gen-draft-v1", U.demo, randomUUID()]);
+    expect(q).toMatchObject({ status: "queued", paused_reason: null }); expect(q).toHaveProperty("paused_reason");
+    await rpc("cancel_inference_job", [q.job_id, U.demo, randomUUID()]);
+  });
 });
 
 // REQ-AI-13, AC-57 (plan §6 row 57; T-STATE01-03, DEC-251): the conditions a request met when it was created (AI not paused, its

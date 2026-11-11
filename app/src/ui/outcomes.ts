@@ -15,6 +15,12 @@ export function aiRefusalText(reason: AiReason | string, pausedReason: string | 
   return null;
 }
 
+/** The pause reason for a refused request's sentence: the one the refusal carries (create_inference_request, 0109), the reason in
+ *  force when it was refused, null included; only a response logged before 0109, which has no such key, falls back to the reason
+ *  the page read at load (REC-AUDIT-005 db-gates-2#5). */
+export const refusalPausedReason = (r: { paused_reason?: string | null }, atLoad: string | null): string | null =>
+  "paused_reason" in r ? (r.paused_reason ?? null) : atLoad;
+
 /** The discovery screen's AI banner from the project's settings row and its profiles (project_profiles_view; null when that read
  *  failed). create_inference_request decides (inference_request_refusal, 0100/0105); this only mirrors its order for the request the
  *  screen sends, which names no profile so the project's default is used: paused first, then no enabled default profile. A failed

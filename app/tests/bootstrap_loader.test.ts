@@ -286,6 +286,17 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-05T06:00:00.000Z");
   });
 
+  // REC-AUDIT-005 db-gates-1#0 (0109): the loader writes packages and no authorization row; such a package is active, the state
+  // create_package writes, for every reader (it read as nothing: an empty "Authorization:", a Resume button, a paused handoff panel)
+  it("a loaded package, which has no authorization row, reads as active", async () => {
+    const pkgs = (await db.query<{ id: string }>(`select p.id from packages p join projects j on j.id = p.project_id where j.name = 'SYNTHETIC seed project'`)).rows;
+    expect(pkgs.length).toBeGreaterThan(0);
+    for (const { id } of pkgs) {
+      expect(await count("authorizations where package_id = $1", [id])).toBe(0);
+      expect((await db.query<{ r: Json }>(`select package_view($1, $2) as r`, [id, U.stephen])).rows[0].r).toMatchObject({ authorization: "active" });
+    }
+  });
+
   it("the same bundle again is a safe retry; another bundle after a load is refused", async () => {
     const before = await count("decisions");
     expect(await load(bundle())).toMatchObject({ status: "already-loaded" });

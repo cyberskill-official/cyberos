@@ -23,7 +23,7 @@ import { MIRROR_CALL_TIMEOUT_MS, MIRROR_STORE, type MirrorStore } from "./mirror
 export const EXPORT_FORMAT = "cyberos/export/v1";
 export const EXPORTS_PREFIX = "exports/";
 /** The newest migration this code exports (tests/logical_export.test.ts fails when a newer migration is added without it). */
-export const SCHEMA_MIGRATION = "0108";
+export const SCHEMA_MIGRATION = "0109";
 /** The job's own deadline, below the route's 800 s function limit; the export stops before writing its manifest past it. */
 export const EXPORT_DEADLINE_MS = 600_000;
 /** Above this many bytes per export a warning alert asks the operators to plan a larger runner. The snapshot is one jsonb value

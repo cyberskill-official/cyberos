@@ -16,7 +16,7 @@ describe("org-admin guide describes the real controls (audit4-F054)", () => {
     expect(guide).toContain("Home > Organization administration (`/admin`)");
     expect(existsSync(join(__dirname, "..", "src", "app", "admin", "page.tsx"))).toBe(true);
     const admin = src("admin/AdminActions.tsx") + src("admin/page.tsx");
-    for (const control of ["Admit", "Create project", "Appoint approver", "Designate evidence reviewer", "Grant override right", "Revoke override right", "Add member", "Remove", "Pause AI", "Resume AI", "Revoke attestation"]) {
+    for (const control of ["Admit", "Create project", "Appoint approver", "Designate evidence reviewer", "Grant override right", "Revoke override right", "Appoint as organization admin", "End organization admin role", "Add member", "Remove", "Pause AI", "Resume AI", "Revoke attestation"]) {
       expect(guide, `guide names ${control}`).toContain(`"${control}"`);
       expect(admin, `page has ${control}`).toContain(control);
     }
