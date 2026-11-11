@@ -21,6 +21,7 @@ vi.mock("@/db/server", () => {
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
+import ProjectPage from "@/app/projects/[projectId]/page";
 import { GET as getDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -67,5 +68,17 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
     expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: "not-a-uuid" })))).status).toBe(404);
     broken.table = "drafts";
     expect((await res(getDraft(req("GET"), ctx({ projectId: state.project, draftId: draft })))).status).toBe(500);
+  });
+});
+
+describe("a failed view read reaches the error boundary; a malformed id is 404 (ui-server-1 #2)", () => {
+  it("the page throws to app/error.tsx (retry and a way home) instead of a bare 'Something went wrong.' with 200", async () => {
+    as(U.demo);
+    broken.rpc = "project_view";
+    await expect(render(ProjectPage(p({ projectId: state.project })))).rejects.toThrow("page view read failed");
+  });
+  it("a project id that is no UUID answers 404, like a missing one", async () => {
+    as(U.demo);
+    expect((await render(ProjectPage(p({ projectId: "not-a-uuid" })))).digest).toBe(NOT_FOUND);
   });
 });
