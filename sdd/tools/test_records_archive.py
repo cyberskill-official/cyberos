@@ -138,6 +138,18 @@ class Archive(unittest.TestCase):
         self.assertIn("FAIL — the archived rows and the live rows are not the rows there were before, in order", out)
         self.assertIn("restore the written files with git", out)
 
+    def test_a_run_stopped_between_writes_names_each_written_path(self):   # REC-AUDIT-005 tools-ci-2#1
+        real = Path.write_bytes
+        def failing(p, data):
+            if p.name == "progress.md": raise OSError("disk full")
+            return real(p, data)
+        with mock.patch.object(Path, "write_bytes", failing): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL — stopped while writing sdd/records/progress.md (OSError: disk full)", out)
+        self.assertIn("restore the written files with git before anything else", out)
+        # new files are removed (MANIFEST.md too on a first archive), files that existed are checked out
+        self.assertIn("  rm sdd/records/archive/progress-2026-08.md\n  rm sdd/records/archive/MANIFEST.md\n  git checkout -- sdd/records/progress.md\n", out)
+
     def test_month_not_first_and_existing_archive_refused(self):
         self.refused("progress", "--month", "2026-09", "--actor", ACTOR, needle=r"PRG-001 \(2026-08\) comes before")
         self.arch.mkdir(); (self.arch / "progress-2026-08.md").write_text("x\n")

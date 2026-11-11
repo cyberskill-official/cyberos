@@ -18,7 +18,8 @@
 A refusal exits 2 and writes nothing. Otherwise the archive file is written, its MANIFEST.md row appended (the file
 is created when absent) and the live file changed; then everything is re-read and verified: every manifest row's file
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
-there were before, in order. A failed verification exits 1 (restore the files with git). --dry-run runs the same
+there were before, in order. A failed verification exits 1 (restore the files with git), and so does a run stopped
+between writes, naming each path written (git checkout -- for a file that existed, rm for a new one). --dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
@@ -208,8 +209,17 @@ def main(argv=None, root=None, now=None):
     if problems: return 2
     print("\n".join(summary))
     if a.dry_run: print("dry run: the plan verifies in memory; nothing written"); return 0
-    for path, text in planned.items():   # archive file, then MANIFEST.md, then the live file
-        path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(text.encode("utf-8"))
+    rel = lambda p: p.relative_to(root).as_posix()
+    existed, touched = {p for p in planned if p.exists()}, []
+    try:
+        for path, text in planned.items():   # archive file, then MANIFEST.md, then the live file
+            touched.append(path)   # before the write: a write that raises can leave the file cut short
+            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(text.encode("utf-8"))
+    except BaseException as e:   # REC-AUDIT-005 tools-ci-2#1: a run stopped between writes names its way out
+        print(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e}); the records are half moved", file=sys.stderr)
+        print("restore the written files with git before anything else:", file=sys.stderr)
+        for p in touched: print(f"  git checkout -- {rel(p)}" if p in existed else f"  rm {rel(p)}", file=sys.stderr)
+        return 1
     failed = check({})
     for x in failed: print("FAIL —", x, file=sys.stderr)
     if failed: print("restore the written files with git before anything else", file=sys.stderr); return 1
