@@ -13,7 +13,8 @@ export type HandoffSource = {
   gate1: { decision_id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: unknown } | null;
   handoffs: Array<{ id: string; revision_id: string; task_ids: string[]; base_ref: string; patch_ref: string | null; from_agent: string | null; to_agent: string | null; by: string; at: string }>;
   submissions: Array<{ submission_id: string; delivery_id: string; delivery_title: string; version: number; revision_id: string; output_ref: string; tool_label: string | null; content_sha256: string; at: string; accepted: boolean }>;
-  open_findings: Array<{ finding_id: string; code: string; severity: string; criterion_id: string | null; text: string; submission_id: string; version: number; delivery_title: string }>;
+  open_findings: Array<{ finding_id: string; code: string; severity: string; criterion_id: string | null; text: string; submission_id: string; version: number; delivery_title: string;
+    accepted: boolean; is_latest: boolean }>;
   progress: Array<{ task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
 };
 export type HandoffInput = { taskIds: string[]; baseRef: string; patchRef: string | null; fromAgent: string | null; toAgent: string | null; previousId: string | null; appOrigin?: string };
@@ -64,7 +65,7 @@ export function renderHandoff(src: HandoffSource, i: HandoffInput): { checkpoint
     ...(src.handoffs.length ? src.handoffs.map((h) => `- Handoff ${h.id} by ${inline(h.by)} at ${inline(h.at)}: tasks ${h.task_ids.map(inline).join(", ")}; base \`${inline(h.base_ref).replace(/`/g, "'")}\`${h.patch_ref ? `; work \`${inline(h.patch_ref).replace(/`/g, "'")}\`` : ""}${h.from_agent ? `; from ${inline(h.from_agent)}` : ""}${h.to_agent ? ` to ${inline(h.to_agent)}` : ""}`) : ["- No earlier handoff."]),
     ...src.submissions.map((s) => `- Delivered: ${inline(s.delivery_title)} v${s.version} — output \`${inline(s.output_ref).replace(/`/g, "'")}\`${s.tool_label ? ` via ${inline(s.tool_label)}` : ""}${s.accepted ? " — ACCEPTED at Gate 2" : " — not accepted"}${s.revision_id !== src.revision.id ? " (earlier revision)" : ""}`),
     ...progress.map((p) => `- Progress (${inline(p.status)})${p.task_ref ? ` ${inline(p.task_ref)}` : ""} by ${inline(p.by)}${p.note ? `: ${inline(p.note)}` : ""}`), "",
-    "## Open findings", "", ...(src.open_findings.length ? src.open_findings.map((f) => `- ${f.code} [${f.severity}${f.criterion_id ? `, ${inline(f.criterion_id)}` : ""}] on ${inline(f.delivery_title)} v${f.version}: ${inline(f.text)}`) : ["- None open."]), "",
+    "## Open findings", "", ...(src.open_findings.length ? src.open_findings.map((f) => `- ${f.code} [${f.severity}${f.criterion_id ? `, ${inline(f.criterion_id)}` : ""}] on ${inline(f.delivery_title)} v${f.version}${f.accepted ? " (accepted version)" : f.is_latest ? "" : " (earlier version)"}: ${inline(f.text)}`) : ["- None open."]), "",
     "## What to return", "", `Submit through the CyberOS result form: ${resultForm}`, "", ...checkpoint.expectedReturn.fields.map((x) => `- ${x}`), "",
     `## Result file (${RESULT_FILE})`, "",
     `When the work is done, write \`${RESULT_FILE}\` (schema ${RESULT_SCHEMA}) at the root of your working tree. The person imports it into the result form, checks every field, attaches any files it names and submits under their own account; the file submits nothing and gives you no credential.`, "",

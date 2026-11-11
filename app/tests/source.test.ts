@@ -110,4 +110,19 @@ describe("AC-32/33 contract, run manifest and proof records", () => {
     expect(inv.find((x: any) => x.unit.endsWith("0001_schema_v0_people_and_drafts.sql"))).toMatchObject({ eligibility: "ineligible", last_proof: { verdict: "fail" }, versions: 3 });
     expect((await db.query<{ n: number }>(`select count(*)::int as n from proofs`)).rows[0].n).toBe(2);   // history retained
   });
+  // REC-AUDIT-005 db-source-adapters-1#5+6 (REQ-SRC-03; 0109): each unit links its last proof and its current eligibility
+  it("a re-recorded unit keeps its last proof; a failing proof leaves a retired or unavailable unit as it was", async () => {
+    const find = async (u: string) => (await rpc("coverage_inventory", [project, U.stephen])).find((x: any) => x.unit === u);
+    const unit = "app/supabase/migrations/0001_schema_v0_people_and_drafts.sql";
+    const before = await find(unit);
+    await rpc("record_coverage_unit", [project, unit, "generated", "rationale edited after the proofs", "{}", "eligible", U.stephen, randomUUID()]);
+    expect(await find(unit)).toMatchObject({ rationale: "rationale edited after the proofs", eligibility: "eligible", last_proof: before.last_proof });
+    for (const e of ["retired", "unavailable"]) {
+      const u = `app/src/${e}-unit.ts`;
+      await rpc("record_coverage_unit", [project, u, "generated", `${e} on purpose`, "{}", e, U.stephen, randomUUID()]);
+      const r = await run({ kind: "repair", results: results("fail") }, U.demo);
+      await rpc("record_proof", [r.run_manifest_id, "fail", "repair failed", JSON.stringify([u]), U.stephen, randomUUID()]);
+      expect(await find(u), e).toMatchObject({ eligibility: e, last_proof: { verdict: "fail" } });
+    }
+  });
 });

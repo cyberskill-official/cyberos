@@ -15,7 +15,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
   declarations: Array<{ email: string; role: string; agent_label: string | null }>;
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
-  criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; is_latest: boolean;
+  criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
   generated_scope: GeneratedScopeContext;
@@ -112,15 +112,17 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}){r.output_commit ? ` for ${r.output_commit}` : ""}, recorded by {r.recorded_by}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by the evidence reviewer {r.proof.assessor} ({when(r.proof.at)})</> : <em>no proof by the evidence reviewer yet</em>}
               {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} />}</li>))}</ul></>}
-          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {s.reviews.length === 0 ? <em>required — the approver contributed to this delivery</em>
+          {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present) */}
+          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {!s.review_present ? <em>required — the approver contributed to this delivery
+            {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} />}
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} attachments={s.evidence} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             assessmentRefusal={s.assessment_refusal}
             isApprover={v.is_approver} canAccept={v.is_approver && decidable}
-            needsReview={s.approver_contributed && !v.is_approver && s.reviews.length === 0 && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
+            needsReview={s.approver_contributed && !v.is_approver && !s.review_present && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
-            reviewRequired={s.approver_contributed && s.reviews.length === 0} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
+            reviewRequired={s.approver_contributed && !s.review_present} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
           {s.note && <p><small>Note: {s.note}</small></p>}
         </Panel>);

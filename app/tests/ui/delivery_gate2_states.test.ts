@@ -121,3 +121,27 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
     expect(SRC).toMatch(/: toState \? `State \$\{toState\}\.`\s*: reviewRequired && reviewOverride === null \?/);
   });
 });
+
+// REC-AUDIT-005 db-delivery-1#10 (C-11; 0109 review_present): the review Gate 2 counts is one by someone other than the current
+// approver. A member who reviewed and was then appointed approver is told the review is still required, and another member is
+// offered the review form.
+describe("the own-contribution review the page shows is the one Gate 2 counts (db-delivery-1#10)", () => {
+  it("after the reviewer is appointed approver, the page says the review is required and offers it to another member", async () => {
+    const pkg = (await q("create_package", [state.project, "Reviewer appointed", U.stephen, rid()])).package_id;
+    const r = await approved(pkg, null, "v1");
+    const s = await submit(pkg, null, r, "commit reviewed then appointed", [{ human_id: U.stephen, role: "contributor" }, { human_id: U.demo, role: "contributor" }]);
+    await satisfied(s);
+    await q("record_submission_review", [s.submission_id, s.content_sha256, "read the diff", U.demo, rid()]);
+    await q("appoint_approver", [state.project, U.demo, U.stephen, rid()]);
+    try {
+      as(U.demo);
+      const html = await deliveryPage(pkg, s.delivery_id);
+      expect(html).toContain("required — the approver contributed to this delivery");
+      as(U.stephen);
+      expect(await deliveryPage(pkg, s.delivery_id)).toContain("Record review");
+    } finally {
+      as(U.stephen);
+      await q("appoint_approver", [state.project, U.stephen, U.stephen, rid()]);
+    }
+  });
+});

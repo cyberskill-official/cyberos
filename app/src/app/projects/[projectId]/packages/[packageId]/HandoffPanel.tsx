@@ -15,6 +15,10 @@ type Task = { id: string; title?: string; text?: string };
 export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { revisionId: string | null; tasks: Task[]; handoffs: HandoffRow[]; authorization: string }) {
   const [sel, setSel] = useState<string[]>([]); const [base, setBase] = useState(""); const [patch, setPatch] = useState("");
   const [from, setFrom] = useState(""); const [to, setTo] = useState(""); const [prev, setPrev] = useState(handoffs[0]?.id ?? "");
+  // after an export refreshes the list, "continues" defaults to the newest handoff again: a chain never forks (REQ-HND-02; the server
+  // refuses a second continuation, 0109). Reset during render, not by remounting, so the panel keeps its status and focus.
+  const [seen, setSeen] = useState(handoffs[0]?.id);
+  if (handoffs[0]?.id !== seen) { setSeen(handoffs[0]?.id); setPrev(handoffs[0]?.id ?? ""); }
   const { run, guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const create = () => run({ url: `/api/v1/revisions/${revisionId}/handoffs`, body: { taskIds: sel, baseRef: base, patchRef: patch || null, fromAgent: from || null, toAgent: to || null, previousId: prev || null } },
     (r) => `Handoff exported (${r.data.files} files). Download it below.`, { lead: "Not exported: " });

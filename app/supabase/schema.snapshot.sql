@@ -390,6 +390,7 @@ CREATE TABLE public.decisions (
   submission_id uuid,
   generated_scope jsonb,
   rationale text,
+  CONSTRAINT decisions_gate2_is_acceptance CHECK (((gate <> 2) OR (verdict = 'accept'::text))) NOT VALID,
   CONSTRAINT decisions_gate2_names_submission CHECK (((gate = 1) OR (submission_id IS NOT NULL))),
   CONSTRAINT decisions_gate2_states_generated_scope CHECK (((gate <> 2) OR ((generated_scope IS NOT NULL) AND (COALESCE(jsonb_typeof((generated_scope -> 'applies'::text)), ''::text) = 'boolean'::text) AND (COALESCE((generated_scope ->> 'coverage_version'::text), ''::text) ~ '^[0-9a-f]{64}$'::text) AND (COALESCE((generated_scope ->> 'condition'::text), ''::text) = ANY (ARRAY['proof'::text, 'not_applicable'::text, 'overridden'::text])) AND (((generated_scope ->> 'condition'::text) = 'not_applicable'::text) = (NOT ((generated_scope ->> 'applies'::text))::boolean)) AND (((generated_scope ->> 'condition'::text) <> 'overridden'::text) OR (override_id IS NOT NULL))))) NOT VALID,
   CONSTRAINT decisions_gate_check CHECK ((gate = ANY (ARRAY[1, 2]))),
@@ -1770,7 +1771,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (219 names, 219 signatures): final definitions after all migrations
+-- Functions (220 names, 220 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -3529,6 +3530,7 @@ begin
                                        from finding_resolutions fr where fr.finding_id = fi.id), '[]'::jsonb)) order by fi.seq)
                           from findings fi where fi.submission_id = s.id), '[]'::jsonb),
         'approver_contributed', approver_contributed_to(s.id),
+        'review_present', own_review_present(s.id),   -- 0109: the review Gate 2 counts (C-11)
         'reviews', coalesce((select jsonb_agg(jsonb_build_object('reviewer', (select email from users where id = sr.reviewer_id), 'examined', sr.examined, 'at', sr.created_at,
                           'subject_sha256', sr.subject_sha256) order by sr.created_at) from submission_reviews sr where sr.submission_id = s.id), '[]'::jsonb),
         'decision', (select jsonb_build_object('id', d.id, 'verdict', d.verdict, 'actor', (select email from users where id = d.actor_id), 'decided_at', d.decided_at,
@@ -4197,7 +4199,7 @@ begin
   -- The cited override, if any, must sit on this exact delivered version and name a rule Gate 2 checks (C-11 review, C-12 evidence).
   if p_override is not null then v_rule := gate_override_rule(p_override, 'delivery', p_submission, s.content_sha256, array['C-11', 'C-12']); end if;
   if v_rule is distinct from 'C-11' and approver_contributed_to(p_submission)
-     and not exists (select 1 from submission_reviews r where r.submission_id = p_submission and r.subject_sha256 = s.content_sha256 and r.reviewer_id <> p_actor) then
+     and not own_review_present(p_submission) then   -- 0109: the acting approver is the current approver here
     raise exception 'ERR_UNPROCESSABLE: review required — the approver contributed to this delivery (C-11, U-06 A)' using errcode = 'P0001';
   end if;
   -- AC-42: the decision states generated scope. Silence, a missing coverage-inventory version, a stale version (the inventory was
@@ -4469,7 +4471,9 @@ begin
                 'accepted', exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2 and d.verdict = 'accept')) order by s.created_at)
                 from submissions s join deliveries dl on dl.id = s.delivery_id where s.package_id = p.id), '[]'::jsonb),
     'open_findings', coalesce((select jsonb_agg(jsonb_build_object('finding_id', f.id, 'code', 'F-' || f.seq, 'severity', f.severity, 'criterion_id', f.criterion_id, 'text', f.text,
-                'submission_id', f.submission_id, 'version', s.version, 'delivery_title', dl.title) order by f.created_at)
+                'submission_id', f.submission_id, 'version', s.version, 'delivery_title', dl.title,
+                'accepted', exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2 and d.verdict = 'accept'),   -- 0109
+                'is_latest', s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)) order by f.created_at)
                 from findings f join submissions s on s.id = f.submission_id join deliveries dl on dl.id = s.delivery_id
                 where s.package_id = p.id and finding_status(f.id) = 'open'), '[]'::jsonb),
     'progress', coalesce((select jsonb_agg(jsonb_build_object('task_ref', pr.task_ref, 'status', pr.status, 'note', pr.note, 'by', (select email from users where id = pr.created_by), 'at', pr.created_at) order by pr.created_at)
@@ -5169,6 +5173,18 @@ AS $function$
 begin raise exception 'ERR_FORBIDDEN: overrides are append-only (C-32)' using errcode = 'P0001'; end $function$;
 GRANT EXECUTE ON FUNCTION public.overrides_immutable() TO service_role;
 
+-- own_review_present
+CREATE OR REPLACE FUNCTION public.own_review_present(p_submission uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (select 1 from submissions s join submission_reviews r on r.submission_id = s.id and r.subject_sha256 = s.content_sha256
+                 where s.id = p_submission and not is_current_approver(s.project_id, r.reviewer_id));
+$function$;
+GRANT EXECUTE ON FUNCTION public.own_review_present(p_submission uuid) TO service_role;
+
 -- own_upload
 CREATE OR REPLACE FUNCTION public.own_upload(p_upload uuid, p_actor uuid, p_lock boolean)
  RETURNS object_uploads
@@ -5840,8 +5856,10 @@ begin
      and (select classification from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1) = 'generated' then
     raise exception 'ERR_FORBIDDEN: only the approver takes a unit out of generated scope (REQ-SRC-08)' using errcode = 'P0001';
   end if;
-  insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, created_by)
-    values (p_project, p_unit, p_classification, p_rationale, coalesce(p_provenance, '{}'::jsonb), coalesce(p_eligibility, 'eligible'), p_actor) returning id into v_id;
+  insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by)
+    values (p_project, p_unit, p_classification, p_rationale, coalesce(p_provenance, '{}'::jsonb), coalesce(p_eligibility, 'eligible'),
+            -- 0109 (REQ-SRC-03): the unit keeps its last proof link; read after the coverage lock, from its current version
+            (select last_proof_id from coverage_units where project_id = p_project and unit = p_unit order by seq desc limit 1), p_actor) returning id into v_id;
   return log_and_return(p_request_id, 'record_coverage_unit', p_actor, jsonb_build_object('status', 'recorded', 'coverage_unit_id', v_id));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.record_coverage_unit(p_project uuid, p_unit text, p_classification text, p_rationale text, p_provenance jsonb, p_eligibility text, p_actor uuid, p_request_id uuid) TO service_role;
@@ -5906,6 +5924,9 @@ begin
   if p_previous is not null then
     select * into v_prev from handoffs where id = p_previous;
     if not found or v_prev.package_id <> r.package_id then raise exception 'ERR_UNPROCESSABLE: the previous handoff must belong to this package' using errcode = 'P0001'; end if;
+    if exists (select 1 from handoffs where previous_id = p_previous) then   -- 0109: a chain never forks (REQ-HND-02)
+      raise exception 'ERR_STALE: a later handoff already continues from this one; continue from the latest' using errcode = 'P0001';
+    end if;
   end if;
   if jsonb_typeof(p_checkpoint) is distinct from 'object' then raise exception 'ERR_UNPROCESSABLE: checkpoint must be an object' using errcode = 'P0001'; end if;
   if jsonb_typeof(p_files) is distinct from 'array' or jsonb_array_length(p_files) = 0 then raise exception 'ERR_UNPROCESSABLE: files must be a non-empty array' using errcode = 'P0001'; end if;
@@ -6201,7 +6222,7 @@ begin
     select * into v_cu from coverage_units where project_id = v_project and unit = u order by seq desc limit 1;
     if found then   -- new version of the unit pointing at this proof; history retained
       insert into coverage_units (project_id, unit, classification, rationale, provenance, eligibility, last_proof_id, created_by)
-        values (v_project, u, v_cu.classification, v_cu.rationale, v_cu.provenance || jsonb_build_object('run_manifest_id', p_run), case when p_verdict = 'pass' then v_cu.eligibility else 'ineligible' end, v_id, p_actor);
+        values (v_project, u, v_cu.classification, v_cu.rationale, v_cu.provenance || jsonb_build_object('run_manifest_id', p_run), case when p_verdict = 'pass' or v_cu.eligibility in ('retired', 'unavailable') then v_cu.eligibility else 'ineligible' end /* 0109 */, v_id, p_actor);
     end if;
   end loop;
   return log_and_return(p_request_id, 'record_proof', p_actor, jsonb_build_object('status', p_verdict, 'proof_id', v_id));
@@ -6613,7 +6634,7 @@ begin
            and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
            and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
            and jsonb_array_length(acceptance_blockers(s.id)) = 0
-           and (not approver_contributed_to(s.id) or exists (select 1 from submission_reviews r where r.submission_id = s.id and r.subject_sha256 = s.content_sha256))
+           and (not approver_contributed_to(s.id) or own_review_present(s.id))   -- 0109
         union all
         -- reviewer: latest submissions the approver contributed to, with no review yet (C-11 at Gate 2)
         select jsonb_build_object('kind', 'delivery_review_needed', 'label', 'Delivery review needed (approver contributed): ' || dl.title || ' — version ' || s.version,
@@ -6623,7 +6644,7 @@ begin
            and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
            and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
            and approver_contributed_to(s.id)
-           and not exists (select 1 from submission_reviews r where r.submission_id = s.id)
+           and not own_review_present(s.id)   -- 0109
         union all
         -- evidence reviewer: latest undecided submissions this actor may assess with a criterion not yet assessed (0084, AC-47)
         select jsonb_build_object('kind', 'assess', 'label', 'Awaiting your assessment (' || ua.n || ' of ' || cardinality(revision_criteria(s.revision_id))
@@ -7778,7 +7799,7 @@ begin
     'decision', case when v_dec.id is null then null else jsonb_build_object('id', v_dec.id, 'gate', v_dec.gate, 'verdict', v_dec.verdict,
                   'actor_id', v_dec.actor_id, 'decided_at', v_dec.decided_at, 'subject_sha256', v_dec.subject_sha256, 'override_id', v_dec.override_id,
                   'generated_scope', v_dec.generated_scope) end,
-    'accepted', v_dec.id is not null and v_dec.verdict = 'accept' and v_dec.subject_sha256 = s.content_sha256,
+    'accepted', v_dec.id is not null and v_dec.verdict = 'accept',   -- 0109: the predicate accepted_submissions uses
     'acceptance_blockers', acceptance_blockers(s.id));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.trace_submission(p_submission uuid, p_revision_sha256 text, p_tasks jsonb, p_task_ids jsonb) TO service_role;

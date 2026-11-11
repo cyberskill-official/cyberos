@@ -96,6 +96,32 @@ describe("Gate 2 — accept one exact delivery", () => {
     expect((await accept(s)).status).toBe("accepted");
   });
 
+  // REC-AUDIT-005 db-delivery-1#10 (C-11; 0109 own_review_present): the review Gate 2 counts is one by someone other than the current
+  // approver; the queues and the delivery view ask the same function as the gate
+  it("AC-10 at Gate 2: a member who reviewed and was then appointed approver is not offered the decision; another member is offered the review", async () => {
+    const s = await rpc("submit_delivery", [pkg, null, "Reviewer becomes approver", rev.revision_id, rev.content_sha256, "commit reviewer becomes approver", null, null,
+      JSON.stringify([{ human_id: U.stephen, role: "contributor" }, { human_id: U.demo, role: "contributor" }]), ev, null, U.demo, randomUUID()]);
+    await assessAll(s);
+    await rpc("record_submission_review", [s.submission_id, s.content_sha256, "read the diff", U.demo, randomUUID()]);
+    const items = async (who: string, kind: string) =>
+      (await rpc("resume_view", [who])).projects[0].waiting.filter((w: any) => w.kind === kind && w.href.endsWith(`/deliveries/${s.delivery_id}`));
+    expect(await items(U.stephen, "accept")).toHaveLength(1);              // S approver: the demo member's review counts
+    await rpc("appoint_approver", [project, U.demo, U.stephen, randomUUID()]);
+    try {
+      expect(await rpc("own_review_present", [s.submission_id])).toBe(false);
+      expect(await items(U.demo, "accept")).toEqual([]);
+      expect(await items(R, "delivery_review_needed")).toHaveLength(1);
+      expect((await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0]).toMatchObject({ approver_contributed: true, review_present: false });
+      await expect(accept(s, U.demo)).rejects.toThrow(/review required/);
+      await rpc("record_submission_review", [s.submission_id, s.content_sha256, "read the diff and the evidence", R, randomUUID()]);
+      expect(await items(R, "delivery_review_needed")).toEqual([]);
+      expect(await items(U.demo, "accept")).toHaveLength(1);
+      expect((await accept(s, U.demo)).status).toBe("accepted");
+    } finally {
+      await rpc("appoint_approver", [project, U.stephen, U.stephen, randomUUID()]);
+    }
+  });
+
   // REC-AUDIT-004 F-023: plan section 6 row 10 also names mere upload and AI-assisted contribution.
   it("AC-10 at Gate 2, mere upload does not trigger: the approver submits a delivery whose sole declared contributor is another member, and acceptance needs no review", async () => {
     const s = await rpc("submit_delivery", [pkg, null, "Uploaded by the approver", rev.revision_id, rev.content_sha256, "commit upload", null, null,
@@ -297,6 +323,11 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     await expect(db.query(`insert into decisions (project_id, package_id, revision_id, submission_id, gate, verdict, subject_sha256, actor_id, request_id, generated_scope)
       values ($1, $2, $3, $4, 2, 'accept', $5, $6, $7, $8)`, [project, gpkg, grev.revision_id, s.submission_id, s.content_sha256, U.stephen, randomUUID(),
       JSON.stringify({ applies: false, condition: "not_applicable" })])).rejects.toThrow(/decisions_gate2_states_generated_scope/);   // no inventory version
+    // REC-AUDIT-005 db-delivery-1#0 (DEC-144, 0109): the database records Gate 2 acceptance only, so a Gate 2 decision is an acceptance
+    await expect(db.query(`insert into decisions (project_id, package_id, revision_id, submission_id, gate, verdict, subject_sha256, actor_id, request_id, generated_scope)
+      values ($1, $2, $3, $4, 2, 'reject', $5, $6, $7, $8)`, [project, gpkg, grev.revision_id, s.submission_id, s.content_sha256, U.stephen, randomUUID(),
+      JSON.stringify({ applies: false, condition: "not_applicable", changed_units: ["app/src/hand/x.ts"], coverage_version: await version() })]))
+      .rejects.toThrow(/decisions_gate2_is_acceptance/);
   });
 
   it("race with a coverage reclassification: a decision citing the inventory before the reclassification is refused as stale; ordering decides", async () => {
