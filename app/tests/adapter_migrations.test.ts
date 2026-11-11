@@ -94,7 +94,7 @@ describe("AC-28 pins and detection: no automatic upgrade; unknown versions and f
 describe("AC-28 migration: dry-run, apply exactly that dry-run, rollback; failures change nothing", () => {
   it("a target version that is not shipped is refused; only the approver migrates", async () => {
     await expect(dry("9.9.9")).rejects.toThrow(/not shipped in this build/);
-    await expect(dry("0.2.0", U.demo)).rejects.toThrow(/FORBIDDEN/);
+    await expect(dry("0.2.0", U.demo)).rejects.toMatchObject({ code: "FORBIDDEN", message: "only the designated approver migrates project adapters" });
   });
 
   it("a failed dry-run (target output invalid) is recorded as failed; apply is refused; the configuration and projections continue", async () => {

@@ -160,6 +160,9 @@ describe("refusal messages (AC-55): one sentence saying what happened and what t
     // no remedy in the message: the code's what-to-do follows, once
     expect(refusalSentence(r(422, "UNPROCESSABLE", "finding 3 is already resolved; a resolution is never changed")))
       .toBe("Finding 3 is already resolved; a resolution is never changed; deal with what it names, then try again.");
+    // a FORBIDDEN reason is not followed by the approver/admin remedy, which names the wrong person for it (REC-AUDIT-005 domain-1#0)
+    expect(refusalSentence(r(403, "FORBIDDEN", "only the requester cancels its request")))
+      .toBe("Only the requester cancels its request; ask someone whose role allows it if this needs doing.");
   });
 
   it("the export-kind refusal shows no process id (review N1)", () => {

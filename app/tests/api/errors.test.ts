@@ -18,6 +18,11 @@ describe("untagged database errors are 500 without the raw text (audit4-F038)", 
     expect(fromPostgres({ message: "ERR_STALE: digest" })).toMatchObject({ code: "STALE" });
     expect(fromPostgres({ message: 'duplicate key value violates unique constraint "submissions_pkey"' })).not.toBeInstanceOf(DomainError);
   });
+  it("a FORBIDDEN keeps the database's reason; a bare tag keeps the code as its message (REC-AUDIT-005 domain-1#0)", () => {
+    expect(fromPostgres({ message: "ERR_FORBIDDEN: only the requester cancels its request" })).toMatchObject({ code: "FORBIDDEN", message: "only the requester cancels its request" });
+    expect(fromPostgres({ message: "ERR_FORBIDDEN" })).toMatchObject({ code: "FORBIDDEN", message: "FORBIDDEN" });
+    expect(fromPostgres({ message: "ERR_NOT_FOUND: no such job" })).toMatchObject({ code: "NOT_FOUND", message: "NOT_FOUND" });   // DEC-160: never a reason
+  });
   it("a route answering an untagged error returns 500 INTERNAL and does not echo the database text", async () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const r = await res(handle(async () => { throw fromPostgres({ message: 'column "secret_col" of relation "users" does not exist' }); }));

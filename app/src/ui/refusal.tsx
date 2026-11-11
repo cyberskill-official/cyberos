@@ -16,8 +16,9 @@ const SENTENCE: Record<string, [string, string]> = {
   UNAVAILABLE: ["The service is not available right now, for example during maintenance", "try again later"],
   INTERNAL: ["Something went wrong on the server", "try again, and tell your organization admin if it keeps happening"],
 };
-/** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields. */
-const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again" };
+/** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields; a 403 reason names the
+ *  role that may act, often not the approver or the admin. */
+const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what it names, then try again", FORBIDDEN: "ask someone whose role allows it if this needs doing" };
 /** One remedy (review N2): a server message that already says what to do gets no second one. It does when one of its
  *  ";"-separated clauses starts with an imperative of this list, or when it says who acts on each ("… resolves each"). Every
  *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot). */
