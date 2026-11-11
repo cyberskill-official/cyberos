@@ -36,9 +36,14 @@ const REFUSED: Record<RefusalReason, string> = {
 };
 export const refusedText = (reason: string | null): string => REFUSED[reason as RefusalReason] ?? "it was refused, so nothing was proposed";
 
-/** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final). */
-export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob }): Promise<boolean> {
+/** One poll of a followed job: the read goes through nextJob; true while it should be polled again (the read was not final).
+ *  A refusal of the read (the session ended, the membership ended: 4xx) is final: the job is no longer shown and `lost` says why.
+ *  A read that got no answer or a server error is polled again, and `contact` says whether the server answered, so the screen
+ *  does not say "waiting" with no sign that it lost contact (REC-AUDIT-005 db-discovery-ai-3#1). */
+export async function pollJob(jobId: string, d: { call: (url: string) => Promise<Resp>; setJob: SetJob; lost?: (r: Resp) => void; contact?: (answered: boolean) => void }): Promise<boolean> {
   const r = await d.call(`/api/v1/inference/jobs/${jobId}`);
+  if (r && !r.ok && r.status > 0 && r.status < 500) { d.lost?.(r); d.setJob(() => null); return false; }
+  d.contact?.(!!r?.ok);
   if (!r?.ok) return true;
   const v = r.data as JobView; d.setJob((cur) => nextJob(cur, v));
   return !FINAL.includes(v.state);
@@ -96,6 +101,8 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
   // source of what is shown about it, so a reload shows it again
   const [followed, setFollowed] = useState<{ id: string; mine: boolean } | null>(open && { id: open.id, mine: open.mine });
   const followedId = followed?.id ?? null;
+  // what the polls say of their own, in the job's status region: never an action's result, so no action's focus return is touched
+  const [pollNote, setPollNote] = useState<ReactNode>(null);
   const completedId = job?.state === "completed" ? job.job_id : null;
   // once per completed job: the id changes only on that transition; the callback is left out so a new function each render does not re-fire it
   // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on the transition to completed, not when the parent re-renders
@@ -113,7 +120,9 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     if (!followedId) return;
     let stop = false;
     const tick = async () => {
-      const again = await pollJob(followedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); } });
+      const again = await pollJob(followedId, { call, setJob: (u) => { if (stop) return; cancelFocused.current = !!cancelButton.current && document.activeElement === cancelButton.current; setJob(u); },
+        lost: (r) => { if (!stop) setPollNote(refusal(r, "Lost track of the AI request: ")); },
+        contact: (answered) => { if (!stop) setPollNote((n) => (answered ? null : n ?? "Lost contact with the server; still trying to follow the AI request.")); } });
       if (!stop && again) setTimeout(() => void tick(), 3000);
     };
     void tick();
@@ -171,7 +180,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
       {/* a state of the page at load: the region is always rendered, only its content is conditional (REQ-UI-01) */}
       <div role="status">{openJob === "unread" && <p>Whether an AI request of this conversation is waiting or running could not be read. Reload the page to try again.</p>}</div>
-      <div tabIndex={-1} ref={jobState}><FollowedJob job={job} mine={followed?.mine ?? true} /></div>
+      <div tabIndex={-1} ref={jobState}><FollowedJob job={job} mine={followed?.mine ?? true} note={pollNote} /></div>
       {/* outside the status region, so a poll re-announces the state, never the button's label (PR #350 review N-6) */}
       {followed?.mine && job && (job.state === "waiting" || job.state === "running" || job.state === "unavailable") && <p><button ref={cancelButton} onClick={() => void cancel()}>Cancel request</button></p>}
     </section>
@@ -179,7 +188,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
 }
 
 /** The followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2). */
-export function FollowedJob({ job, mine = true }: { job: JobView | null; mine?: boolean }) {
+export function FollowedJob({ job, mine = true, note = null }: { job: JobView | null; mine?: boolean; note?: ReactNode }) {
   const whose = mine ? "your workstation" : "the workstation of the member who sent it";
   return (
     <div role="status">
@@ -195,6 +204,7 @@ export function FollowedJob({ job, mine = true }: { job: JobView | null; mine?: 
           {" "}Manual editing stays fully available.
         </p>
       )}
+      {note && <div>{note}</div>}
     </div>
   );
 }
