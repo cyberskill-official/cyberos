@@ -7,6 +7,7 @@ import { createElement, type ReactElement } from "react";
 vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import { AttestForm, DeviceControls, PairingCode } from "@/app/devices/DeviceActions";
 import { attestationStatements } from "@/ui/attestation";
+import { AttestationList } from "@/app/admin/AdminActions";
 import { open } from "../db";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -39,5 +40,12 @@ describe("workstation pairing and attestation in the GUI", () => {
     const none = renderToStaticMarkup(createElement(DeviceControls, { deviceId: "d1", name: "mac", attestationId: null }));
     expect(none).toContain("Revoke device mac"); expect(none).not.toContain("Revoke the attestation");
     expect(renderToStaticMarkup(createElement(DeviceControls, { deviceId: "d1", name: "mac", attestationId: "a1" }))).toContain("Revoke the attestation of mac");
+  });
+  it("the administration list offers Revoke on a current attestation only, named by device and owner, with one result region (REQ-AI-14)", () => {
+    const row = (id: string, state: string) => ({ id, device: "mac", owner: "o@example.test", text: `mac — ${state}`, current: state === "current" });
+    const html = renderToStaticMarkup(createElement(AttestationList, { rows: [row("a1", "current"), row("a2", "expired"), row("a3", "revoked")] }));
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toMatch(/<button aria-label="Revoke attestation of mac, owned by o@example\.test">Revoke attestation<\/button>/);
+    expect(html.match(/role="status"/g)).toHaveLength(1);
   });
 });

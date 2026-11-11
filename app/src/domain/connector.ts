@@ -39,4 +39,13 @@ export const fail = (db: SupabaseClient, tokenHash: string, jobId: string, claim
 export const recordAttestation = (db: SupabaseClient, a: { deviceId: string; runtime: string; configSha256: string; statements: Record<string, unknown>; expiresAt: string | null; actorId: string; requestId: string }) =>
   call<{ status: "attested"; attestation_id: string; device_id: string; config_sha256: string }>(db, "record_attestation", { p_device: a.deviceId, p_runtime: a.runtime, p_config_sha256: a.configSha256, p_statements: a.statements, p_expires_at: a.expiresAt, p_actor: a.actorId, p_request_id: a.requestId });
 export const revokeAttestation = (db: SupabaseClient, attestationId: string, actorId: string, requestId: string) => call<{ status: "revoked"; attestation_id: string }>(db, "revoke_attestation", { p_attestation: attestationId, p_actor: actorId, p_request_id: requestId });
+/** The states of an attestation in S's listing, declared once (REQ-AI-14; attestation_listing, 0108, derives exactly these:
+ *  tests/api/attestation_listing.test.ts). 'current' is what current_attestation returns for the device. */
+export const ATTESTATION_STATES = ["current", "superseded", "expired", "revoked"] as const;
+export type AttestationState = (typeof ATTESTATION_STATES)[number];
+/** One row of the listing: identifiers only, no statements and no project content (REQ-ACC-03). */
+export type AttestationRow = { attestation_id: string; device_id: string; device_name: string; owner_id: string; owner_email: string; runtime: string;
+  config_sha256: string; attested_at: string; expires_at: string; state: AttestationState; revoked_at: string | null; revoked_by: string | null; revoked_by_email: string | null };
+/** Every paired device's attestations, newest first; S only (403 otherwise). */
+export const attestationListing = (db: SupabaseClient, actorId: string) => call<{ attestations: AttestationRow[] }>(db, "attestation_listing", { p_actor: actorId });
 export const setAiPause = (db: SupabaseClient, projectId: string, paused: boolean, reason: string | null, actorId: string, requestId: string) => call<{ status: "paused" | "active" }>(db, "set_ai_pause", { p_project: projectId, p_paused: paused, p_reason: reason, p_actor: actorId, p_request_id: requestId });
