@@ -364,6 +364,30 @@ describe("AC-42 Gate 2 generated-scope condition", () => {
     const a = await acceptGs(s, JSON.stringify({ applies: false, changed_units: ["app/src/h5b/x.ts"], coverage_version: await version() }));
     expect(a.generated_scope).toMatchObject({ applies: false, condition: "not_applicable", generated_units: [] });
   });
+
+  // REC-AUDIT-005 H6 (REQ-SRC-09, AC-60; migration 0104): the contract an acceptance cites is one the approver of that time bound to
+  // the delivered revision; an unbound contract or one bound by anyone else, however it was written, does not meet the condition.
+  it("REC-AUDIT-005 H6: an unbound contract, or one bound by anyone but the approver of that time, fails the condition; the approver's passes", async () => {
+    await expect(rpc("create_generation_contract", [project, grev.revision_id, "gen-h6-member", "e".repeat(64), "[]", "{}", "{}", "[]", JSON.stringify(CHECKS), U.demo, randomUUID()]))
+      .rejects.toThrow(/ERR_FORBIDDEN/);
+    const unbound = await rpc("create_generation_contract", [project, null, "gen-h6-unbound", "e".repeat(64), "[]", JSON.stringify({ lockfile_sha256: "c".repeat(64) }), "{}", "[]", JSON.stringify(CHECKS), U.demo, randomUUID()]);
+    const direct = async (name: string, by: string, at = "now()") => (await db.query<{ contract_id: string; contract_sha256: string }>(
+      `insert into generation_contracts (project_id, revision_id, name, version, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, contract_sha256, frozen_at, created_at, created_by)
+       select project_id, revision_id, $2, 1, recipe_sha256, allowed_inputs, dependency_pins, profile_bounds, declared_network, deciding_checks, md5($2) || md5($2), ${at}, ${at}, $3
+         from generation_contracts where id = $1 returning id as contract_id, contract_sha256`, [k.contract_id, name, by])).rows[0];
+    const byMember = await direct("gen-h6-direct", U.demo);
+    const beforeApprover = await direct("gen-h6-early", U.stephen, "'2000-01-01'");                     // S, but before S was the approver
+    const cases: Array<{ c: { contract_id: string; contract_sha256: string }; r: string }> = [];
+    for (const c of [unbound, byMember, beforeApprover, k]) { const r = await run({ contract: c, output: "commit H6" }); await proof(r.run_manifest_id); cases.push({ c, r: r.run_manifest_id }); }
+    const s = await ready("commit H6", cases.map((x) => x.r));
+    const withVersion = async (i: number) => acceptGs(s, await stmt({ contract_id: cases[i].c.contract_id, run_manifest_id: cases[i].r }));
+    await expect(withVersion(0)).rejects.toThrow(/does not match the approved generation contract/);
+    await expect(withVersion(1)).rejects.toThrow(/was not bound to the approved revision by the approver of that time/);
+    await expect(withVersion(2)).rejects.toThrow(/was not bound to the approved revision by the approver of that time/);
+    const shown = (await rpc("delivery_view", [s.delivery_id, U.demo])).submissions[0].generated_scope.contracts.map((c: any) => c.id);
+    expect(shown).toContain(k.contract_id); expect(shown).not.toContain(byMember.contract_id); expect(shown).not.toContain(beforeApprover.contract_id);
+    expect((await withVersion(3)).generated_scope).toMatchObject({ condition: "proof", contract_id: k.contract_id });
+  });
 });
 
 // REC-AUDIT-004 F-028: spec section 7 step 3 ("missing bytes ... block acceptance"), AC-16. Evidence whose attachment binding was

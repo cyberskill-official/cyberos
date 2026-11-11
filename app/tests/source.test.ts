@@ -75,6 +75,17 @@ describe("AC-32/33 contract, run manifest and proof records", () => {
     contract = await rpc("create_generation_contract", [project, null, "gen-draft-v1", sha(recipe), JSON.stringify(ALLOWED), JSON.stringify({ lockfile_sha256: "c".repeat(64) }), JSON.stringify({ profiles: "any eligible local" }), JSON.stringify(["registry.npmjs.org", "inference endpoint"]), JSON.stringify(CHECKS), U.demo, randomUUID()]);
     expect(contract).toMatchObject({ status: "frozen", version: 1 }); expect(contract.contract_sha256).toMatch(/^[0-9a-f]{64}$/);
   });
+  // REC-AUDIT-005 H6 (REQ-SRC-09, AC-60; migration 0104): binding a contract to a revision is the approver's, whatever its status
+  it("only the approver binds a contract to a revision; a member's unbound contract is stored", async () => {
+    const pkg = (await rpc("create_package", [project, "Contracts", U.stephen, randomUUID()])).package_id;
+    const content = JSON.stringify({ spec_set: {}, policy_version: "CONST-SDD-001 v0.3", adr_refs: [], plan: {}, tasks: [{ id: "T" }], criteria: [{ id: "AC-60", text: "t", check: "c" }] });
+    const r = await rpc("create_revision", [pkg, null, content, U.demo, randomUUID()]);
+    const bind = (revision: string | null, actor: string) => rpc("create_generation_contract", [project, revision, "gen-bound", sha(recipe), JSON.stringify(ALLOWED), "{}", "{}", "[]", JSON.stringify(CHECKS), actor, randomUUID()]);
+    await expect(bind(r.revision_id, U.demo)).rejects.toThrow(/ERR_FORBIDDEN/);
+    expect((await db.query<{ n: number }>(`select count(*)::int n from generation_contracts where revision_id = $1`, [r.revision_id])).rows[0].n).toBe(0);
+    expect(await bind(null, U.demo)).toMatchObject({ status: "frozen" });
+    expect(await bind(r.revision_id, U.stephen)).toMatchObject({ status: "frozen" });
+  });
   it("a run manifest citing the frozen contract with declared inputs and exactly the approved checks is recorded", async () => {
     const r = await run(); expect(r).toMatchObject({ status: "recorded", all_checks_passed: true });
   });
