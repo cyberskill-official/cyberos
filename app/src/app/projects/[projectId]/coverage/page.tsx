@@ -14,7 +14,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
   const { projectId } = await params;
   const l = await loadView<Unit[]>("coverage_inventory", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
-  const pv = await loadView<{ is_approver: boolean }>("project_view", { p_project: projectId });   // whether the viewer is the current approver
+  const pv = await loadView<{ is_approver: boolean }>("project_view", { p_project: projectId });   // whether the viewer is the current approver; if this read fails every classification stays on offer and the server decides
   const groups = ["governing-input", "generated", "transitional", "external-dependency", "excluded"];
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: "Coverage inventory" }]}>
@@ -28,7 +28,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
               {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
-      <CoverageActions projectId={projectId} units={l.data} isApprover={"data" in pv && pv.data.is_approver} />
+      <CoverageActions projectId={projectId} units={l.data} isApprover={!("data" in pv) || pv.data.is_approver} />
     </Shell>
   );
 }
