@@ -3,9 +3,11 @@
 // and a hard-coded banner. The discovery banner and the refusal text now carry the pause and the approver's reason.
 import { describe, it, expect } from "vitest";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import type { JobView } from "@/domain/inference";
-import { aiRefusalText, discoveryAiState } from "@/ui/outcomes";
+import { aiRefusalText, discoveryAiState, refusalPausedReason } from "@/ui/outcomes";
 import { REFUSAL_REASONS } from "@/domain/inference";
 import { FollowedJob, refusedText } from "@/app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest";
 
@@ -15,6 +17,15 @@ describe("AI paused state is shown with its reason (audit4-F055)", () => {
     expect(aiRefusalText("paused", null)).toBe("AI assistance is paused by the project's approver (no reason given)");
     expect(aiRefusalText("cap", null)).toBe("the shared allowance cap would be exceeded");
     expect(aiRefusalText("profile_unavailable", null)).toBe("no enabled profile is eligible for this project");
+  });
+  // REC-AUDIT-005 db-gates-2#5: the reason is the one the refusal carries (0109), not the settings the page read at load; only a
+  // response logged before 0109, which has no such key, falls back to the page's
+  it("a refusal's own pause reason is used, a null one included; a response without the key falls back to the page's", () => {
+    expect(refusalPausedReason({ paused_reason: "budget review" }, null)).toBe("budget review");
+    expect(refusalPausedReason({ paused_reason: null }, "an earlier pause")).toBeNull();
+    expect(refusalPausedReason({}, "read at load")).toBe("read at load");
+    const src = readFileSync(join(__dirname, "..", "..", "src", "app", "projects", "[projectId]", "discovery", "[conversationId]", "ContextAndRequest.tsx"), "utf8");
+    expect(src).toContain("aiRefusalText(result.reason, refusalPausedReason(result, pausedReason))");
   });
   it("the discovery banner reflects the project's pause instead of a constant", () => {
     const on = [{ is_default: true, enabled: true }];

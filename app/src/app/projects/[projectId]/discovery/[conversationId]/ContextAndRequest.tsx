@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
 import { focusLost, useActionStatus } from "@/ui/announce";
-import { aiRefusalText, applyRemoval, composeOutcome, type Resp } from "@/ui/outcomes";
+import { aiRefusalText, applyRemoval, composeOutcome, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 
 const rid = () => crypto.randomUUID();
@@ -155,7 +155,7 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
     if (o.result.status === "queued") { setJob(null); setFollowed({ id: o.result.job_id, mine: true }); }
     setResult(o.result); s.say(o.result.status === "queued" ? "AI request sent: queued; the exact request is shown below." : "AI request not sent; the request it would have sent is shown below.");
   }
-  const reason = result ? aiRefusalText(result.reason, pausedReason) : null;
+  const reason = result ? aiRefusalText(result.reason, refusalPausedReason(result, pausedReason)) : null;
 
   return (
     <section aria-labelledby="c-title">

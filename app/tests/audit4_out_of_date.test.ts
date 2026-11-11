@@ -21,8 +21,8 @@ const ready = async (r: Rev, by: string = U.stephen) => {   // authored by the a
   await rpc("mark_ready", [r.revision_id, r.content_sha256, by, randomUUID()]);
   await rpc("record_review", [r.revision_id, r.content_sha256, "all of it", "[]", 0, U.demo, randomUUID()]);
 };
-const waitingFor = async (rev: Rev) => {
-  const v = await rpc("resume_view", [U.stephen]);
+const waitingFor = async (rev: Rev, actor: string = U.stephen) => {
+  const v = await rpc("resume_view", [actor]);
   const items = v.projects.flatMap((p) => p.waiting);
   return items.filter((w) => w.href.endsWith(`/revisions/${rev.revision_id}`)).map((w) => w.kind).sort();
 };
@@ -60,5 +60,50 @@ describe("F-048 a revision whose predecessor was superseded is out of date", () 
     await ready(r4);
     expect(await waitingFor(r4)).toEqual(["decide", "review_recorded"]);
     expect((await rpc("revision_view", [r4.revision_id, U.stephen])).revision.out_of_date).toBe(false);
+  });
+});
+
+// REC-AUDIT-005 db-gates-1#3, db-delivery-2#2 (0109): "out of date" is the guard's own predicate. With no approved revision, nothing
+// is superseded: a revision built on a draft was labelled out of date and left the approver's queue, yet gate1_approve accepted it.
+// gate1_approve now calls revision_out_of_date, so the label and the refusal are one derivation (DEC-248 (2)).
+describe("with no approved revision, a revision built on a draft is not out of date (db-gates-1#3)", () => {
+  it("it is not labelled, it waits for a decision, and Gate 1 approves it", async () => {
+    const p = (await rpc("create_package", [project, "Nothing approved yet", U.stephen, randomUUID()])).package_id;
+    const d1 = await rpc<Rev>("create_revision", [p, null, content("draft one"), U.stephen, randomUUID()]);
+    const d2 = await rpc<Rev>("create_revision", [p, d1.revision_id, content("draft two on one"), U.stephen, randomUUID()]);
+    await ready(d2);
+    expect((await rpc("revision_view", [d2.revision_id, U.stephen])).revision.out_of_date).toBe(false);
+    expect((await rpc("package_view", [p, U.stephen])).revisions.map((r) => r.out_of_date)).toEqual([false, false]);
+    expect(await waitingFor(d2)).toEqual(["decide", "review_recorded"]);
+    expect((await rpc<{ status: string }>("gate1_approve", [d2.revision_id, d2.content_sha256, U.stephen, randomUUID(), null])).status).toBe("approved");
+    // now one is approved, the draft it was built on does not build on it: out of date, and refused by the same function
+    expect((await rpc("revision_view", [d1.revision_id, U.stephen])).revision).toMatchObject({ status: "draft", out_of_date: true });
+  });
+});
+
+// REC-AUDIT-005 db-delivery-2#11 (0109): the reviewer's "review needed" and a member's "readiness blockers" left out-of-date revisions
+// in, as the approver's items already did not: a revision that can never pass Gate 1 is not work (spec section 13).
+describe("a reviewer's and a member's items leave out-of-date revisions out (db-delivery-2#11)", () => {
+  it("after a sibling is approved, the other is no longer listed for a review or for its readiness blockers", async () => {
+    const p = (await rpc("create_package", [project, "Siblings", U.stephen, randomUUID()])).package_id;
+    const a = await rpc<Rev>("create_revision", [p, null, content("base"), U.stephen, randomUUID()]);
+    await ready(a);
+    await rpc("gate1_approve", [a.revision_id, a.content_sha256, U.stephen, randomUUID(), null]);
+    const contributed = async (r: Rev) => {   // the approver contributed and nobody reviewed: a review is needed (C-11)
+      await rpc("declare_contribution", [r.revision_id, U.stephen, "authored", null, U.stephen, randomUUID()]);
+      await rpc("mark_ready", [r.revision_id, r.content_sha256, U.stephen, randomUUID()]);
+    };
+    const b = await rpc<Rev>("create_revision", [p, a.revision_id, content("b"), U.stephen, randomUUID()]);
+    const c = await rpc<Rev>("create_revision", [p, a.revision_id, content("c"), U.stephen, randomUUID()]);
+    await contributed(b); await contributed(c);
+    const d = await rpc<Rev>("create_revision", [p, a.revision_id, content("d"), U.demo, randomUUID()]);   // a draft of demo's with a blocker (no contribution)
+    expect(await waitingFor(c, U.demo)).toEqual(["review_needed"]);
+    expect(await waitingFor(d, U.demo)).toEqual(["blockers"]);
+    await rpc("record_review", [b.revision_id, b.content_sha256, "all of it", "[]", 0, U.demo, randomUUID()]);
+    await rpc("gate1_approve", [b.revision_id, b.content_sha256, U.stephen, randomUUID(), null]);
+    expect((await rpc("revision_view", [c.revision_id, U.demo])).revision.out_of_date).toBe(true);
+    expect(await waitingFor(c, U.demo)).toEqual([]);
+    expect((await rpc("revision_view", [d.revision_id, U.demo])).revision.out_of_date).toBe(true);
+    expect(await waitingFor(d, U.demo)).toEqual([]);
   });
 });

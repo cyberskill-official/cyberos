@@ -5,7 +5,10 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { asRole, open, seed, U, type Db } from "./db";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createHandoff, verifyHandoff } from "@/domain/handoffs";
+import { renderHandoff } from "@/handoff/render";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver (AC-41)
@@ -84,6 +87,16 @@ describe("AC-26: start with one agent, continue with another", () => {
     expect(await verifyHandoff(client(), h2.handoff_id, U.demo)).toMatchObject({ may_continue: true, reasons: [], authorization: "active" });
   });
 
+  // REC-AUDIT-005 db-source-adapters-1#3 (REQ-HND-02; 0109): the chain never forks. A second continuation of h1 is refused, nothing
+  // is written, and the panel's "continues" default follows the newest handoff after an export (a render-time reset, no remount).
+  it("a handoff that already has a successor cannot be continued again; continue from the latest", async () => {
+    const n = (await db.query<{ n: number }>(`select count(*)::int n from handoffs`)).rows[0].n;
+    await expect(handoff({ previousId: h1.handoff_id })).rejects.toMatchObject({ code: "STALE", message: "a later handoff already continues from this one; continue from the latest" });
+    expect((await db.query<{ n: number }>(`select count(*)::int n from handoffs`)).rows[0].n).toBe(n);
+    const panel = readFileSync(join(__dirname, "..", "src", "app", "projects", "[projectId]", "packages", "[packageId]", "HandoffPanel.tsx"), "utf8");
+    expect(panel).toMatch(/if \(handoffs\[0\]\?\.id !== seen\) \{ setSeen\(handoffs\[0\]\?\.id\); setPrev\(handoffs\[0\]\?\.id \?\? ""\); \}/);
+  });
+
   it("agent 2 returns through the result form against the same stable ids; the finding is resolved and Gate 2 accepts that exact version", async () => {
     const v2 = await rpc("submit_delivery", [pkg, v1.delivery_id, null, rev.revision_id, rev.content_sha256, "commit 3333333", null, "Cursor",
       JSON.stringify([{ human_id: U.demo, role: "contributor" }, { human_id: U.demo, role: "operator", agent_label: "Cursor" }]),
@@ -101,6 +114,20 @@ describe("AC-26: start with one agent, continue with another", () => {
     expect(view.submissions[0]).toMatchObject({ version: 2, revision_id: rev.revision_id, revision_sha256: rev.content_sha256, tool_label: "Cursor" });
     expect(view.submissions[0].declarations.map((d: any) => [d.role, d.agent_label])).toEqual([["contributor", null], ["operator", "Cursor"]]);
     expect(view.submissions[1].tool_label).toBe("Claude Code");                                   // agent 1's version kept as it was
+  });
+
+  // REC-AUDIT-005 db-delivery-1#2 (0109): an open finding in a handoff says whether its version is accepted or an earlier one, so the
+  // next agent is not sent to fix an accepted or superseded version as if it were the one to work on
+  it("open findings in a handoff name an accepted version and an earlier version as such", async () => {
+    const [v2] = (await rpc("delivery_view", [v1.delivery_id, U.demo])).submissions;
+    await rpc("raise_finding", [v2.id, v2.content_sha256, "non_blocking", null, "typo in the accepted output", U.demo, randomUUID()]);
+    await rpc("raise_finding", [v1.submission_id, v1.content_sha256, "non_blocking", null, "noted on the first version", U.demo, randomUUID()]);
+    const src = await rpc("handoff_source", [rev.revision_id, U.demo]);
+    expect(src.open_findings.map((f: any) => [f.version, f.accepted, f.is_latest])).toEqual([[2, true, true], [1, false, false]]);
+    const md = renderHandoff(src, { taskIds: ["T-A"], baseRef: "main@abc1234", patchRef: null, fromAgent: null, toAgent: null, previousId: null })
+      .files.find((f) => f.path === "HANDOFF.md")!.content;
+    expect(md).toContain("on Handoff work v2 (accepted version): typo in the accepted output");
+    expect(md).toContain("on Handoff work v1 (earlier version): noted on the first version");
   });
 });
 

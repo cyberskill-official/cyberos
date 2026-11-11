@@ -286,6 +286,30 @@ describe("AC-19 the loader with isolated records (bootstrap_load, 0098)", () => 
     expect(new Date(p.original_at as string).toISOString()).toBe("2026-10-05T06:00:00.000Z");
   });
 
+  // REC-AUDIT-005 db-gates-1#0 (0109): the loader writes packages and no authorization row; such a package is active, the state
+  // create_package writes, for every reader (it read as nothing: an empty "Authorization:", a Resume button, a paused handoff panel)
+  it("a loaded package, which has no authorization row, reads as active", async () => {
+    const pkgs = (await db.query<{ id: string }>(`select p.id from packages p join projects j on j.id = p.project_id where j.name = 'SYNTHETIC seed project'`)).rows;
+    expect(pkgs.length).toBeGreaterThan(0);
+    for (const { id } of pkgs) {
+      expect(await count("authorizations where package_id = $1", [id])).toBe(0);
+      expect((await db.query<{ r: Json }>(`select package_view($1, $2) as r`, [id, U.stephen])).rows[0].r).toMatchObject({ authorization: "active" });
+    }
+  });
+
+  // REC-AUDIT-005 db-delivery-1#0 (0109): a Gate 2 decision a load wrote before 0102 keeps the revision's digest (decisions are
+  // immutable); the trace reads it as accepted, as the delivery page, releases and handoffs do (verdict accept, one predicate)
+  it("an acceptance an earlier load wrote with the revision's digest still reads accepted in the trace", async () => {
+    const d = (await db.query<{ id: string; sub: string; revision: string }>(`select d.id, d.submission_id as sub, s.revision_sha256 as revision from decisions d
+      join submissions s on s.id = d.submission_id join projects j on j.id = d.project_id where j.name = 'SYNTHETIC seed project' and d.gate = 2`)).rows[0];
+    await withRollback(db, async () => {
+      await db.exec(`alter table decisions disable trigger decisions_immutable`);
+      await db.query(`update decisions set subject_sha256 = $1 where id = $2`, [d.revision, d.id]);   // the row as a pre-0102 load wrote it
+      await db.exec(`alter table decisions enable trigger decisions_immutable`);
+      expect((await db.query<{ r: Json }>(`select trace_submission($1, $2, '[]'::jsonb, '[]'::jsonb) as r`, [d.sub, d.revision])).rows[0].r).toMatchObject({ accepted: true });
+    });
+  });
+
   it("the same bundle again is a safe retry; another bundle after a load is refused", async () => {
     const before = await count("decisions");
     expect(await load(bundle())).toMatchObject({ status: "already-loaded" });
