@@ -32,7 +32,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
   proposals?: ListedProposal[] | null;      // every proposal proposed or conflicted, newest first, read by the page on each render; null: the read failed
 }) {
-  const [state, setState] = useState<CurrentQuestion | null>(null);
+  // the conversation as read: loading until the first read answers, failed when that read did not; the empty texts below are shown
+  // only for a loaded conversation, never for one not read (REC-AUDIT-005 ui-client-1#6)
+  const [state, setState] = useState<CurrentQuestion | "loading" | "failed">("loading");
+  const loaded = typeof state === "object" ? state : null;
   const [answer, setAnswer] = useState(""); const [newQ, setNewQ] = useState(""); const [newA, setNewA] = useState("");
   const [proposal, setProposal] = useState(""); const [version, setVersion] = useState(draftVersion);
   const [conflict, setConflict] = useState<Extract<SaveResult, { status: "conflict" }> | null>(null);
@@ -50,7 +53,13 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
     if (r?.ok) setState(r.data as CurrentQuestion);
     return r;
   }, [conversationId]);
-  useEffect(() => { void refresh().then((r) => { if (!r?.ok) note(refused("Could not load the conversation", r)); }); }, [refresh, note]);
+  // only this first read sets "failed": a failed re-read after an action keeps the conversation already shown
+  useEffect(() => { void refresh().then((r) => { if (!r?.ok) { setState((cur) => (typeof cur === "object" ? cur : "failed")); note(refused("Could not load the conversation", r)); } }); }, [refresh, note]);
+  async function loadAgain() {
+    s.begin();
+    const r = await refresh();
+    if (r?.ok) s.say("Conversation loaded."); else s.fail(refused("Could not load the conversation", r));
+  }
 
   // each result is announced after the screen is re-read, so focus returns to a control that is still there (T-QUAL01-06); when
   // the re-read fails the result says so, and focus still returns (L-4)
@@ -59,9 +68,9 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
     if (l?.ok) s.say(ok); else s.fail(<>{ok} {refused("The conversation could not be reloaded", l)}</>);
   }
   async function submitAnswer() {
-    if (!state?.question) return;
+    if (!loaded?.question) return;
     s.begin();
-    const r = await call(`/api/v1/questions/${state.question.question_id}/answer`, { text: answer, requestId: rid() });
+    const r = await call(`/api/v1/questions/${loaded.question.question_id}/answer`, { text: answer, requestId: rid() });
     if (r?.ok) { setAnswer(""); await done("Answer recorded."); } else s.fail(refused("Not recorded", r));
   }
   async function queueQuestion() {
@@ -124,8 +133,10 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         </aside>
       )}</div>
       <section aria-labelledby="q-title">
-        <h2 id="q-title">Current question{state ? ` (${state.remaining_open} open)` : ""}</h2>
-        {state?.question ? (
+        <h2 id="q-title">Current question{loaded ? ` (${loaded.remaining_open} open)` : ""}</h2>
+        {state === "loading" ? <p>Loading the conversation…</p>
+          : state === "failed" ? <p>The conversation is not loaded. <button onClick={() => void loadAgain()}>Load again</button></p>
+          : state.question ? (
           <>
             <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
@@ -137,11 +148,11 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
         {s.region}
       </section>
 
-      <DiscoveryHistory history={state?.history ?? []} />
+      {loaded && <DiscoveryHistory history={loaded.history} />}
 
       <section aria-labelledby="a-title">
         <h2 id="a-title">Assumptions (visible)</h2>
-        <ul>{state?.assumptions.map((a) => (
+        <ul>{loaded?.assumptions.map((a) => (
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
             {a.status === "visible" && <button aria-label={`Confirm: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm</button>}{" "}
             <button aria-label={`Retract: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract</button></li>))}</ul>
