@@ -114,6 +114,29 @@ class Archive(unittest.TestCase):
                 self.assertFalse(ae.archive(kind, commit, src, root=self.root, **extra)[2])   # then a no-op again
                 self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
 
+    def test_a_rerun_with_no_manifest_yet_adds_the_row_and_creates_it(self):   # REC-AUDIT-005 review round 1 #1
+        shutil.rmtree(self.root / "sdd/records/evidence")   # a first archive, stopped after the copy, before the manifest
+        src = self.file("r.json", report())
+        d = self.root / "sdd/records/evidence/ci" / C1; d.mkdir(parents=True); shutil.copyfile(src, d / "vitest.json")
+        self.assertFalse(self.manifest.exists())
+        self.assertTrue(ae.archive("ci", C1, src, root=self.root)[2])   # the row is added, the manifest created
+        self.assertEqual(self.verify(), (1, []))
+        text = self.manifest.read_text(encoding="utf-8")
+        self.assertFalse(ae.archive("ci", C1, src, root=self.root)[2])   # listed already: a no-op
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
+        with self.assertRaisesRegex(SystemExit, "never edited"):
+            ae.archive("ci", C1, self.file("other.json", report(4)), root=self.root)
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), text)
+
+    def test_a_copy_that_raises_part_way_leaves_no_file(self):   # REC-AUDIT-005 review round 1 #3
+        src = self.file("r.json", report())
+        def torn(a, b): Path(b).write_bytes(Path(a).read_bytes()[:5]); raise OSError("disk full")
+        with unittest.mock.patch.object(ae.shutil, "copyfile", torn):
+            with self.assertRaisesRegex(OSError, "disk full"):
+                ae.archive("ci", C1, src, root=self.root)
+        self.assertFalse((self.root / f"sdd/records/evidence/ci/{C1}/vitest.json").exists())
+        self.assertTrue(ae.archive("ci", C1, src, root=self.root)[2])   # the rerun stores it
+
     def test_a_copy_that_does_not_match_leaves_no_file(self):   # REC-AUDIT-005 tools-ci-2#2
         src = self.file("r.json", report())
         with unittest.mock.patch.object(ae.shutil, "copyfile", lambda a, b: Path(b).write_bytes(b"torn")):

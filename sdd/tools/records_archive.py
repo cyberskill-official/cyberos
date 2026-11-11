@@ -19,7 +19,8 @@ A refusal exits 2 and writes nothing. Otherwise the archive file is written, its
 is created when absent) and the live file changed; then everything is re-read and verified: every manifest row's file
 has the SHA-256 recorded for it, and the archived rows followed by the live ones (less the carry row) are the rows
 there were before, in order. A failed verification exits 1 (restore the files with git), and so does a run stopped
-between writes, naming each path written (git checkout -- for a file that existed, rm for a new one). --dry-run runs the same
+between writes: it first puts back the bytes every file had before the run and removes the files it created, naming
+any path it could not restore. --dry-run runs the same
 verification on the planned files in memory, prints the plan and writes nothing. An archived file is never edited.
 Paths come from sdd/sdd.toml through sdd_config.py (SDD_ROOT like the other tools). Standard library only, Python 3.10+.
 """
@@ -68,14 +69,14 @@ def ledger(arch, planned):
     return problems, rows
 
 
-def open_items(lines):
+def open_items(lines, now=None):
     """Ids a pending: opened and no later resolves: closed, replayed as status.py does (REC-AUDIT-005 tools-ci-1#3): in
-    row-time order, stable so ties keep the given order (decisions first), an unreadable time last; listed in first
-    mention, given order. The time is the cell's leading 'YYYY-MM-DD HH:MM [+ZZ]' (no zone = +07, the records' clock)"""
+    row-time order, stable so ties keep the given order (decisions first), an unreadable time at now (status.py's NOW);
+    listed in first mention, given order. The time is the cell's leading 'YYYY-MM-DD HH:MM [+ZZ]' (no zone = +07)"""
+    now = now or clock()
     def at(l):
         c = cells(l); m = re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d(?: [+-]\d\d(?::?\d\d)?)?", c[1].strip()) if len(c) > 1 else None
-        t = sdd_config.parse_time(m.group(0)) if m else None
-        return (t is None, t or 0)
+        return (sdd_config.parse_time(m.group(0)) if m else None) or now
     state = {}
     for l in sorted(lines, key=at):
         for m in TOKEN.finditer(l): state[m.group(2)] = m.group(1) == "pending"
@@ -134,7 +135,7 @@ def progress(root, cfg, month, actor, now, planned):
                "this file is recorded in MANIFEST.md beside it.\n\n" + "\n".join(head + rows) + "\n")
     digest, stamp = sha(archive), f"{now.astimezone(TZ7):%Y-%m-%d %H:%M} +07"
     dec = root / cfg["paths"]["decisions"]
-    opened = open_items([l for l in (read(dec, {}) or "").split("\n") if l.startswith("| DEC-")] + before)
+    opened = open_items([l for l in (read(dec, {}) or "").split("\n") if l.startswith("| DEC-")] + before, now)
     nxt = max(int(m.group(1)) for l in before for m in [re.match(r"\| PRG-(\d+) ", l)] if m) + 1
     carry = (f"| PRG-{nxt:03d} | {stamp} | archive: {first} to {last} moved verbatim to {rel(dest)} (SHA-256 {digest}, DEC-155) "
              f"| reported complete | {actor.strip()} | open: {', '.join(opened) or 'none'} |")
@@ -210,15 +211,23 @@ def main(argv=None, root=None, now=None):
     print("\n".join(summary))
     if a.dry_run: print("dry run: the plan verifies in memory; nothing written"); return 0
     rel = lambda p: p.relative_to(root).as_posix()
-    existed, touched = {p for p in planned if p.exists()}, []
+    original, touched = {p: p.read_bytes() for p in planned if p.exists()}, []
     try:
         for path, text in planned.items():   # archive file, then MANIFEST.md, then the live file
             touched.append(path)   # before the write: a write that raises can leave the file cut short
             path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(text.encode("utf-8"))
-    except BaseException as e:   # REC-AUDIT-005 tools-ci-2#1: a run stopped between writes names its way out
-        print(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e}); the records are half moved", file=sys.stderr)
-        print("restore the written files with git before anything else:", file=sys.stderr)
-        for p in touched: print(f"  git checkout -- {rel(p)}" if p in existed else f"  rm {rel(p)}", file=sys.stderr)
+    except BaseException as e:
+        # REC-AUDIT-005 tools-ci-2#1, review round 1 #2: put back the bytes from before this run (not git's HEAD, which
+        # would drop uncommitted work such as an earlier move's manifest row) and remove the files it created
+        print(f"FAIL — stopped while writing {rel(touched[-1])} ({type(e).__name__}: {e})", file=sys.stderr)
+        lost = []
+        for p in touched:
+            try:
+                if p in original: p.write_bytes(original[p])
+                else: p.unlink(missing_ok=True)
+            except Exception as x: lost.append(f"{rel(p)} ({type(x).__name__}: {x})")
+        if not lost: print("the files are as they were before this run", file=sys.stderr)
+        else: print("could not restore, check by hand: " + "; ".join(lost) + "; the other files are as they were before this run", file=sys.stderr)
         return 1
     failed = check({})
     for x in failed: print("FAIL —", x, file=sys.stderr)

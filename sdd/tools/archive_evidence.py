@@ -19,8 +19,9 @@ when a task of a package listed in [evidence] packages (sdd/sdd.toml) is reporte
   archive_evidence.py verify
         re-verifies every manifest digest against the stored bytes; every stored file must have a manifest row
 
-Archived files are never edited: archiving the same commit again with identical bytes is a no-op (it adds
-only a missing manifest row, the repair of a run stopped after the copy), with different bytes it is refused (a correction is a new file and a new manifest row, by hand, with the reason). Paths come from
+Archived files are never edited: archiving the same commit again with identical bytes is a no-op when the manifest
+lists the file under that digest (otherwise it adds the missing row, creating the manifest if needed: the repair of a
+run stopped after the copy), with different bytes it is refused (a correction is a new file and a new manifest row, by hand, with the reason). Paths come from
 sdd/sdd.toml ([evidence] dir, manifest) through sdd_config.py. Standard library only, Python 3.10+.
 """
 import argparse, hashlib, json, os, re, shutil, subprocess, sys, tempfile, zipfile
@@ -148,14 +149,17 @@ def archive(kind, commit, report, *, root=None, run_id="", artifact_id="", run_c
     if stored:
         if sha256_file(dest) != digest:
             raise SystemExit(f"{dest} exists with other bytes — archived files are never edited; a correction is a new file and a new manifest row")
-        # REC-AUDIT-005 tools-ci-2#2: identical bytes are a no-op unless this file has no manifest row (a run stopped
-        # after the copy); then the rerun adds the row, without copying again
-        if f"stored file without a manifest row: {dest.relative_to(evidence_dir.parent)}" not in load_index(manifest, evidence_dir)[1]:
+        # REC-AUDIT-005 tools-ci-2#2: identical bytes are a no-op only when the manifest lists this file under this
+        # digest; otherwise (a run stopped after the copy, the manifest perhaps not yet created) the rerun adds the row
+        if dest.resolve() in [p.resolve() for p in load_index(manifest, evidence_dir)[0].get(digest, [])]:
             return dest, digest, False   # already archived, identical bytes
     tests, passed, failed, success = counts(report)
     if not stored:
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(report, dest)
+        try: shutil.copyfile(report, dest)
+        except BaseException:
+            dest.unlink(missing_ok=True)   # a torn copy never blocks the rerun as "exists with other bytes"
+            raise
         if sha256_file(dest) != digest:
             dest.unlink()   # a bad copy never blocks the rerun as "exists with other bytes"
             raise SystemExit(f"{dest}: copy does not match the source digest")

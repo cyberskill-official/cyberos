@@ -1121,7 +1121,10 @@ class StatusCheck(unittest.TestCase):
     def test_a_stale_lock_says_whether_its_branch_is_merged_or_which_row_closed_it(self):   # REC-AUDIT-005 tools-ci-1#8
         old = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))) - datetime.timedelta(days=2)
         here = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=self.root, capture_output=True, text=True).stdout.strip()
-        for branch, needle in ((here, rf"\(4\d h, branch {re.escape(here)}\) — .*\.sdd/session\.lock; branch {re.escape(here)} is merged into HEAD: the session's work is in"),
+        subprocess.run(["git", "branch", "-f", "records/merged-fixture", "HEAD"], cwd=self.root, check=True)   # merged, not current
+        for branch, needle in (("records/merged-fixture", r"\(4\d h, branch records/merged-fixture\) — .*\.sdd/session\.lock; branch records/merged-fixture is merged into HEAD: its commits are in HEAD\n"),
+                               # review round 1 #4: the current branch is always "merged"; its uncommitted work is not in
+                               (here, rf"\(4\d h, branch {re.escape(here)}\) — .*\.sdd/session\.lock; possibly closed by PRG-\d+, the first session:end row after its start"),
                                ("records/never-pushed", r"\(4\d h, branch records/never-pushed\) — .*\.sdd/session\.lock; possibly closed by PRG-\d+, the first session:end row after its start")):
             with self.subTest(branch):
                 self.lock(f"kind=implementer started={old:%Y-%m-%d %H:%M} +07 branch={branch} what=fixture")

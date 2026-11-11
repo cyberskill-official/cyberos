@@ -138,17 +138,34 @@ class Archive(unittest.TestCase):
         self.assertIn("FAIL — the archived rows and the live rows are not the rows there were before, in order", out)
         self.assertIn("restore the written files with git", out)
 
-    def test_a_run_stopped_between_writes_names_each_written_path(self):   # REC-AUDIT-005 tools-ci-2#1
+    def test_a_run_stopped_between_writes_names_the_path_it_could_not_restore(self):   # REC-AUDIT-005 tools-ci-2#1, review round 1 #2
         real = Path.write_bytes
         def failing(p, data):
-            if p.name == "progress.md": raise OSError("disk full")
+            if p.name == "progress.md": raise OSError("disk full")   # the write and the restore of progress.md
             return real(p, data)
         with mock.patch.object(Path, "write_bytes", failing): code, out = self.run_tool("progress", "--month", "2026-08", "--actor", ACTOR)
         self.assertEqual(code, 1, out)
         self.assertIn("FAIL — stopped while writing sdd/records/progress.md (OSError: disk full)", out)
-        self.assertIn("restore the written files with git before anything else", out)
-        # new files are removed (MANIFEST.md too on a first archive), files that existed are checked out
-        self.assertIn("  rm sdd/records/archive/progress-2026-08.md\n  rm sdd/records/archive/MANIFEST.md\n  git checkout -- sdd/records/progress.md\n", out)
+        self.assertIn("could not restore, check by hand: sdd/records/progress.md (OSError: disk full); the other files are as they were before this run", out)
+        self.assertNotIn("git", out)
+        # the files the run created are removed (MANIFEST.md too on a first archive)
+        self.assertFalse((self.arch / "progress-2026-08.md").exists()); self.assertFalse((self.arch / "MANIFEST.md").exists())
+
+    def test_an_interrupted_second_move_keeps_the_first_moves_uncommitted_rows(self):   # REC-AUDIT-005 review round 1 #2
+        self.move("2026-08")   # not committed: git checkout would drop its MANIFEST.md row and carry row
+        before = self.snapshot()
+        real, calls = Path.write_bytes, []
+        def once(p, data):
+            if p.name == "progress.md" and not calls: calls.append(p); raise KeyboardInterrupt()
+            return real(p, data)
+        with mock.patch.object(Path, "write_bytes", once):
+            code, out = self.run_tool("progress", "--month", "2026-09", "--actor", ACTOR, now=NOW + datetime.timedelta(hours=1))
+        self.assertEqual(code, 1, out)
+        self.assertIn("FAIL — stopped while writing sdd/records/progress.md (KeyboardInterrupt", out)
+        self.assertIn("the files are as they were before this run", out)
+        self.assertNotIn("git", out)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(list(self.manifest()), ["progress-2026-08.md"])
 
     def test_month_not_first_and_existing_archive_refused(self):
         self.refused("progress", "--month", "2026-09", "--actor", ACTOR, needle=r"PRG-001 \(2026-08\) comes before")
@@ -194,6 +211,10 @@ class Archive(unittest.TestCase):
         prg = [row(1, "2026-08-01 09:00 +07", "work", "pending:X resolves:Y"), row(2, "2026-08-06 09:00 +07", "work", "no-pending:Z")]
         self.assertEqual(ra.open_items([dec] + prg), ["Y"])   # X opened before the decision closed it; Y after its resolve
         self.assertEqual(ra.open_items([row(1, "unreadable", "work", "pending:P"), row(2, "2026-08-01 09:00 +07", "work", "resolves:P")]), ["P"])
+        # REC-AUDIT-005 review round 1 #5: an unreadable time sorts at now, as status.py's (when(...) or NOW)
+        late = [row(1, "unreadable", "work", "pending:P"), row(2, "2026-10-17 15:00 +07", "work", "resolves:P")]
+        self.assertEqual(ra.open_items(late, NOW), [])   # now 14:15: the 15:00 resolve comes after it
+        self.assertEqual(ra.open_items(late, NOW + datetime.timedelta(hours=2)), ["P"])   # now 16:15: the pending comes after
 
     def test_second_month_appends_to_the_manifest_and_counts_earlier_archives(self):
         self.move("2026-08")
