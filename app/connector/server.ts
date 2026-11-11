@@ -1,7 +1,8 @@
 // Client for the SDD server's connector endpoints (architecture §7; ADR-003): pair, claim, renew, result, fail. Outbound HTTPS
 // only; the bearer device token is read from the protected store by the caller and never logged.
 
-export class DeviceRefused extends Error {}       // 401/403: unknown, revoked or no longer admitted — stop and re-pair
+export class DeviceRefused extends Error {}       // 401/403: unknown, revoked or no longer admitted — on a claim: stop and re-pair;
+                                                  // on a call about one held job (also a membership that ended): that job ends
 export class LeaseLost extends Error {}           // 412: the lease or the job lapsed, or another device holds it
 export class ServerError extends Error {
   readonly status: number; readonly serverMessage: string;     // serverMessage: the server's own message, without the path

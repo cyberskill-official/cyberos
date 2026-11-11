@@ -233,7 +233,13 @@ describe("which 422 on a posted result ends the job (second agent review on PR #
     expect(resultRefusal("unknown result field extra")).toBe("invalid_output");
     expect(resultRefusal("proposal must be an object")).toBe("invalid_output");
     expect(resultRefusal("result must be an object")).toBe("invalid_output");
-    for (const m of ["TypeError: fetch failed", "canceling statement due to statement timeout", "assurance T0 is never accepted", "", "invalid_output"]) expect(resultRefusal(m)).toBeNull();
+    for (const m of ["TypeError: fetch failed", "canceling statement due to statement timeout", "", "invalid_output"]) expect(resultRefusal(m)).toBeNull();
+  });
+  // REC-AUDIT-005 db-discovery-ai-2#6: check_result_assurance's refusals were not recognised, so the job waited for its lease and
+  // was then logged as a workstation that stopped renewing; they end the job failed assurance_unmet, which connector_fail accepts
+  it("check_result_assurance's refusals of the observed assurance are assurance_unmet", () => {
+    for (const m of ["result carries no observed assurance", "unknown or reserved assurance tier", "assurance T0 below the required T1", "assurance T0 is never accepted",
+      "attestation lapsed (not the current attestation of this device)", "attestation lapsed (configuration changed since attestation)"]) expect(resultRefusal(m)).toBe("assurance_unmet");
   });
 });
 
