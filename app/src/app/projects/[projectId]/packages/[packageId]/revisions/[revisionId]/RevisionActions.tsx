@@ -68,6 +68,9 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
   const readinessOverride = last(onSubject.filter((o) => o.rule_id === "C-10"));
   const needsReview = v.actor_contributed && !reviewedByOther;
   const decidable = rev.status === "ready" || (rev.status === "draft" && readinessOverride !== null);
+  // a draft the approver contributed to with no review by another member needs the readiness condition and the review overridden,
+  // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
+  const twoOverrides = rev.status === "draft" && needsReview;
 
   return (
     <>
@@ -119,12 +122,13 @@ export function RevisionActions({ projectId, view: v, actorId }: { projectId: st
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
           <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
-            {needsReview && reviewOverride && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
+            {needsReview && reviewOverride && !twoOverrides && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
-              <button disabled={!gateRationale.trim()} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
-            {rev.status === "draft" && needsReview && !reviewOverride && <small> (also needs the review by another member or an override of it; one override is named per verdict)</small>}</p>)}
+              <button disabled={!gateRationale.trim() || twoOverrides} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
+            {twoOverrides && <small> This verdict would need two overrides, of the readiness condition and of the review by another member, and a verdict names one.
+              To go on, make a new revision that can be marked ready, or ask S to appoint another approver.</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
         {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
