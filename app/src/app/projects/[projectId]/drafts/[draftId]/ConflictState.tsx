@@ -20,7 +20,7 @@ export function ConflictState({ conflict, busy = false, onRetryOnCurrent, onKeep
         <article><h3>Yours (on v{conflict.yours.base_version})</h3><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
       </div>
       <p>
-        <button onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
+        <button disabled={busy} onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
         <button disabled={busy} onClick={() => onKeepMine(conflict.yours)}>Re-apply mine on top of current</button>
       </p>
     </section>

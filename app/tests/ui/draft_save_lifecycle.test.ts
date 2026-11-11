@@ -78,6 +78,8 @@ describe("Re-apply mine is off while a save is in flight", () => {
   const html = (busy?: boolean) => renderToStaticMarkup(createElement(ConflictState, { conflict, busy, onRetryOnCurrent: () => undefined, onKeepMine: () => undefined } as Parameters<typeof ConflictState>[0]));
   it("the conflict panel disables Re-apply mine while busy, and only then", () => {
     expect(html(true)).toMatch(/<button disabled="">Re-apply mine on top of current<\/button>/);
+    expect(html(true)).toMatch(/<button disabled="">Continue from current<\/button>/);   // a Continue during a re-apply save would let the next Save undo it
+    expect(html(false)).toMatch(/<button>Continue from current<\/button>/);
     expect(html(false)).toMatch(/<button>Re-apply mine on top of current<\/button>/);
     expect(html()).toMatch(/<button>Re-apply mine on top of current<\/button>/);
   });
