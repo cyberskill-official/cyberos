@@ -337,6 +337,36 @@ describe("AC-DIST-08 the first verified sign-in of the configured email admits S
   });
 });
 
+// REC-AUDIT-005 db-gates-1#11, integrity part (migration 0109): one current S row per person; a database that already holds two
+// stops the migration with a plain error that counts people and names nobody.
+describe("a person holds at most one current S row (0109 org_admins_current_uq)", () => {
+  const SQL = readFileSync(join(__dirname, "..", "supabase", "migrations", "0109_state_audit_mediums.sql"), "utf8");
+  const precheck = SQL.match(/do \$\$\ndeclare v_people integer;[\s\S]*?end \$\$;/)![0];
+  const someone = async (email: string) => {
+    const id = randomUUID();
+    await db.query(`insert into users (id, email) values ($1, $2)`, [id, email]);
+    await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id]);
+    return id;
+  };
+  it("a second current row for the same person is refused by the index", async () => {
+    await withRollback(db, async () => {
+      const id = await someone("twice.admin@first-owner.example.test");
+      await expect(db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id])).rejects.toThrow(/org_admins_current_uq|duplicate key|unique/);
+    });
+  });
+  it("the migration's check refuses existing duplicates by count, without ids or emails", async () => {
+    await withRollback(db, async () => {
+      await db.exec(`drop index org_admins_current_uq`);   // the database before 0109; rolled back with the rest
+      const id = await someone("dup.admin@first-owner.example.test");
+      await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id]);
+      const err = await db.exec(precheck).then(() => null, (e: Error) => e);
+      expect(err?.message).toMatch(/^0109 org_admins_current_uq: 1 person\(s\) hold more than one current organization admin row .*end the duplicates before this migration applies$/);
+      expect(err?.message).not.toContain(id);
+      expect(err?.message).not.toContain("dup.admin");
+    });
+  });
+});
+
 describe("bootstrap-s.sql stays out of the release (ADR-009 Decision 4)", () => {
   it("no migration runs or names the one-off script, and the first-owner migration carries no CyberSkill value", () => {
     const dir = join(__dirname, "..", "supabase", "migrations");

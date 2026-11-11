@@ -1771,7 +1771,7 @@ CREATE SEQUENCE public.projections_seq_seq AS bigint START 1 INCREMENT 1 MINVALU
 CREATE SEQUENCE public.proofs_seq_seq AS bigint START 1 INCREMENT 1 MINVALUE 1 MAXVALUE 9223372036854775807 OWNED BY proofs.seq;
 
 -- ==============================================================================================================
--- Functions (220 names, 220 signatures): final definitions after all migrations
+-- Functions (218 names, 218 signatures): final definitions after all migrations
 -- ==============================================================================================================
 
 -- acceptance_blockers
@@ -2076,30 +2076,6 @@ begin
   return v_resp;
 end $function$;
 GRANT EXECUTE ON FUNCTION public.appoint_approver(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
-
--- appoint_org_admin
-CREATE OR REPLACE FUNCTION public.appoint_org_admin(p_user uuid, p_actor uuid, p_request_id uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare v_resp jsonb; v_id uuid;
-begin
-  perform maintenance_guard();
-  v_resp := replay(p_request_id, 'appoint_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  lock table org_admins in share row exclusive mode;   -- one appointment or ending at a time: the checks below stay true until commit
-  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S appoints S (REQ-DIST-07)' using errcode = 'P0001'; end if;
-  if not is_admitted(p_user) then raise exception 'ERR_UNPROCESSABLE: an organization admin must be an admitted human user' using errcode = 'P0001'; end if;
-  if exists (select 1 from org_admins where user_id = p_user and effective_to is null) then
-    v_resp := jsonb_build_object('status', 'unchanged', 'user_id', p_user);
-  else
-    insert into org_admins (user_id, created_by) values (p_user, p_actor) returning id into v_id;
-    v_resp := jsonb_build_object('status', 'appointed', 'user_id', p_user, 'org_admin_id', v_id);
-  end if;
-  return log_and_return(p_request_id, 'appoint_org_admin', p_actor, v_resp);
-end $function$;
-GRANT EXECUTE ON FUNCTION public.appoint_org_admin(p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- approver_at
 CREATE OR REPLACE FUNCTION public.approver_at(p_project uuid, p_at timestamp with time zone)
@@ -3177,7 +3153,7 @@ CREATE OR REPLACE FUNCTION public.create_inference_request(p_conversation uuid, 
 AS $function$
 declare v_resp jsonb; v_project uuid; v_draft uuid; v_version integer; v_draft_sha text; v_ctx jsonb; v_req jsonb; v_req_sha text;
         v_pid uuid; v_pname text; v_pruntime text; v_proute text; v_pmodel text; v_ppaid boolean; v_pcost numeric; v_penabled boolean; v_peligible boolean;
-        v_status text; v_reason text; v_job uuid; v_reservation jsonb; v_amount numeric := 0;
+        v_status text; v_reason text; v_paused_reason text; v_job uuid; v_reservation jsonb; v_amount numeric := 0;
 begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'create_inference_request', p_actor); if v_resp is not null then return v_resp; end if;
@@ -3200,7 +3176,8 @@ begin
       into v_pid, v_pname, v_pruntime, v_proute, v_pmodel, v_ppaid, v_pcost, v_penabled, v_peligible
       from profiles p left join project_profiles pp on pp.profile_id = p.id and pp.project_id = v_project where p.id = p_profile;
   end if;
-  v_reason := inference_request_refusal(v_project, v_pid);   -- the creation conditions, read again at hand-out and result (0105)
+  select inference_request_refusal(v_project, v_pid), (select paused_reason from project_settings where project_id = v_project)
+    into v_reason, v_paused_reason;   -- the creation conditions, read again at hand-out and result (0105)
   if v_reason is not null then
     v_status := 'refused';
   else
@@ -3229,7 +3206,7 @@ begin
   end if;
 
   v_resp := jsonb_build_object('status', coalesce(v_status, 'queued'), 'reason', v_reason, 'job_id', v_job, 'request', v_req, 'request_sha256', v_req_sha, 'allowance', allowance_status(),
-    'paused_reason', case when v_reason = 'paused' then (select paused_reason from project_settings where project_id = v_project) end);   -- 0109
+    'paused_reason', case when v_reason = 'paused' then v_paused_reason end);   -- 0109
   insert into request_log (request_id, operation, actor_id, response) values (p_request_id, 'create_inference_request', p_actor, v_resp);
   return v_resp;
 end $function$;
@@ -3634,31 +3611,6 @@ begin
   return log_and_return(p_request_id, 'discard_proposal', p_actor, jsonb_build_object('status', 'discarded', 'proposal_id', p_proposal));
 end $function$;
 GRANT EXECUTE ON FUNCTION public.discard_proposal(p_proposal uuid, p_actor uuid, p_request_id uuid) TO service_role;
-
--- end_org_admin
-CREATE OR REPLACE FUNCTION public.end_org_admin(p_user uuid, p_actor uuid, p_request_id uuid)
- RETURNS jsonb
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
-AS $function$
-declare v_resp jsonb;
-begin
-  perform maintenance_guard();
-  v_resp := replay(p_request_id, 'end_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  lock table org_admins in share row exclusive mode;   -- two S ending each other wait in turn, so the count below cannot reach none
-  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S ends an organization admin role (REQ-DIST-07)' using errcode = 'P0001'; end if;
-  if not exists (select 1 from org_admins where user_id = p_user and effective_to is null) then
-    v_resp := jsonb_build_object('status', 'unchanged', 'user_id', p_user);
-  elsif (select count(*) from org_admins where effective_to is null) <= 1 then
-    raise exception 'ERR_UNPROCESSABLE: the last organization admin cannot be ended; appoint another first' using errcode = 'P0001';
-  else
-    update org_admins set effective_to = now() where user_id = p_user and effective_to is null;   -- the range is ended, never deleted
-    v_resp := jsonb_build_object('status', 'ended', 'user_id', p_user);
-  end if;
-  return log_and_return(p_request_id, 'end_org_admin', p_actor, v_resp);
-end $function$;
-GRANT EXECUTE ON FUNCTION public.end_org_admin(p_user uuid, p_actor uuid, p_request_id uuid) TO service_role;
 
 -- evidence_bind_record_check
 CREATE OR REPLACE FUNCTION public.evidence_bind_record_check()

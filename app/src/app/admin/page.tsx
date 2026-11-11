@@ -4,7 +4,7 @@ import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
-import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, OrgAdminToggle, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -116,11 +116,6 @@ export default async function AdminPage() {
         {sl.data.loaded ? <p>Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle <code>{sha(sl.data.bundle_sha256)}</code> from commit <code>{sha(sl.data.source_commit)}</code>; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</p>
           : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
       </Panel>}
-      <Panel title="Organization admins (S)">
-        <p>An organization admin administers this installation: admission, projects and their roles, recovery, AI profiles and override rights. At least one stays.</p>
-        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email} — {u.is_org_admin ? "organization admin" : "not an organization admin"}{" "}
-          <OrgAdminToggle userId={u.user_id} email={u.email} isOrgAdmin={u.is_org_admin} last={v.users.filter((x) => x.is_org_admin).length <= 1} /></li>)}</ul>
-      </Panel>
       <Panel title="Rule overrides (who may record an override of a process rule)">
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>

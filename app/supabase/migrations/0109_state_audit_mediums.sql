@@ -23,17 +23,14 @@
 -- - db-delivery-2#11 (resume_view; spec.md:252): a reviewer's "Review needed" and a member's "Readiness blockers" leave out-of-date
 --   revisions out, as the approver's items already did: a revision that can never pass Gate 1 is not work. Shipped with the
 --   predicate above, so only revisions the gate refuses leave. tests/audit4_out_of_date.test.ts.
--- - db-gates-1#11 (appoint_org_admin, end_org_admin; REQ-DIST-07 "later owners are appointed only through the GUI by S"): the only
---   way to S was the first-owner step, which closes for good, so losing the one S left nobody to admit users, create projects or end
---   a recovery window. S appoints an admitted user as S ('unchanged' when already S) and ends a current S's role; the last current S
---   is never ended. Both take one lock on org_admins before their checks, so two S ending each other cannot leave none and two
---   appointments of one person cannot race. A person holds at most one current row: the index is now unique (it could fail to
---   build on a database where one person holds two current rows; none of our writers makes one). first_owner is unchanged and
---   stays closed. The routes /api/v1/admin/org-admins/{appointments,endings} and the administration page call them.
---   tests/api/org_admins.test.ts.
+-- - db-gates-1#11, integrity part only (org_admins): a person holds at most one current S row, as approver_current_uq and
+--   memberships_one_current hold for their tables; the index on current rows is now unique. A database where one person already
+--   holds two current rows stops this migration with a plain error naming how many people do (no ids, no emails), before the index
+--   is built: end the duplicates first. Appointing and ending S is left to a specification revision (ending S is not in the
+--   specification, and a second S could grant the GOD role). tests/first_owner.test.ts.
 -- - db-gates-2#5 (create_inference_request; spec.md:247 "with reason"): a 'paused' refusal carries the pause's reason in force when
---   it was refused (paused_reason; null for any other answer), so a page opened before the pause shows that reason, not the
---   settings it read at load. Responses logged earlier lack the key and the screen falls back for them only.
+--   it was refused (paused_reason; null for any other answer), read in the statement that decides the refusal, so a page opened
+--   before the pause shows that reason, not the settings it read at load. Responses logged earlier lack the key and the screen falls back for them only.
 --   tests/connector_availability.test.ts, tests/ui/ai_paused.test.ts.
 -- Already fixed, not repeated here: db-delivery-2#0 (the proof item counts only a proof by the evidence reviewer of that time:
 -- run_reviewer_proof in resume_view, 0107).
@@ -105,62 +102,41 @@ begin
 end $$;
 
 do $$
-declare v_fn constant regprocedure := 'create_inference_request(uuid, uuid, text, text, uuid, uuid)'::regprocedure; v_def text;
-  v_old constant text := $a$'allowance', allowance_status());$a$;
-  v_new constant text := $a$'allowance', allowance_status(),
-    'paused_reason', case when v_reason = 'paused' then (select paused_reason from project_settings where project_id = v_project) end);   -- 0109$a$;
+declare v_fn constant regprocedure := 'create_inference_request(uuid, uuid, text, text, uuid, uuid)'::regprocedure; v_def text; x record;
 begin
   v_def := pg_get_functiondef(v_fn);
-  if (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 then
-    raise exception '0109: anchor not found exactly once in %', v_fn;
-  end if;
-  execute replace(v_def, v_old, v_new);
+  for x in select * from (values
+    ($a$v_status text; v_reason text;$a$, $a$v_status text; v_reason text; v_paused_reason text;$a$),
+    -- the refusal and the pause's reason in one statement (the helper is stable, so it reads that statement's snapshot): a resume
+    -- or a new reason committed in between cannot pair a 'paused' refusal with another reason or none (0109)
+    ($a$v_reason := inference_request_refusal(v_project, v_pid);$a$,
+     $a$select inference_request_refusal(v_project, v_pid), (select paused_reason from project_settings where project_id = v_project)
+    into v_reason, v_paused_reason;$a$),
+    ($a$'allowance', allowance_status());$a$,
+     $a$'allowance', allowance_status(),
+    'paused_reason', case when v_reason = 'paused' then v_paused_reason end);   -- 0109$a$)) as t(anchor, replacement)
+  loop
+    if (length(v_def) - length(replace(v_def, x.anchor, ''))) / length(x.anchor) <> 1 then
+      raise exception '0109: anchor not found exactly once in %: %', v_fn, x.anchor;
+    end if;
+    v_def := replace(v_def, x.anchor, x.replacement);
+  end loop;
+  execute v_def;
   execute format('revoke execute on function %s from public, anon, authenticated; grant execute on function %s to service_role', v_fn, v_fn);
 end $$;
 
--- One current S row per person, as approver_current_uq and memberships_one_current do for their tables.
+-- One current S row per person, as approver_current_uq and memberships_one_current do for their tables. Checked first, so a
+-- database with duplicates stops here by name rather than on the index build; the message counts people and names nobody.
+do $$
+declare v_people integer;
+begin
+  select count(*) into v_people from (select 1 from org_admins where effective_to is null group by user_id having count(*) > 1) d;
+  if v_people > 0 then
+    raise exception '0109 org_admins_current_uq: % person(s) hold more than one current organization admin row (org_admins, effective_to is null); end the duplicates before this migration applies', v_people;
+  end if;
+end $$;
 drop index org_admins_current_idx;
 create unique index org_admins_current_uq on org_admins (user_id) where effective_to is null;
-
-create or replace function appoint_org_admin(p_user uuid, p_actor uuid, p_request_id uuid) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare v_resp jsonb; v_id uuid;
-begin
-  perform maintenance_guard();
-  v_resp := replay(p_request_id, 'appoint_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  lock table org_admins in share row exclusive mode;   -- one appointment or ending at a time: the checks below stay true until commit
-  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S appoints S (REQ-DIST-07)' using errcode = 'P0001'; end if;
-  if not is_admitted(p_user) then raise exception 'ERR_UNPROCESSABLE: an organization admin must be an admitted human user' using errcode = 'P0001'; end if;
-  if exists (select 1 from org_admins where user_id = p_user and effective_to is null) then
-    v_resp := jsonb_build_object('status', 'unchanged', 'user_id', p_user);
-  else
-    insert into org_admins (user_id, created_by) values (p_user, p_actor) returning id into v_id;
-    v_resp := jsonb_build_object('status', 'appointed', 'user_id', p_user, 'org_admin_id', v_id);
-  end if;
-  return log_and_return(p_request_id, 'appoint_org_admin', p_actor, v_resp);
-end $$;
-
-create or replace function end_org_admin(p_user uuid, p_actor uuid, p_request_id uuid) returns jsonb
-language plpgsql security definer set search_path = public as $$
-declare v_resp jsonb;
-begin
-  perform maintenance_guard();
-  v_resp := replay(p_request_id, 'end_org_admin', p_actor); if v_resp is not null then return v_resp; end if;
-  lock table org_admins in share row exclusive mode;   -- two S ending each other wait in turn, so the count below cannot reach none
-  if not is_org_admin(p_actor) then raise exception 'ERR_FORBIDDEN: only S ends an organization admin role (REQ-DIST-07)' using errcode = 'P0001'; end if;
-  if not exists (select 1 from org_admins where user_id = p_user and effective_to is null) then
-    v_resp := jsonb_build_object('status', 'unchanged', 'user_id', p_user);
-  elsif (select count(*) from org_admins where effective_to is null) <= 1 then
-    raise exception 'ERR_UNPROCESSABLE: the last organization admin cannot be ended; appoint another first' using errcode = 'P0001';
-  else
-    update org_admins set effective_to = now() where user_id = p_user and effective_to is null;   -- the range is ended, never deleted
-    v_resp := jsonb_build_object('status', 'ended', 'user_id', p_user);
-  end if;
-  return log_and_return(p_request_id, 'end_org_admin', p_actor, v_resp);
-end $$;
-
-revoke execute on function appoint_org_admin(uuid, uuid, uuid), end_org_admin(uuid, uuid, uuid) from public, anon, authenticated;
-grant execute on function appoint_org_admin(uuid, uuid, uuid), end_org_admin(uuid, uuid, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------------------------------------------------------------
 -- sm-mediums batch B, slice 2 (REC-AUDIT-005 section 2: db-delivery-1, db-source-adapters-1, db-discovery-ai-1, installer-scripts-1).

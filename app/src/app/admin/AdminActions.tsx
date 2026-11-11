@@ -42,15 +42,6 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
 }
 
-/** S appoints another admitted user as S, or ends a current S's role (REQ-DIST-07; REC-AUDIT-005 db-gates-1#11). The last current S
- *  cannot be ended: the server refuses it, and the control is off for them here. */
-export function OrgAdminToggle({ userId, email, isOrgAdmin, last }: { userId: string; email: string; isOrgAdmin: boolean; last: boolean }) {
-  const { run, region, busy } = useAdminAction();
-  const label = isOrgAdmin ? "End organization admin role" : "Appoint as organization admin";
-  return <><button aria-label={`${label}: ${email}`} disabled={busy || (isOrgAdmin && last)} onClick={() => void run(api(`/api/v1/admin/org-admins/${isOrgAdmin ? "endings" : "appointments"}`, { userId, requestId: rid() }),
-    isOrgAdmin ? `${email} is no longer an organization admin.` : `${email} appointed organization admin.`)}>{label}</button>{region}</>;
-}
-
 /** One request id per intent (the same name and approver until a success), so a resubmit after a lost answer replays the
  *  project created, never a second one (REC-AUDIT-005 db-discovery-ai-4#0). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {

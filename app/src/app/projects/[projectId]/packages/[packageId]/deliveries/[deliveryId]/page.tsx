@@ -112,8 +112,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
             <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}){r.output_commit ? ` for ${r.output_commit}` : ""}, recorded by {r.recorded_by}:{" "}
               {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by the evidence reviewer {r.proof.assessor} ({when(r.proof.at)})</> : <em>no proof by the evidence reviewer yet</em>}
               {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} />}</li>))}</ul></>}
-          {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present) */}
-          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {!s.review_present ? <em>required — the approver contributed to this delivery
+          {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
+              decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
+          {s.approver_contributed && <p><strong>Own-contribution review (by another member):</strong> {(s.decision ? s.reviews.length === 0 : !s.review_present) ? <em>required — the approver contributed to this delivery
             {s.reviews.length > 0 && " (the review on record is by the current approver, so it does not count)"}</em>
             : s.reviews.map((r) => `${r.reviewer}: ${r.examined}`).join("; ")}</p>}
           {s.overrides.length > 0 && <OverrideList overrides={s.overrides} title={`Rule overrides on version ${s.version}`} />}
