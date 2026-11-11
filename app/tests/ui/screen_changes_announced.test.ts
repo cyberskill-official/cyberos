@@ -19,7 +19,7 @@ describe("every screen change is announced and places focus (ui-client-1 #1; REQ
     expect(announce).toMatch(/const \{ due, trigger \} = st\.arming\.take\("result"\);\s*if \(due\) st\.trigger = trigger;\s*st\.due = true;/);
   });
   it("draft editor: Restore it, Discard it and Continue from current go through the hook", () => {
-    expect(editor).toMatch(/onClick=\{\(\) => \{ s\.begin\(\); setText\(recovered\); setRecovered\(null\); s\.say\("Unsaved text restored\."\); \}\}>Restore it</);
+    expect(editor).toMatch(/onClick=\{\(\) => \{ s\.begin\(\); put\(recovered\); setRecovered\(null\); s\.say\("Unsaved text restored\."\); \}\}>Restore it</);
     expect(editor).toMatch(/onClick=\{\(\) => \{ s\.begin\(\); store\.del\(key\); setRecovered\(null\); s\.say\("Unsaved text discarded\."\); \}\}>Discard it</);
     expect(editor).toMatch(/onRetryOnCurrent=\{\(cur\) => \{ s\.begin\(\);[^}]*setConflict\(null\); s\.say\("Continuing from the current version\."\); \}\}/);
   });
