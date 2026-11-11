@@ -68,12 +68,14 @@ beforeAll(async () => {
 describe("spec section 13 UI states, rendered (audit4-F024)", () => {
   it("§13 AI unavailable, paused, capped or device asleep: explicit unavailable state with its reason; every manual action stays on screen", () => {
     for (const settings of [null, { ai_paused: true, paused_reason: "budget review" }]) {
-      const aiState = discoveryAiState(settings);
+      const aiState = discoveryAiState(settings, []);
+      if (aiState.available) throw new Error("expected the unavailable state");
       const html = renderToStaticMarkup(createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 3, aiState }));
       expect(html).toContain(`<strong>AI assistance unavailable</strong> — ${aiState.reason.replace(/'/g, "&#x27;")}. Everything below works manually; drafts are preserved.`);
       expect(html).toMatch(/<button[^>]*>Queue<\/button>/);                 // manual question still available
     }
-    expect(discoveryAiState({ ai_paused: true, paused_reason: "budget review" }).reason).toContain("paused by the project's approver: budget review");
+    const paused = discoveryAiState({ ai_paused: true, paused_reason: "budget review" }, [{ is_default: true, enabled: true }]);
+    expect(!paused.available && paused.reason).toContain("paused by the project's approver: budget review");
   });
 
   it("§13 save conflict: both versions shown, nothing discarded, reconciliation required", async () => {

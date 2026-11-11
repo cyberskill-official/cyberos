@@ -6,7 +6,6 @@ import { refusal } from "@/ui/refusal";
 
 // ---------- AI unavailable states (F-055) ----------
 export type AiReason = "profile_unavailable" | "cap" | "paused" | null;
-const NO_PROFILE = "no evaluated profile is enabled for this project (shared cap USD 0)";
 
 /** The reason sentence for a refused AI request. */
 export function aiRefusalText(reason: AiReason | string, pausedReason: string | null): string | null {
@@ -16,10 +15,16 @@ export function aiRefusalText(reason: AiReason | string, pausedReason: string | 
   return null;
 }
 
-/** The discovery screen's AI banner from the project's settings row (no profile is enabled in this wave: DEC-021, ADR-005). */
-export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: string | null } | null): { available: false; reason: string } {
+/** The discovery screen's AI banner from the project's settings row and its profiles (project_profiles_view; null when that read
+ *  failed). create_inference_request decides (inference_request_refusal, 0100/0105); this only mirrors its order for the request the
+ *  screen sends, which names no profile so the project's default is used: paused first, then no enabled default profile. A failed
+ *  profiles read is unavailable, never available (no silent fallback). The cap is not predicted: a request over it is refused and
+ *  that refusal shown (REC-AUDIT-005 db-gates-2#4). */
+export function discoveryAiState(settings: { ai_paused: boolean; paused_reason: string | null } | null,
+  profiles: ReadonlyArray<{ is_default: boolean; enabled: boolean }> | null): { available: false; reason: string } | { available: true } {
   if (settings?.ai_paused) return { available: false, reason: aiRefusalText("paused", settings.paused_reason)! };
-  return { available: false, reason: NO_PROFILE };
+  if (!profiles?.some((p) => p.is_default && p.enabled)) return { available: false, reason: aiRefusalText("profile_unavailable", null)! };
+  return { available: true };
 }
 
 // ---------- draft saves (F-097) ----------

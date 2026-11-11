@@ -6,6 +6,7 @@ import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
 import { Gate, Shell } from "@/ui/Shell";
 import { UUID } from "@/domain/membership";
+import { loadView } from "@/ui/load";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
   const { projectId, conversationId } = await params;
@@ -19,10 +20,12 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   if (!conv) notFound();   // missing, or not readable under RLS (not a member): 404 either way (denial-page-status, 1A)
   const drafts = conv.drafts as unknown as { current_version: number } | { current_version: number }[] | null;
   const version = Array.isArray(drafts) ? drafts[0]?.current_version ?? 0 : drafts?.current_version ?? 0;
-  // No inference profile is enabled in this wave (DEC-021 cap USD 0; ADR-005): state it, never fall back silently; a pause by the
-  // approver is shown with its reason (spec section 13 row 1; REC-AUDIT-004 F-055).
+  // AI unavailable is stated with its reason, never a silent fallback (spec section 13 row 1): a pause by the approver with its
+  // reason, else no enabled default profile (REC-AUDIT-004 F-055, REC-AUDIT-005 db-gates-2#4). Read after the conversation, so a
+  // foreign or missing one stays a 404; a failed profiles read counts as unavailable.
   const { data: settings } = await db.from("project_settings").select("ai_paused, paused_reason").eq("project_id", projectId).maybeSingle();
-  const aiState = discoveryAiState(settings as { ai_paused: boolean; paused_reason: string | null } | null);
+  const pf = await loadView<{ profiles: Array<{ is_default: boolean; enabled: boolean }> }>("project_profiles_view", { p_project: projectId });
+  const aiState = discoveryAiState(settings as { ai_paused: boolean; paused_reason: string | null } | null, "data" in pf ? pf.data.profiles : null);
   // The conversation's live selections, read with the filter create_inference_request composes with (this conversation, not
   // removed, oldest first), so the list shown is what a request sends, whoever selected it (AC-05; REC-AUDIT-005 H4). A failed
   // read is passed on as null, never as an empty list (an empty list would again show less than is sent): the context section
