@@ -33,6 +33,9 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
   const pinned = shipped.find((s) => s.name === c.adapter && s.adapterVersion === c.adapter_version);
   const others = shipped.filter((s) => s.name === c.adapter && s.adapterVersion !== c.adapter_version);
   const last = migrations.find((m) => m.adapter === c.adapter);
+  // what a rollback undoes: the newest applied or rolled-back row, the row rollbackMigration and the server read (a later
+  // dry-run does not take the rollback away; REC-AUDIT-005 db-source-adapters-1#0)
+  const lastApplied = migrations.find((m) => m.adapter === c.adapter && (m.step === "applied" || m.step === "rolled_back"));
   return (
     <li className="app-tight">
       <strong>{NAMES[c.adapter] ?? c.adapter}</strong>: {c.enabled ? "enabled" : "off"}{c.generation ? <small> (settings version {c.generation}{c.by ? `, by ${c.by}` : ""})</small> : <small> (never configured)</small>}
@@ -45,7 +48,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
         {c.enabled && <button onClick={() => void save(false)}>Disable</button>}
         {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
-        {last?.step === "applied" && last.to_version === c.adapter_version && <button onClick={() => void migrate("rollback")}>Roll back to {last.from_version}</button>}
+        {lastApplied?.step === "applied" && lastApplied.to_version === c.adapter_version && <button onClick={() => void migrate("rollback")}>Roll back to {lastApplied.from_version}</button>}
         {s.region}</div>}
       {last && <div><small>Last migration step: {last.step} {last.from_version} → {last.to_version} by {last.by}{last.report?.summary ? ` — ${last.report.summary.revisions} revision(s), ${last.report.summary.changed_files} file change(s), ${last.report.summary.lost_ids} lost id(s), ${last.report.summary.dropped_fields} newly dropped field(s), ${last.report.summary.target_errors} error(s)` : ""}</small></div>}
     </li>
