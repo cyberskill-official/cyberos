@@ -42,6 +42,35 @@ export function GodToggle({ userId, email, isGod }: { userId: string; email: str
   return <><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/god/${isGod ? "revocations" : "grants"}`, { userId, requestId: rid() }), isGod ? `Override right of ${email} revoked.` : `Override right granted to ${email}.`)}>{isGod ? "Revoke override right" : "Grant override right"}</button>{region}</>;
 }
 
+/** S hands the organization owner role to an admitted person (REQ-DIST-14, AC-64; migration 0110): choose the person, then type
+ *  their address to confirm; the button names them and stays disabled until the typed address is theirs. The people who may record
+ *  rule overrides are listed beside it: they keep that right after the handover, and the new owner holds it only by their own grant.
+ *  On success the refreshed page no longer shows the owner's controls (the result is announced by the page's region). */
+/** The typed confirmation names the chosen person: their address, ignoring case and surrounding spaces. */
+export const confirmsName = (email: string, typed: string): boolean => typed.trim().toLowerCase() === email.trim().toLowerCase();
+export function OwnerHandover({ users }: { users: AdminUser[] }) {
+  const { run, region, busy } = useAdminAction();
+  const candidates = users.filter((u) => !u.is_org_admin); const holders = users.filter((u) => u.is_god).map((u) => u.email);
+  // the person shown, named and sent is one value: the choice while it is listed, else the first listed (selectedDraft)
+  const [chosen, setChosen] = useState(candidates[0]?.user_id ?? ""); const [typed, setTyped] = useState("");
+  const toId = selectedDraft(chosen, candidates.map((c) => ({ id: c.user_id }))); const to = candidates.find((c) => c.user_id === toId);
+  const confirmed = !!to && confirmsName(to.email, typed);
+  const handOver = async () => to ? run({ url: "/api/v1/admin/owner/handover", body: { userId: to.user_id } },
+    `${to.email} is now the organization owner. You no longer hold the role or its controls; you stay an admitted user.`) : null;
+  return (
+    <div>
+      <p>People who may record rule overrides now: {holders.length ? holders.join(", ") : "nobody"}. A handover leaves this right as it is:
+        each keeps it until the new owner revokes it, and the new owner has it only after granting it to themselves.</p>
+      {candidates.length === 0 ? <p>No other admitted person can take the role; admit them first.</p> : <>
+        <p><label>New organization owner <select value={toId} onChange={(e) => { setChosen(e.target.value); setTyped(""); }}>
+          {candidates.map((c) => <option key={c.user_id} value={c.user_id}>{c.email}</option>)}</select></label></p>
+        <p><label>To confirm, type {to?.email ?? "their address"} <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" /></label></p>
+        <button disabled={busy || !confirmed} onClick={() => void handOver()}>Hand over the organization owner role{to ? ` to ${to.email}` : ""}</button></>}
+      {region}
+    </div>
+  );
+}
+
 /** One request id per intent (the same name and approver until a success), so a resubmit after a lost answer replays the
  *  project created, never a second one (REC-AUDIT-005 db-discovery-ai-4#0). */
 export function CreateProjectForm({ users }: { users: AdminUser[] }) {

@@ -345,6 +345,7 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
   const someone = async (email: string) => {
     const id = randomUUID();
     await db.query(`insert into users (id, email) values ($1, $2)`, [id, email]);
+    await db.query(`update org_admins set effective_to = now() where effective_to is null`);   // one current S at a time (0110)
     await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id]);
     return id;
   };
@@ -357,7 +358,7 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
   // local only: the block is run after dropping the index inside a rolled-back transaction, which a shared remote database should not go through
   it.skipIf(REMOTE)("the migration's check refuses existing duplicates by count, without ids or emails", async () => {
     await withRollback(db, async () => {
-      await db.exec(`drop index org_admins_current_uq`);   // the database before 0109; rolled back with the rest
+      await db.exec(`drop index org_admins_current_uq; drop index org_admins_one_current`);   // the database before 0109 (and 0110); rolled back with the rest
       const id = await someone("dup.admin@first-owner.example.test");
       await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id]);
       const err = await db.exec(precheck).then(() => null, (e: Error) => e);
@@ -365,6 +366,180 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
       expect(err?.message).not.toContain(id);
       expect(err?.message).not.toContain("dup.admin");
     });
+  });
+});
+
+// T-OWNER01-01 (REQ-DIST-14, AC-64; plan section 6 row 64; migration 0110), function level: the current S hands the owner role to an
+// admitted person who passes the first owner's identity checks (the same function, owner_identity_refusal); one act ends S's row,
+// starts the next and records the decision; every refusal names its state and changes nothing; at most one current owner row.
+describe("AC-64 handing over the organization owner role (hand_over_org_admin, 0110)", () => {
+  const SQL = readFileSync(join(__dirname, "..", "supabase", "migrations", "0110_owner_handover.sql"), "utf8");
+  const handOver = (to: string, actor: string, req: string = randomUUID()) => rpc("hand_over_org_admin", [to, actor, req]);
+  const currentOwner = async () => (await db.query<{ user_id: string }>(`select user_id from org_admins where effective_to is null`)).rows.map((r) => r.user_id);
+  const unique = (name: string) => `${name}.${randomUUID().slice(0, 8)}@first-owner.example.test`;
+  /** An admitted person (the admission S records) with the sign-in options given. */
+  const admitted = async (name: string, o: Parameters<typeof person>[1] = {}) => {
+    const id = await person(unique(name), o);
+    await db.query(`update users set admitted_at = now() where id = $1`, [id]);
+    return id;
+  };
+  /** Every row a handover must leave alone or may write, read back whole. */
+  const world = async () => {
+    const all = async (sql: string) => (await db.query<Json>(sql)).rows;
+    return {
+      owners: await all(`select * from org_admins order by effective_from, id`),
+      decisions: await all(`select * from installation_decisions order by decided_at, id`),
+      logged: await all(`select request_id, operation, actor_id from request_log where operation = 'hand_over_org_admin' order by request_id`),
+      users: await all(`select id, email, admitted_at, admitted_by from users order by id`),
+      memberships: await all(`select * from memberships order by id`),
+      approvers: await all(`select * from approver_assignments order by id`),
+      reviewers: await all(`select * from evidence_reviewer_designations order by id`),
+      god: await all(`select * from god_holders order by id`),
+    };
+  };
+
+  it("first_owner and the handover ask the same identity checks: one function, called by both", () => {
+    const snap = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
+    const body = (fn: string) => snap.slice(snap.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}(`), snap.indexOf("$function$;", snap.indexOf(`CREATE OR REPLACE FUNCTION public.${fn}(`)));
+    expect(body("first_owner")).toContain("owner_identity_refusal(p_actor, v_email)");
+    expect(body("move_org_admin")).toContain("owner_identity_refusal(p_to, v_email)");
+    expect(body("first_owner")).not.toContain("auth.identities");   // no second copy of the checks
+    expect(body("hand_over_org_admin")).toContain("move_org_admin(p_to, 'handover', p_actor, p_request_id)");
+  });
+
+  it("each refusal names its state and changes nothing: a non-S, oneself, not admitted, a password, another identity, unverified, another address, an AI or service identity", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const other = await admitted("member");
+      const heir = await admitted("heir");
+      const cases: Array<[string, string, string]> = [
+        ["oneself", s, "self"],
+        ["not admitted", await person(unique("waiting")), "not-admitted"],
+      ];
+      const pw = await admitted("password"); await db.query(`update auth.users set encrypted_password = $2 where id = $1`, [pw, "$2a$10$" + "x".repeat(53)]);
+      const linked = await admitted("linked");
+      await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'email')`,
+        [`e-${linked}`, linked, JSON.stringify({ email: "linked@first-owner.example.test", email_verified: true })]);
+      const unconfirmed = await admitted("unconfirmed", { verified: false });
+      const unverifiedGoogle = await admitted("unverified.google", { identity: false });
+      await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider) values ($1, $2, $3, 'google')`,
+        [`g-${unverifiedGoogle}`, unverifiedGoogle, JSON.stringify({ email: (await db.query<{ email: string }>(`select email from auth.users where id = $1`, [unverifiedGoogle])).rows[0].email, email_verified: false })]);
+      const service = randomUUID(); ids.push(service);   // an AI or service principal: an admitted users row with no human sign-in
+      await db.query(`insert into users (id, email, admitted_at) values ($1, $2, now())`, [service, unique("agent")]);
+      cases.push(
+        ["an account with a password", pw, "other-identity"],
+        ["an account with a non-Google identity", linked, "other-identity"],
+        ["an account whose email is unconfirmed", unconfirmed, "unverified"],
+        ["a Google identity not verified", unverifiedGoogle, "unverified"],
+        ["a Google identity for another address", await admitted("changed", { identityEmail: unique("elsewhere") }), "unverified"],
+        ["a service identity (no auth account)", service, "not-a-person"],
+        ["a service role account", await admitted("svc", { role: "service_role" }), "not-a-person"],
+        ["an anonymous account", await admitted("anon", { anonymous: true }), "not-a-person"],
+      );
+      const before = await world();
+      expect(await handOver(heir, other), "a non-S").toEqual({ status: "refused", reason: "not-owner" });
+      for (const [what, to, reason] of cases) expect(await handOver(to, s), what).toEqual({ status: "refused", reason });
+      expect(await world()).toEqual(before);
+    });
+  });
+
+  it("S hands over to an admitted person: one current S, the former row ended at that time and otherwise unchanged, the decision, nothing else changed", async () => {
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const project = (await db.query<{ id: string }>(`select project_id as id from approver_assignments where user_id = $1 and effective_to is null limit 1`, [s])).rows[0].id;
+      const heir = await admitted("heir");
+      // roles that must stay: S holds the override right, the heir is a member and the evidence reviewer
+      await rpc("grant_god", [s, s, randomUUID()]);
+      await rpc("add_member", [project, heir, s, randomUUID()]);
+      await rpc("designate_evidence_reviewer", [project, heir, s, randomUUID()]);
+      const before = await world(); const formerRow = before.owners.find((r) => r.user_id === s && r.effective_to === null) as Json;
+      const req = randomUUID();
+      const r = await handOver(heir, s, req);
+      expect(r).toMatchObject({ status: "moved", method: "handover", from_user_id: s, to_user_id: heir });
+      const after = await world();
+      expect(await currentOwner()).toEqual([heir]);
+      const ended = after.owners.find((o) => o.id === formerRow.id) as Json;
+      const at = (v: unknown) => new Date(String(v instanceof Date ? v.toISOString() : v)).toISOString();
+      expect(at(ended.effective_to)).toBe(at(r.decided_at));
+      expect({ ...ended, effective_to: null }).toEqual(formerRow);   // ended, never rewritten otherwise
+      const started = after.owners.find((o) => o.user_id === heir) as Json;
+      expect(started).toMatchObject({ created_by: s, effective_to: null }); expect(at(started.effective_from)).toBe(at(r.decided_at));
+      expect(after.owners).toHaveLength(before.owners.length + 1);
+      const heirEmail = (await db.query<{ email: string }>(`select lower(email) as email from auth.users where id = $1`, [heir])).rows[0].email;
+      expect(after.decisions).toHaveLength(before.decisions.length + 1);
+      expect(after.decisions.at(-1)).toMatchObject({ id: r.decision_id, method: "handover", actor_id: s, email: heirEmail, request_id: req });
+      for (const k of ["users", "memberships", "approvers", "reviewers", "god"] as const) expect(after[k], k).toEqual(before[k]);
+      // the former owner: refused the owner's acts, still admitted; a retry of the request replays the answer and records nothing
+      await db.exec("savepoint former");
+      await expect(rpc("admit_user", [randomUUID(), unique("new"), s, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+      await db.exec("rollback to savepoint former");
+      await expect(rpc("grant_god", [heir, s, randomUUID()])).rejects.toThrow(/ERR_FORBIDDEN/);
+      await db.exec("rollback to savepoint former");
+      expect(await handOver(heir, s)).toEqual({ status: "refused", reason: "not-owner" });
+      expect(await rpc("is_admitted", [s])).toBe(true);
+      expect(await handOver(heir, s, req)).toEqual(r);
+      expect(await world()).toEqual(after);
+    });
+  });
+
+  it("two handovers by the same S at once: one succeeds, the other is refused (the owner lock is taken before the actor is read)", async () => {
+    const body = SQL.slice(SQL.indexOf("create or replace function hand_over_org_admin("));
+    const lock = body.indexOf("lock table installation_settings in exclusive mode;");
+    expect(body.indexOf("perform maintenance_guard();")).toBeLessThan(lock);
+    for (const read of ["replay(p_request_id", "is_org_admin(p_actor)", "is_admitted(p_to)", "move_org_admin("]) expect(body.indexOf(read), read).toBeGreaterThan(lock);
+    // PGlite runs one connection, so the calls queue rather than interleave; the real-database race below proves the wait itself
+    await withRollback(db, async () => {
+      const [s] = await currentOwner();
+      const a = await admitted("first.heir"); const b = await admitted("second.heir");
+      const rs = await Promise.all([handOver(a, s), handOver(b, s)]);
+      expect(rs.map((r) => r.status).sort()).toEqual(["moved", "refused"]);
+      expect(rs.find((r) => r.status === "refused")).toEqual({ status: "refused", reason: "not-owner" });
+      expect(await count(`org_admins where effective_to is null`)).toBe(1);
+      expect(await count(`installation_decisions where method = 'handover'`)).toBe(1);
+    });
+  });
+
+  it("a second current S row is refused by the index over all current rows", async () => {
+    await withRollback(db, async () => {
+      const other = await admitted("second.owner");
+      await expect(db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [other])).rejects.toThrow(/org_admins_one_current/);
+    });
+  });
+
+  // local only: the block is run after dropping the index inside a rolled-back transaction, as the 0109 block's test does
+  it.skipIf(REMOTE)("the migration's check stops on more than one current S row, by count, without ids or emails", async () => {
+    const precheck = SQL.match(/do \$\$\ndeclare v_rows integer;[\s\S]*?end \$\$;/)![0];
+    await withRollback(db, async () => {
+      await db.exec(`drop index org_admins_one_current`);   // the database before 0110; rolled back with the rest
+      expect(await db.exec(precheck).then(() => "passed")).toBe("passed");   // one current row passes
+      const other = await admitted("extra.owner");
+      await db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [other]);
+      const err = await db.exec(precheck).then(() => null, (e: Error) => e);
+      expect(err?.message).toMatch(/^0110 org_admins_one_current: 2 current organization admin rows .*end all but one before this migration applies$/);
+      expect(err?.message).not.toContain(other);
+      expect(err?.message).not.toContain("extra.owner");
+    });
+  });
+
+  it.skipIf(!REMOTE)("on real Postgres the second handover waits for the first's open transaction, then is refused as no longer S", async () => {
+    const [s] = await currentOwner();
+    const a = await admitted("race.first"); const b = await admitted("race.second");
+    await withSessions(db, 2, async ([sa, sb]) => {
+      await sa.query("begin");
+      const ra = (await sa.query<{ r: Json }>(call("hand_over_org_admin", [a, s, randomUUID()]), [a, s, randomUUID()])).rows[0].r;
+      expect(ra.status).toBe("moved");
+      let done = false;
+      const pb = sb.query<{ r: Json }>(call("hand_over_org_admin", [b, s, randomUUID()]), [b, s, randomUUID()]).finally(() => { done = true; });
+      for (let t = 0; ; t += 50) {
+        if (done) throw new Error("hand_over_org_admin did not wait for the other handover: no lock orders them");
+        if ((await db.query<{ w: boolean }>(`select $1::int = any(pg_blocking_pids($2::int)) as w`, [sa.pid, sb.pid])).rows[0].w) break;
+        if (t > 10_000) throw new Error("the second handover never blocked on the first");
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await sa.query("commit");
+      expect((await pb).rows[0].r).toEqual({ status: "refused", reason: "not-owner" });
+    });
+    expect(await currentOwner()).toEqual([a]);
   });
 });
 

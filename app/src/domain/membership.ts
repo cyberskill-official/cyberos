@@ -33,7 +33,31 @@ export type FirstOwnerResult =
 export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: string; configuredEmail: string | null }) =>
   call<FirstOwnerResult>(db, "first_owner", { p_actor: a.userId, p_request_id: a.requestId, p_configured_email: a.configuredEmail });
 
-export const createProject = (db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
+/** The methods of an installation decision, declared once (DEC-248 (1)): pinned to installation_decisions_method_check in
+ *  tests/value_sets.test.ts. */
+export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover"] as const;
+
+// Handing over the owner role (REQ-DIST-14, AC-64; migration 0110): the current S names an admitted person who passes the first
+// owner's identity checks; one act ends S's row, starts theirs and records the decision. A refusal names its state in `reason`
+// and changes nothing; the sentence for each is here, the screen and the route read it.
+export const HANDOVER_REFUSALS = {
+  "not-owner": "Only the current organization owner can hand over the role",
+  self: "You already hold the organization owner role; choose another person",
+  "not-admitted": "That person is not admitted; admit them first",
+  "not-a-person": "That account is not a person who signs in (an AI or service identity cannot hold the role)",
+  unverified: "That account has no Google sign-in verified for its address; ask them to sign in with Google, then try again",
+  "other-email": "That account's address does not match its Google sign-in; ask them to sign in with Google, then try again",
+  "other-identity": "That account also has a password or another sign-in method, which the owner's account may not have",
+  "already-owner": "That person already holds the organization owner role",
+} as const;
+export type HandoverRefusal = keyof typeof HANDOVER_REFUSALS;
+export type HandoverResult =
+  | { status: "moved"; method: "handover"; from_user_id: string; to_user_id: string; decision_id: string; decided_at: string }
+  | { status: "refused"; reason: HandoverRefusal };
+export const handOverOrgAdmin = (db: SupabaseClient, a: { userId: string; actorId: string; requestId: string }) =>
+  call<HandoverResult>(db, "hand_over_org_admin", { p_to: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
+
+export const createProject =(db: SupabaseClient, a: { name: string; approverId: string; actorId: string; requestId: string }) =>
   call<{ status: "created"; project_id: string; approver_id: string }>(db, "create_project", { p_name: a.name, p_approver: a.approverId, p_actor: a.actorId, p_request_id: a.requestId });
 
 export const appointApprover = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>

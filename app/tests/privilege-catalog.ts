@@ -120,4 +120,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "writes one provenance row inside bootstrap_load" },
   { kind: "function", object: "public.bootstrap_at(text, text)", since: "0098",
     reason: "reads a recorded time inside bootstrap_load" },
+  { kind: "function", object: "public.owner_identity_refusal(uuid, text)", since: "0110",
+    reason: "the first owner's identity checks, read inside first_owner and move_org_admin; reads auth.users and auth.identities" },
+  { kind: "function", object: "public.move_org_admin(uuid, text, uuid, uuid)", since: "0110",
+    reason: "the one move of the owner role, called inside hand_over_org_admin (and the recovered sign-in); it checks no actor itself" },
+  { kind: "function", object: "public.hand_over_org_admin(uuid, uuid, uuid)", since: "0110",
+    reason: "S's handover of the owner role, called by the route as the service role (per-call check); a client call would choose its own actor" },
 ];
