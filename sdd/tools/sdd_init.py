@@ -44,7 +44,7 @@ Written by init and adopt:
 It does not run git: commit yourself (an installed project runs `python3 sdd/kit.py install` first), then
 `python3 <tools>/status.py --check` passes. Standard library only.
 """
-import argparse, datetime, json, os, re, shutil, subprocess, sys
+import argparse, datetime, json, os, re, shlex, shutil, subprocess, sys
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
@@ -376,59 +376,73 @@ def scaffold(target, mode, values=None, now=None, interactive=False, ask=input, 
     targets = [dests[s] for s in ("README.md", "AGENTS.md") if dests[s]]
     if not targets: raise SystemExit("adopt: no place for the generated status block (README.md, AGENTS.md and their sdd/ alternatives all exist)")
     ph = placeholders(v, slug, targets, now, release)
-    written = []
-    for src, dst in LAYOUT.items():
-        if dests[src] is None: continue
-        rel = render(dests[src], ph)
-        tph = {**ph, **{k: json.dumps(ph[k], ensure_ascii=False)[1:-1] for k in ("@@TITLE@@", "@@OWNER@@")}} if src == "sdd.toml" else ph
-        text = render((TEMPLATES / src).read_text(encoding="utf-8"), tph)   # sdd.toml: names escaped as TOML strings
-        if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
-            text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
-        if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
-        if release and src == "sdd-gate.yml":   # the kit's own tests ran in its repository before the release was signed
-            text = re.sub(r"      - name: Tool tests[^\n]*\n        run: [^\n]*\n", "", text)
-        if release and src != "sdd-gate.yml":
-            text = installed_text(text)
-            if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
-        if rel.startswith(".github/workflows/"): text = stamped(text, release)
-        out_p = target / rel
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(text, encoding="utf-8"); written.append(rel)
-    for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
-        if d and not (target / d).exists():
-            (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8"); written.append(f"{d}/.gitkeep")
-    wf = target / ".github/workflows"
-    def put(src, rel, text=None):   # a kit file, never over an existing one
-        if os.path.lexists(target / rel): skipped.append(rel); return
-        (target / rel).parent.mkdir(parents=True, exist_ok=True)
-        if text is None and rel.startswith(".github/workflows/"): text = src.read_text(encoding="utf-8")
-        if text is None: shutil.copy2(src, target / rel)
-        else: (target / rel).write_text(stamped(text, release) if rel.startswith(".github/workflows/") else text, encoding="utf-8")
-        written.append(rel)
-    if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
-        put(HERE / INSTALLER, "sdd/kit.py")
-        put(None, ".github/workflows/kit-update.yml", render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph))
-        put(None, ".github/workflows/review-evidence.yml", render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph))
-    else:
-        tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
-        for t in TOOLS:
-            if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
-            if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
-            shutil.copy2(HERE / t, tools / t); written.append(f"sdd/tools/{t}")
-        if not (tools / "templates").exists():
-            shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__")); written.append("sdd/tools/templates/")
-    for w in WORKFLOWS:
-        if release and w == "review-evidence.yml": continue
-        src = KIT_ROOT / ".github/workflows" / w
-        if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
-        if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
-            own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
-            put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
-        put(src, f".github/workflows/{w}")
+    # REC-AUDIT-005 tools-ci-2#4: sdd/sdd.toml, the marker adopt refuses on, is written last; a path is listed before its
+    # write, so a run that stops names every path it may have written, the last possibly cut short
+    written, toml = [], None
+    try:
+        for src, dst in LAYOUT.items():
+            if dests[src] is None: continue
+            rel = render(dests[src], ph)
+            tph = {**ph, **{k: json.dumps(ph[k], ensure_ascii=False)[1:-1] for k in ("@@TITLE@@", "@@OWNER@@")}} if src == "sdd.toml" else ph
+            text = render((TEMPLATES / src).read_text(encoding="utf-8"), tph)   # sdd.toml: names escaped as TOML strings
+            if rel == "sdd/README.md":   # relocated README: links are relative to sdd/
+                text = text.replace("](sdd/", "](").replace("](AGENTS.md)", "](AGENTS.md)" if dests["AGENTS.md"] == "sdd/AGENTS.md" else "](../AGENTS.md)")
+            if src == "CLAUDE.md" and dests["AGENTS.md"] == "sdd/AGENTS.md": text = text.replace("`AGENTS.md`", "`sdd/AGENTS.md`")
+            if release and src == "sdd-gate.yml":   # the kit's own tests ran in its repository before the release was signed
+                text = re.sub(r"      - name: Tool tests[^\n]*\n        run: [^\n]*\n", "", text)
+            if release and src != "sdd-gate.yml":
+                text = installed_text(text)
+                if src == "sdd.toml": text = set_keys(text, {"kit": {k: release[k] for k in ("package", "version", "sha256", "signer")}})
+            if rel.startswith(".github/workflows/"): text = stamped(text, release)
+            if src == "sdd.toml": toml = (rel, text); continue
+            out_p = target / rel
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            written.append(rel); out_p.write_text(text, encoding="utf-8")
+        for d in (v["impl_dir"], v["migrations"]):   # init: the directories named, kept by git through a .gitkeep
+            if d and not (target / d).exists():
+                written.append(f"{d}/.gitkeep"); (target / d).mkdir(parents=True); (target / d / ".gitkeep").write_text("", encoding="utf-8")
+        wf = target / ".github/workflows"
+        def put(src, rel, text=None):   # a kit file, never over an existing one
+            if os.path.lexists(target / rel): skipped.append(rel); return
+            (target / rel).parent.mkdir(parents=True, exist_ok=True)
+            if text is None and rel.startswith(".github/workflows/"): text = src.read_text(encoding="utf-8")
+            written.append(rel)
+            if text is None: shutil.copy2(src, target / rel)
+            else: (target / rel).write_text(stamped(text, release) if rel.startswith(".github/workflows/") else text, encoding="utf-8")
+        if release:   # installed: only the installer is committed; the tools come from the pinned release (DEC-105, DEC-108)
+            put(HERE / INSTALLER, "sdd/kit.py")
+            put(None, ".github/workflows/kit-update.yml", render((TEMPLATES / "kit-update.yml").read_text(encoding="utf-8"), ph))
+            put(None, ".github/workflows/review-evidence.yml", render((TEMPLATES / "review-evidence-installed.yml").read_text(encoding="utf-8"), ph))
+        else:
+            tools = target / "sdd/tools"; tools.mkdir(parents=True, exist_ok=True)
+            for t in TOOLS:
+                if t.startswith("test_") and not (HERE / t).is_file(): continue   # a release ships no tests (kit_release.py)
+                if os.path.lexists(tools / t) and mode == "adopt": skipped.append(f"sdd/tools/{t}"); continue
+                written.append(f"sdd/tools/{t}"); shutil.copy2(HERE / t, tools / t)
+            if not (tools / "templates").exists():
+                written.append("sdd/tools/templates/"); shutil.copytree(TEMPLATES, tools / "templates", ignore=shutil.ignore_patterns("__pycache__"))
+        for w in WORKFLOWS:
+            if release and w == "review-evidence.yml": continue
+            src = KIT_ROOT / ".github/workflows" / w
+            if not src.exists(): out(f"  note: {w} not found in the kit repository; add the approval check by hand"); continue
+            if w == "review-evidence.yml":   # the kit repository's copy names its own working branch; the project's names its own
+                own = sdd_config.load(KIT_ROOT / "sdd/sdd.toml")[0]["implementation"]["branch"]   # review 6074616562, M-B
+                put(None, f".github/workflows/{w}", src.read_text(encoding="utf-8").replace(own, v["branch"])); continue
+            put(src, f".github/workflows/{w}")
+        if toml:
+            (target / toml[0]).parent.mkdir(parents=True, exist_ok=True)
+            written.append(toml[0]); (target / toml[0]).write_text(toml[1], encoding="utf-8")
+    except BaseException as e:
+        how = (f"remove everything in {target} but .git, then run init again" if mode == "init"
+               else "delete exactly these paths, then run adopt again")
+        raise SystemExit(f"{mode} stopped before it finished ({type(e).__name__}: {e}); written so far, the last possibly cut short:\n  "
+                         + "\n  ".join(written or ["nothing"]) + f"\nto recover: {how}") from e
     # generated status blocks, by the copied tool against the new repository (no bytecode left behind)
     r = subprocess.run([sys.executable, "-B", str(HERE / "sdd_docs.py"), "--write"], capture_output=True, text=True,
                        env={**os.environ, "SDD_ROOT": str(target)})
-    if r.returncode != 0: raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}")
+    if r.returncode != 0:
+        raise SystemExit(f"sdd_docs.py --write failed:\n{r.stdout}{r.stderr}\nevery other file is written; fix the cause, then the only"
+                         f" remaining step is: SDD_ROOT={shlex.quote(str(target))} python3 {shlex.quote(str(HERE / 'sdd_docs.py'))} --write")
     return target, written, aside, skipped
 
 
