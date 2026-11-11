@@ -32,11 +32,11 @@ const code = (e) => [/^(ERR_[A-Z_]{1,40})\b/.exec(String(e?.message ?? ""))?.[1]
  */
 export function restoreProcedure({ backup, target, runId, deployOnly = false }) {
   const objects = backup?.unreadable?.length ? ` --objects <a copy of the Blob store's objects/ folder>` : "";
-  const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report>", migration: "<its migration, in that report>" };
+  const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report (if that is lost: shasum -a 256 / sha256sum <the first attempt's backup directory>/manifest.json)>", migration: "<its migration, in that report>" };
   return [
     "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
     ...(deployOnly ? [
-      `If only the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}) and a new`,
+      `If verify or the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}) and a new`,
       "--report path. It resumes under this run's open flag (no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",
     ] : ["To bring the database back to the backup taken before this upgrade:"]),
     "  1. Create a new, empty Supabase project.",
@@ -160,7 +160,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     try { checks.push(...await withClient((c) => readOnly(c, (db) => verifyDatabase(db, { migrations: release.migrations, catalog, firstOwnerEmail: values.FIRST_OWNER_EMAIL, firstOwnerRequired: false })))); }
     catch (e) { checks.push({ name: "database", ok: false, detail: `the database checks did not complete${code(e) ? ` (${code(e)})` : ""}` }); }
     checks.push(await verifySignIn(values, fetch));
-    if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed");
+    if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed", true);
     try {
       const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
       ok("deploy", deployedDetail(d));
