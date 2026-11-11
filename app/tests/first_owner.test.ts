@@ -354,7 +354,8 @@ describe("a person holds at most one current S row (0109 org_admins_current_uq)"
       await expect(db.query(`insert into org_admins (user_id, created_by) values ($1, $1)`, [id])).rejects.toThrow(/org_admins_current_uq|duplicate key|unique/);
     });
   });
-  it("the migration's check refuses existing duplicates by count, without ids or emails", async () => {
+  // local only: the block is run after dropping the index inside a rolled-back transaction, which a shared remote database should not go through
+  it.skipIf(REMOTE)("the migration's check refuses existing duplicates by count, without ids or emails", async () => {
     await withRollback(db, async () => {
       await db.exec(`drop index org_admins_current_uq`);   // the database before 0109; rolled back with the rest
       const id = await someone("dup.admin@first-owner.example.test");
