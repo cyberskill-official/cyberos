@@ -788,6 +788,15 @@ class StatusCheck(unittest.TestCase):
         p.write_text(p.read_text(encoding="utf-8").replace("- Constitution: CONST-SDD-001", "- Constitution: STALE"), encoding="utf-8")
         self.assertFails(r"README.md: generated status block is stale")
 
+    def test_generated_block_governs_by_the_last_approved_gate_1_row(self):   # REC-AUDIT-005 tools-ci-1#9, as status.py
+        docs = lambda: subprocess.run([sys.executable, str(TOOL.parent / "sdd_docs.py")], env={**os.environ, "SDD_ROOT": str(self.root)},
+                                      capture_output=True, text=True, timeout=60).stdout
+        before = re.search(r"- Governing approved subject: .*", docs()).group(0)
+        d = self.dec(f"**Fixture gate.** gate:1 verdict:reject subject:{'d' * 40}")
+        out = docs()
+        self.assertIn(f"{d} reject `dddddddd`", out)   # the verdicts line lists the reject
+        self.assertIn(before, out)                     # the governing subject stays the last approval
+
     # DEC-155 (records diet): the archive, one row per session, the session lock and the row length. Each new
     # [enforcement] key is written into the copy's sdd/sdd.toml by the test; without them nothing changes (test_00)
     def set_enforcement(self, **kv):

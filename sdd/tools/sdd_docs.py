@@ -63,11 +63,12 @@ def facts():
 def block():
     const, gates, main, migs, wfs = facts()
     g1 = [g for g in gates if g[1] == "1"]; g2 = [g for g in gates if g[1] == "2"]
+    ok = [g for g in g1 if g[2].startswith("appr") and g[3] != "?"]   # status.py's governing rule (REC-AUDIT-005 tools-ci-1#9)
     d = CFG["docs"]; impl = CFG["implementation"]["dir"].strip("/")
     lines = [BEGIN,
              f"- Constitution: {d['constitution_id']} v{const[0]}, adopted {const[1]}." if const else "- Constitution: no adoption recorded.",
              "- Gate 1 verdicts: " + ("; ".join(f"{i} {v} `{s}`" + (f" (scope {sc.replace(',', ', ')})" if sc else "") for i, _, v, s, sc in g1) if g1 else "none") + ".",
-             f"- Governing approved subject: `{g1[-1][3]}` ({g1[-1][0]}); approval state lives in these rows, never in file headers." if g1 else "- Governing approved subject: none.",
+             f"- Governing approved subject: `{ok[-1][3]}` ({ok[-1][0]}); approval state lives in these rows, never in file headers." if ok else "- Governing approved subject: none.",
              "- Gate 2 verdicts: " + ("; ".join(f"{i} {v} `{s}`" for i, _, v, s, _ in g2) if g2 else "none yet — nothing is accepted; implementation is *reported complete* only") + ".",   # C-15
              f"- Implementation: {'the whole repository' if impl == '.' else f'`{impl}/`'} with {len(migs)} migrations (latest `{migs[-1]}`)." if migs
              else f"- Implementation: {'the whole repository' if impl == '.' else f'`{impl}/`'}." if impl else "- Implementation: none.",
