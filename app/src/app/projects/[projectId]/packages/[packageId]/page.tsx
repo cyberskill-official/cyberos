@@ -37,13 +37,17 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
           {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
         </tbody></table>
       </Panel>
+      {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
+      {!("data" in pv) && <p>The project&apos;s drafts are unavailable right now.</p>}
       <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []}
         revisions={v.revisions.map((r, i) => { const c = contents[i]; return { id: r.id, rev: r.rev, status: r.status, content: "data" in c ? c.data.content : null }; })} />
       <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} />
       <Panel title="Deliveries (submitted results — records, not acceptance)">
         {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
-        {deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
+        {!("data" in dl) ? <p>The deliveries are unavailable right now.</p> : deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
       </Panel>
+      {/* the panel stays: its export works without the list (spec section 13: manual work stays available) */}
+      {!("data" in ho) && <p>The handoffs are unavailable right now; you can still export a new one.</p>}
       <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
       <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
       <Panel title="Progress (reported, never accepted here)">

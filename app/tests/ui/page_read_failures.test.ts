@@ -22,6 +22,7 @@ vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRout
 import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import DiscoveryPage from "@/app/projects/[projectId]/discovery/[conversationId]/page";
 import ProjectPage from "@/app/projects/[projectId]/page";
+import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
 import { GET as getDraft } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
@@ -80,5 +81,23 @@ describe("a failed view read reaches the error boundary; a malformed id is 404 (
   it("a project id that is no UUID answers 404, like a missing one", async () => {
     as(U.demo);
     expect((await render(ProjectPage(p({ projectId: "not-a-uuid" })))).digest).toBe(NOT_FOUND);
+  });
+});
+
+describe("package page: a failed optional read is said, not shown as empty (ui-server-1 #4)", () => {
+  it("deliveries, handoffs and the project's drafts each say they are unavailable; the handoff panel and its export stay", async () => {
+    as(U.demo);
+    const pkg = (await q("create_package", [state.project, "Optional reads", U.stephen, randomUUID()])).package_id;
+    const page = () => render(PackagePage(p({ projectId: state.project, packageId: pkg })));
+    const ok = (await page()).html!;
+    for (const t of ["deliveries are unavailable", "handoffs are unavailable", "drafts are unavailable"]) expect(ok).not.toContain(t);
+    broken.rpc = "package_deliveries";
+    expect((await page()).html).toContain("The deliveries are unavailable right now.");
+    broken.rpc = "package_handoffs";
+    const ho = (await page()).html!;
+    expect(ho).toContain("The handoffs are unavailable right now; you can still export a new one.");
+    expect(ho).toContain("Agent handoffs");
+    broken.rpc = "project_view";
+    expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
   });
 });
