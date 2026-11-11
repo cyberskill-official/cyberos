@@ -1,7 +1,7 @@
 // In-memory stand-ins for the two stores of the attachment mirror (T-PLAN02-05; src/domain/mirror.ts): the Supabase bucket
 // and the Blob store `cyberos-blob`, keyed by path, with the faults the parity sweeper must find (a missing, truncated or
 // altered copy on either side, an orphan in the mirror), another writer landing between the sweeper's steps (beforeList,
-// beforeWrite: run once) and a store that stops answering (stalled paths, stallList). No network: the real adapters (src/db/mirrorStores.ts) are verified
+// beforeWrite: run once), a store that stops answering (stalled paths, stallList) and a read that fails (failReads). No network: the real adapters (src/db/mirrorStores.ts) are verified
 // against the real stores by the operator (runbook section 0).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExportStore } from "@/domain/export";
@@ -15,6 +15,7 @@ export class MemoryStore implements MirrorStore {
   beforeList?: () => Promise<void>;
   beforeWrite?: (path: string) => Promise<void>;
   readonly stalled = new Set<string>();
+  readonly failReads = new Set<string>();
   stallList = false;
   async *list(prefix: string): AsyncIterable<Listed> {
     const hook = this.beforeList; this.beforeList = undefined; if (hook) await hook();
@@ -23,6 +24,7 @@ export class MemoryStore implements MirrorStore {
   }
   async read(path: string) {
     if (this.stalled.has(path)) await new Promise(() => undefined);
+    if (this.failReads.has(path)) throw new Error("store unavailable (503)");
     const f = this.files.get(path); return f ? new Uint8Array(f.bytes) : null;
   }
   async write(path: string, bytes: Uint8Array, contentType: string, overwrite: boolean) {
