@@ -1,4 +1,5 @@
-import { currentUserId, sessionClient } from "@/db/server";
+import { currentUserId, sessionClient, transitionClient } from "@/db/server";
+import { IN_FLIGHT_STATUSES, jobView } from "@/domain/inference";
 import { discoveryAiState } from "@/ui/outcomes";
 import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
 import { Discovery } from "./Discovery";
@@ -8,7 +9,8 @@ import { UUID } from "@/domain/membership";
 
 export default async function DiscoveryPage({ params }: { params: Promise<{ projectId: string; conversationId: string }> }) {
   const { projectId, conversationId } = await params;
-  if (!(await currentUserId())) return <Gate state="signed-out" />;
+  const actorId = await currentUserId();
+  if (!actorId) return <Gate state="signed-out" />;
   if (!UUID.test(projectId) || !UUID.test(conversationId)) notFound();   // a malformed id names no conversation (and is no query error)
   const db = await sessionClient();   // member-scoped read under RLS
   // a failed read reaches the error boundary, never "not found" (REC-AUDIT-005 ui-server-1#1)
@@ -37,12 +39,21 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   if (psError) console.error(`discovery page: the proposals could not be read: ${psError.message}`);
   const proposals = psError ? null : (ps ?? []).map((x) => ({ id: x.id as string, source: x.source as "manual" | "ai", status: x.status as OpenProposalStatus,
     content: x.content as Record<string, unknown>, created_at: x.created_at instanceof Date ? x.created_at.toISOString() : String(x.created_at) }));
+  // The conversation's AI request in flight, newest first (REC-AUDIT-005 db-discovery-ai-2#1, db-discovery-ai-3#0): the screen
+  // follows it after a reload, with its state from the job route's own read and Cancel for its requester; before, it was known only
+  // to the screen that sent it, and a reload left a request that could be neither followed nor cancelled.
+  const { data: jobs, error: jobError } = await db.from("inference_jobs").select("id, created_by").eq("conversation_id", conversationId)
+    .in("status", [...IN_FLIGHT_STATUSES]).order("created_at", { ascending: false }).order("id").limit(1);
+  if (jobError) console.error(`discovery page: the AI request in flight could not be read: ${jobError.message}`);
+  const inFlight = jobs?.[0];
+  const openJob = jobError ? "unread" as const : !inFlight ? null : { id: inFlight.id as string, mine: inFlight.created_by === actorId,
+    view: await jobView(transitionClient(), inFlight.id as string, actorId).catch((e: Error) => { console.error(`discovery page: the AI request could not be read: ${e.message}`); return null; }) };
   const selections = selError ? null : (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (
     <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" },
       { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: "Draft" }, { label: "Discovery" }]}>
       <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
-      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} />
+      <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} openJob={openJob} />
     </Shell>
   );
 }

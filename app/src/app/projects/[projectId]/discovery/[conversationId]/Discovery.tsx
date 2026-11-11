@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { CurrentQuestion, HistoryItem, OpenProposalStatus, Source } from "@/domain/discovery";
 import type { SaveResult } from "@/domain/drafts";
 import { ConflictState } from "../../drafts/[draftId]/ConflictState";
-import { ContextAndRequest, type ContextSelection } from "./ContextAndRequest";
+import { ContextAndRequest, type ContextSelection, type OpenJob } from "./ContextAndRequest";
 import { api } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
 import { applyDisabled, intentRequest, type Resp } from "@/ui/outcomes";
@@ -26,11 +26,12 @@ export type ListedProposal = { id: string; source: Source; status: OpenProposalS
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], proposals = [] }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
   aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
   selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
   proposals?: ListedProposal[] | null;      // every proposal proposed or conflicted, newest first, read by the page on each render; null: the read failed
+  openJob?: OpenJob | null | "unread";        // the conversation's AI request in flight, read by the page; "unread": the read failed
 }) {
   // the conversation as read: loading until the first read answers, failed when that read did not; the empty texts below are shown
   // only for a loaded conversation, never for one not read (REC-AUDIT-005 ui-client-1#6)
@@ -179,7 +180,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
           <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
       </section>
 
-      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} onProposalReady={() => router.refresh()} />
+      <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} openJob={openJob} onProposalReady={() => router.refresh()} />
 
       <section aria-labelledby="p-title">
         <h2 id="p-title">Proposal → draft (version {version})</h2>
