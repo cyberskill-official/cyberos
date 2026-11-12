@@ -1,0 +1,15 @@
+GUARD PASSED: HEAD 18bc86c135be275bb2643168ebc6f684105f61c5; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+f41af1b559bf15b56ec04fb8b43497484e60941e7cb2efca9fe3a5fe9d47cfc2  0110_owner_handover.sql
+70c92620738d886fb354773aad67d3bdf3c54c4b4d1848b5b100a2fd87f13566  0111_owner_recovery.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0110_owner_handover.sql
+ • 0111_owner_recovery.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 2/2 reviewed files
