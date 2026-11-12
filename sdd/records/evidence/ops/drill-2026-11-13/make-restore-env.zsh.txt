@@ -1,0 +1,25 @@
+#!/bin/zsh
+# Drill tooling (script 4.6): restore.env = install.env with the four Supabase values of cyberos-drill-restore.
+# Run in a real Terminal tab. Prompts hide the secrets; nothing is printed but the line names.
+set -eu
+cd "${0:A:h}"
+src=../drill-2026-11-12/install/install.env; out=restore.env
+[[ -e $out ]] && { echo "restore.env exists; remove it first"; exit 1; }
+umask 077
+read -rs "anon?Restore project anon/publishable key, then Enter: "; echo
+read -rs "svc?Restore project service_role/secret key, then Enter: "; echo
+read -r  "pool?Session pooler string from Connect (with [YOUR-PASSWORD] in it), then Enter: "
+read -rs "pw?Database password of cyberos-drill-restore, then Enter: "; echo
+[[ $pool == *"[YOUR-PASSWORD]"* && $pool == *"postgres.fscrwdiciqhufufoyghv:[YOUR-PASSWORD]@"* && $pool == *":5432/postgres"* ]] || { echo "not the restore project's session pooler string"; exit 1; }
+url=${pool/\[YOUR-PASSWORD\]/$pw}
+while IFS= read -r line; do
+  case ${line%%=*} in
+    NEXT_PUBLIC_SUPABASE_URL) print -r -- "NEXT_PUBLIC_SUPABASE_URL=https://fscrwdiciqhufufoyghv.supabase.co";;
+    NEXT_PUBLIC_SUPABASE_ANON_KEY) print -r -- "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon";;
+    SUPABASE_SERVICE_ROLE_KEY) print -r -- "SUPABASE_SERVICE_ROLE_KEY=$svc";;
+    SDD_DATABASE_URL) print -r -- "SDD_DATABASE_URL=$url";;
+    *) print -r -- "$line";;
+  esac
+done < $src > $out
+chmod 600 $out
+cut -d= -f1 $out | tr '\n' ' '; echo; echo "restore.env written (mode 600)"

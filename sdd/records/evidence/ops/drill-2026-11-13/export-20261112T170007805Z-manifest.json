@@ -1,0 +1,3733 @@
+{
+  "format": "cyberos/export/v1",
+  "export_id": "20261112T170007805Z",
+  "identity": "7a9f3f9c0520d4a2",
+  "store": "cyberos-blob",
+  "started_at": "2026-11-12T17:00:07.805Z",
+  "snapshot_at": "2026-11-12 17:00:07.885801+00",
+  "server_version": "170011",
+  "text_forms": "TimeZone UTC; DateStyle ISO, YMD; IntervalStyle postgres; extra_float_digits 1; bytea_output hex",
+  "schema": {
+    "migration": "0111",
+    "columns_sha256": "9cba05a4d17f84d64a69c98978520db086184de4843d67067b1b382466ad25d6"
+  },
+  "tables": [
+    {
+      "name": "adapter_configs",
+      "file": "tables/adapter_configs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "adapter",
+          "type": "text"
+        },
+        {
+          "name": "generation",
+          "type": "integer"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "declared",
+          "type": "jsonb"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "probe",
+          "type": "jsonb"
+        },
+        {
+          "name": "adapter_version",
+          "type": "text"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "adapter_migrations",
+      "file": "tables/adapter_migrations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "adapter",
+          "type": "text"
+        },
+        {
+          "name": "step",
+          "type": "text"
+        },
+        {
+          "name": "from_version",
+          "type": "text"
+        },
+        {
+          "name": "to_version",
+          "type": "text"
+        },
+        {
+          "name": "config_generation",
+          "type": "integer"
+        },
+        {
+          "name": "report",
+          "type": "jsonb"
+        },
+        {
+          "name": "report_sha256",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "seq",
+          "type": "bigint"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "allowance_reservations",
+      "file": "tables/allowance_reservations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "job_id",
+          "type": "uuid"
+        },
+        {
+          "name": "period",
+          "type": "text"
+        },
+        {
+          "name": "amount_usd",
+          "type": "numeric(12,4)"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "reported_cost_usd",
+          "type": "numeric(12,4)"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "answers",
+      "file": "tables/answers.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "question_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 242,
+      "sha256": "ed69aa5fbf50f1fec6a520860e39001f7ce2affd49c4bf7491c48cde8ee5ad26"
+    },
+    {
+      "name": "approver_assignments",
+      "file": "tables/approver_assignments.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "effective_from",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "effective_to",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 8,
+      "omitted": 0,
+      "bytes": 1812,
+      "sha256": "e29b56b09024252f27df757d75bb40412c11ac0b36b5062cfff7adfe585012a4"
+    },
+    {
+      "name": "assessments",
+      "file": "tables/assessments.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "criterion_id",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "verdict",
+          "type": "text"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        },
+        {
+          "name": "assessor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 308,
+      "sha256": "7b5ba4631724df82d488bb251f650ca6e579130cac45cf97b47cc82d307d0038"
+    },
+    {
+      "name": "assumptions",
+      "file": "tables/assumptions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "retracted_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 266,
+      "sha256": "e6a60cddd8454559416b383d9d0db3941560920b0a457ee4401ef42db2346764"
+    },
+    {
+      "name": "authorizations",
+      "file": "tables/authorizations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "bigint"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 426,
+      "sha256": "23444a93dd0b04fe1bd06d04b73da4cecd140037cd8018449a90b43d75fb7a45"
+    },
+    {
+      "name": "bootstrap_loads",
+      "file": "tables/bootstrap_loads.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "bundle_sha256",
+          "type": "text"
+        },
+        {
+          "name": "source_commit",
+          "type": "text"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "loaded_by",
+          "type": "uuid"
+        },
+        {
+          "name": "loaded_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "result",
+          "type": "jsonb"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "bootstrap_provenance",
+      "file": "tables/bootstrap_provenance.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "load_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "row_table",
+          "type": "text"
+        },
+        {
+          "name": "row_id",
+          "type": "uuid"
+        },
+        {
+          "name": "source_ref",
+          "type": "text"
+        },
+        {
+          "name": "original_actor",
+          "type": "uuid"
+        },
+        {
+          "name": "original_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "loaded_by",
+          "type": "uuid"
+        },
+        {
+          "name": "loaded_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "capability_reconciliations",
+      "file": "tables/capability_reconciliations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "capability_id",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "state_sha256",
+          "type": "text"
+        },
+        {
+          "name": "covers",
+          "type": "jsonb"
+        },
+        {
+          "name": "accepted_submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "context_selections",
+      "file": "tables/context_selections.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "ref_type",
+          "type": "text"
+        },
+        {
+          "name": "ref_id",
+          "type": "text"
+        },
+        {
+          "name": "content_sha256",
+          "type": "text"
+        },
+        {
+          "name": "removed_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "contributions",
+      "file": "tables/contributions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "human_id",
+          "type": "uuid"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "agent_label",
+          "type": "text"
+        },
+        {
+          "name": "subject_sha256",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 624,
+      "sha256": "82339139ce3ba96612d778fe78c43f420f696e3846977eb75a917b681ce11852"
+    },
+    {
+      "name": "conversations",
+      "file": "tables/conversations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "draft_id",
+          "type": "uuid"
+        },
+        {
+          "name": "intent",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 224,
+      "sha256": "586707a448abf75fe5f583349bbd3b83304234b1ccde8f456578d3c3df977d18"
+    },
+    {
+      "name": "coverage_units",
+      "file": "tables/coverage_units.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "unit",
+          "type": "text"
+        },
+        {
+          "name": "classification",
+          "type": "text"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        },
+        {
+          "name": "provenance",
+          "type": "jsonb"
+        },
+        {
+          "name": "eligibility",
+          "type": "text"
+        },
+        {
+          "name": "last_proof_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "bigint"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "decisions",
+      "file": "tables/decisions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "gate",
+          "type": "integer"
+        },
+        {
+          "name": "verdict",
+          "type": "text"
+        },
+        {
+          "name": "subject_sha256",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "override_id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "generated_scope",
+          "type": "jsonb"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 3,
+      "omitted": 0,
+      "bytes": 1697,
+      "sha256": "8ed519a429ef56c314ee521c1204a2e4a48f98dada5586f5025aee11f6b863d4"
+    },
+    {
+      "name": "deliveries",
+      "file": "tables/deliveries.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 221,
+      "sha256": "52f72457e500b27aad067859bb633a05e4f053bb974af2c4c91ae536b0ab4920"
+    },
+    {
+      "name": "device_attestations",
+      "file": "tables/device_attestations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "device_id",
+          "type": "uuid"
+        },
+        {
+          "name": "runtime",
+          "type": "text"
+        },
+        {
+          "name": "config_sha256",
+          "type": "text"
+        },
+        {
+          "name": "statements",
+          "type": "jsonb"
+        },
+        {
+          "name": "attested_by",
+          "type": "uuid"
+        },
+        {
+          "name": "attested_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "superseded_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "revoked_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "devices",
+      "file": "tables/devices.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "token_hash",
+          "type": "text"
+        },
+        {
+          "name": "paired_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "draft_versions",
+      "file": "tables/draft_versions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "draft_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "base_version",
+          "type": "integer"
+        },
+        {
+          "name": "content",
+          "type": "jsonb"
+        },
+        {
+          "name": "content_sha256",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 426,
+      "sha256": "65429159e3c0f3ff90be79c57e542da58618bf82e1f8c6dd799d04bec9a360a9"
+    },
+    {
+      "name": "drafts",
+      "file": "tables/drafts.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "current_version",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 181,
+      "sha256": "e735defc216a8270fb7e77df6f16c4b25861ead7575ee52bda71cf6e4c9fc590"
+    },
+    {
+      "name": "evidence_items",
+      "file": "tables/evidence_items.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "criterion_id",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "text"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "check_ref",
+          "type": "text"
+        },
+        {
+          "name": "object_sha256",
+          "type": "text"
+        },
+        {
+          "name": "performer",
+          "type": "text"
+        },
+        {
+          "name": "observed_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 355,
+      "sha256": "10d54e06aa593d35c692dfd87eef148e415ed0a463af32e9b0d698e40adead1b"
+    },
+    {
+      "name": "evidence_reviewer_designations",
+      "file": "tables/evidence_reviewer_designations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "effective_from",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "effective_to",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "designated_by",
+          "type": "uuid"
+        },
+        {
+          "name": "ended_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 271,
+      "sha256": "108b3c63a7a67bbc083d0497ee46df093eb782f4ca5320bb4e479d5091cfa961"
+    },
+    {
+      "name": "export_files",
+      "file": "tables/export_files.ndjson",
+      "columns": [
+        {
+          "name": "export_id",
+          "type": "uuid"
+        },
+        {
+          "name": "files",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "export_id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "export_runs",
+      "file": "tables/export_runs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "export_id",
+          "type": "text"
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "text"
+        },
+        {
+          "name": "snapshot_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "tables",
+          "type": "integer"
+        },
+        {
+          "name": "rows",
+          "type": "bigint"
+        },
+        {
+          "name": "bytes",
+          "type": "bigint"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 14,
+      "omitted": 0,
+      "bytes": 3359,
+      "sha256": "e40c26f84f98997fa63f513e9635c2a76bc46ed0e0a15dc72c4d097226bf6200"
+    },
+    {
+      "name": "exports",
+      "file": "tables/exports.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "scope",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 4068,
+      "sha256": "bfeb0dc007d3979083a8d7f656b801b778b5e2072b716bf46a5aa4d4e06a1b70"
+    },
+    {
+      "name": "finding_resolutions",
+      "file": "tables/finding_resolutions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "finding_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "findings",
+      "file": "tables/findings.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "severity",
+          "type": "text"
+        },
+        {
+          "name": "criterion_id",
+          "type": "text"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "raised_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "generation_contracts",
+      "file": "tables/generation_contracts.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "recipe_sha256",
+          "type": "text"
+        },
+        {
+          "name": "allowed_inputs",
+          "type": "jsonb"
+        },
+        {
+          "name": "dependency_pins",
+          "type": "jsonb"
+        },
+        {
+          "name": "profile_bounds",
+          "type": "jsonb"
+        },
+        {
+          "name": "declared_network",
+          "type": "jsonb"
+        },
+        {
+          "name": "deciding_checks",
+          "type": "jsonb"
+        },
+        {
+          "name": "contract_sha256",
+          "type": "text"
+        },
+        {
+          "name": "frozen_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "god_holders",
+      "file": "tables/god_holders.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "effective_from",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "effective_to",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "granted_by",
+          "type": "uuid"
+        },
+        {
+          "name": "revoked_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "handoffs",
+      "file": "tables/handoffs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "export_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_sha256",
+          "type": "text"
+        },
+        {
+          "name": "task_ids",
+          "type": "text[]"
+        },
+        {
+          "name": "base_ref",
+          "type": "text"
+        },
+        {
+          "name": "patch_ref",
+          "type": "text"
+        },
+        {
+          "name": "from_agent",
+          "type": "text"
+        },
+        {
+          "name": "to_agent",
+          "type": "text"
+        },
+        {
+          "name": "previous_id",
+          "type": "uuid"
+        },
+        {
+          "name": "checkpoint",
+          "type": "jsonb"
+        },
+        {
+          "name": "files",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "text"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 17659,
+      "sha256": "77e82f4ebfe1217c555d3ca018f7e7b709274dec4326eefdedeff6c77b3ddc2b"
+    },
+    {
+      "name": "inference_jobs",
+      "file": "tables/inference_jobs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid"
+        },
+        {
+          "name": "profile_id",
+          "type": "uuid"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "refusal_reason",
+          "type": "text"
+        },
+        {
+          "name": "request",
+          "type": "jsonb"
+        },
+        {
+          "name": "request_sha256",
+          "type": "text"
+        },
+        {
+          "name": "lease_until",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "device_id",
+          "type": "uuid"
+        },
+        {
+          "name": "result",
+          "type": "jsonb"
+        },
+        {
+          "name": "result_proposal_id",
+          "type": "uuid"
+        },
+        {
+          "name": "result_stale",
+          "type": "boolean"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "failure",
+          "type": "jsonb"
+        },
+        {
+          "name": "claim_id",
+          "type": "uuid"
+        },
+        {
+          "name": "attempts",
+          "type": "integer"
+        },
+        {
+          "name": "availability",
+          "type": "jsonb"
+        },
+        {
+          "name": "cancelled_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "installation_decisions",
+      "file": "tables/installation_decisions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "method",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "operator",
+          "type": "text"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 209,
+      "sha256": "b7a4f67504dfad64d046e4355fd2c79c96e7f06c7b33c20af94640c99011091d"
+    },
+    {
+      "name": "installation_settings",
+      "file": "tables/installation_settings.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "smallint"
+        },
+        {
+          "name": "first_owner_email",
+          "type": "text"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "owner_recovery_email",
+          "type": "text"
+        },
+        {
+          "name": "owner_recovery_started_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "owner_recovery_decision_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "journal",
+      "file": "tables/journal.ndjson",
+      "columns": [
+        {
+          "name": "seq",
+          "type": "bigint"
+        },
+        {
+          "name": "decision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "format",
+          "type": "text"
+        },
+        {
+          "name": "row_sha256",
+          "type": "text"
+        },
+        {
+          "name": "prev_sha256",
+          "type": "text"
+        },
+        {
+          "name": "chain_sha256",
+          "type": "text"
+        },
+        {
+          "name": "recorded_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "seq"
+      ],
+      "rows": 3,
+      "omitted": 0,
+      "bytes": 900,
+      "sha256": "4285f99c24093702129212887107e6b0b69a5030b5977b04e3457c05901b25c1"
+    },
+    {
+      "name": "lessons",
+      "file": "tables/lessons.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "adopted_in",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "maintenance_windows",
+      "file": "tables/maintenance_windows.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "started_by",
+          "type": "uuid"
+        },
+        {
+          "name": "ended_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "ended_by",
+          "type": "uuid"
+        },
+        {
+          "name": "end_reason",
+          "type": "text"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 237,
+      "sha256": "5d4eb140e73c657578022f09bcc0f02beb3344e8253988135808844fd8d411df"
+    },
+    {
+      "name": "memberships",
+      "file": "tables/memberships.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "effective_from",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "effective_to",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 9,
+      "omitted": 0,
+      "bytes": 2120,
+      "sha256": "52f3a307fa728b9d1a3d2bd5054749c16356200449b8222f0663d88ea81287a0"
+    },
+    {
+      "name": "mirror_parity_runs",
+      "file": "tables/mirror_parity_runs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "started_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "finished_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "parity",
+          "type": "boolean"
+        },
+        {
+          "name": "unresolved",
+          "type": "integer"
+        },
+        {
+          "name": "hash_cursor",
+          "type": "text"
+        },
+        {
+          "name": "report",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 7,
+      "omitted": 0,
+      "bytes": 5577,
+      "sha256": "676f3d74271690caafa96517fea16f6dcf747c9aa3dc92c31398e36a73ea6584"
+    },
+    {
+      "name": "object_access_log",
+      "file": "tables/object_access_log.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "allowed",
+          "type": "boolean"
+        },
+        {
+          "name": "reason",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 242,
+      "sha256": "c113ef8548b6008baad18c6df3b5bda495f8c3d9fb9cab7e78200b7811889dc3"
+    },
+    {
+      "name": "object_bindings",
+      "file": "tables/object_bindings.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "tombstoned_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 223,
+      "sha256": "3ad320f04d64e9a3acf1e7ac6008b6eec268568143c817ab7dc0e29c354adc82"
+    },
+    {
+      "name": "object_mirror_log",
+      "file": "tables/object_mirror_log.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "from_status",
+          "type": "text"
+        },
+        {
+          "name": "to_status",
+          "type": "text"
+        },
+        {
+          "name": "detail",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 194,
+      "sha256": "cf1ad5c1c3bff203e2a9156019c1260f4a3bed2b5dc8ed8d4ff95984aa1b4c8c"
+    },
+    {
+      "name": "object_uploads",
+      "file": "tables/object_uploads.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "size_bytes",
+          "type": "bigint"
+        },
+        {
+          "name": "mime",
+          "type": "text"
+        },
+        {
+          "name": "storage_path",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "bound_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 497,
+      "sha256": "dad801b196786a2b55a7ad4b08709153336aaa854e5a22f8051eb252b2f12e4d"
+    },
+    {
+      "name": "objects",
+      "file": "tables/objects.ndjson",
+      "columns": [
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "size_bytes",
+          "type": "bigint"
+        },
+        {
+          "name": "mime",
+          "type": "text"
+        },
+        {
+          "name": "storage_path",
+          "type": "text"
+        },
+        {
+          "name": "mirror_status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "sha256"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 319,
+      "sha256": "0a59e330dfdf5da4033dbd13e966a7ca62479fb246a15fcc8fc8af650bb6c51c"
+    },
+    {
+      "name": "org_admins",
+      "file": "tables/org_admins.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "effective_from",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "effective_to",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 188,
+      "sha256": "6b1b21eb1166d703b1d101fa78fa4cb9e986af41ee44164b0a29295f1616962a"
+    },
+    {
+      "name": "org_policy",
+      "file": "tables/org_policy.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer"
+        },
+        {
+          "name": "cap_usd",
+          "type": "numeric(12,4)"
+        },
+        {
+          "name": "reset_period",
+          "type": "text"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 62,
+      "sha256": "9b423bed867e8521b6c341e94ae0ff92435141a7769286e4a94fa8517f646f60"
+    },
+    {
+      "name": "overrides",
+      "file": "tables/overrides.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "rule_id",
+          "type": "text"
+        },
+        {
+          "name": "subject_kind",
+          "type": "text"
+        },
+        {
+          "name": "subject_id",
+          "type": "uuid"
+        },
+        {
+          "name": "subject_sha256",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "rationale",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "package_revisions",
+      "file": "tables/package_revisions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "rev",
+          "type": "integer"
+        },
+        {
+          "name": "predecessor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "content",
+          "type": "jsonb"
+        },
+        {
+          "name": "content_sha256",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "ready_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "ready_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 1966,
+      "sha256": "e5d24e01230b18c7bc191ec33bb39c0f43087193eb7accc7956edbe905dca848"
+    },
+    {
+      "name": "packages",
+      "file": "tables/packages.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "current_approved_revision",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 440,
+      "sha256": "3f97257dd816ad744b293c508686e157db6f19ed177aeeed0fbc19b8ed640518"
+    },
+    {
+      "name": "pairing_codes",
+      "file": "tables/pairing_codes.ndjson",
+      "columns": [
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "used_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "code"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "pairing_failures",
+      "file": "tables/pairing_failures.ndjson",
+      "columns": [
+        {
+          "name": "at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "n",
+          "type": "integer"
+        }
+      ],
+      "key": null,
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "profile_enablements",
+      "file": "tables/profile_enablements.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "profile_id",
+          "type": "uuid"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "conditions",
+          "type": "text"
+        },
+        {
+          "name": "conditions_sha256",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "profiles",
+      "file": "tables/profiles.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "runtime",
+          "type": "text"
+        },
+        {
+          "name": "route_class",
+          "type": "text"
+        },
+        {
+          "name": "model_id",
+          "type": "text"
+        },
+        {
+          "name": "model_digest",
+          "type": "text"
+        },
+        {
+          "name": "paid",
+          "type": "boolean"
+        },
+        {
+          "name": "est_cost_usd",
+          "type": "numeric(12,4)"
+        },
+        {
+          "name": "tier",
+          "type": "text"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "evaluation_ref",
+          "type": "text"
+        },
+        {
+          "name": "evaluation_sha256",
+          "type": "text"
+        },
+        {
+          "name": "evaluated_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "progress_reports",
+      "file": "tables/progress_reports.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "task_ref",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "project_profiles",
+      "file": "tables/project_profiles.ndjson",
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "profile_id",
+          "type": "uuid"
+        },
+        {
+          "name": "selected_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "selected_by",
+          "type": "uuid"
+        },
+        {
+          "name": "is_default",
+          "type": "boolean"
+        }
+      ],
+      "key": [
+        "project_id",
+        "profile_id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "project_settings",
+      "file": "tables/project_settings.ndjson",
+      "columns": [
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "ai_paused",
+          "type": "boolean"
+        },
+        {
+          "name": "paused_reason",
+          "type": "text"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "updated_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "project_id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "projections",
+      "file": "tables/projections.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_sha256",
+          "type": "text"
+        },
+        {
+          "name": "adapter",
+          "type": "text"
+        },
+        {
+          "name": "adapter_version",
+          "type": "text"
+        },
+        {
+          "name": "template_digest",
+          "type": "text"
+        },
+        {
+          "name": "config_generation",
+          "type": "integer"
+        },
+        {
+          "name": "namespace",
+          "type": "text"
+        },
+        {
+          "name": "files",
+          "type": "jsonb"
+        },
+        {
+          "name": "mapping",
+          "type": "jsonb"
+        },
+        {
+          "name": "loss",
+          "type": "jsonb"
+        },
+        {
+          "name": "diagnostics",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "seq",
+          "type": "bigint"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "projects",
+      "file": "tables/projects.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 8,
+      "omitted": 0,
+      "bytes": 1034,
+      "sha256": "28ab13021fc11a1811878367c2d256db432c96a427eaea7e7f63f9234162dd01"
+    },
+    {
+      "name": "proofs",
+      "file": "tables/proofs.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "run_manifest_id",
+          "type": "uuid"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "verdict",
+          "type": "text"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "assessed_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "seq",
+          "type": "bigint"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "proposals",
+      "file": "tables/proposals.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        },
+        {
+          "name": "base_version",
+          "type": "integer"
+        },
+        {
+          "name": "content",
+          "type": "jsonb"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "applied_version",
+          "type": "integer"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        },
+        {
+          "name": "discarded_by",
+          "type": "uuid"
+        },
+        {
+          "name": "discarded_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 338,
+      "sha256": "a5f43ad23ee9b500de079b696e5814636cea84a47d61602f1a93d1368b857dcf"
+    },
+    {
+      "name": "questions",
+      "file": "tables/questions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "conversation_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "text",
+          "type": "text"
+        },
+        {
+          "name": "source",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 259,
+      "sha256": "af7b79909603bddc0fdfd28faf18e3fa9ba8a1e7d4d85d32d6d643e96c0964b3"
+    },
+    {
+      "name": "recovery_claims",
+      "file": "tables/recovery_claims.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "import_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "record_type",
+          "type": "text"
+        },
+        {
+          "name": "record_id",
+          "type": "text"
+        },
+        {
+          "name": "path",
+          "type": "text"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "body",
+          "type": "jsonb"
+        },
+        {
+          "name": "operation",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "claimed_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "claimed_actor",
+          "type": "text"
+        },
+        {
+          "name": "mapped_user_id",
+          "type": "uuid"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "recovery_imports",
+      "file": "tables/recovery_imports.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "export_id",
+          "type": "uuid"
+        },
+        {
+          "name": "manifest",
+          "type": "jsonb"
+        },
+        {
+          "name": "manifest_sha256",
+          "type": "text"
+        },
+        {
+          "name": "provenance",
+          "type": "text"
+        },
+        {
+          "name": "origin",
+          "type": "text"
+        },
+        {
+          "name": "identity_map",
+          "type": "jsonb"
+        },
+        {
+          "name": "summary",
+          "type": "jsonb"
+        },
+        {
+          "name": "complete",
+          "type": "boolean"
+        },
+        {
+          "name": "imported_by",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "release_items",
+      "file": "tables/release_items.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "release_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "releases",
+      "file": "tables/releases.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "version_label",
+          "type": "text"
+        },
+        {
+          "name": "deployed_ref",
+          "type": "text"
+        },
+        {
+          "name": "schema_version",
+          "type": "text"
+        },
+        {
+          "name": "config_sha256",
+          "type": "text"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "content_sha256",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "request_log",
+      "file": "tables/request_log.ndjson",
+      "columns": [
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "operation",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "response",
+          "type": "jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "request_id"
+      ],
+      "rows": 42,
+      "omitted": 0,
+      "bytes": 14936,
+      "sha256": "4b100b2e29f6a70e938523cb57855599ce60a22221c2f74211729da9417e8f9d"
+    },
+    {
+      "name": "review_finding_resolutions",
+      "file": "tables/review_finding_resolutions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "review_id",
+          "type": "uuid"
+        },
+        {
+          "name": "seq",
+          "type": "integer"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "resolution",
+          "type": "text"
+        },
+        {
+          "name": "actor_id",
+          "type": "uuid"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "reviews",
+      "file": "tables/reviews.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid"
+        },
+        {
+          "name": "subject_sha256",
+          "type": "text"
+        },
+        {
+          "name": "findings",
+          "type": "jsonb"
+        },
+        {
+          "name": "blocking_count",
+          "type": "integer"
+        },
+        {
+          "name": "examined",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 398,
+      "sha256": "981e31e12c0e28ac17f7b4467f9b92d3cd38e337de57d159e03cc7bbdcb4c58f"
+    },
+    {
+      "name": "run_manifests",
+      "file": "tables/run_manifests.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "contract_id",
+          "type": "uuid"
+        },
+        {
+          "name": "contract_sha256",
+          "type": "text"
+        },
+        {
+          "name": "source_hashes",
+          "type": "jsonb"
+        },
+        {
+          "name": "task_scope",
+          "type": "jsonb"
+        },
+        {
+          "name": "actual_inputs",
+          "type": "jsonb"
+        },
+        {
+          "name": "toolchain",
+          "type": "jsonb"
+        },
+        {
+          "name": "recipe_command",
+          "type": "text"
+        },
+        {
+          "name": "environment_ref",
+          "type": "text"
+        },
+        {
+          "name": "agent_observed",
+          "type": "jsonb"
+        },
+        {
+          "name": "output_commit",
+          "type": "text"
+        },
+        {
+          "name": "output_hashes",
+          "type": "jsonb"
+        },
+        {
+          "name": "results",
+          "type": "jsonb"
+        },
+        {
+          "name": "unknown_metadata",
+          "type": "jsonb"
+        },
+        {
+          "name": "isolation_observations",
+          "type": "jsonb"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "submission_declarations",
+      "file": "tables/submission_declarations.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "human_id",
+          "type": "uuid"
+        },
+        {
+          "name": "role",
+          "type": "text"
+        },
+        {
+          "name": "agent_label",
+          "type": "text"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 177,
+      "sha256": "e032c7d0c75b0619cdbe36bb928534768197f73b57a3f1d2658514f774832553"
+    },
+    {
+      "name": "submission_reviews",
+      "file": "tables/submission_reviews.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid"
+        },
+        {
+          "name": "subject_sha256",
+          "type": "text"
+        },
+        {
+          "name": "examined",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 378,
+      "sha256": "9e39601fb36bb377bea9a4c11bfb709ef2535c40d8e0ea16167f3852d56ad693"
+    },
+    {
+      "name": "submission_runs",
+      "file": "tables/submission_runs.ndjson",
+      "columns": [
+        {
+          "name": "submission_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "run_manifest_id",
+          "type": "uuid"
+        }
+      ],
+      "key": [
+        "submission_id",
+        "run_manifest_id"
+      ],
+      "rows": 0,
+      "omitted": 0,
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "submissions",
+      "file": "tables/submissions.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "delivery_id",
+          "type": "uuid"
+        },
+        {
+          "name": "project_id",
+          "type": "uuid"
+        },
+        {
+          "name": "package_id",
+          "type": "uuid"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "revision_id",
+          "type": "uuid"
+        },
+        {
+          "name": "revision_sha256",
+          "type": "text"
+        },
+        {
+          "name": "output_ref",
+          "type": "text"
+        },
+        {
+          "name": "output_sha256",
+          "type": "text"
+        },
+        {
+          "name": "tool_label",
+          "type": "text"
+        },
+        {
+          "name": "note",
+          "type": "text"
+        },
+        {
+          "name": "submitter_id",
+          "type": "uuid"
+        },
+        {
+          "name": "content_sha256",
+          "type": "text"
+        },
+        {
+          "name": "request_id",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "scope_runs",
+          "type": "uuid[]"
+        },
+        {
+          "name": "matching_runs",
+          "type": "uuid[]"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 1,
+      "omitted": 0,
+      "bytes": 609,
+      "sha256": "636f384e42d1c61524a02bda4a7fab8cd25b2ef2e9b6b2e797edc185d713373e"
+    },
+    {
+      "name": "users",
+      "file": "tables/users.ndjson",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "email",
+          "type": "text"
+        },
+        {
+          "name": "display_name",
+          "type": "text"
+        },
+        {
+          "name": "admitted_at",
+          "type": "timestamp with time zone"
+        },
+        {
+          "name": "admitted_by",
+          "type": "uuid"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone"
+        }
+      ],
+      "key": [
+        "id"
+      ],
+      "rows": 2,
+      "omitted": 0,
+      "bytes": 379,
+      "sha256": "c3fdf03881c8f9f138a3b146aeacef9f2b96767e5117dd2b54078e735b5b9b97"
+    }
+  ],
+  "sequences": [
+    {
+      "name": "adapter_migrations_seq_seq",
+      "table": "adapter_migrations",
+      "column": "seq",
+      "is_called": false,
+      "last_value": "1"
+    },
+    {
+      "name": "authorizations_seq_seq",
+      "table": "authorizations",
+      "column": "seq",
+      "is_called": true,
+      "last_value": "2"
+    },
+    {
+      "name": "coverage_units_seq_seq",
+      "table": "coverage_units",
+      "column": "seq",
+      "is_called": false,
+      "last_value": "1"
+    },
+    {
+      "name": "projections_seq_seq",
+      "table": "projections",
+      "column": "seq",
+      "is_called": false,
+      "last_value": "1"
+    },
+    {
+      "name": "proofs_seq_seq",
+      "table": "proofs",
+      "column": "seq",
+      "is_called": false,
+      "last_value": "1"
+    }
+  ],
+  "totals": {
+    "tables": 74,
+    "rows": 131,
+    "omitted": 0,
+    "bytes": 63821
+  }
+}
