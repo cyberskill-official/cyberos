@@ -62,6 +62,18 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | Fingerprint | `SHA256:g98AYDWw4HItwqLcwa2Q9p7mh6SGznH7eQ6uF6CxOac` |
 | Tag ruleset | `protect-sdd-release-tags` (id 26925953) on `refs/tags/sdd-v*`: creation, update, deletion restricted; bypass team `sdd-release` only |
 
+## Drill environment (temporary, DEC-210; removed after the drill, open item drill-env)
+
+| Item | Value | Source / date |
+|---|---|---|
+| Supabase branch | `drill`, ref `cwwtyvfktiwhxioxdqkt`, persistent, no production data, `ap-southeast-1`; created by Stephen 2026-11-12 13:08 +07; no migration pushed yet | `supabase branches list` 2026-11-12 |
+| Branch sign-in | Google only (client "CyberOS Supabase Auth"); Site URL `https://cyberos-drill.vercel.app`, redirect `https://cyberos-drill.vercel.app/auth/callback`; callback `https://cwwtyvfktiwhxioxdqkt.supabase.co/auth/v1/callback` added to the OAuth client | providers: `auth/v1/settings` 2026-11-12; URLs and callback as Stephen reported, unverified until the sign-in test |
+| Vercel project | `cyberos-drill`, `prj_1MZ0MWnXIYkM5Dbr8kUHBbcxwsmk`, team `cyberskill-world`, function region `sin1`, Node.js 24.x, address `cyberos-drill.vercel.app`; no deployment yet | Vercel API 2026-11-12 |
+| Blob store | `cyberos-drill-blob`, private, `sin1`, connected to `cyberos-drill`, Production only | Vercel API 2026-11-12 |
+| Variables (Production only, names) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (sensitive), `APP_ORIGIN`, `GOOGLE_WORKSPACE_DOMAIN`, `ORGANIZATION_NAME`, `FIRST_OWNER_EMAIL`, `CRON_SECRET` (sensitive), `BLOB_READ_WRITE_TOKEN` (sensitive), `BLOB_STORE_ID`, `BLOB_WEBHOOK_PUBLIC_KEY`; values not read | Vercel API 2026-11-12 |
+| Access for read-backs | Vercel token `cyberos-drill` (7 days, team scope) in Stephen's keychain item `vercel-cyberos-drill`; revoked at teardown | Stephen, 2026-11-12 |
+| To remove afterwards | the restore project (not created yet), branch `drill`, the Blob store, the Vercel project, the OAuth callback, the token and its keychain item | DEC-210 |
+
 ## Change log
 
 | Date | Change | By |
@@ -78,3 +90,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-16 | Schema row: main at 0082 after the push of 0036 to 0082 (PRG-987) | Claude (implementer), from PRG-987 |
 | 2026-10-22 | Pilot preview `cyberos-preview` recorded (DEC-158, DEC-159, PRG-1079, PRG-1087); runbook §9 added (T-PILOT01-10) | Claude, from the records |
 | 2026-11-10 | GitHub release signing set by Stephen as DEC-242 names it; read back by gh api (PRG-1776) | Claude, from API read-back |
+| 2026-11-12 | Drill environment section added: branch `drill`, Vercel project `cyberos-drill`, its Blob store and variables (DEC-210, PRG-2003) | Claude, from CLI and API read-backs and Stephen's reports |
