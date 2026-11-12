@@ -199,7 +199,6 @@ authorized-packages: SDD-UI-01 — DEC-240
 | ai-repo-move | Stephen creates the ai/ experiment's repository, moves the epic branches and pull requests there and closes #272, #277, #284, #286 in cyberos with a pointer to DEC-116; waits for Stephen's review of the ai/ work, #289 included (DEC-129, audit4-pr289) | PRG-749 |
 | d130-residual | Three accounts beyond zintaen and cyberskill-demo still hold push on cyberos: DattruongRyan1912 (write, until Stephen has reviewed his ai/ work, DEC-129) and the organization owners duc-minhpham and quang-luu-cyberskill (until the v0.8 code-owner rule is active and read back); DEC-130 | PRG-791 |
 | ds-redistribution-grant | The @cyberskill/design grant allows redistribution inside SDD release archives, before the first outside release (DEC-223, with licence-terms-u11) | PRG-1587 |
-| drill-env | Set up the drill environment cyberos-drill and its restore project, guided, before the drill; remove after (DEC-210) | PRG-1570 |
 | main-cutover | SETUP-01 cut-over: reset main or a new project for the live installation, which decides main's 0089 to 0097 (DEC-218) | PRG-1570 |
 | kit-token-replace | SDD_KIT_TOKEN replaced by a fine-grained read-only token with a renewal item, before kit-pilot (DEC-123) | PRG-750 |
 | mig-0110-0111-push | Authorize migrations 0110 and 0111 (SDD-OWNER-01) for main, with the read-only count of current owner rows first (DEC-066); staging and pilot are at 0111 (PRG-1975, PRG-1980) | PRG-1970 |

@@ -48,9 +48,9 @@ The agent reads the row counts back after 1.11 and notes them as the baseline.
 
 ## 3. Class (a): bad release, by rollback (runbook section 2)
 
-1. Stephen deploys the prebuilt build of `3a378eed` to production (the command of step 29 of 2026-11-12): an application older than the schema, the "bad release".
+1. Stephen: Vercel → cyberos-drill → Deployments → the `3a378eed` deployment of 16:55 on 2026-11-12 (`dpl_DfLJFX6KdFa1jBe6LR83zRWuk9jP`) → **Instant Rollback**: an application older than the schema, the "bad release". (Stephen's choice A, 2026-11-12 22:30: the local prebuilt build was lost with a cleaned scratchpad; the deployment Vercel kept is the same commit, so no rebuild. Deviation: the incident is induced through the rollback feature, not a fresh deploy.)
 2. **T-detect:** the first wrong page or failed health check either operator sees. Classify (a).
-3. Stephen: Vercel → cyberos-drill → Deployments → the candidate.2 deployment → **Instant Rollback** (or Promote).
+3. Stephen: Vercel → cyberos-drill → Deployments → the candidate.2 deployment of 18:24 (`dpl_FwP9GvtBWDCQfYZ47YXaKdXpTbsw`) → **Instant Rollback** (or Promote).
 4. Check: health 200, one project page opens, one canary created. Record **T-functional-OK (a)**.
 5. Read back: no row lost, the cron jobs registered on the restored deployment.
 
@@ -105,7 +105,7 @@ Also recorded: the canaries present and lost by name, the restore report's SHA-2
 ## 8. After the drill
 
 1. The agent writes the dated evidence annex and the task rows (T-PLAN02-09, T-READY01-03); Demo assesses against AC-21; the Gate 2 on the candidate is Stephen's (DEC-216).
-2. Teardown by Stephen, guided, each item read back (list in `environment.md`): the restore project, branch `drill` (switch to ephemeral, then delete), `cyberos-drill-blob`, the Vercel project, the three OAuth callbacks, the Vercel token and the keychain item, the two `DRILL…` lines of `app/.env.local`. The agent removes its two scratch worktrees and the local `install` folder. This closes drill-env.
+2. Teardown by Stephen, guided, each item read back (list in `environment.md`): the restore project, branch `drill` (switch to ephemeral, then delete), `cyberos-drill-blob`, the Vercel project, the three OAuth callbacks, the Vercel token and the keychain item, the two `DRILL…` lines of `app/.env.local`. The agent prunes its two scratch worktrees (already cleaned from disk) and the local `install` folder. This closes drill-env.
 
 ## Known gaps going in
 

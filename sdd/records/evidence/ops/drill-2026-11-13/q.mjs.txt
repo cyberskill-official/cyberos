@@ -1,0 +1,14 @@
+// Read-only query on branch drill: q.mjs "<select ...>"  (READ ONLY transaction; never prints the URL)
+import { readFileSync } from "node:fs";
+import { connectClient } from "../../../app/installer/pg-connect.mjs";
+const key = process.env.Q_KEY || "DRILL_DATABASE_URL";
+const lines = readFileSync(process.env.Q_ENV_FILE ?? new URL("../../../app/.env.local", import.meta.url), "utf8").split("\n").filter(l => l.split("=")[0].trim() === key);
+if (lines.length !== 1) throw new Error("expected one " + key + " line");
+const url = lines[0].slice(lines[0].indexOf("=") + 1).trim().replace(/^(["'])(.*)\1$/, "$2");
+const c = connectClient(url); await c.connect();
+try {
+  await c.query("begin read only");
+  const r = await c.query(process.argv[2]);
+  console.table(r.rows);
+  await c.query("rollback");
+} finally { await c.end(); }

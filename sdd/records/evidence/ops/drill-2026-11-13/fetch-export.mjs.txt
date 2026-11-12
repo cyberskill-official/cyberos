@@ -1,0 +1,32 @@
+// Drill tooling (script 4.5): copy one export and the attachment mirror from the private Blob store, read-only.
+//   BLOB_READ_WRITE_TOKEN=... node fetch-export.mjs <export id> <new empty folder>
+// Writes <folder>/export/{manifest.json,tables/*.ndjson} and <folder>/objects/<sha256>; checks each object's SHA-256 against its
+// name and prints the manifest's SHA-256 (for --manifest-sha256). Never writes or deletes in the store; never prints the token.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { get, list } from "../../../app/node_modules/@vercel/blob/dist/index.js";
+const [id, out] = process.argv.slice(2);
+const token = process.env.BLOB_READ_WRITE_TOKEN;
+if (!token || !/^\d{8}T\d{9}Z$/.test(id ?? "") || !out) throw new Error("usage: BLOB_READ_WRITE_TOKEN=... node fetch-export.mjs <export id> <new folder>");
+if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
+const sha = (b) => createHash("sha256").update(b).digest("hex");
+async function* all(prefix) {
+  for (let cursor; ;) { const p = await list({ prefix, cursor, limit: 1000, token }); yield* p.blobs; if (!p.hasMore) return; cursor = p.cursor; }
+}
+async function fetchTo(pathname, file) {
+  const r = await get(pathname, { access: "private", useCache: false, token });
+  if (!r || r.statusCode !== 200 || !r.stream) throw new Error(`could not read ${pathname}`);
+  const b = Buffer.from(await new Response(r.stream).arrayBuffer());
+  mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, b); return b;
+}
+const prefix = `exports/7a9f3f9c0520d4a2/${id}/`;
+let n = 0, manifest = null;
+for await (const b of all(prefix)) { const bytes = await fetchTo(b.pathname, join(out, "export", b.pathname.slice(prefix.length))); n++; if (b.pathname.endsWith("/manifest.json")) manifest = sha(bytes); }
+if (!manifest) throw new Error(`${prefix}manifest.json not found: incomplete export`);
+let objs = 0;
+for await (const b of all("objects/")) {
+  const name = b.pathname.slice("objects/".length); const bytes = await fetchTo(b.pathname, join(out, "objects", name));
+  if (sha(bytes) !== name) throw new Error(`objects/${name} does not hash to its name`); objs++;
+}
+console.log(`export ${id}: ${n} files in ${join(out, "export")}\nmanifest.json sha256 ${manifest}\nobjects: ${objs} in ${join(out, "objects")}, each hash checked`);

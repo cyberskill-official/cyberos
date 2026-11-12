@@ -64,6 +64,8 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 
 ## Drill environment (temporary, DEC-210; removed after the drill, open item drill-env)
 
+**Removed 2026-11-13 01:26 to 01:35 +07 after the drill (PRG-2020):** restore project `cyberos-drill-restore` (`fscrwdiciqhufufoyghv`), branch `drill`, Blob store `cyberos-drill-blob` (emptied first: 1,198 blobs), Vercel project `cyberos-drill`, the three drill callbacks of the OAuth client, Vercel token `cyberos-drill`, keychain items `vercel-cyberos-drill` and `blob-cyberos-drill`, the two `DRILL…` lines of `app/.env.local`. The table below is kept as the record of what existed.
+
 | Item | Value | Source / date |
 |---|---|---|
 | Supabase branch | `drill`, ref `cwwtyvfktiwhxioxdqkt`, persistent, no production data, `ap-southeast-1`; created by Stephen 2026-11-12 13:08 +07; no migration pushed yet | `supabase branches list` 2026-11-12 |
@@ -91,3 +93,4 @@ No keys, passwords, tokens or connection strings are recorded here. Credentials 
 | 2026-10-22 | Pilot preview `cyberos-preview` recorded (DEC-158, DEC-159, PRG-1079, PRG-1087); runbook §9 added (T-PILOT01-10) | Claude, from the records |
 | 2026-11-10 | GitHub release signing set by Stephen as DEC-242 names it; read back by gh api (PRG-1776) | Claude, from API read-back |
 | 2026-11-12 | Drill environment section added: branch `drill`, Vercel project `cyberos-drill`, its Blob store and variables (DEC-210, PRG-2003) | Claude, from CLI and API read-backs and Stephen's reports |
+| 2026-11-13 | Drill environment removed after the drill (teardown read back, PRG-2020) | Claude (analyst), from Stephen's actions |
