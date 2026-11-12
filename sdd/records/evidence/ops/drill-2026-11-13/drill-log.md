@@ -81,3 +81,12 @@ TIMING (a): T-incident 23:34:38; T-detect 23:36:32 (upper bound); T-decision 23:
 - 01:20:32 5.3c T-functional-OK (c): attachment A downloads again from the restored project, sha256 6a511729...80e9 = noted (48 bytes; saved without .txt since the re-upload's content type is binary/octet-stream)
 TIMING (c): T-incident 01:15:36; T-detect 01:16:47; T-decision 01:16:47 (restore by hash is the runbook's only path); T-restore-complete 01:18:28 (upload); T-functional-OK 01:20:32; elapsed T-functional-OK - T-detect = 3 min 45 s.
 TIMING (b): T-incident 00:09:22.141; T-detect 00:10:09; T-decision 00:13:37; last export snapshot 00:00:07.885; T-restore-complete 00:44:16 (installer 00:34:59.660 + promotion); T-functional-OK 01:01:34; loss 9 min 14 s; elapsed 51 min 25 s.
+- 01:26 T1 restore project cyberos-drill-restore deleted by Stephen; supabase projects list: practice, CyberOS, playground only
+- 01:27 T2 branch drill (cwwtyvfktiwhxioxdqkt) switched to ephemeral and deleted by Stephen
+- 01:30 T3a Stephen emptied cyberos-drill-blob with empty-blob.mjs: 'deleted 1198 blobs; left 0' (vercel blob empty-store refused: needs a login, which fails on the Mac name)
+- 01:30 T3b Stephen deleted store cyberos-drill-blob
+- 01:31 T4 Stephen deleted Vercel project cyberos-drill
+- 01:32 T5 Stephen removed the callbacks of cwwtyvfktiwhxioxdqkt, inkaqjjtymucgcrsafyn, fscrwdiciqhufufoyghv from client 'CyberOS Supabase Auth' (as reported, no screenshot)
+- 01:33 T6a Stephen revoked Vercel token cyberos-drill
+- 01:33 T6b Stephen deleted keychain items vercel-cyberos-drill and blob-cyberos-drill (read back: not found)
+- 01:36 T7 Stephen removed DRILL_DATABASE_URL and DRILL_CANDIDATE_DATABASE_URL from app/.env.local (read back: 0 DRILL lines). T8 agent: git worktree prune (wt-3a378eed, wt-candidate2), removed .sdd/runs/drill-2026-11-12/install (archive, install.env, backups) and the 11-13 restore.env, export copy and comparison folders

@@ -1,0 +1,13 @@
+// Teardown T3a: delete every blob in the store the token belongs to (cyberos-drill-blob), then list again.
+//   BLOB_READ_WRITE_TOKEN=... node empty-blob.mjs
+import { del, list } from "../../../app/node_modules/@vercel/blob/dist/index.js";
+const token = process.env.BLOB_READ_WRITE_TOKEN;
+if (!token) throw new Error("BLOB_READ_WRITE_TOKEN is not set");
+let deleted = 0;
+for (;;) {
+  const p = await list({ limit: 1000, token });
+  if (!p.blobs.length) break;
+  for (let i = 0; i < p.blobs.length; i += 100) { const urls = p.blobs.slice(i, i + 100).map((b) => b.url); await del(urls, { token }); deleted += urls.length; }
+}
+const left = (await list({ limit: 10, token })).blobs.length;
+console.log(`deleted ${deleted} blobs; left ${left}`);
