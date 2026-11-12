@@ -1,0 +1,10 @@
+GUARD PASSED: HEAD 18bc86c135be275bb2643168ebc6f684105f61c5; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+f41af1b559bf15b56ec04fb8b43497484e60941e7cb2efca9fe3a5fe9d47cfc2  0110_owner_handover.sql
+70c92620738d886fb354773aad67d3bdf3c54c4b4d1848b5b100a2fd87f13566  0111_owner_recovery.sql
+database: project ref fyqovubdjxlukxogjwoj (from PILOT_DATABASE_URL)
+migrations applied: 109, latest 0109; 0110 or 0111 already in the history: 0
+current organization owner rows: 1; distinct people: 1
+functions of 0110 or 0111 already present: 0; two-argument cancel_owner_recovery present: false
+RESULT: at most one current organization owner row; 0110 can build its one-owner index
+EARLIER 0111: none applied; no function of 0110 or 0111 exists
