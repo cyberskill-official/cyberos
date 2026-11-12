@@ -28,7 +28,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect(OPTIONS).toContain("--archive");
   });
   it("every installer command it gives is a mode of the installer, and every mode is in it", () => {
-    const named = new Set(commandLines.flatMap((l) => [...l.matchAll(/installer\/cli\.mjs (\w+)/g)].map((m) => m[1])));
+    const named = new Set(commandLines.flatMap((l) => [...l.matchAll(/installer\/cli\.mjs ([\w-]+)/g)].map((m) => m[1])));
     expect([...named].filter((m) => !MODES.includes(m))).toEqual([]);
     expect(MODES.filter((m) => !named.has(m))).toEqual([]);
   });

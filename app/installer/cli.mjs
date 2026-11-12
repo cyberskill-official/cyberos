@@ -12,9 +12,17 @@
 // upgrade's backup onto a new, empty project. Each writes its report, secret-scanned first (installer/report.mjs; default
 // ./<mode>-report.json, never overwritten). diagnostics (T-DIST01-07) changes nothing and writes no report: after (4) it
 // prints the support diagnostics (installer/diagnostics.mjs) and exits 0 when every check passed.
+// recover-owner (T-OWNER01-02; REQ-DIST-15, AC-65) takes no release: (1) its preflight is the installer's dependency, the ambient
+// environment and the report path, with no connection; (2) the configuration as above, then the email checked against
+// GOOGLE_WORKSPACE_DOMAIN (the database does not know the domain) and the operator and reason checked to carry no configured
+// secret, and the report as far as it is known before the call (everything but the database's answer) secret-scanned, all before
+// any connection; (3) the values against the world; then one call of start_owner_recovery, which records a pending owner recovery
+// and its decision and changes no role. Its report (default ./recover-owner-report.json) is written only when the owner recovery
+// was recorded; a refusal of the database is printed and changes nothing. Should the report still fail to be written after the
+// call, the run prints that the owner recovery is recorded, its time and expiry (never its email), and exits 1.
 // Exit codes: 0 done and verified, 1 refused or failed (the report says what ran), 2 usage. No secret is printed: every
 // line of output passes a filter that replaces the configured secrets.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -25,8 +33,8 @@ import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyCo
 import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
-import { PreflightError, compareMigrations, preflight, releaseName } from "./preflight.mjs";
-import { ReportError, buildReport, writeReport } from "./report.mjs";
+import { PreflightError, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
+import { REPORT_FORMAT, ReportError, buildReport, configDigest, secretFindings, writeReport } from "./report.mjs";
 import { SignatureError, pinnedSigner } from "./signature.mjs";
 import { parseCatalog, readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
 
@@ -35,7 +43,8 @@ export { readAppliedMigrations };
 const USAGE = "usage: cli.mjs install --archive FILE --signature FILE --operator NAME [--config FILE] [--report FILE]\n" +
               "       cli.mjs upgrade --archive FILE --signature FILE --operator S-EMAIL --target X.Y.Z[-candidate.N] --backup NEW-DIR [--resume RUN-ID] [--config FILE] [--report FILE]\n" +
               "       cli.mjs restore --archive FILE --signature FILE --operator NAME --backup DIR --manifest-sha256 HEX [--objects DIR] [--accept-missing N] [--config FILE] [--report FILE]\n" +
-              "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]";
+              "       cli.mjs diagnostics --archive FILE --signature FILE [--config FILE]\n" +
+              "       cli.mjs recover-owner --email ADDRESS --operator NAME --reason TEXT [--config FILE] [--report FILE]";
 
 // The one way the installer opens a database connection: installer/pg-connect.mjs (verify-full against the given CA),
 // which imports `pg` as installer/package.json pins it. Loading it opens no connection.
@@ -79,11 +88,12 @@ function terminalAsk() {
 }
 
 const OPTIONS = { "--archive": "archive", "--signature": "signature", "--config": "config", "--operator": "operator", "--report": "report",
-  "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects", "--accept-missing": "acceptMissing" };
+  "--target": "target", "--backup": "backup", "--manifest-sha256": "manifestSha256", "--resume": "resume", "--objects": "objects", "--accept-missing": "acceptMissing",
+  "--email": "email", "--reason": "reason" };
 // options a mode may take but does not require
-const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: ["objects", "acceptMissing"], diagnostics: [] };
+const MODE_OPTIONAL = { install: [], upgrade: ["resume"], restore: ["objects", "acceptMissing"], diagnostics: [], "recover-owner": [] };
 // the options each mode takes beyond --archive, --signature, --config and --report, all required
-const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [] };
+const MODE_OPTIONS = { install: ["operator"], upgrade: ["operator", "target", "backup"], restore: ["operator", "backup", "manifestSha256"], diagnostics: [], "recover-owner": ["email", "operator", "reason"] };
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (!MODE_OPTIONS[mode]) return null;
@@ -93,17 +103,99 @@ export function parseArgs(argv) {
     if (!key || rest[i + 1] === undefined || key in opts) return null;
     opts[key] = rest[i + 1];
   }
-  if (!opts.archive || !opts.signature) return null;
-  const allowed = new Set(["archive", "signature", "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]]);
+  const fromRelease = mode !== "recover-owner";   // every other mode works from a verified release
+  if (fromRelease && (!opts.archive || !opts.signature)) return null;
+  const allowed = new Set([...(fromRelease ? ["archive", "signature"] : []), "config", ...(mode === "diagnostics" ? [] : ["report"]), ...MODE_OPTIONS[mode], ...MODE_OPTIONAL[mode]]);
   if (opts.resume && !/^[0-9a-f]{8}$/.test(opts.resume)) return null;   // a run id as a report and the procedure print it
   if (Object.keys(opts).some((k) => k !== "mode" && !allowed.has(k)) || MODE_OPTIONS[mode].some((k) => !opts[k]?.trim())) return null;
   // the operator is named in the report: one line, a name or an address (an S's address for upgrade)
   // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
   if (opts.operator !== undefined && (opts.operator.length > 200 || /[\u0000-\u001f\u007f]/.test(opts.operator))) return null;
+  // the owner recovery's email and reason are recorded: one line each
+  // eslint-disable-next-line no-control-regex -- a control character is what this check refuses
+  if ((opts.email !== undefined && opts.email.length > 320) || (opts.reason !== undefined && opts.reason.length > 1000) || /[\u0000-\u001f\u007f]/.test(`${opts.email ?? ""}${opts.reason ?? ""}`)) return null;
   if (opts.target && !/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-candidate\.[1-9][0-9]{0,5})?$/.test(opts.target)) return null;
   if (opts.manifestSha256 && !/^[0-9a-f]{64}$/.test(opts.manifestSha256)) return null;
   if (opts.acceptMissing !== undefined && !/^[1-9][0-9]{0,6}$/.test(opts.acceptMissing)) return null;
   return opts;
+}
+
+/** A report path that does not exist yet, in a directory that takes the file: checked before anything is changed, or the record
+ *  of it is lost. */
+function checkReportPath(reportPath) {
+  if (existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
+  try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
+  catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
+}
+/** The configured secrets by name, and the database password on its own: what an output, a report or a record may not carry. */
+function namedSecrets(values) {
+  const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
+  secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
+  return named;
+}
+
+/** The refusals of start_owner_recovery (migration 0111), each a state named by a code, in the operator's words. */
+export const OWNER_RECOVERY_REFUSALS = {
+  "malformed-email": "--email is not one address (name@domain)",
+  "malformed-operator": "--operator is empty or longer than 200 characters",
+  "malformed-reason": "--reason is empty or longer than 1000 characters",
+  "never-owned": "this installation has never had an organization owner: the first owner signs in with FIRST_OWNER_EMAIL instead, and a wrong first owner is corrected by installing again",
+  "current-owner": "--email is the current organization owner's own address",
+};
+
+/** recover-owner (REQ-DIST-15): see the header. Returns the exit code; refusals throw as in main. */
+async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
+  const ambient = ambientRefusals(env);
+  if (ambient.length) throw new PreflightError(`ambient environment: ${ambient.join("; ")}; unset them and run again`);
+  checkReportPath(reportPath);
+  out("preflight: environment and report path checked; no connection opened");
+  const file = opts.config ? readConfigFile(opts.config) : {};
+  secrets.push(...Object.values(file).filter(Boolean));
+  const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
+  const values = await loadConfig({ file, env, ask });
+  secrets.push(...secretValues(values));
+  // the sign-in domain is the configuration's: the same rule as the first owner's email, checked here before any connection
+  const email = FIELDS.find((f) => f.name === "FIRST_OWNER_EMAIL").check(opts.email.trim(), values);
+  if (!email) throw new PreflightError("--email must be one address inside GOOGLE_WORKSPACE_DOMAIN");
+  const operator = opts.operator.trim(), reason = opts.reason.trim();
+  const named = namedSecrets(values);
+  const carried = secretFindings(JSON.stringify({ operator, reason }), named);
+  if (carried.length) throw new PreflightError(`--operator or --reason would record ${[...new Set(carried)].join(", ")}; name no secret`);
+  // the report, built and scanned before anything is recorded: only the database's answer is filled in after the call
+  const report = {
+    format: REPORT_FORMAT, mode: opts.mode, outcome: "owner recovery pending", operator, started_at: new Date().toISOString(), finished_at: null,
+    schema_version: null, configuration_digest: configDigest(values), configuration: FIELDS.map((f) => f.name),
+    owner_recovery: { email, reason, method: "owner-recovery-started", decision_id: null, started_at: null, expires_at: null, replaced_a_pending_one: null },
+  };
+  const unsafe = secretFindings(JSON.stringify(report, null, 2), named);
+  if (unsafe.length) throw new PreflightError(`the report would carry ${[...new Set(unsafe)].join(", ")}; nothing was recorded`);
+  const fetchFn = io.fetch ?? globalThis.fetch;
+  const connect = io.connect ?? defaultConnect;
+  await verifyConfig(values, { fetch: fetchFn, connect });
+  out("configuration: every value set and verified");
+  const c = await connect(values.SDD_DATABASE_URL, { ca: readFileSync(values.SDD_DATABASE_CA_FILE, "utf8") });
+  let r, applied;
+  try {
+    await c.connect();
+    applied = await readAppliedMigrations(c);
+    r = (await c.query("select public.start_owner_recovery($1, $2, $3, $4) as r", [email, operator, reason, randomUUID()])).rows[0]?.r;
+  } catch (e) {
+    if (e?.code === "42883") throw new PreflightError("the database has no owner recovery yet; upgrade it to a release that has it, then run this again");
+    throw e;
+  } finally { await c.end?.().catch(() => {}); }
+  if (r?.status !== "started") throw new PreflightError(`${OWNER_RECOVERY_REFUSALS[r?.reason] ?? `the database refused (${String(r?.reason ?? "no answer").slice(0, 40)})`}; nothing was changed`);
+  Object.assign(report, { finished_at: new Date().toISOString(), schema_version: applied.length ? applied[applied.length - 1].version : "none" });
+  Object.assign(report.owner_recovery, { method: r.method, decision_id: r.decision_id, started_at: r.started_at, expires_at: r.expires_at, replaced_a_pending_one: r.replaced });
+  let digest;
+  try { digest = writeReport(reportPath, report, named); }
+  catch (e) {   // recorded all the same: say so, with what identifies it (never the email), so the operator is not left without a record
+    out(`failed: ${e instanceof ReportError ? e.message : "the report could not be written"}`);
+    out(`the owner recovery IS recorded (decision at ${r.started_at}, pending until ${r.expires_at}); diagnostics show it by its time and method (cli.mjs diagnostics), and the command run again replaces it`);
+    return 1;
+  }
+  out(`report: ${reportPath} sha256 ${digest}`);
+  out(`owner recovery pending${r.replaced ? " (it replaces the one pending before)" : ""}: the person named takes the organization owner role at their next verified sign-in, until ${r.expires_at}; no role has changed`);
+  return 0;
 }
 
 /**
@@ -130,6 +222,7 @@ export async function main(argv, io = {}) {
       if ((e?.code !== "ERR_MODULE_NOT_FOUND" && e?.code !== "MODULE_NOT_FOUND") || !/['"]pg['"]/.test(String(e?.message))) throw new PreflightError(`the installer's database helper did not load: ${e?.message ?? e}`);
       throw new PreflightError("the installer's dependencies are not installed; run `npm ci --omit=dev --ignore-scripts` in the installer directory first");
     }
+    if (opts.mode === "recover-owner") return await recoverOwner(opts, { io, env, out, secrets, reportPath });
     let archive, signature;
     try { archive = readFileSync(opts.archive); signature = readFileSync(opts.signature); }
     catch { throw new PreflightError("the archive or signature file cannot be read"); }
@@ -137,12 +230,7 @@ export async function main(argv, io = {}) {
     const release = preflight({ archive, signature, signer, env, run: io.run ?? runTool, nodeVersion: io.nodeVersion });
     let catalog;
     try { catalog = parseCatalog(release.files.get("privilege-catalog.json") ?? Buffer.alloc(0)); } catch (e) { throw new PreflightError(e.message); }
-    if (opts.mode !== "diagnostics" && existsSync(reportPath)) throw new PreflightError(`${reportPath} already exists; a report is never overwritten (name another with --report)`);
-    // the report's directory must take the file before anything is applied, or the record of it is lost
-    if (opts.mode !== "diagnostics") {
-      try { accessSync(dirname(resolvePath(reportPath)), fsConstants.W_OK); }
-      catch { throw new PreflightError(`the directory of ${reportPath} does not exist or cannot be written`); }
-    }
+    if (opts.mode !== "diagnostics") checkReportPath(reportPath);
     if (opts.mode === "upgrade") {   // authorization names the target; the backup goes to a new directory
       // the exact build: a candidate is named with its number, and no candidate stands for its release (DEC-247)
       if (opts.target !== releaseName(release.manifest)) throw new PreflightError(`--target ${opts.target} is not this release (sdd ${releaseName(release.manifest)}); name the release you mean to install`);
@@ -176,9 +264,7 @@ export async function main(argv, io = {}) {
     if (opts.mode === "diagnostics") {   // read-only; the text is secret-scanned before it is printed
       const signIn = await verifySignIn(values, fetchFn);
       const diag = await withClient((c) => readOnly(c, (db) => diagnose(db, { manifest: release.manifest, migrations: release.migrations, catalog, values, signIn })));
-      const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
-      secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
-      out(diagnosticsText(diag, named));
+      out(diagnosticsText(diag, namedSecrets(values)));
       return diag.checks.every((c) => c.ok) ? 0 : 1;
     }
     const pending = compareMigrations(release.migrations, applied);
@@ -238,9 +324,7 @@ export async function main(argv, io = {}) {
     const schema = await withClient(readAppliedMigrations).then((l) => (l.length ? l[l.length - 1].version : "none")).catch(() => "unknown");
     const report = buildReport({ mode: opts.mode, outcome, operator: opts.operator.trim(), startedAt, finishedAt: new Date().toISOString(),
       manifest: release.manifest, archiveSha256: createHash("sha256").update(archive).digest("hex"), schemaVersion: schema, values, steps, checks, extra });
-    const named = Object.fromEntries(FIELDS.filter((f) => f.secret).map((f) => [f.name, values[f.name]]));
-    secretValues(values).forEach((v, i) => { named[`secret ${i + 1}`] = v; });
-    const digest = writeReport(reportPath, report, named);
+    const digest = writeReport(reportPath, report, namedSecrets(values));
     out(`report: ${reportPath} sha256 ${digest}`);
     const DONE = { install: "installed: database verified and application deployed", upgrade: "upgraded: database verified, application deployed, recovery flag off", restore: "restored: the backup is loaded and verified" };
     out(done ? `${DONE[opts.mode]} (sdd ${releaseName(release.manifest)})` : `not ${opts.mode === "install" ? "installed" : opts.mode === "upgrade" ? "upgraded" : "restored"}: ${outcome}`);

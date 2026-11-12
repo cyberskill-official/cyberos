@@ -4,7 +4,8 @@ import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
-import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import type { OwnerRecoveryView } from "@/domain/membership";
+import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,8 @@ export default async function AdminPage() {
   const catalog = "data" in pc ? pc.data : null;
   const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
   const attestations = "data" in al ? al.data.attestations : null;
+  const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
+  const recovery = "data" in or ? or.data : null;
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -116,6 +119,24 @@ export default async function AdminPage() {
         {sl.data.loaded ? <p>Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle <code>{sha(sl.data.bundle_sha256)}</code> from commit <code>{sha(sl.data.source_commit)}</code>; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</p>
           : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
       </Panel>}
+      <section id="owner-handover">
+        <Panel title="Hand over the organization owner role">
+          <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
+            with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
+          <OwnerHandover users={v.users} />
+        </Panel>
+      </section>
+      <section id="owner-recovery">
+        <Panel title="Owner recovery">
+          {!recovery ? <p>The owner recovery state is unavailable right now.</p> : !recovery.pending
+            ? <p>No owner recovery is pending. Only the installation&apos;s operator starts one, with the installer, when no owner can sign in.</p>
+            : <><p>An owner recovery is pending since {when(recovery.started_at)}: {recovery.email} becomes the organization owner at their next
+                verified sign-in, which ends your role. It lapses on {when(recovery.expires_at)}. A handover also ends it. If you did not expect
+                it, cancel it and ask your operator why it was started.</p>
+              <p>Started by the operator {recovery.operator}, who gave this reason: {recovery.reason}</p>
+              <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
+        </Panel>
+      </section>
       <Panel title="Rule overrides (who may record an override of a process rule)">
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>

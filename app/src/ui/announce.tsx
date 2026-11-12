@@ -135,14 +135,15 @@ export type ActionCall = { url: string; body: Record<string, unknown>; method?: 
  *  (intentIds: a retry of the same request after no answer or a refusal reuses it, so the server replays a committed one, also after
  *  another action of the area succeeded; that intent's success starts a new one); a request already started (a promise) is sent as
  *  it is. Success announces `ok` (a sentence, or one made from the result) and refreshes the page; a refusal, or no answer, is announced with the area's lead (`opt.lead` per call,
- *  `opt.fail` for a refusal worded by the caller). `guard(f)` keeps the area busy around an action with its own handling (a stale
+ *  `opt.fail` for a refusal worded by the caller), and refreshes the page only when `opt.refreshAfter(r)` says the state the screen
+ *  showed has changed (a refusal naming a newer state). `guard(f)` keeps the area busy around an action with its own handling (a stale
  *  decision, an export, a download, a navigation). Render `region` where the messages belong. */
 export function useAction(o: { lead?: string } = {}) {
   const router = useRouter(); const s = useActionStatus(router);
   const [pending, setPending] = useState(false); const [intents] = useState(() => intentIds(rid));
   const guard = async <T,>(f: () => Promise<T>): Promise<T> => { setPending(true); try { return await f(); } finally { setPending(false); } };
   const run = (c: ActionCall | Promise<ApiResult>, ok: ReactNode | ((r: ApiResult) => ReactNode),
-    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; fail?: (r: ApiResult) => ReactNode | null } = {}) => guard(async (): Promise<ApiResult | null> => {
+    opt: { lead?: string; refresh?: boolean; onOk?: (r: ApiResult) => void; fail?: (r: ApiResult) => ReactNode | null; refreshAfter?: (r: ApiResult) => boolean } = {}) => guard(async (): Promise<ApiResult | null> => {
     s.begin();
     const lead = opt.lead ?? o.lead ?? "";
     const key = c instanceof Promise ? null : JSON.stringify([c.method ?? "POST", c.url, c.body]);
@@ -150,7 +151,7 @@ export function useAction(o: { lead?: string } = {}) {
       const r = c instanceof Promise ? await c : await api(c.url, { ...c.body, requestId: intents.id(key!) }, c.method);
       if (key !== null) intents.answered(key, r.ok);
       if (r.ok) { opt.onOk?.(r); s.say(typeof ok === "function" ? ok(r) : ok, { refresh: opt.refresh ?? true }); }
-      else s.fail(opt.fail?.(r) ?? refusal(r, lead));
+      else s.say(opt.fail?.(r) ?? refusal(r, lead), { tone: "alert", refresh: opt.refreshAfter?.(r) ?? false });
       return r;
     } catch { s.fail(refusal(null, lead)); return null; }
   });

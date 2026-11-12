@@ -74,6 +74,13 @@ export const openLocal = (): Promise<PGlite> => migrated();
 /** In-process PGlite with the migrations up to `version` (e.g. "0092") applied: an installation of an earlier release, for the
  *  installer's upgrade tests (T-DIST01-06). */
 export const openLocalAt = (version: string): Promise<PGlite> => migrated(version);
+/** PGlite only: the auth.users and auth.identities stand-in with the columns the owner functions read (start_owner_recovery
+ *  compares the current owner's auth email since the SDD-OWNER-01 review); Supabase has the real tables and grants no CREATE there. */
+export const AUTH_STAND_IN = `
+  create table if not exists auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+    is_anonymous boolean not null default false, role text default 'authenticated', encrypted_password text);
+  create table if not exists auth.identities (id uuid primary key default gen_random_uuid(), provider_id text not null,
+    user_id uuid not null references auth.users(id) on delete cascade, identity_data jsonb not null, provider text not null)`;
 
 /** A new database with every migration applied. Built once per content of this file, the migrations and the lockfile, then each
  *  open loads a copy of that data directory (about 150 ms instead of about 1 s, which the suite paid once per file). */

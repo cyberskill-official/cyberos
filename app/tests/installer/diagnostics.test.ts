@@ -11,6 +11,7 @@ import { DIAGNOSTICS_FORMAT, DiagnosticsError, diagnose, diagnosticsText } from 
 import { configDigest } from "../../installer/report.mjs";
 import { readOnly } from "../../installer/verify.mjs";
 import { PRIVILEGE_CATALOG } from "../privilege-catalog";
+import { AUTH_STAND_IN, seed } from "../db";
 import { MIGRATIONS, archiveOf, makeSigner, release } from "./_release";
 import { DB_PASSWORD, SECRET_NAMES, configFile, tmp, values, world } from "./_world";
 import { OWNER, RELEASE_MIGRATIONS, installed } from "./_installed";
@@ -44,8 +45,20 @@ describe("diagnostics on an installation (REQ-DIST-08)", () => {
       expect(text).not.toContain(s);
     expect(d.checks.find((c) => c.name === "inference profiles")?.detail).toBe("1 enabled");
   });
+  // T-OWNER01-02 (REQ-DIST-15, AC-65): a pending owner recovery is shown by its time and method, never its email
+  it("shows a pending owner recovery by its time and method only, never its email", async () => {
+    const db = await installed();
+    expect((await run(db)).owner_recovery).toEqual({ pending: false });
+    await seed(db); await db.exec(AUTH_STAND_IN);   // start_owner_recovery reads the owner's auth account
+    const named = "recovered.marker@example.org";
+    const r = (await db.query<{ r: { started_at: string; expires_at: string } }>(`select start_owner_recovery($1, 'Operator Marker', 'Reason Marker', gen_random_uuid()) as r`, [named])).rows[0].r;
+    const d = await run(db);
+    expect(d.owner_recovery).toEqual({ pending: true, method: "owner-recovery-started", started_at: r.started_at, expires_at: r.expires_at });
+    const text = diagnosticsText(d);
+    for (const s of [named, "recovered.marker", "Operator Marker", "Reason Marker"]) expect(text).not.toContain(s);
+  });
   it("refuses to print a configured secret or a credential shape", () => {
-    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [] }, { password: DB_PASSWORD }))
+    expect(() => diagnosticsText({ format: "x", release_named: { version: "1", candidate: false }, installed_release: "", schema_version: DB_PASSWORD, configuration_digest: "", checks: [], owner_recovery: null }, { password: DB_PASSWORD }))
       .toThrow(DiagnosticsError);
   });
 });

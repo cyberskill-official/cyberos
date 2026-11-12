@@ -1,0 +1,128 @@
+// T-OWNER01-02 deciding evidence, route part (REQ-DIST-15, AC-65; plan section 6 row 65; migration 0111). POST
+// /api/v1/admin/owner/recovery/cancel runs the real route against PGlite with the real migrations: the current S cancels the pending
+// owner recovery, recorded as a decision with the actor and the time; a cancel by anyone else is refused (403) and changes nothing,
+// and with nothing pending the route answers 409 with the state as its reason. The administration screen's read shows S the pending
+// owner recovery with its expiry and nobody else. No route of the application starts an owner recovery: only the operator's
+// installer command calls start_owner_recovery (the source is searched).
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { boot, as, req, res, state, serverMock } from "./_harness";
+import { AUTH_STAND_IN, U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+import { POST as cancel } from "@/app/api/v1/admin/owner/recovery/cancel/route";
+import { OWNER_RECOVERY_CANCEL_REFUSALS, OWNER_RECOVERY_DAYS } from "@/domain/membership";
+
+const rid = () => randomUUID();
+const q = <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => state.db!.query<T>(sql, params);
+const NAMED = `named.${randomUUID().slice(0, 8)}@first-owner.example.test`;
+const start = async (email = NAMED) => (await q<{ r: Record<string, string> }>(`select start_owner_recovery($1, 'Pat Operator', 'The owner left', $2) as r`, [email, rid()])).rows[0].r;
+const view = async (actor: string) => (await q<{ r: Record<string, unknown> }>(`select owner_recovery_view($1) as r`, [actor])).rows[0].r;
+/** Every row a cancel may write or must leave alone. */
+async function world() {
+  const all = async (sql: string) => (await q(sql)).rows;
+  return {
+    owners: await all(`select * from org_admins order by effective_from, id`),
+    decisions: await all(`select * from installation_decisions order by decided_at, id`),
+    settings: await all(`select * from installation_settings`),
+    users: await all(`select id, email, admitted_at, admitted_by from users order by id`),
+    memberships: await all(`select * from memberships order by id`),
+    god: await all(`select * from god_holders order by id`),
+  };
+}
+const post = (body: unknown) => res(cancel(req("POST", body)));
+
+// Stephen is S; demo is an admitted member. PGlite: the auth stand-in, which start_owner_recovery reads for the owner's auth email
+beforeAll(async () => { await boot(); if (!process.env.STAGING_DATABASE_URL) await state.db!.exec(AUTH_STAND_IN); });
+/** The decision id of the owner recovery the screen shows S now. */
+const shown = async () => String((await view(U.stephen)).decision_id);
+
+describe("AC-65 the administration screen's read of the pending owner recovery", () => {
+  it("shows S the pending owner recovery with its decision, email, start and expiry, and the operator and reason recorded; refuses anyone else", async () => {
+    expect(await view(U.stephen)).toEqual({ pending: false });
+    const r = await start();
+    expect(await view(U.stephen)).toEqual({ pending: true, decision_id: r.decision_id, email: NAMED, started_at: r.started_at, expires_at: r.expires_at,
+      operator: "Pat Operator", reason: "The owner left" });
+    expect(new Date(r.expires_at).getTime() - new Date(r.started_at).getTime()).toBe(OWNER_RECOVERY_DAYS * 86_400_000);
+    for (const who of [U.demo, U.pending, randomUUID()]) await expect(view(who)).rejects.toThrow(/ERR_FORBIDDEN/);
+  });
+});
+
+describe("AC-65 the cancel route", () => {
+  it("refused and nothing changed: signed out, a bad body, anyone but the current S", async () => {
+    const before = await world();
+    as(null); expect((await post({ decisionId: rid(), requestId: rid() })).status).toBe(401);
+    as(U.stephen); expect((await post({ decisionId: await shown(), requestId: "nope" })).status).toBe(422);
+    expect((await post({ requestId: rid() })).status).toBe(422);   // which owner recovery is meant is required
+    const decisionId = await shown();
+    for (const who of [U.demo, U.pending, U.outsider]) {
+      as(who);
+      const r = await post({ decisionId, requestId: rid() });
+      expect(r, who).toEqual({ status: 403, body: { error: "FORBIDDEN", reason: "not-owner", message: OWNER_RECOVERY_CANCEL_REFUSALS["not-owner"] } });
+    }
+    expect(await world()).toEqual(before);
+  });
+
+  it("the current S cancels it: recorded as a decision with actor and time, nothing pending after; a retry replays; then 409 none", async () => {
+    as(U.stephen);
+    const before = await world();
+    const requestId = rid(); const decisionId = await shown();
+    const r = await post({ decisionId, requestId });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ status: "cancelled", method: "owner-recovery-cancelled" });
+    const after = await world();
+    const added = after.decisions.filter((d) => !before.decisions.some((b) => b.id === d.id));
+    expect(added).toEqual([expect.objectContaining({ id: r.body.decision_id, method: "owner-recovery-cancelled", actor_id: U.stephen, email: NAMED, request_id: requestId })]);
+    expect(new Date(String(added[0].decided_at instanceof Date ? added[0].decided_at.toISOString() : added[0].decided_at)).toISOString()).toBe(new Date(r.body.decided_at).toISOString());
+    expect(after.settings[0]).toMatchObject({ owner_recovery_email: null, owner_recovery_started_at: null, owner_recovery_decision_id: null });
+    for (const k of ["owners", "users", "memberships", "god"] as const) expect(after[k], k).toEqual(before[k]);
+    expect(await view(U.stephen)).toEqual({ pending: false });
+    expect(await post({ decisionId, requestId })).toEqual(r);
+    expect(await post({ decisionId, requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "none", message: OWNER_RECOVERY_CANCEL_REFUSALS.none } });
+    expect(await world()).toEqual(after);
+  });
+
+  it("the one shown was replaced by the operator meanwhile: 409 replaced, in plain words, nothing cancelled; the one pending now is cancelled when named", async () => {
+    as(U.stephen);
+    await start(); const seen = await shown();
+    const now = await start(`other.${randomUUID().slice(0, 8)}@first-owner.example.test`);
+    const before = await world();
+    const r = await post({ decisionId: seen, requestId: rid() });
+    expect(r).toEqual({ status: 409, body: { error: "CONFLICT", reason: "replaced", message: OWNER_RECOVERY_CANCEL_REFUSALS.replaced } });
+    expect(r.body.message).toMatch(/^The operator replaced that owner recovery with a new one/);
+    expect(await world()).toEqual(before);
+    expect(await shown()).toBe(now.decision_id);
+    expect((await post({ decisionId: now.decision_id, requestId: rid() })).status).toBe(200);
+  });
+
+  it("a lapsed one: 409 lapsed, nothing changed", async () => {
+    await start();
+    await q(`update installation_settings set owner_recovery_started_at = owner_recovery_started_at - interval '${OWNER_RECOVERY_DAYS} days'`);
+    as(U.stephen);
+    const before = await world();
+    expect(await post({ decisionId: rid(), requestId: rid() })).toEqual({ status: 409, body: { error: "CONFLICT", reason: "lapsed", message: OWNER_RECOVERY_CANCEL_REFUSALS.lapsed } });
+    expect(await world()).toEqual(before);
+  });
+});
+
+describe("AC-65 no route of the GUI or API starts an owner recovery", () => {
+  const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => { const p = join(dir, n); return statSync(p).isDirectory() ? files(p) : [p]; });
+  const SRC = join(__dirname, "..", "..", "src");
+  it("nothing in the application calls start_owner_recovery; the only routes that touch an owner recovery are the cancel and the sign-in callback", () => {
+    const all = files(SRC);
+    expect(all.length).toBeGreaterThan(50);
+    expect(all.filter((f) => /start_owner_recovery/.test(readFileSync(f, "utf8")))).toEqual([]);
+    const routes = all.filter((f) => /route\.tsx?$/.test(f)).filter((f) => /owner_recovery|OwnerRecovery|recoverOwner/.test(readFileSync(f, "utf8")));
+    expect(routes.map((f) => f.slice(SRC.length + 1)).sort()).toEqual([join("app", "api", "v1", "admin", "owner", "recovery", "cancel", "route.ts"), join("app", "auth", "callback", "route.ts")]);
+    // the callback only uses one: recover_owner moves the role to the person a pending owner recovery already names
+    expect(readFileSync(join(SRC, "app", "auth", "callback", "route.ts"), "utf8")).not.toMatch(/start_owner_recovery|cancel_owner_recovery|cancelOwnerRecovery/);
+  });
+  it("a request to the cancel route with an email or an operator starts nothing", async () => {
+    as(U.stephen);
+    const before = await world();
+    const r = await post({ decisionId: rid(), requestId: rid(), email: `someone.${randomUUID().slice(0, 8)}@first-owner.example.test`, operator: "Op", reason: "x" });
+    expect(r.status).toBe(409);
+    expect(await world()).toEqual(before);
+  });
+});

@@ -4,11 +4,13 @@
 // step runs as the service role. While the installation has no S, the configured email's first verified sign-in is admitted as
 // S, the decision recorded, and lands on the admin page, where the first project is created; every other sign-in is refused by
 // the step, records nothing and continues as before. A failure of the step never blocks the sign-in.
+// Owner recovery (T-OWNER01-02; REQ-DIST-15, AC-65): before that step, recover_owner moves the owner role to the person a pending
+// owner recovery names, at their verified sign-in; any other sign-in gets the same answer and redirect as before.
 // The sign-in domain (T-DIST01-01): Google's `hd` is only a hint, so an account outside GOOGLE_WORKSPACE_DOMAIN is signed out here,
 // before any users row is written (PR #361 review low 4).
 import { NextResponse } from "next/server";
 import { authClient, bindingOf, transitionClient } from "@/db/server";
-import { firstOwner } from "@/domain/membership";
+import { firstOwner, recoverOwner } from "@/domain/membership";
 import { InstallationConfigError, firstOwnerEmail, signInDomain } from "@/config/installation";
 
 /** FIRST_OWNER_EMAIL when it is set and valid, else null (a malformed value is logged by name, never echoed). */
@@ -52,7 +54,13 @@ export async function GET(req: Request) {
     return withCookies(NextResponse.redirect(`${url.origin}/?signin=users-row-failed`));
   }
   let landing = "/";
-  try {
+  // Owner recovery (REQ-DIST-15, AC-65; migration 0111), before the ordinary step: the named person's verified sign-in takes the
+  // owner role and lands on the admin page; every other sign-in gets `nothing` and continues exactly as before. Fixed words only.
+  let recovered = false;
+  try { recovered = (await recoverOwner(service, { userId: data.user.id, requestId: crypto.randomUUID() })).status === "moved"; }
+  catch { console.error("auth/callback: owner recovery step failed"); }
+  if (recovered) landing = "/admin";
+  else try {
     const r = await firstOwner(service, { userId: data.user.id, requestId: crypto.randomUUID(), configuredEmail: configuredFirstOwner() });
     if (r.status === "admitted") landing = "/admin";
     // every refusal while no S exists, so the operator sees why the owner was not admitted; "closed" (an S exists) is the normal
