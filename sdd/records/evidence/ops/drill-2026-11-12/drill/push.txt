@@ -1,0 +1,50 @@
+GUARD PASSED: drill cwwtyvfktiwhxioxdqkt via aws-1-ap-southeast-1.pooler.supabase.com
+63c95d5612ca239358e4917b0b078b6b8f0e4f7ca9d8bc085345951007589f66  0089_object_mirror.sql
+6fbcf677b36637468f44f61187d7937efecbcd8e5ad08fdd4b6aeffd28b91c2b  0090_decision_journal.sql
+9e75ecc2f8e8132212a8e816ace104d35d774ce4c023f34974e547aec9066713  0091_logical_export.sql
+47ecb88abcec730a1522e9f88ebfd844ccdaf8a6e2b2f66b82e9458b382c7af4  0092_export_runs.sql
+7a0bf34ccd78777ac362c076cf6b52b4efae59bf1789b1e15db2f3d3929b911a  0093_recovery_import.sql
+e4ebd2ce2c5afe419052624dee0ae68ebe866f053c2f6265088ffa0086f7de66  0094_first_owner.sql
+818a2d4037662ceca8ea56ae21ba3696d08be7d8816bb934dafa6714ef1b484f  0095_profile_enablement.sql
+af46bc88c89cce67f3d62ea5f7bd5006b61c39f76abee50ad31abbec6d1a7e5d  0096_profile_enable_guard.sql
+4fab3d4398c8096e1b9822df20dd6726e3372b2aa7cc094aad77de628aed5485  0097_journey_lows.sql
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0089_object_mirror.sql
+ • 0090_decision_journal.sql
+ • 0091_logical_export.sql
+ • 0092_export_runs.sql
+ • 0093_recovery_import.sql
+ • 0094_first_owner.sql
+ • 0095_profile_enablement.sql
+ • 0096_profile_enable_guard.sql
+ • 0097_journey_lows.sql
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
+EXACT DRY RUN: 9/9 reviewed files
+Connecting to remote database...
+Do you want to push these migrations to the remote database?
+ • 0089_object_mirror.sql
+ • 0090_decision_journal.sql
+ • 0091_logical_export.sql
+ • 0092_export_runs.sql
+ • 0093_recovery_import.sql
+ • 0094_first_owner.sql
+ • 0095_profile_enablement.sql
+ • 0096_profile_enable_guard.sql
+ • 0097_journey_lows.sql
+ [Y/n] y
+Applying migration 0089_object_mirror.sql...
+Applying migration 0090_decision_journal.sql...
+Applying migration 0091_logical_export.sql...
+Applying migration 0092_export_runs.sql...
+Applying migration 0093_recovery_import.sql...
+Applying migration 0094_first_owner.sql...
+Applying migration 0095_profile_enablement.sql...
+Applying migration 0096_profile_enable_guard.sql...
+Applying migration 0097_journey_lows.sql...
+Finished supabase db push.
+A new version of Supabase CLI is available: v3.1.0 (currently installed v2.119.0)
+We recommend updating regularly for new features and bug fixes: https://supabase.com/docs/guides/cli/getting-started#updating-the-supabase-cli
