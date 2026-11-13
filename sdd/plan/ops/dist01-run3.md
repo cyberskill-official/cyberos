@@ -18,6 +18,10 @@ Closes two gaps of SDD-DIST-01's Gate 2 (PRG-2057, `dist01-gate2-gaps`): AC-DIST
 - **Google:** a new Google Cloud project for this run only, under CyberSkill's organization, no billing linked, consent screen Internal; Jay creates the OAuth client. The single sign-on check of part A step 1 is repeated.
 - **Jay** installs from the archive's `guide/operator.md` alone, Stephen observes and keeps the question log (DEC-186, DEC-188). It is Jay's third pass; Demo weighs that.
 
+## Jay's sheet
+
+Jay receives part B of `dist01-09-handover.md` with these changes only: the archive `sdd-1.0.0.tar.gz` (SHA-256 `2737b01044c9c8171185a5596ee5f2f7cb60dbe1fff58a8592879bfdcab88dd2`, PRG-2070) and `sdd-1.0.0.tar.gz.sig`, both values by voice; the Supabase project `sdd-dist01-run3` (ref `ougqjivkspuvlluqhhin`) in `sdd-test-installation`; the Vercel team `sdd-dist01-run3`, with no project in it yet: Jay creates whatever the guide says to create there; the Google Cloud project `sdd-dist01-run3`; the database password through a password-manager share. Everything else in part B stands.
+
 ## The packet capture (AC-DIST-07; tasks §22 T-DIST01-07)
 
 After Jay's install, on the machine whose browser runs the journeys:
