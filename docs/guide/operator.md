@@ -204,8 +204,27 @@ you how far it got, and install refuses a database that already holds migrations
 support with the diagnostics of section 8. Exit code 2
 means the command line was wrong; the usage is printed.
 
+**When production does not serve the deploy.** After the deploy, install, upgrade and restore read back from Vercel that
+every production domain of the project serves the deployment just made; the deploy step fails otherwise, its line starting
+with a code. `production-not-promoted` means the deployment exists but the production domains still serve an older one: an
+**Instant Rollback** on the project (Vercel → Deployments → Instant Rollback) switches off the automatic assignment of the
+production domains to new deployments, and it stays off until a deployment is promoted. The line names the deployment:
+promote it (Vercel → Deployments → that deployment's menu → **Promote**, or `vercel promote <its URL>`), which also switches
+the automatic assignment back on, and check that your address shows the new release. The installer does not promote it
+itself, because promoting undoes a rollback someone made on purpose. `production-unverified` means the installer could not
+read what production serves (the Vercel API did not answer, or the CLI printed no deployment URL): check the address
+yourself and promote the deployment if it is not the one serving. Only domains whose ownership Vercel has verified count; one
+still waiting for its ownership check is left out. Install and restore then end with `not installed: deployed, not serving (…)`
+or `not installed: deployed, serving not confirmed (…)` (restore: `not restored: restored and verified; deployed, …`) and exit
+code 1: their database part is done, so after the check (and the promotion, if needed) there
+is nothing else to run (do not install or restore again, and do not delete the project); keep the report, which records the
+refusal, with a note of when you promoted the deployment. An upgrade ends `not upgraded: upgrade deployed, …` with the recovery flag on; after the promotion it is finished with
+`--resume` (section 6), which deploys
+and checks again and then clears the recovery flag.
+
 **When install stopped after it changed the database.** If the last line is `not installed: apply failed after the push
-started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …`, the database
+started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …` (not `deployed, not serving` or
+`deployed, serving not confirmed`: see the paragraph above), the database
 may hold some or all of the release's migrations, and install refuses a database that holds any. Upgrade cannot finish it
 either: it needs an organization administrator, and there is none until the first owner signs in to a deployed application.
 Run diagnostics (section 8) with the same configuration file: when its `schema_version` is `none`, the push failed on its
@@ -278,7 +297,8 @@ node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.
 4. a check that nothing was written between the backup and the flag, then every attachment file downloaded into the backup
    directory's `objects/` (still read-only: a large attachment store keeps the application read-only longer);
 5. **apply** the new migrations, then **verify** (as for install);
-6. **deploy** the new application;
+6. **deploy** the new application, and check that production serves it (section 5, "When production does not serve the
+   deploy");
 7. the recovery flag off, and the report, with the backup's manifest SHA-256.
 
 A failure **before apply** clears the flag and changes nothing. A failure **after apply** leaves the flag on, so the old
@@ -353,6 +373,9 @@ back.
    readable without a database console, so use the downloaded manifest's own (`shasum -a 256 manifest.json`); the restore
    still checks every file against that manifest. The installer applies that release's migrations, loads the backup, checks
    every table against the manifest, re-creates the sign-in accounts, uploads the attachment files, verifies and deploys. The default report is `restore-report.json`.
+   If you rolled the project back (Instant Rollback) during the incident, production does not take the restore's deployment
+   until it is promoted: the deploy step then fails with `production-not-promoted` and names the deployment to promote
+   (section 5, "When production does not serve the deploy").
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
 under Organization administration → "Recovery in progress (maintenance)", with a reason everyone sees, and end it there.

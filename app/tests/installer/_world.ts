@@ -90,8 +90,11 @@ export type World = {
  * `applied` and the first owner's email, and the Supabase CLI lists and "pushes" the files staged in its work directory.
  * Database queries are answered by what they read; anything else answers no rows.
  */
-export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, cli = {}, deploy = {} }:
+export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, cli = {}, deploy = {}, production = "served" }:
   { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; deploy?: { status?: number };
+    /** What the fake Vercel API says the production domains serve after a deploy (drill-d1): the new deployment, another
+     *  one (after an Instant Rollback), or nothing readable. */
+    production?: "served" | "other" | "unreadable";
     cli?: { dryRunStatus?: number; pushStatus?: number; dryRunExtra?: string; pushApplies?: number; duringDryRun?: (state: World["state"]) => void; pushError?: string } } = {}): World {
   const calls: World["calls"] = { fetch: [], headers: [], connect: 0, queries: [], cli: [], vercel: [] };
   const state: World["state"] = { applied: [...applied], firstOwner: null, deployed: false, files: new Map(), accounts: new Map() };
@@ -111,6 +114,10 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });
       if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google } });
       const u = new URL(String(url));
+      if (u.hostname === "api.vercel.com" && u.pathname.startsWith("/v13/") && production === "unreadable") return new Response(null, { status: 403 });
+      if (u.pathname === "/v13/deployments/sdd-example-abc123.vercel.app") return Response.json({ id: "dpl_new", target: "production", readyState: "READY" });
+      if (/^\/v9\/projects\/[^/]+\/domains$/.test(u.pathname)) return Response.json({ domains: [{ name: "sdd.example.org", redirect: null, gitBranch: null }, { name: "sdd-example.vercel.app", redirect: null, gitBranch: null }] });
+      if (u.pathname.startsWith("/v4/aliases/")) return Response.json({ deploymentId: production === "served" ? "dpl_new" : "dpl_old" });
       const read = /^\/storage\/v1\/object\/authenticated\/evidence\/(.+)$/.exec(u.pathname), write = /^\/storage\/v1\/object\/evidence\/(.+)$/.exec(u.pathname);
       if (read) { const b = state.files.get(decodeURIComponent(read[1])); return b ? new Response(Buffer.from(b)) : new Response("not found", { status: 404 }); }
       if (write && init?.method === "POST") {

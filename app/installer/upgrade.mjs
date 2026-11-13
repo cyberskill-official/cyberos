@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
-import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
+import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -34,7 +34,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
   const objects = backup?.unreadable?.length ? ` --objects <a copy of the Blob store's objects/ folder>` : "";
   const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report (if that is lost: shasum -a 256 / sha256sum <the first attempt's backup directory>/manifest.json)>", migration: "<its migration, in that report>" };
   return [
-    "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
+    "The database was changed and the recovery flag stays on: writes are refused, the application serves read-only.",
     ...(deployOnly ? [
       `If verify or the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}) and a new`,
       "--report path. It resumes under this run's open flag (no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",
@@ -166,11 +166,12 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     checks.push(await verifySignIn(values, fetch));
     if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed", true);
     try {
-      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
-      return stopAfterApply("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
+      return stopAfterApply(e instanceof DeployError && e.state ? `upgrade ${notServing(e.state)}; the database is upgraded, the recovery flag stays on until --resume`
+        : "upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
     }
   } catch (e) {
     failed("upgrade", `stopped by an unexpected ${typeof e?.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : "error"}${code(e) ? ` (${code(e)})` : ""}`);
@@ -265,11 +266,12 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, lost: [...lost], outcome: "restored and verified; the deploy failed, deploy this release's application again" };
+    return { steps, checks, lost: [...lost], outcome: e instanceof DeployError && e.state ? `restored and verified; ${notServing(e.state)}; nothing else to run`
+      : "restored and verified; the deploy failed, deploy this release's application again" };
   }
   return { steps, checks, lost: [...lost], outcome: "restored" };
 }

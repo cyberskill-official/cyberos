@@ -9,13 +9,19 @@
 // was serving in place: production moves only when the CLI succeeds. Next's build keys (the server-actions key and the
 // preview-mode id and keys) are made per build, so every installation of a release would share them: each install
 // replaces them with its own in every file it writes (dist01-09-build-host).
+// After the CLI succeeds, the deploy is done only when every production domain of the project serves the new deployment
+// (drill-d1, finding D1 of sdd/plan/ops/drill-run-2026-11-13.md): after an Instant Rollback Vercel stops assigning the
+// production domains to new deployments while the CLI still reports production. The installer refuses with the state's
+// code and names the deployment to promote; it does not promote it itself, because promoting undoes an operator's rollback
+// and turns the project's automatic promotion back on, a hosting setting ADR-009's deploy step does not own.
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 export class DeployError extends Error {
-  constructor(message) { super(`deploy: ${message}`); this.name = "DeployError"; }
+  /** `state`: the PRODUCTION state when the CLI deployed but production was not read back as serving it, else undefined. */
+  constructor(message, state) { super(`deploy: ${message}`); this.name = "DeployError"; this.state = state; }
 }
 
 const inside = (root, p) => { const r = relative(root, p); return r !== "" && !r.startsWith("..") && !r.startsWith(sep) && !r.includes(`..${sep}`); };
@@ -102,15 +108,60 @@ export function writeBuildOutput(files, links, dir) {
 /** The deployment URL the CLI prints (its last https URL), or null. */
 export const deploymentUrl = (output) => String(output).match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app\b/g)?.pop() ?? null;
 
-/** The step detail of a deploy: the URL, or why there is none (a custom domain only, a changed output format). */
-export const deployedDetail = (d) => d.url ? `deployed to production (${d.url})`
-  : "deployed to production; the CLI printed no vercel.app URL (a custom domain only?), the hosting project shows the deployment";
+/** The step detail of a deploy that production serves. */
+export const deployedDetail = (d) => `deployed to production (${d.url}), served at ${d.domains.join(", ")}`;
+
+/** What production serves after a deploy (DEC-248: declared once; the deploy step, its refusals and the tests read these). */
+export const PRODUCTION = Object.freeze({ SERVED: "production-served", NOT_PROMOTED: "production-not-promoted", UNVERIFIED: "production-unverified" });
+
+/** The outcome words for a deploy the CLI made that production was not read back as serving: one text per state, for
+ *  install, upgrade and restore alike. */
+export const notServing = (state) => state === PRODUCTION.NOT_PROMOTED
+  ? "deployed, not serving (production-not-promoted); promote the deployment the deploy step names"
+  : "deployed, serving not confirmed (production-unverified); check the production address as the deploy step says";
+
+/**
+ * Whether every production domain of the configured project serves the deployment at `url`, read back from the Vercel API
+ * (the deployment by its hostname, the project's production domains, each domain's alias) → {state, domains, other}:
+ * `domains` the production domains, `other` those serving another deployment. Anything that cannot be read is UNVERIFIED.
+ */
+export async function productionState({ url, values, fetch, timeoutMs = 15000 }) {
+  const unverified = (why) => ({ state: PRODUCTION.UNVERIFIED, domains: [], other: [], why });
+  if (!url) return unverified("the CLI printed no vercel.app deployment URL");
+  const team = values.VERCEL_ORG_ID.startsWith("team_") ? `teamId=${encodeURIComponent(values.VERCEL_ORG_ID)}` : "";
+  // → the answer's body on 200, NOT_FOUND on 404 (an alias that does not exist), null otherwise (refused, limited, failed)
+  const NOT_FOUND = {};
+  const get = async (path, query = "") => {
+    const q = [query, team].filter(Boolean).join("&");
+    const r = await fetch(`https://api.vercel.com${path}${q ? `?${q}` : ""}`, { redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs),
+      headers: { Authorization: `Bearer ${values.VERCEL_TOKEN}` } });
+    return r.status === 200 ? r.json().catch(() => null) : r.status === 404 ? NOT_FOUND : null;
+  };
+  try {
+    const project = encodeURIComponent(values.VERCEL_PROJECT_ID);
+    const id = (await get(`/v13/deployments/${encodeURIComponent(new URL(url).hostname)}`))?.id;
+    if (typeof id !== "string") return unverified("the deployment could not be read");
+    const list = (await get(`/v9/projects/${project}/domains`, "production=true&redirects=false&limit=100"))?.domains;
+    const domains = Array.isArray(list) ? list.filter((d) => typeof d?.name === "string" && !d.redirect && !d.gitBranch && !d.customEnvironmentId && d.verified !== false).map((d) => d.name) : [];
+    if (!domains.length) return unverified("the project's production domains could not be read");
+    const other = [];
+    for (const name of domains) {
+      const alias = await get(`/v4/aliases/${encodeURIComponent(name)}`, `projectId=${project}`);
+      if (alias === null || (alias !== NOT_FOUND && typeof alias?.deploymentId !== "string")) return unverified(`what ${name} serves could not be read`);
+      if (alias === NOT_FOUND || alias.deploymentId !== id) other.push(name);
+    }
+    return { state: other.length ? PRODUCTION.NOT_PROMOTED : PRODUCTION.SERVED, domains, other };
+  } catch {
+    return unverified("the Vercel API is not reachable over verified HTTPS");
+  }
+}
 
 /**
  * Deploy the release's application build to production. `runVercel(args, {cwd, env})` runs the pinned CLI → {status,
- * signal, error, stdout}. Returns {url}, null when the CLI printed no vercel.app URL; throws DeployError. The working directory is removed afterwards.
+ * signal, error, stdout}; `fetch` reads back what production serves. Returns {url, domains} once every production domain
+ * serves the deployment; throws DeployError otherwise, its message led by the PRODUCTION state. The working directory is removed afterwards.
  */
-export async function deployBuild({ files, links, values, runVercel, ambient = process.env, log = () => {} }) {
+export async function deployBuild({ files, links, values, runVercel, fetch, ambient = process.env, log = () => {} }) {
   let dir;
   try {
     // any failure here (a full disk, a refused path) is a deploy failure: nothing reached production
@@ -121,8 +172,15 @@ export async function deployBuild({ files, links, values, runVercel, ambient = p
     const r = await runVercel(["deploy", "--prebuilt", "--prod", "--yes", "--cwd", dir], { cwd: dir, env });
     for (const line of String(r.stdout ?? "").split("\n")) if (line.trim()) log(`  vercel: ${line}`);
     if (r.status !== 0) throw new DeployError(r.error ? `the CLI did not complete (${String(r.error).replace(/[^A-Z0-9_]/gi, "")})` : r.signal ? `the CLI was stopped (${r.signal})` : `the CLI exited ${r.status}`);
-    // the CLI succeeded, so production moved: a missing URL (a custom domain only, a changed output format) is not a failure
-    return { url: deploymentUrl(r.stdout) };
+    // the CLI succeeded; production moved only if the production domains serve the deployment (drill-d1)
+    const url = deploymentUrl(r.stdout);
+    const p = await productionState({ url, values, fetch });
+    if (p.state === PRODUCTION.NOT_PROMOTED) throw new DeployError(`${p.state}: ${p.other.join(", ")} still serve${p.other.length > 1 ? "" : "s"} another deployment, `
+      + `so the project's automatic promotion is off (an Instant Rollback turns it off); promote ${url} (Vercel dashboard: Deployments, the deployment's menu, `
+      + `Promote; or \`vercel promote ${url}\`), which turns it back on, then check ${p.other[0]} shows the new release`, p.state);
+    if (p.state !== PRODUCTION.SERVED) throw new DeployError(`${p.state}: the CLI deployed${url ? ` ${url}` : ""} but ${p.why}, so it is not known that production `
+      + "serves it; check the project's production domain shows the new release, and promote the deployment if it does not", p.state);
+    return { url, domains: p.domains };
   } finally {
     // cleanup never decides the outcome: a deploy that succeeded stays reported as one
     if (dir) try { rmSync(dir, { recursive: true, force: true }); } catch { /* left behind: the release's own build output */ }
