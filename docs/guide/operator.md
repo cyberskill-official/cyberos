@@ -213,16 +213,18 @@ promote it (Vercel → Deployments → that deployment's menu → **Promote**, o
 the automatic assignment back on, and check that your address shows the new release. The installer does not promote it
 itself, because promoting undoes a rollback someone made on purpose. `production-unverified` means the installer could not
 read what production serves (the Vercel API did not answer, or the CLI printed no deployment URL): check the address
-yourself and promote the deployment if it is not the one serving. Only the domains Vercel shows as verified count; a domain
-still waiting for its DNS check is left out. Install and restore then end with `not installed: deployed, not serving (…)` or
-`not restored: … deployed, not serving (…)` and exit code 1: their database part is done, so after the promotion there is
+yourself and promote the deployment if it is not the one serving. Only domains whose ownership Vercel has verified count; one
+still waiting for its ownership check is left out. Install and restore then end with `not installed: deployed, not serving (…)`
+or `not installed: deployed, serving not confirmed (…)` (restore: `not restored: restored and verified; deployed, …`) and exit
+code 1: their database part is done, so after the promotion there is
 nothing else to run (do not install or restore again, and do not delete the project); keep the report, which records the
-refusal, with a note of when you promoted the deployment. An upgrade is finished with `--resume` (section 6), which deploys
+refusal, with a note of when you promoted the deployment. An upgrade ends `not upgraded: upgrade deployed, …` with the recovery flag on; after the promotion it is finished with
+`--resume` (section 6), which deploys
 and checks again and then clears the recovery flag.
 
 **When install stopped after it changed the database.** If the last line is `not installed: apply failed after the push
-started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …` (not `deployed, not serving`:
-see the paragraph above), the database
+started; …`, `not installed: verify failed` or `not installed: deploy failed; the database is installed, …` (not `deployed, not serving` or
+`deployed, serving not confirmed`: see the paragraph above), the database
 may hold some or all of the release's migrations, and install refuses a database that holds any. Upgrade cannot finish it
 either: it needs an organization administrator, and there is none until the first owner signs in to a deployed application.
 Run diagnostics (section 8) with the same configuration file: when its `schema_version` is `none`, the push failed on its

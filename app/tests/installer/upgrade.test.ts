@@ -182,7 +182,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const c4 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d4), "--operator", "Test Operator",
       "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o4, "--report", join(d4, "restore-report.json")], w4.io);
     expect(c4).toBe(1);
-    expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; deployed, not serving (production-not-promoted); promote the deployment the deploy step names, nothing else to run");
+    expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; deployed, not serving (production-not-promoted); promote the deployment the deploy step names; nothing else to run");
     expect(w4.output()).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
@@ -278,7 +278,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const db = await installationAt("0093");
     const first = await runUpgrade(db, world({ production: "other" }));
     expect(first.code).toBe(1);
-    expect(first.report.outcome).toBe("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only");
+    expect(first.report.outcome).toBe("upgrade deployed, not serving (production-not-promoted); promote the deployment the deploy step names; the database is upgraded, the recovery flag stays on until --resume");
     expect(first.out).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);
     expect(first.report.recovery_flag_on).toBe(true);
     expect(await openWindows(db)).toBe(1);

@@ -114,6 +114,12 @@ export const deployedDetail = (d) => `deployed to production (${d.url}), served 
 /** What production serves after a deploy (DEC-248: declared once; the deploy step, its refusals and the tests read these). */
 export const PRODUCTION = Object.freeze({ SERVED: "production-served", NOT_PROMOTED: "production-not-promoted", UNVERIFIED: "production-unverified" });
 
+/** The outcome words for a deploy the CLI made that production was not read back as serving: one text per state, for
+ *  install, upgrade and restore alike. */
+export const notServing = (state) => state === PRODUCTION.NOT_PROMOTED
+  ? "deployed, not serving (production-not-promoted); promote the deployment the deploy step names"
+  : "deployed, serving not confirmed (production-unverified); check the production address as the deploy step says";
+
 /**
  * Whether every production domain of the configured project serves the deployment at `url`, read back from the Vercel API
  * (the deployment by its hostname, the project's production domains, each domain's alias) → {state, domains, other}:

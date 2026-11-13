@@ -8,6 +8,7 @@ export declare const PRODUCTION: Readonly<{ SERVED: "production-served"; NOT_PRO
 export type ProductionState = (typeof PRODUCTION)[keyof typeof PRODUCTION];
 export declare function productionState(args: { url: string | null; values: Record<string, string>; fetch: typeof fetch; timeoutMs?: number }):
   Promise<{ state: ProductionState; domains: string[]; other: string[]; why?: string }>;
+export declare function notServing(state: ProductionState): string;
 export declare function deployBuild(args: { files: Map<string, Buffer>; links: Map<string, string>; values: Record<string, string>; runVercel: CliRun;
   fetch: typeof fetch; ambient?: Record<string, string | undefined>; log?: (line: string) => void }): Promise<{ url: string; domains: string[] }>;
 export declare function deployedDetail(d: { url: string; domains: string[] }): string;

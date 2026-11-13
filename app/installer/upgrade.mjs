@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { backupFiles, findFile, recreateAccounts, referencedFiles, restoredPeople, restoreFiles, saveFiles } from "./accounts-files.mjs";
 import { BackupError, changedTables, fingerprint, takeBackup } from "./backup.mjs";
-import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
+import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { releaseName } from "./preflight.mjs";
 import { dirSource, restoreExport, verifyExport } from "./restore-export.mjs";
 import { readOnly, verifyDatabase, verifySignIn } from "./verify.mjs";
@@ -170,7 +170,8 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
-      return stopAfterApply("upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
+      return stopAfterApply(e instanceof DeployError && e.state ? `upgrade ${notServing(e.state)}; the database is upgraded, the recovery flag stays on until --resume`
+        : "upgrade failed to deploy; the database is upgraded, the old application keeps serving read-only", true);
     }
   } catch (e) {
     failed("upgrade", `stopped by an unexpected ${typeof e?.name === "string" && /^[A-Za-z]{1,40}$/.test(e.name) ? e.name : "error"}${code(e) ? ` (${code(e)})` : ""}`);
@@ -269,7 +270,7 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, lost: [...lost], outcome: e instanceof DeployError && e.state ? `restored and verified; deployed, not serving (${e.state}); promote the deployment the deploy step names, nothing else to run`
+    return { steps, checks, lost: [...lost], outcome: e instanceof DeployError && e.state ? `restored and verified; ${notServing(e.state)}; nothing else to run`
       : "restored and verified; the deploy failed, deploy this release's application again" };
   }
   return { steps, checks, lost: [...lost], outcome: "restored" };

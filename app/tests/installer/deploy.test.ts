@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { main } from "../../installer/cli.mjs";
-import { DeployError, PRODUCTION, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, productionState, writeBuildOutput } from "../../installer/deploy.mjs";
+import { DeployError, PRODUCTION, buildKeySwaps, deployBuild, deployedDetail, deploymentUrl, notServing, productionState, writeBuildOutput } from "../../installer/deploy.mjs";
 import { archiveOf, makeSigner, release, sshsig } from "./_release";
 import { configFile, scanReports, tmp, values, world } from "./_world";
 
@@ -159,6 +159,7 @@ describe("what production serves after the deploy (drill-d1)", () => {
       const p = await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": status }) });
       expect([status, p.state, p.why]).toEqual([status, PRODUCTION.UNVERIFIED, "what b.example.org serves could not be read"]);
     }
+    expect(notServing(PRODUCTION.UNVERIFIED)).toBe("deployed, serving not confirmed (production-unverified); check the production address as the deploy step says");
     expect(Object.values(PRODUCTION)).toEqual(["production-served", "production-not-promoted", "production-unverified"]);   // as deploy.d.mts types them
   });
 });

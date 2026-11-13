@@ -30,7 +30,7 @@ import { createInterface } from "node:readline/promises";
 import { pathToFileURL } from "node:url";
 import { ApplyError, applyRelease, readAppliedMigrations } from "./apply.mjs";
 import { ConfigError, FIELDS, loadConfig, readConfigFile, secretValues, verifyConfig } from "./config.mjs";
-import { DeployError, deployBuild, deployedDetail } from "./deploy.mjs";
+import { DeployError, deployBuild, deployedDetail, notServing } from "./deploy.mjs";
 import { DiagnosticsError, diagnose, diagnosticsText } from "./diagnostics.mjs";
 import { restore, upgrade } from "./upgrade.mjs";
 import { PreflightError, ambientRefusals, compareMigrations, preflight, releaseName } from "./preflight.mjs";
@@ -310,7 +310,7 @@ export async function main(argv, io = {}) {
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;
           steps.push({ step: "deploy", result: "failed", detail: e.message, at: new Date().toISOString() });
-          outcome = e.state ? `deployed, not serving (${e.state}); promote the deployment the deploy step names; the database is installed, nothing else to run` : "deploy failed; the database is installed, the application is not deployed";
+          outcome = e.state ? `${notServing(e.state)}; the database is installed, nothing else to run` : "deploy failed; the database is installed, the application is not deployed";
         }
       }
     } catch (e) {
