@@ -2,6 +2,7 @@
 # This file owns /.github/ only, itself included. GitHub reads code owners from the base branch, so a pull request
 # cannot remove its own requirement. It enforces nothing until the ruleset protect-impl-first-wave requires code-owner
 # review (REV-SDD-008 section 2 step 3, with its DEC row first and a read-back after, DEC-122); from then a pull request
-# that changes /.github/ needs an approval by a code owner other than its author, so Stephen's need Demo's.
+# that changes /.github/ needs an approval by a code owner other than its author, so Stephen's need Demo's or
+# another owner's. Org owners Justin and Ryan are listed too, so a /.github/ change is never blocked on one account.
 # Everywhere else review-evidence alone decides (sdd/sdd.toml [review]). The agent never approves or merges.
-/.github/ @zintaen @cyberskill-demo
+/.github/ @zintaen @cyberskill-demo @Justin-CyberSkill @Ryan-LT
