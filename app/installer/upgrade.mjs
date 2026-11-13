@@ -269,7 +269,8 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, lost: [...lost], outcome: "restored and verified; production does not serve this release (the deploy step says what to do)" };
+    return { steps, checks, lost: [...lost], outcome: e instanceof DeployError && e.state ? `restored and verified; deployed, not serving (${e.state}); promote the deployment the deploy step names, nothing else to run`
+      : "restored and verified; the deploy failed, deploy this release's application again" };
   }
   return { steps, checks, lost: [...lost], outcome: "restored" };
 }

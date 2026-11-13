@@ -20,7 +20,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 export class DeployError extends Error {
-  constructor(message) { super(`deploy: ${message}`); this.name = "DeployError"; }
+  /** `state`: the PRODUCTION state when the CLI deployed but production was not read back as serving it, else undefined. */
+  constructor(message, state) { super(`deploy: ${message}`); this.name = "DeployError"; this.state = state; }
 }
 
 const inside = (root, p) => { const r = relative(root, p); return r !== "" && !r.startsWith("..") && !r.startsWith(sep) && !r.includes(`..${sep}`); };
@@ -122,23 +123,26 @@ export async function productionState({ url, values, fetch, timeoutMs = 15000 })
   const unverified = (why) => ({ state: PRODUCTION.UNVERIFIED, domains: [], other: [], why });
   if (!url) return unverified("the CLI printed no vercel.app deployment URL");
   const team = values.VERCEL_ORG_ID.startsWith("team_") ? `teamId=${encodeURIComponent(values.VERCEL_ORG_ID)}` : "";
+  // → the answer's body on 200, NOT_FOUND on 404 (an alias that does not exist), null otherwise (refused, limited, failed)
+  const NOT_FOUND = {};
   const get = async (path, query = "") => {
     const q = [query, team].filter(Boolean).join("&");
     const r = await fetch(`https://api.vercel.com${path}${q ? `?${q}` : ""}`, { redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs),
       headers: { Authorization: `Bearer ${values.VERCEL_TOKEN}` } });
-    return r.status === 200 ? r.json().catch(() => null) : null;
+    return r.status === 200 ? r.json().catch(() => null) : r.status === 404 ? NOT_FOUND : null;
   };
   try {
     const project = encodeURIComponent(values.VERCEL_PROJECT_ID);
     const id = (await get(`/v13/deployments/${encodeURIComponent(new URL(url).hostname)}`))?.id;
     if (typeof id !== "string") return unverified("the deployment could not be read");
     const list = (await get(`/v9/projects/${project}/domains`, "production=true&redirects=false&limit=100"))?.domains;
-    const domains = Array.isArray(list) ? list.filter((d) => typeof d?.name === "string" && !d.redirect && !d.gitBranch && !d.customEnvironmentId).map((d) => d.name) : [];
+    const domains = Array.isArray(list) ? list.filter((d) => typeof d?.name === "string" && !d.redirect && !d.gitBranch && !d.customEnvironmentId && d.verified !== false).map((d) => d.name) : [];
     if (!domains.length) return unverified("the project's production domains could not be read");
     const other = [];
     for (const name of domains) {
-      const served = (await get(`/v4/aliases/${encodeURIComponent(name)}`, `projectId=${project}`))?.deploymentId;
-      if (served !== id) other.push(name);
+      const alias = await get(`/v4/aliases/${encodeURIComponent(name)}`, `projectId=${project}`);
+      if (alias === null || (alias !== NOT_FOUND && typeof alias?.deploymentId !== "string")) return unverified(`what ${name} serves could not be read`);
+      if (alias === NOT_FOUND || alias.deploymentId !== id) other.push(name);
     }
     return { state: other.length ? PRODUCTION.NOT_PROMOTED : PRODUCTION.SERVED, domains, other };
   } catch {
@@ -167,9 +171,9 @@ export async function deployBuild({ files, links, values, runVercel, fetch, ambi
     const p = await productionState({ url, values, fetch });
     if (p.state === PRODUCTION.NOT_PROMOTED) throw new DeployError(`${p.state}: ${p.other.join(", ")} still serve${p.other.length > 1 ? "" : "s"} another deployment, `
       + `so the project's automatic promotion is off (an Instant Rollback turns it off); promote ${url} (Vercel dashboard: Deployments, the deployment's menu, `
-      + `Promote; or \`vercel promote ${url}\`), which turns it back on, then check ${p.other[0]} shows the new release`);
+      + `Promote; or \`vercel promote ${url}\`), which turns it back on, then check ${p.other[0]} shows the new release`, p.state);
     if (p.state !== PRODUCTION.SERVED) throw new DeployError(`${p.state}: the CLI deployed${url ? ` ${url}` : ""} but ${p.why}, so it is not known that production `
-      + "serves it; check the project's production domain shows the new release, and promote the deployment if it does not");
+      + "serves it; check the project's production domain shows the new release, and promote the deployment if it does not", p.state);
     return { url, domains: p.domains };
   } finally {
     // cleanup never decides the outcome: a deploy that succeeded stays reported as one

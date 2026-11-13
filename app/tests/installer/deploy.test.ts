@@ -140,6 +140,27 @@ describe("what production serves after the deploy (drill-d1)", () => {
     await productionState({ url: "https://sdd-example-abc123.vercel.app", values: { ...values(), VERCEL_ORG_ID: "abcdefghijklmnop" }, fetch: own.io.fetch! });
     expect(own.calls.fetch.join(" ")).not.toContain("teamId");
   });
+  it("reads only verified production domains, names each one not served, and an alias it cannot read is unverified, not a rollback", async () => {
+    const domains = [{ name: "a.example.org", redirect: null, gitBranch: null, verified: true }, { name: "b.example.org", redirect: null, gitBranch: null },
+      { name: "www.example.org", redirect: "a.example.org" }, { name: "dev.example.org", gitBranch: "dev" }, { name: "qa.example.org", customEnvironmentId: "env_1" },
+      { name: "pending.example.org", verified: false }];
+    const api = (alias: Record<string, number | string>) => (async (url: string | URL) => {
+      const u = new URL(String(url));
+      if (u.pathname.startsWith("/v13/deployments/")) return Response.json({ id: "dpl_new" });
+      if (u.pathname.endsWith("/domains")) return Response.json({ domains });
+      const a = alias[u.pathname.slice("/v4/aliases/".length)];
+      return typeof a === "number" ? new Response(null, { status: a }) : a ? Response.json({ deploymentId: a }) : new Response(null, { status: 500 });
+    }) as typeof fetch;
+    const at = { url: "https://sdd-example-abc123.vercel.app", values: values() };
+    expect(await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": "dpl_old" }) }))
+      .toEqual({ state: PRODUCTION.NOT_PROMOTED, domains: ["a.example.org", "b.example.org"], other: ["b.example.org"] });
+    expect((await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": 404 }) })).other).toEqual(["b.example.org"]);   // no alias: not served
+    for (const status of [403, 429, 500]) {
+      const p = await productionState({ ...at, fetch: api({ "a.example.org": "dpl_new", "b.example.org": status }) });
+      expect([status, p.state, p.why]).toEqual([status, PRODUCTION.UNVERIFIED, "what b.example.org serves could not be read"]);
+    }
+    expect(Object.values(PRODUCTION)).toEqual(["production-served", "production-not-promoted", "production-unverified"]);   // as deploy.d.mts types them
+  });
 });
 
 describe("install with a deploy that fails", () => {
@@ -155,7 +176,7 @@ describe("install with a deploy that fails", () => {
     const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", report], w.io);
     expect(code).toBe(1);
     const rep = JSON.parse(readFileSync(report, "utf8"));
-    expect(rep.outcome).toBe("deploy failed; the database is installed, production does not serve this release (the deploy step says what to do)");
+    expect(rep.outcome).toBe("deploy failed; the database is installed, the application is not deployed");
     expect(rep.steps.at(-1)).toMatchObject({ step: "deploy", result: "failed" });
     expect(w.output()).not.toContain(values().VERCEL_TOKEN);
     expect(readFileSync(report, "utf8")).not.toContain(values().VERCEL_TOKEN);
@@ -175,7 +196,7 @@ describe("install whose deploy production does not serve (drill-d1)", () => {
     const code = await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", report], w.io);
     expect(code).toBe(1);
     const rep = JSON.parse(readFileSync(report, "utf8"));
-    expect(rep.outcome).toBe("deploy failed; the database is installed, production does not serve this release (the deploy step says what to do)");
+    expect(rep.outcome).toBe("deployed, not serving (production-not-promoted); promote the deployment the deploy step names; the database is installed, nothing else to run");
     expect(rep.steps.at(-1)).toMatchObject({ step: "deploy", result: "failed" });
     expect(rep.steps.at(-1).detail).toMatch(/^deploy: production-not-promoted: /);
     expect(w.output()).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);

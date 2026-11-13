@@ -182,7 +182,7 @@ describe("a fault after apply, and the restore procedure", () => {
     const c4 = await main(["restore", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(d4), "--operator", "Test Operator",
       "--backup", r.backup, "--manifest-sha256", r.report.backup.manifest_sha256, "--objects", o4, "--report", join(d4, "restore-report.json")], w4.io);
     expect(c4).toBe(1);
-    expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; production does not serve this release (the deploy step says what to do)");
+    expect(JSON.parse(readFileSync(join(d4, "restore-report.json"), "utf8")).outcome).toBe("restored and verified; deployed, not serving (production-not-promoted); promote the deployment the deploy step names, nothing else to run");
     expect(w4.output()).toMatch(/FAIL deploy: deploy: production-not-promoted: .*vercel promote https:\/\/sdd-example-abc123\.vercel\.app/);
   });
   it("a stored file storage does not give back intact is listed, not fatal: the upgrade goes on, and the restore steps add --objects", async () => {
@@ -246,7 +246,7 @@ describe("a fault after apply, and the restore procedure", () => {
     expect(code).toBe(1);
     expect(w.state.deployed).toBe(false);
     const rep = JSON.parse(readFileSync(report, "utf8"));
-    expect(rep.outcome).toMatch(/production does not serve this release/);
+    expect(rep.outcome).toMatch(/the deploy failed/);
     expect([...rep.accepted_lost].sort()).toEqual([...lostShas].sort());   // all 21, by hash
     expect(w.output()).toMatch(/ok {3}stored files accepted as lost: 21 stored files .*, … \(21 in all\)\)/);
   });

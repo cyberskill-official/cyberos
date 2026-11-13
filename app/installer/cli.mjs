@@ -310,7 +310,7 @@ export async function main(argv, io = {}) {
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;
           steps.push({ step: "deploy", result: "failed", detail: e.message, at: new Date().toISOString() });
-          outcome = "deploy failed; the database is installed, production does not serve this release (the deploy step says what to do)";
+          outcome = e.state ? `deployed, not serving (${e.state}); promote the deployment the deploy step names; the database is installed, nothing else to run` : "deploy failed; the database is installed, the application is not deployed";
         }
       }
     } catch (e) {
