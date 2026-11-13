@@ -34,7 +34,7 @@ export function restoreProcedure({ backup, target, runId, deployOnly = false }) 
   const objects = backup?.unreadable?.length ? ` --objects <a copy of the Blob store's objects/ folder>` : "";
   const b = backup ?? { dir: "<the first attempt's backup directory>", manifestSha256: "<its manifest SHA-256, in the first attempt's report (if that is lost: shasum -a 256 / sha256sum <the first attempt's backup directory>/manifest.json)>", migration: "<its migration, in that report>" };
   return [
-    "The database was changed and the recovery flag stays on: writes are refused, the old application keeps serving read-only.",
+    "The database was changed and the recovery flag stays on: writes are refused, the application serves read-only.",
     ...(deployOnly ? [
       `If verify or the deploy failed: fix its cause and run the same upgrade again with --resume ${runId} (and --target ${target}) and a new`,
       "--report path. It resumes under this run's open flag (no new backup): it verifies, deploys and clears the flag. To go back instead, restore:",

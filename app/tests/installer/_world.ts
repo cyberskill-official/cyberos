@@ -114,7 +114,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });
       if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google } });
       const u = new URL(String(url));
-      if (u.hostname === "api.vercel.com" && production === "unreadable") return new Response(null, { status: 403 });
+      if (u.hostname === "api.vercel.com" && u.pathname.startsWith("/v13/") && production === "unreadable") return new Response(null, { status: 403 });
       if (u.pathname === "/v13/deployments/sdd-example-abc123.vercel.app") return Response.json({ id: "dpl_new", target: "production", readyState: "READY" });
       if (/^\/v9\/projects\/[^/]+\/domains$/.test(u.pathname)) return Response.json({ domains: [{ name: "sdd.example.org", redirect: null, gitBranch: null }, { name: "sdd-example.vercel.app", redirect: null, gitBranch: null }] });
       if (u.pathname.startsWith("/v4/aliases/")) return Response.json({ deploymentId: production === "served" ? "dpl_new" : "dpl_old" });

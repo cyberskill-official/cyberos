@@ -216,8 +216,8 @@ read what production serves (the Vercel API did not answer, or the CLI printed n
 yourself and promote the deployment if it is not the one serving. Only domains whose ownership Vercel has verified count; one
 still waiting for its ownership check is left out. Install and restore then end with `not installed: deployed, not serving (…)`
 or `not installed: deployed, serving not confirmed (…)` (restore: `not restored: restored and verified; deployed, …`) and exit
-code 1: their database part is done, so after the promotion there is
-nothing else to run (do not install or restore again, and do not delete the project); keep the report, which records the
+code 1: their database part is done, so after the check (and the promotion, if needed) there
+is nothing else to run (do not install or restore again, and do not delete the project); keep the report, which records the
 refusal, with a note of when you promoted the deployment. An upgrade ends `not upgraded: upgrade deployed, …` with the recovery flag on; after the promotion it is finished with
 `--resume` (section 6), which deploys
 and checks again and then clears the recovery flag.

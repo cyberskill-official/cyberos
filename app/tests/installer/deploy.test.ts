@@ -185,6 +185,18 @@ describe("install with a deploy that fails", () => {
 });
 
 describe("install whose deploy production does not serve (drill-d1)", () => {
+  it("unverified: exit 1, the outcome says serving is not confirmed", async () => {
+    const w = world({ production: "unreadable" });
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    const report = join(dir, "install-report.json");
+    expect(await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", report], w.io)).toBe(1);
+    expect(JSON.parse(readFileSync(report, "utf8")).outcome).toBe("deployed, serving not confirmed (production-unverified); check the production address as the deploy step says; the database is installed, nothing else to run");
+  });
   it("is not reported installed: exit 1, the deploy step names production-not-promoted", async () => {
     const w = world({ production: "other" });
     const dir = tmp();
