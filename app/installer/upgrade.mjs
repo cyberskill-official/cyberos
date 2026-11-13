@@ -166,7 +166,7 @@ export async function upgrade({ release, values, catalog, connect, runCli, runVe
     checks.push(await verifySignIn(values, fetch));
     if (!checks.every((c) => c.ok)) return stopAfterApply("upgrade failed verify after apply; the new application was not deployed", true);
     try {
-      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+      const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
       ok("deploy", deployedDetail(d));
     } catch (e) {
       failed("deploy", e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`);
@@ -265,11 +265,11 @@ export async function restore({ release, values, catalog, connect, runCli, runVe
   if (!checks.every((c) => c.ok)) return { steps, checks, lost: [...lost], outcome: "restore failed verify; the application was not deployed" };
   // the release's own application, onto the restored database (the hosting project already points at it, step 2)
   try {
-    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, ambient, log });
+    const d = await deployBuild({ files: release.files, links: release.links, values, runVercel, fetch, ambient, log });
     steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: at() });
   } catch (e) {
     steps.push({ step: "deploy", result: "failed", detail: e instanceof DeployError ? e.message : `failed (${code(e) || "unexpected"})`, at: at() });
-    return { steps, checks, lost: [...lost], outcome: "restored and verified; the deploy failed, deploy this release's application again" };
+    return { steps, checks, lost: [...lost], outcome: "restored and verified; production does not serve this release (the deploy step says what to do)" };
   }
   return { steps, checks, lost: [...lost], outcome: "restored" };
 }

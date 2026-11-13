@@ -305,12 +305,12 @@ export async function main(argv, io = {}) {
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {
-          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, ambient: env, log: out });
+          const d = await deployBuild({ files: release.files, links: release.links, values, runVercel: io.runVercel ?? runVercelCli, fetch: fetchFn, ambient: env, log: out });
           steps.push({ step: "deploy", result: "ok", detail: deployedDetail(d), at: new Date().toISOString() });
         } catch (e) {
           if (!(e instanceof DeployError)) throw e;
           steps.push({ step: "deploy", result: "failed", detail: e.message, at: new Date().toISOString() });
-          outcome = "deploy failed; the database is installed, the application is not deployed";
+          outcome = "deploy failed; the database is installed, production does not serve this release (the deploy step says what to do)";
         }
       }
     } catch (e) {
