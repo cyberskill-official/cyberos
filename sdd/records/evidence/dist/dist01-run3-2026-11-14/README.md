@@ -1,7 +1,7 @@
 # SDD-DIST-01 run 3 evidence (candidate.3, 2026-11-14)
 
 Demo, this folder holds run 3 of the outside install (DEC-272, DEC-273; procedure `sdd/plan/ops/dist01-run3.md`). You
-assess AC-DIST-01 from it, AC-DIST-02 from the install report, and AC-DIST-07 from the packet capture once it is added
+assess AC-DIST-01 from it, AC-DIST-02 from the install report, and AC-DIST-07 from the packet capture summary
 here. The agent that prepared this folder does not judge the criteria. Check the files first with
 `shasum -a 256 -c SHA256SUMS`.
 
@@ -11,8 +11,10 @@ here. The agent that prepared this folder does not judge the criteria. Check the
 | `step-log.md` | Jay's step log, with times |
 | `install-report.json` | Written by the installer; outcome `installed`, 111 migrations, 6 of 6 checks ok, commit `02ccd185`; gitleaks: no leaks |
 | `sdd-1.0.0.tar.gz` + `.sig` | The archive and signature installed (SHA-256 as PRG-2070); the guide is `guide/operator.md` inside |
+| `capture-summary.md` | AC-DIST-07: the three packet capture attempts; attempt 3 (a separate Chrome, split out by its network process) is the one to assess. The captures themselves (2.4 to 4.7 GB) stay on Stephen's Mac, named there by SHA-256 |
+| `capture-summarize.py`, `capture-quic-sni.py` | The parsers that produced the summary (macOS pcapng with process metadata) |
 
-Not here yet: the observer's question log (Stephen) and the packet capture with its summary (`dist01-run3`).
+Not here yet: the observer's question log (Stephen) (`dist01-run3`).
 
 ## Facts to weigh (as the records show them; not judged here)
 
