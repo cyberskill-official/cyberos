@@ -1528,7 +1528,7 @@ class Precheck(unittest.TestCase):
         self.assertIn('for t in "$t1" "$t2" "$t3"; do wait "$t" || bad=1; done\nif [ -n "${bad:-}" ]; then echo "a tool-test group failed (output above)"; exit 1; fi\n', pre)
         self.assertEqual(len(groups), 4); self.assertEqual(sum(f"& t{i}=$!" in g for g in groups[:3] for i in (1, 2, 3)), 3)   # three in the background, one in front
         for step in ("governed_paths.py", "status.py --check", "sdd_docs.py --check", "archive_evidence.py verify",
-                     "npm audit --package-lock-only --audit-level=high", "npm run lint", "schema:check", "--config p/python app sdd/tools",
+                     "python3 -I sdd/tools/audit_exception.py", "npm run lint", "schema:check", "--config p/python app sdd/tools",
                      "-name '*.bak' -o -name '*.bak[0-9]*'"):
             self.assertIn(step, pre, step); self.assertIn(step, wf, step)
         self.assertIn("SEMGREP_VERSION", pre); self.assertIn("GITLEAKS_VERSION", pre)   # the pins come from the workflow
