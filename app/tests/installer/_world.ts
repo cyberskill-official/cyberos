@@ -90,8 +90,8 @@ export type World = {
  * `applied` and the first owner's email, and the Supabase CLI lists and "pushes" the files staged in its work directory.
  * Database queries are answered by what they read; anything else answers no rows.
  */
-export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, cli = {}, deploy = {}, production = "served" }:
-  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; deploy?: { status?: number };
+export function world({ applied = [] as Migration[], status = 200, connectError, supabaseVersion = "2.119.0", vercelVersion = "58.5.1", google = true, signup = true, cli = {}, deploy = {}, production = "served" }:
+  { applied?: Migration[]; status?: number; connectError?: Error; supabaseVersion?: string; vercelVersion?: string; google?: boolean; signup?: boolean; deploy?: { status?: number };
     /** What the fake Vercel API says the production domains serve after a deploy (drill-d1): the new deployment, another
      *  one (after an Instant Rollback), or nothing readable. */
     production?: "served" | "other" | "unreadable";
@@ -112,7 +112,7 @@ export function world({ applied = [] as Migration[], status = 200, connectError,
     fetch: (async (url: string | URL, init?: RequestInit) => {
       calls.fetch.push(String(url));
       calls.headers.push({ ...(init?.headers as Record<string, string> | undefined) });
-      if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google } });
+      if (String(url).endsWith("/auth/v1/settings") && status === 200) return Response.json({ external: { google }, disable_signup: !signup });
       const u = new URL(String(url));
       if (u.hostname === "api.vercel.com" && u.pathname.startsWith("/v13/") && production === "unreadable") return new Response(null, { status: 403 });
       if (u.pathname === "/v13/deployments/sdd-example-abc123.vercel.app") return Response.json({ id: "dpl_new", target: "production", readyState: "READY" });

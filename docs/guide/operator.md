@@ -70,7 +70,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
    and secret, and turn off every other provider, **Email** included (that is what turns off email sign-up and password
    sign-in), and *Allow anonymous sign-ins*. Leave *Allow new users to sign up* **on**: a person's first Google sign-in
-   creates their account, so with it off the first owner cannot sign in, and install's verify refuses it; nobody gets
+   creates their account, so with it off the first owner cannot sign in, and install refuses to start, changing nothing; nobody gets
    access to anything before the organization admits them. Under Authentication → URL
    Configuration, set the Site URL to your application's origin and add `<origin>/auth/callback` to the redirect URLs. The
    origin is the address people will open: `https://<project>.vercel.app`, where `<project>` is the name you give the Vercel
@@ -202,6 +202,7 @@ overwritten). What happens, in order, each step printed:
    signature and every file of the archive, the report path.
 2. **Configuration**: every value set, well formed and verified (section 3).
 3. **Version**: the database must be empty (no migrations applied); otherwise install refuses and tells you to upgrade.
+   Google sign-in must be enabled with *Allow new users to sign up* on; otherwise install refuses, nothing changed.
 4. **Apply**: the release's database migrations, through the pinned Supabase CLI over a verified TLS connection, then the first
    owner's email is written into the database.
 5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database

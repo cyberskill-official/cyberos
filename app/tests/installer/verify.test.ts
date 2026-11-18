@@ -94,7 +94,7 @@ describe("sign-in configuration", () => {
     const closed = answer(200, { external: { google: true }, disable_signup: true });
     expect(await verifySignIn(values, closed, { requireSignup: true })).toEqual({ name: "sign-in", ok: false,
       detail: "\"Allow new users to sign up\" is off in the project's Auth settings; a new person's first Google sign-in, the first owner's included, is refused" });
-    expect((await verifySignIn(values, closed)).ok).toBe(true);
+    expect(await verifySignIn(values, closed)).toEqual({ name: "sign-in", ok: true, detail: "Google sign-in enabled; sign-up is off, so a new person cannot sign in" });
     expect((await verifySignIn(values, answer(200, { external: { google: true }, disable_signup: false }), { requireSignup: true })).ok).toBe(true);
     expect((await verifySignIn(values, answer(401))).detail).toBe("Auth settings answered HTTP 401");
     expect((await verifySignIn(values, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch)).ok).toBe(false);

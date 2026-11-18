@@ -72,11 +72,11 @@ export async function verifySignIn(values, fetch, { requireSignup = false, timeo
     const r = await fetch(`${values.NEXT_PUBLIC_SUPABASE_URL}/auth/v1/settings`, {
       redirect: "manual", signal: globalThis.AbortSignal.timeout(timeoutMs), headers: { apikey: values.NEXT_PUBLIC_SUPABASE_ANON_KEY } });
     const body = r.status === 200 ? await r.json().catch(() => null) : null;
-    const google = body?.external?.google === true, signup = !requireSignup || body?.disable_signup !== true;
+    const google = body?.external?.google === true, open = body?.disable_signup !== true, signup = !requireSignup || open;
     const detail = r.status !== 200 ? `Auth settings answered HTTP ${r.status}`
       : !google ? "Google sign-in is not enabled in the project's Auth providers"
       : !signup ? "\"Allow new users to sign up\" is off in the project's Auth settings; a new person's first Google sign-in, the first owner's included, is refused"
-      : "Google sign-in enabled";
+      : open ? "Google sign-in enabled" : "Google sign-in enabled; sign-up is off, so a new person cannot sign in";
     return { name: "sign-in", ok: google && signup, detail };
   } catch {
     return { name: "sign-in", ok: false, detail: "Auth settings not reachable over verified HTTPS" };

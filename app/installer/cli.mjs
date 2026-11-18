@@ -273,6 +273,10 @@ export async function main(argv, io = {}) {
     }
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
+    if (opts.mode === "install") {   // before apply, so a sign-in the first owner cannot complete changes nothing (dist01-run3 S4)
+      const signIn = await verifySignIn(values, fetchFn, { requireSignup: true });
+      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run install again`);
+    }
     if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
     const at = applied.length ? applied[applied.length - 1].version : "none";
