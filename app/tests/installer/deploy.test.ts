@@ -184,6 +184,39 @@ describe("install with a deploy that fails", () => {
   });
 });
 
+describe("install with sign-up off (dist01-run3 S4)", () => {
+  it("is refused before apply: nothing pushed, nothing deployed", async () => {
+    const w = world({ signup: false });
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    expect(await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "r.json")], w.io)).toBe(1);
+    expect(w.output()).toContain("refused: sign-in: \"Allow new users to sign up\" is off");
+    expect(w.calls.cli).toEqual([]);
+    expect(w.calls.vercel).toEqual([]);
+  });
+});
+
+describe("install output filter (dist01-run3 I1)", () => {
+  it("prints the application origin as it is and still masks a secret the CLI echoes", async () => {
+    const w = world({ deploy: { status: 1 } });
+    w.io.runVercel = () => ({ status: 1, stdout: `Aliased: ${values().APP_ORIGIN}\nError: token ${values().VERCEL_TOKEN} refused` });
+    const dir = tmp();
+    const archive = archiveOf(release());
+    const a = join(dir, "sdd.tar.gz");
+    writeFileSync(a, archive);
+    writeFileSync(`${a}.sig`, sshsig(archive, SIGNER));
+    w.io.signer = SIGNER.line;
+    expect(await main(["install", "--archive", a, "--signature", `${a}.sig`, "--config", configFile(dir), "--operator", "Op", "--report", join(dir, "r.json")], w.io)).toBe(1);
+    expect(w.output()).toContain(`vercel: Aliased: ${values().APP_ORIGIN}`);
+    expect(w.output()).toContain("vercel: Error: token [secret] refused");
+    expect(w.output()).not.toContain(values().VERCEL_TOKEN);
+  });
+});
+
 describe("install whose deploy production does not serve (drill-d1)", () => {
   it("unverified: exit 1, the outcome says serving is not confirmed", async () => {
     const w = world({ production: "unreadable" });

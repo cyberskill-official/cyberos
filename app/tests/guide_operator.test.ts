@@ -20,6 +20,8 @@ const ENV = [...readFileSync(join(APP, ".env.example"), "utf8").matchAll(/^([A-Z
 // the variables preflight refuses by exact name (installer/preflight.mjs ambientRefusals); PG* is refused by prefix
 const REFUSED = [...new Set([...readFileSync(join(APP, "installer", "preflight.mjs"), "utf8").matchAll(/name === "([A-Z_]+)"/g)].map((m) => m[1]))];
 const commandLines = guide.split("\n").filter((l) => l.includes("installer/cli.mjs"));
+// variables Vercel adds with the Blob store that the application does not read; the guide names them as unused (dist01-run3 V5)
+const VERCEL_ADDED = ["BLOB_STORE_ID", "BLOB_WEBHOOK_PUBLIC_KEY"];
 const backticked = [...guide.matchAll(/`([A-Z][A-Z0-9_]{2,})`/g)].map((m) => m[1]);
 
 describe("the operator guide names what exists (REQ-DIST-13)", () => {
@@ -58,7 +60,7 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     expect(guide).toMatch(/every 15 minutes/);
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
-    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED]);
+    const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED]);
     expect([...new Set(backticked)].filter((n) => !known.has(n))).toEqual([]);
     expect(FIELDS.map((f) => f.name).filter((n) => !backticked.includes(n))).toEqual([]);
   });

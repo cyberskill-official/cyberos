@@ -153,7 +153,9 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   secrets.push(...Object.values(file).filter(Boolean));
   const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
   const values = await loadConfig({ file, env, ask });
-  secrets.push(...secretValues(values));
+  // until validation every file value is masked (a misplaced secret); after it, only the secret fields (APP_ORIGIN and the
+  // other public values print as they are, dist01-run3 I1)
+  secrets.splice(0, secrets.length, ...secretValues(values));
   // the sign-in domain is the configuration's: the same rule as the first owner's email, checked here before any connection
   const email = FIELDS.find((f) => f.name === "FIRST_OWNER_EMAIL").check(opts.email.trim(), values);
   if (!email) throw new PreflightError("--email must be one address inside GOOGLE_WORKSPACE_DOMAIN");
@@ -248,7 +250,9 @@ export async function main(argv, io = {}) {
     secrets.push(...Object.values(file).filter(Boolean));
     const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
     const values = await loadConfig({ file, env, ask });
-    secrets.push(...secretValues(values));
+    // until validation every file value is masked (a misplaced secret); after it, only the secret fields (APP_ORIGIN and the
+    // other public values print as they are, dist01-run3 I1)
+    secrets.splice(0, secrets.length, ...secretValues(values));
     // (3) the values against the world
     const fetchFn = io.fetch ?? globalThis.fetch;
     const connect = io.connect ?? defaultConnect;
@@ -269,6 +273,10 @@ export async function main(argv, io = {}) {
     }
     const pending = compareMigrations(release.migrations, applied);
     if (opts.mode === "install" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; use upgrade`);
+    if (opts.mode === "install") {   // before apply, so a sign-in the first owner cannot complete changes nothing (dist01-run3 S4)
+      const signIn = await verifySignIn(values, fetchFn, { requireSignup: true });
+      if (!signIn.ok) throw new PreflightError(`sign-in: ${signIn.detail}; fix it in the Supabase project and run install again`);
+    }
     if (opts.mode === "restore" && applied.length) throw new PreflightError(`the database already holds ${applied.length} migrations; a backup is restored onto a new, empty project`);
     if (opts.mode === "upgrade" && !applied.length) throw new PreflightError("the database holds no migrations; use install");
     const at = applied.length ? applied[applied.length - 1].version : "none";
@@ -301,7 +309,7 @@ export async function main(argv, io = {}) {
         const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
         checks = [{ name: "database", ok: false, detail: `the database checks did not complete${code}` }];
       }
-      checks.push(await verifySignIn(values, fetchFn));
+      checks.push(await verifySignIn(values, fetchFn, { requireSignup: true }));   // install only (dist01-run3 S4)
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {

@@ -72,14 +72,18 @@ own. Nothing you do here touches any real data, and every problem you hit is a u
 - Your work account in CyberSkill's Google Workspace domain, and the Google Cloud project Stephen names, where you can
   create an OAuth client and set its consent screen.
 - A macOS or Linux machine where you can install the tools guide section 1 names.
+- Your phone and your mailbox at hand: the accounts ask for codes (run 3). Supabase's sign-in offers no Google option (use
+  GitHub or an email and password, with a CAPTCHA); Vercel's team invitation asks to verify a phone number by SMS; creating
+  your first Vercel access token asks for a code sent by email.
 
 **Rules**
 
 1. Follow `guide/operator.md` from the archive, in order, from section 1 to the end of section 5. It is the only installation
-   instruction. To read it before anything else, in the directory where you saved the two files, first check that
+   instruction. Save the two files into a new, empty folder: an older archive with the same file name is not this release
+   (run 3). To read the guide before anything else, in that folder, first check that
    `shasum -a 256 sdd-1.0.0.tar.gz` prints the SHA-256 you were told (if not, stop and report it), then take the guide out:
-   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`. When the guide's section 4 asks for a new, empty directory, make one and copy
-   the archive and its signature into it.
+   `tar -xzf sdd-1.0.0.tar.gz guide/operator.md`. When the guide's section 3 asks you to make the directory you install from,
+   make it and copy the archive and its signature into it.
 2. Do not open an SQL editor or a database console, and do not edit any JSON file by hand. If the guide seems to need one,
    stop there and note it.
 3. You may ask the observer a question at any time. The answer will only be a pointer to a part of the guide, or "the guide
