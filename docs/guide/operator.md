@@ -48,10 +48,15 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    organization is billed for its compute; a Free organization costs nothing). On the create screen: generate the database
    password and keep it in your password manager; under Region choose *Need a specific region?* and the exact region you want;
    keep *Enable Data API* on; turn *Automatically expose new tables* **off** (the release grants exactly what the application
-   needs, and verify refuses anything more); turn *Enable automatic RLS* **on**. Then collect:
-   - the project URL (`https://<ref>.supabase.co`): Project Settings → Data API;
+   needs, and verify refuses anything more); turn *Enable automatic RLS* **on**. These choices exist only on the create
+   screen, so if someone else creates the project, ask them to make them; verify checks row-level security and the grants
+   anyway. Then collect:
+   - the project URL (`https://<ref>.supabase.co`): Project Settings → General, or the **Connect** button in the project's
+     top bar;
    - the public key (anon or publishable): Project Settings → API Keys;
-   - the service-role or secret key (*secret*): Project Settings → API Keys;
+   - the service-role or secret key (*secret*): Project Settings → API Keys. That page shows the *Publishable* and *Secret*
+     keys first and the older `anon` and `service_role` keys under *Legacy API Keys*; either family works, as long as both
+     keys come from the same one;
    - the database connection string of the session pooler, port 5432, with the database password filled in (*secret*;
      the password must be at least 12 characters, so set a long one when you create the project): the **Connect** button
      in the project's top bar → Session pooler;
@@ -63,13 +68,18 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    application* and add the authorized redirect URI `https://<ref>.supabase.co/auth/v1/callback` (your Supabase project URL).
    Collect the client ID and the client secret (*secret*).
 3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
-   and secret, and turn off every other provider, email sign-up and anonymous sign-ins. Under Authentication → URL
+   and secret, and turn off every other provider, **Email** included (that is what turns off email sign-up and password
+   sign-in), and *Allow anonymous sign-ins*. Leave *Allow new users to sign up* **on**: a person's first Google sign-in
+   creates their account, so with it off the first owner cannot sign in, and verify refuses the installation; nobody gets
+   access to anything before the organization admits them. Under Authentication → URL
    Configuration, set the Site URL to your application's origin and add `<origin>/auth/callback` to the redirect URLs. The
    origin is the address people will open: `https://<project>.vercel.app`, where `<project>` is the name you give the Vercel
    project in step 4 (Vercel adds a suffix when that name is taken, so check the project's Settings → Domains after step 4
    and correct it here if it differs), or a domain you will attach to that project.
 4. **Vercel project.** In the Vercel team that will own the installation, check Settings → Billing first: a payment method on
-   file means a trial turns into a paid plan when it ends, and Spend Management can pause projects at a budget. Create an access
+   file means a trial turns into a paid plan when it ends, and Spend Management can pause projects at a budget. A team
+   Member sees that page read-only; only the team's Owner changes the plan or the payment method, so confirm them with the
+   Owner. Create an access
    token (Account Settings → Tokens), scoped to that team, with an expiry (*secret*; keep it in your password manager). The
    dashboard creates a project only from a Git repository or a template, and the installer deploys a prebuilt application, so
    create the empty project with the Vercel CLI and the token. Do not use `vercel login`: it fails on a Mac whose name holds a
@@ -85,13 +95,16 @@ configuration file and the hosting settings, never into a chat, ticket or email.
    ```
 
    (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash run `read -rsp "Paste the token, then Enter: " VERCEL_TOKEN && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1` instead.) If the CLI offers to
-   install a plugin for another tool, answer no. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
+   install a plugin for another tool, answer no. If it then asks *Would you like to upgrade now? (Y/n)*, answer **n**
+   (Enter alone means yes): the installer requires exactly version 58.5.1 and refuses another. Adding `< /dev/null` to the
+   end of the command skips the question. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
    project ID (`prj_...`). The team ID (`team_...`) is on the **team's** Settings → General (switch to the team first; the
    project's Settings → General shows the project ID instead). Close that terminal (or run `unset VERCEL_TOKEN`) when you
    are done, so the token does not stay in its environment. Connect a Blob store to the project (Storage → Create → Blob):
    choose access **Private** (the exports hold your database and attachments), the region nearest your Supabase project,
    and tick **Add a read-write token env var to this connection**, which is off by default; only then does Vercel add
-   `BLOB_READ_WRITE_TOKEN` to the project's environment.
+   `BLOB_READ_WRITE_TOKEN` to the project's environment. Vercel also adds `BLOB_STORE_ID` and `BLOB_WEBHOOK_PUBLIC_KEY`, and
+   sets all three for Production and Preview; SDD does not use the other two or the Preview copies, and they do no harm.
 5. **Application settings in Vercel.** In the Vercel project → Settings → Environment Variables, for the Production
    environment, set the variables below. Each one has a **Type**: choose **Secret** for `SUPABASE_SERVICE_ROLE_KEY`,
    `CRON_SECRET` and `ALERT_WEBHOOK_URL` (a webhook address lets anyone who has it post), and **Config** for the others (Vercel refuses Secret for a variable whose name starts with NEXT_PUBLIC, and Secret is the default).
@@ -113,10 +126,12 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 
 ## 3. The configuration file
 
-Create a file only you can read, for example `install.env`, and protect it before you write secrets into it:
+Make the new, empty directory you will install from (section 4) now, and create the file there: a file only you can read,
+for example `install.env`, protected before you write secrets into it. (`--config` takes any path, so the file may live
+elsewhere if you name it.)
 
 ```bash
-touch install.env && chmod 600 install.env
+mkdir sdd-install && cd sdd-install && touch install.env && chmod 600 install.env
 ```
 
 Then write one `NAME=value` line for each of these. The installer refuses a file that other users can read, an unknown name, a
@@ -148,7 +163,8 @@ line passes a filter that replaces configured secrets with `[secret]`, and every
 
 ## 4. Unpack the installer
 
-Put the archive and its signature in a new, empty directory. First check the signer key the archive carries against the
+Put the archive and its signature in the directory you made in section 3, which holds nothing else but `install.env`.
+First check the signer key the archive carries against the
 fingerprint you were given with your grant, and the signature against that key, before running anything from the archive:
 
 ```bash
@@ -191,7 +207,7 @@ overwritten). What happens, in order, each step printed:
    owner's email is written into the database.
 5. **Verify**, read-only: the database holds exactly the release's migrations; every table has row-level security; the database
    grants exactly the release's privilege catalog to the public roles and nothing more; the first owner's email is set; Google
-   sign-in is enabled in the Supabase project.
+   sign-in is enabled and new users may sign up in the Supabase project.
 6. **Deploy**: only onto a verified database, the release's prebuilt application to your Vercel project's production.
 7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
    digest (a digest of your non-secret values and the names of the secret ones), every step and check, and your name.

@@ -90,6 +90,10 @@ describe("sign-in configuration", () => {
   });
   it("fails when Google sign-in is off, when the settings are refused, and when they are unreachable", async () => {
     expect((await verifySignIn(values, answer(200, { external: { google: false } }))).ok).toBe(false);
+    // dist01-run3 S4: "Allow new users to sign up" off blocks the first owner's Google sign-in
+    expect(await verifySignIn(values, answer(200, { external: { google: true }, disable_signup: true }))).toEqual({
+      name: "sign-in", ok: false, detail: "\"Allow new users to sign up\" is off in the project's Auth settings; the first owner could not sign in" });
+    expect((await verifySignIn(values, answer(200, { external: { google: true }, disable_signup: false }))).ok).toBe(true);
     expect((await verifySignIn(values, answer(401))).detail).toBe("Auth settings answered HTTP 401");
     expect((await verifySignIn(values, (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch)).ok).toBe(false);
   });

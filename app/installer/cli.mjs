@@ -153,7 +153,9 @@ async function recoverOwner(opts, { io, env, out, secrets, reportPath }) {
   secrets.push(...Object.values(file).filter(Boolean));
   const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
   const values = await loadConfig({ file, env, ask });
-  secrets.push(...secretValues(values));
+  // until validation every file value is masked (a misplaced secret); after it, only the secret fields (APP_ORIGIN and the
+  // other public values print as they are, dist01-run3 I1)
+  secrets.splice(0, secrets.length, ...secretValues(values));
   // the sign-in domain is the configuration's: the same rule as the first owner's email, checked here before any connection
   const email = FIELDS.find((f) => f.name === "FIRST_OWNER_EMAIL").check(opts.email.trim(), values);
   if (!email) throw new PreflightError("--email must be one address inside GOOGLE_WORKSPACE_DOMAIN");
@@ -248,7 +250,9 @@ export async function main(argv, io = {}) {
     secrets.push(...Object.values(file).filter(Boolean));
     const ask = io.ask === undefined ? (process.stdin.isTTY ? terminalAsk() : undefined) : io.ask ?? undefined;
     const values = await loadConfig({ file, env, ask });
-    secrets.push(...secretValues(values));
+    // until validation every file value is masked (a misplaced secret); after it, only the secret fields (APP_ORIGIN and the
+    // other public values print as they are, dist01-run3 I1)
+    secrets.splice(0, secrets.length, ...secretValues(values));
     // (3) the values against the world
     const fetchFn = io.fetch ?? globalThis.fetch;
     const connect = io.connect ?? defaultConnect;
