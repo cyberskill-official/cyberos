@@ -305,7 +305,7 @@ export async function main(argv, io = {}) {
         const code = typeof e?.code === "string" && /^[A-Z0-9_]{1,40}$/.test(e.code) ? ` (${e.code})` : "";
         checks = [{ name: "database", ok: false, detail: `the database checks did not complete${code}` }];
       }
-      checks.push(await verifySignIn(values, fetchFn));
+      checks.push(await verifySignIn(values, fetchFn, { requireSignup: true }));   // install only (dist01-run3 S4)
       outcome = checks.every((c) => c.ok) ? "installed" : "verify failed";
       if (outcome === "installed") {   // (5b) the application build, only onto a verified database
         try {

@@ -70,7 +70,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 3. **Supabase sign-in.** In the Supabase project → Authentication → Sign In / Providers, enable **Google** with that client ID
    and secret, and turn off every other provider, **Email** included (that is what turns off email sign-up and password
    sign-in), and *Allow anonymous sign-ins*. Leave *Allow new users to sign up* **on**: a person's first Google sign-in
-   creates their account, so with it off the first owner cannot sign in, and verify refuses the installation; nobody gets
+   creates their account, so with it off the first owner cannot sign in, and install's verify refuses it; nobody gets
    access to anything before the organization admits them. Under Authentication → URL
    Configuration, set the Site URL to your application's origin and add `<origin>/auth/callback` to the redirect URLs. The
    origin is the address people will open: `https://<project>.vercel.app`, where `<project>` is the name you give the Vercel
@@ -96,8 +96,7 @@ configuration file and the hosting settings, never into a chat, ticket or email.
 
    (`read -rs "NAME?prompt"` is zsh, the macOS default; in bash run `read -rsp "Paste the token, then Enter: " VERCEL_TOKEN && export VERCEL_TOKEN VERCEL_TELEMETRY_DISABLED=1` instead.) If the CLI offers to
    install a plugin for another tool, answer no. If it then asks *Would you like to upgrade now? (Y/n)*, answer **n**
-   (Enter alone means yes): the installer requires exactly version 58.5.1 and refuses another. Adding `< /dev/null` to the
-   end of the command skips the question. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
+   (Enter alone means yes): the installer requires exactly version 58.5.1 and refuses another. Then `npx --yes vercel@58.5.1 project inspect PROJECT --scope TEAM` prints the
    project ID (`prj_...`). The team ID (`team_...`) is on the **team's** Settings → General (switch to the team first; the
    project's Settings → General shows the project ID instead). Close that terminal (or run `unset VERCEL_TOKEN`) when you
    are done, so the token does not stay in its environment. Connect a Blob store to the project (Storage → Create → Blob):
@@ -163,8 +162,8 @@ line passes a filter that replaces configured secrets with `[secret]`, and every
 
 ## 4. Unpack the installer
 
-Put the archive and its signature in the directory you made in section 3, which holds nothing else but `install.env`.
-First check the signer key the archive carries against the
+Put the archive and its signature in the directory you made in section 3, which holds nothing else yet but, if you put it
+there, `install.env`. First check the signer key the archive carries against the
 fingerprint you were given with your grant, and the signature against that key, before running anything from the archive:
 
 ```bash
@@ -432,6 +431,7 @@ security on every table, and the privilege catalog. These settings are outside t
   token and `CRON_SECRET` on your schedule and whenever someone who knew them leaves. After a rotation, update the Vercel
   environment variables (and redeploy) and your configuration file.
 - **Sign-in settings.** Google is the only sign-in provider; email sign-up, password sign-in and anonymous sign-ins stay off;
+  *Allow new users to sign up* stays on (install checks it), since a person's first Google sign-in creates their account;
   the OAuth consent screen stays *Internal* to your domain; the redirect URLs list only your application.
 - **Hosting access.** Keep Vercel and Supabase team membership to the people who operate the installation, with two-factor
   authentication; keep secret environment variables of type Secret; never expose the service-role key to a browser or a script
