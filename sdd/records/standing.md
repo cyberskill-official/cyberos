@@ -119,6 +119,7 @@ authorized-packages: SDD-UI-01 — DEC-240
 - **SDD-DIST-01 Gate 2 ACCEPTED** by Stephen on sdd-v1.0.0-candidate.3, commit 02ccd185, delivery 7674fc5f (T-DIST01-01 to -09; evidence and C-11 by Demo, DEC-276, blocking 0); not a release, main at 0088 until the cut-over - DEC-277.
 - **T-PORT01-03 Gate 2 evidence and C-11 review** by Demo on digest c2177c51: findings none, blocking 0 - DEC-278.
 - **T-PORT01-03 Gate 2 ACCEPTED** by Stephen on sdd-v1.0.0-candidate.3, commit 02ccd185, delivery c2177c51 (trusted recovery import, 0093 and 0097's part; evidence and C-11 by Demo, DEC-278); not a release, main at 0088 until the cut-over - DEC-279.
+- **1.0.0 before the main cut-over**: DEC-220's order stands after the candidate.3 Gate 2s; the cut-over (main-cutover) comes at SETUP-01 from the signed 1.0.0, its method decided then; Stephen's own pre-1.0.0 work is an item (open: stephen-pre-1-0-0) - DEC-280.
 - **First Gate 2 evidence and C-11 review** by Demo on digest 231acddf: blocking findings 0 - DEC-204.
 - **Candidate Gate 2 evidence and C-11 review** by Demo on digest a3242b39 (sdd/records/gate2-candidate3-delivery.md, commit 02ccd185, candidate.3): blocking findings 0; it also verifies the REC-AUDIT-005 highs (sm-batch-a-verify, sm-batch-b-verify, sm-h3-verify) - DEC-269.
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
