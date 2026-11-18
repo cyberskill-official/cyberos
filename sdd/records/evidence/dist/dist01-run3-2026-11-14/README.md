@@ -14,7 +14,7 @@ here. The agent that prepared this folder does not judge the criteria. Check the
 | `capture-summary.md` | AC-DIST-07: the three packet capture attempts; attempt 3 (a separate Chrome, split out by its network process) is the one to assess. The captures themselves (2.4 to 4.7 GB) stay on Stephen's Mac, named there by SHA-256 |
 | `capture-summarize.py`, `capture-quic-sni.py` | The parsers that produced the summary (macOS pcapng with process metadata) |
 
-Not here yet: the observer's question log (Stephen) (`dist01-run3`).
+The observer's question log is empty: Stephen logged no questions during the run (PRG-2099).
 
 ## Facts to weigh (as the records show them; not judged here)
 
