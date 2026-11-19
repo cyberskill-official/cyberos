@@ -16,7 +16,7 @@ const scopeText = (s: unknown): string =>
 export function ExportSummary({ manifest: m, exportId }: { manifest: ExportManifest; exportId: string }) {
   const present = m.attachments.filter((a) => a.present).length; const absent = m.attachments.length - present;
   return (
-    <div className="cs-card cs-card--flat app-box">
+    <div className="cs-card app-flat app-box">
       <p><strong>Exported {m.kind}</strong> {exportId}{m.project ? ` from ${m.project.name}` : ""}. Scope: {scopeText(m.export?.scope)}.</p>
       <p>Complete: <strong>{m.completeness.complete ? "yes" : "no"}</strong>. Attachments: {present} present, {absent} missing.</p>
       {m.completeness.missing.length === 0 ? <p>Missing objects: none.</p>

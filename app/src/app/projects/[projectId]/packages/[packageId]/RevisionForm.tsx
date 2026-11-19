@@ -132,7 +132,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
       <p><label>Non-goals (one per line)<br /><textarea value={form.nonGoals} onChange={(e) => set({ nonGoals: e.target.value })} rows={3} {...area} /></label></p>
       <p><label>Policy version <input value={form.policy} onChange={(e) => set({ policy: e.target.value })} /></label></p>
       <details><summary>Other fields (advanced)</summary>
-        <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full cs-mono" /></label>
+        <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full app-mono" /></label>
       </details>
       <p><button disabled={busy} onClick={() => void create()}>Create revision</button></p>
       {region}

@@ -148,7 +148,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   return (
     <div className="app-stack-lg">
       <div role="status">{!aiState.available && (
-        <aside className="cs-card cs-card--flat app-box">
+        <aside className="cs-card app-flat app-box">
           <strong>AI assistance unavailable</strong> — {aiState.reason}. Everything below works manually; drafts are preserved.
         </aside>
       )}</div>
@@ -198,7 +198,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
                 {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}
-        <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full cs-mono" placeholder='{"intent": "..."}' />
+        <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full app-mono" placeholder='{"intent": "..."}' />
         <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
         {/* the conflict panel leaves with Continue, or with a re-apply the server accepted: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
         {conflict && <ConflictState conflict={conflict} busy={applying}
