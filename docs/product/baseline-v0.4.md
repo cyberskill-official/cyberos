@@ -1,21 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.4
-status: draft — merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-11-19
+reviewed: 2026-11-19 (Stephen Cheng, the draft and its answers)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-11-19T05:52:09Z
 derives_from: v0.3 (docs/product/baseline-v0.3.md, sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da, tag baseline-v0.3-accepted)
-revision_scope: DEC-284, DEC-287, DEC-288 — member-supplied AI keys and the macOS and iOS application shells, D-036 and D-037 (docs/product/baseline-v0.4-draft.md)
-subject_sha256: 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52
-subject_bytes: 146840
+revision_scope: DEC-284, DEC-287, DEC-288 — member-supplied AI keys and the macOS and iOS application shells, D-036 and D-037 (docs/product/baseline-v0.4-draft.md; inputs U-20 to U-22 answered by Stephen 2026-11-19)
+accepted_subject_sha256: 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52
+accepted_subject_bytes: 146840
 ---
 
-# Product Baseline v0.4 — merged text for acceptance
+# Product Baseline v0.4 — acceptance record
 
-**Not accepted.** This file holds v0.3's frozen subject with the additive v0.4 deltas inserted and nothing removed; the
-readable list of the deltas is `docs/product/baseline-v0.4-draft.md`. Stephen accepts it by a statement naming the
-subject's SHA-256 above. Acceptance is not Gate 1 and authorizes no implementation, provisioning, spending, release,
-push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** — verdict as written: “chấp nhận baseline v0.4”, answering the question that named subject SHA-256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (DEC-289). Recorded at 2026-11-19T05:52:09Z. This revision changes v0.3 only by the additive deltas of `docs/product/baseline-v0.4-draft.md`; no sentence of v0.3 is removed. Where v0.3 and v0.4 differ, v0.4 governs.
+
+Acceptance of v0.4 is not Gate 1, not adoption of a constitution revision, and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 

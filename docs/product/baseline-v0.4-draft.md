@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.4
-status: draft — inputs answered by Stephen Cheng 2026-11-19; merged full text in baseline-v0.4.md, not accepted
+status: accepted as merged in baseline-v0.4.md (DEC-289); this file stays as the readable list of the deltas
 derives_from: v0.3 accepted subject sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (docs/product/baseline-v0.3.md, DEC-165)
 revision_scope: DEC-284, DEC-287, DEC-288 — member-supplied AI keys and the macOS and iOS application shells
 open_item: baseline-v04-scope-c (PRG-2127; owner Claude for the draft, Stephen for acceptance)
