@@ -32,7 +32,7 @@ test("a seeded second primary control fails", async ({ page }) => {
 test("a seeded sixth section fails, and one in a hidden tab does not count", async ({ page }) => {
   await seed(page, { body: PRIMARY + sections(6) });
   expect(await problems(page)).toEqual(["6 top-level sections, more than five"]);
-  await seed(page, { body: PRIMARY + `<div role="tabpanel">${sections(5)}</div><div role="tabpanel" hidden>${sections(3)}</div>` });
+  await seed(page, { body: PRIMARY + `<div data-tab-panel>${sections(5)}</div><div data-tab-panel hidden>${sections(3)}</div>` });
   expect(await problems(page)).toEqual([]);
 });
 

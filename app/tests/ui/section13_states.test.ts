@@ -153,7 +153,8 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
       JSON.stringify({ compatible: false, declaredVersion: "0.0.30", reasons: ["declared 0.0.30 is outside the supported range =1.0.14.dev0"], supportedRange: "=1.0.14.dev0", adapterVersion: "0.1.0" })]);
     const home = await projectPage();
     expect(home).toContain("Incompatible — declared 0.0.30 is outside the supported range =1.0.14.dev0. Supported: =1.0.14.dev0. Only projections are disabled.");
-    expect(home).toContain(">Drafts</h2>");   // T-UX01-05: the Work tab's "Drafts" section expect(home).toContain(">Packages</h2>");        // native work still on screen
+    expect(home).toContain(">Drafts</h2>");   // T-UX01-05: the Work tab's "Drafts" section
+    expect(home).toContain(">Packages</h2>");        // native work still on screen
   });
 
   it("§13 export: scope, completeness and missing objects listed, with the warning that external copies cannot be recalled", async () => {

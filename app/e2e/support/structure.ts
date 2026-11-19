@@ -6,7 +6,7 @@
 //   one visible h1, and one sentence of purpose in [data-purpose];
 //   at most one control marked [data-primary-action], and exactly one where the viewer may act (the caller says, from
 //   PRIMARY_ACTIONS in src/ui/steps.ts); it has the design system's primary button look (.cs-button[data-variant=primary]);
-//   at most five sections at the top level: the visible h2 headings of main (of the open tab panel when the screen has tabs),
+//   at most five sections at the top level: the visible h2 headings of main (of the open [data-tab-panel] when the screen renders its tabs),
 //   leaving out those inside a <details>.
 import type { Page } from "@playwright/test";
 
@@ -22,7 +22,7 @@ export async function pageStructure(page: Page): Promise<Structure> {
     const links = frame ? [...frame.querySelectorAll("a")].map((a) => a.getAttribute("href")) : [];
     const trail = document.querySelector('nav[aria-label="Trail"]');
     const entries = trail ? [...trail.querySelectorAll("li, a")].filter((e) => e.tagName === "A" || !e.querySelector("a")) : [];
-    const scope = document.querySelector('[role="tabpanel"]:not([hidden])') ?? document.querySelector("main") ?? document.body;
+    const scope = document.querySelector('[data-tab-panel]:not([hidden])') ?? document.querySelector("main") ?? document.body;
     return {
       frame: !!frame && links.includes("/") && links.includes("/devices") && !!frame.querySelector('form[action="/auth/signout"], [data-sign-out]'),
       trail: entries.map((e) => norm(e.textContent)), trailLinks: entries.every((e) => e.tagName === "A" || e.getAttribute("aria-current") === "page"),

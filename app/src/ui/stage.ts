@@ -8,14 +8,20 @@ type Sub = { revision_id: string; is_latest: boolean; blockers: string[]; accept
 /** `submitter`: the viewer may submit a new version of the latest delivery (the delivery view's can_add_version). */
 export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceReviewer: boolean; submitter: boolean };
 
-/** The latest version's blockers, split by who clears them: the evidence reviewer (a criterion not yet assessed, an open blocking
- *  finding) or the submitter with a new version (the submission's own blockers, a criterion assessed as not satisfied).
- *  ponytail: read from the sentences acceptance_blockers writes; a code per blocker if those sentences ever change. */
+/** Blockers only the submitter clears, with a new version: the submission's own (no contributor declared, a criterion without
+ *  evidence or without passing evidence, an attachment no longer bound, submitted against an earlier revision) and a criterion
+ *  assessed as not satisfied. */
+const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence|contributor|no longer bound|out of date/;
+/** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
+ *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
+ *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
+ *  would still refuse. ponytail: read from the sentences acceptance_blockers writes; a code per blocker if they ever change. */
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
-  const a = s.acceptance_blockers ?? [];
+  const own = new Set(s.blockers ?? []);
+  const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
+  const submitter = all.filter((b) => own.has(b) || SUBMITTER.test(b));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
-    blockedOnSubmitter: (s.blockers ?? []).length > 0 || a.some((b) => /assessed as not satisfied/.test(b)),
-    assessmentOpen: a.some((b) => /not yet assessed|blocking finding/.test(b)) };
+    blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length };
 }
 
 /** The stage of one package and the viewer's roles, or null when a read failed (the screen then says so, never a guessed stage). */
@@ -23,9 +29,10 @@ export async function loadPackageStage(packageId: string): Promise<(PackageFacts
   const pv = await loadView<{ is_approver: boolean; authorization: string; package: { current_approved_revision: string | null };
     revisions: Array<{ id: string; rev: number; status: string }> }>("package_view", { p_package: packageId });
   if (!("data" in pv)) return null;
-  const dl = await loadView<Array<{ id: string }>>("package_deliveries", { p_package: packageId });
-  if (!("data" in dl)) return null;
   let delivery: StageFacts["delivery"] = null; let isEvidenceReviewer = false; let submitter = false;
+  // with no approved revision no delivery decides the stage, so the delivery reads are skipped
+  const dl = pv.data.package.current_approved_revision ? await loadView<Array<{ id: string }>>("package_deliveries", { p_package: packageId }) : { actorId: "", data: [] as Array<{ id: string }> };
+  if (!("data" in dl)) return null;
   if (dl.data[0]) {
     const dv = await loadView<{ is_evidence_reviewer: boolean; can_add_version: boolean; submissions: Sub[] }>("delivery_view", { p_delivery: dl.data[0].id });
     if (!("data" in dv)) return null;

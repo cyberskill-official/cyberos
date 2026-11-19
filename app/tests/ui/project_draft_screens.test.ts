@@ -20,7 +20,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 const q = async (fn: string, args: unknown[]): Promise<any> => (await state.db!.query<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
 const rid = () => randomUUID();
 const project = async (tab?: string) => renderToStaticMarkup(await ProjectPage({ params: Promise.resolve({ projectId: state.project }), searchParams: Promise.resolve({ tab }) }));
-const panel = (html: string, name: string) => new RegExp(`<div role="tabpanel" aria-label="${name}"( hidden="")?>`).exec(html)?.[1] === undefined ? "shown" : "hidden";
+const panel = (html: string, name: string) => new RegExp(`<div data-tab-panel="true" role="region" aria-label="${name}"( hidden="")?>`).exec(html)?.[1] === undefined ? "shown" : "hidden";
 
 describe("blockers by who clears them", () => {
   const sub = (blockers: string[], acceptance: string[], verdict: string | null = null) => ({ revision_id: "r1", is_latest: true, blockers, acceptance_blockers: acceptance, decision: verdict ? { verdict } : null });
@@ -30,6 +30,11 @@ describe("blockers by who clears them", () => {
     expect(deliveryFacts("d1", sub([], ["criterion AC-1 assessed as not satisfied"]))).toMatchObject({ blockedOnSubmitter: true });
     expect(deliveryFacts("d1", sub(["criterion AC-2 has no evidence"], []))).toMatchObject({ blockedOnSubmitter: true });
     expect(deliveryFacts("d1", sub([], [], "accept"))).toMatchObject({ accepted: true, assessmentOpen: false, blockedOnSubmitter: false, revisionId: "r1" });
+    // round 1 (review M1): the sentences acceptance_blockers also writes; one no pattern names is the evidence reviewer's, never "decide"
+    expect(deliveryFacts("d1", sub([], ["criterion AC-1 was assessed by the current approver; the evidence reviewer reassesses it"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
+    expect(deliveryFacts("d1", sub([], ["criterion AC-1 evidence attachment 3f2a is no longer bound to this project"]))).toMatchObject({ blockedOnSubmitter: true, assessmentOpen: false });
+    expect(deliveryFacts("d1", sub([], ["generated scope (AC-42): no proof for unit app/x.ts"]))).toMatchObject({ assessmentOpen: true, blockedOnSubmitter: false });
+    expect(deliveryFacts("d1", sub([], ["a sentence no pattern names"]))).toMatchObject({ assessmentOpen: true });
   });
 });
 
