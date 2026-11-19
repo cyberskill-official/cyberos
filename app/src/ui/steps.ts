@@ -86,9 +86,30 @@ export const QUEUE_KINDS = {
   blocked: { group: "for your information", act: "Work is blocked" },
 } as const satisfies Record<string, { group: QueueGroup; act: string }>;
 export type QueueKind = keyof typeof QUEUE_KINDS;
-/** One item as one sentence: the act, its subject, the project, and since when (REQ-J01-06). */
-export const queueSentence = (kind: QueueKind, x: { subject: string; project: string; since: string }) =>
-  `${QUEUE_KINDS[kind].act}: ${x.subject} in ${x.project}, since ${x.since}.`;
+/** One item as one sentence: the act, its subject (with its detail), the project, and since when (REQ-J01-06). */
+export const queueSentence = (kind: QueueKind, x: { subject: string; project: string; since: string; detail?: string | null }) =>
+  `${QUEUE_KINDS[kind].act}: ${x.subject}${x.detail ? ` (${x.detail})` : ""} in ${x.project}${x.since ? `, since ${x.since}` : ""}.`;
+
+/** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
+export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null };
+export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: QueueItem[] }>; admission: QueueItem[] };
+export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string };
+/** The three groups of My work (REQ-J01-06): your turn, the longest waiting first; in progress; for your information, newest first.
+ *  A kind this file does not declare keeps the view's own label, under "for your information", so nothing the view returns is lost. */
+export function groupQueue(v: QueueView, since: (at?: string | null) => string): Record<QueueGroup, GroupedItem[]> {
+  const out: Record<QueueGroup, GroupedItem[]> = { "your turn": [], "in progress": [], "for your information": [] };
+  const add = (w: QueueItem, project: string) => {
+    const k = QUEUE_KINDS[w.kind as QueueKind];
+    if (!k) { out["for your information"].push({ kind: w.kind, href: w.href, at: w.at, act: w.label, sentence: w.label }); return; }
+    out[k.group].push({ kind: w.kind, href: w.href, at: w.at, act: k.act,
+      sentence: queueSentence(w.kind as QueueKind, { subject: w.subject ?? w.label, project, since: since(w.at), detail: w.detail }) });
+  };
+  for (const p of v.projects) for (const w of [...p.waiting, ...(p.in_progress ?? [])]) add(w, p.name);
+  for (const w of v.admission) add(w, "the organization");
+  const t = (x: GroupedItem) => (x.at ? Date.parse(x.at) : 0);
+  out["your turn"].sort((a, b) => t(a) - t(b)); out["in progress"].sort((a, b) => t(a) - t(b)); out["for your information"].sort((a, b) => t(b) - t(a));
+  return out;
+}
 
 // ---- primary actions (REQ-UI-04) ----
 export type Screen = "sign-in" | "my-work" | "project" | "draft" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "organization";

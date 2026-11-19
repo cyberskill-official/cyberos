@@ -1,10 +1,10 @@
 import Link from "next/link";
 
 /** One resume-view item (REQ-J01-04, AC-36). */
-export type Item = { kind: string; label: string; href?: string; at?: string | null };
+export type Item = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null };
 
 // Items whose record is an administration screen (AC-36: every item links to its record; REC-AUDIT-004 F-053).
-const ADMIN_HREF: Record<string, string> = { admission: "/admin#admission" };
+export const ADMIN_HREF: Record<string, string> = { admission: "/admin#admission" };
 // every time shown names its zone, the same on server and client (W3, DEC-202; AC-55)
 // ponytail: one fixed zone for the pilot; an installation setting when an organization outside UTC+7 installs SDD
 // written by hand, not by ICU: month names ("Sept"/"Sep") and zone names differ across ICU builds, and client pages render

@@ -74,7 +74,7 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
   await side.getByRole("link", { name: "#1", exact: true }).click();
   await expect(side.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ })).toBeVisible();
   const gate1Browsing = browse.count;
-  await page.getByRole("link", { name: /^Ready for your Gate 1 decision: / }).first().click();
+  await page.getByRole("link", { name: /^Decide on the plan: / }).first().click();
   await expect(page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ })).toBeVisible();
   const gate1FromQueue = walk.changes.filter((c) => c.who === "approver").length;
   await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; synthetic walk-through");
@@ -101,7 +101,7 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
 
   // the evidence reviewer assesses each criterion from the queue
   await startOnMyWork("reviewer");
-  await page.getByRole("link", { name: /^Awaiting your assessment/ }).first().click();
+  await page.getByRole("link", { name: /^Assess the delivery: / }).first().click();
   for (const c of ids) {
     await page.locator("select").first().selectOption(c);
     await page.getByPlaceholder("rationale against the evidence").fill(`${c}: the evidence shows it`);
@@ -122,7 +122,7 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
   const gate2Browsing = browse.count - gate1Browsing;
   await side.close();
   const before = walk.count;
-  await page.getByRole("link", { name: /^Ready for your Gate 2 decision: / }).first().click();
+  await page.getByRole("link", { name: /^Decide on the delivery: / }).first().click();
   await expect(page.getByRole("button", { name: "Accept this exact version" })).toBeVisible();
   const gate2FromQueue = walk.count - before;
   await page.getByLabel(/Units this version changes/).fill("app/src/walk-delivery.ts");

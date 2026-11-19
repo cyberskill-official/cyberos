@@ -91,7 +91,6 @@ const EXCEPTIONS: Record<string, number> = {
   "app/admin/page.tsx": 11,
   "app/devices/DeviceActions.tsx": 2,
   "app/devices/page.tsx": 2,
-  "app/page.tsx": 5,
   "app/projects/[projectId]/AdapterSettings.tsx": 2,
   "app/projects/[projectId]/ProfileSettings.tsx": 2,
   "app/projects/[projectId]/capabilities/CapabilityActions.tsx": 1,
