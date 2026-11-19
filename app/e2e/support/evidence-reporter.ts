@@ -1,7 +1,8 @@
 // Evidence reporter for the Playwright smoke (T-QUAL01-04; plan §3.1a; ADR-007). At the end of a run it writes, next to
 // the screenshots in sdd/records/evidence/e2e/<commit>/:
 //   SHA256SUMS — one line per screenshot and per accessibility report beside it (T-QUAL01-06, AC-45: <state>.a11y.json, the scan
-//                of that screen state with the focus and announcement checks made before it); `sha256sum -c SHA256SUMS` re-verifies them
+//                of that screen state with the focus and announcement checks made before it), and per walk-through count and
+//                action inventory (T-UX01-02: *.steps.json, *.inventory.txt); `sha256sum -c SHA256SUMS` re-verifies them
 //   run.json   — commit, dirty paths, mode, browser, time, every spec with its status and CSP and accessibility annotations, the
 //                accessibility totals, SHA-256 of SHA256SUMS
 // and appends one row to sdd/records/evidence/e2e/MANIFEST.md. Archived evidence is never edited: a re-run for the same
@@ -35,7 +36,7 @@ export default class EvidenceReporter implements Reporter {
     if (!E2E.evidence) return;
     mkdirSync(E2E.evidenceDir, { recursive: true });
     const files: string[] = [];
-    const walk = (d: string) => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith(".png") || f.endsWith(".a11y.json")) files.push(p); } };
+    const walk = (d: string) => { for (const f of readdirSync(d).sort()) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith(".png") || f.endsWith(".a11y.json") || f.endsWith(".steps.json") || f.endsWith(".inventory.txt")) files.push(p); } };
     walk(E2E.evidenceDir);
     const sums = files.map((f) => `${createHash("sha256").update(readFileSync(f)).digest("hex")}  ${relative(E2E.evidenceDir, f)}`).join("\n") + (files.length ? "\n" : "");
     writeFileSync(join(E2E.evidenceDir, "SHA256SUMS"), sums);

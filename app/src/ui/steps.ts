@@ -1,0 +1,128 @@
+// Stages, next step, work-queue kinds and primary actions (plan §16, REQ-UI-03 (3) and (5), REQ-UI-04, REQ-J01-06; DEC-248:
+// declared once). Declared by T-UX01-02, before any screen uses them: from T-UX01-04 to -08 the package, revision and delivery
+// screens take a package's stage and next step only from stageOf(), the home screen its groups and sentences from QUEUE_KINDS,
+// and each screen marks as primary the act PRIMARY_ACTIONS gives its viewer. The checks of plan §6 rows 68 to 70 read these
+// same declarations. Nothing here reads or writes a record.
+
+/** The tab of a screen is this query value on the screen's own address; the first tab is the default (plan §16). */
+export const TAB_PARAM = "tab";
+
+export type Actor = "member" | "project approver" | "evidence reviewer" | "submitter";
+export type Stage = "no-revision" | "drafting" | "plan-approval" | "paused" | "work" | "new-version" | "delivery-review" | "delivery-acceptance" | "accepted";
+/** Where the next step is taken; the page builds the address from it. */
+export type Target = { screen: "new-revision" } | { screen: "revision"; id: string } | { screen: "work" } | { screen: "new-delivery" } | { screen: "delivery"; id: string };
+
+/** What the stage function reads: records every member of the project may already read (the package's view, and the view of
+ *  its latest delivery for that delivery's revision, its blockers and its acceptance); the screens gather them. */
+export type StageFacts = {
+  revisions: Array<{ id: string; rev: number; status: string }>;
+  currentApproved: string | null;
+  authorization: string;
+  /** The latest delivery of the package, if any: the revision its latest version was submitted against; whether a criterion
+   *  still waits for the evidence reviewer's assessment; whether a blocker only its submitter clears with a new version is open
+   *  (no contributor declared, a criterion without evidence or without passing evidence); whether it is accepted. */
+  delivery: { id: string; revisionId: string; assessmentOpen: boolean; blockedOnSubmitter: boolean; accepted: boolean } | null;
+};
+export type StageStatement = { stage: Stage; title: string; next: string; actor: Actor | null; action: string | null; target: Target | null };
+
+/** The declared stages in their order, each with its title, its next step and who takes it (AC-69: none without a statement). */
+export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
+  "no-revision": { title: "No plan yet", next: "A member writes the first revision of the plan.", actor: "member", action: "Write the first revision" },
+  drafting: { title: "Plan being written", next: "A member completes the revision and marks it ready for plan approval.", actor: "member", action: "Open the revision" },
+  "plan-approval": { title: "Waiting for plan approval", next: "The project approver decides on the revision at Plan approval (Gate 1).", actor: "project approver", action: "Open the revision to decide" },
+  paused: { title: "External work paused", next: "The project approver resumes external work when it may go on.", actor: "project approver", action: "Resume external work" },
+  work: { title: "Approved, being built", next: "A member hands the work off and submits a delivery.", actor: "member", action: "Submit a delivery" },
+  "new-version": { title: "Delivery needs a new version", next: "The submitter submits a new version that clears what blocks acceptance.", actor: "submitter", action: "Submit a new version" },
+  "delivery-review": { title: "Delivery in review", next: "The evidence reviewer assesses the delivery against each criterion.", actor: "evidence reviewer", action: "Open the delivery" },
+  "delivery-acceptance": { title: "Waiting for delivery acceptance", next: "The project approver decides on the delivery at Delivery acceptance (Gate 2).", actor: "project approver", action: "Open the delivery to decide" },
+  accepted: { title: "Delivery accepted", next: "Nothing waits. A new revision starts the next change.", actor: null, action: null },
+};
+
+/** The one function from a package's read view to its stage and next step (REQ-UI-03 (5)). A revision ready for plan approval
+ *  comes first: a decision waits on it whatever else the package holds. */
+export function stageOf(f: StageFacts): StageStatement {
+  const latest = [...f.revisions].filter((r) => r.status !== "superseded").sort((a, b) => b.rev - a.rev);
+  const ready = latest.find((r) => r.status === "ready");
+  const at = (stage: Stage, target: Target | null): StageStatement => ({ stage, ...STAGES[stage], target });
+  if (ready) return at("plan-approval", { screen: "revision", id: ready.id });
+  if (!f.currentApproved) {
+    const draft = latest.find((r) => r.status === "draft");
+    return draft ? at("drafting", { screen: "revision", id: draft.id }) : at("no-revision", { screen: "new-revision" });
+  }
+  // a delivery against an earlier revision is not one of the current approved revision: that work is still to deliver
+  const d = f.delivery && f.delivery.revisionId === f.currentApproved ? f.delivery : null;
+  if (!d) return f.authorization === "paused" ? at("paused", { screen: "work" }) : at("work", { screen: "new-delivery" });
+  if (d.accepted) return at("accepted", null);
+  if (d.blockedOnSubmitter) return at("new-version", { screen: "delivery", id: d.id });
+  return d.assessmentOpen ? at("delivery-review", { screen: "delivery", id: d.id }) : at("delivery-acceptance", { screen: "delivery", id: d.id });
+}
+
+/** Whether this viewer takes the next step, so the statement carries the link (REQ-UI-03 (5)). */
+export const takesNextStep = (s: StageStatement, viewer: { member: boolean; approver: boolean; evidenceReviewer: boolean; submitter: boolean }) =>
+  s.actor === "member" ? viewer.member : s.actor === "project approver" ? viewer.approver : s.actor === "evidence reviewer" ? viewer.evidenceReviewer
+    : s.actor === "submitter" ? viewer.submitter : false;
+
+// ---- the work queue (REQ-J01-06) ----
+export type QueueGroup = "your turn" | "in progress" | "for your information";
+export const QUEUE_GROUPS: QueueGroup[] = ["your turn", "in progress", "for your information"];
+/** Each kind of item the home view returns, with its group and the act its sentence starts with (plan §16 "Work queue"). */
+export const QUEUE_KINDS = {
+  decide: { group: "your turn", act: "Decide on the plan" },
+  accept: { group: "your turn", act: "Decide on the delivery" },
+  assess: { group: "your turn", act: "Assess the delivery" },
+  proof: { group: "your turn", act: "Record a proof of the run" },
+  review_needed: { group: "your turn", act: "Review the revision" },
+  delivery_review_needed: { group: "your turn", act: "Review the delivery" },
+  question: { group: "your turn", act: "Answer the question" },
+  conflict: { group: "your turn", act: "Reconcile the save conflict" },
+  proposal: { group: "your turn", act: "Apply or discard the proposal" },
+  blockers: { group: "your turn", act: "Clear the readiness blockers" },
+  admission: { group: "your turn", act: "Admit the person waiting" },
+  deliver: { group: "in progress", act: "Hand off or deliver the approved work" },
+  review_recorded: { group: "for your information", act: "A review was recorded" },
+  assessment: { group: "for your information", act: "An assessment was recorded" },
+  finding: { group: "for your information", act: "A finding was raised" },
+  paused: { group: "for your information", act: "External work was paused" },
+  blocked: { group: "for your information", act: "Work is blocked" },
+} as const satisfies Record<string, { group: QueueGroup; act: string }>;
+export type QueueKind = keyof typeof QUEUE_KINDS;
+/** One item as one sentence: the act, its subject, the project, and since when (REQ-J01-06). */
+export const queueSentence = (kind: QueueKind, x: { subject: string; project: string; since: string }) =>
+  `${QUEUE_KINDS[kind].act}: ${x.subject} in ${x.project}, since ${x.since}.`;
+
+// ---- primary actions (REQ-UI-04) ----
+export type Screen = "sign-in" | "my-work" | "project" | "draft" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "organization";
+export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner";
+/** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
+export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
+  { screen: "sign-in", viewer: "anyone", when: "signed out", action: "Sign in" },
+  { screen: "my-work", viewer: "member", when: "an item waits in your turn", action: "Open the first item of your turn" },
+  { screen: "my-work", viewer: "member", when: "nothing waits", action: null },
+  { screen: "project", viewer: "member", when: "always", action: "Start a draft" },
+  { screen: "draft", viewer: "member", when: "writing", action: "Save the draft" },
+  { screen: "draft", viewer: "member", when: "a question is open", action: "Answer the question" },
+  { screen: "draft", viewer: "member", when: "the draft has content", action: "Make a package from this draft" },
+  { screen: "package", viewer: "member", when: "the stage's actor", action: "The stage's action (STAGES)" },
+  { screen: "package", viewer: "member", when: "another person takes the next step", action: null },
+  { screen: "revision", viewer: "member", when: "draft", action: "Mark ready for plan approval" },
+  { screen: "revision", viewer: "member", when: "ready, a review by another member is required", action: "Record the review" },
+  { screen: "revision", viewer: "project approver", when: "ready", action: "Approve this plan" },
+  { screen: "revision", viewer: "member", when: "approved", action: "Export the handoff" },
+  { screen: "submit", viewer: "member", when: "always", action: "Submit the delivery" },
+  { screen: "delivery", viewer: "evidence reviewer", when: "an assessment or proof is open", action: "Record the next assessment or proof" },
+  { screen: "delivery", viewer: "project approver", when: "nothing blocks", action: "Accept this delivery" },
+  { screen: "delivery", viewer: "submitter", when: "blocked", action: "Submit a new version" },
+  { screen: "capabilities", viewer: "member", when: "an overlap is open", action: "Record the reconciliation" },
+  { screen: "capabilities", viewer: "organization owner", when: "no overlap is open", action: "Record a release" },
+  { screen: "coverage", viewer: "member", when: "always", action: "Record or update a unit" },
+  { screen: "my-workstation", viewer: "member", when: "a step is not done", action: "The next step not done" },
+  { screen: "my-workstation", viewer: "member", when: "every step is done", action: null },
+  { screen: "organization", viewer: "organization owner", when: "a person waits for admission", action: "Admit the first person waiting" },
+  { screen: "organization", viewer: "organization owner", when: "nobody waits", action: null },
+];
+/** The declared act for this screen, viewer and state, or null; throws when the table declares no such row. */
+export function primaryAction(screen: Screen, viewer: Viewer, when: string): string | null {
+  const row = PRIMARY_ACTIONS.find((r) => r.screen === screen && r.viewer === viewer && r.when === when);
+  if (!row) throw new Error(`no primary action declared for ${screen} / ${viewer} / ${when}`);
+  return row.action;
+}

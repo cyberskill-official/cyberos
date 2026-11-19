@@ -1,0 +1,124 @@
+// T-UX01-02 (plan §6 rows 69 and 72, first part; AC-69): the stage function covers every declared stage, each with a statement
+// and who takes it; the queue kinds cover every kind the home view returns; the primary-action table names every screen. The
+// coverage check is a helper with a self-test: a seeded stage without a statement, and a seeded function that never reaches a
+// declared stage, each make it fail.
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PRIMARY_ACTIONS, QUEUE_GROUPS, QUEUE_KINDS, STAGES, primaryAction, queueSentence, stageOf, takesNextStep,
+  type Screen, type Stage, type StageFacts, type StageStatement } from "@/ui/steps";
+import { StepCounter, journeyProblems, screenOf } from "../../e2e/support/steps";
+
+const rev = (rev: number, status: string) => ({ id: `r${rev}`, rev, status });
+const dl = (revisionId: string, x: { assessmentOpen?: boolean; blockedOnSubmitter?: boolean; accepted?: boolean } = {}) =>
+  ({ id: "d1", revisionId, assessmentOpen: false, blockedOnSubmitter: false, accepted: false, ...x });
+/** One package per declared stage, as its read view would show it. */
+const SAMPLES: Record<Stage, StageFacts> = {
+  "no-revision": { revisions: [], currentApproved: null, authorization: "active", delivery: null },
+  drafting: { revisions: [rev(1, "draft")], currentApproved: null, authorization: "active", delivery: null },
+  "plan-approval": { revisions: [rev(1, "approved"), rev(2, "ready")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
+  paused: { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "paused", delivery: null },
+  work: { revisions: [rev(1, "approved"), rev(2, "draft")], currentApproved: "r1", authorization: "active", delivery: null },
+  "new-version": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true, assessmentOpen: true }) },
+  "delivery-review": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1", { assessmentOpen: true }) },
+  "delivery-acceptance": { revisions: [rev(1, "approved")], currentApproved: "r1", authorization: "active", delivery: dl("r1") },
+  accepted: { revisions: [rev(1, "superseded"), rev(2, "approved")], currentApproved: "r2", authorization: "active", delivery: dl("r2", { accepted: true }) },
+};
+
+/** AC-69's check: every declared stage is reached by `fn` on some sample and has a title and a next step; a stage with an act
+ *  names who takes it. Returns the problems, empty when it holds. */
+function stageCoverage(stages: Record<string, { title: string; next: string; actor: string | null; action: string | null }>,
+  fn: (f: StageFacts) => StageStatement, samples: StageFacts[]): string[] {
+  const reached = new Set(samples.map((s) => fn(s).stage));
+  return Object.entries(stages).flatMap(([k, s]) => [
+    ...(reached.has(k as Stage) ? [] : [`${k}: never returned by the stage function`]),
+    ...(s.title.trim() && s.next.trim() ? [] : [`${k}: no statement`]),
+    ...(s.action && !s.actor ? [`${k}: an act without who takes it`] : []),
+  ]);
+}
+
+describe("stages (AC-69)", () => {
+  it("the stage function returns each declared stage on its sample, with its statement", () => {
+    for (const [stage, f] of Object.entries(SAMPLES)) expect(stageOf(f), stage).toMatchObject({ stage, ...STAGES[stage as Stage] });
+    expect(stageCoverage(STAGES, stageOf, Object.values(SAMPLES))).toEqual([]);
+  });
+  it("self-test: a seeded stage without a statement fails the check", () => {
+    const seeded = { ...STAGES, drafting: { ...STAGES.drafting, next: " " } };
+    expect(stageCoverage(seeded, stageOf, Object.values(SAMPLES))).toEqual(["drafting: no statement"]);
+  });
+  it("self-test: a seeded function that never reaches a declared stage fails the check", () => {
+    const neverPaused = (f: StageFacts) => stageOf({ ...f, authorization: "active" });
+    expect(stageCoverage(STAGES, neverPaused, Object.values(SAMPLES))).toEqual(["paused: never returned by the stage function"]);
+  });
+  it("targets: the revision waiting, the delivery, or where work goes on", () => {
+    expect(stageOf(SAMPLES["plan-approval"]).target).toEqual({ screen: "revision", id: "r2" });
+    expect(stageOf(SAMPLES.drafting).target).toEqual({ screen: "revision", id: "r1" });
+    expect(stageOf(SAMPLES["delivery-review"]).target).toEqual({ screen: "delivery", id: "d1" });
+    expect(stageOf(SAMPLES.work).target).toEqual({ screen: "new-delivery" });
+    expect(stageOf(SAMPLES.accepted).target).toBeNull();
+  });
+  it("a delivery against an earlier revision leaves the current approved revision still to deliver", () => {
+    const next = { revisions: [rev(1, "superseded"), rev(2, "approved")], currentApproved: "r2" };
+    expect(stageOf({ ...next, authorization: "active", delivery: dl("r1", { accepted: true }) }).stage).toBe("work");
+    expect(stageOf({ ...next, authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true }) }).stage).toBe("work");
+    expect(stageOf({ ...next, authorization: "paused", delivery: dl("r1", { accepted: true }) }).stage).toBe("paused");
+  });
+  it("the link goes to the viewer who takes the next step, and to nobody once accepted", () => {
+    const member = { member: true, approver: false, evidenceReviewer: false, submitter: false };
+    const approver = { member: true, approver: true, evidenceReviewer: false, submitter: false };
+    expect(takesNextStep(stageOf(SAMPLES["new-version"]), member)).toBe(false);
+    expect(takesNextStep(stageOf(SAMPLES["new-version"]), { ...member, submitter: true })).toBe(true);
+    expect(takesNextStep(stageOf(SAMPLES.work), member)).toBe(true);
+    expect(takesNextStep(stageOf(SAMPLES["plan-approval"]), member)).toBe(false);
+    expect(takesNextStep(stageOf(SAMPLES["plan-approval"]), approver)).toBe(true);
+    expect(takesNextStep(stageOf(SAMPLES["delivery-review"]), approver)).toBe(false);
+    expect(takesNextStep(stageOf(SAMPLES.accepted), approver)).toBe(false);
+  });
+});
+
+describe("work-queue kinds (REQ-J01-06)", () => {
+  // the kinds the home view returns today, read from its SQL (T-UX01-04 adds `deliver`)
+  const sql = readFileSync(fileURLToPath(new URL("../../supabase/schema.snapshot.sql", import.meta.url)), "utf8");
+  const body = sql.slice(sql.indexOf("FUNCTION public.resume_view("), sql.indexOf("GRANT EXECUTE ON FUNCTION public.resume_view("));
+  const returned = [...new Set([...body.matchAll(/'kind',\s*'([a-z_]+)'/g)].map((m) => m[1]))];
+  it("every kind the home view returns has its group and act, and each group is declared", () => {
+    expect(returned.length).toBeGreaterThan(10);
+    expect(returned.filter((k) => !(k in QUEUE_KINDS))).toEqual([]);
+    expect([...new Set(Object.values(QUEUE_KINDS).map((k) => k.group))].sort()).toEqual([...QUEUE_GROUPS].sort());
+    expect(QUEUE_KINDS.deliver.group).toBe("in progress");
+  });
+  it("one sentence: the act first, then the subject, the project and since when", () => {
+    expect(queueSentence("decide", { subject: "revision 2 of Billing", project: "Pilot", since: "19 Nov 2026, 18:00 GMT+7" }))
+      .toBe("Decide on the plan: revision 2 of Billing in Pilot, since 19 Nov 2026, 18:00 GMT+7.");
+  });
+});
+
+describe("primary actions (REQ-UI-04)", () => {
+  it("every screen is declared, and a lookup outside the table throws", () => {
+    const screens: Screen[] = ["sign-in", "my-work", "project", "draft", "package", "revision", "submit", "delivery", "capabilities", "coverage", "my-workstation", "organization"];
+    expect(screens.filter((s) => !PRIMARY_ACTIONS.some((r) => r.screen === s))).toEqual([]);
+    expect(primaryAction("organization", "organization owner", "nobody waits")).toBeNull();
+    expect(primaryAction("revision", "project approver", "ready")).toBe("Approve this plan");
+    expect(() => primaryAction("revision", "anyone", "ready")).toThrow(/no primary action declared/);
+  });
+});
+
+describe("step counter (AC-72; e2e/support/steps)", () => {
+  const walk = (urls: string[], who = "member") => { const c = new StepCounter(); c.start(who); for (const u of urls) c.arrive(`http://app${u}`); return c; };
+  it("counts a change of address or of tab, not the start, a reload or another query value", () => {
+    expect(screenOf("http://app/projects/p?tab=work&x=1")).toBe("/projects/p?tab=work");
+    const c = walk(["/", "/projects/p", "/projects/p", "/projects/p?x=1", "/projects/p?tab=records", "/projects/p/packages/k", "/projects/p/packages/k?tab=work"]);
+    expect(c.count).toBe(4);
+    expect(c.openings(/\/packages\/[^/]+$/)).toBe(1);   // a tab of the package screen is no new opening of it
+    c.start("approver"); c.arrive("http://app/"); c.arrive("http://app/projects/p/packages/k");
+    expect(c.count).toBe(5);
+    expect(c.changes.at(-1)).toEqual({ who: "approver", from: "/", to: "/projects/p/packages/k" });
+  });
+  it("self-test: a seeded walk over the limits fails, the same walk within them passes", () => {
+    const pkg = /\/packages\/[^/]+$/;
+    const seeded = walk(["/", ...Array.from({ length: 13 }, (_, i) => (i % 2 ? "/projects/p/packages/k" : `/projects/p?tab=t${i}`))]);
+    expect(journeyProblems(seeded, { maxChanges: 12, of: pkg, maxOpenings: 2 })).toEqual(["13 screen changes, more than 12", `6 openings of ${pkg}, more than 2`]);
+    expect(seeded.count).toBe(13);
+    expect(journeyProblems(walk(["/", "/projects/p", "/projects/p/packages/k"]), { maxChanges: 12, of: pkg, maxOpenings: 2 })).toEqual([]);
+  });
+});
