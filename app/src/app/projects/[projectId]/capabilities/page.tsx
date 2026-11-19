@@ -33,14 +33,14 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: v.project.name }, { href: `/projects/${projectId}/capabilities`, label: "Capabilities and releases" }]}>
       <h1>Target, accepted and deployed</h1>
       <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/capabilities`} />
-      <p>Three separate facts. Approving intent (Gate 1) does not accept anything; only the approver's Gate 2 on an exact delivery does; a release records what was deployed and
+      <p data-purpose>Three separate facts. Approving intent at plan approval (Gate 1) accepts nothing; only the project approver's delivery acceptance (Gate 2) of an exact delivery does; a release records what was deployed and
         can include only accepted deliveries. A capability is an id a package revision lists under <code>capabilities</code>.</p>
       {v.capabilities.length === 0 && <p><em>No approved revision names a capability yet.</em></p>}
       {v.capabilities.map((c) => {
         const cur = c.accepted.find((a) => a.submission_id === c.current_accepted_submission_id);
         return (
           <Panel key={c.capability_id} title={`${c.capability_id}${c.overlap_open ? " — overlap: reconciliation needed" : ""}`}>
-            <table><thead><tr><th>Target (current approved intent)</th><th>Accepted (exact delivery, Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
+            <table><thead><tr><th>Target (current approved intent)</th><th>Accepted at delivery acceptance (Gate 2)</th><th>Deployed (release)</th></tr></thead><tbody><tr>
               <td>{c.target.length === 0 ? <em>no current intent</em> : <ul>{c.target.map((t) =>
                 <li key={t.revision_id}><Link href={`${pk(t.package_id)}/revisions/${t.revision_id}`}>{t.package_title} #{t.rev}</Link> {sha(t.revision_sha256)}</li>)}</ul>}</td>
               <td>{cur ? <>{accLink(cur)} <small>({cur.package_title}, accepted {when(cur.decided_at)})</small></>
@@ -64,7 +64,8 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
             })}
           </Panel>);
       })}
-      <Panel title={`Releases (${v.releases.length}) — recorded by the release authority (S); immutable`}>
+      <Panel title="Releases">
+        <p>{v.releases.length} recorded by the organization owner; a release is never changed.</p>
         {v.releases.length === 0 ? <p>None recorded.</p> : <ul>{v.releases.map((r) => <li key={r.id}>#{r.seq} <strong>{r.version_label}</strong> — {r.deployed_ref}, schema {r.schema_version},
           config {sha(r.config_sha256)} — by {r.by} at {when(r.at)}{r.items.length ? `: ${r.items.map((i) => `${i.delivery_title} v${i.version}`).join("; ")}` : " (no accepted capability change)"}
           {r.note ? <small> — {r.note}</small> : null}</li>)}</ul>}

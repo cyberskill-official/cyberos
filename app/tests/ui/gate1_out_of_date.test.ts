@@ -42,7 +42,7 @@ describe("an out-of-date revision offers no Approve and shows the way on (db-gat
     expect(html).toContain("Out of date (superseded scope");
     expect(html).toContain(REASON);
     expect(html).toContain(`make a new revision from the current approved revision on the <a href="/projects/${state.project}/packages/${pkg}">package page</a>`);
-    expect(html).not.toMatch(/Approve this content/);
+    expect(html).not.toMatch(/Approve this (content|plan)/);
     expect(html).not.toContain("Gate 1 rationale (one line)");
   });
   it("a member sees the same reason, not \"Awaiting the designated approver\"", async () => {

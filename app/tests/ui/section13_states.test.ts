@@ -72,7 +72,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
       if (aiState.available) throw new Error("expected the unavailable state");
       const html = renderToStaticMarkup(createElement(Discovery, { conversationId: "c1", draftId: "d1", draftVersion: 3, aiState }));
       expect(html).toContain(`<strong>AI assistance unavailable</strong> — ${aiState.reason.replace(/'/g, "&#x27;")}. Everything below works manually; drafts are preserved.`);
-      expect(html).toMatch(/<button[^>]*>Queue<\/button>/);                 // manual question still available
+      expect(html).toMatch(/<button[^>]*>Queue the question<\/button>/);                 // manual question still available
     }
     const paused = discoveryAiState({ ai_paused: true, paused_reason: "budget review" }, [{ is_default: true, enabled: true }]);
     expect(!paused.available && paused.reason).toContain("paused by the project's approver: budget review");
@@ -85,7 +85,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(conflict.status).toBe("conflict");
     const html = renderToStaticMarkup(createElement(ConflictState, { conflict, onRetryOnCurrent: () => undefined, onKeepMine: () => undefined }));
     expect(html).toContain("theirs-v1"); expect(html).toContain("mine-on-v0");
-    expect(html).toContain("Current (v1)"); expect(html).toContain("Yours (on v0)");
+    expect(html).toContain("<h3>Current version</h3><p>Version 1.</p>"); expect(html).toContain("<h3>Your text</h3><p>Written on version 0.</p>");
     expect(html).toContain("Nothing was lost.");
     expect(html).toMatch(/<button>Continue from current<\/button>.*<button>Re-apply mine on top of current<\/button>/);
   });
@@ -104,12 +104,12 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const draft = await q("create_revision", [pkg, null, content("no declaration yet"), U.demo, rid()]);
     const g1 = await revisionPage(pkg, draft.revision_id);
     expect(g1).toMatch(/<li>no contribution declared <details[^>]*><summary>Rules<\/summary>U-06<\/details><\/li>/);   // its rule in a detail (AC-55)
-    expect(g1).toMatch(/<button disabled="">Mark ready for Gate 1<\/button>/);
+    expect(g1).toMatch(/<button disabled="">Mark ready for plan approval \(Gate 1\)<\/button>/);
     const r = await approved(pkg, null, "attributed");
     const s = await submit(pkg, r, "commit unattributed", []);
     const g2 = await deliveryPage(pkg, s.delivery_id);
     expect(g2).toContain("<strong>Accountable:</strong> <em>none declared</em>");
-    expect(g2).toMatch(/Would block acceptance at Gate 2:[\s\S]*no accountable contributor/);
+    expect(g2).toMatch(/Would block delivery acceptance \(Gate 2\):[\s\S]*no accountable contributor/);
   });
 
   it("§13 GOD override recorded: badge on the decision with rule, holder and time, rationale one click away, count on the project home", async () => {
@@ -128,7 +128,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const rev = await revisionPage(pkg, r.revision_id);
     expect(rev).toMatch(badge);
     expect(rev).toMatch(/<details[^>]*><summary[^>]*>approved — the review by another member overridden by[\s\S]*?<\/summary><div[^>]*>Rationale: no second member available this week<\/div><div[^>]*><small>Rule C-11, recorded under the GOD role<\/small><\/div><\/details>/);
-    expect(await packagePage(pkg)).toContain("Rule overrides in this package (1)");
+    expect(await packagePage(pkg)).toContain("<h2>Rule overrides in this package</h2>\n    <p>1 recorded; never changed; process rules only.</p>".replace("\n    ", ""));
   });
 
   it("§13 superseded scope: 'Out of date' label, history intact, the reconciled resubmission path shown", async () => {
@@ -165,7 +165,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     expect(summary).toContain("9".repeat(64)); expect(summary).toMatch(/Complete: <strong>no<\/strong>/); expect(summary).toContain(EXPORT_WARNING);
     const p = await packagePage(pkg);
     expect(p).toContain("Each export is identified; external copies cannot be recalled.");   // T-UX01-06: the heading's rule as a sentence
-    expect(p).toContain(`task-bundle <code title="${e.manifest_sha256}">`);
+    expect(p).toContain(`task-bundle <details class="app-inline-block"><summary>fingerprint</summary><code title="${e.manifest_sha256}">`);
   });
 
   it("§13 target vs accepted vs deployed: three views shown separately, with a reconciliation prompt for an overlap", async () => {
@@ -175,7 +175,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const r1 = await approved(p1, null, "cap one", { capabilities: [CAP] });
     await accept(await submit(p1, r1, "commit cap one"));
     let html = await page(CapabilitiesPage({ params: Promise.resolve({ projectId: state.project }) }));
-    expect(html).toContain("<th>Target (current approved intent)</th><th>Accepted (exact delivery, Gate 2)</th><th>Deployed (release)</th>");
+    expect(html).toContain("<th>Target (current approved intent)</th><th>Accepted at delivery acceptance (Gate 2)</th><th>Deployed (release)</th>");
     expect(html).toContain("<em>not deployed</em>"); expect(html).toContain("Accepted, not deployed");
     const r2 = await approved(p2, null, "cap two", { capabilities: [CAP] });
     await accept(await submit(p2, r2, "commit cap two"));

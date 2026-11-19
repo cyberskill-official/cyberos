@@ -78,7 +78,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
       <div data-tab-panel role="region" aria-label="Deliveries tab" hidden={tab !== "deliveries"}>
         <Panel title="Deliveries">
           <p>A delivery is a submitted result: a record, not acceptance.</p>
-          {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
+          {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes plan approval (Gate 1).</p>}
           {!("data" in dl) ? <p>The deliveries are unavailable right now.</p> : deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
         </Panel>
       </div>

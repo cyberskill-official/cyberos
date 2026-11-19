@@ -36,7 +36,7 @@ describe("a queued save conflict opens on the draft page (db-discovery-ai-1#0)",
     as(U.demo);
     const html = await page();
     expect(html).toContain("Someone saved a newer version while you were editing");
-    expect(html).toContain("Current (v1)"); expect(html).toContain("Yours (on v0)");
+    expect(html).toContain("<h3>Current version</h3><p>Version 1.</p>"); expect(html).toContain("<h3>Your text</h3><p>Written on version 0.</p>");
     expect(html).toContain("theirs-v1"); expect(html).toContain("mine-on-v0");
     expect(html).toMatch(/<button>Re-apply mine on top of current<\/button>/);
     const r = await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })));

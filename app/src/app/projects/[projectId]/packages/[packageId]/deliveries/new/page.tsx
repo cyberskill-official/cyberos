@@ -15,7 +15,7 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   const base = `/projects/${projectId}/packages/${packageId}`;
   const current = p.data.package.current_approved_revision;
   const crumbs = [{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: p.data.package.title }, { href: `${base}/deliveries/new`, label: "Submit a delivery" }];
-  if (!current) return <Shell frame={frame} trail={crumbs}><Panel title="Submit a delivery"><p>This package has no approved revision yet. Deliveries implement an approved revision only (Gate 1 first).</p></Panel></Shell>;
+  if (!current) return <Shell frame={frame} trail={crumbs}><Panel title="Submit a delivery"><p>This package has no approved revision yet. Deliveries implement an approved revision only, so plan approval (Gate 1) comes first.</p></Panel></Shell>;
   const r = await loadView<Rev>("revision_view", { p_revision: current });
   if ("error" in r || !r.actorId) return <Gate state={"error" in r ? r.error : "ERROR"} />;
   let existing: Del | null = null;
@@ -27,10 +27,11 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
     <Shell frame={frame} trail={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
       <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it.{" "}
         <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Panel></Shell>);
+  const heading = existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery";
   return (
     <Shell frame={frame} trail={crumbs}>
-      <h1>{existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery"}</h1>
-      <p data-purpose>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the approver's Gate 2.</p>
+      <h1>{heading}</h1>
+      <p data-purpose>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the project approver's delivery acceptance (Gate 2).</p>
       <SubmitForm projectId={projectId} packageId={packageId} revisionId={r.data.revision.id} revisionSha={r.data.revision.content_sha256}
         criteria={r.data.content.criteria ?? []} members={r.data.members} runs={runs.data} actorId={p.actorId} delivery={existing ? { id: existing.delivery.id, title: existing.delivery.title, nextVersion: (existing.submissions[0]?.version ?? 0) + 1 } : null} />
     </Shell>

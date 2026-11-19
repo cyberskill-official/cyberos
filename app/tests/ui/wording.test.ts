@@ -25,6 +25,11 @@ const insideDetails = (n: ts.Node): boolean => {
   for (let p: ts.Node | undefined = n.parent; p; p = p.parent) { if (tagOf(p) === "summary") return false; if (tagOf(p) === "details") return true; }
   return false;
 };
+/** A computed value a person reads as one word (a name, a number): anything but a literal, markup or a choice between literals. */
+const computed = (e: ts.Expression) => !(ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isTemplateExpression(e) || ts.isConditionalExpression(e)
+  || ts.isJsxElement(e) || ts.isJsxFragment(e) || ts.isJsxSelfClosingElement(e) || ts.isParenthesizedExpression(e) || (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken));
+/** A template literal as one text, each computed part a word (its pieces are not read apart). */
+const templateText = (t: ts.TemplateExpression) => [t.head.text, ...t.templateSpans.flatMap((sp) => ["value", sp.literal.text])].join("");
 /** The text of a JSX element a person reads: its JSX text and literal strings; a computed value is left out. */
 function staticText(n: ts.Node): string {
   const parts: string[] = [];
@@ -32,9 +37,11 @@ function staticText(n: ts.Node): string {
     if (ts.isJsxText(x)) parts.push(x.text);
     else if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x) || ts.isTemplateHead(x) || ts.isTemplateMiddle(x) || ts.isTemplateTail(x)) {
       if (!ts.isJsxAttribute(x.parent)) parts.push(x.text);
+    } else if ((ts.isJsxExpression(x) && x.expression && computed(x.expression)) || (ts.isTemplateSpan(x) && computed(x.expression))) {
+      parts.push("value"); if (ts.isTemplateSpan(x)) parts.push(x.literal.text);   // a computed name or number counts as one word
     } else ts.forEachChild(x, visit);
   };
-  ts.forEachChild(n, visit);
+  if (ts.isJsxElement(n)) n.children.forEach(visit); else ts.forEachChild(n, visit);   // an element's children, never its attributes
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
 const attr = (el: ts.JsxOpeningLikeElement, name: string) => {
@@ -48,6 +55,12 @@ const notShown = (n: ts.Node): boolean => {
   for (let p: ts.Node | undefined = n.parent; p && !ts.isBlock(p) && !ts.isSourceFile(p); p = p.parent)
     if ((ts.isCallExpression(p) || ts.isNewExpression(p)) && NOT_SHOWN.test(p.expression.getText())) return true;
   return false;
+};
+/** Not read as visible text: an aria-label outside a button (an input's name; the page check reads visible text) and a request's address. */
+const unread = (n: ts.Node): boolean => {
+  const p = ts.isJsxExpression(n.parent) ? n.parent.parent : n.parent;
+  if (ts.isJsxAttribute(p) && p.name.getText() === "aria-label") { const el = p.parent.parent; return !(ts.isJsxOpeningElement(el) || ts.isJsxSelfClosingElement(el)) || el.tagName.getText() !== "button"; }
+  return ts.isStringLiteral(n) && n.text.startsWith("/");
 };
 /** Every finding of the wording rules in one module, as "file:line: finding". */
 function sourceFindings(file: string, text: string): string[] {
@@ -66,9 +79,14 @@ function sourceFindings(file: string, text: string): string[] {
     // prose: JSX text, and literals with a space that are not an object key, a module specifier, a log line or a database
     // column list (console.*, .select(), .rpc(), new Error(): never on a screen)
     let s: string | null = null;
+    if (ts.isTemplateExpression(n)) {   // read whole, then not again piece by piece
+      const t = templateText(n);
+      if (/\s/.test(t.trim()) && !notShown(n) && !unread(n) && !insideDetails(n)) add(n, wordingProblems({ headings: [], buttons: [], text: t }));
+      n.templateSpans.forEach((sp) => ts.forEachChild(sp.expression, visit)); return;
+    }
     if (ts.isJsxText(n)) s = n.text;
-    else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) && /\s/.test(n.text.trim())
-      && !ts.isImportDeclaration(n.parent) && !(ts.isPropertyAssignment(n.parent) && n.parent.name === n) && !notShown(n)) s = n.text;
+    else if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /\s/.test(n.text.trim())
+      && !ts.isImportDeclaration(n.parent) && !(ts.isPropertyAssignment(n.parent) && n.parent.name === n) && !notShown(n) && !unread(n)) s = n.text;
     if (s !== null && s.trim() && !insideDetails(n)) add(n, wordingProblems({ headings: [], buttons: [], text: s }));
     ts.forEachChild(n, visit);
   };
@@ -85,33 +103,11 @@ const counts = () => {
   return c;
 };
 
-/** Findings per file on the screens before the UX round (T-UX01-02); each screen task lowers its files' counts, T-UX01-09 to none. */
+/** Findings per file (T-UX01-02 declared the screens' before counts; the screen tasks lowered them; T-UX01-09 leaves one, below). */
 const EXCEPTIONS: Record<string, number> = {
-  "app/admin/AdminActions.tsx": 3,
-  "app/admin/page.tsx": 3,
-  "app/devices/DeviceActions.tsx": 2,
-  "app/devices/page.tsx": 2,
-  "app/projects/[projectId]/AdapterSettings.tsx": 2,
-  "app/projects/[projectId]/ProfileSettings.tsx": 2,
-  "app/projects/[projectId]/capabilities/CapabilityActions.tsx": 1,
-  "app/projects/[projectId]/capabilities/page.tsx": 7,
-  "app/projects/[projectId]/coverage/CoverageActions.tsx": 2,
-  "app/projects/[projectId]/discovery/[conversationId]/ContextAndRequest.tsx": 3,
-  "app/projects/[projectId]/discovery/[conversationId]/Discovery.tsx": 5,
-  "app/projects/[projectId]/drafts/[draftId]/ConflictState.tsx": 3,
-  "app/projects/[projectId]/packages/[packageId]/PackageActions.tsx": 2,
-  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/ReviewActions.tsx": 7,
-  "app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page.tsx": 9,
-  "app/projects/[projectId]/packages/[packageId]/deliveries/new/SubmitForm.tsx": 3,
-  "app/projects/[projectId]/packages/[packageId]/deliveries/new/page.tsx": 3,
-  "app/projects/[projectId]/packages/[packageId]/page.tsx": 1,
-  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/ProjectionsPanel.tsx": 2,
-  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx": 9,
-  "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page.tsx": 3,
-  "ui/Shell.tsx": 2,
-  "ui/TraceView.tsx": 1,
-  "ui/attestation.ts": 1,
-  "ui/refusal.tsx": 1,
+  // tests/api/admin.test.ts reads "Not loaded. The seed is loaded once, by S, with the load script at handover" word for word, and
+  // AC-71 keeps that test unedited: the one exception left, recorded for the analyst (T-UX01-09)
+  "app/admin/page.tsx": 1,
 };
 
 describe("wording on the source (AC-70)", () => {
@@ -140,13 +136,13 @@ describe("wording rules self-test (seeded)", () => {
     expect(replacedTerms("Plan approval (Gate 1)")).toEqual([]);
   });
   it("the source scan reads headings, Panel titles, buttons and prose, and skips a <details> body", () => {
-    const src = `const a = <><h2>Gate 1 decision for this revision now</h2><Panel title="Authorization (approver only)">x</Panel>
+    const src = `const a = <><h2>Gate 1 decision for this revision now</h2><Panel title="Authorization history (approver only)">x</Panel>
       <button onClick={f}>Declare</button><button aria-label="Revoke the attestation">Revoke</button>
       <p>digest {sha}</p><details><summary>More</summary>digest 3f2a9c81d0e4b7aa</details></>;
       const k = { "Gate 1": 1 };`;
     expect(sourceFindings(join(SRC, "x.tsx"), src).map((x) => x.replace(/^x\.tsx:\d+: /, ""))).toEqual([
       'heading of more than five words: "Gate 1 decision for this revision now"', 'replaced term: "Gate 1"',
-      'heading with a parenthesis: "Authorization (approver only)"', 'replaced term: "Authorization"',
+      'heading with a parenthesis: "Authorization history (approver only)"', 'replaced term: "Authorization history"',
       'button named by one word: "Declare"', 'button named by one word: "Revoke"', 'replaced term: "digest"']);
   });
 });

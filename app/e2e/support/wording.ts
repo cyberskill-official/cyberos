@@ -48,7 +48,8 @@ export async function pageWording(page: Page): Promise<Wording> {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const el = n.parentElement;
-      if (!el || el.closest("script, style, template") || el.closest(`[${attr}]`)) continue;
+      // the app's words only: a text box or preformatted block holds the person's own content, not the screen's wording
+      if (!el || el.closest("script, style, template, textarea, pre") || el.closest(`[${attr}]`)) continue;
       const det = el.closest("details");
       if (det && !el.closest("summary")) continue;
       if (!visible(el)) continue;

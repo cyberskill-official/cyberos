@@ -126,8 +126,8 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     let html = await page();
     const listed = [...html.matchAll(/(AI|Manual) proposal of <time dateTime="[^"]+">/g)].map((m) => m[1]);
     expect(listed).toEqual(["AI", "Manual", "AI"]);   // newest first: fresh, the manual one, the conflicted older one
-    expect(html.match(/>Discard<\/button>/g)).toHaveLength(3);
-    expect(html.match(/<button aria-label="Discard the (AI|manual) proposal of [^"]+"[^>]*>Discard<\/button>/g)).toHaveLength(3);
+    expect(html.match(/>Discard this proposal<\/button>/g)).toHaveLength(3);
+    expect(html.match(/<button aria-label="Discard this proposal: the (AI|manual) proposal of [^"]+"[^>]*>Discard this proposal<\/button>/g)).toHaveLength(3);   // T-UX01-09 wording
     expect(html.match(/>Load it into the box<\/button>/g)).toHaveLength(1);   // only the proposed AI one
     expect(html).toContain("conflicted");
     expect(html).not.toMatch(/\b(C|DEC|AC|REQ)-\d/);
@@ -137,7 +137,7 @@ describe("the discovery page offers every stored AI proposal, and applying one e
     as(U.demo);
     html = await page();
     expect(html).not.toContain(`dateTime="${older.created_at.toISOString()}"`);
-    expect(html.match(/>Discard<\/button>/g)).toHaveLength(2);
+    expect(html.match(/>Discard this proposal<\/button>/g)).toHaveLength(2);
     expect(await status(manual.body.proposal_id)).toBe("proposed"); expect(await status(fresh.id)).toBe("proposed");
   });
 });

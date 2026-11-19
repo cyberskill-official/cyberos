@@ -23,11 +23,13 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/packages/${packageId}`, label: names.pkg },
       { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
-      <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}{v.revision.out_of_date ? " — Out of date (superseded scope: its predecessor is no longer the current approved revision)" : ""}</h1>
+      <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span></h1>
+      {(v.revision.id === v.current_approved_revision || v.revision.out_of_date) && <p><strong>{v.revision.id === v.current_approved_revision ? "The current approved revision." : ""}{v.revision.out_of_date ? " Out of date (superseded scope: its predecessor is no longer the current approved revision)." : ""}</strong></p>}
       <p data-purpose>One exact revision of the plan, read and approved at Plan approval (Gate 1).</p>
-      <p>Subject digest: <code>{v.revision.content_sha256}</code><br />Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
+      <details className="app-inline-block"><summary>Subject fingerprint</summary><code>{v.revision.content_sha256}</code></details>
+      <p>Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
       <Provenance p={prov} />
-      {decisionProv.map((x) => <div key={x.id}><small>Gate {x.gate} decision: </small><Provenance p={x.p} /></div>)}
+      {decisionProv.map((x) => <div key={x.id}><small>{x.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision: </small><Provenance p={x.p} /></div>)}
       {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>

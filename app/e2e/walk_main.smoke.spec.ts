@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { E2E } from "./support/env";
-import { StepCounter } from "./support/steps";
+import { StepCounter, journeyProblems } from "./support/steps";
 import { pageStructure, structureProblems } from "./support/structure";
 import { pageWording, wordingProblems } from "./support/wording";
 
@@ -58,7 +58,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
   await page.getByRole("button", { name: "Declare" }).click();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
-  await page.getByRole("button", { name: "Mark ready for Gate 1" }).click();
+  await page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
   await observe(page, "developer", "revision-ready");
   await harness.shot(page, "revision-ready");
@@ -70,14 +70,14 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await projectLink(side).click();
   await side.getByRole("link", { name: "Walk package", exact: true }).click();
   await side.getByRole("link", { name: "#1", exact: true }).click();
-  await expect(side.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ })).toBeVisible();
+  await expect(side.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const gate1Browsing = browse.count;
-  await page.getByRole("link", { name: /^Decide on the plan: / }).first().click();
-  await expect(page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ })).toBeVisible();
+  await page.getByRole("link", { name: /^Decide on the plan: Walk package — revision #1 / }).first().click();
+  await expect(page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ })).toBeVisible();
   const gate1FromQueue = walk.changes.filter((c) => c.who === "approver").length;
   await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; synthetic walk-through");
-  await page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ }).click();
-  await expect(page.getByText(/Gate 1 approved\. Decision .* on subject/)).toBeVisible();
+  await page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }).click();
+  await expect(page.getByText(/Plan approval \(Gate 1\): approved, on this exact content\./)).toBeVisible();
   await observe(page, "approver", "gate1-approved");
 
   // the member submits a delivery against the approved revision
@@ -99,7 +99,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
 
   // the evidence reviewer assesses each criterion from the queue
   await startOnMyWork("reviewer");
-  await page.getByRole("link", { name: /^Assess the delivery: / }).first().click();
+  await page.getByRole("link", { name: /^Assess the delivery: Walk delivery / }).first().click();
   for (const c of ids) {
     await page.getByLabel(`Rationale for ${c}`).fill(`${c}: the evidence shows it`);   // the assess control in its row (T-UX01-07)
     await page.getByRole("button", { name: `Record the assessment of ${c}` }).click();
@@ -119,13 +119,13 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   const gate2Browsing = browse.count - gate1Browsing;
   await side.close();
   const before = walk.count;
-  await page.getByRole("link", { name: /^Decide on the delivery: / }).first().click();
+  await page.getByRole("link", { name: /^Decide on the delivery: Walk delivery / }).first().click();
   await expect(page.getByRole("button", { name: "Accept this exact version" })).toBeVisible();
   const gate2FromQueue = walk.count - before;
   await page.getByLabel(/Units this version changes/).fill("app/src/walk-delivery.ts");
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");
   await page.getByRole("button", { name: "Accept this exact version" }).click();
-  await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
+  await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
   await observe(page, "approver", "accepted");
@@ -150,5 +150,11 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "walk-main.steps.json"), JSON.stringify(result, null, 2) + "\n");
   writeFileSync(join(dir, "before.inventory.txt"), now.join("\n") + "\n");
+  // T-UX01-09 decides (AC-72, AC-68, AC-70): the journey within REQ-UI-07's limits, and every state it reached with the frame, a named
+  // trail, one title and purpose, at most one primary action, at most five sections, and no wording finding
+  expect(journeyProblems(walk, { maxChanges: 12, of: PACKAGE, maxOpenings: 2 })).toEqual([]);
+  expect({ gate1: result.gate1, gate2: result.gate2 }).toEqual({ gate1: { fromQueue: 1, browsing: expect.any(Number) }, gate2: { fromQueue: 1, browsing: expect.any(Number) } });
+  expect(Math.max(result.gate1.browsing, result.gate2.browsing)).toBeLessThanOrEqual(3);
+  expect(states.filter((x) => x.structure.length || x.wording.length).map((x) => ({ state: x.state, structure: x.structure, wording: x.wording }))).toEqual([]);
   info.annotations.push({ type: "steps", description: `${walk.count} screen changes, ${walk.openings(PACKAGE)} package openings; Gate 1 ${gate1FromQueue}/${gate1Browsing}, Gate 2 ${gate2FromQueue}/${gate2Browsing} (queue/browsing)` });
 });

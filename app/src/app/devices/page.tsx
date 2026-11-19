@@ -66,7 +66,7 @@ export default async function DevicesPage() {
             <li key={d.id as string}>
               <strong>{d.name as string}</strong> <small>device <code>{d.id as string}</code>, paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>
               {d.revoked_at ? <> — revoked</> : <>
-                {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : `${none.get(d.id as string)}: protected content cannot use it (tier T2)`}
+                {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested (${a.runtime}), valid until ${until(a)}` : `${none.get(d.id as string)}: protected content cannot use it`}
                 <DeviceControls key={a?.id ?? "none"} deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />
                 <AttestForm deviceId={d.id as string} name={d.name as string} current={a?.runtime ?? null} primary={d.id === toConfirm} />
               </>}

@@ -57,7 +57,7 @@ describe("acceptance blockers are shown as such only on a version Gate 2 can sti
     expect(earlier).toContain("Version 1 — commit one");
     expect(earlier).not.toContain("No acceptance blockers.");
     expect(earlier).not.toContain("Would block acceptance at Gate 2");
-    expect(panel(html, 2)).toContain("Would block acceptance at Gate 2:");   // the latest, undecided version keeps the Gate 2 list
+    expect(panel(html, 2)).toContain("Would block delivery acceptance (Gate 2):");   // the latest, undecided version keeps the Gate 2 list
   });
 
   it("an accepted version whose revision is superseded keeps its open issues visible, not as Gate 2 blockers", async () => {
@@ -67,7 +67,7 @@ describe("acceptance blockers are shown as such only on a version Gate 2 can sti
     await satisfied(s);
     await q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })]);
-    expect(await deliveryPage(pkg, s.delivery_id)).toContain("<strong>Accepted at Gate 2</strong>");
+    expect(await deliveryPage(pkg, s.delivery_id)).toContain("<strong>Accepted at delivery acceptance (Gate 2)</strong>");
     await approved(pkg, r1.revision_id, "v2");
     const html = await deliveryPage(pkg, s.delivery_id);
     expect(html).toContain("ACCEPTED (Gate 2)");
@@ -91,7 +91,7 @@ describe("Gate 2 never offers an override for missing attribution, and names wha
     await expect(q("gate2_accept", [s.submission_id, s.content_sha256, U.stephen, rid(), null,
       JSON.stringify({ applies: false, changed_units: ["app/src/x.ts"], coverage_version: await q("coverage_inventory_version", [state.project]) })])).rejects.toThrow(/no accountable contributor/);
     const html = await deliveryPage(pkg, s.delivery_id);
-    expect(html).toContain("<strong>Gate 2</strong>");
+    expect(html).toContain("<strong>Delivery acceptance (Gate 2)</strong>");
     expect(html).not.toMatch(/blocker\(s\) — a recorded override of evidence sufficiency by [^<]* stands in for it/);
     expect(html).toContain("No accountable contributor is declared on this version; no override stands in for attribution.");
     // the button's condition has the attribution term, beside the terms the other UI tests pin
@@ -156,7 +156,7 @@ describe("the own-contribution review the page shows is the one Gate 2 counts (d
     await q("appoint_approver", [state.project, U.demo, U.stephen, rid()]);
     try {
       const html = await deliveryPage(pkg, s.delivery_id);
-      expect(html).toContain("<strong>Accepted at Gate 2</strong>");
+      expect(html).toContain("<strong>Accepted at delivery acceptance (Gate 2)</strong>");
       expect(html).toContain(": read the accepted diff");
       expect(html).not.toContain("required — the approver contributed to this delivery");
     } finally {

@@ -211,7 +211,7 @@ export function AddProfileForm() {
       .then((r) => { if (r?.ok) setF(empty); }); }}>
       <p>{field("name", "Name")}{" "}
         <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
-        {field("modelId", "Model id")}{" "}{field("modelDigest", "Model digest")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
+        {field("modelId", "Model id")}{" "}{field("modelDigest", "Model fingerprint")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
       <p>{field("evaluationRef", "Evaluation report path", { size: 50 })}{" "}{field("evaluationSha256", "Report SHA-256", { size: 64, pattern: "[0-9a-f]{64}" })}{" "}
         {field("evaluatedAt", "Evaluation date", { type: "date" })}</p>
       <button type="submit" disabled={busy || !ready}>Add to catalog (not enabled)</button>{region}

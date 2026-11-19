@@ -15,7 +15,7 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Smoke package" })).toBeVisible();
   // T-UX01-06: the statement is on the package's Deliveries tab; the revision form on its Plan tab
   await page.getByRole("navigation", { name: "Package" }).getByRole("link", { name: "Deliveries" }).click();
-  await expect(page.getByText("Deliveries become possible once a revision passes Gate 1.")).toBeVisible();
+  await expect(page.getByText("Deliveries become possible once a revision passes plan approval (Gate 1).")).toBeVisible();
   await page.getByRole("navigation", { name: "Package" }).getByRole("link", { name: "Plan" }).click();
   await harness.shot(page, "package-without-revisions");
 
@@ -46,7 +46,7 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByText(`${PEOPLE.approver.email} — authored`)).toBeVisible();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await harness.focusReturned(page, a, "declare contribution", "Contribution declared.");
-  a = await harness.act(page, page.getByRole("button", { name: "Mark ready for Gate 1" }));
+  a = await harness.act(page, page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }));
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
   await harness.focusReturned(page, a, "mark ready", "Marked ready.");
   await expect(page.getByText("a review by another member is required first.")).toBeVisible();
@@ -65,9 +65,9 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await harness.signInAs("approver");
   await page.goto(revisionUrl);
   await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; review found no blocking issue");   // REQ-J03-07
-  a = await harness.act(page, page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ }));
-  await expect(page.getByText(/Gate 1 approved\. Decision .* on subject/)).toBeVisible();
-  await harness.focusReturned(page, a, "approve at Gate 1", /Gate 1 approved\. Decision .* on subject/);
+  a = await harness.act(page, page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }));
+  await expect(page.getByText(/Plan approval \(Gate 1\): approved, on this exact content\./)).toBeVisible();
+  await harness.focusReturned(page, a, "approve at Gate 1", /Plan approval \(Gate 1\): approved, on this exact content\./);
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — approved/i })).toBeVisible();
   await harness.shot(page, "gate1-approved");

@@ -108,17 +108,17 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       </Panel>
       <Panel title="2. Runs behind this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
-          Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
+          Delivery acceptance (Gate 2) can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {when(x.created_at)}
               {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>))}
         {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
-          version), but they count in Gate 2&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
+          version), but they count in delivery acceptance (Gate 2)&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
           <ul>{byPrefix.map((x) => <li key={x.id}>run {x.id.slice(0, 8)} ({x.kind}) for {x.output_commit}, recorded by {x.recorded_by}
             {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")}</strong>}</li>)}</ul></>}
         <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} className="app-w-md app-mono" /></label></p>
-        <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
+        <p><small>A named run counts in delivery acceptance (Gate 2)&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>
       <Panel title="3. Who is accountable">
         <p>Accountable humans are separate from you as submitter and from the tool.</p>

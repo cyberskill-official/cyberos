@@ -26,17 +26,17 @@ test("J-02 discover and write", async ({ page, harness }) => {
   await harness.shot(page, "discovery-ai-unavailable");
 
   await page.getByPlaceholder("Queue a clarification question").fill("Who uses the smoke feature?");
-  let a = await harness.act(page, page.getByRole("button", { name: "Queue" }));
+  let a = await harness.act(page, page.getByRole("button", { name: "Queue the question" }));
   await expect(page.getByText("Who uses the smoke feature?")).toBeVisible();
   await harness.focusReturned(page, a, "queue question", "Question queued.");
   await harness.shot(page, "one-question-on-screen");
 
   await page.getByPlaceholder("Your answer").fill("Synthetic members only.");
   a = await harness.act(page, page.getByRole("button", { name: "Record answer" }));
-  await expect(page.getByRole("heading", { name: "Current question (0 open)" })).toBeVisible();   // answered: none open
+  await expect(page.getByText("0 open.")).toBeVisible();   // answered: none open
   await harness.focusReturned(page, a, "record answer", "Answer recorded.");
   await page.getByPlaceholder("State an assumption").fill("The smoke runs on synthetic data.");
-  a = await harness.act(page, page.getByRole("button", { name: "Add", exact: true }));
+  a = await harness.act(page, page.getByRole("button", { name: "Add the assumption" }));
   await expect(page.getByText("The smoke runs on synthetic data.")).toBeVisible();
   await harness.focusReturned(page, a, "add assumption", "Assumption added.");
   a = await harness.act(page, page.getByRole("button", { name: "Confirm" }));
@@ -44,11 +44,11 @@ test("J-02 discover and write", async ({ page, harness }) => {
   await harness.focusReturned(page, a, "confirm assumption", "Assumption confirmed.");
   await harness.shot(page, "answer-and-assumption");
 
-  const proposalHeading = page.getByRole("heading", { name: /^Proposal → draft \(version \d+\)$/ });
+  const proposalHeading = page.getByText(/^The draft is at version \d+\.$/);
   const before = Number((await proposalHeading.textContent())?.match(/version (\d+)/)?.[1]);
   await page.getByPlaceholder('{"intent": "..."}').fill(JSON.stringify({ intent: "smoke", notes: "applied from the proposal" }));
   a = await harness.act(page, page.getByRole("button", { name: "Apply to draft" }));
-  await expect(proposalHeading).toHaveText(`Proposal → draft (version ${before + 1})`);   // applied as a new draft version
+  await expect(proposalHeading).toHaveText(`The draft is at version ${before + 1}.`);   // applied as a new draft version
   await harness.focusReturned(page, a, "apply to draft", /Applied to the draft as version \d+/);
   await harness.shot(page, "proposal-applied");
 

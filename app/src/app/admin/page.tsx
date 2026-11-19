@@ -116,12 +116,12 @@ export default async function AdminPage(props?: AdminProps) {
             <li key={p.profile_id}>{p.name} ({p.route_class}, {p.runtime}, model {p.model_id}{p.paid ? ", paid" : ""}) — {p.enabled ? "enabled" : "not enabled"}
               {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
               <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
-          {catalog && <><h3>Add a profile to the catalog</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
+          {catalog && <><h3>Add a catalog profile</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
         </Panel>
       </section>
       <section id="attestations">
         <Panel title="Workstation attestations">
-          <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner attests it again.</p>
+          <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner confirms it again.</p>
           {!attestations ? <p>The attestation list is unavailable right now.</p> : attestations.length === 0 ? <p>No workstation has been attested yet.</p> :
             <AttestationList rows={attestations.map((a) => ({ id: a.attestation_id, device: a.device_name, owner: a.owner_email, current: a.state === "current",
               text: `${a.device_name} (${a.owner_email}): ${a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration ${sha(a.config_sha256)}, attested ${when(a.attested_at)}, until ${when(a.expires_at)} — ${STATE[a.state](a)}` }))} />}

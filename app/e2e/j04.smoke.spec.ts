@@ -30,7 +30,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
 
   await page.getByPlaceholder("Task id (T-…)").fill("T-1");
   await page.getByPlaceholder("Evidence / note").fill("synthetic progress note");
-  a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
+  a = await harness.act(page, page.getByRole("button", { name: "Report the progress" }));
   await expect(page.getByText("Progress reported.")).toBeVisible();
   await expect(page.getByText("synthetic progress note")).toBeVisible();
   await harness.focusReturned(page, a, "report progress", "Progress reported.");
@@ -39,7 +39,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   const slow = "**/api/v1/packages/*/progress";
   await page.route(slow, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
   await page.getByPlaceholder("Evidence / note").fill("second note, reported while moving on");
-  a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
+  a = await harness.act(page, page.getByRole("button", { name: "Report the progress" }));
   const lesson = page.getByLabel("Reason", { exact: true });   // another field of the Work tab (the lesson moved to History, T-UX01-06)
   await lesson.focus();
   // the move happened while the report was still in flight; otherwise the check below would pass without testing anything (N-10)
@@ -50,13 +50,13 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await harness.shot(page, "progress-reported");
 
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: pause");
-  a = await harness.act(page, page.getByRole("button", { name: "Pause" }));
+  a = await harness.act(page, page.getByRole("button", { name: "Pause external work" }));
   await expect(page.getByText("handoffs are stopped; drafting continues")).toBeVisible();
   await expect(page.getByText("Implementation is paused: no handoff of paused work.")).toBeVisible();
   await harness.focusReturned(page, a, "pause authorization", "Paused.");
   await harness.shot(page, "authorization-paused");
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: resume");
-  a = await harness.act(page, page.getByRole("button", { name: "Resume" }));
+  a = await harness.act(page, page.getByRole("button", { name: "Resume external work" }));
   await expect(page.getByText("External work: allowed")).toBeVisible();
   await harness.focusReturned(page, a, "resume authorization", "Resumed.");
 

@@ -12,7 +12,7 @@ export type Trace = { criteria: Array<{ id: string; check: string | null }>; tas
 export function TraceView({ trace, projectId }: { trace: Trace; projectId: string }) {
   const subs = trace.deliveries.flatMap((d) => (d.submissions ?? []).map((s) => ({ d, s })));
   const tasksOf = (id: string) => trace.tasks.filter((t) => Array.isArray(t.criteria) && t.criteria.includes(id)).map((t) => t.id);
-  return <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict (Gate 2)</th></tr></thead><tbody>
+  return <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict at delivery acceptance (Gate 2)</th></tr></thead><tbody>
     {subs.length === 0 && trace.criteria.map((c) => <tr key={c.id} data-criterion={c.id}><td>{c.id}</td><td>{c.check || <strong>missing</strong>}</td>
       <td>{tasksOf(c.id).join(", ") || <em>none</em>}</td><td colSpan={4}><em>no delivery yet</em></td></tr>)}
     {subs.flatMap(({ d, s }) => s.criteria.map((c) => <tr key={`${s.id}-${c.criterion_id}`} data-criterion={c.criterion_id} data-submission={s.id}>

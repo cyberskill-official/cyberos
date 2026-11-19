@@ -83,13 +83,13 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
         <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
         <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
         <input aria-label="Finding" value={fText} onChange={(e) => setFText(e.target.value)} placeholder="what is wrong and what would resolve it" className="app-w-md" />{" "}
-        <button disabled={busy || !fText.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/findings`, body: { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText } }, "Finding raised.", () => setFText(""))}>Raise</button></p>
+        <button disabled={busy || !fText.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/findings`, body: { submissionSha256: submissionSha, severity, criterionId: fCriterion || null, text: fText } }, "Finding raised.", () => setFText(""))}>Raise the finding</button></p>
       {findings.length > 0 && (
         <p><strong>Resolve / reopen</strong>{" "}
           <select aria-label="Finding to resolve or reopen" value={finding} onChange={(e) => setFinding(e.target.value)}>{findings.map((f) => <option key={f.id} value={f.id}>{findingLabel(f.code)} ({f.status})</option>)}</select>{" "}
           <input aria-label="Resolution rationale" value={rText} onChange={(e) => setRText(e.target.value)} placeholder="rationale" className="app-w-sm" />{" "}
           <button disabled={busy || !rText.trim() || !current} onClick={() => void run({ url: `/api/v1/findings/${finding}/resolutions`, body: { status: current?.status === "open" ? "resolved" : "reopened", rationale: rText } }, "Recorded.", () => setRText(""))}>
-            {current?.status === "open" ? "Resolve" : "Reopen"}</button></p>
+            {current?.status === "open" ? "Resolve the finding" : "Reopen the finding"}</button></p>
       )}
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
@@ -102,16 +102,16 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
             `Override of ${ruleName(rule)} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
-          <small>At Gate 2 an override stands in for the review by another member or for evidence sufficiency. Never for actor, digest, a superseded revision, a newer version, attribution or out-of-scope work.</small>
+          <small>At delivery acceptance (Gate 2) an override stands in for the review by another member or for evidence sufficiency. Never for actor, fingerprint, a superseded revision, a newer version, attribution or out-of-scope work.</small>
           <details><summary>Rules</summary><small>Review by another member C-11, evidence sufficiency C-12; out-of-scope work AC-29; the override right is the GOD role (C-32).</small></details></div>
       )}
       {isApprover && canAccept && (
-        <div><strong>Gate 2</strong>{" "}
+        <div><strong>Delivery acceptance (Gate 2)</strong>{" "}
           {reviewOverride && <span>You contributed; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
           {scope.length > 0 && <span>Out-of-scope work: {scope.length} run task(s) outside the approved revision; no override stands in for it. </span>}
           {!attributed && <span>No accountable contributor is declared on this version; no override stands in for attribution. </span>}
           {evidenceOverride && !reviewRequired && attributed && <span>{evidence.length} blocker(s) — a recorded override of evidence sufficiency by {evidenceOverride.actor_email} stands in for it. </span>}
-          <br /><label>Units this version changes (one path or component per line; checked against coverage inventory {generatedScope.coverage_version.slice(0, 12)}…)<br />
+          <br /><label>Units this version changes (one path or component per line; checked against the current coverage inventory)<br />
             <textarea value={changed} onChange={(e) => setChanged(e.target.value)} rows={3} className="app-w-md" /></label><br />
           {changedUnits.length === 0 ? <small>State the changed units — a decision silent on generated scope cannot be recorded.</small>
             : inScope.length === 0 ? <small>Generated scope: <strong>not applicable</strong> (no changed unit is generated scope in this inventory version).</small>
@@ -121,7 +121,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 <select aria-label="Regeneration run" value={runId} onChange={(e) => setRunId(e.target.value)}><option value="">(no regeneration run)</option>
                   {named.map((r) => <option key={r.id} value={r.id}>run {r.id.slice(0, 8)} → {r.output_commit}{r.assessment ? ` (${r.assessment.verdict})` : " (unassessed)"}</option>)}</select>
                 {gsBlockers.length > 0 && <><br /><small>The proof would be refused: {gsBlockers.join("; ")}.{evidenceOverride ? "" : " Only a recorded override of evidence sufficiency stands in for it."}</small></>}</span>}<br />
-          {toAcknowledge.length > 0 && <><small>Runs of this output that Gate 2 does not count (neither named nor recorded by the submitter or a declared human)
+          {toAcknowledge.length > 0 && <><small>Runs of this output that delivery acceptance (Gate 2) does not count (neither named nor recorded by the submitter or a declared human)
             worked on tasks outside the approved revision. They do not block, but you acknowledge each before accepting; this is not an override and does not count them:</small>
             {toAcknowledge.map((r) => <span key={r.id}><br /><label><input type="checkbox" checked={acked.includes(r.id)}
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
@@ -132,7 +132,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
-              cite ? `Accepted at Gate 2 — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at Gate 2.")}>
+              cite ? `Accepted at delivery acceptance (Gate 2) — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at delivery acceptance (Gate 2).")}>
             {cite ? `Accept this exact version citing the override of ${ruleName(cite.rule_id)}` : "Accept this exact version"}</button>{" "}
           <small>{hint}</small></div>
       )}

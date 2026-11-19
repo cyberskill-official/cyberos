@@ -160,13 +160,14 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
 
   return (
     <section aria-labelledby="c-title">
-      <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
+      <h2 id="c-title">Selected context</h2>
+      <p>This, and nothing else, is sent to AI.</p>
       {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
       <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
-        <button disabled={unread} onClick={() => void add()}>Select</button>
+        <button disabled={unread} onClick={() => void add()}>Add to the context</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
       <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>

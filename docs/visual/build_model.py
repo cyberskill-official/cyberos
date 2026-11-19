@@ -33,7 +33,7 @@ def V(id, title, nodeIds, parent="overview", **kw):
 # ---------------------------------------------------------------- 1. system overview
 N("member", "Member", "external", "Signs in with a Google work account", shape="person")
 N("owner", "Organization owner (S)", "external", "Admission, projects, AI catalog", shape="person")
-N("approver", "Project approver (A)", "external", "Gate 1 and Gate 2 verdicts", shape="person")
+N("approver", "Project approver", "external", "Plan approval (Gate 1) and delivery acceptance (Gate 2)", shape="person")
 N("operator", "Operator", "external", "Installs, upgrades, restores", shape="person")
 N("web", "SDD web application", "frontend", "Next.js on Vercel: 12 screens, 121 API routes", opensView="web-layers")
 N("supabase", "Supabase project", "database", "Postgres, Auth, Storage", opensView="data")
@@ -111,34 +111,35 @@ V("web-layers", "Inside the web application", [t[0] for t in L],
               {"id": "c-pg", "label": "Postgres (app/supabase/migrations)", "nodeIds": ["l-fn", "l-rls"]}])
 
 # ---------------------------------------------------------------- 3. screens and navigation
-S = [("s-home", "Home", "/ — where you left off, your projects"),
-     ("s-admin", "Organization administration", "/admin — S only: 11 panels"),
-     ("s-devices", "Workstation connections", "/devices — pair, attest, revoke"),
-     ("s-project", "Project", "/projects/[id] — drafts, packages, members, AI, adapters"),
-     ("s-draft", "Draft", "…/drafts/[id] — edit, resolve conflicts"),
-     ("s-discovery", "Discovery", "…/discovery/[id] — questions, assumptions, proposals"),
-     ("s-package", "Package", "…/packages/[id] — revisions, deliveries, handoffs: 14 panels"),
-     ("s-revision", "Revision and Gate 1", "…/revisions/[id] — content, review, approve"),
-     ("s-submit", "Submit a delivery", "…/deliveries/new — version, runs, evidence"),
-     ("s-delivery", "Delivery and Gate 2", "…/deliveries/[id] — assess, findings, accept"),
-     ("s-coverage", "Coverage inventory", "…/coverage — Spec-as-Source classes"),
-     ("s-capabilities", "Capabilities", "…/capabilities — target, accepted, deployed")]
+S = [("s-home", "My work", "/ — your turn, in progress, for your information; your projects"),
+     ("s-admin", "Organization", "/admin — the owner only: People · Projects · AI · Maintenance"),
+     ("s-devices", "My workstation", "/devices — three steps: code, pairing, confirmation"),
+     ("s-project", "Project", "/projects/[id] — Work · Capabilities and releases · Coverage · People and settings · Records"),
+     ("s-draft", "Draft: Write", "…/drafts/[id] — save, make a package from this draft"),
+     ("s-discovery", "Draft: Discover", "…/discovery/[id] — questions, assumptions, proposals"),
+     ("s-package", "Package", "…/packages/[id] — stage line; Plan · Work · Deliveries · History"),
+     ("s-revision", "Revision, plan approval (Gate 1)", "…/revisions/[id] — content, before approval, approve, exports, more"),
+     ("s-submit", "Submit a delivery", "…/deliveries/new — five numbered parts"),
+     ("s-delivery", "Delivery, delivery acceptance (Gate 2)", "…/deliveries/[id] — latest version open, a table per criterion, accept"),
+     ("s-coverage", "Coverage", "…/coverage — a tab of Project"),
+     ("s-capabilities", "Capabilities and releases", "…/capabilities — a tab of Project")]
 for i, l, s in S: N(i, l, "frontend", s, shape="browser")
 N("s-signin", "Sign in with Google", "security", "/auth/signin, /auth/callback, /auth/signout")
 nav = [("s-home", "s-signin", "Sign in"), ("s-signin", "s-home", "signed in"),
        ("s-signin", "s-admin", "first owner"),
-       ("s-home", "s-admin", "Organization administration"), ("s-home", "s-devices", "Workstation connections"),
-       ("s-home", "s-project", "project name / resume item"),
-       ("s-project", "s-draft", "draft title"), ("s-project", "s-discovery", "discovery: intent"),
-       ("s-project", "s-coverage", "Coverage inventory"), ("s-project", "s-capabilities", "Target, accepted and deployed"),
-       ("s-project", "s-package", "package title"), ("s-discovery", "s-draft", "Draft"),
-       ("s-package", "s-revision", "#rev / Create revision"), ("s-package", "s-submit", "Submit a delivery"),
+       ("s-home", "s-admin", "Organization (frame)"), ("s-home", "s-devices", "My workstation (frame)"),
+       ("s-home", "s-project", "project name / queue item"), ("s-home", "s-revision", "Decide on the plan"),
+       ("s-home", "s-delivery", "Decide on the delivery / Assess the delivery"),
+       ("s-project", "s-draft", "Start a draft / draft title"), ("s-draft", "s-discovery", "Discover tab / Start a discovery"),
+       ("s-project", "s-coverage", "Coverage tab"), ("s-project", "s-capabilities", "Capabilities and releases tab"),
+       ("s-project", "s-package", "package title"), ("s-discovery", "s-draft", "Write tab"), ("s-draft", "s-package", "Make a package from this draft"),
+       ("s-package", "s-revision", "#rev / stage line / Create revision"), ("s-package", "s-submit", "Submit a delivery"),
        ("s-package", "s-delivery", "delivery title"), ("s-submit", "s-delivery", "after submit"),
        ("s-delivery", "s-revision", "#rev"), ("s-delivery", "s-submit", "Submit a new version"),
        ("s-capabilities", "s-revision", "title #rev"), ("s-capabilities", "s-delivery", "title vN")]
 for a, b, l in nav: E(a, b, l)
 V("screens", "The 12 screens and how they link", [s[0] for s in S] + ["s-signin"], parent="web-layers",
-  caption="Every screen also links back to Home through the breadcrumb. Depth from Home to a Gate 2: five clicks.",
+  caption="Every signed-in screen has the frame (My work, My workstation, Organization) and a trail by record names. From My work to a waiting gate: one click.",
   containers=[{"id": "c-org", "label": "Organization", "nodeIds": ["s-home", "s-admin", "s-devices", "s-signin"]},
               {"id": "c-proj", "label": "Inside a project",
                "nodeIds": ["s-project", "s-draft", "s-discovery", "s-coverage", "s-capabilities"]},
@@ -167,42 +168,42 @@ def flow(vid, title, steps, parent="screens", caption=None):
 
 flow("j-main", "Journey: from an idea to an accepted delivery", [
     ("jm-start", "Terminator", "A member has an intent"),
-    ("jm-draft", "Process", "Project: create a draft"),
-    ("jm-disc", "Process", "Discovery: answer questions, confirm assumptions"),
+    ("jm-draft", "Process", "Project, Work tab: Start a draft"),
+    ("jm-disc", "Process", "Draft, Discover tab: answer questions, confirm assumptions"),
     ("jm-ai", "Decision", "AI available?", {"yes": "jm-prop", "no": "jm-edit"}),
     ("jm-prop", "Process", "Send AI request, apply the proposal"),
-    ("jm-edit", "ManualInput", "Draft: edit by hand"),
-    ("jm-pkg", "Process", "Project: create a package"),
-    ("jm-rev", "Process", "Package: new revision (spec, criteria, plan, tasks)"),
+    ("jm-edit", "ManualInput", "Draft, Write tab: edit by hand"),
+    ("jm-pkg", "Process", "Draft: Make a package from this draft"),
+    ("jm-rev", "Process", "Package, Plan tab: the new revision, filled from the draft"),
     ("jm-ready", "Process", "Revision: declare contributors, mark ready"),
     ("jm-review", "Decision", "Did the approver contribute?", {"yes": "jm-c11", "no": "jm-g1"}),
     ("jm-c11", "Process", "Another member reviews the exact content"),
-    ("jm-g1", "Decision", "Gate 1: approve?", {"yes": "jm-hand", "no": "jm-rev"}),
-    ("jm-hand", "Document", "Package: export the agent handoff"),
+    ("jm-g1", "Decision", "Plan approval (Gate 1): approve?", {"yes": "jm-hand", "no": "jm-rev"}),
+    ("jm-hand", "Document", "Package, Work tab: export the handoff for a coding agent"),
     ("jm-code", "PredefinedProcess", "Coding and tests, outside SDD"),
     ("jm-submit", "Process", "Submit a delivery: version, runs, evidence"),
     ("jm-assess", "Process", "Evidence reviewer assesses each criterion"),
     ("jm-find", "Decision", "Blocking finding or unmet criterion?", {"yes": "jm-submit", "no": "jm-g2"}),
-    ("jm-g2", "Decision", "Gate 2: accept?", {"yes": "jm-cap", "no": "jm-submit"}),
-    ("jm-cap", "Process", "Capabilities: reconcile, record a release"),
+    ("jm-g2", "Decision", "Delivery acceptance (Gate 2): accept?", {"yes": "jm-cap", "no": "jm-submit"}),
+    ("jm-cap", "Process", "Capabilities and releases: reconcile, record a release"),
     ("jm-end", "Terminator", "Accepted and released"),
-], caption="Nine screens are touched. Each box names the screen first.")
+], caption="Each box names the screen and tab first. Each person starts on My work, where the item waiting on them opens its screen.")
 edges.append({"id": "jm-prop-join", "type": "flow.Flow", "from": "jm-prop", "to": "jm-pkg"})
 edges[:] = [e for e in edges if e["id"] not in ("jm-prop-next", "jm-c11-next")]
 edges.append({"id": "jm-c11-g1", "type": "flow.Flow", "from": "jm-c11", "to": "jm-g1"})
 
 flow("j-ai", "Journey: pairing a workstation and getting an AI proposal", [
     ("ja-start", "Terminator", "A member wants AI help"),
-    ("ja-code", "Process", "Workstation connections: get a pairing code"),
+    ("ja-code", "Process", "My workstation, step 1: get a pairing code"),
     ("ja-pair", "ManualInput", "Terminal: npm run connector -- pair <code>"),
-    ("ja-att", "Process", "Workstation connections: record the attestation"),
+    ("ja-att", "Process", "My workstation, step 3: confirm this workstation (attestation)"),
     ("ja-prof", "Decision", "Profile enabled by S and selected by A?", {"yes": "ja-req", "no": "ja-off"}),
     ("ja-off", "Terminator", "AI unavailable: manual work continues"),
-    ("ja-req", "Process", "Discovery: send AI request to your workstation"),
+    ("ja-req", "Process", "Draft, Discover tab: send AI request to your workstation"),
     ("ja-claim", "Process", "Connector claims the job, calls the local model"),
     ("ja-shape", "Decision", "Result keeps the draft's fields and types?", {"yes": "ja-load", "no": "ja-fail"}),
     ("ja-fail", "Terminator", "Refused as invalid output: nothing stored"),
-    ("ja-load", "Process", "Discovery: load the proposal, apply or discard"),
+    ("ja-load", "Process", "Draft, Discover tab: load the proposal, apply or discard"),
     ("ja-end", "Terminator", "Draft has a new version"),
 ], caption="In 1.0.0 no profile is enabled: no local model passed the evaluation (DEC-238).")
 edges[:] = [e for e in edges if e["id"] not in ("ja-off-next", "ja-fail-next")]

@@ -21,7 +21,7 @@ const SPECIFIC: Record<Runtime, Array<[string, string]>> = {
     ["ollama_host_loopback", "OLLAMA_HOST is unset or bound to 127.0.0.1 (no LAN exposure)."],
     ["not_signed_in_cloud", "Not signed in to Ollama cloud, and no :cloud or -cloud model is present."],
     ["no_api_key", "OLLAMA_API_KEY is not set."],
-    ["context_set_explicitly", "The context length is set explicitly for the evaluated model (num_ctx through the connector's contextLength, or OLLAMA_CONTEXT_LENGTH)."],
+    ["context_set_explicitly", "The context length is set explicitly for the evaluated model, through the connector's contextLength or OLLAMA_CONTEXT_LENGTH."],
   ],
 };
 export const attestationStatements = (runtime: Runtime): Array<[string, string]> => [...COMMON, ...SPECIFIC[runtime]];

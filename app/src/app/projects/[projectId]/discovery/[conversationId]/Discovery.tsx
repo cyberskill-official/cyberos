@@ -156,7 +156,8 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
         </aside>
       )}</div>
       <section aria-labelledby="q-title">
-        <h2 id="q-title">Current question{loaded ? ` (${loaded.remaining_open} open)` : ""}</h2>
+        <h2 id="q-title">Current question</h2>
+        {loaded && <p>{loaded.remaining_open} open.</p>}
         {state === "loading" ? <p>Loading the conversation…</p>
           : state === "failed" ? <p>The conversation is not loaded. <button onClick={() => void loadAgain()}>Load again</button></p>
           : state.question ? (
@@ -167,26 +168,28 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
-          <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue</button></p>
+          <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue the question</button></p>
         {s.region}
       </section>
 
       {loaded && <DiscoveryHistory history={loaded.history} />}
 
       <section aria-labelledby="a-title">
-        <h2 id="a-title">Assumptions (visible)</h2>
+        <h2 id="a-title">Assumptions</h2>
+        <p>Every member sees them.</p>
         <ul>{loaded?.assumptions.map((a) => (
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
-            {a.status === "visible" && <button aria-label={`Confirm: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm</button>}{" "}
-            <button aria-label={`Retract: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract</button></li>))}</ul>
+            {a.status === "visible" && <button aria-label={`Confirm the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm the assumption</button>}{" "}
+            <button aria-label={`Retract the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract the assumption</button></li>))}</ul>
         <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" className="app-w-md" />{" "}
-          <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
+          <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add the assumption</button></p>
       </section>
 
       <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} openJob={openJob} onProposalReady={() => router.refresh()} />
 
       <section aria-labelledby="p-title">
-        <h2 id="p-title">Proposal → draft (version {version})</h2>
+        <h2 id="p-title">Proposal for the draft</h2>
+        <p>The draft is at version {version}.</p>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
         {proposals === null && <p>The proposals could not be loaded, so none is listed here. Reload the page to try again; a proposal you type still applies.</p>}
         {aiProposals.length > 0 && <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiLoaded ? " The box already holds text; clear it to load one." : ""}</p>}
@@ -197,7 +200,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
               <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
                 {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
                 {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
-                <button aria-label={`Discard the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard</button>
+                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard this proposal</button>
                 {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}

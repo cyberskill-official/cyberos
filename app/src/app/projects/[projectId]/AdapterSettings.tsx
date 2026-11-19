@@ -36,8 +36,8 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
       {c.enabled && c.probe?.compatible && <div><small>Compatible with the declared configuration ({c.probe.declaredVersion}); supported {c.probe.supportedRange}.</small></div>}
       {isApprover && <div>
         <input aria-label={`Declared ${NAMES[c.adapter] ?? c.adapter} version`} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="declared tool version" className="app-w-sm" />{" "}
-        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration (new settings version)" : "Enable"}</button>{" "}
-        {c.enabled && <button disabled={busy} onClick={() => void save(false)}>Disable</button>}
+        <button disabled={busy} onClick={() => void save(true)}>{c.enabled ? "Save declaration (new settings version)" : `Enable ${NAMES[c.adapter] ?? c.adapter}`}</button>{" "}
+        {c.enabled && <button disabled={busy} onClick={() => void save(false)}>Disable {NAMES[c.adapter] ?? c.adapter}</button>}
         {c.generation > 0 && others.map((o) => <button key={o.adapterVersion} disabled={busy} onClick={() => void migrate("dry_run", o.adapterVersion)}>Dry-run migration to {o.adapterVersion}</button>)}
         {last?.step === "dry_run" && last.from_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("apply", last.to_version, last.report_sha256)}>Apply dry-run to {last.to_version}</button>}
         {lastApplied?.step === "applied" && lastApplied.to_version === c.adapter_version && <button disabled={busy} onClick={() => void migrate("rollback")}>Roll back to {lastApplied.from_version}</button>}
@@ -49,7 +49,8 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
 
 export function AdapterSettings({ projectId, view: v }: { projectId: string; view: AdaptersView }) {
   return (
-    <Panel title="Toolkit adapters — optional exports, off by default; they never decide anything">
+    <Panel title="Toolkit adapters">
+      <p>Optional exports, off by default; they never decide anything.</p>
       <ul>{v.adapters.map((c) => <Row key={c.adapter} projectId={projectId} c={c} isApprover={v.is_approver} shipped={v.shipped} migrations={v.migrations ?? []} />)}</ul>
       {!v.is_approver && <p><small>Only the designated approver changes adapter settings.</small></p>}
       {v.history.length > 0 && <details><summary>Configuration history ({v.history.length})</summary><ul>{v.history.map((h, i) =>

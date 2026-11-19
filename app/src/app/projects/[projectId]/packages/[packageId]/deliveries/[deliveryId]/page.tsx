@@ -40,12 +40,12 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
           {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
           {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
-        : <p><em>Gate 2 is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
+        : <p><em>Delivery acceptance (Gate 2) is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
           with all deciding checks passing and assessed by someone who is neither a contributor nor the submitter; otherwise the decision records &quot;not applicable&quot;.</em></p>}
       {/* only a named run can be cited (DEC-133): a run that matches the output only by a short or full id is listed below but cannot be */}
       {!decided && gs.generated_units.length > 0 && noNamedRun(gs.runs) && <p>Blocker if generated scope applies: <strong>no regeneration run this version names is recorded for output {outputRef}</strong>
-        {gs.runs.length > 0 && <> (the runs below match it but are not named; Gate 2 cites only a named run, and a new version can name one)</>}.</p>}
+        {gs.runs.length > 0 && <> (the runs below match it but are not named; delivery acceptance (Gate 2) cites only a named run, and a new version can name one)</>}.</p>}
       {/* each run of this output: whether this version names it (DEC-133: only a named run is cited), who recorded it and its scope (AC-29) */}
       {gs.runs.length > 0 && <ul>{gs.runs.map((r) => <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}) for {r.output_commit}, recorded by {r.recorded_by}:{" "}
             {runStanding(r, decided?.run_manifest_id) === "named" ? "named by this version" : runStanding(r, decided?.run_manifest_id) === "cited" ? "cited by the decision"
@@ -73,7 +73,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const provOf = (id: string) => provs.get(id) ?? null;
   // one derived state per version: Gate 2 can still decide it (the latest version, on the current approved revision, undecided)
   const decidableOf = (s: Sub) => s.is_latest && s.is_current_revision && !s.decision;
-  const title = (s: Sub) => `Version ${s.version} — ${s.output_ref}${s.decision ? " — ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`;
+  const title = (s: Sub) => `Version ${s.version} — ${s.output_ref}${s.decision ? " — Delivery acceptance: ACCEPTED (Gate 2)" : ""}${s.is_current_revision ? "" : " — Out of date"}`;
   const latest = v.submissions.find((s) => s.is_latest) ?? v.submissions.at(-1);
   const earlier = v.submissions.filter((s) => s !== latest).sort((a, b) => b.version - a.version);
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
@@ -86,7 +86,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
-          {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
+          {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
@@ -102,8 +102,8 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
               {f.history.length > 0 && <ul>{f.history.map((h) => <li key={h.version}><small>{h.status} by {h.by}: {h.rationale} ({when(h.at)})</small></li>)}</ul>}</li>))}</ul></>}
           {/* blockers are Gate 2 blockers only on a version Gate 2 can still decide; on an accepted or earlier version they stay listed
               as open issues (tombstoned evidence, open findings), never as "no blockers" (REC-AUDIT-005 db-delivery-1#2, #4) */}
-          {decidable ? (s.acceptance_blockers.length > 0 ? <><p><strong>Would block acceptance at Gate 2:</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
-            : <p><strong>No acceptance blockers.</strong> Acceptance is still the approver's explicit Gate 2 decision.</p>)
+          {decidable ? (s.acceptance_blockers.length > 0 ? <><p><strong>Would block delivery acceptance (Gate 2):</strong></p><ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>
+            : <p><strong>No acceptance blockers.</strong> Acceptance is still the project approver's explicit delivery acceptance (Gate 2).</p>)
             : s.acceptance_blockers.length > 0 && <><p><strong>Open issues on this version{s.decision ? " (the acceptance stands)" : " (this version cannot be accepted)"}:</strong></p>
               <ul>{s.acceptance_blockers.map((b, i) => <li key={i}><Plain text={b} /></li>)}</ul></>}
           <GeneratedScopeInfo gs={s.generated_scope} decided={s.decision?.generated_scope ?? null} outputRef={s.output_ref} />
@@ -130,12 +130,12 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
-      <p data-purpose>One delivery, assessed and then accepted at Delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
+      <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
       {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Provenance p={prov} />
       <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
-        : <em>no evidence reviewer is designated — nobody can record assessments until S designates one, so Gate 2 stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
-      <p>Submitted results are records, not acceptance. Acceptance is the approver's Gate 2 on one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
+        : <em>no evidence reviewer is designated — nobody can record assessments until the organization owner designates one, so delivery acceptance (Gate 2) stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
+      <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>
       {/* the latest version open, earlier versions folded with everything they hold (REQ-UI-04) */}
       {latest && <Panel title={`Version ${latest.version}`}><p><strong>{title(latest)}</strong></p>{version(latest)}</Panel>}

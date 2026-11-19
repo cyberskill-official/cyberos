@@ -29,8 +29,8 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await expect(page).toHaveURL(new RegExp(`/revisions/${rev.revision_id}$`));
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1/ })).toBeVisible();
   await page.getByLabel("Gate 1 rationale (one line)").fill("queue walk: criteria testable");
-  await page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ }).click();
-  await expect(page.getByText(/Gate 1 approved\./)).toBeVisible();
+  await page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }).click();
+  await expect(page.getByText(/Plan approval \(Gate 1\): approved/)).toBeVisible();
 
   // the developer: the approved package waits for a delivery, under "in progress", one click to the package
   await harness.signInAs("developer");

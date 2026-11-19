@@ -52,7 +52,7 @@ describe("package and revision screens (PGlite)", () => {
     expect(primaries(html)).toEqual([]);   // readiness blockers remain: nothing the viewer can mark yet
     await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
     html = await revisionPage();
-    expect(primaries(html)).toEqual(["Mark ready for Gate 1"]);
+    expect(primaries(html)).toEqual(["Mark ready for plan approval (Gate 1)"]);
   });
 
   it("a ready revision: the approver's Approve, or another member's Record review, is the primary action", async () => {
@@ -60,7 +60,7 @@ describe("package and revision screens (PGlite)", () => {
     as(U.stephen);
     let html = await revisionPage();
     expect(stageOf(html)?.[0]).toBe("plan-approval");
-    expect(primaries(html)).toEqual([expect.stringMatching(/^Approve this content .* \(Gate 1\)$/)]);
+    expect(primaries(html)).toEqual([expect.stringMatching(/^Approve this plan .* \(Gate 1\)$/)]);
     as(U.demo);
     html = await revisionPage();
     expect(primaries(html)).toEqual(["Record review"]);

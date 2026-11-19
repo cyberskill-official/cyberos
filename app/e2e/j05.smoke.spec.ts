@@ -26,7 +26,7 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await harness.shot(page, "result-form-filled");
   await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Smoke delivery" })).toBeVisible();
-  await expect(page.getByText("Would block acceptance at Gate 2:")).toBeVisible();
+  await expect(page.getByText("Would block delivery acceptance (Gate 2):")).toBeVisible();
   await harness.shot(page, "submitted-with-acceptance-blockers");
   const deliveryUrl = page.url();
 
@@ -59,8 +59,8 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");   // REQ-J03-07
   a = await harness.act(page, page.getByRole("button", { name: "Accept this exact version" }));
-  await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
-  await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at Gate 2.");
+  await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
+  await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at delivery acceptance (Gate 2).");
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
   await harness.shot(page, "accepted-gate2");

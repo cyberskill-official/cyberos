@@ -80,7 +80,8 @@ const SignInPrompt = () => {
 export const Panel = ({ title, children, id }: { title: string; children: ReactNode; id?: string }) => (
   <section className="cs-card app-flat app-panel" id={id}><h2>{title}</h2>{children}</section>
 );
-export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}…</code> : <em>none</em>);
+/** A fingerprint, shown in expandable detail (REQ-UI-05 (4); T-UX01-09): its first twelve characters, the whole one as the title. */
+export const sha = (s?: string | null) => (s ? <details className="app-inline-block"><summary>fingerprint</summary><code title={s}>{s.slice(0, 12)}…</code></details> : <em>none</em>);
 
 // ---- GOD overrides (D-026; spec §13 badge "<decision> — <rule> overridden by GOD <holder> (<time>)"; AC-34: never silent) ----
 export type Override = { id: string; rule_id: string; subject_kind?: string; subject_id?: string; subject_sha256?: string; actor_id: string; actor_email: string; rationale: string; at: string };
@@ -99,7 +100,8 @@ export const OverrideBadge = ({ decision, o }: { decision: string; o: Override |
   </details>) : null;
 /** The recorded overrides of a subject, package or project — actor, time, rule, digest, rationale, count (AC-34). */
 export const OverrideList = ({ overrides, title = "Rule overrides" }: { overrides: Override[]; title?: string }) => (
-  <Panel title={`${title} (${overrides.length}) — recorded, never changed, process rules only`}>
+  <Panel title={title}>
+    <p>{overrides.length} recorded; never changed; process rules only.</p>
     {overrides.length === 0 ? <p>None recorded.</p> : <ul>{overrides.map((o) => <li key={o.id}>
       <strong>{ruleName(o.rule_id)}</strong> overridden by {o.actor_email} at {when(o.at)}
       {o.subject_sha256 ? <> on {sha(o.subject_sha256)}</> : null}

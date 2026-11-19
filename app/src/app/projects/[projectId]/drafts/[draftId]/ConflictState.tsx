@@ -13,11 +13,12 @@ export function ConflictState({ conflict, busy = false, onRetryOnCurrent, onKeep
 }) {
   return (
     <section aria-labelledby="conflict-title" className="app-notice app-notice--warning">
-      <h2 id="conflict-title">Someone saved a newer version while you were editing</h2>
+      <h2 id="conflict-title">A newer version exists</h2>
+      <p>Someone saved a newer version while you were editing.</p>
       <p>Your contribution was kept as a conflict record (base version {conflict.yours.base_version}); the draft is now at version {conflict.current.version}. Nothing was lost.</p>
       <div className="app-cols-2">
-        <article><h3>Current (v{conflict.current.version})</h3><pre>{JSON.stringify(conflict.current.content, null, 2)}</pre></article>
-        <article><h3>Yours (on v{conflict.yours.base_version})</h3><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
+        <article><h3>Current version</h3><p>Version {conflict.current.version}.</p><pre>{JSON.stringify(conflict.current.content, null, 2)}</pre></article>
+        <article><h3>Your text</h3><p>Written on version {conflict.yours.base_version}.</p><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
       </div>
       <p>
         <button disabled={busy} onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}

@@ -11,6 +11,9 @@ export type Term = {
   replaces?: string[];
   /** Other shown forms that contain a replaced word and are allowed (the gates' buttons, the plain name with its number). */
   forms?: string[];
+  /** For a gate: the plain names a replaced number may stand beside (REQ-UI-05 (1)): "Gate 1" is allowed when one of these comes
+   *  just before it in the same sentence, as in "plan approval, Gate 1" or "Delivery acceptance: ACCEPTED (Gate 2)". */
+  beside?: string[];
 };
 
 export const TERMS: Term[] = [
@@ -27,11 +30,11 @@ export const TERMS: Term[] = [
   // changed on screen
   { term: "My work", explain: "What waits on you, what is in progress, and what others recorded on your work.", replaces: ["Where you left off"] },
   { term: "Plan approval (Gate 1)", explain: "The project approver's decision that a revision's plan may be built.", replaces: ["Gate 1"],
-    forms: ["Approve this plan"] },
+    forms: ["Approve this plan"], beside: ["plan approval", "approve this plan"] },
   { term: "Delivery acceptance (Gate 2)", explain: "The project approver's decision that a delivery meets its plan.", replaces: ["Gate 2"],
-    forms: ["Accept this delivery"] },
+    forms: ["Accept this delivery"], beside: ["delivery acceptance", "accept this delivery"] },
   { term: "External work", explain: "Whether work on this package may be handed to people or agents outside the app: allowed or paused.",
-    replaces: ["Authorization"] },
+    replaces: ["Authorization: active", "Authorization: paused", "Authorization history"] },
   { term: "Confirm this workstation (attestation)", explain: "Recording that this workstation runs the connector as set up, so AI work may use it.",
     replaces: ["Attest"] },
   { term: "Fingerprint", explain: "A code computed from a record's exact content; it changes when one character changes.", replaces: ["digest"] },
@@ -42,12 +45,12 @@ export const TERMS: Term[] = [
 ];
 
 /** Button names of one word that are clear on their own (REQ-UI-05 (3)); any other button names its act and its object. */
-export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry"] as const;
+export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry", "Admit"] as const;
 
 /** Values a person must read, copy or compare to act (REQ-UI-05 (4)): an element carrying this attribute may show a digest,
  *  an identifier or a code outside expandable detail. Its value names the case. */
 export const SHOWN_VALUE_ATTR = "data-shown-value";
-export const SHOWN_VALUES = ["pairing code", "command", "stale subject"] as const;
+export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve"] as const;
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordOf = (r: string) => (r === "S" ? /(?<![\w.'’-])S(?![\w'’-])/ : new RegExp(`(?<![\\w-])${esc(r)}s?(?![\\w-])`, "i"));
@@ -58,5 +61,8 @@ export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
   const allowed = terms.flatMap((x) => [x.term, ...(x.forms ?? [])]).filter((f) => replaced.some((r) => wordOf(r).test(f))).sort((a, b) => b.length - a.length);
   let t = text;
   for (const f of allowed) t = t.replace(new RegExp(esc(f), "gi"), " ");
+  // a gate's number beside its plain name, within the same sentence (no full stop between, at most 60 characters)
+  for (const x of terms) for (const r of x.beside ? x.replaces ?? [] : [])
+    for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.]{0,60}?)${esc(r)}`, "gi"), "$1 ");
   return replaced.filter((r) => wordOf(r).test(t));
 }
