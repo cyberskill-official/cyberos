@@ -9,6 +9,8 @@ import type { ReactElement } from "react";
 import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
+// the draft screen's own controls (T-UX01-05: start a discovery, make a package) open the record they create, so they hold a router
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import { GET as draftGet } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 

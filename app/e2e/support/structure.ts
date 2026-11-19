@@ -27,7 +27,7 @@ export async function pageStructure(page: Page): Promise<Structure> {
       frame: !!frame && links.includes("/") && links.includes("/devices") && !!frame.querySelector('form[action="/auth/signout"], [data-sign-out]'),
       trail: entries.map((e) => norm(e.textContent)), trailLinks: entries.every((e) => e.tagName === "A" || e.getAttribute("aria-current") === "page"),
       titles: [...document.querySelectorAll("h1")].filter(visible).map((e) => norm(e.textContent)),
-      purpose: norm(document.querySelector("[data-purpose]")?.textContent ?? ""),
+      purpose: norm([...document.querySelectorAll("[data-purpose]")].find(visible)?.textContent ?? ""),
       primary: [...document.querySelectorAll("[data-primary-action]")].filter(visible).map((e) => ({ name: norm(e.textContent) || norm(e.getAttribute("aria-label")),
         look: e.classList.contains("cs-button") && e.getAttribute("data-variant") === "primary" })),
       sections: [...scope.querySelectorAll("h2")].filter((h) => visible(h) && !h.closest("details")).map((h) => norm(h.textContent)),

@@ -1,4 +1,5 @@
-// The main walk-through (T-UX01-02 measures before the UX round; T-UX01-09 decides; plan §6 row 72, plan §16 "Measures";
+// The main walk-through (T-UX01-02 measured it before the UX round, stored with 133e3772; it now measures the screens of each run, and
+// T-UX01-09 decides; plan §6 row 72, plan §16 "Measures";
 // REQ-UI-07, AC-72): from a first draft to an accepted delivery, three synthetic people — a member, the evidence reviewer and
 // the project approver — each starting on My work and moving only by the screens' own links and buttons. The step counter of
 // e2e/support/steps.ts counts the screen changes and the openings of the package screen; a second page, so the walk is not
@@ -19,7 +20,7 @@ import { pageWording, wordingProblems } from "./support/wording";
 
 const PACKAGE = /^\/projects\/[^/]+\/packages\/[^/]+$/;
 
-test("walk-main before the UX round: first draft to accepted delivery", async ({ page, harness }, info) => {
+test("walk-main first draft to accepted delivery", async ({ page, harness }, info) => {
   test.setTimeout(300_000);   // one journey across three people
   const project = await harness.project("Walk main", ["reviewer", "developer"]);
   await harness.rpc("designate_evidence_reviewer", { p_project: project, p_user: harness.id("reviewer"), p_actor: harness.id("approver"), p_request_id: randomUUID() });
@@ -36,20 +37,17 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
   await startOnMyWork("developer");
   await projectLink(page).click();
   await page.getByPlaceholder("New draft title").fill("Walk draft");
-  await page.getByRole("button", { name: "Create draft" }).click();
-  await page.getByRole("link", { name: "Walk draft", exact: true }).click();
+  await page.getByRole("button", { name: "Start a draft" }).click();   // opens the new draft (T-UX01-05)
   await expect(page.getByRole("heading", { level: 1, name: "Walk draft" })).toBeVisible();
   await page.locator("textarea").fill(JSON.stringify({ intent: "Synthetic walk-through specification (SYNTHETIC).", acceptance_criteria: ["The screen renders.", "The record persists."], plan_tasks: ["Synthetic task"] }, null, 2));
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Saved as version \d+/)).toBeVisible();
   await observe(page, "developer", "draft-saved");
-  await page.getByRole("navigation", { name: "Trail" }).getByRole("link").first().click();   // the project, by its name (T-UX01-03)
+  // T-UX01-05: the package is made from the draft's screen and its new-revision form opens filled from the draft
   await page.getByPlaceholder("New package title").fill("Walk package");
-  await page.getByRole("button", { name: "Create package" }).click();
-  await page.getByRole("link", { name: "Walk package", exact: true }).click();
+  await page.getByRole("button", { name: "Make a package from this draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Walk package" })).toBeVisible();
   await observe(page, "developer", "package-without-revisions");
-  await page.getByRole("button", { name: "Fill the form from draft" }).click();
   await expect(page.getByLabel("Criterion 2 text")).toHaveValue("The record persists.");
   const ids = [await page.getByLabel("Criterion 1 id").inputValue(), await page.getByLabel("Criterion 2 id").inputValue()];
   await page.getByLabel("Criterion 1 deciding check").fill("Playwright smoke");
@@ -141,7 +139,7 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
   expect(now).toEqual(stored);
 
   const result = {
-    task: "T-UX01-02", commit: E2E.commit, measured: "the screens before the UX round",
+    task: "T-UX01-02 counter; T-UX01-09 decides", commit: E2E.commit, measured: "the screens at this commit (the before counts: evidence of 133e3772)",
     limits: { screenChanges: 12, packageOpenings: 2, gateFromQueue: 1, gateBrowsing: 3 },
     screenChanges: walk.count, packageOpenings: walk.openings(PACKAGE),
     gate1: { fromQueue: gate1FromQueue, browsing: gate1Browsing }, gate2: { fromQueue: gate2FromQueue, browsing: gate2Browsing },

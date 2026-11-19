@@ -10,25 +10,23 @@ test("J-02 discover and write", async ({ page, harness }) => {
   await page.goto(`/projects/${project}`);
   await harness.shot(page, "project-home-empty");
 
+  // T-UX01-05: "Start a draft" opens the new draft; a discovery starts on the draft's Discover tab and opens it
   await page.getByPlaceholder("New draft title").fill("Smoke draft");
-  let a = await harness.act(page, page.getByRole("button", { name: "Create draft" }));
-  await expect(page.getByRole("link", { name: "Smoke draft" })).toBeVisible();
-  await harness.focusReturned(page, a, "create draft", 'Draft "Smoke draft" created.');
+  await page.getByRole("button", { name: "Start a draft" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Smoke draft" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Draft" }).getByRole("link", { name: "Discover" }).click();
   await page.getByPlaceholder("Intent").fill("smoke intent");
-  a = await harness.act(page, page.getByRole("button", { name: "Start discovery" }));
-  const discovery = page.getByRole("link", { name: "discovery: smoke intent" });
-  await expect(discovery).toBeVisible();
-  await harness.focusReturned(page, a, "start discovery", "Discovery started.");
+  await page.getByRole("button", { name: "Start a discovery" }).click();
+  await expect(page.getByText("this discovery: smoke intent")).toBeVisible();
   await harness.shot(page, "draft-and-discovery-created");
 
-  await discovery.click();
-  await expect(page.getByRole("heading", { level: 1, name: "Discovery — smoke intent" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Smoke draft" })).toBeVisible();
   await expect(page.getByText("AI assistance unavailable")).toBeVisible();
   await expect(page.getByText("No open question. Queue one below.")).toBeVisible();
   await harness.shot(page, "discovery-ai-unavailable");
 
   await page.getByPlaceholder("Queue a clarification question").fill("Who uses the smoke feature?");
-  a = await harness.act(page, page.getByRole("button", { name: "Queue" }));
+  let a = await harness.act(page, page.getByRole("button", { name: "Queue" }));
   await expect(page.getByText("Who uses the smoke feature?")).toBeVisible();
   await harness.focusReturned(page, a, "queue question", "Question queued.");
   await harness.shot(page, "one-question-on-screen");

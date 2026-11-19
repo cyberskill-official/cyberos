@@ -77,8 +77,8 @@ const SignInPrompt = () => {
   return <><p data-purpose>Sign in to continue.</p>
     <p><a href="/auth/signin" className="cs-button" data-variant="primary" data-primary-action>Sign in with your {name} Google account</a></p></>;
 };
-export const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
-  <section className="cs-card app-flat app-panel"><h2>{title}</h2>{children}</section>
+export const Panel = ({ title, children, id }: { title: string; children: ReactNode; id?: string }) => (
+  <section className="cs-card app-flat app-panel" id={id}><h2>{title}</h2>{children}</section>
 );
 export const sha = (s?: string | null) => (s ? <code title={s}>{s.slice(0, 12)}…</code> : <em>none</em>);
 

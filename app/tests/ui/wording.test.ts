@@ -110,7 +110,6 @@ const EXCEPTIONS: Record<string, number> = {
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/ProjectionsPanel.tsx": 2,
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/RevisionActions.tsx": 18,
   "app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page.tsx": 4,
-  "app/projects/[projectId]/page.tsx": 2,
   "ui/Shell.tsx": 2,
   "ui/TraceView.tsx": 1,
   "ui/attestation.ts": 1,

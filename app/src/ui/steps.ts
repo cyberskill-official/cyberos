@@ -57,6 +57,18 @@ export function stageOf(f: StageFacts): StageStatement {
   return d.assessmentOpen ? at("delivery-review", { screen: "delivery", id: d.id }) : at("delivery-acceptance", { screen: "delivery", id: d.id });
 }
 
+/** The address of a stage's target on the package's screens (the new-revision form and the work are parts of the package screen). */
+export function targetHref(projectId: string, packageId: string, t: Target): string {
+  const base = `/projects/${projectId}/packages/${packageId}`;
+  switch (t.screen) {
+    case "revision": return `${base}/revisions/${t.id}`;
+    case "delivery": return `${base}/deliveries/${t.id}`;
+    case "new-delivery": return `${base}/deliveries/new`;
+    case "new-revision": return `${base}#new-revision`;
+    case "work": return `${base}#work`;
+  }
+}
+
 /** Whether this viewer takes the next step, so the statement carries the link (REQ-UI-03 (5)). */
 export const takesNextStep = (s: StageStatement, viewer: { member: boolean; approver: boolean; evidenceReviewer: boolean; submitter: boolean }) =>
   s.actor === "member" ? viewer.member : s.actor === "project approver" ? viewer.approver : s.actor === "evidence reviewer" ? viewer.evidenceReviewer

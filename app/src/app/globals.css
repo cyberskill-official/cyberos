@@ -61,6 +61,12 @@ th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-a
 .app-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
 .app-crumbs li + li::before { color: var(--muted); content: "›"; margin-inline-end: var(--space-1); }
 .app-crumbs a[aria-current="page"] { color: var(--foreground); text-decoration: none; }
+/* The tabs of a screen: each an address, the current one marked (plan §16). */
+.app-tabs { border-bottom: 1px solid var(--border); margin-bottom: var(--space-4); }
+.app-tabs ul { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
+.app-tabs a { display: inline-block; padding: var(--space-2) 0; }
+.app-tabs a[aria-current="page"] { border-bottom: 2px solid var(--primary); color: var(--foreground); font-weight: 600; text-decoration: none; }
+.app-stage { margin: var(--space-1) 0 var(--space-2); }
 /* A link that is a screen's primary action takes the design system's primary button (plan §16). */
 a.cs-button[data-variant="primary"], a.cs-button[data-variant="primary"]:hover { color: var(--primary-foreground); text-decoration: none; }
 .app-inline { display: inline; }

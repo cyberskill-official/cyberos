@@ -5,7 +5,9 @@ import { aiMissingStep } from "./missing";
 import { OPEN_PROPOSAL_STATUSES, type OpenProposalStatus } from "@/domain/discovery";
 import { Discovery } from "./Discovery";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { Gate, Shell } from "@/ui/Shell";
+import { Tabs, draftTabs } from "@/ui/Tabs";
 import { UUID } from "@/domain/membership";
 import { loadView, trailNames, frameData } from "@/ui/load";
 
@@ -23,6 +25,9 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const drafts = conv.drafts as unknown as { current_version: number; title: string } | { current_version: number; title: string }[] | null;
   const draftRow = Array.isArray(drafts) ? drafts[0] : drafts;
   const version = draftRow?.current_version ?? 0;
+  // the draft's name, the workspace's title (T-UX01-05): its own read under RLS, as the embedded row may carry only the version
+  const { data: draftName } = await db.from("drafts").select("title").eq("id", conv.draft_id as string).maybeSingle();
+  const draftTitle = (draftName?.title as string | undefined) || draftRow?.title || "Untitled draft";
   // AI unavailable is stated with its reason, never a silent fallback (spec section 13 row 1): a pause by the approver with its
   // reason, else no enabled default profile (REC-AUDIT-004 F-055, REC-AUDIT-005 db-gates-2#4). Read after the conversation, so a
   // foreign or missing one stays a 404; a failed profiles read counts as unavailable.
@@ -61,9 +66,11 @@ export default async function DiscoveryPage({ params }: { params: Promise<{ proj
   const selections = selError ? null : (sel ?? []).map((x) => ({ id: x.id as string, refType: x.ref_type as string, refId: x.ref_id as string, sha: x.content_sha256 as string }));
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project },
-      { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: draftRow?.title || "Untitled draft" },
+      { href: `/projects/${projectId}/drafts/${conv.draft_id as string}`, label: draftTitle },
       { href: `/projects/${projectId}/discovery/${conversationId}`, label: conv.intent ? `Discovery: ${conv.intent as string}` : "Discovery" }]}>
-      <h1>Discovery{conv.intent ? ` — ${conv.intent}` : ""}</h1>
+      <h1>{draftTitle}</h1>
+      <Tabs label="Draft" tabs={draftTabs(projectId, conv.draft_id as string, conversationId)} current={`/projects/${projectId}/discovery/${conversationId}`} />
+      <p data-purpose>Write this draft through questions and proposals{conv.intent ? `; this discovery: ${conv.intent as string}` : ""}. <Link href={`/projects/${projectId}/drafts/${conv.draft_id as string}?tab=discover`}>Start another discovery</Link></p>
       <Discovery conversationId={conversationId} draftId={conv.draft_id as string} draftVersion={version} aiState={aiState} missing={missing} pausedReason={settings?.ai_paused ? (settings.paused_reason as string | null) : null} selections={selections} proposals={proposals} openJob={openJob} />
     </Shell>
   );

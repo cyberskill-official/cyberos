@@ -13,8 +13,9 @@ type View = { package: { id: string; project_id: string; title: string; current_
   overrides: Override[]; override_count: number;
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
-export default async function PackagePage({ params }: { params: Promise<{ projectId: string; packageId: string }> }) {
+export default async function PackagePage({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams?: Promise<{ fromDraft?: string | string[] }> }) {
   const { projectId, packageId } = await params;
+  const fd = (await searchParams)?.fromDraft; const fromDraft = typeof fd === "string" ? fd : null;   // arrival from "Make a package from this draft"
   const l = await loadView<View>("package_view", { p_package: packageId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
@@ -41,7 +42,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
       </Panel>
       {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
       {!("data" in pv) && <p>The project&apos;s drafts are unavailable right now.</p>}
-      <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []}
+      <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []} fillFrom={fromDraft}
         revisions={v.revisions.map((r, i) => { const c = contents[i]; return { id: r.id, rev: r.rev, status: r.status, content: "data" in c ? c.data.content : null }; })} />
       <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} />
       <Panel title="Deliveries (submitted results — records, not acceptance)">

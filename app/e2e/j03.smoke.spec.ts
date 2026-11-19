@@ -8,11 +8,10 @@ test("J-03 plan and review", async ({ page, harness }) => {
   const project = await harness.project("J-03 smoke project", ["reviewer"]);
   await harness.signInAs("approver");
   await page.goto(`/projects/${project}`);
+  // T-UX01-05: a package without a draft starts from the Work tab's secondary control and opens the new package
+  await page.locator("summary", { hasText: "Start a package without a draft" }).click();
   await page.getByPlaceholder("New package title").fill("Smoke package");
-  let a = await harness.act(page, page.getByRole("button", { name: "Create package" }));
-  await expect(page.getByRole("link", { name: "Smoke package" })).toBeVisible();
-  await harness.focusReturned(page, a, "create package", 'Package "Smoke package" created.');
-  await page.getByRole("link", { name: "Smoke package" }).click();
+  await page.getByRole("button", { name: "Start a package without a draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Smoke package" })).toBeVisible();
   await expect(page.getByText("Deliveries become possible once a revision passes Gate 1.")).toBeVisible();
   await harness.shot(page, "package-without-revisions");
@@ -40,7 +39,7 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await expect(page.getByText("no contribution declared")).toBeVisible();
   await harness.shot(page, "revision-draft-with-readiness-blocker");
 
-  a = await harness.act(page, page.getByRole("button", { name: "Declare" }));
+  let a = await harness.act(page, page.getByRole("button", { name: "Declare" }));
   await expect(page.getByText(`${PEOPLE.approver.email} — authored`)).toBeVisible();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await harness.focusReturned(page, a, "declare contribution", "Contribution declared.");

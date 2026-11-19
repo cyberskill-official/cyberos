@@ -126,9 +126,10 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await expect(page.getByText("Rule overrides in this package (1)", { exact: false })).toBeVisible();
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-package");
-    await page.goto(`/projects/${project}`);
-    await expect(page.getByText("Rule overrides in this project (1)", { exact: false })).toBeVisible();
+    await page.goto(`/projects/${project}`);   // the badge on the package in the Work tab; the project's overrides under Records (T-UX01-05)
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
+    await page.goto(`/projects/${project}?tab=records`);
+    await expect(page.getByText("Rule overrides in this project (1)", { exact: false })).toBeVisible();
     await harness.shot(page, "override-project-home");
   } finally {
     if (started.god) await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() });
@@ -139,7 +140,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
 test("UI-STATES 6 adapter incompatible", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES adapter project");
   await harness.signInAs("approver");
-  await page.goto(`/projects/${project}`);
+  await page.goto(`/projects/${project}?tab=people`);   // toolkit settings under People and settings (T-UX01-05)
   await page.getByLabel("Declared Spec Kit version").fill("0.0.1");
   const a = await harness.act(page, page.locator("li").filter({ hasText: "Spec Kit" }).getByRole("button", { name: "Enable" }));
   await expect(page.getByText(/Incompatible — declared 0\.0\.1 is outside the supported range/)).toBeVisible();

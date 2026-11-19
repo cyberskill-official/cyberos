@@ -6,7 +6,7 @@
 // List entries the form cannot show (not strings) are kept: an unedited list is written back as it was, an edited one gets them
 // after its edited strings; a list stored as anything but an array is written back as it was while its field stays empty.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { Panel } from "@/ui/Shell";
@@ -68,15 +68,17 @@ export function formToContent(f: RevisionFormState): Record<string, unknown> {
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };
 }
 
-export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial }: {
+export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial, fillFrom = null }: {
   projectId: string; packageId: string; currentApproved: string | null; revisions: Array<{ id: string; rev: number; status: string; content: unknown }>;
   drafts: Array<{ draft_id: string; title: string }>; initial?: RevisionFormState;
+  /** A draft to fill the form from once, on arrival from "Make a package from this draft" (T-UX01-05, REQ-J03-05): the existing fill. */
+  fillFrom?: string | null;
 }) {
   const router = useRouter();
   const contentOf = (id: string) => revisions.find((r) => r.id === id)?.content;
   const [pred, setPred] = useState(currentApproved ?? "");
   const [form, setForm] = useState<RevisionFormState>(initial ?? (currentApproved ? contentToForm(contentOf(currentApproved)) : EMPTY_FORM));
-  const [picked, setDraft] = useState(drafts[0]?.draft_id ?? ""); const draft = selectedDraft(picked, drafts.map((d) => ({ id: d.draft_id })));
+  const [picked, setDraft] = useState(fillFrom && drafts.some((d) => d.draft_id === fillFrom) ? fillFrom : drafts[0]?.draft_id ?? ""); const draft = selectedDraft(picked, drafts.map((d) => ({ id: d.draft_id })));
   const { guard, busy, region, s } = useAction();   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const set = (p: Partial<RevisionFormState>) => setForm((f) => ({ ...f, ...p }));
   const setRow = <K extends "criteria" | "tasks">(k: K, i: number, p: Partial<RevisionFormState[K][number]>) =>
@@ -89,6 +91,9 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
     setForm((f) => draftToForm({ title: r.data.title, ...obj(r.data.current?.content) }, f));
     s.say("Filled from the draft's latest version; review it, then create the revision.");
   });
+  // arriving from the draft's screen: fill once from that draft, as the "Fill the form from draft" button does
+  const filled = useRef(false);
+  useEffect(() => { if (fillFrom && !filled.current && draft === fillFrom) { filled.current = true; void fillFromDraft(); } });   // once, on arrival (the ref guards a second run)
   const create = () => guard(async () => {
     s.begin();
     let content; try { content = formToContent(form); } catch (e) { s.fail((e as Error).message); return; }
@@ -99,7 +104,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   });
   const area = { className: "app-w-full" };
   return (
-    <Panel title="New revision (predecessor = the revision you are editing)">
+    <Panel title="New revision (predecessor = the revision you are editing)" id="new-revision">
       <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
       <p><label>Draft <select value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.length === 0 && <option value="">no drafts</option>}{drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{d.title}</option>)}</select></label>{" "}
         <button onClick={() => void fillFromDraft()} disabled={busy || !draft}>Fill the form from draft</button></p>

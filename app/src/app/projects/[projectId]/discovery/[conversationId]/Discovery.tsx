@@ -163,7 +163,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
           <>
             <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
-            <div><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
+            <div><button className="cs-button" data-variant="primary" data-primary-action onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
