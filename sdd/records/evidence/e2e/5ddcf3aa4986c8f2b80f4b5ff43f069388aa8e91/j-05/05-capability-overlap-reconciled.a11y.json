@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "capability-overlap-reconciled",
+  "screenshot": "05-capability-overlap-reconciled.png",
+  "url": "http://127.0.0.1:3100/projects/e7f32c55-b7c1-4fa6-90e2-136efa7c6929/capabilities",
+  "at": "2026-11-19T23:45:37.914Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "reconcile capability overlap",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Reconciled (v1).",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Reconciled \\(v1\\)\\./",
+      "inLiveRegion": true
+    }
+  ]
+}

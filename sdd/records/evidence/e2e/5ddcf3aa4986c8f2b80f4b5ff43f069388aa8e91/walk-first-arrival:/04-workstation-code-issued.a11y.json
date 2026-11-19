@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "workstation-code-issued",
+  "screenshot": "04-workstation-code-issued.png",
+  "url": "http://127.0.0.1:3100/devices",
+  "at": "2026-11-19T23:46:12.363Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
