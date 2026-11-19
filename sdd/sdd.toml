@@ -149,11 +149,11 @@ approvers = ["zintaen", "cyberskill-demo"]
 
 [roles]
 # The designated approver signs Gate 1 and Gate 2 verdicts (DEC-010); the evidence reviewer is the second person at the
-# gates and approves evidence (C-11, DEC-013, DEC-067). god: holders of the GOD role (D-026) — none: no grant before the
-# GOD-role Gate 2 (DEC-051); "GOD" in Stephen's own words is his approval exemption above (DEC-097), not a grant.
+# gates and approves evidence (C-11, DEC-013, DEC-067). god: holders of the GOD role (D-026) — Stephen Cheng by his own
+# grant as organization owner (DEC-282); his approval exemption above (DEC-097) is a separate thing, not the role.
 approver = "Stephen Cheng"
 evidence_reviewer = "Demo"
-god = []
+god = ["Stephen Cheng"]
 
 [docs]
 # Files carrying the generated status block (sdd_docs.py --write); the check fails when one is missing or stale.
