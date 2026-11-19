@@ -119,7 +119,8 @@ authorized-packages: SDD-UI-01 — DEC-240
 - **SDD-DIST-01 Gate 2 ACCEPTED** by Stephen on sdd-v1.0.0-candidate.3, commit 02ccd185, delivery 7674fc5f (T-DIST01-01 to -09; evidence and C-11 by Demo, DEC-276, blocking 0); not a release, main at 0088 until the cut-over - DEC-277.
 - **T-PORT01-03 Gate 2 evidence and C-11 review** by Demo on digest c2177c51: findings none, blocking 0 - DEC-278.
 - **T-PORT01-03 Gate 2 ACCEPTED** by Stephen on sdd-v1.0.0-candidate.3, commit 02ccd185, delivery c2177c51 (trusted recovery import, 0093 and 0097's part; evidence and C-11 by Demo, DEC-278); not a release, main at 0088 until the cut-over - DEC-279.
-- **1.0.0 before the main cut-over**: DEC-220's order stands after the candidate.3 Gate 2s; the cut-over (main-cutover) comes at SETUP-01 from the signed 1.0.0, its method decided then; Stephen's own pre-1.0.0 work is an item (open: stephen-pre-1-0-0) - DEC-280.
+- **1.0.0 before the main cut-over**: DEC-220's order stands after the candidate.3 Gate 2s; the cut-over (main-cutover) comes at SETUP-01 from the signed 1.0.0, its method decided then; Stephen's own pre-1.0.0 work is an item (listed by DEC-281) - DEC-280.
+- **1.0.0 scope, choice B**: before the frozen candidate, a visual documentation set built with umlimator (documentation tool only, version named by Stephen; open: visual-docs) and a UX round by a new revision through Gate 1 and Gate 2 on @cyberskill/design 3.x, exact version by decision row (open: ux-round-revision); a new frozen candidate follows; after 1.0.0, each by its own baseline revision and Gate 1, none authorized: 1.1 BYOK, 1.2 module core with API and MCP, 1.3 macOS and iOS applications (open: post-1-0-roadmap) - DEC-281.
 - **First Gate 2 evidence and C-11 review** by Demo on digest 231acddf: blocking findings 0 - DEC-204.
 - **Candidate Gate 2 evidence and C-11 review** by Demo on digest a3242b39 (sdd/records/gate2-candidate3-delivery.md, commit 02ccd185, candidate.3): blocking findings 0; it also verifies the REC-AUDIT-005 highs (sm-batch-a-verify, sm-batch-b-verify, sm-h3-verify) - DEC-269.
 - **T-AIPORT01-02 to -04** go to the later Gate 2 with AC-27, not judged at the first - DEC-203.
@@ -217,6 +218,7 @@ authorized-packages: SDD-UI-01 — DEC-240
 | mig-0103-0108-push | Authorize migrations 0103 to 0108 (SDD-STATE-01) for main, with the read-only count of plan §14 first (DEC-066); staging and pilot are at 0108 (PRG-1902, PRG-1907) | PRG-1896 |
 | mig-0102-push | Authorize migration 0102 for main (DEC-066); staging and pilot are at 0102 (PRG-1842, PRG-1851) | PRG-1830 |
 | h2-loaded-rows-check | Before 0102 reaches a database that has 0098: count the Gate 2 decisions a seed load wrote with the revision's digest, and decide how they are treated (the rows are immutable) | PRG-1830 |
+| post-1-0-roadmap | After sdd-v1.0.0: the baseline revision that names 1.1 BYOK AI profiles, 1.2 the module core with API and MCP channels, 1.3 the macOS and iOS applications (DEC-281) | PRG-2125 |
 
 ## 7. Standing prohibitions (no session does these without a new DEC row)
 
