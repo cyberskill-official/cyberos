@@ -73,7 +73,7 @@ export default async function AdminPage(props?: AdminProps) {
       {panel("people", "People", <>
       <section id="admission">
         <Panel title="Admission">
-          <p>{v.pending.length === 1 ? "One person waits" : `${v.pending.length} people wait`} for admission.</p>
+          {v.pending.length > 0 && <p>{v.pending.length === 1 ? "One person waits" : `${v.pending.length} people wait`} for admission.</p>}
           {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
             <AdmissionList primary pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at) }))} />)}
         </Panel>
@@ -144,7 +144,7 @@ export default async function AdminPage(props?: AdminProps) {
       </section>
       <section id="recovery-import">
         <Panel title="Recovery import">
-          <p>One project archive at a time.</p>
+          <p>Imports one project archive.</p>
           <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
             What the archive asserts (decisions, approvals, verdicts, roles) is kept as claims: read-only history that grants nothing.</p>
           {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}

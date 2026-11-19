@@ -54,7 +54,7 @@ describe("the missing step where AI is unavailable (REQ-J01-07 (4))", () => {
   it("for each cause, the step and who takes it; the link is theirs only", () => {
     expect(aiMissingStep({ ai_paused: true }, enabledDefault, viewer)).toEqual({ step: "Resume AI assistance for this project", actor: "project approver", href: "/projects/p1", yours: false });
     expect(aiMissingStep({ ai_paused: true }, enabledDefault, { ...viewer, approver: true })?.yours).toBe(true);
-    expect(aiMissingStep(null, [], viewer)).toEqual({ step: "Enable an AI profile for the organization", actor: "organization owner", href: "/admin", yours: false });
+    expect(aiMissingStep(null, [], viewer)).toEqual({ step: "Enable an AI profile for the organization", actor: "organization owner", href: "/admin?tab=ai#ai-profiles", yours: false });
     expect(aiMissingStep(null, [{ is_default: true, enabled: false }], { ...viewer, owner: true })).toMatchObject({ actor: "organization owner", yours: true });
     expect(aiMissingStep(null, [{ is_default: false, enabled: true }], viewer)).toEqual({ step: "Choose an enabled AI profile as this project's default", actor: "project approver", href: "/projects/p1", yours: false });
   });
