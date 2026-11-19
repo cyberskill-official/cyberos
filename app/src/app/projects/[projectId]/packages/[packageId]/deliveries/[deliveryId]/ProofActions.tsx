@@ -16,7 +16,7 @@ export const proofCall = (runId: string, verdict: string, notes: string, units: 
 
 // Regeneration proof on the delivery page (REQ-J05-08, AC-61; T-STATE01-05): verdict, notes and the generated coverage units the
 // proof covers, beside one run the version names.
-export function ProofActions({ run, generatedUnits }: { run: NamedRun; generatedUnits: string[] }) {
+export function ProofActions({ run, generatedUnits, primary = false }: { run: NamedRun; generatedUnits: string[]; primary?: boolean }) {
   const router = useRouter(); const s = useActionStatus(router);
   const [verdict, setVerdict] = useState("pass"); const [notes, setNotes] = useState(""); const [units, setUnits] = useState<string[]>([]);
   const [busy, setBusy] = useState(false); const intent = useRef<{ key: string; id: string } | null>(null);
@@ -37,7 +37,7 @@ export function ProofActions({ run, generatedUnits }: { run: NamedRun; generated
       <input aria-label={`Proof notes for run ${short}`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="notes" className="app-w-md" />{" "}
       {generatedUnits.length > 0 && <select multiple aria-label={`Generated units the proof of run ${short} covers`} value={units}
         onChange={(e) => setUnits(Array.from(e.target.selectedOptions, (o) => o.value))}>{generatedUnits.map((u) => <option key={u} value={u}>{u}</option>)}</select>}{" "}
-      <button aria-label={`Record proof for run ${short}`} disabled={busy || s.refreshing} onClick={() => void record()}>Record proof</button>
+      <button aria-label={`Record proof for run ${short}`} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy || s.refreshing} onClick={() => void record()}>Record proof</button>
       {s.region}
     </div>
   );

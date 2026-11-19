@@ -1,0 +1,80 @@
+// T-UX01-07 (plan §6 rows 68 and 69; REQ-UI-04, AC-68 and AC-69 on these screens): the delivery shows the package's stage, the latest
+// version open and earlier ones folded, one table per version with each criterion's claim, attachment, assessment and the assess
+// control in its row; the one primary action is the evidence reviewer's next assessment, the approver's acceptance when nothing
+// blocks, or the submitter's new version when blocked; the submit form is in numbered parts with Submit as its primary action.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import type { ReactElement } from "react";
+import { boot, as, state, serverMock } from "../api/_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import DeliveryPage from "@/app/projects/[projectId]/packages/[packageId]/deliveries/[deliveryId]/page";
+import NewDelivery from "@/app/projects/[projectId]/packages/[packageId]/deliveries/new/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
+const q = async (fn: string, args: unknown[]): Promise<any> => (await state.db!.query<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const rid = () => randomUUID();
+const R = "00000000-0000-4000-8000-0000000000e7";
+const content = JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.4", adr_refs: ["ADR-007"],
+  criteria: [{ id: "AC-1", text: "renders", check: "smoke" }, { id: "AC-2", text: "persists", check: "vitest" }], plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1", "AC-2"] }] });
+const primaries = (html: string) => [...html.matchAll(/<(?:button|a)[^>]*data-primary-action="true"[^>]*>([^<]*)</g)].map((m) => m[1]);
+
+describe("delivery and submit screens (PGlite)", () => {
+  let pkg: string; let rev: { revision_id: string; content_sha256: string }; let delivery: string;
+  const page = async () => renderToStaticMarkup(await DeliveryPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, deliveryId: delivery }) }));
+  const submit = (version: string, d: string | null = null) => q("submit_delivery", [pkg, d, "Screens delivery", rev.revision_id, rev.content_sha256, version, null, "tool",
+    JSON.stringify([{ human_id: U.demo, role: "contributor" }]), JSON.stringify([{ criterion_id: "AC-1", result: "pass", summary: "ok" }, { criterion_id: "AC-2", result: "pass", summary: "ok" }]), null, U.demo, rid()]);
+  beforeAll(async () => {
+    await boot();
+    await state.db!.exec(`insert into users (id, email, admitted_at) values ('${R}', 'evidence.reviewer@example.test', now())`);
+    await q("add_member", [state.project, R, U.stephen, rid()]);
+    await q("designate_evidence_reviewer", [state.project, R, U.stephen, rid()]);
+    pkg = (await q("create_package", [state.project, "Delivery screens", U.demo, rid()])).package_id;
+    rev = await q("create_revision", [pkg, null, content, U.demo, rid()]);
+    await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
+    await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
+    delivery = (await submit("commit v1")).delivery_id;
+    await submit("commit v2", delivery);
+  });
+
+  it("the latest version open, the earlier one folded; one table per criterion with the assess control in its row", async () => {
+    as(R);
+    const html = await page();
+    expect(html).toContain("<h2>Version 2</h2>");
+    expect(html).toMatch(/<h2>Earlier versions<\/h2>[\s\S]*<details><summary>Version 1 — commit v1/);
+    expect(html).toContain("<th>Criterion</th><th>Claim</th><th>Attachment</th><th>Assessment</th><th>Assess</th>");
+    for (const c of ["AC-1", "AC-2"]) expect(html).toContain(`>Record the assessment of ${c}</button>`);
+    expect(html).toMatch(/data-stage="delivery-review"><strong>Delivery in review\.<\/strong>/);
+  });
+
+  it("the evidence reviewer's primary action is the next criterion to assess, and moves on as each is assessed", async () => {
+    as(R);
+    const latest = (await q("delivery_view", [delivery, R])).submissions.find((s: { is_latest: boolean }) => s.is_latest);
+    expect(primaries(await page())).toEqual(["Record the assessment of AC-1"]);
+    await q("record_assessment", [latest.id, latest.content_sha256, "AC-1", "satisfied", "fine", R, rid()]);
+    expect(primaries(await page())).toEqual(["Record the assessment of AC-2"]);
+    await q("record_assessment", [latest.id, latest.content_sha256, "AC-2", "satisfied", "fine", R, rid()]);
+    expect(primaries(await page())).toEqual([]);   // nothing left for the evidence reviewer
+  });
+
+  it("with nothing blocking, the approver's acceptance is the primary action; the member who submitted has none", async () => {
+    as(U.stephen);
+    const html = await page();
+    expect(html).toMatch(/data-stage="delivery-acceptance"/);
+    expect(primaries(html)).toEqual(["Accept this exact version"]);
+    as(U.demo);
+    expect(primaries(await page())).toEqual([]);
+  });
+
+  it("the submit form: numbered parts, Submit the delivery as its primary action, the statement that it does not accept", async () => {
+    as(U.demo);
+    const html = renderToStaticMarkup(await NewDelivery({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({}) }));
+    expect([...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1])).toEqual(["1. Delivered version", "2. Runs behind this version", "3. Who is accountable", "4. Evidence per criterion", "5. Note and submit"]);
+    expect(primaries(html)).toEqual(["Submit the delivery"]);
+    expect(html).toContain("Submitting records the delivery; it does not accept it.");
+  });
+});

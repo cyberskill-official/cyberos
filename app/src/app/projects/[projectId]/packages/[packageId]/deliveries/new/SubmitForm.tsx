@@ -95,7 +95,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   }
   return (
     <>
-      <Panel title="Delivered version">
+      {/* the form in numbered parts (T-UX01-07, plan §16), each heading's rule a sentence inside its part (REQ-UI-05 (2)) */}
+      <Panel title="1. Delivered version">
         <p><label>Import result file (sdd-result.json) <input type="file" accept=".json,application/json" onChange={(e) => void importResult(e.target.files?.[0])} /></label>{" "}
           <small>The import fills the form only; nothing is submitted until you press Submit.</small></p>
         <p role="status">{imported}</p>
@@ -105,7 +106,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} className="app-w-md app-mono" /></label></p>
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
-      <Panel title="Runs that produced this version">
+      <Panel title="2. Runs behind this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
           Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
@@ -119,7 +120,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} className="app-w-md app-mono" /></label></p>
         <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>
-      <Panel title="Who is accountable — separate from you as submitter and from the tool">
+      <Panel title="3. Who is accountable">
+        <p>Accountable humans are separate from you as submitter and from the tool.</p>
         {decls.map((d, i) => (
           <p key={i}>
             <select aria-label={`Declaration ${i + 1}: accountable human`} value={d.human_id} onChange={(e) => setD(i, { human_id: e.target.value })}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
@@ -130,7 +132,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         ))}
         <p><button onClick={() => setDecls([...decls, { human_id: actorId, role: "operator", agent_label: "" }])}>Add declaration</button> <small>No contributor = unresolved attribution, which blocks acceptance.</small></p>
       </Panel>
-      <Panel title="Evidence per criterion (your claim; the approver's assessment is separate)">
+      <Panel title="4. Evidence per criterion">
+        <p>This is your claim; the evidence reviewer&apos;s assessment is separate.</p>
         <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment (uploaded and bound to this project)</th><th>performed by, observed at (required with an attachment)</th></tr></thead><tbody>
           {ev.map((e, i) => (
             <tr key={e.criterion_id}>
@@ -152,8 +155,11 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         </tbody></table>
         <p><small>Rows without a summary are not submitted; a criterion without evidence stays listed as a blocker.</small></p>
       </Panel>
-      <Panel title="Note"><textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" /></Panel>
-      <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())}>Submit (records only — does not accept)</button></p>
+      <Panel title="5. Note and submit">
+        <textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" />
+        <p>Submitting records the delivery; it does not accept it.</p>
+        <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())} className="cs-button" data-variant="primary" data-primary-action>Submit the delivery</button></p>
+      </Panel>
       {s.region}
     </>
   );

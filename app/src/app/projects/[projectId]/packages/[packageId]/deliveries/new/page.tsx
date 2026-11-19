@@ -30,7 +30,7 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   return (
     <Shell frame={frame} trail={crumbs}>
       <h1>{existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery"}</h1>
-      <p>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the approver's Gate 2.</p>
+      <p data-purpose>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the approver's Gate 2.</p>
       <SubmitForm projectId={projectId} packageId={packageId} revisionId={r.data.revision.id} revisionSha={r.data.revision.content_sha256}
         criteria={r.data.content.criteria ?? []} members={r.data.members} runs={runs.data} actorId={p.actorId} delivery={existing ? { id: existing.delivery.id, title: existing.delivery.title, nextVersion: (existing.submissions[0]?.version ?? 0) + 1 } : null} />
     </Shell>

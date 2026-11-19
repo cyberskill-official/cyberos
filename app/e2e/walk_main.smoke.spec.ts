@@ -92,7 +92,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
   for (const [i, c] of ids.entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the walk-through`);
   await observe(page, "developer", "submit-form-filled");
-  await page.getByRole("button", { name: "Submit (records only — does not accept)" }).click();
+  await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Walk delivery" })).toBeVisible();
   await observe(page, "developer", "delivery-submitted");
   await harness.shot(page, "delivery-submitted");
@@ -101,9 +101,8 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await startOnMyWork("reviewer");
   await page.getByRole("link", { name: /^Assess the delivery: / }).first().click();
   for (const c of ids) {
-    await page.locator("select").first().selectOption(c);
-    await page.getByPlaceholder("rationale against the evidence").fill(`${c}: the evidence shows it`);
-    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await page.getByLabel(`Rationale for ${c}`).fill(`${c}: the evidence shows it`);   // the assess control in its row (T-UX01-07)
+    await page.getByRole("button", { name: `Record the assessment of ${c}` }).click();
     await expect(page.getByText("Assessment recorded.")).toBeVisible();
     await page.reload();
   }

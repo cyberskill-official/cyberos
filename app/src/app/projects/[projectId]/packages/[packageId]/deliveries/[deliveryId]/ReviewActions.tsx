@@ -5,23 +5,21 @@ import { useAction, type ActionCall } from "@/ui/announce";
 import type { Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
-import { EvidenceLink } from "@/ui/EvidenceLink";
-import { Plain, findingLabel, ruleName } from "@/ui/refusal";
+import { findingLabel, ruleName } from "@/ui/refusal";
 import { gateRules } from "@/domain/god";
 type Finding = { id: string; code: string; status: string };
 /** Per-version generated-scope context from delivery_view (AC-42, migrations 0026 and 0079). */
 export type GeneratedScopeContext = { coverage_version: string; generated_units: string[]; contracts: Array<{ id: string; name: string; version: number; contract_sha256: string }>;
   runs: ScopeRun[] };
-// Assess a criterion (the evidence reviewer only, REQ-ACC-07), raise a finding (any member), resolve or reopen one (the approver or
+// Raise a finding (any member), resolve or reopen one (the approver or
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, attachments, findings, assessmentRefusal, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
-  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; attachments: Array<{ criterion_id: string; object_sha256: string | null }>; findings: Finding[]; assessmentRefusal: string | null; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
+export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
+  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext;
   /** a contributor is declared on this version: attribution, which no override stands in for (C-32; gate2_accept checks it first) */
   attributed: boolean }) {
-  const [criterion, setCriterion] = useState(criteria[0] ?? ""); const [verdict, setVerdict] = useState("satisfied"); const [rationale, setRationale] = useState("");
   const [severity, setSeverity] = useState("blocking"); const [fCriterion, setFCriterion] = useState(""); const [fText, setFText] = useState("");
   // the finding acted on is the one shown: the pick while it is listed, else the first listed (a refresh can change the list)
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState("");
@@ -80,15 +78,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
     : evidence.length ? `${evidence.length} blocker(s) — see above` : "The generated-scope proof would be refused — see above.";
   return (
     <div className="app-divided">
-      {assessmentRefusal ? <div><strong>Assess</strong> — <small><Plain text={assessmentRefusal} /></small></div> : (
-      <p><strong>Assess</strong>{" "}
-        <select aria-label="Criterion to assess" value={criterion} onChange={(e) => setCriterion(e.target.value)}>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
-        <select aria-label="Verdict" value={verdict} onChange={(e) => setVerdict(e.target.value)}><option value="satisfied">satisfied</option><option value="not_satisfied">not satisfied</option></select>{" "}
-        <input aria-label="Assessment rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" className="app-w-md" />{" "}
-        <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", () => setRationale(""))}>Record</button></p>)}
-      {/* the attachments beside each criterion, for the evidence reviewer while assessing (AC-52) */}
-      {!assessmentRefusal && <ul>{criteria.map((c) => { const atts = attachments.filter((e) => e.criterion_id === c && e.object_sha256);
-        return <li key={c}>{c}: {atts.length === 0 ? <em>no attachment</em> : atts.map((e) => <EvidenceLink key={e.object_sha256} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</li>; })}</ul>}
+      {/* assessing moved into each criterion's row (CriterionTable, T-UX01-07), with the attachments beside it */}
       <p><strong>Finding</strong>{" "}
         <select aria-label="Finding severity" value={severity} onChange={(e) => setSeverity(e.target.value)}><option value="blocking">blocking</option><option value="non_blocking">non-blocking</option></select>{" "}
         <select aria-label="Finding criterion" value={fCriterion} onChange={(e) => setFCriterion(e.target.value)}><option value="">(no criterion)</option>{criteria.map((c) => <option key={c}>{c}</option>)}</select>{" "}
@@ -137,7 +127,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
               run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
-          <button disabled={busy || !acceptable} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
+          <button disabled={busy || !acceptable} {...(blockers.length === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
