@@ -1,0 +1,4314 @@
+{
+ "schemaVersion": 2,
+ "title": "CyberOS SDD: what exists today",
+ "root": "overview",
+ "nodes": [
+  {
+   "id": "member",
+   "label": "Member",
+   "kind": "external",
+   "sub": "Signs in with a Google work account",
+   "shape": "person"
+  },
+  {
+   "id": "owner",
+   "label": "Organization owner (S)",
+   "kind": "external",
+   "sub": "Admission, projects, AI catalog",
+   "shape": "person"
+  },
+  {
+   "id": "approver",
+   "label": "Project approver (A)",
+   "kind": "external",
+   "sub": "Gate 1 and Gate 2 verdicts",
+   "shape": "person"
+  },
+  {
+   "id": "operator",
+   "label": "Operator",
+   "kind": "external",
+   "sub": "Installs, upgrades, restores",
+   "shape": "person"
+  },
+  {
+   "id": "web",
+   "label": "SDD web application",
+   "kind": "frontend",
+   "sub": "Next.js on Vercel: 12 screens, 121 API routes",
+   "opensView": "web-layers"
+  },
+  {
+   "id": "supabase",
+   "label": "Supabase project",
+   "kind": "database",
+   "sub": "Postgres, Auth, Storage",
+   "opensView": "data"
+  },
+  {
+   "id": "google",
+   "label": "Google sign-in",
+   "kind": "external",
+   "sub": "Work accounts, one domain"
+  },
+  {
+   "id": "cron",
+   "label": "Vercel Cron",
+   "kind": "queue",
+   "sub": "Export, mirror, health, journal"
+  },
+  {
+   "id": "blob",
+   "label": "Vercel Blob",
+   "kind": "file",
+   "sub": "Exports and attachment mirror"
+  },
+  {
+   "id": "connector",
+   "label": "Workstation connector",
+   "kind": "backend",
+   "sub": "CLI on the member's machine",
+   "shape": "terminal"
+  },
+  {
+   "id": "runtime",
+   "label": "LM Studio / Ollama",
+   "kind": "ai",
+   "sub": "Local model, loopback only"
+  },
+  {
+   "id": "installer",
+   "label": "Installer",
+   "kind": "backend",
+   "sub": "install, upgrade, restore, diagnostics",
+   "shape": "terminal",
+   "opensView": "release"
+  },
+  {
+   "id": "agent",
+   "label": "Coding agent",
+   "kind": "external",
+   "sub": "Claude Code, Cursor, Codex: outside SDD",
+   "shape": "robot"
+  },
+  {
+   "id": "github",
+   "label": "GitHub Actions",
+   "kind": "cloud",
+   "sub": "Gate, review evidence, releases",
+   "opensView": "delivery"
+  },
+  {
+   "id": "kit",
+   "label": "SDD kit and tools",
+   "kind": "file",
+   "sub": "status.py, checks, release builder"
+  },
+  {
+   "id": "l-mw",
+   "label": "middleware.ts",
+   "kind": "security",
+   "sub": "Session refresh, 7-day idle bound, headers"
+  },
+  {
+   "id": "l-ui",
+   "label": "ui",
+   "kind": "frontend",
+   "sub": "Shell, lists, trace, refusal messages"
+  },
+  {
+   "id": "l-pages",
+   "label": "app: pages",
+   "kind": "frontend",
+   "sub": "12 screens",
+   "opensView": "screens"
+  },
+  {
+   "id": "l-api",
+   "label": "app: api/v1",
+   "kind": "backend",
+   "sub": "121 routes in 25 groups"
+  },
+  {
+   "id": "l-domain",
+   "label": "domain",
+   "kind": "backend",
+   "sub": "Typed calls to the transition functions"
+  },
+  {
+   "id": "l-db",
+   "label": "db",
+   "kind": "backend",
+   "sub": "Session client, service-role client"
+  },
+  {
+   "id": "l-adapters",
+   "label": "adapters",
+   "kind": "backend",
+   "sub": "Spec Kit and OpenSpec projections"
+  },
+  {
+   "id": "l-handoff",
+   "label": "handoff",
+   "kind": "backend",
+   "sub": "Agent handoff package, result file"
+  },
+  {
+   "id": "l-ops",
+   "label": "ops",
+   "kind": "backend",
+   "sub": "Health, journal, alerts"
+  },
+  {
+   "id": "l-security",
+   "label": "security",
+   "kind": "security",
+   "sub": "CSP and header policy"
+  },
+  {
+   "id": "l-config",
+   "label": "config",
+   "kind": "file",
+   "sub": "The installation's own values"
+  },
+  {
+   "id": "l-fn",
+   "label": "Transition functions",
+   "kind": "database",
+   "sub": "security definer: identity, membership, version, idempotency"
+  },
+  {
+   "id": "l-rls",
+   "label": "Tables under RLS",
+   "kind": "database",
+   "sub": "111 migrations"
+  },
+  {
+   "id": "s-home",
+   "label": "Home",
+   "kind": "frontend",
+   "sub": "/ — where you left off, your projects",
+   "shape": "browser"
+  },
+  {
+   "id": "s-admin",
+   "label": "Organization administration",
+   "kind": "frontend",
+   "sub": "/admin — S only: 11 panels",
+   "shape": "browser"
+  },
+  {
+   "id": "s-devices",
+   "label": "Workstation connections",
+   "kind": "frontend",
+   "sub": "/devices — pair, attest, revoke",
+   "shape": "browser"
+  },
+  {
+   "id": "s-project",
+   "label": "Project",
+   "kind": "frontend",
+   "sub": "/projects/[id] — drafts, packages, members, AI, adapters",
+   "shape": "browser"
+  },
+  {
+   "id": "s-draft",
+   "label": "Draft",
+   "kind": "frontend",
+   "sub": "…/drafts/[id] — edit, resolve conflicts",
+   "shape": "browser"
+  },
+  {
+   "id": "s-discovery",
+   "label": "Discovery",
+   "kind": "frontend",
+   "sub": "…/discovery/[id] — questions, assumptions, proposals",
+   "shape": "browser"
+  },
+  {
+   "id": "s-package",
+   "label": "Package",
+   "kind": "frontend",
+   "sub": "…/packages/[id] — revisions, deliveries, handoffs: 14 panels",
+   "shape": "browser"
+  },
+  {
+   "id": "s-revision",
+   "label": "Revision and Gate 1",
+   "kind": "frontend",
+   "sub": "…/revisions/[id] — content, review, approve",
+   "shape": "browser"
+  },
+  {
+   "id": "s-submit",
+   "label": "Submit a delivery",
+   "kind": "frontend",
+   "sub": "…/deliveries/new — version, runs, evidence",
+   "shape": "browser"
+  },
+  {
+   "id": "s-delivery",
+   "label": "Delivery and Gate 2",
+   "kind": "frontend",
+   "sub": "…/deliveries/[id] — assess, findings, accept",
+   "shape": "browser"
+  },
+  {
+   "id": "s-coverage",
+   "label": "Coverage inventory",
+   "kind": "frontend",
+   "sub": "…/coverage — Spec-as-Source classes",
+   "shape": "browser"
+  },
+  {
+   "id": "s-capabilities",
+   "label": "Capabilities",
+   "kind": "frontend",
+   "sub": "…/capabilities — target, accepted, deployed",
+   "shape": "browser"
+  },
+  {
+   "id": "s-signin",
+   "label": "Sign in with Google",
+   "kind": "security",
+   "sub": "/auth/signin, /auth/callback, /auth/signout"
+  },
+  {
+   "id": "jm-start",
+   "type": "flow.Terminator",
+   "label": "A member has an intent"
+  },
+  {
+   "id": "jm-draft",
+   "type": "flow.Process",
+   "label": "Project: create a draft"
+  },
+  {
+   "id": "jm-disc",
+   "type": "flow.Process",
+   "label": "Discovery: answer questions, confirm assumptions"
+  },
+  {
+   "id": "jm-ai",
+   "type": "flow.Decision",
+   "label": "AI available?"
+  },
+  {
+   "id": "jm-prop",
+   "type": "flow.Process",
+   "label": "Send AI request, apply the proposal"
+  },
+  {
+   "id": "jm-edit",
+   "type": "flow.ManualInput",
+   "label": "Draft: edit by hand"
+  },
+  {
+   "id": "jm-pkg",
+   "type": "flow.Process",
+   "label": "Project: create a package"
+  },
+  {
+   "id": "jm-rev",
+   "type": "flow.Process",
+   "label": "Package: new revision (spec, criteria, plan, tasks)"
+  },
+  {
+   "id": "jm-ready",
+   "type": "flow.Process",
+   "label": "Revision: declare contributors, mark ready"
+  },
+  {
+   "id": "jm-review",
+   "type": "flow.Decision",
+   "label": "Did the approver contribute?"
+  },
+  {
+   "id": "jm-c11",
+   "type": "flow.Process",
+   "label": "Another member reviews the exact content"
+  },
+  {
+   "id": "jm-g1",
+   "type": "flow.Decision",
+   "label": "Gate 1: approve?"
+  },
+  {
+   "id": "jm-hand",
+   "type": "flow.Document",
+   "label": "Package: export the agent handoff"
+  },
+  {
+   "id": "jm-code",
+   "type": "flow.PredefinedProcess",
+   "label": "Coding and tests, outside SDD"
+  },
+  {
+   "id": "jm-submit",
+   "type": "flow.Process",
+   "label": "Submit a delivery: version, runs, evidence"
+  },
+  {
+   "id": "jm-assess",
+   "type": "flow.Process",
+   "label": "Evidence reviewer assesses each criterion"
+  },
+  {
+   "id": "jm-find",
+   "type": "flow.Decision",
+   "label": "Blocking finding or unmet criterion?"
+  },
+  {
+   "id": "jm-g2",
+   "type": "flow.Decision",
+   "label": "Gate 2: accept?"
+  },
+  {
+   "id": "jm-cap",
+   "type": "flow.Process",
+   "label": "Capabilities: reconcile, record a release"
+  },
+  {
+   "id": "jm-end",
+   "type": "flow.Terminator",
+   "label": "Accepted and released"
+  },
+  {
+   "id": "ja-start",
+   "type": "flow.Terminator",
+   "label": "A member wants AI help"
+  },
+  {
+   "id": "ja-code",
+   "type": "flow.Process",
+   "label": "Workstation connections: get a pairing code"
+  },
+  {
+   "id": "ja-pair",
+   "type": "flow.ManualInput",
+   "label": "Terminal: npm run connector -- pair <code>"
+  },
+  {
+   "id": "ja-att",
+   "type": "flow.Process",
+   "label": "Workstation connections: record the attestation"
+  },
+  {
+   "id": "ja-prof",
+   "type": "flow.Decision",
+   "label": "Profile enabled by S and selected by A?"
+  },
+  {
+   "id": "ja-off",
+   "type": "flow.Terminator",
+   "label": "AI unavailable: manual work continues"
+  },
+  {
+   "id": "ja-req",
+   "type": "flow.Process",
+   "label": "Discovery: send AI request to your workstation"
+  },
+  {
+   "id": "ja-claim",
+   "type": "flow.Process",
+   "label": "Connector claims the job, calls the local model"
+  },
+  {
+   "id": "ja-shape",
+   "type": "flow.Decision",
+   "label": "Result keeps the draft's fields and types?"
+  },
+  {
+   "id": "ja-fail",
+   "type": "flow.Terminator",
+   "label": "Refused as invalid output: nothing stored"
+  },
+  {
+   "id": "ja-load",
+   "type": "flow.Process",
+   "label": "Discovery: load the proposal, apply or discard"
+  },
+  {
+   "id": "ja-end",
+   "type": "flow.Terminator",
+   "label": "Draft has a new version"
+  },
+  {
+   "id": "r-tag",
+   "type": "flow.Terminator",
+   "label": "Stephen pushes tag sdd-vX.Y.Z"
+  },
+  {
+   "id": "r-build",
+   "type": "flow.Process",
+   "label": "build: tests, records check, app build, archive"
+  },
+  {
+   "id": "r-sign",
+   "type": "flow.Process",
+   "label": "sign: release key in the protected environment"
+  },
+  {
+   "id": "r-verify",
+   "type": "flow.Process",
+   "label": "verify: signature against the installer's pinned key"
+  },
+  {
+   "id": "r-arch",
+   "type": "flow.Document",
+   "label": "Signed archive: app, migrations, kit, notes, release.json"
+  },
+  {
+   "id": "r-pre",
+   "type": "flow.Process",
+   "label": "Installer preflight: signature, checksums, configuration"
+  },
+  {
+   "id": "r-mode",
+   "type": "flow.Decision",
+   "label": "Fresh installation?"
+  },
+  {
+   "id": "r-backup",
+   "type": "flow.Process",
+   "label": "Upgrade: backup, maintenance flag on"
+  },
+  {
+   "id": "r-apply",
+   "type": "flow.Process",
+   "label": "Apply migrations (dry run first), first owner"
+  },
+  {
+   "id": "r-check",
+   "type": "flow.Decision",
+   "label": "Checks pass? RLS on, no grant outside the catalog"
+  },
+  {
+   "id": "r-stop",
+   "type": "flow.Terminator",
+   "label": "Stop: old build keeps serving, restore path given"
+  },
+  {
+   "id": "r-deploy",
+   "type": "flow.Process",
+   "label": "Deploy the prebuilt app, flag off"
+  },
+  {
+   "id": "r-report",
+   "type": "flow.Document",
+   "label": "Install or upgrade report"
+  },
+  {
+   "id": "r-end",
+   "type": "flow.Terminator",
+   "label": "Installation running"
+  },
+  {
+   "id": "d-agent",
+   "label": "Coding agent session",
+   "kind": "external",
+   "sub": "Commits on its own branch"
+  },
+  {
+   "id": "d-pr",
+   "label": "Pull request",
+   "kind": "cloud",
+   "sub": "Against impl/first-wave"
+  },
+  {
+   "id": "d-gate",
+   "label": "sdd gate",
+   "kind": "security",
+   "sub": "Governed paths, secrets, tests, records, semgrep"
+  },
+  {
+   "id": "d-rev",
+   "label": "review evidence",
+   "kind": "security",
+   "sub": "Approval rule per author"
+  },
+  {
+   "id": "d-ar",
+   "label": "Independent agent review",
+   "kind": "ai",
+   "sub": "For app/, sdd/tools/, .github/"
+  },
+  {
+   "id": "d-main",
+   "label": "impl/first-wave",
+   "kind": "cloud",
+   "sub": "Merge commits only"
+  },
+  {
+   "id": "d-prev",
+   "label": "cyberos-preview",
+   "kind": "frontend",
+   "sub": "Redeployed on every merge"
+  },
+  {
+   "id": "d-stg",
+   "label": "staging database",
+   "kind": "database",
+   "sub": "Migrations land here first; remote suite"
+  },
+  {
+   "id": "d-pilot",
+   "label": "pilot database",
+   "kind": "database",
+   "sub": "Behind the preview"
+  },
+  {
+   "id": "d-prod",
+   "label": "main database",
+   "kind": "database",
+   "sub": "Schema 0088; waits for the cut-over"
+  },
+  {
+   "id": "t-users",
+   "type": "er.Entity",
+   "label": "users",
+   "members": [
+    {
+     "id": "t-users.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-users.email",
+     "type": "er.Column",
+     "label": "email",
+     "props": {}
+    },
+    {
+     "id": "t-users.admitted_at",
+     "type": "er.Column",
+     "label": "admitted_at",
+     "props": {}
+    },
+    {
+     "id": "t-users.admitted_by",
+     "type": "er.Column",
+     "label": "admitted_by",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-org_admins",
+   "type": "er.Entity",
+   "label": "org_admins",
+   "members": [
+    {
+     "id": "t-org_admins.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-org_admins.effective_from",
+     "type": "er.Column",
+     "label": "effective_from",
+     "props": {}
+    },
+    {
+     "id": "t-org_admins.effective_to",
+     "type": "er.Column",
+     "label": "effective_to",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-god_holders",
+   "type": "er.Entity",
+   "label": "god_holders",
+   "members": [
+    {
+     "id": "t-god_holders.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-god_holders.granted_by",
+     "type": "er.Column",
+     "label": "granted_by",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-god_holders.revoked_by",
+     "type": "er.Column",
+     "label": "revoked_by",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-overrides",
+   "type": "er.Entity",
+   "label": "overrides",
+   "members": [
+    {
+     "id": "t-overrides.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-overrides.rule_id",
+     "type": "er.Column",
+     "label": "rule_id",
+     "props": {}
+    },
+    {
+     "id": "t-overrides.subject_kind",
+     "type": "er.Column",
+     "label": "subject_kind",
+     "props": {}
+    },
+    {
+     "id": "t-overrides.subject_sha256",
+     "type": "er.Column",
+     "label": "subject_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-overrides.actor_id",
+     "type": "er.Column",
+     "label": "actor_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-overrides.rationale",
+     "type": "er.Column",
+     "label": "rationale",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-installation_decisions",
+   "type": "er.Entity",
+   "label": "installation_decisions",
+   "members": [
+    {
+     "id": "t-installation_decisions.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-installation_decisions.method",
+     "type": "er.Column",
+     "label": "method",
+     "props": {}
+    },
+    {
+     "id": "t-installation_decisions.actor_id",
+     "type": "er.Column",
+     "label": "actor_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-installation_decisions.reason",
+     "type": "er.Column",
+     "label": "reason",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-projects",
+   "type": "er.Entity",
+   "label": "projects",
+   "members": [
+    {
+     "id": "t-projects.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-projects.name",
+     "type": "er.Column",
+     "label": "name",
+     "props": {}
+    },
+    {
+     "id": "t-projects.created_by",
+     "type": "er.Column",
+     "label": "created_by",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-memberships",
+   "type": "er.Entity",
+   "label": "memberships",
+   "members": [
+    {
+     "id": "t-memberships.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-memberships.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-memberships.effective_from",
+     "type": "er.Column",
+     "label": "effective_from",
+     "props": {}
+    },
+    {
+     "id": "t-memberships.effective_to",
+     "type": "er.Column",
+     "label": "effective_to",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-approver_assignments",
+   "type": "er.Entity",
+   "label": "approver_assignments",
+   "members": [
+    {
+     "id": "t-approver_assignments.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-approver_assignments.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-approver_assignments.effective_from",
+     "type": "er.Column",
+     "label": "effective_from",
+     "props": {}
+    },
+    {
+     "id": "t-approver_assignments.effective_to",
+     "type": "er.Column",
+     "label": "effective_to",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-evidence_reviewer_designations",
+   "type": "er.Entity",
+   "label": "evidence_reviewer_designations",
+   "members": [
+    {
+     "id": "t-evidence_reviewer_designations.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-evidence_reviewer_designations.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-evidence_reviewer_designations.designated_by",
+     "type": "er.Column",
+     "label": "designated_by",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-drafts",
+   "type": "er.Entity",
+   "label": "drafts",
+   "members": [
+    {
+     "id": "t-drafts.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-drafts.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-drafts.title",
+     "type": "er.Column",
+     "label": "title",
+     "props": {}
+    },
+    {
+     "id": "t-drafts.current_version",
+     "type": "er.Column",
+     "label": "current_version",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-draft_versions",
+   "type": "er.Entity",
+   "label": "draft_versions",
+   "members": [
+    {
+     "id": "t-draft_versions.draft_id",
+     "type": "er.Column",
+     "label": "draft_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-draft_versions.kind",
+     "type": "er.Column",
+     "label": "kind",
+     "props": {}
+    },
+    {
+     "id": "t-draft_versions.version",
+     "type": "er.Column",
+     "label": "version",
+     "props": {}
+    },
+    {
+     "id": "t-draft_versions.base_version",
+     "type": "er.Column",
+     "label": "base_version",
+     "props": {}
+    },
+    {
+     "id": "t-draft_versions.content_sha256",
+     "type": "er.Column",
+     "label": "content_sha256",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-conversations",
+   "type": "er.Entity",
+   "label": "conversations",
+   "members": [
+    {
+     "id": "t-conversations.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-conversations.draft_id",
+     "type": "er.Column",
+     "label": "draft_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-conversations.intent",
+     "type": "er.Column",
+     "label": "intent",
+     "props": {}
+    },
+    {
+     "id": "t-conversations.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-questions",
+   "type": "er.Entity",
+   "label": "questions",
+   "members": [
+    {
+     "id": "t-questions.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-questions.conversation_id",
+     "type": "er.Column",
+     "label": "conversation_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-questions.seq",
+     "type": "er.Column",
+     "label": "seq",
+     "props": {}
+    },
+    {
+     "id": "t-questions.source",
+     "type": "er.Column",
+     "label": "source",
+     "props": {}
+    },
+    {
+     "id": "t-questions.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-answers",
+   "type": "er.Entity",
+   "label": "answers",
+   "members": [
+    {
+     "id": "t-answers.question_id",
+     "type": "er.Column",
+     "label": "question_id",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-assumptions",
+   "type": "er.Entity",
+   "label": "assumptions",
+   "members": [
+    {
+     "id": "t-assumptions.conversation_id",
+     "type": "er.Column",
+     "label": "conversation_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-assumptions.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    },
+    {
+     "id": "t-assumptions.retracted_at",
+     "type": "er.Column",
+     "label": "retracted_at",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-proposals",
+   "type": "er.Entity",
+   "label": "proposals",
+   "members": [
+    {
+     "id": "t-proposals.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-proposals.conversation_id",
+     "type": "er.Column",
+     "label": "conversation_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-proposals.base_version",
+     "type": "er.Column",
+     "label": "base_version",
+     "props": {}
+    },
+    {
+     "id": "t-proposals.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    },
+    {
+     "id": "t-proposals.applied_version",
+     "type": "er.Column",
+     "label": "applied_version",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-context_selections",
+   "type": "er.Entity",
+   "label": "context_selections",
+   "members": [
+    {
+     "id": "t-context_selections.conversation_id",
+     "type": "er.Column",
+     "label": "conversation_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-context_selections.ref_type",
+     "type": "er.Column",
+     "label": "ref_type",
+     "props": {}
+    },
+    {
+     "id": "t-context_selections.content_sha256",
+     "type": "er.Column",
+     "label": "content_sha256",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-packages",
+   "type": "er.Entity",
+   "label": "packages",
+   "members": [
+    {
+     "id": "t-packages.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-packages.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-packages.title",
+     "type": "er.Column",
+     "label": "title",
+     "props": {}
+    },
+    {
+     "id": "t-packages.current_approved_revision",
+     "type": "er.Column",
+     "label": "current_approved_revision",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-package_revisions",
+   "type": "er.Entity",
+   "label": "package_revisions",
+   "members": [
+    {
+     "id": "t-package_revisions.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-package_revisions.package_id",
+     "type": "er.Column",
+     "label": "package_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-package_revisions.rev",
+     "type": "er.Column",
+     "label": "rev",
+     "props": {}
+    },
+    {
+     "id": "t-package_revisions.predecessor_id",
+     "type": "er.Column",
+     "label": "predecessor_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-package_revisions.content_sha256",
+     "type": "er.Column",
+     "label": "content_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-package_revisions.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-contributions",
+   "type": "er.Entity",
+   "label": "contributions",
+   "members": [
+    {
+     "id": "t-contributions.revision_id",
+     "type": "er.Column",
+     "label": "revision_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-contributions.human_id",
+     "type": "er.Column",
+     "label": "human_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-contributions.kind",
+     "type": "er.Column",
+     "label": "kind",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-reviews",
+   "type": "er.Entity",
+   "label": "reviews",
+   "members": [
+    {
+     "id": "t-reviews.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-reviews.revision_id",
+     "type": "er.Column",
+     "label": "revision_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-reviews.reviewer_id",
+     "type": "er.Column",
+     "label": "reviewer_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-reviews.subject_sha256",
+     "type": "er.Column",
+     "label": "subject_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-reviews.blocking_count",
+     "type": "er.Column",
+     "label": "blocking_count",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-authorizations",
+   "type": "er.Entity",
+   "label": "authorizations",
+   "members": [
+    {
+     "id": "t-authorizations.package_id",
+     "type": "er.Column",
+     "label": "package_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-authorizations.state",
+     "type": "er.Column",
+     "label": "state",
+     "props": {}
+    },
+    {
+     "id": "t-authorizations.reason",
+     "type": "er.Column",
+     "label": "reason",
+     "props": {}
+    },
+    {
+     "id": "t-authorizations.seq",
+     "type": "er.Column",
+     "label": "seq",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-decisions",
+   "type": "er.Entity",
+   "label": "decisions",
+   "members": [
+    {
+     "id": "t-decisions.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-decisions.package_id",
+     "type": "er.Column",
+     "label": "package_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-decisions.revision_id",
+     "type": "er.Column",
+     "label": "revision_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-decisions.submission_id",
+     "type": "er.Column",
+     "label": "submission_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-decisions.gate",
+     "type": "er.Column",
+     "label": "gate",
+     "props": {}
+    },
+    {
+     "id": "t-decisions.verdict",
+     "type": "er.Column",
+     "label": "verdict",
+     "props": {}
+    },
+    {
+     "id": "t-decisions.subject_sha256",
+     "type": "er.Column",
+     "label": "subject_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-decisions.override_id",
+     "type": "er.Column",
+     "label": "override_id",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-deliveries",
+   "type": "er.Entity",
+   "label": "deliveries",
+   "members": [
+    {
+     "id": "t-deliveries.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-deliveries.package_id",
+     "type": "er.Column",
+     "label": "package_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-deliveries.title",
+     "type": "er.Column",
+     "label": "title",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-submissions",
+   "type": "er.Entity",
+   "label": "submissions",
+   "members": [
+    {
+     "id": "t-submissions.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-submissions.delivery_id",
+     "type": "er.Column",
+     "label": "delivery_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-submissions.revision_id",
+     "type": "er.Column",
+     "label": "revision_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-submissions.version",
+     "type": "er.Column",
+     "label": "version",
+     "props": {}
+    },
+    {
+     "id": "t-submissions.content_sha256",
+     "type": "er.Column",
+     "label": "content_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-submissions.submitter_id",
+     "type": "er.Column",
+     "label": "submitter_id",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-evidence_items",
+   "type": "er.Entity",
+   "label": "evidence_items",
+   "members": [
+    {
+     "id": "t-evidence_items.submission_id",
+     "type": "er.Column",
+     "label": "submission_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-evidence_items.object_sha256",
+     "type": "er.Column",
+     "label": "object_sha256",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-evidence_items.result",
+     "type": "er.Column",
+     "label": "result",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-assessments",
+   "type": "er.Entity",
+   "label": "assessments",
+   "members": [
+    {
+     "id": "t-assessments.submission_id",
+     "type": "er.Column",
+     "label": "submission_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-assessments.criterion",
+     "type": "er.Column",
+     "label": "criterion",
+     "props": {}
+    },
+    {
+     "id": "t-assessments.verdict",
+     "type": "er.Column",
+     "label": "verdict",
+     "props": {}
+    },
+    {
+     "id": "t-assessments.assessor_id",
+     "type": "er.Column",
+     "label": "assessor_id",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-findings",
+   "type": "er.Entity",
+   "label": "findings",
+   "members": [
+    {
+     "id": "t-findings.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-findings.submission_id",
+     "type": "er.Column",
+     "label": "submission_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-findings.severity",
+     "type": "er.Column",
+     "label": "severity",
+     "props": {}
+    },
+    {
+     "id": "t-findings.criterion_id",
+     "type": "er.Column",
+     "label": "criterion_id",
+     "props": {}
+    },
+    {
+     "id": "t-findings.raised_by",
+     "type": "er.Column",
+     "label": "raised_by",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-finding_resolutions",
+   "type": "er.Entity",
+   "label": "finding_resolutions",
+   "members": [
+    {
+     "id": "t-finding_resolutions.finding_id",
+     "type": "er.Column",
+     "label": "finding_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-finding_resolutions.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    },
+    {
+     "id": "t-finding_resolutions.actor_id",
+     "type": "er.Column",
+     "label": "actor_id",
+     "props": {
+      "foreignKey": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "t-objects",
+   "type": "er.Entity",
+   "label": "objects",
+   "members": [
+    {
+     "id": "t-objects.sha256",
+     "type": "er.Column",
+     "label": "sha256",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-objects.mirror_status",
+     "type": "er.Column",
+     "label": "mirror_status",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-profiles",
+   "type": "er.Entity",
+   "label": "profiles",
+   "members": [
+    {
+     "id": "t-profiles.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-profiles.name",
+     "type": "er.Column",
+     "label": "name",
+     "props": {}
+    },
+    {
+     "id": "t-profiles.runtime",
+     "type": "er.Column",
+     "label": "runtime",
+     "props": {}
+    },
+    {
+     "id": "t-profiles.route_class",
+     "type": "er.Column",
+     "label": "route_class",
+     "props": {}
+    },
+    {
+     "id": "t-profiles.model_id",
+     "type": "er.Column",
+     "label": "model_id",
+     "props": {}
+    },
+    {
+     "id": "t-profiles.paid",
+     "type": "er.Column",
+     "label": "paid",
+     "props": {}
+    },
+    {
+     "id": "t-profiles.enabled",
+     "type": "er.Column",
+     "label": "enabled",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-project_profiles",
+   "type": "er.Entity",
+   "label": "project_profiles",
+   "members": [
+    {
+     "id": "t-project_profiles.project_id",
+     "type": "er.Column",
+     "label": "project_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-project_profiles.profile_id",
+     "type": "er.Column",
+     "label": "profile_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-project_profiles.is_default",
+     "type": "er.Column",
+     "label": "is_default",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-inference_jobs",
+   "type": "er.Entity",
+   "label": "inference_jobs",
+   "members": [
+    {
+     "id": "t-inference_jobs.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-inference_jobs.conversation_id",
+     "type": "er.Column",
+     "label": "conversation_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-inference_jobs.profile_id",
+     "type": "er.Column",
+     "label": "profile_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-inference_jobs.device_id",
+     "type": "er.Column",
+     "label": "device_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-inference_jobs.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    },
+    {
+     "id": "t-inference_jobs.refusal_reason",
+     "type": "er.Column",
+     "label": "refusal_reason",
+     "props": {}
+    },
+    {
+     "id": "t-inference_jobs.lease_until",
+     "type": "er.Column",
+     "label": "lease_until",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-allowance_reservations",
+   "type": "er.Entity",
+   "label": "allowance_reservations",
+   "members": [
+    {
+     "id": "t-allowance_reservations.job_id",
+     "type": "er.Column",
+     "label": "job_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-allowance_reservations.period",
+     "type": "er.Column",
+     "label": "period",
+     "props": {}
+    },
+    {
+     "id": "t-allowance_reservations.amount_usd",
+     "type": "er.Column",
+     "label": "amount_usd",
+     "props": {}
+    },
+    {
+     "id": "t-allowance_reservations.status",
+     "type": "er.Column",
+     "label": "status",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-devices",
+   "type": "er.Entity",
+   "label": "devices",
+   "members": [
+    {
+     "id": "t-devices.id",
+     "type": "er.Column",
+     "label": "id",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-devices.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-devices.name",
+     "type": "er.Column",
+     "label": "name",
+     "props": {}
+    },
+    {
+     "id": "t-devices.token_hash",
+     "type": "er.Column",
+     "label": "token_hash",
+     "props": {}
+    },
+    {
+     "id": "t-devices.revoked_at",
+     "type": "er.Column",
+     "label": "revoked_at",
+     "props": {}
+    },
+    {
+     "id": "t-devices.last_seen_at",
+     "type": "er.Column",
+     "label": "last_seen_at",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-pairing_codes",
+   "type": "er.Entity",
+   "label": "pairing_codes",
+   "members": [
+    {
+     "id": "t-pairing_codes.code",
+     "type": "er.Column",
+     "label": "code",
+     "props": {
+      "primaryKey": true
+     }
+    },
+    {
+     "id": "t-pairing_codes.user_id",
+     "type": "er.Column",
+     "label": "user_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-pairing_codes.expires_at",
+     "type": "er.Column",
+     "label": "expires_at",
+     "props": {}
+    },
+    {
+     "id": "t-pairing_codes.used_at",
+     "type": "er.Column",
+     "label": "used_at",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "t-device_attestations",
+   "type": "er.Entity",
+   "label": "device_attestations",
+   "members": [
+    {
+     "id": "t-device_attestations.device_id",
+     "type": "er.Column",
+     "label": "device_id",
+     "props": {
+      "foreignKey": true
+     }
+    },
+    {
+     "id": "t-device_attestations.runtime",
+     "type": "er.Column",
+     "label": "runtime",
+     "props": {}
+    },
+    {
+     "id": "t-device_attestations.config_sha256",
+     "type": "er.Column",
+     "label": "config_sha256",
+     "props": {}
+    },
+    {
+     "id": "t-device_attestations.expires_at",
+     "type": "er.Column",
+     "label": "expires_at",
+     "props": {}
+    },
+    {
+     "id": "t-device_attestations.superseded_at",
+     "type": "er.Column",
+     "label": "superseded_at",
+     "props": {}
+    },
+    {
+     "id": "t-device_attestations.revoked_at",
+     "type": "er.Column",
+     "label": "revoked_at",
+     "props": {}
+    }
+   ]
+  },
+  {
+   "id": "dg-access",
+   "label": "Organization, access, projects",
+   "kind": "database",
+   "sub": "9 tables",
+   "opensView": "er-access"
+  },
+  {
+   "id": "dg-discovery",
+   "label": "Discovery and drafts",
+   "kind": "database",
+   "sub": "8 tables",
+   "opensView": "er-discovery"
+  },
+  {
+   "id": "dg-gates",
+   "label": "Packages, gates, deliveries",
+   "kind": "database",
+   "sub": "13 tables",
+   "opensView": "er-gates"
+  },
+  {
+   "id": "dg-ai",
+   "label": "AI profiles, jobs, devices",
+   "kind": "database",
+   "sub": "7 tables",
+   "opensView": "er-ai"
+  },
+  {
+   "id": "dg-states",
+   "label": "Records that change state",
+   "kind": "database",
+   "sub": "6 state machines",
+   "opensView": "states"
+  },
+  {
+   "id": "dg-other",
+   "label": "Also in the schema",
+   "kind": "file",
+   "sub": "exports, handoffs, recovery, maintenance, coverage, generation, adapters, releases, journal"
+  },
+  {
+   "id": "sm-revision-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-revision-draft",
+   "type": "uml.State",
+   "label": "Draft"
+  },
+  {
+   "id": "sm-revision-ready",
+   "type": "uml.State",
+   "label": "Ready"
+  },
+  {
+   "id": "sm-revision-approved",
+   "type": "uml.State",
+   "label": "Approved"
+  },
+  {
+   "id": "sm-revision-superseded",
+   "type": "uml.State",
+   "label": "Superseded"
+  },
+  {
+   "id": "sm-job-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-job-queued",
+   "type": "uml.State",
+   "label": "Queued"
+  },
+  {
+   "id": "sm-job-claimed",
+   "type": "uml.State",
+   "label": "Claimed"
+  },
+  {
+   "id": "sm-job-completed",
+   "type": "uml.State",
+   "label": "Completed"
+  },
+  {
+   "id": "sm-job-refused",
+   "type": "uml.State",
+   "label": "Refused"
+  },
+  {
+   "id": "sm-job-failed",
+   "type": "uml.State",
+   "label": "Failed"
+  },
+  {
+   "id": "sm-job-cancelled",
+   "type": "uml.State",
+   "label": "Cancelled"
+  },
+  {
+   "id": "sm-job-expired",
+   "type": "uml.State",
+   "label": "Expired"
+  },
+  {
+   "id": "sm-proposal-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-proposal-proposed",
+   "type": "uml.State",
+   "label": "Proposed"
+  },
+  {
+   "id": "sm-proposal-applied",
+   "type": "uml.State",
+   "label": "Applied"
+  },
+  {
+   "id": "sm-proposal-conflicted",
+   "type": "uml.State",
+   "label": "Conflicted"
+  },
+  {
+   "id": "sm-proposal-discarded",
+   "type": "uml.State",
+   "label": "Discarded"
+  },
+  {
+   "id": "sm-auth-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-auth-active",
+   "type": "uml.State",
+   "label": "Active"
+  },
+  {
+   "id": "sm-auth-paused",
+   "type": "uml.State",
+   "label": "Paused"
+  },
+  {
+   "id": "sm-attest-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-attest-current",
+   "type": "uml.State",
+   "label": "Current"
+  },
+  {
+   "id": "sm-attest-superseded",
+   "type": "uml.State",
+   "label": "Superseded"
+  },
+  {
+   "id": "sm-attest-expired",
+   "type": "uml.State",
+   "label": "Expired"
+  },
+  {
+   "id": "sm-attest-revoked",
+   "type": "uml.State",
+   "label": "Revoked"
+  },
+  {
+   "id": "sm-owner-init",
+   "type": "uml.Pseudostate",
+   "props": {
+    "kind": "initial"
+   }
+  },
+  {
+   "id": "sm-owner-none",
+   "type": "uml.State",
+   "label": "No recovery pending"
+  },
+  {
+   "id": "sm-owner-pending",
+   "type": "uml.State",
+   "label": "Pending (7 days)"
+  },
+  {
+   "id": "sm-owner-moved",
+   "type": "uml.State",
+   "label": "Owner role moved"
+  },
+  {
+   "id": "g-sm-revision",
+   "label": "Package revision",
+   "kind": "database",
+   "sub": "4 states",
+   "opensView": "sm-revision"
+  },
+  {
+   "id": "g-sm-job",
+   "label": "AI request",
+   "kind": "database",
+   "sub": "7 states",
+   "opensView": "sm-job"
+  },
+  {
+   "id": "g-sm-proposal",
+   "label": "Proposal",
+   "kind": "database",
+   "sub": "4 states",
+   "opensView": "sm-proposal"
+  },
+  {
+   "id": "g-sm-auth",
+   "label": "Authorization",
+   "kind": "database",
+   "sub": "2 states",
+   "opensView": "sm-auth"
+  },
+  {
+   "id": "g-sm-attest",
+   "label": "Attestation",
+   "kind": "database",
+   "sub": "4 states, computed",
+   "opensView": "sm-attest"
+  },
+  {
+   "id": "g-sm-owner",
+   "label": "Owner recovery",
+   "kind": "database",
+   "sub": "3 states",
+   "opensView": "sm-owner"
+  },
+  {
+   "id": "g-delivery",
+   "label": "Delivery",
+   "kind": "file",
+   "sub": "No stored state: accepted, changes requested, out of date are computed"
+  },
+  {
+   "id": "jc-main",
+   "label": "Journey: idea to accepted delivery",
+   "kind": "file",
+   "sub": "20 steps over 9 screens",
+   "opensView": "j-main"
+  },
+  {
+   "id": "jc-ai",
+   "label": "Journey: workstation and AI proposal",
+   "kind": "file",
+   "sub": "12 steps",
+   "opensView": "j-ai"
+  }
+ ],
+ "edges": [
+  {
+   "id": "e1",
+   "from": "member",
+   "to": "web",
+   "label": "uses",
+   "weight": 2
+  },
+  {
+   "id": "e2",
+   "from": "owner",
+   "to": "web",
+   "label": "administers"
+  },
+  {
+   "id": "e3",
+   "from": "approver",
+   "to": "web",
+   "label": "decides gates"
+  },
+  {
+   "id": "e4",
+   "from": "web",
+   "to": "google",
+   "label": "sign-in",
+   "kind": "guard"
+  },
+  {
+   "id": "e5",
+   "from": "web",
+   "to": "supabase",
+   "label": "reads under RLS, writes by functions",
+   "kind": "state",
+   "weight": 2
+  },
+  {
+   "id": "e6",
+   "from": "cron",
+   "to": "web",
+   "label": "calls scheduled routes",
+   "kind": "triggers"
+  },
+  {
+   "id": "e7",
+   "from": "web",
+   "to": "blob",
+   "label": "exports and mirror",
+   "kind": "feeds"
+  },
+  {
+   "id": "e8",
+   "from": "connector",
+   "to": "web",
+   "label": "pairs, claims jobs, returns results",
+   "kind": "calls"
+  },
+  {
+   "id": "e9",
+   "from": "connector",
+   "to": "runtime",
+   "label": "inference",
+   "kind": "calls"
+  },
+  {
+   "id": "e10",
+   "from": "web",
+   "to": "agent",
+   "label": "handoff bundle (files)",
+   "kind": "feeds"
+  },
+  {
+   "id": "e11",
+   "from": "agent",
+   "to": "web",
+   "label": "result file, uploaded by a person",
+   "kind": "feeds"
+  },
+  {
+   "id": "e12",
+   "from": "operator",
+   "to": "installer",
+   "label": "runs"
+  },
+  {
+   "id": "e13",
+   "from": "installer",
+   "to": "supabase",
+   "label": "migrations, checks",
+   "kind": "state"
+  },
+  {
+   "id": "e14",
+   "from": "installer",
+   "to": "web",
+   "label": "deploys the built app",
+   "kind": "triggers"
+  },
+  {
+   "id": "e15",
+   "from": "github",
+   "to": "installer",
+   "label": "signed release archive",
+   "kind": "feeds"
+  },
+  {
+   "id": "e16",
+   "from": "kit",
+   "to": "github",
+   "label": "checks run in CI",
+   "kind": "guard"
+  },
+  {
+   "id": "e17",
+   "from": "l-mw",
+   "to": "l-pages",
+   "label": "every request",
+   "kind": "guard"
+  },
+  {
+   "id": "e18",
+   "from": "l-pages",
+   "to": "l-ui",
+   "label": "renders"
+  },
+  {
+   "id": "e19",
+   "from": "l-ui",
+   "to": "l-api",
+   "label": "actions (one request id per intent)"
+  },
+  {
+   "id": "e20",
+   "from": "l-api",
+   "to": "l-domain",
+   "label": "calls"
+  },
+  {
+   "id": "e21",
+   "from": "l-domain",
+   "to": "l-db",
+   "label": "uses"
+  },
+  {
+   "id": "e22",
+   "from": "l-db",
+   "to": "l-fn",
+   "label": "writes",
+   "kind": "state"
+  },
+  {
+   "id": "e23",
+   "from": "l-db",
+   "to": "l-rls",
+   "label": "reads as the user",
+   "kind": "state"
+  },
+  {
+   "id": "e24",
+   "from": "l-fn",
+   "to": "l-rls",
+   "label": "the only writer",
+   "kind": "state"
+  },
+  {
+   "id": "e25",
+   "from": "l-api",
+   "to": "l-adapters",
+   "label": "projections"
+  },
+  {
+   "id": "e26",
+   "from": "l-api",
+   "to": "l-handoff",
+   "label": "handoffs"
+  },
+  {
+   "id": "e27",
+   "from": "l-api",
+   "to": "l-ops",
+   "label": "cron routes"
+  },
+  {
+   "id": "e28",
+   "from": "l-mw",
+   "to": "l-security",
+   "label": "headers",
+   "kind": "guard"
+  },
+  {
+   "id": "e29",
+   "from": "l-domain",
+   "to": "l-config",
+   "label": "reads"
+  },
+  {
+   "id": "e30",
+   "from": "s-home",
+   "to": "s-signin",
+   "label": "Sign in"
+  },
+  {
+   "id": "e31",
+   "from": "s-signin",
+   "to": "s-home",
+   "label": "signed in"
+  },
+  {
+   "id": "e32",
+   "from": "s-signin",
+   "to": "s-admin",
+   "label": "first owner"
+  },
+  {
+   "id": "e33",
+   "from": "s-home",
+   "to": "s-admin",
+   "label": "Organization administration"
+  },
+  {
+   "id": "e34",
+   "from": "s-home",
+   "to": "s-devices",
+   "label": "Workstation connections"
+  },
+  {
+   "id": "e35",
+   "from": "s-home",
+   "to": "s-project",
+   "label": "project name / resume item"
+  },
+  {
+   "id": "e36",
+   "from": "s-project",
+   "to": "s-draft",
+   "label": "draft title"
+  },
+  {
+   "id": "e37",
+   "from": "s-project",
+   "to": "s-discovery",
+   "label": "discovery: intent"
+  },
+  {
+   "id": "e38",
+   "from": "s-project",
+   "to": "s-coverage",
+   "label": "Coverage inventory"
+  },
+  {
+   "id": "e39",
+   "from": "s-project",
+   "to": "s-capabilities",
+   "label": "Target, accepted and deployed"
+  },
+  {
+   "id": "e40",
+   "from": "s-project",
+   "to": "s-package",
+   "label": "package title"
+  },
+  {
+   "id": "e41",
+   "from": "s-discovery",
+   "to": "s-draft",
+   "label": "Draft"
+  },
+  {
+   "id": "e42",
+   "from": "s-package",
+   "to": "s-revision",
+   "label": "#rev / Create revision"
+  },
+  {
+   "id": "e43",
+   "from": "s-package",
+   "to": "s-submit",
+   "label": "Submit a delivery"
+  },
+  {
+   "id": "e44",
+   "from": "s-package",
+   "to": "s-delivery",
+   "label": "delivery title"
+  },
+  {
+   "id": "e45",
+   "from": "s-submit",
+   "to": "s-delivery",
+   "label": "after submit"
+  },
+  {
+   "id": "e46",
+   "from": "s-delivery",
+   "to": "s-revision",
+   "label": "#rev"
+  },
+  {
+   "id": "e47",
+   "from": "s-delivery",
+   "to": "s-submit",
+   "label": "Submit a new version"
+  },
+  {
+   "id": "e48",
+   "from": "s-capabilities",
+   "to": "s-revision",
+   "label": "title #rev"
+  },
+  {
+   "id": "e49",
+   "from": "s-capabilities",
+   "to": "s-delivery",
+   "label": "title vN"
+  },
+  {
+   "id": "jm-start-next",
+   "type": "flow.Flow",
+   "from": "jm-start",
+   "to": "jm-draft"
+  },
+  {
+   "id": "jm-draft-next",
+   "type": "flow.Flow",
+   "from": "jm-draft",
+   "to": "jm-disc"
+  },
+  {
+   "id": "jm-disc-next",
+   "type": "flow.Flow",
+   "from": "jm-disc",
+   "to": "jm-ai"
+  },
+  {
+   "id": "jm-ai-yes",
+   "type": "flow.Flow",
+   "from": "jm-ai",
+   "to": "jm-prop",
+   "label": "yes"
+  },
+  {
+   "id": "jm-ai-no",
+   "type": "flow.Flow",
+   "from": "jm-ai",
+   "to": "jm-edit",
+   "label": "no"
+  },
+  {
+   "id": "jm-edit-next",
+   "type": "flow.Flow",
+   "from": "jm-edit",
+   "to": "jm-pkg"
+  },
+  {
+   "id": "jm-pkg-next",
+   "type": "flow.Flow",
+   "from": "jm-pkg",
+   "to": "jm-rev"
+  },
+  {
+   "id": "jm-rev-next",
+   "type": "flow.Flow",
+   "from": "jm-rev",
+   "to": "jm-ready"
+  },
+  {
+   "id": "jm-ready-next",
+   "type": "flow.Flow",
+   "from": "jm-ready",
+   "to": "jm-review"
+  },
+  {
+   "id": "jm-review-yes",
+   "type": "flow.Flow",
+   "from": "jm-review",
+   "to": "jm-c11",
+   "label": "yes"
+  },
+  {
+   "id": "jm-review-no",
+   "type": "flow.Flow",
+   "from": "jm-review",
+   "to": "jm-g1",
+   "label": "no"
+  },
+  {
+   "id": "jm-g1-yes",
+   "type": "flow.Flow",
+   "from": "jm-g1",
+   "to": "jm-hand",
+   "label": "yes"
+  },
+  {
+   "id": "jm-g1-no",
+   "type": "flow.Flow",
+   "from": "jm-g1",
+   "to": "jm-rev",
+   "label": "no"
+  },
+  {
+   "id": "jm-hand-next",
+   "type": "flow.Flow",
+   "from": "jm-hand",
+   "to": "jm-code"
+  },
+  {
+   "id": "jm-code-next",
+   "type": "flow.Flow",
+   "from": "jm-code",
+   "to": "jm-submit"
+  },
+  {
+   "id": "jm-submit-next",
+   "type": "flow.Flow",
+   "from": "jm-submit",
+   "to": "jm-assess"
+  },
+  {
+   "id": "jm-assess-next",
+   "type": "flow.Flow",
+   "from": "jm-assess",
+   "to": "jm-find"
+  },
+  {
+   "id": "jm-find-yes",
+   "type": "flow.Flow",
+   "from": "jm-find",
+   "to": "jm-submit",
+   "label": "yes"
+  },
+  {
+   "id": "jm-find-no",
+   "type": "flow.Flow",
+   "from": "jm-find",
+   "to": "jm-g2",
+   "label": "no"
+  },
+  {
+   "id": "jm-g2-yes",
+   "type": "flow.Flow",
+   "from": "jm-g2",
+   "to": "jm-cap",
+   "label": "yes"
+  },
+  {
+   "id": "jm-g2-no",
+   "type": "flow.Flow",
+   "from": "jm-g2",
+   "to": "jm-submit",
+   "label": "no"
+  },
+  {
+   "id": "jm-cap-next",
+   "type": "flow.Flow",
+   "from": "jm-cap",
+   "to": "jm-end"
+  },
+  {
+   "id": "jm-prop-join",
+   "type": "flow.Flow",
+   "from": "jm-prop",
+   "to": "jm-pkg"
+  },
+  {
+   "id": "jm-c11-g1",
+   "type": "flow.Flow",
+   "from": "jm-c11",
+   "to": "jm-g1"
+  },
+  {
+   "id": "ja-start-next",
+   "type": "flow.Flow",
+   "from": "ja-start",
+   "to": "ja-code"
+  },
+  {
+   "id": "ja-code-next",
+   "type": "flow.Flow",
+   "from": "ja-code",
+   "to": "ja-pair"
+  },
+  {
+   "id": "ja-pair-next",
+   "type": "flow.Flow",
+   "from": "ja-pair",
+   "to": "ja-att"
+  },
+  {
+   "id": "ja-att-next",
+   "type": "flow.Flow",
+   "from": "ja-att",
+   "to": "ja-prof"
+  },
+  {
+   "id": "ja-prof-yes",
+   "type": "flow.Flow",
+   "from": "ja-prof",
+   "to": "ja-req",
+   "label": "yes"
+  },
+  {
+   "id": "ja-prof-no",
+   "type": "flow.Flow",
+   "from": "ja-prof",
+   "to": "ja-off",
+   "label": "no"
+  },
+  {
+   "id": "ja-req-next",
+   "type": "flow.Flow",
+   "from": "ja-req",
+   "to": "ja-claim"
+  },
+  {
+   "id": "ja-claim-next",
+   "type": "flow.Flow",
+   "from": "ja-claim",
+   "to": "ja-shape"
+  },
+  {
+   "id": "ja-shape-yes",
+   "type": "flow.Flow",
+   "from": "ja-shape",
+   "to": "ja-load",
+   "label": "yes"
+  },
+  {
+   "id": "ja-shape-no",
+   "type": "flow.Flow",
+   "from": "ja-shape",
+   "to": "ja-fail",
+   "label": "no"
+  },
+  {
+   "id": "ja-load-next",
+   "type": "flow.Flow",
+   "from": "ja-load",
+   "to": "ja-end"
+  },
+  {
+   "id": "r-tag-next",
+   "type": "flow.Flow",
+   "from": "r-tag",
+   "to": "r-build"
+  },
+  {
+   "id": "r-build-next",
+   "type": "flow.Flow",
+   "from": "r-build",
+   "to": "r-sign"
+  },
+  {
+   "id": "r-sign-next",
+   "type": "flow.Flow",
+   "from": "r-sign",
+   "to": "r-verify"
+  },
+  {
+   "id": "r-verify-next",
+   "type": "flow.Flow",
+   "from": "r-verify",
+   "to": "r-arch"
+  },
+  {
+   "id": "r-arch-next",
+   "type": "flow.Flow",
+   "from": "r-arch",
+   "to": "r-pre"
+  },
+  {
+   "id": "r-pre-next",
+   "type": "flow.Flow",
+   "from": "r-pre",
+   "to": "r-mode"
+  },
+  {
+   "id": "r-mode-yes",
+   "type": "flow.Flow",
+   "from": "r-mode",
+   "to": "r-apply",
+   "label": "yes"
+  },
+  {
+   "id": "r-mode-no",
+   "type": "flow.Flow",
+   "from": "r-mode",
+   "to": "r-backup",
+   "label": "no"
+  },
+  {
+   "id": "r-apply-next",
+   "type": "flow.Flow",
+   "from": "r-apply",
+   "to": "r-check"
+  },
+  {
+   "id": "r-check-yes",
+   "type": "flow.Flow",
+   "from": "r-check",
+   "to": "r-deploy",
+   "label": "yes"
+  },
+  {
+   "id": "r-check-no",
+   "type": "flow.Flow",
+   "from": "r-check",
+   "to": "r-stop",
+   "label": "no"
+  },
+  {
+   "id": "r-deploy-next",
+   "type": "flow.Flow",
+   "from": "r-deploy",
+   "to": "r-report"
+  },
+  {
+   "id": "r-report-next",
+   "type": "flow.Flow",
+   "from": "r-report",
+   "to": "r-end"
+  },
+  {
+   "id": "r-backup-apply",
+   "type": "flow.Flow",
+   "from": "r-backup",
+   "to": "r-apply"
+  },
+  {
+   "id": "e50",
+   "from": "d-agent",
+   "to": "d-pr",
+   "label": "pushes, opens",
+   "step": 1
+  },
+  {
+   "id": "e51",
+   "from": "d-pr",
+   "to": "d-gate",
+   "label": "required check",
+   "kind": "guard",
+   "step": 2
+  },
+  {
+   "id": "e52",
+   "from": "d-pr",
+   "to": "d-rev",
+   "label": "required check",
+   "kind": "guard",
+   "step": 2
+  },
+  {
+   "id": "e53",
+   "from": "d-ar",
+   "to": "d-pr",
+   "label": "findings, never approval",
+   "kind": "feeds",
+   "step": 3
+  },
+  {
+   "id": "e54",
+   "from": "d-pr",
+   "to": "d-main",
+   "label": "merge on green",
+   "step": 4
+  },
+  {
+   "id": "e55",
+   "from": "d-main",
+   "to": "d-prev",
+   "label": "deploys",
+   "kind": "triggers",
+   "step": 5
+  },
+  {
+   "id": "e56",
+   "from": "d-main",
+   "to": "d-stg",
+   "label": "migrations",
+   "kind": "state",
+   "step": 5
+  },
+  {
+   "id": "e57",
+   "from": "d-stg",
+   "to": "d-pilot",
+   "label": "after the suite passes",
+   "kind": "state",
+   "step": 6
+  },
+  {
+   "id": "e58",
+   "from": "d-pilot",
+   "to": "d-prod",
+   "label": "per-push authorization",
+   "kind": "state",
+   "step": 7
+  },
+  {
+   "id": "r-users-org_admins-is_owner",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-org_admins",
+   "label": "is owner",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-god_holders-holds_GOD",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-god_holders",
+   "label": "holds GOD",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-overrides-records",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-overrides",
+   "label": "records",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-installation_decisions-acts_in",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-installation_decisions",
+   "label": "acts in",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-memberships-is_member",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-memberships",
+   "label": "is member",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-projects-memberships-has",
+   "type": "er.Relationship",
+   "from": "t-projects",
+   "to": "t-memberships",
+   "label": "has",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-projects-approver_assignments-has_approver",
+   "type": "er.Relationship",
+   "from": "t-projects",
+   "to": "t-approver_assignments",
+   "label": "has approver",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-approver_assignments-approves",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-approver_assignments",
+   "label": "approves",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-projects-evidence_reviewer_designations-has_reviewer",
+   "type": "er.Relationship",
+   "from": "t-projects",
+   "to": "t-evidence_reviewer_designations",
+   "label": "has reviewer",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-users-evidence_reviewer_designations-reviews",
+   "type": "er.Relationship",
+   "from": "t-users",
+   "to": "t-evidence_reviewer_designations",
+   "label": "reviews",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-drafts-draft_versions-has_versions",
+   "type": "er.Relationship",
+   "from": "t-drafts",
+   "to": "t-draft_versions",
+   "label": "has versions",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-drafts-conversations-discussed_in",
+   "type": "er.Relationship",
+   "from": "t-drafts",
+   "to": "t-conversations",
+   "label": "discussed in",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-conversations-questions-asks",
+   "type": "er.Relationship",
+   "from": "t-conversations",
+   "to": "t-questions",
+   "label": "asks",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-questions-answers-answered_by",
+   "type": "er.Relationship",
+   "from": "t-questions",
+   "to": "t-answers",
+   "label": "answered by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-conversations-assumptions-records",
+   "type": "er.Relationship",
+   "from": "t-conversations",
+   "to": "t-assumptions",
+   "label": "records",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-conversations-proposals-yields",
+   "type": "er.Relationship",
+   "from": "t-conversations",
+   "to": "t-proposals",
+   "label": "yields",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-conversations-context_selections-uses",
+   "type": "er.Relationship",
+   "from": "t-conversations",
+   "to": "t-context_selections",
+   "label": "uses",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-packages-package_revisions-has_revisions",
+   "type": "er.Relationship",
+   "from": "t-packages",
+   "to": "t-package_revisions",
+   "label": "has revisions",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-package_revisions-contributions-credits",
+   "type": "er.Relationship",
+   "from": "t-package_revisions",
+   "to": "t-contributions",
+   "label": "credits",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-package_revisions-reviews-reviewed_by",
+   "type": "er.Relationship",
+   "from": "t-package_revisions",
+   "to": "t-reviews",
+   "label": "reviewed by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-packages-authorizations-authorized_by",
+   "type": "er.Relationship",
+   "from": "t-packages",
+   "to": "t-authorizations",
+   "label": "authorized by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-package_revisions-decisions-Gate_1_on",
+   "type": "er.Relationship",
+   "from": "t-package_revisions",
+   "to": "t-decisions",
+   "label": "Gate 1 on",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-packages-deliveries-delivered_by",
+   "type": "er.Relationship",
+   "from": "t-packages",
+   "to": "t-deliveries",
+   "label": "delivered by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-deliveries-submissions-has_versions",
+   "type": "er.Relationship",
+   "from": "t-deliveries",
+   "to": "t-submissions",
+   "label": "has versions",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-package_revisions-submissions-answered_by",
+   "type": "er.Relationship",
+   "from": "t-package_revisions",
+   "to": "t-submissions",
+   "label": "answered by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-submissions-decisions-Gate_2_on",
+   "type": "er.Relationship",
+   "from": "t-submissions",
+   "to": "t-decisions",
+   "label": "Gate 2 on",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-submissions-evidence_items-carries",
+   "type": "er.Relationship",
+   "from": "t-submissions",
+   "to": "t-evidence_items",
+   "label": "carries",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-objects-evidence_items-stores",
+   "type": "er.Relationship",
+   "from": "t-objects",
+   "to": "t-evidence_items",
+   "label": "stores",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-submissions-assessments-assessed_by",
+   "type": "er.Relationship",
+   "from": "t-submissions",
+   "to": "t-assessments",
+   "label": "assessed by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-submissions-findings-raises",
+   "type": "er.Relationship",
+   "from": "t-submissions",
+   "to": "t-findings",
+   "label": "raises",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-findings-finding_resolutions-resolved_by",
+   "type": "er.Relationship",
+   "from": "t-findings",
+   "to": "t-finding_resolutions",
+   "label": "resolved by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-profiles-project_profiles-selected_in",
+   "type": "er.Relationship",
+   "from": "t-profiles",
+   "to": "t-project_profiles",
+   "label": "selected in",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-profiles-inference_jobs-runs",
+   "type": "er.Relationship",
+   "from": "t-profiles",
+   "to": "t-inference_jobs",
+   "label": "runs",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-devices-inference_jobs-claims",
+   "type": "er.Relationship",
+   "from": "t-devices",
+   "to": "t-inference_jobs",
+   "label": "claims",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-inference_jobs-allowance_reservations-reserves",
+   "type": "er.Relationship",
+   "from": "t-inference_jobs",
+   "to": "t-allowance_reservations",
+   "label": "reserves",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "r-devices-device_attestations-attested_by",
+   "type": "er.Relationship",
+   "from": "t-devices",
+   "to": "t-device_attestations",
+   "label": "attested by",
+   "props": {
+    "identifying": false,
+    "ends": {
+     "from": {
+      "multiplicity": "1"
+     },
+     "to": {
+      "multiplicity": "0..*"
+     }
+    }
+   }
+  },
+  {
+   "id": "e59",
+   "from": "dg-access",
+   "to": "dg-discovery",
+   "label": "project owns drafts",
+   "kind": "state"
+  },
+  {
+   "id": "e60",
+   "from": "dg-discovery",
+   "to": "dg-gates",
+   "label": "draft fills a revision",
+   "kind": "feeds"
+  },
+  {
+   "id": "e61",
+   "from": "dg-discovery",
+   "to": "dg-ai",
+   "label": "conversation requests AI",
+   "kind": "calls"
+  },
+  {
+   "id": "e62",
+   "from": "dg-access",
+   "to": "dg-gates",
+   "label": "approver decides",
+   "kind": "guard"
+  },
+  {
+   "id": "sm-revision-t0",
+   "type": "uml.Transition",
+   "from": "sm-revision-init",
+   "to": "sm-revision-draft",
+   "props": {
+    "trigger": "create revision"
+   }
+  },
+  {
+   "id": "sm-revision-t1",
+   "type": "uml.Transition",
+   "from": "sm-revision-draft",
+   "to": "sm-revision-ready",
+   "props": {
+    "trigger": "mark ready"
+   }
+  },
+  {
+   "id": "sm-revision-t2",
+   "type": "uml.Transition",
+   "from": "sm-revision-ready",
+   "to": "sm-revision-approved",
+   "props": {
+    "trigger": "Gate 1 approve"
+   }
+  },
+  {
+   "id": "sm-revision-t3",
+   "type": "uml.Transition",
+   "from": "sm-revision-approved",
+   "to": "sm-revision-superseded",
+   "props": {
+    "trigger": "a later revision is approved"
+   }
+  },
+  {
+   "id": "sm-job-t0",
+   "type": "uml.Transition",
+   "from": "sm-job-init",
+   "to": "sm-job-queued",
+   "props": {
+    "trigger": "send request"
+   }
+  },
+  {
+   "id": "sm-job-t1",
+   "type": "uml.Transition",
+   "from": "sm-job-init",
+   "to": "sm-job-refused",
+   "props": {
+    "trigger": "paused, no profile, or cap"
+   }
+  },
+  {
+   "id": "sm-job-t2",
+   "type": "uml.Transition",
+   "from": "sm-job-queued",
+   "to": "sm-job-claimed",
+   "props": {
+    "trigger": "connector claims (60 s lease)"
+   }
+  },
+  {
+   "id": "sm-job-t3",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-queued",
+   "props": {
+    "trigger": "lease lapses"
+   }
+  },
+  {
+   "id": "sm-job-t4",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-completed",
+   "props": {
+    "trigger": "result stored as a proposal"
+   }
+  },
+  {
+   "id": "sm-job-t5",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-refused",
+   "props": {
+    "trigger": "conditions no longer hold"
+   }
+  },
+  {
+   "id": "sm-job-t6",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-failed",
+   "props": {
+    "trigger": "connector reports failure"
+   }
+  },
+  {
+   "id": "sm-job-t7",
+   "type": "uml.Transition",
+   "from": "sm-job-queued",
+   "to": "sm-job-cancelled",
+   "props": {
+    "trigger": "member cancels"
+   }
+  },
+  {
+   "id": "sm-job-t8",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-cancelled",
+   "props": {
+    "trigger": "member cancels"
+   }
+  },
+  {
+   "id": "sm-job-t9",
+   "type": "uml.Transition",
+   "from": "sm-job-queued",
+   "to": "sm-job-expired",
+   "props": {
+    "trigger": "deadline passes"
+   }
+  },
+  {
+   "id": "sm-job-t10",
+   "type": "uml.Transition",
+   "from": "sm-job-claimed",
+   "to": "sm-job-expired",
+   "props": {
+    "trigger": "deadline passes"
+   }
+  },
+  {
+   "id": "sm-job-t11",
+   "type": "uml.Transition",
+   "from": "sm-job-queued",
+   "to": "sm-job-refused",
+   "props": {
+    "trigger": "paused or profile removed"
+   }
+  },
+  {
+   "id": "sm-proposal-t0",
+   "type": "uml.Transition",
+   "from": "sm-proposal-init",
+   "to": "sm-proposal-proposed",
+   "props": {
+    "trigger": "AI result or a member's proposal"
+   }
+  },
+  {
+   "id": "sm-proposal-t1",
+   "type": "uml.Transition",
+   "from": "sm-proposal-proposed",
+   "to": "sm-proposal-applied",
+   "props": {
+    "trigger": "apply"
+   }
+  },
+  {
+   "id": "sm-proposal-t2",
+   "type": "uml.Transition",
+   "from": "sm-proposal-proposed",
+   "to": "sm-proposal-conflicted",
+   "props": {
+    "trigger": "apply on a changed draft"
+   }
+  },
+  {
+   "id": "sm-proposal-t3",
+   "type": "uml.Transition",
+   "from": "sm-proposal-proposed",
+   "to": "sm-proposal-discarded",
+   "props": {
+    "trigger": "discard"
+   }
+  },
+  {
+   "id": "sm-proposal-t4",
+   "type": "uml.Transition",
+   "from": "sm-proposal-conflicted",
+   "to": "sm-proposal-discarded",
+   "props": {
+    "trigger": "discard"
+   }
+  },
+  {
+   "id": "sm-auth-t0",
+   "type": "uml.Transition",
+   "from": "sm-auth-init",
+   "to": "sm-auth-active",
+   "props": {
+    "trigger": "Gate 1 approve"
+   }
+  },
+  {
+   "id": "sm-auth-t1",
+   "type": "uml.Transition",
+   "from": "sm-auth-active",
+   "to": "sm-auth-paused",
+   "props": {
+    "trigger": "approver pauses, with a reason"
+   }
+  },
+  {
+   "id": "sm-auth-t2",
+   "type": "uml.Transition",
+   "from": "sm-auth-paused",
+   "to": "sm-auth-active",
+   "props": {
+    "trigger": "approver resumes"
+   }
+  },
+  {
+   "id": "sm-attest-t0",
+   "type": "uml.Transition",
+   "from": "sm-attest-init",
+   "to": "sm-attest-current",
+   "props": {
+    "trigger": "record attestation"
+   }
+  },
+  {
+   "id": "sm-attest-t1",
+   "type": "uml.Transition",
+   "from": "sm-attest-current",
+   "to": "sm-attest-superseded",
+   "props": {
+    "trigger": "a new attestation for the device"
+   }
+  },
+  {
+   "id": "sm-attest-t2",
+   "type": "uml.Transition",
+   "from": "sm-attest-current",
+   "to": "sm-attest-expired",
+   "props": {
+    "trigger": "30 days pass"
+   }
+  },
+  {
+   "id": "sm-attest-t3",
+   "type": "uml.Transition",
+   "from": "sm-attest-current",
+   "to": "sm-attest-revoked",
+   "props": {
+    "trigger": "owner or S revokes"
+   }
+  },
+  {
+   "id": "sm-owner-t0",
+   "type": "uml.Transition",
+   "from": "sm-owner-init",
+   "to": "sm-owner-none",
+   "props": {
+    "trigger": "first owner signs in"
+   }
+  },
+  {
+   "id": "sm-owner-t1",
+   "type": "uml.Transition",
+   "from": "sm-owner-none",
+   "to": "sm-owner-pending",
+   "props": {
+    "trigger": "installer: recover-owner"
+   }
+  },
+  {
+   "id": "sm-owner-t2",
+   "type": "uml.Transition",
+   "from": "sm-owner-pending",
+   "to": "sm-owner-pending",
+   "props": {
+    "trigger": "installer: recover-owner again"
+   }
+  },
+  {
+   "id": "sm-owner-t3",
+   "type": "uml.Transition",
+   "from": "sm-owner-pending",
+   "to": "sm-owner-none",
+   "props": {
+    "trigger": "current S cancels, or hands over"
+   }
+  },
+  {
+   "id": "sm-owner-t4",
+   "type": "uml.Transition",
+   "from": "sm-owner-pending",
+   "to": "sm-owner-moved",
+   "props": {
+    "trigger": "the named person signs in"
+   }
+  },
+  {
+   "id": "sm-owner-t5",
+   "type": "uml.Transition",
+   "from": "sm-owner-none",
+   "to": "sm-owner-moved",
+   "props": {
+    "trigger": "S hands over the role"
+   }
+  }
+ ],
+ "views": [
+  {
+   "id": "overview",
+   "parent": null,
+   "title": "CyberOS SDD: what exists today",
+   "caption": "One installation serves one organization. Open a stacked card to go deeper.",
+   "nodeIds": [
+    "member",
+    "owner",
+    "approver",
+    "operator",
+    "web",
+    "supabase",
+    "google",
+    "cron",
+    "blob",
+    "connector",
+    "runtime",
+    "installer",
+    "agent",
+    "github",
+    "kit"
+   ],
+   "containers": [
+    {
+     "id": "c-people",
+     "label": "People",
+     "nodeIds": [
+      "member",
+      "owner",
+      "approver",
+      "operator"
+     ]
+    },
+    {
+     "id": "c-install",
+     "label": "The installation (customer's own accounts)",
+     "nodeIds": [
+      "web",
+      "supabase",
+      "cron",
+      "blob"
+     ]
+    },
+    {
+     "id": "c-work",
+     "label": "Member's workstation",
+     "nodeIds": [
+      "connector",
+      "runtime"
+     ]
+    },
+    {
+     "id": "c-cs",
+     "label": "CyberSkill: build and release",
+     "nodeIds": [
+      "github",
+      "kit",
+      "installer"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "web-layers",
+   "parent": "overview",
+   "title": "Inside the web application",
+   "nodeIds": [
+    "l-mw",
+    "l-ui",
+    "l-pages",
+    "l-api",
+    "l-domain",
+    "l-db",
+    "l-adapters",
+    "l-handoff",
+    "l-ops",
+    "l-security",
+    "l-config",
+    "l-fn",
+    "l-rls"
+   ],
+   "caption": "Writes happen only in database functions; the application layers hold no authority of their own.",
+   "containers": [
+    {
+     "id": "c-next",
+     "label": "app/src",
+     "nodeIds": [
+      "l-mw",
+      "l-ui",
+      "l-pages",
+      "l-api",
+      "l-domain",
+      "l-db",
+      "l-adapters",
+      "l-handoff",
+      "l-ops",
+      "l-security",
+      "l-config"
+     ]
+    },
+    {
+     "id": "c-pg",
+     "label": "Postgres (app/supabase/migrations)",
+     "nodeIds": [
+      "l-fn",
+      "l-rls"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "screens",
+   "parent": "web-layers",
+   "title": "The 12 screens and how they link",
+   "nodeIds": [
+    "s-home",
+    "s-admin",
+    "s-devices",
+    "s-project",
+    "s-draft",
+    "s-discovery",
+    "s-package",
+    "s-revision",
+    "s-submit",
+    "s-delivery",
+    "s-coverage",
+    "s-capabilities",
+    "s-signin",
+    "jc-main",
+    "jc-ai"
+   ],
+   "caption": "Every screen also links back to Home through the breadcrumb. Depth from Home to a Gate 2: five clicks.",
+   "containers": [
+    {
+     "id": "c-org",
+     "label": "Organization",
+     "nodeIds": [
+      "s-home",
+      "s-admin",
+      "s-devices",
+      "s-signin"
+     ]
+    },
+    {
+     "id": "c-proj",
+     "label": "Inside a project",
+     "nodeIds": [
+      "s-project",
+      "s-draft",
+      "s-discovery",
+      "s-coverage",
+      "s-capabilities"
+     ]
+    },
+    {
+     "id": "c-pkg",
+     "label": "Inside a package",
+     "nodeIds": [
+      "s-package",
+      "s-revision",
+      "s-submit",
+      "s-delivery"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "j-main",
+   "parent": "screens",
+   "diagram": "flowchart",
+   "title": "Journey: from an idea to an accepted delivery",
+   "direction": "down",
+   "nodeIds": [
+    "jm-start",
+    "jm-draft",
+    "jm-disc",
+    "jm-ai",
+    "jm-prop",
+    "jm-edit",
+    "jm-pkg",
+    "jm-rev",
+    "jm-ready",
+    "jm-review",
+    "jm-c11",
+    "jm-g1",
+    "jm-hand",
+    "jm-code",
+    "jm-submit",
+    "jm-assess",
+    "jm-find",
+    "jm-g2",
+    "jm-cap",
+    "jm-end"
+   ],
+   "caption": "Nine screens are touched. Each box names the screen first."
+  },
+  {
+   "id": "j-ai",
+   "parent": "screens",
+   "diagram": "flowchart",
+   "title": "Journey: pairing a workstation and getting an AI proposal",
+   "direction": "down",
+   "nodeIds": [
+    "ja-start",
+    "ja-code",
+    "ja-pair",
+    "ja-att",
+    "ja-prof",
+    "ja-off",
+    "ja-req",
+    "ja-claim",
+    "ja-shape",
+    "ja-fail",
+    "ja-load",
+    "ja-end"
+   ],
+   "caption": "In 1.0.0 no profile is enabled: no local model passed the evaluation (DEC-238)."
+  },
+  {
+   "id": "release",
+   "parent": "overview",
+   "diagram": "flowchart",
+   "title": "From a tag to a running installation",
+   "direction": "down",
+   "nodeIds": [
+    "r-tag",
+    "r-build",
+    "r-sign",
+    "r-verify",
+    "r-arch",
+    "r-pre",
+    "r-mode",
+    "r-backup",
+    "r-apply",
+    "r-check",
+    "r-stop",
+    "r-deploy",
+    "r-report",
+    "r-end"
+   ],
+   "caption": "Publishing to a release channel is not built yet (T-DIST01-12)."
+  },
+  {
+   "id": "delivery",
+   "parent": "overview",
+   "title": "How a change reaches each environment",
+   "nodeIds": [
+    "d-agent",
+    "d-pr",
+    "d-gate",
+    "d-rev",
+    "d-ar",
+    "d-main",
+    "d-prev",
+    "d-stg",
+    "d-pilot",
+    "d-prod"
+   ],
+   "caption": "One-person mode since constitution v0.9: no second person is waited for, except on .github/ changes."
+  },
+  {
+   "id": "er-access",
+   "parent": "data",
+   "diagram": "er",
+   "title": "Data: organization, access and projects",
+   "notation": "crowsfoot",
+   "caption": "Roles are effective ranges: a row with no end is the current holder.",
+   "nodeIds": [
+    "t-users",
+    "t-org_admins",
+    "t-god_holders",
+    "t-overrides",
+    "t-installation_decisions",
+    "t-projects",
+    "t-memberships",
+    "t-approver_assignments",
+    "t-evidence_reviewer_designations"
+   ]
+  },
+  {
+   "id": "er-discovery",
+   "parent": "data",
+   "diagram": "er",
+   "title": "Data: discovery and drafts",
+   "notation": "crowsfoot",
+   "caption": "A proposal changes a draft only when a member applies it.",
+   "nodeIds": [
+    "t-drafts",
+    "t-draft_versions",
+    "t-conversations",
+    "t-questions",
+    "t-answers",
+    "t-assumptions",
+    "t-proposals",
+    "t-context_selections"
+   ]
+  },
+  {
+   "id": "er-gates",
+   "parent": "data",
+   "diagram": "er",
+   "title": "Data: packages, gates and deliveries",
+   "notation": "crowsfoot",
+   "caption": "A delivery has no stored state: accepted, changes requested and out of date are computed.",
+   "nodeIds": [
+    "t-packages",
+    "t-package_revisions",
+    "t-contributions",
+    "t-reviews",
+    "t-authorizations",
+    "t-decisions",
+    "t-deliveries",
+    "t-submissions",
+    "t-evidence_items",
+    "t-assessments",
+    "t-findings",
+    "t-finding_resolutions",
+    "t-objects"
+   ]
+  },
+  {
+   "id": "er-ai",
+   "parent": "data",
+   "diagram": "er",
+   "title": "Data: AI profiles, jobs and devices",
+   "notation": "crowsfoot",
+   "caption": "route_class is local or cloud; no cloud adapter exists yet.",
+   "nodeIds": [
+    "t-profiles",
+    "t-project_profiles",
+    "t-inference_jobs",
+    "t-allowance_reservations",
+    "t-devices",
+    "t-pairing_codes",
+    "t-device_attestations"
+   ]
+  },
+  {
+   "id": "data",
+   "parent": "overview",
+   "title": "The data, by area",
+   "nodeIds": [
+    "dg-access",
+    "dg-discovery",
+    "dg-gates",
+    "dg-ai",
+    "dg-states",
+    "dg-other"
+   ],
+   "caption": "About 70 tables in 111 migrations. Open an area for its tables."
+  },
+  {
+   "id": "sm-revision",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: a package revision",
+   "nodeIds": [
+    "sm-revision-init",
+    "sm-revision-draft",
+    "sm-revision-ready",
+    "sm-revision-approved",
+    "sm-revision-superseded"
+   ],
+   "caption": "Out of date is computed: a draft or ready revision that does not build on the current approved one."
+  },
+  {
+   "id": "sm-job",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: an AI request",
+   "nodeIds": [
+    "sm-job-init",
+    "sm-job-queued",
+    "sm-job-claimed",
+    "sm-job-completed",
+    "sm-job-refused",
+    "sm-job-failed",
+    "sm-job-cancelled",
+    "sm-job-expired"
+   ],
+   "caption": "At most one live request per conversation."
+  },
+  {
+   "id": "sm-proposal",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: a proposal",
+   "nodeIds": [
+    "sm-proposal-init",
+    "sm-proposal-proposed",
+    "sm-proposal-applied",
+    "sm-proposal-conflicted",
+    "sm-proposal-discarded"
+   ]
+  },
+  {
+   "id": "sm-auth",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: implementation authorization",
+   "nodeIds": [
+    "sm-auth-init",
+    "sm-auth-active",
+    "sm-auth-paused"
+   ],
+   "caption": "Each change is a new row; the latest one counts."
+  },
+  {
+   "id": "sm-attest",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: a workstation attestation",
+   "nodeIds": [
+    "sm-attest-init",
+    "sm-attest-current",
+    "sm-attest-superseded",
+    "sm-attest-expired",
+    "sm-attest-revoked"
+   ],
+   "caption": "All four are computed from timestamps."
+  },
+  {
+   "id": "sm-owner",
+   "parent": "states",
+   "diagram": "uml.state-machine",
+   "title": "State: owner recovery",
+   "nodeIds": [
+    "sm-owner-init",
+    "sm-owner-none",
+    "sm-owner-pending",
+    "sm-owner-moved"
+   ]
+  },
+  {
+   "id": "states",
+   "parent": "data",
+   "title": "Records that change state",
+   "nodeIds": [
+    "g-sm-revision",
+    "g-sm-job",
+    "g-sm-proposal",
+    "g-sm-auth",
+    "g-sm-attest",
+    "g-sm-owner",
+    "g-delivery"
+   ],
+   "caption": "Six of about 140 state sets (audit of 2026-11-10); the ones a user meets on a screen."
+  }
+ ]
+}
