@@ -140,3 +140,18 @@ REQ-UI-05 and belong on the Organization screen's AI tab and the project's Peopl
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as
 edited; that is expected for a package candidate.
+
+## 11. Package candidate 1 (2026-11-19)
+
+Commit `2c7592f557cc8386d7427feda009ae37d6355184` on `rev/ux-2026-11-19`, from `impl/first-wave` cc71a29c. Subject
+SHA-256 at that commit (`git show <commit>:<path> | shasum -a 256`):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` (v0.12) | `859b45a77a23807a4586af03ca487b39df3702202be644bfe9b80986e19428c7` |
+| `sdd/plan/plan.md` (v0.17) | `525d3d8991e47eb074d85fe10aaf3fe928e273a22d42e66e7fc56702ef41706a` |
+| `sdd/tasks/tasks.md` (v0.17) | `4d3fd1d65aadbd4973e9b1e7435c3e998a99ecf7c7f4abce396cc95551895123` |
+| `sdd/constitution.md` (unchanged, v0.9) | `495add14399ef478eea8f271496dc5f2d19717903ea11087605935df036d1453` |
+| `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
+
+No agent pre-review round was run on this candidate.
