@@ -35,7 +35,7 @@ type View = { delivery: { id: string; project_id: string; title: string; created
 function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeContext; decided: GeneratedScope | null; outputRef: string }) {
   return (
     <div>
-      <p><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</p>
+      <div><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</div>
       {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — evidence sufficiency overridden"}</strong>{" "}
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
           {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
@@ -88,7 +88,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
             <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
-          <p>Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</p>
+          <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
           <p><strong>Accountable:</strong> {s.declarations.length === 0 ? <em>none declared</em> : s.declarations.map((d) => `${d.email} (${d.role}${d.agent_label ? `, via ${d.agent_label}` : ""})`).join("; ")}</p>

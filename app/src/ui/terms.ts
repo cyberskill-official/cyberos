@@ -61,8 +61,8 @@ export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
   const allowed = terms.flatMap((x) => [x.term, ...(x.forms ?? [])]).filter((f) => replaced.some((r) => wordOf(r).test(f))).sort((a, b) => b.length - a.length);
   let t = text;
   for (const f of allowed) t = t.replace(new RegExp(esc(f), "gi"), " ");
-  // a gate's number beside its plain name, within the same sentence (no full stop between, at most 60 characters)
+  // a gate's number beside its plain name: in the same clause (no . ; ! ? between) and close to it (at most 50 characters)
   for (const x of terms) for (const r of x.beside ? x.replaces ?? [] : [])
-    for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.]{0,60}?)${esc(r)}`, "gi"), "$1 ");
+    for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.;!?]{0,50}?)${esc(r)}`, "gi"), "$1 ");
   return replaced.filter((r) => wordOf(r).test(t));
 }

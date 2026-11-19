@@ -124,7 +124,7 @@ export default async function AdminPage(props?: AdminProps) {
           <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner confirms it again.</p>
           {!attestations ? <p>The attestation list is unavailable right now.</p> : attestations.length === 0 ? <p>No workstation has been attested yet.</p> :
             <AttestationList rows={attestations.map((a) => ({ id: a.attestation_id, device: a.device_name, owner: a.owner_email, current: a.state === "current",
-              text: `${a.device_name} (${a.owner_email}): ${a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration ${sha(a.config_sha256)}, attested ${when(a.attested_at)}, until ${when(a.expires_at)} — ${STATE[a.state](a)}` }))} />}
+              text: <>{a.device_name} ({a.owner_email}): {a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration {sha(a.config_sha256)}, attested {when(a.attested_at)}, until {when(a.expires_at)} — {STATE[a.state](a)}</> }))} />}
         </Panel>
       </section>
       </>)}
@@ -155,7 +155,7 @@ export default async function AdminPage(props?: AdminProps) {
       </section>
       {"data" in sl && <Panel title="Seed load">
         <p>Seed load (this product&apos;s records, loaded once).</p>
-        {sl.data.loaded ? <p>Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle <code>{sha(sl.data.bundle_sha256)}</code> from commit <code>{sha(sl.data.source_commit)}</code>; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</p>
+        {sl.data.loaded ? <div className="app-spaced">Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle {sha(sl.data.bundle_sha256)} from commit {sha(sl.data.source_commit)}; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</div>
           : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
       </Panel>}
       <section id="owner-recovery">

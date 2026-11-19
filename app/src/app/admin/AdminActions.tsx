@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
@@ -25,7 +26,7 @@ export function AdmissionList({ pending, primary = false }: { pending: Array<{ u
 
 /** Every device's attestations with their state (REQ-AI-14); a current one has a Revoke control posting to the existing revoke
  *  route. One result region for the list: the revoked row's control leaves the refreshed page. */
-export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: string; current: boolean }> }) {
+export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: ReactNode; current: boolean }> }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
