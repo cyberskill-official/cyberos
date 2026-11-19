@@ -3,6 +3,13 @@
  * Appearance only: no rule here hides, reorders or adds content. A design-system token that fails the colour-contrast
  * check (T-UI01-03) is overridden at the end, with its measured ratio; none fails at 3.3.2, so there is none. */
 
+/* base rules 2.x set on plain elements and major 3 no longer does (T-UX01-01): border-box sizing, so a field of a set
+ * width keeps its padding inside it; heading line height; the mono face for code; media inside their box */
+*, *::before, *::after { box-sizing: border-box; }
+:where(h1, h2, h3, h4, h5, h6) { line-height: 1.35; }
+:where(code, pre, kbd, samp) { font-family: var(--font-mono); }
+img, svg, video, canvas { max-width: 100%; }
+
 /* content wider than the page scrolls sideways, as before */
 html, body { overflow-x: visible; }
 body {
