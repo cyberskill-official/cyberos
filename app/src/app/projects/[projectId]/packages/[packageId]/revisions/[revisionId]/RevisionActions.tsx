@@ -83,13 +83,14 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
   const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
-  const approveIsPrimary = v.is_approver && decidable && !twoOverrides;
+  // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
+  const approveIsPrimary = v.is_approver && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
   return (
     <>
       <Panel title="Before approval">
       <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
-        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for Gate 1</button>}
+        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for Gate 1</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>
       <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>
@@ -145,14 +146,14 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       </Panel>
       {(rev.status === "approved" || projections) && <Panel title="Exports">
         {rev.status === "approved" && <>
-          <p><a href={`/projects/${projectId}/packages/${packageId}?tab=work`} {...(v.is_approver ? {} : PRIMARY)}>Export the handoff</a> on the package&apos;s Work tab.</p>
+          <p><a href={`/projects/${projectId}/packages/${packageId}?tab=work`} {...PRIMARY}>Export the handoff</a> on the package&apos;s Work tab.</p>
           <p><button disabled={busy} onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
           <p><small>Scope: this approved revision and its tasks. The attachments it names are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
           {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</>}
         {projections && <details open><summary>Toolkit export</summary>{projections}</details>}
       </Panel>}
       <Panel title="More">
-        {trace && <details><summary>Trace: each criterion with its tasks, deliveries, evidence and verdicts</summary>{trace}</details>}
+        {trace && <details><summary>Trace: each criterion with its tasks, deliveries, evidence, assessments and verdicts</summary>{trace}</details>}
         <details><summary>Rule overrides on this revision ({v.overrides.length})</summary><OverrideList overrides={v.overrides} title="Rule overrides on this revision" /></details>
         {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
         <details><summary>Record a rule override</summary>

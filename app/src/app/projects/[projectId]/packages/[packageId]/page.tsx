@@ -46,7 +46,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p data-purpose>One package from its plan to its accepted delivery.</p>
-      {st && viewer ? <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={viewer} primary={!resumeIsNext} /> : <p>The stage is unavailable right now.</p>}
+      {st && viewer ? <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={viewer} primary={!(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
       <p>Current approved revision: {sha(v.package.current_approved_revision)} · External work: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</p>
       <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
@@ -73,7 +73,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
           <ProgressReport packageId={packageId} currentApproved={v.package.current_approved_revision} />
           <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>
         </Panel>
-        {v.is_approver && <ExternalWork packageId={packageId} authorization={v.authorization} primary={resumeIsNext} />}
+        {v.is_approver && <ExternalWork packageId={packageId} authorization={v.authorization} primary={resumeIsNext && tab === "work"} />}
       </div>
       <div data-tab-panel role="region" aria-label="Deliveries tab" hidden={tab !== "deliveries"}>
         <Panel title="Deliveries">
