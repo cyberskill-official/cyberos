@@ -1,0 +1,390 @@
+{
+  "task": "T-UX01-02",
+  "commit": "133e3772821f14712eea2cbd9bb91b495b6a1149",
+  "measured": "the screens before the UX round",
+  "limits": {
+    "screenChanges": 12,
+    "packageOpenings": 2,
+    "gateFromQueue": 1,
+    "gateBrowsing": 3
+  },
+  "screenChanges": 12,
+  "packageOpenings": 2,
+  "gate1": {
+    "fromQueue": 1,
+    "browsing": 3
+  },
+  "gate2": {
+    "fromQueue": 1,
+    "browsing": 3
+  },
+  "changes": [
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/drafts/ab1b03d5-93e2-468b-8b7c-d82b2a60686a"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/drafts/ab1b03d5-93e2-468b-8b7c-d82b2a60686a",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/revisions/c756aaa6-53dc-4618-aa4a-8a95ffa3e803"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/revisions/c756aaa6-53dc-4618-aa4a-8a95ffa3e803"
+    },
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/new"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/new",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448"
+    },
+    {
+      "who": "reviewer",
+      "from": "/",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448"
+    }
+  ],
+  "states": [
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Your projects (only those you are assigned to)\"",
+        "heading with a parenthesis: \"Your projects (only those you are assigned to)\"",
+        "replaced term: \"Where you left off\"",
+        "replaced term: \"Workstation connections\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "draft-saved",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/drafts/ab1b03d5-93e2-468b-8b7c-d82b2a60686a",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "operation name outside detail: \"acceptance_criteria\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "package-without-revisions",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose",
+        "11 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading of more than five words: \"Revisions (immutable; every edit is a new revision)\"",
+        "heading with a parenthesis: \"Revisions (immutable; every edit is a new revision)\"",
+        "heading of more than five words: \"New revision (predecessor = the revision you are editing)\"",
+        "heading with a parenthesis: \"New revision (predecessor = the revision you are editing)\"",
+        "heading with a parenthesis: \"Report progress (members)\"",
+        "heading of more than five words: \"Record a lesson (becomes a proposal, never an edit)\"",
+        "heading with a parenthesis: \"Record a lesson (becomes a proposal, never an edit)\"",
+        "heading of more than five words: \"Deliveries (submitted results — records, not acceptance)\"",
+        "heading with a parenthesis: \"Deliveries (submitted results — records, not acceptance)\"",
+        "heading of more than five words: \"Agent handoffs — ordinary files any agent can continue from; grants nothing\"",
+        "heading of more than five words: \"Rule overrides in this package (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides in this package (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Progress (reported, never accepted here)\"",
+        "heading of more than five words: \"Exports (identified; external copies cannot be recalled)\"",
+        "heading with a parenthesis: \"Exports (identified; external copies cannot be recalled)\"",
+        "heading of more than five words: \"Lessons (proposals for a future revision)\"",
+        "heading with a parenthesis: \"Lessons (proposals for a future revision)\"",
+        "button named by one word: \"Report\"",
+        "button named by one word: \"Propose\"",
+        "replaced term: \"Agent handoffs\"",
+        "replaced term: \"Authorization\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "revision-ready",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/revisions/c756aaa6-53dc-4618-aa4a-8a95ffa3e803",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose",
+        "8 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading with a parenthesis: \"Package content (immutable)\"",
+        "heading with a parenthesis: \"Readiness (checks add no gate)\"",
+        "heading of more than five words: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading with a parenthesis: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading of more than five words: \"Review of this exact content (by a member other than the approver)\"",
+        "heading with a parenthesis: \"Review of this exact content (by a member other than the approver)\"",
+        "heading of more than five words: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading of more than five words: \"Toolkit projections — optional exports; they never decide anything\"",
+        "button named by one word: \"Declare\"",
+        "fingerprint outside detail: \"7bcdd08a4acb0e4c791ea2a55c93d66c4111078325a6dbc9b7657c23da6d8df2\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"Toolkit projection\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Where you left off — 3 waiting on you\"",
+        "heading of more than five words: \"J-01 smoke project 2026-11-19T15:08:28 — you are the approver\"",
+        "heading of more than five words: \"J-02 smoke project 2026-11-19T15:08:35 — you are the approver\"",
+        "heading of more than five words: \"J-03 smoke project 2026-11-19T15:08:39 — you are the approver\"",
+        "heading of more than five words: \"J-04 smoke project 2026-11-19T15:08:44 — you are the approver\"",
+        "heading of more than five words: \"J-05 smoke project 2026-11-19T15:08:51 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES adapter project 2026-11-19T15:09:05 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES ai project 2026-11-19T15:08:57 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES attribution project 2026-11-19T15:09:01 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES capability project 2026-11-19T15:09:09 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES conflict project 2026-11-19T15:08:58 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES export project 2026-11-19T15:09:06 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES override project 2026-11-19T15:09:02 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES stale project 2026-11-19T15:08:59 — you are the approver\"",
+        "heading of more than five words: \"Walk main 2026-11-19T15:09:10 — you are the approver\"",
+        "heading of more than five words: \"Your projects (only those you are assigned to)\"",
+        "heading with a parenthesis: \"Your projects (only those you are assigned to)\"",
+        "replaced term: \"Where you left off\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"Authorization\"",
+        "replaced term: \"Workstation connections\"",
+        "replaced term: \"Organization administration\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "gate1-approved",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/revisions/c756aaa6-53dc-4618-aa4a-8a95ffa3e803",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose",
+        "9 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading with a parenthesis: \"Revision #1 — approved (current approved)\"",
+        "heading with a parenthesis: \"Package content (immutable)\"",
+        "heading with a parenthesis: \"Readiness (checks add no gate)\"",
+        "heading of more than five words: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading with a parenthesis: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading of more than five words: \"Review of this exact content (by a member other than the approver)\"",
+        "heading with a parenthesis: \"Review of this exact content (by a member other than the approver)\"",
+        "heading of more than five words: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading of more than five words: \"Toolkit projections — optional exports; they never decide anything\"",
+        "fingerprint outside detail: \"7bcdd08a4acb0e4c791ea2a55c93d66c4111078325a6dbc9b7657c23da6d8df2\"",
+        "record identifier outside detail: \"6bd0ab2c-730f-437a-a4b3-4cbe761b4b77\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"Toolkit projection\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Your projects (only those you are assigned to)\"",
+        "heading with a parenthesis: \"Your projects (only those you are assigned to)\"",
+        "replaced term: \"Where you left off\"",
+        "replaced term: \"Workstation connections\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "package-approved",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Rule overrides in this project (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides in this project (0) — recorded, never changed, process rules only\"",
+        "heading of more than five words: \"Toolkit adapters — optional exports, off by default; they never decide anything\"",
+        "replaced term: \"Authorization\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "submit-form-filled",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/new",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Who is accountable — separate from you as submitter and from the tool\"",
+        "heading of more than five words: \"Evidence per criterion (your claim; the approver's assessment is separate)\"",
+        "heading with a parenthesis: \"Evidence per criterion (your claim; the approver's assessment is separate)\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "delivery-submitted",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "reviewer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Where you left off — 1 waiting on you\"",
+        "heading of more than five words: \"Your projects (only those you are assigned to)\"",
+        "heading with a parenthesis: \"Your projects (only those you are assigned to)\"",
+        "replaced term: \"Where you left off\"",
+        "replaced term: \"Workstation connections\""
+      ]
+    },
+    {
+      "who": "reviewer",
+      "state": "assessed",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "button named by one word: \"Record\"",
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Where you left off — 3 waiting on you\"",
+        "heading of more than five words: \"J-01 smoke project 2026-11-19T15:08:28 — you are the approver\"",
+        "heading of more than five words: \"J-02 smoke project 2026-11-19T15:08:35 — you are the approver\"",
+        "heading of more than five words: \"J-03 smoke project 2026-11-19T15:08:39 — you are the approver\"",
+        "heading of more than five words: \"J-04 smoke project 2026-11-19T15:08:44 — you are the approver\"",
+        "heading of more than five words: \"J-05 smoke project 2026-11-19T15:08:51 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES adapter project 2026-11-19T15:09:05 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES ai project 2026-11-19T15:08:57 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES attribution project 2026-11-19T15:09:01 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES capability project 2026-11-19T15:09:09 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES conflict project 2026-11-19T15:08:58 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES export project 2026-11-19T15:09:06 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES override project 2026-11-19T15:09:02 — you are the approver\"",
+        "heading of more than five words: \"UI-STATES stale project 2026-11-19T15:08:59 — you are the approver\"",
+        "heading of more than five words: \"Walk main 2026-11-19T15:09:10 — you are the approver\"",
+        "heading of more than five words: \"Your projects (only those you are assigned to)\"",
+        "heading with a parenthesis: \"Your projects (only those you are assigned to)\"",
+        "replaced term: \"Where you left off\"",
+        "replaced term: \"Gate 2\"",
+        "replaced term: \"Authorization\"",
+        "replaced term: \"Workstation connections\"",
+        "replaced term: \"Organization administration\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "accepted",
+      "screen": "/projects/dc488d7f-f506-4c8e-98e9-048a3126257c/packages/905851ae-d040-4cc4-8f31-b4868103cf64/deliveries/a209f39b-aeeb-47e2-8f88-2873ae954448",
+      "structure": [
+        "no frame with My work, My workstation and sign-out",
+        "no trail",
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Version 1 — impl/ux-round@walk0001 — ACCEPTED (Gate 2)\"",
+        "heading with a parenthesis: \"Version 1 — impl/ux-round@walk0001 — ACCEPTED (Gate 2)\"",
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"3eeb405d60a0\"",
+        "replaced term: \"Gate 2\""
+      ]
+    }
+  ],
+  "findings": {
+    "structure": 40,
+    "wording": 131
+  },
+  "inventory": {
+    "requests": 75,
+    "file": "before.inventory.txt"
+  }
+}
