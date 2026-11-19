@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "accepted-gate2",
+  "screenshot": "04-accepted-gate2.png",
+  "url": "http://127.0.0.1:3100/projects/2d934e68-8db1-4daf-a72c-c7d51068bc66/packages/fe116bc4-a02d-4a4e-8acb-6530476e4539/deliveries/78df28d1-c15a-4978-b641-655755a9c211",
+  "at": "2026-11-19T16:47:05.222Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "accept at Gate 2",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Accepted at Gate 2.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Accepted at Gate 2.",
+      "inLiveRegion": true
+    }
+  ]
+}
