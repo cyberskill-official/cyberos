@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadView } from "@/ui/load";
+import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ReviewActions, type GeneratedScopeContext } from "./ReviewActions";
 import { ProofActions, type NamedRun } from "./ProofActions";
@@ -63,13 +63,14 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const l = await loadView<View>("delivery_view", { p_delivery: deliveryId });
   const prov = await loadProvenance(projectId, "deliveries", deliveryId);
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
   // REQ-SRC-07 (5): each loaded submission, evidence item and assessment shows where it came from (0101 gives delivery_view the row ids)
   const provs = new Map(await Promise.all(v.submissions.flatMap((s) => [["submissions", s.id], ...s.evidence.map((e) => ["evidence_items", e.id]), ...s.assessments.map((a) => ["assessments", a.id])])
     .map(async ([table, id]) => [id, await loadProvenance(projectId, table, id)] as const)));
   const provOf = (id: string) => provs.get(id) ?? null;
   return (
-    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: v.package.title }, { label: v.delivery.title }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
       <Provenance p={prov} />
       <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>

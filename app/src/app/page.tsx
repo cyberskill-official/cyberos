@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { currentUserId, transitionClient } from "@/db/server";
-import { Gate, Panel, SignOut } from "@/ui/Shell";
+import { Frame, Gate, Panel } from "@/ui/Shell";
 export const dynamic = "force-dynamic";
 
 import { ItemList, when, type Item } from "@/ui/ItemList";
@@ -17,16 +17,24 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const { data: me, error: meError } = await db.from("users").select("email, admitted_at").eq("id", actorId).maybeSingle();
   if (meError) console.error("home: user read failed:", meError.message);   // unknown, not "not admitted" (as on devices; REC-AUDIT-005 ui-server-1#3)
   const { data: isS } = await db.rpc("is_org_admin", { p_user: actorId });
+  const frame = <Frame account={(me?.email as string | undefined) ?? "Your account"} owner={isS === true} />;
   // Resume view (REQ-J01-04, AC-36): derived from records this user may read; it changes nothing.
   const { data: rv, error: rvError } = await db.rpc("resume_view", { p_actor: actorId });
   if (rvError) console.error("home: resume_view failed:", rvError.message);
   const resume = (rv ?? { projects: [], admission: [] }) as Resume;
-  const waitingCount = resume.projects.reduce((n, p) => n + p.waiting.length, 0) + resume.admission.length;
-  return (
+  // signed in but not admitted (REQ-J01-07 (2)): one statement in place of the work queue, no project list; every refusal elsewhere
+  // is unchanged. Unknown (a failed read) is not "not admitted": the queue is shown as before.
+  if (!meError && me && !me.admitted_at) return (<>{frame}
     <main>
-      <h1>CyberOS — SDD</h1>
-      {/* a div, not a p: SignOut is a form, which a p may not contain (home-signout-nesting) */}
-      <div className="app-spaced">{me?.email ?? actorId}{meError || me?.admitted_at ? "" : " — signed in but not yet admitted; ask your organization admin to admit your account."} {isS ? <><Link href="/admin">Organization administration</Link> · </> : null}<Link href="/devices">Workstation connections</Link> · <SignOut /></div>
+      <h1>My work</h1>
+      <p data-purpose role="status">Your account waits for admission by the organization owner. Nothing else is needed from you; your work appears here once you are admitted.</p>
+    </main></>
+  );
+  const waitingCount = resume.projects.reduce((n, p) => n + p.waiting.length, 0) + resume.admission.length;
+  return (<>{frame}
+    <main>
+      <h1>My work</h1>
+      <p data-purpose>What waits on you, and your projects.</p>
       <Panel title={`Where you left off${waitingCount ? ` — ${waitingCount} waiting on you` : ""}`}>
         {rvError ? <p>The resume view is unavailable right now{error ? "" : "; your projects are listed below"}.</p>
           : waitingCount === 0 && resume.projects.every((p) => p.recent.length === 0) ? <p>Nothing is waiting on you.</p>
@@ -47,6 +55,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         {/* a failed read is said, never shown as no projects (REC-AUDIT-005 ui-server-1#5) */}
         {error ? <p>Your projects are unavailable right now; try again shortly.</p> : projects.length === 0 ? <p>No projects assigned.</p> : <ul>{projects.map((p) => <li key={p.project_id}><Link href={`/projects/${p.project_id}`}>{p.name}</Link>{p.is_approver ? " — you are the approver" : ""}</li>)}</ul>}
       </Panel>
-    </main>
+    </main></>
   );
 }

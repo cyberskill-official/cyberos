@@ -1,4 +1,4 @@
-import { loadView } from "@/ui/load";
+import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { RevisionActions, type RevisionView } from "./RevisionActions";
 import { ProjectionsPanel, type ProjectionsView } from "./ProjectionsPanel";
@@ -10,13 +10,16 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
   const { projectId, packageId, revisionId } = await params;
   const l = await loadView<RevisionView>("revision_view", { p_revision: revisionId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const c = v.content as RevisionContent;
   const pj = await loadView<ProjectionsView>("revision_projections", { p_revision: revisionId });
   const tr = await loadView<Trace>("trace_revision", { p_revision: revisionId });
   const prov = await loadProvenance(projectId, "package_revisions", revisionId);
   const decisionProv = (await Promise.all(v.decisions.map(async (d) => ({ id: d.id, gate: d.gate, p: await loadProvenance(projectId, "decisions", d.id) })))).filter((x) => x.p);
+  const names = await trailNames(projectId, packageId);
   return (
-    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { href: `/projects/${projectId}/packages/${packageId}`, label: "Package" }, { label: `Revision #${v.revision.rev}` }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: `/projects/${projectId}/packages/${packageId}`, label: names.pkg },
+      { href: `/projects/${projectId}/packages/${packageId}/revisions/${revisionId}`, label: `Revision #${v.revision.rev}` }]}>
       <h1>Revision #{v.revision.rev} — <span className="app-upper">{v.revision.status}</span>{v.revision.id === v.current_approved_revision ? " (current approved)" : ""}{v.revision.out_of_date ? " — Out of date (superseded scope: its predecessor is no longer the current approved revision)" : ""}</h1>
       <p>Subject digest: <code>{v.revision.content_sha256}</code><br />Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</p>
       <Provenance p={prov} />

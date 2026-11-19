@@ -4,6 +4,7 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason, or refused in
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
@@ -194,7 +195,8 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
     <div role="status">
       {job && (
         <p>
-          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
+          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}. Missing step: {mine
+              ? <>start the connector on your workstation (<Link href="/devices">My workstation</Link> shows its connection), yours as the member who sent it.</> : <>the member who sent it starts the connector on their workstation.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>

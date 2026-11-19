@@ -1,4 +1,4 @@
-import { loadView } from "@/ui/load";
+import { loadView, frameData } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
@@ -35,6 +35,7 @@ type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; sourc
 export default async function AdminPage() {
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
@@ -52,7 +53,7 @@ export default async function AdminPage() {
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
   };
   return (
-    <Shell crumbs={[{ label: "Organization administration" }]}>
+    <Shell frame={frame}>
       <h1>Organization administration</h1>
       <p>Administration shows no project content: names, roles and members only.</p>
       <section id="admission">

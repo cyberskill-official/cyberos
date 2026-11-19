@@ -50,8 +50,19 @@ table { border-collapse: collapse; }
 th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-align: start; vertical-align: top; }
 
 /* Page shell */
-.app-crumbs { align-items: baseline; display: flex; flex-wrap: wrap; font-size: var(--text-ui-size); gap: var(--space-1); margin-bottom: var(--space-4); }
-.app-crumbs > .app-signout { margin-inline-start: auto; }
+/* The frame (REQ-UI-03 (1)): product name, My work, My workstation, Organization for the owner, the account, sign-out. */
+.app-frame { align-items: center; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; font-size: var(--text-ui-size);
+  gap: var(--space-2) var(--space-4); margin: 0 auto var(--space-4); max-width: 60rem; padding: var(--space-3) var(--space-8); }
+.app-product { font-weight: 600; }
+.app-frame-links { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.app-account { color: var(--muted); margin-inline-start: auto; }
+/* The trail: the project and its records, each a link, the last one this screen. */
+.app-crumbs { font-size: var(--text-ui-size); margin-bottom: var(--space-4); }
+.app-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.app-crumbs li + li::before { color: var(--muted); content: "›"; margin-inline-end: var(--space-1); }
+.app-crumbs a[aria-current="page"] { color: var(--foreground); text-decoration: none; }
+/* A link that is a screen's primary action takes the design system's primary button (plan §16). */
+a.cs-button[data-variant="primary"], a.cs-button[data-variant="primary"]:hover { color: var(--primary-foreground); text-decoration: none; }
 .app-inline { display: inline; }
 .app-inline-block { display: inline-block; }
 .app-block { display: block; }
@@ -71,6 +82,7 @@ th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-a
 .app-divided { border-top: 1px solid var(--border); margin-top: var(--space-2); padding-top: var(--space-2); }
 
 /* Tags and status text */
+.app-steps > li { margin-bottom: var(--space-3); }
 .app-tag { background: var(--raised); border: 1px solid var(--warning); border-radius: var(--radius-sm); font-size: var(--text-ui-size); padding: 0 var(--space-1); }
 .app-tag-summary { cursor: pointer; list-style: none; }
 .app-tag-summary::-webkit-details-marker { display: none; }

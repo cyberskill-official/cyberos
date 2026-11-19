@@ -1,6 +1,8 @@
 "use client";
 // Guided discovery screen (REQ-J02-02; spec §13): exactly one question on screen, visible assumptions,
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
+import Link from "next/link";
+import type { MissingStep } from "./missing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CurrentQuestion, HistoryItem, OpenProposalStatus, Source } from "@/domain/discovery";
@@ -26,9 +28,9 @@ export type ListedProposal = { id: string; source: Source; status: OpenProposalS
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], proposals = [], openJob = null }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
-  aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
+  aiState: { available: false; reason: string } | { available: true }; missing?: MissingStep | null; pausedReason?: string | null;
   selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
   proposals?: ListedProposal[] | null;      // every proposal proposed or conflicted, newest first, read by the page on each render; null: the read failed
   openJob?: OpenJob | null | "unread";        // the conversation's AI request in flight, read by the page; "unread": the read failed
@@ -150,6 +152,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
       <div role="status">{!aiState.available && (
         <aside className="cs-card app-flat app-box">
           <strong>AI assistance unavailable</strong> — {aiState.reason}. Everything below works manually; drafts are preserved.
+          {missing && <p className="app-tight">Missing step: {missing.yours ? <><Link href={missing.href}>{missing.step}</Link>, yours as the {missing.actor}</> : <>{missing.step}; the {missing.actor} takes it</>}.</p>}
         </aside>
       )}</div>
       <section aria-labelledby="q-title">

@@ -43,7 +43,7 @@ test("walk-main before the UX round: first draft to accepted delivery", async ({
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Saved as version \d+/)).toBeVisible();
   await observe(page, "developer", "draft-saved");
-  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Project", exact: true }).click();
+  await page.getByRole("navigation", { name: "Trail" }).getByRole("link").first().click();   // the project, by its name (T-UX01-03)
   await page.getByPlaceholder("New package title").fill("Walk package");
   await page.getByRole("button", { name: "Create package" }).click();
   await page.getByRole("link", { name: "Walk package", exact: true }).click();

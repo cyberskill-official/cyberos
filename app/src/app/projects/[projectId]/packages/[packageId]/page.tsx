@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadView } from "@/ui/load";
+import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { PackageActions } from "./PackageActions";
 import { RevisionForm } from "./RevisionForm";
@@ -17,6 +17,7 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   const { projectId, packageId } = await params;
   const l = await loadView<View>("package_view", { p_package: packageId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const base = `/projects/${projectId}/packages/${packageId}`;
   const dl = await loadView<Array<{ id: string; title: string; latest_version: number | null; latest_blockers: string[] | null; created_at: string }>>("package_deliveries", { p_package: packageId });
   const deliveries = "data" in dl ? dl.data : [];
@@ -28,8 +29,9 @@ export default async function PackagePage({ params }: { params: Promise<{ projec
   // REQ-SRC-07 (5): a progress report loaded from the records shows where it came from (0101 gives package_view the row ids)
   const progressProv = await Promise.all(v.progress.map((p) => loadProvenance(projectId, "progress_reports", p.id)));
   const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
+  const names = await trailNames(projectId);
   return (
-    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: v.package.title }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p>Current approved revision: {sha(v.package.current_approved_revision)} · Authorization: <strong>{v.authorization}</strong>{v.authorization === "paused" ? " — external work on this package is paused; drafting continues" : ""}</p>
       <Panel title="Revisions (immutable; every edit is a new revision)">

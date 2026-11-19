@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadView } from "@/ui/load";
+import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { SubmitForm, type RunCandidate } from "./SubmitForm";
 export const dynamic = "force-dynamic";
@@ -11,10 +11,11 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   const { projectId, packageId } = await params; const { delivery } = await searchParams;
   const p = await loadView<Pkg>("package_view", { p_package: packageId });
   if (!p.actorId) return <Gate state="signed-out" />; if ("error" in p) return <Gate state={p.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const base = `/projects/${projectId}/packages/${packageId}`;
   const current = p.data.package.current_approved_revision;
-  const crumbs = [{ href: `/projects/${projectId}`, label: "Project" }, { href: base, label: p.data.package.title }, { label: "Submit a delivery" }];
-  if (!current) return <Shell crumbs={crumbs}><Panel title="Submit a delivery"><p>This package has no approved revision yet. Deliveries implement an approved revision only (Gate 1 first).</p></Panel></Shell>;
+  const crumbs = [{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: p.data.package.title }, { href: `${base}/deliveries/new`, label: "Submit a delivery" }];
+  if (!current) return <Shell frame={frame} trail={crumbs}><Panel title="Submit a delivery"><p>This package has no approved revision yet. Deliveries implement an approved revision only (Gate 1 first).</p></Panel></Shell>;
   const r = await loadView<Rev>("revision_view", { p_revision: current });
   if ("error" in r || !r.actorId) return <Gate state={"error" in r ? r.error : "ERROR"} />;
   let existing: Del | null = null;
@@ -23,11 +24,11 @@ export default async function NewDelivery({ params, searchParams }: { params: Pr
   if (delivery) { const d = await loadView<Del>("delivery_view", { p_delivery: delivery }); if ("error" in d || !d.actorId) return <Gate state={"error" in d ? d.error : "ERROR"} />; existing = d.data; }
   // DEC-137: only the delivery's owners add a version; anyone else is told so here, not only when the server refuses the submission
   if (existing && !existing.can_add_version) return (
-    <Shell crumbs={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
+    <Shell frame={frame} trail={crumbs}><Panel title={`New version of “${existing.delivery.title}”`}>
       <p>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it.{" "}
         <Link href={`${base}/deliveries/new`}>Start a new delivery</Link> instead.</p></Panel></Shell>);
   return (
-    <Shell crumbs={crumbs}>
+    <Shell frame={frame} trail={crumbs}>
       <h1>{existing ? `New version of “${existing.delivery.title}”` : "Submit a delivery"}</h1>
       <p>Implements revision #{r.data.revision.rev} {sha(r.data.revision.content_sha256)} (the current approved revision). Submitting records your result; it does not accept anything — acceptance is the approver's Gate 2.</p>
       <SubmitForm projectId={projectId} packageId={packageId} revisionId={r.data.revision.id} revisionSha={r.data.revision.content_sha256}

@@ -20,6 +20,7 @@ export const PEOPLE = {
   reviewer: { email: "e2e-reviewer@cyberos.test", admitted: true, orgAdmin: false },   // evidence reviewer / second reviewer
   developer: { email: "e2e-developer@cyberos.test", admitted: true, orgAdmin: false }, // member who submits deliveries
   pending: { email: `e2e-pending-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // signed in, not yet admitted
+  newcomer: { email: `e2e-newcomer-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // first arrival (T-UX01-03), admitted in its walk
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };

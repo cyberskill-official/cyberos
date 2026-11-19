@@ -88,10 +88,10 @@ const counts = () => {
 /** Findings per file on the screens before the UX round (T-UX01-02); each screen task lowers its files' counts, T-UX01-09 to none. */
 const EXCEPTIONS: Record<string, number> = {
   "app/admin/AdminActions.tsx": 3,
-  "app/admin/page.tsx": 12,
+  "app/admin/page.tsx": 11,
   "app/devices/DeviceActions.tsx": 2,
-  "app/devices/page.tsx": 4,
-  "app/page.tsx": 7,
+  "app/devices/page.tsx": 2,
+  "app/page.tsx": 5,
   "app/projects/[projectId]/AdapterSettings.tsx": 2,
   "app/projects/[projectId]/ProfileSettings.tsx": 2,
   "app/projects/[projectId]/capabilities/CapabilityActions.tsx": 1,

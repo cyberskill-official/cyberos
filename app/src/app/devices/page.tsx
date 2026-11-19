@@ -1,16 +1,19 @@
+import { frameData } from "@/ui/load";
 import { currentUserId, transitionClient } from "@/db/server";
 import { when } from "@/ui/ItemList";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { attestationEnds, noAttestationText } from "@/ui/attestation";
 import { AttestForm, DeviceControls, PairingCode, type CurrentAttestation } from "./DeviceActions";
+import { nextStep, workstationSteps } from "./steps";
 export const dynamic = "force-dynamic";
 
-// Workstation connections of the signed-in member (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2): issue a
-// pairing code for the connector, see the paired devices and their current T2 attestation, attest or revoke. Only the member's own
-// devices are read (the server functions refuse anyone else's: 0010, 0029).
+// My workstation (T-PLAN03-07, pairing-attestation-gui; REQ-AI-08–11; EVAL-ATTEST-T2; as three steps, REQ-J01-07 (3), T-UX01-03):
+// issue a pairing code for the connector, see the paired devices and their current T2 attestation, attest or revoke. Only the
+// member's own devices and pairing codes are read (the server functions refuse anyone else's: 0010, 0029).
 export default async function DevicesPage() {
   const actorId = await currentUserId();
   if (!actorId) return <Gate state="signed-out" />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const db = transitionClient();
   const { data: me, error: meError } = await db.from("users").select("admitted_at").eq("id", actorId).maybeSingle();
   if (meError) console.error("devices: user read failed:", meError.message);
@@ -33,13 +36,28 @@ export default async function DevicesPage() {
     none.set(d.id as string, noAttestationText(l ? { attested_at: iso(l.attested_at)!, expires_at: iso(l.expires_at), revoked_at: iso(l.revoked_at), revoked_by: l.revoked_by as string | null } : null, actorId, when));
   }
   const until = (a: CurrentAttestation) => when(attestationEnds(a));
+  // the person's own pairing code still open (issued, unused, not expired): step 1 done before the device is paired
+  // (expiry compared here, as a time: only the person's unused codes are read, a handful at most)
+  const { data: codes, error: codeError } = await db.from("pairing_codes").select("expires_at").eq("user_id", actorId).is("used_at", null);
+  if (codeError) console.error("devices: pairing code read failed:", codeError.message);
+  const openCode = (codes ?? []).some((c) => new Date(c.expires_at as string).getTime() > Date.now());
+  const active = (devices ?? []).filter((d) => !d.revoked_at);
+  const steps = workstationSteps({ admitted: meError ? null : !!me?.admitted_at, openCode, paired: active.length > 0,
+    confirmed: active.some((d) => current.has(d.id as string)) });
+  const next = nextStep(steps);
+  // the device whose attestation is the next step: the first paired one without a current attestation
+  const toConfirm = next === 3 ? active.find((d) => !current.has(d.id as string) && !unknown.has(d.id as string))?.id : undefined;
   return (
-    <Shell crumbs={[{ label: "Workstation connections" }]}>
-      <h1>Workstation connections</h1>
+    <Shell frame={frame}>
+      <h1>My workstation</h1>
+      <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
       {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization admin to admit it.</strong></p>}
-      <Panel title="Pair a workstation">
-        <p>The connector on your workstation pairs with a one-time code. Get a code, then run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder within 10 minutes.</p>
-        <PairingCode />
+      <Panel title="Connect your workstation">
+        <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
+          <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>
+          {st.n === 1 && <PairingCode primary={next === 1} />}
+          {st.n === 2 && <p data-shown-value="command">Run <code>npm run connector -- pair &lt;code&gt;</code> in the repository&apos;s <code>app/</code> folder.</p>}
+        </li>)}</ol>
       </Panel>
       <Panel title="Your paired devices">
         {error ? <p>Your devices are unavailable right now; try again shortly.</p> : (devices ?? []).length === 0 ? <p>No device is paired yet.</p> : <ul>{(devices ?? []).map((d) => {
@@ -50,7 +68,7 @@ export default async function DevicesPage() {
               {d.revoked_at ? <> — revoked</> : <>
                 {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? `attested as ${a.id} (${a.runtime}, digest ${a.config_sha256.slice(0, 12)}…), valid until ${until(a)}` : `${none.get(d.id as string)}: protected content cannot use it (tier T2)`}
                 <DeviceControls key={a?.id ?? "none"} deviceId={d.id as string} name={d.name as string} attestationId={a ? a.id : null} />
-                <AttestForm deviceId={d.id as string} name={d.name as string} current={a?.runtime ?? null} />
+                <AttestForm deviceId={d.id as string} name={d.name as string} current={a?.runtime ?? null} primary={d.id === toConfirm} />
               </>}
             </li>);
         })}</ul>}

@@ -10,16 +10,29 @@ import { when } from "@/ui/ItemList";
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
 );
-export function Shell({ crumbs, children }: { crumbs: Array<{ href?: string; label: string }>; children: ReactNode }) {
+/** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
+ *  organization owner Organization, the signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
+export type FrameData = { account: string; owner: boolean };
+export const Frame = ({ account = "", owner = false }: Partial<FrameData>) => (
+  <header data-app-frame className="app-frame">
+    <span className="app-product">CyberOS — SDD</span>
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{owner ? <Link href="/admin">Organization</Link> : null}</nav>
+    {account ? <span className="app-account">{account}</span> : null}
+    <SignOut />
+  </header>
+);
+/** One entry of the trail: a record by its own name and its address (REQ-UI-03 (1)). */
+export type TrailEntry = { href: string; label: string };
+/** A screen under a project: the trail names the project and its records, each a link, the last one this screen. */
+export function Shell({ trail = [], frame, children }: { trail?: TrailEntry[]; frame?: FrameData; children: ReactNode;
+  /** @deprecated replaced by `trail` (T-UX01-03); accepted and ignored so earlier callers still compile. */ crumbs?: unknown }) {
   return (
-    <main>
-      <nav aria-label="Breadcrumb" className="app-crumbs">
-        <Link href="/">Projects</Link>{crumbs.map((c, i) => <span key={i}> › {c.href ? <Link href={c.href}>{c.label}</Link> : c.label}</span>)}
-        <div className="app-signout"><SignOut /></div>
-      </nav>
+    <><Frame {...frame} /><main>
+      {trail.length > 0 && <nav aria-label="Trail" className="app-crumbs"><ol>{trail.map((c, i) =>
+        <li key={i}><Link href={c.href} aria-current={i === trail.length - 1 ? "page" : undefined}>{c.label}</Link></li>)}</ol></nav>}
       {/* the page's result region: announces a result whose action area left the refreshed page (T-QUAL01-06, M-1) */}
       <PageStatus>{children}</PageStatus>
-    </main>
+    </main></>
   );
 }
 /** A page the signed-in person may not see answers with a real status (denial-page-status, 1A): 404 for a missing thing or a
@@ -30,8 +43,13 @@ export const Gate = ({ state, role = false, signin }: { state: "signed-out" | "F
   if (state === "NOT_FOUND" || (state === "FORBIDDEN" && !role)) notFound();
   if (state === "FORBIDDEN") forbidden();
   if (state === "ERROR") throw new Error("page view read failed");
-  return <main><SignInReason reason={signin} /><SignInPrompt /></main>;
+  return <SignInScreen signin={signin} />;
 };
+/** The one screen a signed-out person sees at every address (REQ-J01-07 (1)): the organization's name, the reason the last
+ *  session ended when there is one, and sign-in as its only action. */
+export const SignInScreen = ({ signin }: { signin?: string }) => (
+  <main className="app-signin"><h1>Sign in</h1><SignInReason reason={signin} /><SignInPrompt /></main>
+);
 /** Why the last sign-in ended, from the ?signin= value the callback and the middleware set (PR #364 review L1): a fixed text
  *  per known value, never the value itself, so the address cannot put words on the page. */
 const SIGNIN_REASONS: Record<string, string> = {
@@ -53,9 +71,11 @@ const SignInPrompt = () => {
   let name: string | null;
   try { name = organizationName(); } catch (e) {
     if (!(e instanceof InstallationConfigError)) throw e;
-    return <p>Sign in to continue. <a href="/auth/signin">Sign in with your Google work account</a> <span role="note">(the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"})</span></p>;
+    return <><p data-purpose>Sign in to continue.</p><p role="note">No organization is named here because the organization name is not configured: {e.variable} is {e.reason === "missing" ? "not set" : "malformed"}.</p>
+      <p><a href="/auth/signin" className="cs-button" data-variant="primary" data-primary-action>Sign in with your Google work account</a></p></>;
   }
-  return <p>Sign in to continue. <a href="/auth/signin">Sign in with your {name} Google account</a></p>;
+  return <><p data-purpose>Sign in to continue.</p>
+    <p><a href="/auth/signin" className="cs-button" data-variant="primary" data-primary-action>Sign in with your {name} Google account</a></p></>;
 };
 export const Panel = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="cs-card app-flat app-panel"><h2>{title}</h2>{children}</section>

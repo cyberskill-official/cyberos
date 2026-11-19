@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadView } from "@/ui/load";
+import { loadView, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
 import { ProjectActions } from "./ProjectActions";
 import { ProjectAdminPanel } from "@/app/admin/AdminActions";
@@ -15,6 +15,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   const { projectId } = await params;
   const l = await loadView<View>("project_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
   const ad = await loadView<Omit<AdaptersView, "shipped">>("project_adapters", { p_project: projectId });
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
@@ -22,7 +23,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ projec
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
   return (
-    <Shell crumbs={[{ label: v.project.name }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: v.project.name }]}>
       <h1>{v.project.name}</h1>
       <p>Approver: {v.members.find((m) => m.user_id === v.approver_id)?.email ?? v.approver_id}{v.is_approver ? " (you)" : ""} · Members: {v.members.map((m) => m.email).join(", ")} · Rule overrides recorded: <strong>{v.override_count}</strong>{v.is_god ? " · you may record rule overrides" : ""}</p>
       <Panel title="Discovery drafts">

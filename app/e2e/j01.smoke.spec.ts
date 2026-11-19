@@ -17,8 +17,9 @@ test("J-01 enter and administer", async ({ page, harness }) => {
 
   await harness.signInAs("pending");
   await page.goto("/");
-  await expect(page.getByText("signed in but not yet admitted")).toBeVisible();
-  await expect(page.getByText("No projects assigned.")).toBeVisible();
+  // T-UX01-03 (REQ-J01-07 (2)): the waiting statement in place of the queue, and no project list
+  await expect(page.getByText("Your account waits for admission by the organization owner.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Your projects/ })).toHaveCount(0);
   await harness.shot(page, "signed-in-not-admitted");
 
   await harness.signInAs("approver");

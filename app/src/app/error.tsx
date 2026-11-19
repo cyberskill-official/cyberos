@@ -6,7 +6,7 @@ export default function ErrorBoundary({ error, reset }: { error: Error & { diges
     <main role="alert">
       <h1>Something on this screen failed</h1>
       <p>Nothing was recorded by this failure. Records already saved are unaffected.{error.digest ? <> Reference: <code>{error.digest}</code>.</> : null}</p>
-      <p><button onClick={() => reset()}>Try the screen again</button> <a href="/">Home</a></p>
+      <p><button onClick={() => reset()}>Try the screen again</button> <a href="/">Go to My work</a></p>
     </main>
   );
 }

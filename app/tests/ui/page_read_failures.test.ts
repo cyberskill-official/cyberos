@@ -50,7 +50,7 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
     for (const page of [DraftPage(p({ projectId: state.project, draftId: draft })), DiscoveryPage(p({ projectId: state.project, conversationId: conversation }))]) {
       const { html } = await render(page);
       expect(html).toContain("Sign in to continue.");
-      expect(html).toContain('<a href="/auth/signin">');
+      expect(html).toMatch(/<a href="\/auth\/signin"[^>]*data-primary-action/);   // the one action, marked primary (T-UX01-03)
     }
   });
   it("a failed read of an existing draft or conversation reaches the error boundary", async () => {

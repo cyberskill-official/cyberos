@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { loadView } from "@/ui/load";
+import { loadView, frameData } from "@/ui/load";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import { ReconcileForm, ReleaseForm } from "./CapabilityActions";
 import { TraceView, type Trace } from "@/ui/TraceView";
@@ -22,13 +22,14 @@ export default async function CapabilitiesPage({ params }: { params: Promise<{ p
   const { projectId } = await params;
   const l = await loadView<View>("capability_view", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data; const pk = (id: string) => `/projects/${projectId}/packages/${id}`;
   // the trace of each revision behind a capability: its current intent and the revisions its accepted deliveries implement
   const revIds = [...new Set(v.capabilities.flatMap((c) => [...c.target.map((t) => t.revision_id), ...c.accepted.map((a) => a.revision_id)]))];
   const traces = new Map(await Promise.all(revIds.map(async (id) => [id, await loadView<Trace>("trace_revision", { p_revision: id })] as const)));
   const accLink = (a: Acc) => <Link href={`${pk(a.package_id)}/deliveries/${a.delivery_id}`}>{a.delivery_title} v{a.version}</Link>;
   return (
-    <Shell crumbs={[{ href: `/projects/${projectId}`, label: v.project.name }, { label: "Capabilities" }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: v.project.name }, { href: `/projects/${projectId}/capabilities`, label: "Capabilities and releases" }]}>
       <h1>Target, accepted and deployed</h1>
       <p>Three separate facts. Approving intent (Gate 1) does not accept anything; only the approver's Gate 2 on an exact delivery does; a release records what was deployed and
         can include only accepted deliveries. A capability is an id a package revision lists under <code>capabilities</code>.</p>
