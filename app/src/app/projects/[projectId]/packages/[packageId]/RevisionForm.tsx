@@ -104,7 +104,8 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
   });
   const area = { className: "app-w-full" };
   return (
-    <Panel title="New revision (predecessor = the revision you are editing)" id="new-revision">
+    <Panel title="New revision" id="new-revision">
+      <p>The predecessor is the revision you are editing; the new one is fixed once created.</p>
       <p><label>Predecessor <select value={pred} onChange={(e) => pickPredecessor(e.target.value)}><option value="">none (first revision)</option>{revisions.map((r) => <option key={r.id} value={r.id}>#{r.rev} ({r.status})</option>)}</select></label></p>
       <p><label>Draft <select value={draft} onChange={(e) => setDraft(e.target.value)}>{drafts.length === 0 && <option value="">no drafts</option>}{drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{d.title}</option>)}</select></label>{" "}
         <button onClick={() => void fillFromDraft()} disabled={busy || !draft}>Fill the form from draft</button></p>

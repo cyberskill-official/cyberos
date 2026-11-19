@@ -1,0 +1,80 @@
+// T-UX01-06 (plan §6 rows 68 and 69; REQ-UI-03 (3) to (5), REQ-UI-04, AC-68 and AC-69 on these screens): the package screen shows the
+// stage line and next step above four tabs (Plan, Work, Deliveries, History); the revision screen shows the same stage statement and
+// at most five sections (content, before approval, plan approval, exports, more), with the one primary action by viewer and state.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import type { ReactElement } from "react";
+import { boot, as, state, serverMock } from "../api/_harness";
+import { U } from "../db";
+vi.mock("@/db/server", () => serverMock());
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
+import PackagePage from "@/app/projects/[projectId]/packages/[packageId]/page";
+import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
+
+const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the jsonb result of a transition function
+const q = async (fn: string, args: unknown[]): Promise<any> => (await state.db!.query<{ r: unknown }>(`select ${fn}(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args)).rows[0].r;
+const rid = () => randomUUID();
+const content = JSON.stringify({ spec_set: { title: "S", text: "..." }, policy_version: "CONST-SDD-001 v0.4", adr_refs: ["ADR-007"],
+  criteria: [{ id: "AC-1", text: "renders", check: "smoke" }], plan: { text: "p" }, tasks: [{ id: "T-1", title: "t", criteria: ["AC-1"] }] });
+const primaries = (html: string) => [...html.matchAll(/<(?:button|a)[^>]*data-primary-action="true"[^>]*>([^<]*)</g)].map((m) => m[1]);
+const stageOf = (html: string) => /data-stage="([^"]+)"><strong>([^<]+)<\/strong> ([^<]+)/.exec(html)?.slice(1, 4).map((x) => x.trim());
+// the top-level sections, as the structure check counts them: headings folded in a <details> do not count
+const h2 = (html: string) => [...html.replace(/<details[\s\S]*?<\/details>/g, "").matchAll(/<h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
+
+describe("package and revision screens (PGlite)", () => {
+  let pkg: string; let rev: { revision_id: string; content_sha256: string };
+  const packagePage = async (tab?: string) => renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({ tab }) }));
+  const revisionPage = async () => renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: rev.revision_id }) }));
+  beforeAll(async () => {
+    await boot(); as(U.demo);
+    pkg = (await q("create_package", [state.project, "Screens package", U.demo, rid()])).package_id;
+    rev = await q("create_revision", [pkg, null, content, U.demo, rid()]);
+  });
+
+  it("the package: stage line above four tabs, Plan shown, the others in the markup hidden", async () => {
+    const html = await packagePage();
+    for (const t of ["Plan", "Work", "Deliveries", "History"]) expect(html).toContain(`>${t}</a>`);
+    expect(html).toMatch(/<div data-tab-panel="true" role="region" aria-label="Plan tab">/);
+    for (const t of ["Work", "Deliveries", "History"]) expect(html).toContain(`<div data-tab-panel="true" role="region" aria-label="${t} tab" hidden="">`);
+    expect(stageOf(html)).toEqual(["drafting", "Plan being written.", "A member completes the revision and marks it ready for plan approval."]);
+    expect(primaries(html)).toEqual(["Open the revision"]);
+    expect(html).toContain("Handoff for a coding agent");   // the Work tab's content, still on the screen
+    const work = await packagePage("work");
+    expect(work).toMatch(/<div data-tab-panel="true" role="region" aria-label="Work tab">/);
+  });
+
+  it("a draft revision: the same stage statement, five sections at most, Mark ready primary once it can be marked", async () => {
+    let html = await revisionPage();
+    expect(stageOf(html)).toEqual(stageOf(await packagePage()));
+    expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);   // the toolkit export is offered on a draft too
+    expect(primaries(html)).toEqual([]);   // readiness blockers remain: nothing the viewer can mark yet
+    await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    html = await revisionPage();
+    expect(primaries(html)).toEqual(["Mark ready for Gate 1"]);
+  });
+
+  it("a ready revision: the approver's Approve, or another member's Record review, is the primary action", async () => {
+    await q("mark_ready", [rev.revision_id, rev.content_sha256, U.demo, rid()]);
+    as(U.stephen);
+    let html = await revisionPage();
+    expect(stageOf(html)?.[0]).toBe("plan-approval");
+    expect(primaries(html)).toEqual([expect.stringMatching(/^Approve this content .* \(Gate 1\)$/)]);
+    as(U.demo);
+    html = await revisionPage();
+    expect(primaries(html)).toEqual(["Record review"]);
+  });
+
+  it("an approved revision: the stage moves on everywhere, and exporting the handoff is the member's primary action", async () => {
+    await q("gate1_approve", [rev.revision_id, rev.content_sha256, U.stephen, rid(), null]);
+    as(U.demo);
+    const html = await revisionPage();
+    expect(stageOf(html)).toEqual(["work", "Approved, being built.", "A member hands the work off and submits a delivery."]);
+    expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);
+    expect(primaries(html)).toEqual(["Export the handoff"]);
+    const pkgHtml = await packagePage();
+    expect(stageOf(pkgHtml)).toEqual(stageOf(html));
+    expect(primaries(pkgHtml)).toEqual(["Submit a delivery"]);
+  });
+});

@@ -10,8 +10,8 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   const { packageId, revisionId } = await harness.approvedRevision(project, "reviewer", content("J-04 smoke specification"));
   const pkgUrl = `/projects/${project}/packages/${packageId}`;
   await harness.signInAs("approver");
-  await page.goto(pkgUrl);
-  await expect(page.getByText("Authorization: active")).toBeVisible();
+  await page.goto(`${pkgUrl}?tab=work`);   // handoff, progress and pause are on the package's Work tab (T-UX01-06)
+  await expect(page.getByText("External work: allowed")).toBeVisible();
   await expect(page.getByText("No handoffs yet.")).toBeVisible();
   await harness.shot(page, "package-approved-active");
 
@@ -40,7 +40,7 @@ test("J-04 hand off and track", async ({ page, harness }) => {
   await page.route(slow, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
   await page.getByPlaceholder("Evidence / note").fill("second note, reported while moving on");
   a = await harness.act(page, page.getByRole("button", { name: "Report", exact: true }));
-  const lesson = page.getByLabel("Lesson", { exact: true });
+  const lesson = page.getByLabel("Reason", { exact: true });   // another field of the Work tab (the lesson moved to History, T-UX01-06)
   await lesson.focus();
   // the move happened while the report was still in flight; otherwise the check below would pass without testing anything (N-10)
   expect(await hasSettled(page, a), "the report settled before the person moved: the step tests nothing").toBe(false);
@@ -51,20 +51,22 @@ test("J-04 hand off and track", async ({ page, harness }) => {
 
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: pause");
   a = await harness.act(page, page.getByRole("button", { name: "Pause" }));
-  await expect(page.getByText("external work on this package is paused")).toBeVisible();
+  await expect(page.getByText("handoffs are stopped; drafting continues")).toBeVisible();
   await expect(page.getByText("Implementation is paused: no handoff of paused work.")).toBeVisible();
   await harness.focusReturned(page, a, "pause authorization", "Paused.");
   await harness.shot(page, "authorization-paused");
   await page.getByPlaceholder("Reason", { exact: true }).fill("smoke: resume");
   a = await harness.act(page, page.getByRole("button", { name: "Resume" }));
-  await expect(page.getByText("Authorization: active")).toBeVisible();
+  await expect(page.getByText("External work: allowed")).toBeVisible();
   await harness.focusReturned(page, a, "resume authorization", "Resumed.");
 
+  // the complete archive is exported from the project's Records tab (T-UX01-05) and listed on the package's History tab (T-UX01-06)
+  await page.goto(`/projects/${project}?tab=records`);
   const archive = page.waitForEvent("download");
   a = await harness.act(page, page.getByRole("button", { name: "Export complete project archive" }));
   expect((await archive).suggestedFilename()).toMatch(/^project-archive-.*\.zip$/);
   await harness.focusReturned(page, a, "export project archive", "Project archive exported");
-  await page.reload();
+  await page.goto(`${pkgUrl}?tab=history`);
   await expect(page.getByText(/project-archive/).first()).toBeVisible();
   await harness.shot(page, "resumed-and-archive-exported");
 

@@ -65,7 +65,7 @@ export function targetHref(projectId: string, packageId: string, t: Target): str
     case "delivery": return `${base}/deliveries/${t.id}`;
     case "new-delivery": return `${base}/deliveries/new`;
     case "new-revision": return `${base}#new-revision`;
-    case "work": return `${base}#work`;
+    case "work": return `${base}?tab=work`;
   }
 }
 

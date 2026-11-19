@@ -29,7 +29,8 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
     s.say(`Downloaded handoff-${id}.zip.`);
   });
   return (
-    <Panel title="Agent handoffs — ordinary files any agent can continue from; grants nothing">
+    <Panel title="Handoff for a coding agent">
+      <p>A handoff is ordinary files any agent can continue from; it grants nothing.</p>
       {handoffs.length === 0 ? <p>No handoffs yet.</p> : <ul>{handoffs.map((h) => <li key={h.id}>
         {when(h.at)} by {h.by}: tasks {h.task_ids.join(", ")} · base <code>{h.base_ref}</code>{h.patch_ref ? <> · work <code>{h.patch_ref}</code></> : null}
         {h.from_agent || h.to_agent ? <> · {h.from_agent ?? "?"} → {h.to_agent ?? "?"}</> : null}{h.previous_id ? " · continues an earlier handoff" : ""}{" "}

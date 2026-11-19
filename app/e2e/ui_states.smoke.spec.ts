@@ -118,12 +118,13 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await harness.signInAs("approver");
     const badge = new RegExp(`approved — .+ overridden by ${PEOPLE.approver.email.replace(/\./g, "\\.")} \\(`);
     await page.goto(`/projects/${project}/packages/${pkg.package_id}/revisions/${rev.revision_id}`);
-    await expect(page.getByText("Rule overrides on this revision (1)", { exact: false })).toBeVisible();
+    await expect(page.getByText("Rule overrides on this revision (1)", { exact: false }).first()).toBeVisible();   // its fold under "More" (T-UX01-06)
     await page.locator("summary").filter({ hasText: badge }).first().click();
     await expect(page.getByText("Rule C-11, recorded under the GOD role").first()).toBeVisible();
     await harness.shot(page, "override-badge-revision");
-    await page.goto(`/projects/${project}/packages/${pkg.package_id}`);
+    await page.goto(`/projects/${project}/packages/${pkg.package_id}?tab=history`);   // the package's overrides are on its History tab (T-UX01-06)
     await expect(page.getByText("Rule overrides in this package (1)", { exact: false })).toBeVisible();
+    await page.goto(`/projects/${project}/packages/${pkg.package_id}`);   // the badge on the revision, in the Plan tab
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-package");
     await page.goto(`/projects/${project}`);   // the badge on the package in the Work tab; the project's overrides under Records (T-UX01-05)
@@ -154,9 +155,9 @@ test("UI-STATES 6 adapter incompatible", async ({ page, harness }) => {
 
 test("UI-STATES 7 export", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES export project", ["reviewer"]);
-  const { packageId } = await harness.approvedRevision(project, "reviewer", content("UI-STATES export"));
+  await harness.approvedRevision(project, "reviewer", content("UI-STATES export"));
   await harness.signInAs("approver");
-  await page.goto(`/projects/${project}/packages/${packageId}`);
+  await page.goto(`/projects/${project}?tab=records`);   // the archive is on the project's Records tab (T-UX01-05, -06)
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export complete project archive" }).click();
   await download;

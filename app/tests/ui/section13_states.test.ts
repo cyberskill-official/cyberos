@@ -164,7 +164,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const summary = renderToStaticMarkup(ExportSummary({ manifest: e.manifest, exportId: e.export_id }));
     expect(summary).toContain("9".repeat(64)); expect(summary).toMatch(/Complete: <strong>no<\/strong>/); expect(summary).toContain(EXPORT_WARNING);
     const p = await packagePage(pkg);
-    expect(p).toContain("Exports (identified; external copies cannot be recalled)");
+    expect(p).toContain("Each export is identified; external copies cannot be recalled.");   // T-UX01-06: the heading's rule as a sentence
     expect(p).toContain(`task-bundle <code title="${e.manifest_sha256}">`);
   });
 

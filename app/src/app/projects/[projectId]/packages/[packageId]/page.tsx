@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { loadView, trailNames, frameData } from "@/ui/load";
 import { Gate, OverrideBadge, OverrideList, Panel, Shell, sha, type Override } from "@/ui/Shell";
-import { PackageActions } from "./PackageActions";
+import { ExternalWork, LessonForm, ProgressReport } from "./PackageActions";
+import { Tabs } from "@/ui/Tabs";
+import { StageLine } from "@/ui/StageLine";
+import { loadPackageStage } from "@/ui/stage";
 import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
@@ -13,9 +16,10 @@ type View = { package: { id: string; project_id: string; title: string; current_
   overrides: Override[]; override_count: number;
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
-export default async function PackagePage({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams?: Promise<{ fromDraft?: string | string[] }> }) {
+export default async function PackagePage({ params, searchParams }: { params: Promise<{ projectId: string; packageId: string }>; searchParams?: Promise<{ fromDraft?: string | string[]; tab?: string | string[] }> }) {
   const { projectId, packageId } = await params;
-  const fd = (await searchParams)?.fromDraft; const fromDraft = typeof fd === "string" ? fd : null;   // arrival from "Make a package from this draft"
+  const sp = (await searchParams) ?? {}; const fromDraft = typeof sp.fromDraft === "string" ? sp.fromDraft : null;   // arrival from "Make a package from this draft"
+  const tab = sp.tab === "work" || sp.tab === "deliveries" || sp.tab === "history" ? sp.tab : "plan";
   const l = await loadView<View>("package_view", { p_package: packageId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
@@ -31,34 +35,61 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const progressProv = await Promise.all(v.progress.map((p) => loadProvenance(projectId, "progress_reports", p.id)));
   const handoffTasks = src && "data" in src ? (src.data.revision.content.tasks ?? []).filter((x) => typeof x?.id === "string") : [];
   const names = await trailNames(projectId);
+  // the stage and next step (REQ-UI-03 (5)), from stageOf() as on every screen that shows it; its link is the primary action for
+  // the person who takes it (REQ-UI-04: create a revision, open the revision to decide, submit a delivery, open the delivery)
+  const st = await loadPackageStage(packageId);
+  const viewer = st ? { member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter } : null;
+  const resumeIsNext = !!st && st.stage.stage === "paused" && v.is_approver;
+  const tabHref = (k: string) => (k === "plan" ? base : `${base}?tab=${k}`);
+  const TABS: Array<[string, string]> = [["plan", "Plan"], ["work", "Work"], ["deliveries", "Deliveries"], ["history", "History"]];
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
-      <p>Current approved revision: {sha(v.package.current_approved_revision)} · Authorization: <strong>{v.authorization}</strong>{v.authorization === "paused" ? " — external work on this package is paused; drafting continues" : ""}</p>
-      <Panel title="Revisions (immutable; every edit is a new revision)">
-        <table><thead><tr><th>rev</th><th>status</th><th>digest</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
-          {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
-        </tbody></table>
-      </Panel>
-      {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
-      {!("data" in pv) && <p>The project&apos;s drafts are unavailable right now.</p>}
-      <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []} fillFrom={fromDraft}
-        revisions={v.revisions.map((r, i) => { const c = contents[i]; return { id: r.id, rev: r.rev, status: r.status, content: "data" in c ? c.data.content : null }; })} />
-      <PackageActions projectId={projectId} packageId={packageId} isApprover={v.is_approver} authorization={v.authorization} currentApproved={v.package.current_approved_revision} />
-      <Panel title="Deliveries (submitted results — records, not acceptance)">
-        {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
-        {!("data" in dl) ? <p>The deliveries are unavailable right now.</p> : deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
-      </Panel>
-      {/* the panel stays: its export works without the list (spec section 13: manual work stays available) */}
-      {!("data" in ho) && <p>The handoffs are unavailable right now; you can still export a new one.</p>}
-      <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
-      <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
-      <Panel title="Progress (reported, never accepted here)">
-        <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>
-      </Panel>
-      <Panel title="Authorization history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
-      <Panel title="Exports (identified; external copies cannot be recalled)"><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
-      <Panel title="Lessons (proposals for a future revision)"><ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul></Panel>
+      <p data-purpose>One package from its plan to its accepted delivery.</p>
+      {st && viewer ? <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={viewer} primary={!resumeIsNext} /> : <p>The stage is unavailable right now.</p>}
+      <p>Current approved revision: {sha(v.package.current_approved_revision)} · External work: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</p>
+      <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
+      {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
+      <div data-tab-panel role="region" aria-label="Plan tab" hidden={tab !== "plan"}>
+        <Panel title="Revisions">
+          <p>Each revision is fixed: every edit is a new revision.</p>
+          <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
+            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
+          </tbody></table>
+        </Panel>
+        {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
+        {!("data" in pv) && <p>The project&apos;s drafts are unavailable right now.</p>}
+        <details className="app-reveal" open={!!fromDraft || v.revisions.length === 0}><summary>Write a new revision</summary>
+          <RevisionForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} drafts={"data" in pv ? pv.data.drafts : []} fillFrom={fromDraft}
+            revisions={v.revisions.map((r, i) => { const c = contents[i]; return { id: r.id, rev: r.rev, status: r.status, content: "data" in c ? c.data.content : null }; })} />
+        </details>
+      </div>
+      <div data-tab-panel role="region" aria-label="Work tab" hidden={tab !== "work"}>
+        {/* the panel stays: its export works without the list (spec section 13: manual work stays available) */}
+        {!("data" in ho) && <p>The handoffs are unavailable right now; you can still export a new one.</p>}
+        <HandoffPanel revisionId={v.package.current_approved_revision} tasks={handoffTasks} handoffs={"data" in ho ? ho.data : []} authorization={v.authorization} />
+        <Panel title="Progress">
+          <p>Members report progress here; it is never accepted here.</p>
+          <ProgressReport packageId={packageId} currentApproved={v.package.current_approved_revision} />
+          <ul>{v.progress.map((p, i) => <li key={p.id}>{p.task_ref ?? "—"}: <strong>{p.status}</strong> {p.note ?? ""} <small>({when(p.at)})</small><Provenance p={progressProv[i]} /></li>)}</ul>
+        </Panel>
+        {v.is_approver && <ExternalWork packageId={packageId} authorization={v.authorization} primary={resumeIsNext} />}
+      </div>
+      <div data-tab-panel role="region" aria-label="Deliveries tab" hidden={tab !== "deliveries"}>
+        <Panel title="Deliveries">
+          <p>A delivery is a submitted result: a record, not acceptance.</p>
+          {v.package.current_approved_revision ? <p><Link href={`${base}/deliveries/new`}>Submit a delivery</Link> against the current approved revision.</p> : <p>Deliveries become possible once a revision passes Gate 1.</p>}
+          {!("data" in dl) ? <p>The deliveries are unavailable right now.</p> : deliveries.length > 0 && <ul>{deliveries.map((d) => <li key={d.id}><Link href={`${base}/deliveries/${d.id}`}>{d.title}</Link> — version {d.latest_version ?? "—"}{d.latest_blockers && d.latest_blockers.length ? ` · ${d.latest_blockers.length} blocker(s)` : " · no submission blockers"}</li>)}</ul>}
+        </Panel>
+      </div>
+      <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
+        <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
+        <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
+        <Panel title="Lessons"><p>A lesson is a proposal for a future revision, never an edit.</p>
+          <ul>{v.lessons.map((x) => <li key={x.id}>{x.text} <small>[{x.status}]</small></li>)}</ul>
+          <LessonForm projectId={projectId} packageId={packageId} currentApproved={v.package.current_approved_revision} /></Panel>
+        <OverrideList overrides={v.overrides} title="Rule overrides in this package" />
+      </div>
     </Shell>
   );
 }

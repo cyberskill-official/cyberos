@@ -115,7 +115,7 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   browse.start("approver"); await side.goto("/");
   await projectLink(side).click();
   await side.getByRole("link", { name: "Walk package", exact: true }).click();
-  await side.getByRole("link", { name: "Walk delivery", exact: true }).click();
+  await side.getByRole("link", { name: "Open the delivery to decide" }).click();   // the stage line's link (T-UX01-06)
   await expect(side.getByRole("button", { name: "Accept this exact version" })).toBeVisible();
   const gate2Browsing = browse.count - gate1Browsing;
   await side.close();

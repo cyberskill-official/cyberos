@@ -13,7 +13,10 @@ test("J-03 plan and review", async ({ page, harness }) => {
   await page.getByPlaceholder("New package title").fill("Smoke package");
   await page.getByRole("button", { name: "Start a package without a draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Smoke package" })).toBeVisible();
+  // T-UX01-06: the statement is on the package's Deliveries tab; the revision form on its Plan tab
+  await page.getByRole("navigation", { name: "Package" }).getByRole("link", { name: "Deliveries" }).click();
   await expect(page.getByText("Deliveries become possible once a revision passes Gate 1.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Package" }).getByRole("link", { name: "Plan" }).click();
   await harness.shot(page, "package-without-revisions");
 
   // Form fields, no raw JSON (T-PILOT01-01, AC-49).
