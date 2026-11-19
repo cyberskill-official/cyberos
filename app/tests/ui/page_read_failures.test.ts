@@ -50,7 +50,7 @@ describe("draft and discovery pages: the shared gate, and a failed read is an er
     for (const page of [DraftPage(p({ projectId: state.project, draftId: draft })), DiscoveryPage(p({ projectId: state.project, conversationId: conversation }))]) {
       const { html } = await render(page);
       expect(html).toContain("Sign in to continue.");
-      expect(html).toContain('<a href="/auth/signin">');
+      expect(html).toMatch(/<a href="\/auth\/signin"[^>]*data-primary-action/);   // the one action, marked primary (T-UX01-03)
     }
   });
   it("a failed read of an existing draft or conversation reaches the error boundary", async () => {
@@ -96,7 +96,7 @@ describe("package page: a failed optional read is said, not shown as empty (ui-s
     broken.rpc = "package_handoffs";
     const ho = (await page()).html!;
     expect(ho).toContain("The handoffs are unavailable right now; you can still export a new one.");
-    expect(ho).toContain("Agent handoffs");
+    expect(ho).toContain("Handoff for a coding agent");   // T-UX01-06: the glossary's name
     broken.rpc = "project_view";
     expect((await page()).html).toContain("The project&#x27;s drafts are unavailable right now.");
   });

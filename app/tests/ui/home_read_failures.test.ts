@@ -34,7 +34,7 @@ describe("home: a failed projects read is said, not shown as none (ui-server-1 #
     const html = await home("my_projects");
     expect(html).toContain("Your projects are unavailable right now; try again shortly.");
     expect(html).not.toContain("No projects assigned.");
-    expect(await home("resume_view")).toContain("The resume view is unavailable right now; your projects are listed below.");
+    expect(await home("resume_view")).toContain("Your work queue is unavailable right now; your projects are listed below.");
     expect(await home("resume_view", "my_projects")).not.toContain("listed below");
   });
 });

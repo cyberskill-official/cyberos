@@ -44,9 +44,9 @@ test("UI-STATES 2 save conflict", async ({ page, harness }) => {
   await harness.rpc("save_draft", { p_project: project, p_draft: d.draft_id, p_expected_version: 0, p_content: { intent: "theirs" }, p_actor: s, p_request_id: rid() });
   await page.locator("textarea").fill(JSON.stringify({ intent: "mine" }));
   const a = await harness.act(page, page.getByRole("button", { name: "Save" }));
-  await expect(page.getByRole("heading", { name: "Someone saved a newer version while you were editing" })).toBeVisible();
-  await expect(page.getByText("Current (v1)")).toBeVisible();
-  await expect(page.getByText("Yours (on v0)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A newer version exists" })).toBeVisible();
+  await expect(page.getByText("Version 1.", { exact: true })).toBeVisible();   // the current version (T-UX01-09 wording)
+  await expect(page.getByText("Written on version 0.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue from current" })).toBeVisible();
   await harness.focusReturned(page, a, "save on a stale version", "Not saved: someone saved a newer version (both are shown below).");
   await harness.shot(page, "save-conflict");
@@ -74,16 +74,16 @@ test("UI-STATES 3 superseded scope and stale decision", async ({ page, harness }
   await page.goto(`/projects/${project}/packages/${packageId}/revisions/${pending.revision_id}`);
   await page.getByLabel("Gate 1 rationale (one line)").fill("state evidence");
   await harness.rpc("gate1_approve", { p_revision: sibling.revision_id, p_subject_sha256: sibling.content_sha256, p_actor: harness.id("approver"), p_request_id: rid(), p_override: null, p_rationale: "sibling first" });
-  const a = await harness.act(page, page.getByRole("button", { name: /Approve this content .* \(Gate 1\)/ }));
+  const a = await harness.act(page, page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }));
   await expect(page.getByText("Decision refused — your view is out of date.")).toBeVisible();
   await expect(page.getByText("Nothing was substituted.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reload the current subject" })).toBeVisible();
   await harness.focusReturned(page, a, "approve a stale subject", "Not approved: your view is out of date (see below).");
   await harness.shot(page, "stale-decision-refused");
   await page.getByRole("button", { name: "Reload the current subject" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Out of date (superseded scope: its predecessor is no longer the current approved revision)");
+  await expect(page.getByText("Out of date (superseded scope: its predecessor is no longer the current approved revision).")).toBeVisible();
   await expect(page.getByText("This revision cannot be approved: it builds on a revision that is no longer the current approved one.", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Approve this content/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Approve this (content|plan)/ })).toHaveCount(0);
   await harness.shot(page, "revision-out-of-date");
   await page.goto(`/projects/${project}/packages/${packageId}`);
   await expect(page.getByText("(out of date: superseded scope)")).toBeVisible();
@@ -98,7 +98,7 @@ test("UI-STATES 4 missing attribution", async ({ page, harness }) => {
   await harness.signInAs("approver");
   await page.goto(`/projects/${project}/packages/${pkg.package_id}/revisions/${rev.revision_id}`);
   await expect(page.getByText("no contribution declared")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Mark ready for Gate 1" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" })).toBeDisabled();
   await harness.shot(page, "missing-attribution");
 });
 
@@ -118,17 +118,19 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
     await harness.signInAs("approver");
     const badge = new RegExp(`approved — .+ overridden by ${PEOPLE.approver.email.replace(/\./g, "\\.")} \\(`);
     await page.goto(`/projects/${project}/packages/${pkg.package_id}/revisions/${rev.revision_id}`);
-    await expect(page.getByText("Rule overrides on this revision (1)", { exact: false })).toBeVisible();
+    await expect(page.getByText("Rule overrides on this revision (1)", { exact: false }).first()).toBeVisible();   // its fold under "More" (T-UX01-06)
     await page.locator("summary").filter({ hasText: badge }).first().click();
     await expect(page.getByText("Rule C-11, recorded under the GOD role").first()).toBeVisible();
     await harness.shot(page, "override-badge-revision");
-    await page.goto(`/projects/${project}/packages/${pkg.package_id}`);
-    await expect(page.getByText("Rule overrides in this package (1)", { exact: false })).toBeVisible();
+    await page.goto(`/projects/${project}/packages/${pkg.package_id}?tab=history`);   // the package's overrides are on its History tab (T-UX01-06)
+    await expect(page.getByText("1 recorded; never changed; process rules only.")).toBeVisible();
+    await page.goto(`/projects/${project}/packages/${pkg.package_id}`);   // the badge on the revision, in the Plan tab
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
     await harness.shot(page, "override-package");
-    await page.goto(`/projects/${project}`);
-    await expect(page.getByText("Rule overrides in this project (1)", { exact: false })).toBeVisible();
+    await page.goto(`/projects/${project}`);   // the badge on the package in the Work tab; the project's overrides under Records (T-UX01-05)
     await expect(page.locator("summary").filter({ hasText: badge }).first()).toBeVisible();
+    await page.goto(`/projects/${project}?tab=records`);
+    await expect(page.getByText("1 recorded; never changed; process rules only.")).toBeVisible();
     await harness.shot(page, "override-project-home");
   } finally {
     if (started.god) await harness.rpc("revoke_god", { p_user: s, p_actor: s, p_request_id: rid() });
@@ -139,7 +141,7 @@ test("UI-STATES 5 GOD override recorded", async ({ page, harness }) => {
 test("UI-STATES 6 adapter incompatible", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES adapter project");
   await harness.signInAs("approver");
-  await page.goto(`/projects/${project}`);
+  await page.goto(`/projects/${project}?tab=people`);   // toolkit settings under People and settings (T-UX01-05)
   await page.getByLabel("Declared Spec Kit version").fill("0.0.1");
   const a = await harness.act(page, page.locator("li").filter({ hasText: "Spec Kit" }).getByRole("button", { name: "Enable" }));
   await expect(page.getByText(/Incompatible — declared 0\.0\.1 is outside the supported range/)).toBeVisible();
@@ -153,9 +155,9 @@ test("UI-STATES 6 adapter incompatible", async ({ page, harness }) => {
 
 test("UI-STATES 7 export", async ({ page, harness }) => {
   const project = await harness.project("UI-STATES export project", ["reviewer"]);
-  const { packageId } = await harness.approvedRevision(project, "reviewer", content("UI-STATES export"));
+  await harness.approvedRevision(project, "reviewer", content("UI-STATES export"));
   await harness.signInAs("approver");
-  await page.goto(`/projects/${project}/packages/${packageId}`);
+  await page.goto(`/projects/${project}?tab=records`);   // the archive is on the project's Records tab (T-UX01-05, -06)
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export complete project archive" }).click();
   await download;
@@ -192,7 +194,7 @@ test("UI-STATES 9 target accepted deployed", async ({ page, harness }) => {
   await harness.signInAs("approver");
   await page.goto(`/projects/${project}/capabilities`);
   await expect(page.getByRole("heading", { level: 1, name: "Target, accepted and deployed" })).toBeVisible();
-  for (const h of ["Target (current approved intent)", "Accepted (exact delivery, Gate 2)", "Deployed (release)"]) await expect(page.locator("th", { hasText: h }).first()).toBeVisible();
+  for (const h of ["Target (current approved intent)", "Accepted at delivery acceptance (Gate 2)", "Deployed (release)"]) await expect(page.locator("th", { hasText: h }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "state-capability — overlap: reconciliation needed" })).toBeVisible();
   await harness.shot(page, "target-accepted-deployed");
 });

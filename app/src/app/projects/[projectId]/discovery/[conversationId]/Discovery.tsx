@@ -1,6 +1,8 @@
 "use client";
 // Guided discovery screen (REQ-J02-02; spec §13): exactly one question on screen, visible assumptions,
 // an editable proposal that applies to the draft only, and an explicit "AI unavailable" state — never a silent fallback.
+import Link from "next/link";
+import type { MissingStep } from "./missing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CurrentQuestion, HistoryItem, OpenProposalStatus, Source } from "@/domain/discovery";
@@ -26,9 +28,9 @@ export type ListedProposal = { id: string; source: Source; status: OpenProposalS
 export const applyCall = (aiId: string | null, content: Record<string, unknown>) =>
   aiId ? { propose: false, proposalId: aiId, body: { content } } : { propose: true, proposalId: null, body: {} };
 
-export function Discovery({ conversationId, draftId, draftVersion, aiState, pausedReason = null, selections = [], proposals = [], openJob = null }: {
+export function Discovery({ conversationId, draftId, draftVersion, aiState, missing = null, pausedReason = null, selections = [], proposals = [], openJob = null }: {
   conversationId: string; draftId: string; draftVersion: number;
-  aiState: { available: false; reason: string } | { available: true }; pausedReason?: string | null;
+  aiState: { available: false; reason: string } | { available: true }; missing?: MissingStep | null; pausedReason?: string | null;
   selections?: ContextSelection[] | null;   // the conversation's live context selections, read by the page; null: the read failed
   proposals?: ListedProposal[] | null;      // every proposal proposed or conflicted, newest first, read by the page on each render; null: the read failed
   openJob?: OpenJob | null | "unread";        // the conversation's AI request in flight, read by the page; "unread": the read failed
@@ -148,42 +150,46 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
   return (
     <div className="app-stack-lg">
       <div role="status">{!aiState.available && (
-        <aside className="cs-card cs-card--flat app-box">
+        <aside className="cs-card app-flat app-box">
           <strong>AI assistance unavailable</strong> — {aiState.reason}. Everything below works manually; drafts are preserved.
+          {missing && <p className="app-tight">Missing step: {missing.yours ? <><Link href={missing.href}>{missing.step}</Link>, yours as the {missing.actor}</> : <>{missing.step}; the {missing.actor} takes it</>}.</p>}
         </aside>
       )}</div>
       <section aria-labelledby="q-title">
-        <h2 id="q-title">Current question{loaded ? ` (${loaded.remaining_open} open)` : ""}</h2>
+        <h2 id="q-title">Current question</h2>
+        {loaded && <p>{loaded.remaining_open} open.</p>}
         {state === "loading" ? <p>Loading the conversation…</p>
           : state === "failed" ? <p>The conversation is not loaded. <button onClick={() => void loadAgain()}>Load again</button></p>
           : state.question ? (
           <>
             <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
-            <div><button onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
+            <div><button className="cs-button" data-variant="primary" data-primary-action onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
-          <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue</button></p>
+          <button onClick={() => void queueQuestion()} disabled={!newQ.trim()}>Queue the question</button></p>
         {s.region}
       </section>
 
       {loaded && <DiscoveryHistory history={loaded.history} />}
 
       <section aria-labelledby="a-title">
-        <h2 id="a-title">Assumptions (visible)</h2>
+        <h2 id="a-title">Assumptions</h2>
+        <p>Every member sees them.</p>
         <ul>{loaded?.assumptions.map((a) => (
           <li key={a.id}>{a.text} <small>[{a.status}, {a.source}]</small>{" "}
-            {a.status === "visible" && <button aria-label={`Confirm: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm</button>}{" "}
-            <button aria-label={`Retract: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract</button></li>))}</ul>
+            {a.status === "visible" && <button aria-label={`Confirm the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "confirmed")}>Confirm the assumption</button>}{" "}
+            <button aria-label={`Retract the assumption: ${a.text}`} onClick={() => void setAssumption(a.id, "retracted")}>Retract the assumption</button></li>))}</ul>
         <p><input aria-label="State an assumption" value={newA} onChange={(e) => setNewA(e.target.value)} placeholder="State an assumption" className="app-w-md" />{" "}
-          <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add</button></p>
+          <button onClick={() => void addAssumption()} disabled={!newA.trim()}>Add the assumption</button></p>
       </section>
 
       <ContextAndRequest conversationId={conversationId} draftId={draftId} pausedReason={pausedReason} initialSelections={selections} openJob={openJob} onProposalReady={() => router.refresh()} />
 
       <section aria-labelledby="p-title">
-        <h2 id="p-title">Proposal → draft (version {version})</h2>
+        <h2 id="p-title">Proposal for the draft</h2>
+        <p>The draft is at version {version}.</p>
         <p>Edit freely; applying saves a new draft version. It never changes a package or an approval.</p>
         {proposals === null && <p>The proposals could not be loaded, so none is listed here. Reload the page to try again; a proposal you type still applies.</p>}
         {aiProposals.length > 0 && <p>{aiProposals.length === 1 ? "An AI proposal is ready." : `${aiProposals.length} AI proposals are ready, newest first.`} Load one into the box to edit and apply it; nothing is applied until you choose Apply to draft.{proposal.trim() !== "" && !aiLoaded ? " The box already holds text; clear it to load one." : ""}</p>}
@@ -194,11 +200,11 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, paus
               <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
                 {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
                 {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
-                <button aria-label={`Discard the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard</button>
+                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard this proposal</button>
                 {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}
-        <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full cs-mono" placeholder='{"intent": "..."}' />
+        <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full app-mono" placeholder='{"intent": "..."}' />
         <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
         {/* the conflict panel leaves with Continue, or with a re-apply the server accepted: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
         {conflict && <ConflictState conflict={conflict} busy={applying}

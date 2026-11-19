@@ -9,3 +9,29 @@ export async function loadView<T>(fn: string, args: Record<string, unknown>): Pr
   if (error) return { actorId, error: error.message.includes("ERR_FORBIDDEN") ? "FORBIDDEN" : error.message.includes("ERR_NOT_FOUND") || error.message.includes("invalid input syntax for type uuid") ? "NOT_FOUND" : "ERROR" };
   return { actorId, data: data as T };
 }
+
+/** The names a trail shows (REQ-UI-03 (1); T-UX01-03): the project's name, read only when the person is a current member of it
+ *  (is_current_member, as every view function checks), and a package's title from its view. A failed or refused read gives a
+ *  plain fallback, never an identifier. */
+export async function trailNames(projectId: string, packageId?: string): Promise<{ project: string; pkg: string }> {
+  const actorId = await currentUserId();
+  const db = transitionClient();
+  const { data: member } = actorId ? await db.rpc("is_current_member", { p_project: projectId, p_user: actorId }) : { data: false };
+  const { data: p } = member === true ? await db.from("projects").select("name").eq("id", projectId).maybeSingle() : { data: null };
+  const project = (p?.name as string | undefined) ?? "This project";
+  if (!packageId) return { project, pkg: "" };
+  const pv = await loadView<{ package: { title: string } }>("package_view", { p_package: packageId });
+  return { project, pkg: "data" in pv ? pv.data.package.title : "This package" };
+}
+
+/** What the frame shows (REQ-UI-03 (1); T-UX01-03): the signed-in account and whether to link Organization. A failed read names
+ *  the account plainly ("Your account"), never by its id, and links no Organization; each page still checks its own reads. */
+export async function frameData(): Promise<{ account: string; owner: boolean }> {
+  const actorId = await currentUserId();
+  if (!actorId) return { account: "", owner: false };
+  const db = transitionClient();
+  const [{ data: me, error: meError }, { data: owner, error: ownerError }] = await Promise.all([
+    db.from("users").select("email").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId })]);
+  if (meError || ownerError) console.error("frame: read failed:", meError?.message ?? ownerError?.message);
+  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true };
+}

@@ -21,8 +21,9 @@ const store = {
 export const keptContent = (text: string, atConflict: string | null, yours: DraftContent): { content: DraftContent; edited: boolean } =>
   text === atConflict ? { content: yours, edited: false } : { content: JSON.parse(text) as DraftContent, edited: true };
 
-export function DraftEditor({ projectId, draftId, initialVersion, initialContent, initialConflict = null }: {
+export function DraftEditor({ projectId, draftId, initialVersion, initialContent, initialConflict = null, primary = false }: {
   projectId: string; draftId: string; initialVersion: number; initialContent: Record<string, unknown>;
+  /** Saving is the screen's primary action while the draft has no content (T-UX01-05, REQ-UI-04). */ primary?: boolean;
   /** The viewer's save conflict still to reconcile, read by the page (readDraft): opened from the resume queue, another tab or a
    *  later visit, the page shows it as the tab that saved did (REC-AUDIT-005 db-discovery-ai-1#0). */
   initialConflict?: Extract<SaveResult, { status: "conflict" }> | null;
@@ -78,8 +79,8 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {/* both buttons leave with the choice: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
       {recovered !== null && <p><button onClick={() => { s.begin(); put(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
         <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
-      <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full cs-mono" />
-      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }}>Save</button></div>
+      <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full app-mono" />
+      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict} busy={saving}

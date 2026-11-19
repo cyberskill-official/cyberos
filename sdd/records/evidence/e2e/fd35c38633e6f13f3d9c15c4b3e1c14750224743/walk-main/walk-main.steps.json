@@ -1,0 +1,285 @@
+{
+  "task": "T-UX01-02 counter; T-UX01-09 decides",
+  "commit": "fd35c38633e6f13f3d9c15c4b3e1c14750224743",
+  "measured": "the screens at this commit (the before counts: evidence of 133e3772)",
+  "limits": {
+    "screenChanges": 12,
+    "packageOpenings": 2,
+    "gateFromQueue": 1,
+    "gateBrowsing": 3
+  },
+  "screenChanges": 11,
+  "packageOpenings": 2,
+  "gate1": {
+    "fromQueue": 1,
+    "browsing": 3
+  },
+  "gate2": {
+    "fromQueue": 1,
+    "browsing": 3
+  },
+  "changes": [
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/drafts/b4052de6-5c29-426b-abf6-3f51f3142c7d"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/drafts/b4052de6-5c29-426b-abf6-3f51f3142c7d",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/revisions/248886af-98d4-4e7e-bb65-c807ae02ec8e"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/revisions/248886af-98d4-4e7e-bb65-c807ae02ec8e"
+    },
+    {
+      "who": "developer",
+      "from": "/",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/new"
+    },
+    {
+      "who": "developer",
+      "from": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/new",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673"
+    },
+    {
+      "who": "reviewer",
+      "from": "/",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673"
+    },
+    {
+      "who": "approver",
+      "from": "/",
+      "to": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673"
+    }
+  ],
+  "states": [
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "draft-saved",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/drafts/b4052de6-5c29-426b-abf6-3f51f3142c7d",
+      "structure": [],
+      "wording": [
+        "operation name outside detail: \"acceptance_criteria\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "package-without-revisions",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749",
+      "structure": [
+        "no sentence of purpose",
+        "11 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading of more than five words: \"Revisions (immutable; every edit is a new revision)\"",
+        "heading with a parenthesis: \"Revisions (immutable; every edit is a new revision)\"",
+        "heading of more than five words: \"New revision (predecessor = the revision you are editing)\"",
+        "heading with a parenthesis: \"New revision (predecessor = the revision you are editing)\"",
+        "heading with a parenthesis: \"Report progress (members)\"",
+        "heading of more than five words: \"Record a lesson (becomes a proposal, never an edit)\"",
+        "heading with a parenthesis: \"Record a lesson (becomes a proposal, never an edit)\"",
+        "heading of more than five words: \"Deliveries (submitted results — records, not acceptance)\"",
+        "heading with a parenthesis: \"Deliveries (submitted results — records, not acceptance)\"",
+        "heading of more than five words: \"Agent handoffs — ordinary files any agent can continue from; grants nothing\"",
+        "heading of more than five words: \"Rule overrides in this package (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides in this package (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Progress (reported, never accepted here)\"",
+        "heading of more than five words: \"Exports (identified; external copies cannot be recalled)\"",
+        "heading with a parenthesis: \"Exports (identified; external copies cannot be recalled)\"",
+        "heading of more than five words: \"Lessons (proposals for a future revision)\"",
+        "heading with a parenthesis: \"Lessons (proposals for a future revision)\"",
+        "button named by one word: \"Report\"",
+        "button named by one word: \"Propose\"",
+        "replaced term: \"Agent handoffs\"",
+        "replaced term: \"Authorization\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "revision-ready",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/revisions/248886af-98d4-4e7e-bb65-c807ae02ec8e",
+      "structure": [
+        "no sentence of purpose",
+        "8 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading with a parenthesis: \"Package content (immutable)\"",
+        "heading with a parenthesis: \"Readiness (checks add no gate)\"",
+        "heading of more than five words: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading with a parenthesis: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading of more than five words: \"Review of this exact content (by a member other than the approver)\"",
+        "heading with a parenthesis: \"Review of this exact content (by a member other than the approver)\"",
+        "heading of more than five words: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading of more than five words: \"Toolkit projections — optional exports; they never decide anything\"",
+        "button named by one word: \"Declare\"",
+        "fingerprint outside detail: \"7bcdd08a4acb0e4c791ea2a55c93d66c4111078325a6dbc9b7657c23da6d8df2\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"Toolkit projection\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": [
+        "replaced term: \"Authorization\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "gate1-approved",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/revisions/248886af-98d4-4e7e-bb65-c807ae02ec8e",
+      "structure": [
+        "no sentence of purpose",
+        "9 top-level sections, more than five"
+      ],
+      "wording": [
+        "heading with a parenthesis: \"Revision #1 — approved (current approved)\"",
+        "heading with a parenthesis: \"Package content (immutable)\"",
+        "heading with a parenthesis: \"Readiness (checks add no gate)\"",
+        "heading of more than five words: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading with a parenthesis: \"Accountable contributors (humans; agent identity is not attribution)\"",
+        "heading of more than five words: \"Review of this exact content (by a member other than the approver)\"",
+        "heading with a parenthesis: \"Review of this exact content (by a member other than the approver)\"",
+        "heading of more than five words: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading with a parenthesis: \"Rule overrides on this revision (0) — recorded, never changed, process rules only\"",
+        "heading of more than five words: \"Toolkit projections — optional exports; they never decide anything\"",
+        "fingerprint outside detail: \"7bcdd08a4acb0e4c791ea2a55c93d66c4111078325a6dbc9b7657c23da6d8df2\"",
+        "record identifier outside detail: \"c4e008a7-75b9-425d-80be-0cb12dafd97f\"",
+        "replaced term: \"Gate 1\"",
+        "replaced term: \"Toolkit projection\"",
+        "replaced term: \"digest\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "package-approved",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "developer",
+      "state": "submit-form-filled",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/new",
+      "structure": [
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Who is accountable — separate from you as submitter and from the tool\"",
+        "heading of more than five words: \"Evidence per criterion (your claim; the approver's assessment is separate)\"",
+        "heading with a parenthesis: \"Evidence per criterion (your claim; the approver's assessment is separate)\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "developer",
+      "state": "delivery-submitted",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673",
+      "structure": [
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "reviewer",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": []
+    },
+    {
+      "who": "reviewer",
+      "state": "assessed",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673",
+      "structure": [
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "button named by one word: \"Record\"",
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"7bcdd08a4acb\"",
+        "replaced term: \"Gate 2\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "my-work",
+      "screen": "/",
+      "structure": [],
+      "wording": [
+        "replaced term: \"Authorization\""
+      ]
+    },
+    {
+      "who": "approver",
+      "state": "accepted",
+      "screen": "/projects/0c15ece1-527e-4ffb-a61b-92019d8c07ad/packages/5fe3f108-da98-469c-b5c5-1cb2d50f2749/deliveries/d16fe157-f2f1-4650-8137-654f9a92d673",
+      "structure": [
+        "no sentence of purpose"
+      ],
+      "wording": [
+        "heading of more than five words: \"Version 1 — impl/ux-round@walk0001 — ACCEPTED (Gate 2)\"",
+        "heading with a parenthesis: \"Version 1 — impl/ux-round@walk0001 — ACCEPTED (Gate 2)\"",
+        "button named by one word: \"Raise\"",
+        "fingerprint outside detail: \"7ac266951678\"",
+        "replaced term: \"Gate 2\""
+      ]
+    }
+  ],
+  "findings": {
+    "structure": 10,
+    "wording": 72
+  },
+  "inventory": {
+    "requests": 75,
+    "file": "before.inventory.txt"
+  }
+}

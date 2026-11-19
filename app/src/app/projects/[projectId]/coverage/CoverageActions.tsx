@@ -18,7 +18,8 @@ export function CoverageActions({ projectId, units, isApprover }: { projectId: s
   const { run, busy, region } = useAction({ lead: "Not recorded: " });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const options = classOptions(units, unit, isApprover);
   return (
-    <Panel title="Record or update a unit (new version; history kept)">
+    <Panel title="Record or update a unit">
+      <p>Each change is a new version; the history is kept.</p>
       <p><input aria-label="Unit (path or component)" list={listId} value={unit} placeholder="path or component" className="app-w-md"
           onChange={(e) => { setUnit(e.target.value); const v = startingVersion(units, e.target.value); if (v) { setCls(v.classification); setElig(v.eligibility); } }} />
         <datalist id={listId}>{units.map((u) => <option key={u.unit} value={u.unit} />)}</datalist>{" "}
@@ -27,7 +28,7 @@ export function CoverageActions({ projectId, units, isApprover }: { projectId: s
       {options.length === 1 && <p><small>This unit is generated; only the approver takes a unit out of generated scope.</small></p>}
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}
         <button disabled={busy || !unit.trim() || !why.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
-          { onOk: () => { setUnit(""); setWhy(""); } })}>Record</button></div>
+          { onOk: () => { setUnit(""); setWhy(""); } })}>Record the unit</button></div>
       {region}
     </Panel>
   );

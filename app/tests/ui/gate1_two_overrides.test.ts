@@ -42,7 +42,7 @@ describe("Gate 1 on a draft needing two overrides is off and says why (db-gates-
   it("the page states the reason and the ways forward, and Approve is off on this combination", async () => {
     const html = await page();
     expect(html).toContain(REASON);
-    expect(html).toContain("make a new revision that can be marked ready, or ask S to appoint another approver");
+    expect(html).toContain("make a new revision that can be marked ready, or ask the organization owner to appoint another approver");
     expect(SRC).toMatch(/const twoOverrides = rev\.status === "draft" && needsReview;/);
     expect(SRC).toMatch(/<button disabled=\{busy \|\| !gateRationale\.trim\(\) \|\| twoOverrides\}/);
   });

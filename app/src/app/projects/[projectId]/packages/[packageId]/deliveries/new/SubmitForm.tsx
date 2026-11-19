@@ -95,31 +95,33 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
   }
   return (
     <>
-      <Panel title="Delivered version">
+      {/* the form in numbered parts (T-UX01-07, plan §16), each heading's rule a sentence inside its part (REQ-UI-05 (2)) */}
+      <Panel title="1. Delivered version">
         <p><label>Import result file (sdd-result.json) <input type="file" accept=".json,application/json" onChange={(e) => void importResult(e.target.files?.[0])} /></label>{" "}
           <small>The import fills the form only; nothing is submitted until you press Submit.</small></p>
         <p role="status">{imported}</p>
         {!delivery && <p><label>Title <input value={title} onChange={(e) => setTitle(e.target.value)} className="app-w-md" /></label></p>}
         {delivery && <p>Version {delivery.nextVersion} of “{delivery.title}”. Earlier versions stay as they were.</p>}
         <p><label>Delivered version (commit id or other exact reference) <input value={outputRef} onChange={(e) => setOutputRef(e.target.value)} className="app-w-md" /></label></p>
-        <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} className="app-w-md cs-mono" /></label></p>
+        <p><label>Output SHA-256 (required when evidence binds an attachment) <input value={outputSha} onChange={(e) => setOutputSha(e.target.value)} className="app-w-md app-mono" /></label></p>
         <p><label>Tool used (recorded, never attribution) <input value={tool} onChange={(e) => setTool(e.target.value)} /></label></p>
       </Panel>
-      <Panel title="Runs that produced this version">
+      <Panel title="2. Runs behind this version">
         {forOutput.length === 0 ? <p><small>{outputRef.trim() ? `No run manifest of this project records exactly output ${outputRef.trim()}.` : "Enter the delivered version to list its runs."}{" "}
-          Gate 2 can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
+          Delivery acceptance (Gate 2) can cite only a run this version names, so a delivery whose generated scope needs a regeneration run names it here.</small></p>
           : forOutput.map((x) => (
             <p key={x.id}><label><input type="checkbox" checked={named.includes(x.id)} onChange={(e) => toggleRun(x.id, e.target.checked)} />{" "}
               run {x.id.slice(0, 8)} ({x.kind}) recorded by {x.recorded_by} on {when(x.created_at)}
               {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")} (blocks acceptance)</strong>}</label></p>))}
         {byPrefix.length > 0 && <><p><small>These runs record the same commit by a short or full id. They cannot be named (a named run records exactly the delivered
-          version), but they count in Gate 2&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
+          version), but they count in delivery acceptance (Gate 2)&apos;s scope check when you or a declared contributor or operator recorded them before submitting:</small></p>
           <ul>{byPrefix.map((x) => <li key={x.id}>run {x.id.slice(0, 8)} ({x.kind}) for {x.output_commit}, recorded by {x.recorded_by}
             {x.out_of_scope_tasks.length > 0 && <strong> — worked on tasks outside the approved revision: {x.out_of_scope_tasks.join(", ")}</strong>}</li>)}</ul></>}
-        <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} className="app-w-md cs-mono" /></label></p>
-        <p><small>A named run counts in Gate 2&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
+        <p><label>Other run manifest ids (an older run not listed above) <input value={extra} onChange={(e) => setExtra(e.target.value)} className="app-w-md app-mono" /></label></p>
+        <p><small>A named run counts in delivery acceptance (Gate 2)&apos;s scope check whoever recorded it; runs you or your declared contributors and operators recorded before submitting count too.</small></p>
       </Panel>
-      <Panel title="Who is accountable — separate from you as submitter and from the tool">
+      <Panel title="3. Who is accountable">
+        <p>Accountable humans are separate from you as submitter and from the tool.</p>
         {decls.map((d, i) => (
           <p key={i}>
             <select aria-label={`Declaration ${i + 1}: accountable human`} value={d.human_id} onChange={(e) => setD(i, { human_id: e.target.value })}>{members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
@@ -130,7 +132,8 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         ))}
         <p><button onClick={() => setDecls([...decls, { human_id: actorId, role: "operator", agent_label: "" }])}>Add declaration</button> <small>No contributor = unresolved attribution, which blocks acceptance.</small></p>
       </Panel>
-      <Panel title="Evidence per criterion (your claim; the approver's assessment is separate)">
+      <Panel title="4. Evidence per criterion">
+        <p>This is your claim; the evidence reviewer&apos;s assessment is separate.</p>
         <table><thead><tr><th>criterion</th><th>result</th><th>summary</th><th>check</th><th>attachment (uploaded and bound to this project)</th><th>performed by, observed at (required with an attachment)</th></tr></thead><tbody>
           {ev.map((e, i) => (
             <tr key={e.criterion_id}>
@@ -140,7 +143,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td><input aria-label={`check for ${e.criterion_id}`} value={e.check_ref} onChange={(x) => setE(i, { check_ref: x.target.value })} /></td>
               <td>
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
-                <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" className="cs-mono" />
+                <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" className="app-mono" />
                 {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a) => `${a.path} (${a.sha256.slice(0, 12)})`).join(", ")}; attach it here.</small></>}
                 <small role="status">{att[i] && <><br />{att[i]}</>}</small>
               </td>
@@ -152,8 +155,11 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
         </tbody></table>
         <p><small>Rows without a summary are not submitted; a criterion without evidence stays listed as a blocker.</small></p>
       </Panel>
-      <Panel title="Note"><textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" /></Panel>
-      <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())}>Submit (records only — does not accept)</button></p>
+      <Panel title="5. Note and submit">
+        <textarea aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} className="app-w-full" />
+        <p>Submitting records the delivery; it does not accept it.</p>
+        <p><button onClick={() => void submit()} disabled={busy || Object.keys(uploading).length > 0 || !outputRef.trim() || (!delivery && !title.trim())} className="cs-button" data-variant="primary" data-primary-action>Submit the delivery</button></p>
+      </Panel>
       {s.region}
     </>
   );

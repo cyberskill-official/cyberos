@@ -4,6 +4,7 @@
 // Once queued, the job is followed (T-AIPORT01-04, spec §13 "device asleep"): waiting, running, or an explicit "unavailable" with
 // its reason while no paired workstation is connected — never sent elsewhere — and failed/expired with the reason, or refused in
 // plain words when a pause or a profile change ended it (REQ-AI-13); it can be cancelled; manual editing stays available throughout.
+import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { InferenceRequestResult, JobView, RefusalReason } from "@/domain/inference";
 import { api } from "@/ui/api";
@@ -159,19 +160,20 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
 
   return (
     <section aria-labelledby="c-title">
-      <h2 id="c-title">Selected context (sent to AI, nothing else)</h2>
+      <h2 id="c-title">Selected context</h2>
+      <p>This, and nothing else, is sent to AI.</p>
       {/* A state of the page at load, not the result of an action: the region is always rendered and only its content is conditional (REQ-UI-01; tests/ui/a11y_review_fixes L-2), as the AI banner above is. */}
       <div role="status">{unread && <p><strong>The selected context could not be loaded</strong>, so it is not shown here and no AI request can be composed. Reload the page to try again; everything else on this screen still works.</p>}</div>
       <div>
         <select aria-label="Reference type" value={refType} onChange={(e) => setRefType(e.target.value as "draft" | "object")}><option value="draft">draft</option><option value="object">attachment (sha256)</option></select>{" "}
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
-        <button disabled={unread} onClick={() => void add()}>Select</button>
+        <button disabled={unread} onClick={() => void add()}>Add to the context</button>
       </div>
       <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
       <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
       {s.region}
       {result && (
-        <div className="cs-card cs-card--flat app-box">
+        <div className="cs-card app-flat app-box">
           {/* "Queued" gives way to the job's own state once it is read, so the two never disagree */}
           <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
           <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
@@ -194,7 +196,8 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
     <div role="status">
       {job && (
         <p>
-          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}.</>
+          {job.state === "unavailable" ? <><strong>AI assistance unavailable</strong> — {job.reason}. Missing step: {mine
+              ? <>start the connector on your workstation (<Link href="/devices">My workstation</Link> shows its connection), yours as the member who sent it.</> : <>the member who sent it starts the connector on their workstation.</>}</>
             : job.state === "waiting" ? <>Waiting for {whose}.</>
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>

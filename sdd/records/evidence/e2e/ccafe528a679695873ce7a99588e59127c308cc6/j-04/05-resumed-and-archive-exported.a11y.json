@@ -1,0 +1,55 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "resumed-and-archive-exported",
+  "screenshot": "05-resumed-and-archive-exported.png",
+  "url": "http://127.0.0.1:3100/projects/11103448-8b20-4f7d-8276-e54b268b151a/packages/a1283a7c-79e5-44cd-9503-10834ad1cd70",
+  "at": "2026-11-19T16:46:59.878Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "resume authorization",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Pause",
+      "ok": true
+    },
+    {
+      "action": "export project archive",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Export complete project archive",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Resumed.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Project archive exported",
+      "inLiveRegion": true
+    }
+  ]
+}

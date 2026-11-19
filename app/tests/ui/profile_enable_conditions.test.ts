@@ -32,7 +32,7 @@ describe("S adds a catalog entry with its evaluation record (T-PLAN03-09; 0100)"
   it("the form asks for the runtime, model and the evaluation report, its SHA-256 and date; it is disabled until they are given", () => {
     const html = renderToStaticMarkup(createElement(AddProfileForm));
     expect(html).toMatch(/<form aria-label="Add a catalog profile">/);
-    for (const l of ["Name", "Runtime", "Model id", "Model digest", "Assurance tier", "Evaluation report path", "Report SHA-256", "Evaluation date"]) expect(html).toContain(`<label>${l} `);
+    for (const l of ["Name", "Runtime", "Model id", "Model fingerprint", "Assurance tier", "Evaluation report path", "Report SHA-256", "Evaluation date"]) expect(html).toContain(`<label>${l} `);
     expect(html).toMatch(/<option value="lmstudio"[^>]*>LM Studio<\/option><option value="ollama">Ollama<\/option>/);
     expect(html).toMatch(/<input type="date"/);
     expect(html).toMatch(/<button type="submit" disabled="">Add to catalog \(not enabled\)<\/button>/);

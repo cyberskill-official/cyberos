@@ -1,0 +1,68 @@
+// The glossary (plan §16, REQ-UI-05 (1); DEC-248: declared once). Every screen takes its terms from here, and the wording
+// checks (tests/ui/wording on the source, e2e/support/wording on every screen reached) read the same list. Names change on
+// screen only, never in a record, an export, a route or a file.
+
+export type Term = {
+  /** The term as a screen shows it. */
+  term: string;
+  /** One sentence, shown where a screen first uses the term. */
+  explain: string;
+  /** Words a screen no longer shows for this thing (case-insensitive, whole words). */
+  replaces?: string[];
+  /** Other shown forms that contain a replaced word and are allowed (the gates' buttons, the plain name with its number). */
+  forms?: string[];
+  /** For a gate: the plain names a replaced number may stand beside (REQ-UI-05 (1)): "Gate 1" is allowed when one of these comes
+   *  just before it in the same sentence, as in "plan approval, Gate 1" or "Delivery acceptance: ACCEPTED (Gate 2)". */
+  beside?: string[];
+};
+
+export const TERMS: Term[] = [
+  // kept names, each with its sentence
+  { term: "Draft", explain: "Free text a member writes and edits before it becomes a plan." },
+  { term: "Package", explain: "One piece of work, from its plan to its accepted delivery." },
+  { term: "Revision", explain: "One fixed version of a package's plan; a change is always a new revision." },
+  { term: "Delivery", explain: "What was built for a package, with its evidence, submitted for acceptance." },
+  { term: "Version", explain: "One submission of a delivery; a new submission is a new version and the earlier ones stay." },
+  { term: "Project approver", explain: "The person who approves a project's plans and accepts its deliveries." },
+  { term: "Evidence reviewer", explain: "The person who assesses a delivery's evidence before it can be accepted." },
+  { term: "Organization owner", explain: "The person who admits people, creates projects and names their approvers.", replaces: ["S", "release authority"] },
+  { term: "Rule override", explain: "A recorded decision to set one rule aside, shown wherever it applies and never silent." },
+  // changed on screen
+  { term: "My work", explain: "What waits on you, what is in progress, and what others recorded on your work.", replaces: ["Where you left off"] },
+  { term: "Plan approval (Gate 1)", explain: "The project approver's decision that a revision's plan may be built.", replaces: ["Gate 1"],
+    forms: ["Approve this plan"], beside: ["plan approval", "approve this plan"] },
+  { term: "Delivery acceptance (Gate 2)", explain: "The project approver's decision that a delivery meets its plan.", replaces: ["Gate 2"],
+    forms: ["Accept this delivery"], beside: ["delivery acceptance", "accept this delivery"] },
+  { term: "External work", explain: "Whether work on this package may be handed to people or agents outside the app: allowed or paused.",
+    replaces: ["Authorization: active", "Authorization: paused", "Authorization history"] },
+  { term: "Confirm this workstation (attestation)", explain: "Recording that this workstation runs the connector as set up, so AI work may use it.",
+    replaces: ["Attest"] },
+  { term: "Fingerprint", explain: "A code computed from a record's exact content; it changes when one character changes.", replaces: ["digest"] },
+  { term: "Handoff for a coding agent", explain: "A package's approved tasks exported for a coding agent to work on.", replaces: ["Agent handoffs"] },
+  { term: "Toolkit export", explain: "A revision written out in the files a coding toolkit reads.", replaces: ["Toolkit projection"] },
+  { term: "My workstation", explain: "Connecting your own computer so AI work can run on it.", replaces: ["Workstation connections"] },
+  { term: "Organization", explain: "The organization owner's administration: people, projects, AI and maintenance.", replaces: ["Organization administration"] },
+];
+
+/** Button names of one word that are clear on their own (REQ-UI-05 (3)); any other button names its act and its object. */
+export const SHORT_BUTTONS = ["Save", "Cancel", "Close", "Download", "Copy", "Remove", "Retry", "Admit"] as const;
+
+/** Values a person must read, copy or compare to act (REQ-UI-05 (4)): an element carrying this attribute may show a digest,
+ *  an identifier or a code outside expandable detail. Its value names the case. */
+export const SHOWN_VALUE_ATTR = "data-shown-value";
+export const SHOWN_VALUES = ["pairing code", "command", "stale subject", "subject to approve"] as const;
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wordOf = (r: string) => (r === "S" ? /(?<![\w.'’-])S(?![\w'’-])/ : new RegExp(`(?<![\\w-])${esc(r)}s?(?![\\w-])`, "i"));
+/** Replaced terms found in shown text, after removing the allowed shown forms that contain one (the gates' names and their
+ *  buttons), without regard to case. Whole words, a plural included; the role letter "S" is matched case-sensitively. */
+export function replacedTerms(text: string, terms: Term[] = TERMS): string[] {
+  const replaced = terms.flatMap((x) => x.replaces ?? []);
+  const allowed = terms.flatMap((x) => [x.term, ...(x.forms ?? [])]).filter((f) => replaced.some((r) => wordOf(r).test(f))).sort((a, b) => b.length - a.length);
+  let t = text;
+  for (const f of allowed) t = t.replace(new RegExp(esc(f), "gi"), " ");
+  // a gate's number beside its plain name: in the same clause (no . ; ! ? between) and close to it (at most 50 characters)
+  for (const x of terms) for (const r of x.beside ? x.replaces ?? [] : [])
+    for (const b of x.beside!) t = t.replace(new RegExp(`(${esc(b)}[^.;!?]{0,50}?)${esc(r)}`, "gi"), "$1 ");
+  return replaced.filter((r) => wordOf(r).test(t));
+}

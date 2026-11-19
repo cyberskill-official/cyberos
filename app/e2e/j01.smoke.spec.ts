@@ -17,13 +17,15 @@ test("J-01 enter and administer", async ({ page, harness }) => {
 
   await harness.signInAs("pending");
   await page.goto("/");
-  await expect(page.getByText("signed in but not yet admitted")).toBeVisible();
-  await expect(page.getByText("No projects assigned.")).toBeVisible();
+  // T-UX01-03 (REQ-J01-07 (2)): the waiting statement in place of the queue, and no project list
+  await expect(page.getByText("Your account waits for admission by the organization owner.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Your projects/ })).toHaveCount(0);
   await harness.shot(page, "signed-in-not-admitted");
 
   await harness.signInAs("approver");
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Admission (organization)" })).toBeVisible();
+  // T-UX01-04 (REQ-J01-06): the admission is an item of "your turn", one sentence naming the person
+  await expect(page.getByRole("link", { name: new RegExp(`^Admit the person waiting: ${PEOPLE.pending.email.replace(/[.]/g, "\\.")} in the organization`) })).toBeVisible();
   await expect(page.getByText(PEOPLE.pending.email).first()).toBeVisible();
   const link = page.getByRole("link", { name: /J-01 smoke project/ }).last();
   await expect(link).toBeVisible();
@@ -40,13 +42,15 @@ test("J-01 enter and administer", async ({ page, harness }) => {
 
   await page.goto(`/projects/${project}`);
   await expect(page.getByRole("heading", { level: 1, name: /J-01 smoke project/ })).toBeVisible();
-  // the summary line lists the members; the approver also sees them in the members panel (audit4-F053)
-  await expect(page.getByText(`Approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
-  const membersPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Members and AI assistance (approver)" }) });
+  // the summary line lists the members; the approver also sees them in the members panel (audit4-F053), both under People and
+  // settings since T-UX01-05
+  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "People and settings" }).click();
+  await expect(page.getByText(`Project approver: ${PEOPLE.approver.email} (you)`)).toContainText(`Members: ${PEOPLE.approver.email}, ${PEOPLE.reviewer.email}`);
+  const membersPanel = page.locator("section").filter({ has: page.getByRole("heading", { name: "Members and AI assistance" }) });
   await expect(membersPanel.getByRole("listitem").filter({ hasText: PEOPLE.reviewer.email })).toBeVisible();
   await harness.shot(page, "project-home");
 
-  await page.getByRole("link", { name: "Coverage inventory" }).click();
+  await page.getByRole("navigation", { name: "Project" }).getByRole("link", { name: "Coverage" }).click();   // a tab of the project (T-UX01-05)
   await expect(page).toHaveURL(new RegExp(`/projects/${project}/coverage$`));
   await expect(page.getByRole("heading", { level: 1, name: /Coverage inventory/ })).toBeVisible();
   await harness.shot(page, "coverage-inventory");

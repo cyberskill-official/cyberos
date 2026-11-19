@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "one-question-on-screen",
+  "screenshot": "04-one-question-on-screen.png",
+  "url": "http://127.0.0.1:3100/projects/e807b3ed-ede4-44db-8af8-907a5132fb9f/discovery/fe367de6-68a6-4252-aab8-ad27e5b2fa18",
+  "at": "2026-11-19T15:08:37.553Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "queue question",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Question queued.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Question queued.",
+      "inLiveRegion": true
+    }
+  ]
+}

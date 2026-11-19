@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "override-package",
+  "screenshot": "02-override-package.png",
+  "url": "http://127.0.0.1:3100/projects/cca4e941-eccc-4277-9b81-04e1118538e3/packages/f36ccdaa-59cf-40d2-9220-e85414bf3591",
+  "at": "2026-11-19T16:47:14.988Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

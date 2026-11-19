@@ -19,9 +19,9 @@
   },
   {
    "id": "approver",
-   "label": "Project approver (A)",
+   "label": "Project approver",
    "kind": "external",
-   "sub": "Gate 1 and Gate 2 verdicts",
+   "sub": "Plan approval (Gate 1) and delivery acceptance (Gate 2)",
    "shape": "person"
   },
   {
@@ -185,42 +185,42 @@
   },
   {
    "id": "s-home",
-   "label": "Home",
+   "label": "My work",
    "kind": "frontend",
-   "sub": "/ — where you left off, your projects",
+   "sub": "/ — your turn, in progress, for your information; your projects",
    "shape": "browser"
   },
   {
    "id": "s-admin",
-   "label": "Organization administration",
+   "label": "Organization",
    "kind": "frontend",
-   "sub": "/admin — S only: 11 panels",
+   "sub": "/admin — the owner only: People · Projects · AI · Maintenance",
    "shape": "browser"
   },
   {
    "id": "s-devices",
-   "label": "Workstation connections",
+   "label": "My workstation",
    "kind": "frontend",
-   "sub": "/devices — pair, attest, revoke",
+   "sub": "/devices — three steps: code, pairing, confirmation",
    "shape": "browser"
   },
   {
    "id": "s-project",
    "label": "Project",
    "kind": "frontend",
-   "sub": "/projects/[id] — drafts, packages, members, AI, adapters",
+   "sub": "/projects/[id] — Work · Capabilities and releases · Coverage · People and settings · Records",
    "shape": "browser"
   },
   {
    "id": "s-draft",
-   "label": "Draft",
+   "label": "Draft: Write",
    "kind": "frontend",
-   "sub": "…/drafts/[id] — edit, resolve conflicts",
+   "sub": "…/drafts/[id] — save, make a package from this draft",
    "shape": "browser"
   },
   {
    "id": "s-discovery",
-   "label": "Discovery",
+   "label": "Draft: Discover",
    "kind": "frontend",
    "sub": "…/discovery/[id] — questions, assumptions, proposals",
    "shape": "browser"
@@ -229,42 +229,42 @@
    "id": "s-package",
    "label": "Package",
    "kind": "frontend",
-   "sub": "…/packages/[id] — revisions, deliveries, handoffs: 14 panels",
+   "sub": "…/packages/[id] — stage line; Plan · Work · Deliveries · History",
    "shape": "browser"
   },
   {
    "id": "s-revision",
-   "label": "Revision and Gate 1",
+   "label": "Revision, plan approval (Gate 1)",
    "kind": "frontend",
-   "sub": "…/revisions/[id] — content, review, approve",
+   "sub": "…/revisions/[id] — content, before approval, approve, exports, more",
    "shape": "browser"
   },
   {
    "id": "s-submit",
    "label": "Submit a delivery",
    "kind": "frontend",
-   "sub": "…/deliveries/new — version, runs, evidence",
+   "sub": "…/deliveries/new — five numbered parts",
    "shape": "browser"
   },
   {
    "id": "s-delivery",
-   "label": "Delivery and Gate 2",
+   "label": "Delivery, delivery acceptance (Gate 2)",
    "kind": "frontend",
-   "sub": "…/deliveries/[id] — assess, findings, accept",
+   "sub": "…/deliveries/[id] — latest version open, a table per criterion, accept",
    "shape": "browser"
   },
   {
    "id": "s-coverage",
-   "label": "Coverage inventory",
+   "label": "Coverage",
    "kind": "frontend",
-   "sub": "…/coverage — Spec-as-Source classes",
+   "sub": "…/coverage — a tab of Project",
    "shape": "browser"
   },
   {
    "id": "s-capabilities",
-   "label": "Capabilities",
+   "label": "Capabilities and releases",
    "kind": "frontend",
-   "sub": "…/capabilities — target, accepted, deployed",
+   "sub": "…/capabilities — a tab of Project",
    "shape": "browser"
   },
   {
@@ -281,12 +281,12 @@
   {
    "id": "jm-draft",
    "type": "flow.Process",
-   "label": "Project: create a draft"
+   "label": "Project, Work tab: Start a draft"
   },
   {
    "id": "jm-disc",
    "type": "flow.Process",
-   "label": "Discovery: answer questions, confirm assumptions"
+   "label": "Draft, Discover tab: answer questions, confirm assumptions"
   },
   {
    "id": "jm-ai",
@@ -301,17 +301,17 @@
   {
    "id": "jm-edit",
    "type": "flow.ManualInput",
-   "label": "Draft: edit by hand"
+   "label": "Draft, Write tab: edit by hand"
   },
   {
    "id": "jm-pkg",
    "type": "flow.Process",
-   "label": "Project: create a package"
+   "label": "Draft: Make a package from this draft"
   },
   {
    "id": "jm-rev",
    "type": "flow.Process",
-   "label": "Package: new revision (spec, criteria, plan, tasks)"
+   "label": "Package, Plan tab: the new revision, filled from the draft"
   },
   {
    "id": "jm-ready",
@@ -331,12 +331,12 @@
   {
    "id": "jm-g1",
    "type": "flow.Decision",
-   "label": "Gate 1: approve?"
+   "label": "Plan approval (Gate 1): approve?"
   },
   {
    "id": "jm-hand",
    "type": "flow.Document",
-   "label": "Package: export the agent handoff"
+   "label": "Package, Work tab: export the handoff for a coding agent"
   },
   {
    "id": "jm-code",
@@ -361,12 +361,12 @@
   {
    "id": "jm-g2",
    "type": "flow.Decision",
-   "label": "Gate 2: accept?"
+   "label": "Delivery acceptance (Gate 2): accept?"
   },
   {
    "id": "jm-cap",
    "type": "flow.Process",
-   "label": "Capabilities: reconcile, record a release"
+   "label": "Capabilities and releases: reconcile, record a release"
   },
   {
    "id": "jm-end",
@@ -381,7 +381,7 @@
   {
    "id": "ja-code",
    "type": "flow.Process",
-   "label": "Workstation connections: get a pairing code"
+   "label": "My workstation, step 1: get a pairing code"
   },
   {
    "id": "ja-pair",
@@ -391,7 +391,7 @@
   {
    "id": "ja-att",
    "type": "flow.Process",
-   "label": "Workstation connections: record the attestation"
+   "label": "My workstation, step 3: confirm this workstation (attestation)"
   },
   {
    "id": "ja-prof",
@@ -406,7 +406,7 @@
   {
    "id": "ja-req",
    "type": "flow.Process",
-   "label": "Discovery: send AI request to your workstation"
+   "label": "Draft, Discover tab: send AI request to your workstation"
   },
   {
    "id": "ja-claim",
@@ -426,7 +426,7 @@
   {
    "id": "ja-load",
    "type": "flow.Process",
-   "label": "Discovery: load the proposal, apply or discard"
+   "label": "Draft, Discover tab: load the proposal, apply or discard"
   },
   {
    "id": "ja-end",
@@ -2398,100 +2398,118 @@
    "id": "e33",
    "from": "s-home",
    "to": "s-admin",
-   "label": "Organization administration"
+   "label": "Organization (frame)"
   },
   {
    "id": "e34",
    "from": "s-home",
    "to": "s-devices",
-   "label": "Workstation connections"
+   "label": "My workstation (frame)"
   },
   {
    "id": "e35",
    "from": "s-home",
    "to": "s-project",
-   "label": "project name / resume item"
+   "label": "project name / queue item"
   },
   {
    "id": "e36",
-   "from": "s-project",
-   "to": "s-draft",
-   "label": "draft title"
+   "from": "s-home",
+   "to": "s-revision",
+   "label": "Decide on the plan"
   },
   {
    "id": "e37",
-   "from": "s-project",
-   "to": "s-discovery",
-   "label": "discovery: intent"
+   "from": "s-home",
+   "to": "s-delivery",
+   "label": "Decide on the delivery / Assess the delivery"
   },
   {
    "id": "e38",
    "from": "s-project",
-   "to": "s-coverage",
-   "label": "Coverage inventory"
+   "to": "s-draft",
+   "label": "Start a draft / draft title"
   },
   {
    "id": "e39",
-   "from": "s-project",
-   "to": "s-capabilities",
-   "label": "Target, accepted and deployed"
+   "from": "s-draft",
+   "to": "s-discovery",
+   "label": "Discover tab / Start a discovery"
   },
   {
    "id": "e40",
+   "from": "s-project",
+   "to": "s-coverage",
+   "label": "Coverage tab"
+  },
+  {
+   "id": "e41",
+   "from": "s-project",
+   "to": "s-capabilities",
+   "label": "Capabilities and releases tab"
+  },
+  {
+   "id": "e42",
    "from": "s-project",
    "to": "s-package",
    "label": "package title"
   },
   {
-   "id": "e41",
+   "id": "e43",
    "from": "s-discovery",
    "to": "s-draft",
-   "label": "Draft"
+   "label": "Write tab"
   },
   {
-   "id": "e42",
+   "id": "e44",
+   "from": "s-draft",
+   "to": "s-package",
+   "label": "Make a package from this draft"
+  },
+  {
+   "id": "e45",
    "from": "s-package",
    "to": "s-revision",
-   "label": "#rev / Create revision"
+   "label": "#rev / stage line / Create revision"
   },
   {
-   "id": "e43",
+   "id": "e46",
    "from": "s-package",
    "to": "s-submit",
    "label": "Submit a delivery"
   },
   {
-   "id": "e44",
+   "id": "e47",
    "from": "s-package",
    "to": "s-delivery",
    "label": "delivery title"
   },
   {
-   "id": "e45",
+   "id": "e48",
    "from": "s-submit",
    "to": "s-delivery",
    "label": "after submit"
   },
   {
-   "id": "e46",
+   "id": "e49",
    "from": "s-delivery",
    "to": "s-revision",
    "label": "#rev"
   },
   {
-   "id": "e47",
+   "id": "e50",
    "from": "s-delivery",
    "to": "s-submit",
    "label": "Submit a new version"
   },
   {
-   "id": "e48",
+   "id": "e51",
    "from": "s-capabilities",
    "to": "s-revision",
    "label": "title #rev"
   },
   {
-   "id": "e49",
+   "id": "e52",
    "from": "s-capabilities",
    "to": "s-delivery",
    "label": "title vN"
@@ -2809,14 +2827,14 @@
    "to": "r-apply"
   },
   {
-   "id": "e50",
+   "id": "e53",
    "from": "d-agent",
    "to": "d-pr",
    "label": "pushes, opens",
    "step": 1
   },
   {
-   "id": "e51",
+   "id": "e54",
    "from": "d-pr",
    "to": "d-gate",
    "label": "required check",
@@ -2824,7 +2842,7 @@
    "step": 2
   },
   {
-   "id": "e52",
+   "id": "e55",
    "from": "d-pr",
    "to": "d-rev",
    "label": "required check",
@@ -2832,7 +2850,7 @@
    "step": 2
   },
   {
-   "id": "e53",
+   "id": "e56",
    "from": "d-ar",
    "to": "d-pr",
    "label": "findings, never approval",
@@ -2840,14 +2858,14 @@
    "step": 3
   },
   {
-   "id": "e54",
+   "id": "e57",
    "from": "d-pr",
    "to": "d-main",
    "label": "merge on green",
    "step": 4
   },
   {
-   "id": "e55",
+   "id": "e58",
    "from": "d-main",
    "to": "d-prev",
    "label": "deploys",
@@ -2855,7 +2873,7 @@
    "step": 5
   },
   {
-   "id": "e56",
+   "id": "e59",
    "from": "d-main",
    "to": "d-stg",
    "label": "migrations",
@@ -2863,7 +2881,7 @@
    "step": 5
   },
   {
-   "id": "e57",
+   "id": "e60",
    "from": "d-stg",
    "to": "d-pilot",
    "label": "after the suite passes",
@@ -2871,7 +2889,7 @@
    "step": 6
   },
   {
-   "id": "e58",
+   "id": "e61",
    "from": "d-pilot",
    "to": "d-prod",
    "label": "per-push authorization",
@@ -3527,28 +3545,28 @@
    }
   },
   {
-   "id": "e59",
+   "id": "e62",
    "from": "dg-access",
    "to": "dg-discovery",
    "label": "project owns drafts",
    "kind": "state"
   },
   {
-   "id": "e60",
+   "id": "e63",
    "from": "dg-discovery",
    "to": "dg-gates",
    "label": "draft fills a revision",
    "kind": "feeds"
   },
   {
-   "id": "e61",
+   "id": "e64",
    "from": "dg-discovery",
    "to": "dg-ai",
    "label": "conversation requests AI",
    "kind": "calls"
   },
   {
-   "id": "e62",
+   "id": "e65",
    "from": "dg-access",
    "to": "dg-gates",
    "label": "approver decides",
@@ -3993,7 +4011,7 @@
     "jc-main",
     "jc-ai"
    ],
-   "caption": "Every screen also links back to Home through the breadcrumb. Depth from Home to a Gate 2: five clicks.",
+   "caption": "Every signed-in screen has the frame (My work, My workstation, Organization) and a trail by record names. From My work to a waiting gate: one click.",
    "containers": [
     {
      "id": "c-org",
@@ -4056,7 +4074,7 @@
     "jm-cap",
     "jm-end"
    ],
-   "caption": "Nine screens are touched. Each box names the screen first."
+   "caption": "Each box names the screen and tab first. Each person starts on My work, where the item waiting on them opens its screen."
   },
   {
    "id": "j-ai",

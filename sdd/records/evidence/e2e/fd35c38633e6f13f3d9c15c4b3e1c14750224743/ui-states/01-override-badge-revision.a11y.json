@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "override-badge-revision",
+  "screenshot": "01-override-badge-revision.png",
+  "url": "http://127.0.0.1:3100/projects/d80ae7dc-b96b-4292-ae17-a0100fbed720/packages/b30e2679-24c9-4f19-990d-88bad1f5c252/revisions/a34958b7-1a5f-4163-a169-72a055f9ed01",
+  "at": "2026-11-19T21:47:27.786Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

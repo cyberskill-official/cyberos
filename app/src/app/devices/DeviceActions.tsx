@@ -11,15 +11,18 @@ import { attestationStatements, type Runtime } from "@/ui/attestation";
 
 export type CurrentAttestation = { id: string; runtime: Runtime; config_sha256: string; attested_at: string; expires_at: string | null };
 
-export function PairingCode() {
-  const s = useActionStatus(); const [code, setCode] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+/** The attributes of a screen's primary action (REQ-UI-03 (3)): the marker and the design system's primary button. */
+const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
+
+export function PairingCode({ primary = false }: { primary?: boolean }) {
+  const router = useRouter(); const s = useActionStatus(router); const [code, setCode] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   async function issue() {
     s.begin(); setBusy(true);
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() }).catch(() => null);
-    if (r?.ok) { setCode(r.data.code as string); s.say(`Pairing code ${r.data.code as string}, valid for 10 minutes.`); } else s.fail(refusal(r, "No code: "));
+    if (r?.ok) { setCode(r.data.code as string); s.say(`Pairing code ${r.data.code as string}, valid for 10 minutes.`, { refresh: true }); } else s.fail(refusal(r, "No code: "));
     setBusy(false);
   }
-  return <div><button disabled={busy} onClick={() => void issue()}>Get a pairing code</button>{code && <p>Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
+  return <div><button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void issue()}>Get a pairing code</button>{code && <p data-shown-value="pairing code">Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
 }
 
 export function DeviceControls({ deviceId, name, attestationId }: { deviceId: string; name: string; attestationId: string | null }) {
@@ -39,8 +42,8 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
 
 /** `current` is the runtime of the device's current attestation, if any: the form starts on it, and choosing another runtime says
  *  plainly that it replaces it (an Ollama attestation recorded on the LM Studio device by mistake, 2026-11-08). */
-export function AttestForm({ deviceId, name, current }: { deviceId: string; name: string; current?: Runtime | null }) {
-  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(false);
+export function AttestForm({ deviceId, name, current, primary = false }: { deviceId: string; name: string; current?: Runtime | null; primary?: boolean }) {
+  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(primary);   // the next step starts open
   const [runtime, setRuntime] = useState<Runtime>(current ?? "lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const statements = attestationStatements(runtime);
@@ -53,14 +56,14 @@ export function AttestForm({ deviceId, name, current }: { deviceId: string; name
   }
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Attest {name} (tier T2)</summary>
+      <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Confirm {name} (attestation)</summary>
         <p id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
         <p><label>Runtime <select aria-describedby={`attest-for-${deviceId}`} value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
           <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
         <fieldset><legend>I confirm on this workstation, now:</legend>
           {statements.map(([k, text]) => <p key={k}><label><input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} /> {text}</label></p>)}
         </fieldset>
-        <button type="submit" disabled={!ready}>Record the attestation of {name}</button>
+        <button {...(primary ? PRIMARY : {})} type="submit" disabled={!ready}>Record the attestation of {name}</button>
       </details>
       {s.region}
     </form>

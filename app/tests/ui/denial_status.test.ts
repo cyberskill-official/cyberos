@@ -96,7 +96,7 @@ describe("a denied page answers 404 or 403, never 200 with a refusal (denial-pag
     as(U.outsider);
     expect((await render(AdminPage())).digest).toBe(FORBIDDEN);
     as(U.stephen);
-    expect((await render(AdminPage())).html).toContain("Organization administration");
+    expect((await render(AdminPage())).html).toContain("<h1>Organization</h1>");   // T-UX01-08: the glossary's name
     as(null);
     expect((await render(AdminPage())).html).toContain("Sign in to continue.");
     expect((await render(ProjectPage(p({ projectId: state.project })))).html).toContain("Sign in to continue.");

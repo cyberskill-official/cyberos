@@ -24,18 +24,17 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
   for (const [i, c] of ["AC-1", "AC-2"].entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the smoke`);
   await harness.shot(page, "result-form-filled");
-  await page.getByRole("button", { name: "Submit (records only — does not accept)" }).click();
+  await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Smoke delivery" })).toBeVisible();
-  await expect(page.getByText("Would block acceptance at Gate 2:")).toBeVisible();
+  await expect(page.getByText("Would block delivery acceptance (Gate 2):")).toBeVisible();
   await harness.shot(page, "submitted-with-acceptance-blockers");
   const deliveryUrl = page.url();
 
   await harness.signInAs("reviewer");
   await page.goto(deliveryUrl);
   for (const c of ["AC-1", "AC-2"]) {
-    await page.locator("select").first().selectOption(c);
-    await page.getByPlaceholder("rationale against the evidence").fill(`${c}: the evidence shows it`);
-    const a = await harness.act(page, page.getByRole("button", { name: "Record", exact: true }));
+    await page.getByLabel(`Rationale for ${c}`).fill(`${c}: the evidence shows it`);   // the assess control in its row (T-UX01-07)
+    const a = await harness.act(page, page.getByRole("button", { name: `Record the assessment of ${c}` }));
     await expect(page.getByText("Assessment recorded.")).toBeVisible();
     await harness.focusReturned(page, a, `assess ${c}`, "Assessment recorded.");
     await page.reload();
@@ -60,8 +59,8 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");   // REQ-J03-07
   a = await harness.act(page, page.getByRole("button", { name: "Accept this exact version" }));
-  await expect(page.getByText("Accepted at Gate 2.")).toBeVisible();
-  await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at Gate 2.");
+  await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
+  await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at delivery acceptance (Gate 2).");
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
   await harness.shot(page, "accepted-gate2");

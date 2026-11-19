@@ -31,7 +31,8 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
     s.say(`Downloaded projection-${id}.zip.`);
   });
   return (
-    <Panel title="Toolkit projections — optional exports; they never decide anything">
+    <Panel title="Toolkit export">
+      <p>Optional exports for a coding toolkit; they never decide anything.</p>
       <p>{v.adapters.map((c) => <span key={c.adapter} className="app-gap-end">{NAMES[c.adapter] ?? c.adapter}: <strong>{c.enabled ? "enabled" : "off"}</strong>
         {c.generation ? <small> (settings version {c.generation})</small> : null}{" "}
         {c.enabled && c.probe && !c.probe.compatible ? <small className="app-warn">incompatible — {c.probe.reasons.join("; ")} (supported {c.probe.supportedRange}); projections disabled</small>

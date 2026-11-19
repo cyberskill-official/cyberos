@@ -1,79 +1,111 @@
-/* The application's own stylesheet (T-UI01-02, plan §13): layout and native controls on the design system's tokens
- * (element Kim, variant steel, set on <html> by the root layout), in place of the inline styles the pages had.
+/* The application's own stylesheet (T-UI01-02, plan §13; major 3 by T-UX01-01, plan §16): layout and native controls on the
+ * design system's tokens (its default look, light theme: major 3 has no element or variant, DEC-293), in place of the inline styles the pages had.
  * Appearance only: no rule here hides, reorders or adds content. A design-system token that fails the colour-contrast
- * check (T-UI01-03) is overridden at the end, with its measured ratio; none fails at 2.6.0, so there is none. */
+ * check (T-UI01-03) is overridden at the end, with its measured ratio; none fails at 3.3.2, so there is none. */
 
-/* the design system's reset clips the page sideways (overflow-x: clip); content wider than the page scrolls, as before */
+/* base rules 2.x set on plain elements and major 3 no longer does (T-UX01-01): border-box sizing, so a field of a set
+ * width keeps its padding inside it; heading line height; the mono face for code; media inside their box */
+*, *::before, *::after { box-sizing: border-box; }
+:where(h1, h2, h3, h4, h5, h6) { line-height: 1.35; }
+:where(code, pre, kbd, samp) { font-family: var(--font-mono); }
+img, svg, video, canvas { max-width: 100%; }
+
+/* content wider than the page scrolls sideways, as before */
 html, body { overflow-x: visible; }
 body {
   margin: 0 auto;
+  font-size: 1rem; /* major 3 sets no body size or line height; 2.x set 1rem and 1.5 */
+  line-height: 1.5;
   max-width: 60rem;
-  padding: var(--cs-space-8);
+  padding: var(--space-8);
 }
-a { color: var(--cs-color-link, var(--cs-color-text-accent)); }
-a:hover { color: var(--cs-color-link-hover, var(--cs-color-text-primary)); }
+a { color: var(--primary); }
+a:hover { color: var(--accent-text); }
 
 /* Native controls take the design system's button and field look. */
 button {
-  background: var(--cs-component-button-primary-bg);
+  background: var(--primary);
   border: 1px solid transparent;
-  border-radius: var(--cs-radius-md);
-  color: var(--cs-component-button-primary-fg);
+  border-radius: var(--radius-md);
+  color: var(--primary-foreground);
   cursor: pointer;
   font: inherit;
-  font-weight: var(--cs-font-weight-semibold);
+  font-weight: 600; /* major 3 has no weight token */
   line-height: 1.2;
-  padding: var(--cs-space-2) var(--cs-space-4);
+  padding: var(--space-2) var(--space-4);
 }
 button:hover:not(:disabled) { filter: brightness(1.08); }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
-  background: var(--cs-color-surface-panel);
-  /* the muted-text token, not border-default (about 2.4:1 on the panel under Kim·steel): a field's edge stays visible */
-  border: 1px solid var(--cs-color-text-muted);
-  border-radius: var(--cs-radius-sm);
-  color: var(--cs-color-text-primary);
+  background: var(--panel);
+  /* the muted-text token, not border-default (too faint on the panel to mark a field): a field's edge stays visible */
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
   font: inherit;
-  padding: var(--cs-space-1) var(--cs-space-2);
+  padding: var(--space-1) var(--space-2);
 }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--cs-accent-strong, var(--cs-component-button-primary-bg)); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 table { border-collapse: collapse; }
-th, td { border-bottom: 1px solid var(--cs-color-border-default); padding: var(--cs-space-2); text-align: start; vertical-align: top; }
+th, td { border-bottom: 1px solid var(--border); padding: var(--space-2); text-align: start; vertical-align: top; }
 
 /* Page shell */
-.app-crumbs { align-items: baseline; display: flex; flex-wrap: wrap; font-size: var(--cs-font-size-sm); gap: var(--cs-space-1); margin-bottom: var(--cs-space-4); }
-.app-crumbs > .app-signout { margin-inline-start: auto; }
+/* The frame (REQ-UI-03 (1)): product name, My work, My workstation, Organization for the owner, the account, sign-out. */
+.app-frame { align-items: center; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; font-size: var(--text-ui-size);
+  gap: var(--space-2) var(--space-4); margin: 0 auto var(--space-4); max-width: 60rem; padding: var(--space-3) var(--space-8); }
+.app-product { font-weight: 600; }
+.app-frame-links { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.app-account { color: var(--muted); margin-inline-start: auto; }
+/* The trail: the project and its records, each a link, the last one this screen. */
+.app-crumbs { font-size: var(--text-ui-size); margin-bottom: var(--space-4); }
+.app-crumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
+.app-crumbs li + li::before { color: var(--muted); content: "›"; margin-inline-end: var(--space-1); }
+.app-crumbs a[aria-current="page"] { color: var(--foreground); text-decoration: none; }
+/* The tabs of a screen: each an address, the current one marked (plan §16). */
+.app-tabs { border-bottom: 1px solid var(--border); margin-bottom: var(--space-4); }
+.app-tabs ul { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; margin: 0; padding: 0; }
+.app-tabs a { display: inline-block; padding: var(--space-2) 0; }
+.app-tabs a[aria-current="page"] { border-bottom: 2px solid var(--primary); color: var(--foreground); font-weight: 600; text-decoration: none; }
+.app-stage { margin: var(--space-1) 0 var(--space-2); }
+/* A link that is a screen's primary action takes the design system's primary button (plan §16). */
+a.cs-button[data-variant="primary"], a.cs-button[data-variant="primary"]:hover { color: var(--primary-foreground); text-decoration: none; }
 .app-inline { display: inline; }
 .app-inline-block { display: inline-block; }
 .app-block { display: block; }
-.app-spaced { margin-block: var(--cs-space-4); }
-.app-gap-end { margin-inline-end: var(--cs-space-4); }
+.app-spaced { margin-block: var(--space-4); }
+.app-gap-end { margin-inline-end: var(--space-4); }
 .app-upper { text-transform: uppercase; }
-.app-list-flush { margin: 0; padding-inline-start: var(--cs-space-4); }
+.app-list-flush { margin: 0; padding-inline-start: var(--space-4); }
 
 /* Boxes: a panel (section with a heading), a framed box, and the warning and danger notices */
-/* cs-card clips its content (overflow: hidden); a wide table in a panel must overflow as it did before the restyle */
-.app-panel, .app-box { margin-bottom: var(--cs-space-4); overflow: visible; padding: var(--cs-space-4); }
-.app-panel > h2 { font-size: var(--cs-text-h4, 1.1rem); margin-top: 0; }
-.app-notice { background: var(--cs-color-surface-panel); border: 1px solid var(--cs-color-border-default); border-radius: var(--cs-radius-md); margin-bottom: var(--cs-space-4); padding: var(--cs-space-3) var(--cs-space-4); }
-.app-notice--warning { border-inline-start: 4px solid var(--cs-color-semantic-warning); }
-.app-notice--danger { border-inline-start: 4px solid var(--cs-color-semantic-danger); }
-.app-divided { border-top: 1px solid var(--cs-color-border-default); margin-top: var(--cs-space-2); padding-top: var(--cs-space-2); }
+/* major 3's cs-card is a flex column in a smaller font that wraps anywhere: the panel keeps the 2.x block flow, the page's
+ * font and a wide table that overflows, so no panel is rearranged (T-UX01-01) */
+.app-panel, .app-box { display: block; font: inherit; gap: 0; margin-bottom: var(--space-4); overflow: visible; overflow-wrap: normal; padding: var(--space-4); }
+.app-panel > h2 { font-size: var(--text-h4-size); margin-top: 0; }
+.app-notice { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); }
+.app-notice--warning { border-inline-start: 4px solid var(--warning); }
+.app-notice--danger { border-inline-start: 4px solid var(--destructive); }
+.app-divided { border-top: 1px solid var(--border); margin-top: var(--space-2); padding-top: var(--space-2); }
 
 /* Tags and status text */
-.app-tag { background: var(--cs-color-surface-raised); border: 1px solid var(--cs-color-semantic-warning); border-radius: var(--cs-radius-sm); font-size: var(--cs-font-size-sm); padding: 0 var(--cs-space-1); }
+.app-steps > li { margin-bottom: var(--space-3); }
+.app-tag { background: var(--raised); border: 1px solid var(--warning); border-radius: var(--radius-sm); font-size: var(--text-ui-size); padding: 0 var(--space-1); }
 .app-tag-summary { cursor: pointer; list-style: none; }
 .app-tag-summary::-webkit-details-marker { display: none; }
-.app-detail { font-size: var(--cs-font-size-sm); padding: var(--cs-space-1) var(--cs-space-2); }
-.app-warn { color: var(--cs-color-semantic-warning-text); }
-.app-ok { color: var(--cs-color-semantic-success-text); }
-.app-tight { margin: var(--cs-space-1) 0; }
+.app-detail { font-size: var(--text-ui-size); padding: var(--space-1) var(--space-2); }
+.app-warn { color: var(--warning-text); }
+.app-ok { color: var(--success-text); }
+.app-mono { font-family: var(--font-mono); }
+.app-tight { margin: var(--space-1) 0; }
+
+/* a card without its shadow (major 3 dropped cs-card--flat) */
+.app-flat { box-shadow: none; }
 
 /* Layout grids */
-.app-stack { display: grid; gap: var(--cs-space-2); }
-.app-stack-lg { display: grid; gap: var(--cs-space-6); }
-.app-cols-2 { display: grid; gap: var(--cs-space-4); grid-template-columns: 1fr 1fr; }
-.app-lead { font-size: var(--cs-font-size-lg, 1.1rem); }
+.app-stack { display: grid; gap: var(--space-2); }
+.app-stack-lg { display: grid; gap: var(--space-6); }
+.app-cols-2 { display: grid; gap: var(--space-4); grid-template-columns: 1fr 1fr; }
+.app-lead { font-size: 1.25rem; /* 2.x's large size; major 3's body-lg is 1.125rem */ }
 
 /* Field widths: short (an id, a name), medium (a sentence), full (a paragraph or code) */
 .app-w-sm { max-width: 100%; width: 16rem; }

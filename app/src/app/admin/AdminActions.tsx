@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
@@ -12,12 +13,12 @@ const useAdminAction = () => useAction({ lead: "Not done: " });
 
 /** The people waiting for admission, with one result region for the list: an admitted person's row (and its button) leaves the
  *  refreshed page, so the result is announced, and focused, outside the rows. */
-export function AdmissionList({ pending }: { pending: Array<{ user_id: string; email: string; signedIn: string }> }) {
+export function AdmissionList({ pending, primary = false }: { pending: Array<{ user_id: string; email: string; signedIn: string }>; primary?: boolean }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
-      <ul>{pending.map((u) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
-        <button aria-label={`Admit ${u.email}`} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit</button></li>)}</ul>
+      <ul>{pending.map((u, i) => <li key={u.user_id}>{u.email} <small>signed in {u.signedIn}</small>{" "}
+        <button aria-label={`Admit ${u.email}`} {...(primary && i === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy} onClick={() => void run(api("/api/v1/admin/users", { userId: u.user_id, email: u.email, requestId: rid() }), `${u.email} admitted.`)}>Admit</button></li>)}</ul>
       {region}
     </div>
   );
@@ -25,7 +26,7 @@ export function AdmissionList({ pending }: { pending: Array<{ user_id: string; e
 
 /** Every device's attestations with their state (REQ-AI-14); a current one has a Revoke control posting to the existing revoke
  *  route. One result region for the list: the revoked row's control leaves the refreshed page. */
-export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: string; current: boolean }> }) {
+export function AttestationList({ rows }: { rows: Array<{ id: string; device: string; owner: string; text: ReactNode; current: boolean }> }) {
   const { run, region, busy } = useAdminAction();
   return (
     <div>
@@ -211,7 +212,7 @@ export function AddProfileForm() {
       .then((r) => { if (r?.ok) setF(empty); }); }}>
       <p>{field("name", "Name")}{" "}
         <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
-        {field("modelId", "Model id")}{" "}{field("modelDigest", "Model digest")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
+        {field("modelId", "Model id")}{" "}{field("modelDigest", "Model fingerprint")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
       <p>{field("evaluationRef", "Evaluation report path", { size: 50 })}{" "}{field("evaluationSha256", "Report SHA-256", { size: 64, pattern: "[0-9a-f]{64}" })}{" "}
         {field("evaluatedAt", "Evaluation date", { type: "date" })}</p>
       <button type="submit" disabled={busy || !ready}>Add to catalog (not enabled)</button>{region}

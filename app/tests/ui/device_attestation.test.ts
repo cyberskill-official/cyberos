@@ -88,7 +88,7 @@ describe("why a device has no current attestation", () => {
     as(U.demo);
     const html = renderToStaticMarkup(await DevicesPage());
     const line = (name: string) => html.slice(html.indexOf(`<strong>${name}</strong>`)).split("<button")[0];
-    expect(line("never-mac")).toContain("never attested: protected content cannot use it (tier T2)");
+    expect(line("never-mac")).toContain("never attested: protected content cannot use it");   // T-UX01-09: no tier code on screen
     expect(line("own-revoked")).toMatch(/attestation revoked [^<]+ by you: protected content cannot use it/);
     expect(line("admin-revoked")).toMatch(/attestation revoked [^<]+ by an organization admin: protected content/);
     expect(line("expired-mac")).toMatch(/attestation expired [^<]+: protected content cannot use it/);

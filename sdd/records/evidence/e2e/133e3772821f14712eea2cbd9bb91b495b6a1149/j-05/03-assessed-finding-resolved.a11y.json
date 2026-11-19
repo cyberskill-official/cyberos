@@ -1,0 +1,79 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "assessed-finding-resolved",
+  "screenshot": "03-assessed-finding-resolved.png",
+  "url": "http://127.0.0.1:3100/projects/bea2c1ef-0cb8-45f7-9a5d-427b846d5ab3/packages/4acdd3d5-7c49-4c54-8b15-d57d528727ae/deliveries/8dfa9f5a-c13d-417a-b0b7-f8a663d038f7",
+  "at": "2026-11-19T15:08:54.482Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "assess AC-1",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Assessment recorded.",
+      "ok": true
+    },
+    {
+      "action": "assess AC-2",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Assessment recorded.",
+      "ok": true
+    },
+    {
+      "action": "raise finding",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Finding raised.",
+      "ok": true
+    },
+    {
+      "action": "resolve finding",
+      "settled": true,
+      "expected": "message",
+      "got": "message",
+      "active": "<div role=status> Recorded.",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Assessment recorded.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Assessment recorded.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Finding raised.",
+      "inLiveRegion": true
+    },
+    {
+      "text": "Recorded.",
+      "inLiveRegion": true
+    }
+  ]
+}

@@ -260,7 +260,7 @@ application was never deployed onto that database), and in the Supabase project 
 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
-closes for good, and later administrators are appointed in the application. Go to Organization administration, admit the
+closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
 people who have signed in, and create the first project with its approver. Keep the install report with your records.
 
 **When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization
@@ -327,7 +327,7 @@ way, resume is refused; restore the backup instead (section 7).
 A run stopped from outside (Ctrl-C, a killed process, a power cut) after the recovery flag went on and before apply, for
 example during the stored files step, changed nothing, but its flag stays on and the application stays read-only. `--resume`
 is refused for it (nothing was applied), and a new run is refused while the flag is on: the organization administrator ends it
-under Organization administration → "Recovery in progress (maintenance)" with **End recovery**, then you run the upgrade
+under Organization → Maintenance → "Recovery mode" with **End recovery**, then you run the upgrade
 again with a new `--backup` directory.
 
 ## 7. Recover: export, restore, drill
@@ -394,7 +394,7 @@ back.
    (section 5, "When production does not serve the deploy").
 
 **Recovery in progress.** While you repair anything by hand, the administrator can switch the whole application to read-only
-under Organization administration → "Recovery in progress (maintenance)", with a reason everyone sees, and end it there.
+under Organization → Maintenance → "Recovery mode", with a reason everyone sees, and end it there.
 
 **Drill.** At least as often as your policy says, restore the newest export onto a spare empty Supabase project with a
 configuration that names a spare Vercel project (its variables set to the spare Supabase project), check that people and projects are there, then delete the spare projects.
@@ -418,7 +418,7 @@ matches it. Exit code 0 means every check passed. You choose what to send; nothi
 ## 9. AI assistance
 
 AI is off in a fresh installation and discovery works without it. A profile (an AI model and its provider) is used only after
-the administrator enables it under Organization administration → AI profiles. Before enabling one, the screen shows the
+the administrator enables it under Organization → AI → AI profiles. Before enabling one, the screen shows the
 conditions to check with the provider: it must not train on your inputs or outputs, and must keep them for 30 days or less in
 ordinary operation. CyberSkill cannot verify your provider contract; the administrator confirms the conditions, and the
 confirmation is recorded with the profile.

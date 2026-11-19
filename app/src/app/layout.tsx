@@ -21,5 +21,5 @@ async function maintenance(): Promise<MaintenanceState | null> {
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const state = await maintenance();
-  return (<html lang="en" data-theme="light" data-cs-element="kim" data-cs-variant="steel"><body><MaintenanceBanner state={state} />{children}</body></html>);
+  return (<html lang="en" data-theme="light"><body><MaintenanceBanner state={state} />{children}</body></html>);
 }

@@ -9,6 +9,8 @@ import type { ReactElement } from "react";
 import { boot, as, ctx, req, res, state, serverMock } from "../api/_harness";
 import { U } from "../db";
 vi.mock("@/db/server", () => serverMock());
+// the draft screen's own controls (T-UX01-05: start a discovery, make a package) open the record they create, so they hold a router
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 import DraftPage from "@/app/projects/[projectId]/drafts/[draftId]/page";
 import { GET as draftGet } from "@/app/api/v1/projects/[projectId]/drafts/[draftId]/route";
 
@@ -34,7 +36,7 @@ describe("a queued save conflict opens on the draft page (db-discovery-ai-1#0)",
     as(U.demo);
     const html = await page();
     expect(html).toContain("Someone saved a newer version while you were editing");
-    expect(html).toContain("Current (v1)"); expect(html).toContain("Yours (on v0)");
+    expect(html).toContain("<h3>Current version</h3><p>Version 1.</p>"); expect(html).toContain("<h3>Your text</h3><p>Written on version 0.</p>");
     expect(html).toContain("theirs-v1"); expect(html).toContain("mine-on-v0");
     expect(html).toMatch(/<button>Re-apply mine on top of current<\/button>/);
     const r = await res(draftGet(req("GET"), ctx({ projectId: state.project, draftId: draft })));

@@ -31,7 +31,7 @@ export function ReleaseForm({ projectId, accepted }: { projectId: string; accept
     { onOk: () => { setSel([]); setF({ versionLabel: "", deployedRef: "", schemaVersion: "", configSha256: "", note: "" }); } });
   return (
     <div className="app-divided">
-      <p><strong>Record a deployed release</strong> <small>(you are the release authority; this records a fact, it does not deploy and accepts nothing)</small></p>
+      <p><strong>Record a deployed release</strong> <small>As the organization owner you record it: a fact, which deploys nothing and accepts nothing.</small></p>
       <p><input aria-label="Version label" value={f.versionLabel} onChange={set("versionLabel")} placeholder="version label" />{" "}
         <input aria-label="Deployment id or commit" value={f.deployedRef} onChange={set("deployedRef")} placeholder="deployment id / commit" />{" "}
         <input aria-label="Schema version (last migration)" value={f.schemaVersion} onChange={set("schemaVersion")} placeholder="schema version (last migration)" />{" "}

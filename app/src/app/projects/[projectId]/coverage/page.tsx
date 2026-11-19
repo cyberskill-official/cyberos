@@ -1,4 +1,5 @@
-import { loadView } from "@/ui/load";
+import { loadView, trailNames, frameData } from "@/ui/load";
+import { Tabs, projectTabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell } from "@/ui/Shell";
 import { CoverageActions } from "./CoverageActions";
 export const dynamic = "force-dynamic";
@@ -14,12 +15,14 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
   const { projectId } = await params;
   const l = await loadView<Unit[]>("coverage_inventory", { p_project: projectId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
+  const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const pv = await loadView<{ is_approver: boolean }>("project_view", { p_project: projectId });   // whether the viewer is the current approver; if this read fails every classification stays on offer and the server decides
   const groups = ["governing-input", "generated", "transitional", "external-dependency", "excluded"];
   return (
-    <Shell crumbs={[{ href: `/projects/${projectId}`, label: "Project" }, { label: "Coverage inventory" }]}>
+    <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: `/projects/${projectId}/coverage`, label: "Coverage inventory" }]}>
       <h1>Coverage inventory</h1>
-      <p>Which parts of the product the specification governs or generates, step by step: what governs, what is demonstrated generated, what is still hand-maintained, what is excluded — with rationale, provenance and the last proof. Limits are shown; history is never deleted.</p>
+      <Tabs label="Project" tabs={projectTabs(projectId)} current={`/projects/${projectId}/coverage`} />
+      <p data-purpose>Which parts of the product the specification governs or generates, step by step: what governs, what is demonstrated generated, what is still hand-maintained, what is excluded — with rationale, provenance and the last proof. Limits are shown; history is never deleted.</p>
       <details><summary>Term</summary><small>Spec-as-Source, staged</small></details>
       {groups.map((g) => (
         <Panel key={g} title={g}>
@@ -28,7 +31,8 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
               {l.data.filter((u) => u.classification === g).map((u) => <tr key={u.unit}><td><code>{u.unit}</code></td><td>{u.eligibility}</td><td>{u.rationale}</td><td><Provenance p={u.provenance} /></td><td>{u.last_proof ? `${u.last_proof.kind}: ${u.last_proof.verdict} (run ${u.last_proof.run_manifest_id.slice(0, 8)})` : "—"}</td><td>{u.versions}</td></tr>)}
             </tbody></table>}
         </Panel>))}
-      <CoverageActions projectId={projectId} units={l.data} isApprover={!("data" in pv) || pv.data.is_approver} />
+      {/* the five classification groups are this screen's sections; recording a unit is behind its summary (at most five, REQ-UI-03 (4)) */}
+      <details className="app-reveal"><summary>Record or update a unit</summary><CoverageActions projectId={projectId} units={l.data} isApprover={!("data" in pv) || pv.data.is_approver} /></details>
     </Shell>
   );
 }

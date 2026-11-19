@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "discovery-ai-unavailable",
+  "screenshot": "03-discovery-ai-unavailable.png",
+  "url": "http://127.0.0.1:3100/projects/f67c9528-d7a8-4567-a236-4f567648ef15/discovery/e17c8dda-9693-41b7-a6d1-e806e85b746e",
+  "at": "2026-11-19T21:12:11.893Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

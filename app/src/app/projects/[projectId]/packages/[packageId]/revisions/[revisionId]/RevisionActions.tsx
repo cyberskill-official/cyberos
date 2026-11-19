@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 // Readiness, attribution, exact-subject review, Gate 1 (spec §6; §13 "stale client on a decision": the decision is refused
 // and the current subject shown — never substituted), exports of the approved revision. T-GOD-02: GOD override panel
 // (a current holder records an override of a process rule on this exact digest, REQ-J05-04) and Gate 1 citing an override in
@@ -25,7 +26,12 @@ export type RevisionView = {
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
 };
 
-export function RevisionActions({ projectId, packageId, view: v, actorId }: { projectId: string; packageId: string; view: RevisionView; actorId: string }) {
+/** The revision screen's sections (T-UX01-06; REQ-UI-04): before approval (readiness, contributors, review), the plan approval, exports
+ *  and more (trace, rule overrides), with the one primary action by viewer and state: a member marks a draft ready; a member other
+ *  than the approver records the review while none is recorded on this content; the approver approves when it can be decided; after
+ *  approval, the handoff is exported on the package's Work tab. `trace` and `projections` are the page's own parts, placed here. */
+export function RevisionActions({ projectId, packageId, view: v, actorId, trace = null, projections = null }: { projectId: string; packageId: string; view: RevisionView; actorId: string;
+  trace?: ReactNode; projections?: ReactNode }) {
   const rev = v.revision; const subject = rev.content_sha256;   // the digest this client loaded — cited on every decision
   const [human, setHuman] = useState(actorId); const [kind, setKind] = useState("authored"); const [agent, setAgent] = useState("");
   const [examined, setExamined] = useState(""); const [blockingText, setBlockingText] = useState(""); const [otherText, setOtherText] = useState("");
@@ -48,7 +54,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId }: { pr
     }
     if (r.status === 409) { setDecided(r.data); s.fail("Not approved: already decided (see below)."); return; }
     if (!r.ok) { s.fail(refusal(r, "Not approved: ")); return; }
-    s.say(`Gate 1 approved. Decision ${r.data.decision_id} on subject ${subject.slice(0, 12)}…${r.data.override_rule ? ` — ${ruleName(r.data.override_rule)} overridden (override ${r.data.override_id})` : ""}`, { refresh: true });
+    s.say(`Plan approval (Gate 1): approved, on this exact content.${r.data.override_rule ? ` ${ruleName(r.data.override_rule)} is overridden by the recorded override.` : ""}`, { refresh: true });
   });
   const exportBundle = () => act.guard(async () => {
     s.begin();
@@ -75,53 +81,53 @@ export function RevisionActions({ projectId, packageId, view: v, actorId }: { pr
   // and a verdict names one override (spec section 6): gate1_approve refuses every verdict, so Approve is off (REC-AUDIT-005 db-gates-1#6)
   const twoOverrides = rev.status === "draft" && needsReview;
 
+  const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
+  const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
+  // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
+  const approveIsPrimary = v.is_approver && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
   return (
     <>
-      <Panel title="Readiness (checks add no gate)">
+      <Panel title="Before approval">
+      <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
-        {rev.status === "draft" && <button onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for Gate 1</button>}
+        {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
-      </Panel>
-      <Panel title="Accountable contributors (humans; agent identity is not attribution)">
+      </section>
+      <section><h3>Accountable contributors</h3><p>Humans only: an agent&apos;s identity is not attribution.</p>
         {v.contributions.length ? <ul>{v.contributions.map((c) => <li key={c.id}>{c.email} — {c.kind}{c.agent_label ? ` (via ${c.agent_label})` : ""}</li>)}</ul>
           : <p>No contributor declared yet. Each human who authored, applied or directed this revision is declared here.</p>}
         {rev.status !== "approved" && rev.status !== "superseded" && <p>
           <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
-          <button disabled={busy} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare</button></p>}
-      </Panel>
-      <Panel title="Review of this exact content (by a member other than the approver)">
+          <button disabled={busy} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
+      </section>
+      <section><h3>Review</h3><p>By a member other than the project approver, on this exact content.</p>
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
         <ul>{v.reviews.map((r) => { const who = v.members.find((m) => m.user_id === r.reviewer_id)?.email ?? r.reviewer_id; return <li key={r.id}>{who}: examined "{r.examined}" — blocking findings {r.blocking_count} on {sha(r.subject_sha256)}{r.subject_sha256 !== subject ? " (different subject)" : ""}
           {/* the review's findings with their resolution; the raiser or the approver resolves a finding once (REQ-J03-06, AC-50) */}
           {r.items.length > 0 && <ul>{r.items.map((f) => { const key = `${r.id}:${f.seq}`; return <li key={f.seq}>{f.seq}. [{f.severity.replace("_", "-")}] {f.text} —{" "}
             {f.resolution ? <span>{`resolved by ${f.resolution.by} at ${when(f.resolution.at)}: ${f.resolution.text}`}</span>
-              : <strong>{f.severity === "blocking" ? "open (blocks Gate 1)" : "open"}</strong>}
+              : <strong>{f.severity === "blocking" ? "open (blocks plan approval, Gate 1)" : "open"}</strong>}
             {!f.resolution && f.can_resolve && rev.status === "ready" && <>{" "}
               <input aria-label={`resolution of finding ${f.seq} in the review by ${who}`} value={resolutions[key] ?? ""} placeholder="What resolved it"
                 onChange={(e) => setResolutions((cur) => ({ ...cur, [key]: e.target.value }))} />{" "}
               <button disabled={busy || !(resolutions[key] ?? "").trim()} onClick={() => void run({ url: `/api/v1/reviews/${r.id}/findings/${f.seq}/resolutions`, body: { resolution: resolutions[key] } }, `Finding ${f.seq} resolved.`,
-                () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve</button></>}</li>; })}</ul>}</li>; })}</ul>
+                () => setResolutions((cur) => ({ ...cur, [key]: "" })))}>Resolve the finding</button></>}</li>; })}</ul>}</li>; })}</ul>
         {canReview && <p>
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="What you examined (files, sections, hashes)" className="app-w-md" />{" "}
-          <br /><label>Blocking findings, one per line (each blocks Gate 1 until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
+          <br /><label>Blocking findings, one per line (each blocks plan approval, Gate 1, until resolved)<br /><textarea value={blockingText} onChange={(e) => setBlockingText(e.target.value)} rows={2} className="app-w-md" /></label>
           <br /><label>Other findings, one per line<br /><textarea value={otherText} onChange={(e) => setOtherText(e.target.value)} rows={2} className="app-w-md" /></label><br />
-          <button onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length } }, "Review recorded.",
+          <button {...(!reviewedOnSubject ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/reviews`, body: { subjectSha256: subject, examined, findings: reviewFindings, blocking: lines(blockingText).length } }, "Review recorded.",
             () => { setBlockingText(""); setOtherText(""); })} disabled={busy || !examined.trim()}>Record review</button></p>}
+      </section>
       </Panel>
-      <OverrideList overrides={v.overrides} title="Rule overrides on this revision" />
-      {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
-        <Panel title="Record a rule override (you may record overrides; process rules only; recorded and displayed, never silent)">
-          <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
-            <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
-            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`, () => setRationale(""))}>Record override on this content {subject.slice(0, 12)}…</button></p>
-          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
-          <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
-        </Panel>)}
-      <Panel title="Gate 1">
-        {v.decisions.length === 0 && <p>No Gate 1 decision recorded yet. The project's approver decides on this exact content once it is ready.</p>}
-        <ul>{v.decisions.map((d) => <li key={d.id}>Gate {d.gate} <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
+      {/* the override list and the override control moved to "More" below */}
+      <Panel title="Plan approval">
+        <p>The project approver&apos;s plan approval (Gate 1) of this exact content.</p>
+
+        {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
+        <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
           <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
           <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
@@ -129,18 +135,36 @@ export function RevisionActions({ projectId, packageId, view: v, actorId }: { pr
             {rev.status === "draft" && readinessOverride && <span>Not ready ({v.readiness_blockers.length} blocker(s)); a recorded override of the readiness condition by {readinessOverride.actor_email} stands in for it. </span>}
             <label>Rationale (one line){" "}<input aria-label="Gate 1 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
             {(() => { const cite = rev.status === "draft" ? readinessOverride : (needsReview ? reviewOverride : null); return (
-              <button disabled={busy || !gateRationale.trim() || twoOverrides} onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this content ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this content ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
+              <button disabled={busy || !gateRationale.trim() || twoOverrides} {...(approveIsPrimary ? PRIMARY : {})} data-shown-value="subject to approve" onClick={() => void approve(cite?.id ?? null)}>{cite ? `Approve this plan ${subject.slice(0, 12)}… citing the override of ${ruleName(cite.rule_id)} (Gate 1)` : `Approve this plan ${subject.slice(0, 12)}… (Gate 1)`}</button>); })()}
             {twoOverrides && <small> This verdict would need two overrides, of the readiness condition and of the review by another member, and a verdict names one.
-              To go on, make a new revision that can be marked ready, or ask S to appoint another approver.</small>}</p>)}
+              To go on, make a new revision that can be marked ready, or ask the organization owner to appoint another approver.</small>}</p>)}
         {!v.is_approver && decidable && <p>Awaiting the designated approver.</p>}
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
         {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
-      {rev.status === "approved" && <Panel title="Export"><p><button disabled={busy} onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
-        <p><small>Scope: this approved revision and its tasks. The attachments it names are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
-        {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</Panel>}
+      {(rev.status === "approved" || projections) && <Panel title="Exports">
+        {rev.status === "approved" && <>
+          <p><a href={`/projects/${projectId}/packages/${packageId}?tab=work`} {...PRIMARY}>Export the handoff</a> on the package&apos;s Work tab.</p>
+          <p><button disabled={busy} onClick={() => void exportBundle()}>Download task bundle (identified; matches this approved revision)</button></p>
+          <p><small>Scope: this approved revision and its tasks. The attachments it names are listed by SHA-256; their bytes are not included. {EXPORT_WARNING}</small></p>
+          {exported && <ExportSummary manifest={exported.manifest} exportId={exported.id} />}</>}
+        {projections && <details open><summary>Toolkit export</summary>{projections}</details>}
+      </Panel>}
+      <Panel title="More">
+        {trace && <details><summary>Trace: each criterion with its tasks, deliveries, evidence, assessments and verdicts</summary>{trace}</details>}
+        <details><summary>Rule overrides on this revision ({v.overrides.length})</summary><OverrideList overrides={v.overrides} title="Rule overrides on this revision" /></details>
+        {v.is_god && rev.status !== "approved" && rev.status !== "superseded" && (
+        <details><summary>Record a rule override</summary>
+          <p>You may record overrides of process rules only; each is recorded and shown, never silent.</p>
+          <p><select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{v.override_rules.filter((r) => gateRules("revision").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
+            <input aria-label="Override rationale" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="Rationale (required)" className="app-w-md" />{" "}
+            <button disabled={busy || !rationale.trim()} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/overrides`, body: { projectId, rule, subjectSha256: subject, rationale } }, `Override of ${ruleName(rule)} recorded on content ${subject.slice(0, 12)}….`, () => setRationale(""))}>Record override on this content {subject.slice(0, 12)}…</button></p>
+          <small>At Gate 1 an override stands in for the readiness condition or for the review by another member; evidence sufficiency applies at Gate 2. Integrity rules are not offered and cannot be recorded.</small>
+          <details><summary>Rules</summary><small>Readiness condition C-10, review by another member C-11, evidence sufficiency C-12 (SDD-GUI-04); integrity rules C-08, C-14, C-17, C-30; the override right is the GOD role (C-32).</small></details>
+        </details>)}
+      </Panel>
       {act.region}
     </>
   );

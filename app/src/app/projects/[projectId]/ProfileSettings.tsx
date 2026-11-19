@@ -15,9 +15,9 @@ export function ProfileSettings({ projectId, profiles, isApprover }: { projectId
         <ul>{profiles.map((p) => <li key={p.id}>
           <strong>{p.name}</strong> <small>({p.runtime}, {p.model_id})</small>: {p.is_default ? "default" : p.selected ? "selected" : "not selected"}{!p.enabled && " — disabled by the organization admin, so requests are refused until you choose another default"}
           {isApprover && <>{" "}
-            {p.enabled && !p.selected && <button disabled={busy} onClick={() => void save(p, true, false)}>Select</button>}{" "}
+            {p.enabled && !p.selected && <button disabled={busy} onClick={() => void save(p, true, false)}>Select {p.name}</button>}{" "}
             {p.enabled && !p.is_default && <button disabled={busy} onClick={() => void save(p, true, true)}>Make default</button>}{" "}
-            {p.selected && <button disabled={busy} onClick={() => void save(p, false, false)}>Deselect</button>}
+            {p.selected && <button disabled={busy} onClick={() => void save(p, false, false)}>Deselect {p.name}</button>}
           </>}
         </li>)}</ul>
       )}
