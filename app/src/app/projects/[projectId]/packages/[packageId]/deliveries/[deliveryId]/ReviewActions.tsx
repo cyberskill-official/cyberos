@@ -127,7 +127,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
               onChange={(e) => setAcked((cur) => (e.target.checked ? [...cur, r.id] : cur.filter((x) => x !== r.id)))} />{" "}
               run {r.id.slice(0, 8)} recorded by {r.recorded_by}: {r.out_of_scope_tasks.join(", ")}</label></span>)}<br /></>}
           <label>Rationale (one line){" "}<input aria-label="Gate 2 rationale (one line)" value={gateRationale} onChange={(e) => setGateRationale(e.target.value.replace(/[\r\n]+/g, " "))} maxLength={500} className="app-w-md" /></label><br />
-          <button disabled={busy || !acceptable} {...(blockers.length === 0 ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
+          <button disabled={busy || !acceptable} {...(blockers.length === 0 && (!reviewRequired || reviewOverride) && attributed ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} title={acceptable ? "" : "State the rationale and the changed units, and resolve the acceptance blockers (or the review) first"}
             onClick={() => void accept(() => api(`/api/v1/submissions/${submissionId}/accept`, { submissionSha256: submissionSha, requestId: rid(), overrideId: cite?.id ?? null, rationale: gateRationale,
               generatedScope: { applies: inScope.length > 0, changedUnits, coverageVersion: generatedScope.coverage_version,
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,

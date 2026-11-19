@@ -21,7 +21,7 @@ function AssessControl({ projectId, submissionId, submissionSha, criterion, atta
       <input aria-label={`Rationale for ${criterion}`} value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="rationale against the evidence" />{" "}
       <button {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} disabled={busy || !rationale.trim()}
         onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/assessments`, body: { submissionSha256: submissionSha, criterionId: criterion, verdict, rationale } }, "Assessment recorded.", { onOk: () => setRationale("") })}>Record the assessment of {criterion}</button>
-      {attachments.length > 0 && <div><small>Attachment: </small>{attachments.map((sha) => <EvidenceLink key={sha} projectId={projectId} sha={sha} criterion={criterion} />)}</div>}
+      {attachments.length > 0 && <div><small>{attachments.length === 1 ? "Attachment: " : "Attachments: "}</small>{attachments.map((sha) => <EvidenceLink key={sha} projectId={projectId} sha={sha} criterion={criterion} />)}</div>}
       {region}
     </div>
   );
@@ -42,11 +42,11 @@ export function CriterionTable({ projectId, submissionId, submissionSha, criteri
             <td>{ev.length === 0 ? <em>no evidence</em> : ev.map((e) => <div key={e.id}>{e.result} — {e.summary}{e.check_ref ? <> · check {e.check_ref}</> : null}{provenance[e.id]}</div>)}</td>
             <td>{ev.filter((e) => e.object_sha256).length === 0 ? <em>no attachment</em> : ev.filter((e) => e.object_sha256).map((e) => <EvidenceLink key={e.id} projectId={projectId} sha={e.object_sha256!} criterion={c} />)}</td>
             <td>{a ? <>{a.verdict.replace("_", " ")} — {a.rationale} <small>({a.assessor}, version {a.version} of {a.versions})</small>{provenance[a.id]}</> : <em>not yet assessed</em>}</td>
-            {!assessmentRefusal ? <td><AssessControl projectId={projectId} submissionId={submissionId} submissionSha={submissionSha} criterion={c} primary={c === primaryCriterion}
-              attachments={ev.map((e) => e.object_sha256).filter((x): x is string => !!x)} /></td> : null}</tr>; })}
+            {!assessmentRefusal ? <td>{criteria.includes(c) && <AssessControl projectId={projectId} submissionId={submissionId} submissionSha={submissionSha} criterion={c} primary={c === primaryCriterion}
+              attachments={ev.map((e) => e.object_sha256).filter((x): x is string => !!x)} />}</td> : null}</tr>; })}
       </tbody></table>
       <p><small>Every earlier assessment of a criterion is kept; the latest is shown.</small></p>
-      {assessmentRefusal ? <p><small>Assessing this version:  <Plain text={assessmentRefusal} /></small></p> : null}
+      {assessmentRefusal ? <p><small>Assessing this version: <Plain text={assessmentRefusal} /></small></p> : null}
     </>
   );
 }

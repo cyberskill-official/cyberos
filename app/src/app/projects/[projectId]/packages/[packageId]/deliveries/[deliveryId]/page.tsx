@@ -80,9 +80,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // nothing blocks (ReviewActions); the submitter's new version when the stage waits on it
   const nextAssessment = (s: Sub) => (v.is_evidence_reviewer && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
   const primaryCriterion = (s: Sub) => (s === latest ? nextAssessment(s) : null);
-  const primaryProof = (s: Sub) => (s === latest && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
+  const primaryProof = (s: Sub) => (s === latest && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
   const st = await loadPackageStage(packageId);
-  const newVersionPrimary = !!st && st.stage.stage === "new-version" && v.can_add_version;
+  // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
+  const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
           {s.decision && <div><strong>Accepted at Gate 2</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
@@ -129,7 +130,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   return (
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
-      <p data-purpose>One delivery, assessed and accepted at Delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
+      <p data-purpose>One delivery, assessed and then accepted at Delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
       {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Provenance p={prov} />
       <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
