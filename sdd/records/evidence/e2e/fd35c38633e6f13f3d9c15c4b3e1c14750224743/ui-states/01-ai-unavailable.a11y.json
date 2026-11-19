@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "ai-unavailable",
+  "screenshot": "01-ai-unavailable.png",
+  "url": "http://127.0.0.1:3100/projects/d75697ea-7de5-49b1-9005-4a6151bfbc01/discovery/4b150c7f-2120-4466-a3d2-33374a6bc2e1",
+  "at": "2026-11-19T21:47:21.509Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
