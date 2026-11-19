@@ -57,5 +57,6 @@ describe("My work", () => {
     expect(html).not.toContain("data-primary-action");
     expect(html).toContain("<h2>For your information</h2>");
     expect(html).toContain('<a href="/projects/p1">Pilot</a>');
+    expect(html).toContain("Only the projects you are assigned to are listed.");   // the rule the old heading carried, as a sentence
   });
 });

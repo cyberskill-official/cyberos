@@ -54,6 +54,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
           </>}
       {!rvError && groups["for your information"].length > 0 && <Panel title="For your information">{list(groups["for your information"])}</Panel>}
       <Panel title="Your projects">
+        <p>Only the projects you are assigned to are listed.{error && listed.length > 0 ? " Your project list could not be read just now, so these come from your work queue." : ""}</p>
         {/* a failed read is said, never shown as no projects (REC-AUDIT-005 ui-server-1#5) */}
         {error && listed.length === 0 ? <p>Your projects are unavailable right now; try again shortly.</p> : listed.length === 0 ? <p>No projects assigned.</p>
           : <ul>{listed.map((p) => { const recent = recentOf.get(p.project_id) ?? [];
