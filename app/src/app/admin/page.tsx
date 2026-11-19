@@ -1,4 +1,6 @@
 import { loadView, frameData } from "@/ui/load";
+import type { ReactElement, ReactNode } from "react";
+import { Tabs } from "@/ui/Tabs";
 import { Gate, Panel, Shell, sha } from "@/ui/Shell";
 import type { ProfileCatalog } from "@/domain/inference";
 import type { MaintenanceState } from "@/domain/maintenance";
@@ -32,11 +34,22 @@ type SeedLoad = { loaded: false } | { loaded: true; bundle_sha256: string; sourc
 
 // Organization administration for S (J-01; REQ-J01-02, AC-03, DEC-073; REC-AUDIT-004 F-053). Every control posts to an existing
 // route whose transition function checks the role again; this page only reads org_admin_view (S only).
-export default async function AdminPage() {
+type AdminProps = { searchParams?: Promise<{ tab?: string | string[] }> };
+// two signatures: Next passes the props (its page type reads the last one); a caller with none (the tests) gets the People tab
+export default function AdminPage(): Promise<ReactElement>;
+export default function AdminPage(props: AdminProps): Promise<ReactElement>;
+export default async function AdminPage(props?: AdminProps) {
+  const searchParams = props?.searchParams;
   const l = await loadView<View>("org_admin_view", {});
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} role />;   // FORBIDDEN: not S, a role (403)
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
   const v = l.data;
+  // the four tabs (REQ-UI-04): People, the default, so /admin#admission lands on admission; Projects; AI; Maintenance. All are rendered
+  // on the server and the others hidden, so what the screen offered before stays in its markup
+  const t = (await searchParams)?.tab; const tab = t === "projects" || t === "ai" || t === "maintenance" ? t : "people";
+  const tabHref = (k: string) => (k === "people" ? "/admin" : `/admin?tab=${k}`);
+  const TABS: Array<[string, string]> = [["people", "People"], ["projects", "Projects"], ["ai", "AI"], ["maintenance", "Maintenance"]];
+  const panel = (k: string, label: string, children: ReactNode) => <div data-tab-panel role="region" aria-label={`${label} tab`} hidden={tab !== k}>{children}</div>;
   const m = await loadView<MaintenanceState>("maintenance_view", {});
   const maint = "data" in m ? m.data : null;
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
@@ -54,18 +67,36 @@ export default async function AdminPage() {
   };
   return (
     <Shell frame={frame}>
-      <h1>Organization administration</h1>
-      <p>Administration shows no project content: names, roles and members only.</p>
+      <h1>Organization</h1>
+      <p data-purpose>The organization owner&apos;s administration: people, projects, AI and maintenance. It shows no project content: names, roles and members only.</p>
+      <Tabs label="Organization" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
+      {panel("people", "People", <>
       <section id="admission">
-        <Panel title={`Admission — ${v.pending.length} waiting`}>
+        <Panel title="Admission">
+          <p>{v.pending.length === 1 ? "One person waits" : `${v.pending.length} people wait`} for admission.</p>
           {v.pending.length === 0 ? <p>Nobody is waiting for admission.</p> : (
-            <AdmissionList pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at) }))} />)}
+            <AdmissionList primary pending={v.pending.map((u) => ({ user_id: u.user_id, email: u.email, signedIn: when(u.created_at) }))} />)}
         </Panel>
       </section>
+      <Panel title="Rule override right">
+        <p>Who may record an override of a process rule.</p>
+        <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
+        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
+      </Panel>
+      <section id="owner-handover">
+        <Panel title="Owner handover">
+          <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
+            with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
+          <OwnerHandover users={v.users} />
+        </Panel>
+      </section>
+      </>)}
+      {panel("projects", "Projects", <>
       <Panel title="Create a project">
         <CreateProjectForm users={v.users} />
       </Panel>
-      <Panel title="Projects: approver and evidence reviewer">
+      <Panel title="Project roles">
+        <p>Each project&apos;s approver and evidence reviewer.</p>
         {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (
           <section key={p.project_id}>
             <h3>{p.name}</h3>
@@ -74,28 +105,8 @@ export default async function AdminPage() {
               users={v.users} members={p.members} />
           </section>))}
       </Panel>
-      <section id="maintenance">
-        <Panel title="Recovery in progress (maintenance)">
-          {!maint ? <p>The maintenance state is unavailable right now.</p> : <>
-            <p>{maint.active
-              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it.</>
-              : <>Not in progress. Starting it makes every page read-only and refuses every write, for every user, until you end it (runbook section 1).</>}</p>
-            <MaintenanceControl active={maint.active} />
-            {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (
-              <li key={h.window_id}>{when(h.started_at)} by {h.started_by}: {h.reason}{h.ended_at ? ` — ended ${when(h.ended_at)} by ${h.ended_by}${h.end_reason ? `: ${h.end_reason}` : ""}` : " — open"}</li>))}</ul></details>}
-          </>}
-        </Panel>
-      </section>
-      <section id="recovery-import">
-        <Panel title="Recovery import (one project archive)">
-          <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
-            What the archive asserts (decisions, approvals, verdicts, roles) is kept as claims: read-only history that grants nothing.</p>
-          {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}
-          {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
-            <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
-              {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
-        </Panel>
-      </section>
+      </>)}
+      {panel("ai", "AI", <>
       <section id="ai-profiles">
         <Panel title="AI profiles">
           {!catalog ? <p>The profile catalog is unavailable right now.</p> : catalog.profiles.every((p) => !p.enabled)
@@ -116,17 +127,37 @@ export default async function AdminPage() {
               text: `${a.device_name} (${a.owner_email}): ${a.runtime === "lmstudio" ? "LM Studio" : "Ollama"}, configuration ${sha(a.config_sha256)}, attested ${when(a.attested_at)}, until ${when(a.expires_at)} — ${STATE[a.state](a)}` }))} />}
         </Panel>
       </section>
-      {"data" in sl && <Panel title="Seed load (this product's records, loaded once)">
+      </>)}
+      {panel("maintenance", "Maintenance", <>
+      <section id="maintenance">
+        <Panel title="Recovery mode">
+          <p>Recovery in progress (maintenance) makes every page read-only.</p>
+          {!maint ? <p>The maintenance state is unavailable right now.</p> : <>
+            <p>{maint.active
+              ? <>Recovery is in progress since {when(maint.started_at)} ({maint.started_by}): {maint.reason}. Every page is read-only and every write is refused until you end it.</>
+              : <>Not in progress. Starting it makes every page read-only and refuses every write, for every user, until you end it (runbook section 1).</>}</p>
+            <MaintenanceControl active={maint.active} />
+            {maint.history && maint.history.length > 0 && <details><summary>History ({maint.history.length})</summary><ul>{maint.history.map((h) => (
+              <li key={h.window_id}>{when(h.started_at)} by {h.started_by}: {h.reason}{h.ended_at ? ` — ended ${when(h.ended_at)} by ${h.ended_by}${h.end_reason ? `: ${h.end_reason}` : ""}` : " — open"}</li>))}</ul></details>}
+          </>}
+        </Panel>
+      </section>
+      <section id="recovery-import">
+        <Panel title="Recovery import">
+          <p>One project archive at a time.</p>
+          <p>Imports a project archive into its own project after checking its bytes, completeness, origin and the people it names.
+            What the archive asserts (decisions, approvals, verdicts, roles) is kept as claims: read-only history that grants nothing.</p>
+          {v.projects.length === 0 ? <p>No projects yet.</p> : <RecoveryImportForm projects={v.projects.map((p) => ({ project_id: p.project_id, name: p.name }))} users={v.users} />}
+          {!imports ? <p>The import history is unavailable right now.</p> : imports.length > 0 && <details><summary>Imports ({imports.length})</summary><ul>{imports.map((i) => (
+            <li key={i.import_id}>{when(i.created_at)} by {i.imported_by}: {i.project}, export {i.export_id}, {i.provenance === "recorded-export" ? "export recorded here" : `origin stated: ${i.origin}`}
+              {i.complete ? "" : ", incomplete"}; {outcomes(i)}; {i.actors.unmapped.length} people unmapped</li>))}</ul></details>}
+        </Panel>
+      </section>
+      {"data" in sl && <Panel title="Seed load">
+        <p>Seed load (this product&apos;s records, loaded once).</p>
         {sl.data.loaded ? <p>Loaded {when(sl.data.loaded_at)} by {sl.data.loaded_by} into {sl.data.project}: bundle <code>{sha(sl.data.bundle_sha256)}</code> from commit <code>{sha(sl.data.source_commit)}</code>; {Object.entries(sl.data.rows).map(([t, n]) => `${n} ${t}`).join(", ")}.</p>
           : <p>Not loaded. The seed is loaded once, by S, with the load script at handover (T-SETUP01-02); this page then shows it.</p>}
       </Panel>}
-      <section id="owner-handover">
-        <Panel title="Hand over the organization owner role">
-          <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
-            with you, them and the time; your past actions stay as they are, and admissions, memberships, approvers and evidence reviewers do not change.</p>
-          <OwnerHandover users={v.users} />
-        </Panel>
-      </section>
       <section id="owner-recovery">
         <Panel title="Owner recovery">
           {!recovery ? <p>The owner recovery state is unavailable right now.</p> : !recovery.pending
@@ -138,10 +169,7 @@ export default async function AdminPage() {
               <OwnerRecoveryCancel decisionId={recovery.decision_id} email={recovery.email} /></>}
         </Panel>
       </section>
-      <Panel title="Rule overrides (who may record an override of a process rule)">
-        <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
-        <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (S)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
-      </Panel>
+      </>)}
     </Shell>
   );
 }
