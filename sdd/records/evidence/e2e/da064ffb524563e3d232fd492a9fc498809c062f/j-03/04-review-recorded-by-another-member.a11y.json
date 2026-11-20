@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "review-recorded-by-another-member",
+  "screenshot": "04-review-recorded-by-another-member.png",
+  "url": "http://127.0.0.1:3100/projects/c34b11d6-14b6-4a81-b1b0-56e80313acd5/packages/c76ccf52-ca03-47d9-bf24-40ba3e682a61/revisions/185bd137-89e6-4184-9a1a-b8be2d4ef620",
+  "at": "2026-11-20T13:10:48.666Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "record review",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Record review",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Review recorded.",
+      "inLiveRegion": true
+    }
+  ]
+}
