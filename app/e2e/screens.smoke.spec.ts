@@ -46,7 +46,7 @@ test("screens every screen and tab: frame, trail, title, purpose, primary, secti
   await visit(page, "project-coverage", `${P}/coverage`, true);
   await expect(page.locator("[data-primary-action]:visible")).toHaveText("Record the unit");
   await visit(page, "draft-write", `${P}/drafts/${draft.draft_id}`, true);   // writing: Save the draft
-  await visit(page, "draft-discover-start", `${P}/drafts/${draft.draft_id}?tab=discover`, false);   // no declared row (it marks Start a discovery)
+  await visit(page, "draft-discover-start", `${P}/drafts/${draft.draft_id}?tab=discover`, true);   // Start a discovery
   await visit(page, "draft-discover", `${P}/discovery/${conv.conversation_id}`, false);   // no question open, no proposal waiting
   // the stage is the evidence reviewer's (the delivery is in review): the approver has no act on the package, revision is approved
   for (const [tab, q] of [["plan", ""], ["work", "?tab=work"], ["deliveries", "?tab=deliveries"], ["history", "?tab=history"]]) await visit(page, `package-${tab}`, `${K}${q}`, false);

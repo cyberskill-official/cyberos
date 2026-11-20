@@ -147,16 +147,16 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await projectLink(side).click();
   await side.getByRole("link", { name: "Walk package", exact: true }).click();
   await side.getByRole("link", { name: "Open the delivery to decide" }).click();   // the stage line's link (T-UX01-06)
-  await expect(side.getByRole("button", { name: "Accept this exact version" })).toBeVisible();
+  await expect(side.getByRole("button", { name: "Accept this delivery" })).toBeVisible();
   const gate2Browsing = browse.count - gate1Browsing;
   await side.close();
   const before = walk.count;
   await page.getByRole("link", { name: /^Decide on the delivery: Walk delivery / }).first().click();
-  await expect(page.getByRole("button", { name: "Accept this exact version" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept this delivery" })).toBeVisible();
   const gate2FromQueue = walk.count - before;
   await page.getByLabel(/Units this version changes/).fill("app/src/walk-delivery.ts");
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");
-  await page.getByRole("button", { name: "Accept this exact version" }).click();
+  await page.getByRole("button", { name: "Accept this delivery" }).click();
   await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();

@@ -22,8 +22,10 @@ import type { Page } from "@playwright/test";
 import { test, expect, PEOPLE } from "./fixtures";
 import { attestationStatements } from "../src/ui/attestation";
 import { pageStructure, structureProblems } from "./support/structure";
+import { pageWording, wordingProblems } from "./support/wording";
 
-const structure = async (p: Page, act: boolean, trail = false) => structureProblems(await pageStructure(p), act, { trail });
+// the structure and wording checks on each state (F-UX-02, F-UX-04: the wording scan runs here too)
+const structure = async (p: Page, act: boolean, trail = false) => [...structureProblems(await pageStructure(p), act, { trail }), ...wordingProblems(await pageWording(p))];
 const stepStates = (p: Page) => p.locator("[data-step]").evaluateAll((els) => els.map((e) => e.getAttribute("data-state")));
 
 test("walk-first-arrival: sign-in, waiting for admission, My workstation in three steps", async ({ page, harness }) => {
@@ -79,7 +81,7 @@ test("walk-first-arrival: sign-in, waiting for admission, My workstation in thre
   expect(await stepStates(page)).toEqual(["done", "done", "to do"]);
   expect(await structure(page, true)).toEqual([]);
   const form = page.getByRole("form", { name: `Attest ${name}` });
-  await form.getByLabel(/Configuration digest/).fill("a".repeat(64));
+  await form.getByLabel(/Configuration fingerprint/).fill("a".repeat(64));
   for (const box of await form.getByRole("checkbox").all()) await box.check();
   await form.getByRole("button", { name: `Record the attestation of ${name}` }).click();
   await expect.poll(() => stepStates(page)).toEqual(["done", "done", "done"]);

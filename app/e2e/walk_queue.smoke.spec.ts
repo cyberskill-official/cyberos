@@ -15,7 +15,7 @@ type YourTurn = { [K in QueueKind]: (typeof QUEUE_KINDS)[K]["group"] extends "yo
 /** Where each item lands: the PRIMARY_ACTIONS row of that screen, viewer and state, and the control the screen marks for it. */
 const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }> = {
   decide: { row: ["revision", "project approver", "ready"], control: /^Approve this plan .+ \(Gate 1\)$/ },
-  accept: { row: ["delivery", "project approver", "nothing blocks"], control: /^Accept this exact version$/ },
+  accept: { row: ["delivery", "project approver", "nothing blocks"], control: /^Accept this delivery$/ },
   assess: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record the assessment of AC-1$/ },
   proof: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record proof$/ },
   review_needed: { row: ["revision", "member", "ready, no review recorded on this content"], control: /^Record review$/ },

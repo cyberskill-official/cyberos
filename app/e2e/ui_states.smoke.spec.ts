@@ -11,11 +11,12 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { test, expect, content, PEOPLE } from "./fixtures";
 import { myWorkAct, pageStructure, structureProblems } from "./support/structure";
+import { pageWording, wordingProblems } from "./support/wording";
 import type { QueueView } from "../src/ui/steps";
 
 const rid = () => randomUUID();
 /** The structure of this state, under a project unless `trail` is false; `act`: the viewer has a declared act here. */
-const structure = async (p: Page, act: boolean, trail = true) => expect(structureProblems(await pageStructure(p), act, { trail }), new URL(p.url()).pathname).toEqual([]);
+const structure = async (p: Page, act: boolean, trail = true) => expect([...structureProblems(await pageStructure(p), act, { trail }), ...wordingProblems(await pageWording(p))], new URL(p.url()).pathname).toEqual([]);
 
 // a timed-out test body is not cancelled, so its `finally` may not have run: undo again what this test started, and only that
 // (on staging, a maintenance window an operator opened is never ended here)

@@ -19,7 +19,7 @@ export function PairingCode({ primary = false }: { primary?: boolean }) {
   async function issue() {
     s.begin(); setBusy(true);
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() }).catch(() => null);
-    if (r?.ok) { setCode(r.data.code as string); s.say(`Pairing code ${r.data.code as string}, valid for 10 minutes.`, { refresh: true }); } else s.fail(refusal(r, "No code: "));
+    if (r?.ok) { setCode(r.data.code as string); s.say("Pairing code issued, valid for 10 minutes.", { refresh: true }); } else s.fail(refusal(r, "No code: "));
     setBusy(false);
   }
   return <div><button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void issue()}>Get a pairing code</button>{code && <p data-shown-value="pairing code">Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
