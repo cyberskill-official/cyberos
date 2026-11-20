@@ -57,9 +57,9 @@ export function AttestForm({ deviceId, name, current, primary = false }: { devic
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Confirm {name} (attestation)</summary>
-        <p id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
+        <div id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <details className="app-inline-block"><summary>device record</summary><code>{deviceId}</code></details>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</div>
         <p><label>Runtime <select aria-describedby={`attest-for-${deviceId}`} value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
-          <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
+          <label>Configuration digest (<span data-shown-value="command"><code>config_sha256</code> from <code>npm run connector -- inspect</code></span>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
         <fieldset><legend>I confirm on this workstation, now:</legend>
           {statements.map(([k, text]) => <p key={k}><label><input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} /> {text}</label></p>)}
         </fieldset>

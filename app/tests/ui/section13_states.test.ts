@@ -94,7 +94,7 @@ describe("spec section 13 UI states, rendered (audit4-F024)", () => {
     const cited = "a".repeat(64); const current = "b".repeat(64);
     const html = renderToStaticMarkup(createElement(StaleDecision, { message: "ERR_STALE: subject changed", cited, current, onReload: () => undefined }));
     expect(html).toContain("Decision refused — your view is out of date.");
-    expect(html).toContain(`You cited <code>${"a".repeat(12)}…</code>; the current subject is <code>${"b".repeat(12)}…</code>. Nothing was substituted.`);
+    expect(html).toContain(`You cited <code data-shown-value="stale subject">${"a".repeat(12)}…</code>; the current subject is <code data-shown-value="stale subject">${"b".repeat(12)}…</code>. Nothing was substituted.`);
     expect(html).toMatch(/<button>Reload the current subject<\/button>/);
     expect(renderToStaticMarkup(createElement(StaleDecision, { message: "m", cited, current: null, onReload: () => undefined }))).toContain("<em>unknown (reload to see it)</em>");
   });

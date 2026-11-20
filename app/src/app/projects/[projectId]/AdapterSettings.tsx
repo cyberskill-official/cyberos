@@ -4,7 +4,7 @@
 // declaration. Incompatible or unavailable adapters disable projections only — native work is unaffected.
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel, sha } from "@/ui/Shell";
 import { when } from "@/ui/ItemList";
 type Probe = { compatible: boolean; declaredVersion: string; supportedRange: string; reasons: string[]; adapterVersion: string | null } | null;
 type Cfg = { adapter: string; enabled: boolean; generation: number; declared: { version?: string; commit?: string }; probe: Probe; adapter_version: string | null; by?: string; at?: string };
@@ -20,7 +20,7 @@ function Row({ projectId, c, isApprover, shipped, migrations }: { projectId: str
     (r) => `Saved as settings version ${r.data.generation}${r.data.probe && !r.data.probe.compatible ? " — incompatible: projections stay disabled" : ""}.`, { lead: "Not saved: " });
   const migrate = (action: "dry_run" | "apply" | "rollback", toVersion?: string, reportSha256?: string) =>
     run({ url: `/api/v1/projects/${projectId}/adapters/migrations`, body: { action, adapter: c.adapter, toVersion, reportSha256 } },
-      (r) => action === "dry_run" ? `Dry-run ${r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report ${String(r.data.report_sha256).slice(0, 12)}…).` : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: settings version ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`,
+      (r) => action === "dry_run" ? <>Dry-run {r.data.status === "failed" ? "FAILED — nothing changes" : "recorded"} (report {sha(String(r.data.report_sha256))}).</> : action === "apply" ? `Now pinned to ${r.data.to_version} (backup: settings version ${r.data.backup_generation}).` : `Rolled back to ${r.data.to_version}.`,
       { lead: "Not done: " });
   const pinned = shipped.find((s) => s.name === c.adapter && s.adapterVersion === c.adapter_version);
   const others = shipped.filter((s) => s.name === c.adapter && s.adapterVersion !== c.adapter_version);

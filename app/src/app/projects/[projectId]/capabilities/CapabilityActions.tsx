@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
+import { sha } from "@/ui/Shell";
 type Opt = { id: string; label: string };
 const LEAD = { lead: "Not recorded: " };
 
@@ -13,7 +14,7 @@ export function ReconcileForm({ projectId, capabilityId, stateSha, candidates, p
     body: { stateSha256: stateSha, acceptedSubmissionId: candidates.length ? pick : null, rationale } }, (r) => `Reconciled (v${r.data.version}).`,
   { onOk: () => setRationale(""), fail: (r) => (r.status === 412 ? "The capability changed since you loaded it. Nothing was recorded; reload and reconcile the current state." : null) });
   return (
-    <div><strong>Reconcile</strong> <small>(state {stateSha.slice(0, 12)}…)</small>{" "}
+    <div><strong>Reconcile</strong> <small>state</small> {sha(stateSha)}{" "}
       {candidates.length > 0 ? <>current accepted capability: <select aria-label="Current accepted capability" value={pick} onChange={(e) => setPick(e.target.value)}>{candidates.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>{" "}</>
         : <small>nothing accepted yet — record how the intents relate. </small>}
       <input aria-label="How these changes relate" value={rationale} onChange={(e) => setRationale(e.target.value)} placeholder="how these changes relate (required)" className="app-w-md" />{" "}

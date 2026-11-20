@@ -33,11 +33,11 @@ export const attestationEnds = (a: { attested_at: string; expires_at: string | n
 };
 
 /** Why a device has no current attestation, for its owner (REC-AUDIT-005 db-discovery-ai-3#7; spec section 13: an unavailable state
- *  with its reason), from its newest attestation not replaced by a newer one: none, revoked (by the owner or an organization admin,
+ *  with its reason), from its newest attestation not replaced by a newer one: none, revoked (by the owner or an organization owner,
  *  the only two revoke_attestation allows), else expired, the states attestation_listing (0108) gives. `when` words a time. */
 export function noAttestationText(last: { attested_at: string; expires_at: string | null; revoked_at: string | null; revoked_by: string | null } | null,
   actorId: string, when: (at: string) => string): string {
   if (!last) return "never attested";
-  if (last.revoked_at) return `attestation revoked ${when(last.revoked_at)} by ${last.revoked_by === actorId ? "you" : "an organization admin"}`;
+  if (last.revoked_at) return `attestation revoked ${when(last.revoked_at)} by ${last.revoked_by === actorId ? "you" : "an organization owner"}`;
   return `attestation expired ${when(attestationEnds(last))}`;
 }

@@ -149,7 +149,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
-        {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
+        {decided && <div><strong>Already decided:</strong> {decided.verdict} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {(rev.status === "approved" || projections) && <Panel title="Exports">
         {rev.status === "approved" && <>

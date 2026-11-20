@@ -35,8 +35,9 @@ export function wordingProblems(w: Wording): string[] {
   return [...new Set(out)];
 }
 
-/** The headings, button names and visible text of the page as a person sees them: text inside a closed or open `details` counts
- *  only for its `summary`, text inside a SHOWN_VALUE_ATTR element is left out of the text rules. */
+/** The headings, button names and visible text of the page as a person sees them: text inside a closed `details` counts only for
+ *  its `summary`, an open `details` counts whole (its body is on screen), text inside a SHOWN_VALUE_ATTR element is left out of
+ *  the text rules. */
 export async function pageWording(page: Page): Promise<Wording> {
   return page.evaluate((attr) => {
     const norm = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -44,14 +45,16 @@ export async function pageWording(page: Page): Promise<Wording> {
     const headings = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")].filter(visible).map((e) => norm(e.textContent ?? ""));
     const buttons = [...document.querySelectorAll("button, [role=button], input[type=submit], input[type=button]")].filter(visible)
       .map((e) => norm(e instanceof HTMLInputElement ? e.value : (e.textContent ?? "")) || norm(e.getAttribute("aria-label") ?? ""));
+    // folded: inside the body of a closed details (at any depth), not in that details' own summary
+    const folded = (el: Element, d: Element | null): boolean => !!d && ((!(d as HTMLDetailsElement).open
+      && ![...d.children].some((c) => c.tagName === "SUMMARY" && c.contains(el))) || folded(el, d.parentElement?.closest("details") ?? null));
     const parts: string[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const el = n.parentElement;
       // the app's words only: a text box or preformatted block holds the person's own content, not the screen's wording
       if (!el || el.closest("script, style, template, textarea, pre") || el.closest(`[${attr}]`)) continue;
-      const det = el.closest("details");
-      if (det && !el.closest("summary")) continue;
+      if (folded(el, el.closest("details"))) continue;
       if (!visible(el)) continue;
       parts.push(n.textContent ?? "");
     }

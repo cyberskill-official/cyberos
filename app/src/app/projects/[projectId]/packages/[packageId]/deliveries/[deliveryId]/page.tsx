@@ -38,7 +38,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
       <div><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</div>
       {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — evidence sufficiency overridden"}</strong>{" "}
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
-          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
+          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
           {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
         : <p><em>Delivery acceptance (Gate 2) is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,

@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type ReactNode } from "react";
 import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
-import { Panel } from "@/ui/Shell";
+import { Panel, sha } from "@/ui/Shell";
 import { refusal } from "@/ui/refusal";
 import { normCommit, sameCommit } from "@/ui/outcomes";
 import { parseResultFile, type ResultFill } from "@/handoff/result";
@@ -73,7 +73,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
       }
       if (!current()) return;
       setE(i, { object_sha256: sha256 });
-      say(`bound ${sha256.slice(0, 12)} (${file.size} bytes)`);
+      say(<>bound {sha(sha256)} ({file.size} bytes)</>);
     } catch (e) { say(`Not attached: ${e instanceof Error ? e.message : "network error"}`); }
     finally { if (current()) setUploading((u) => { const n = { ...u }; delete n[i]; return n; }); }
   }
@@ -144,7 +144,7 @@ export function SubmitForm({ projectId, packageId, revisionId, revisionSha, crit
               <td>
                 <input type="file" aria-label={`attachment for ${e.criterion_id}`} onChange={(x) => void attach(i, x.target.files?.[0])} />
                 <br /><input value={e.object_sha256} onChange={(x) => setE(i, { object_sha256: x.target.value })} aria-label={`attachment SHA-256 for ${e.criterion_id}`} placeholder="or the SHA-256 of an attachment already bound" className="app-mono" />
-                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a) => `${a.path} (${a.sha256.slice(0, 12)})`).join(", ")}; attach it here.</small></>}
+                {fileAtts[e.criterion_id] && <><br /><small>The result file names: {fileAtts[e.criterion_id].map((a, k) => <span key={k}>{k > 0 ? ", " : ""}{a.path} {sha(a.sha256)}</span>)}; attach it here.</small></>}
                 <small role="status">{att[i] && <><br />{att[i]}</>}</small>
               </td>
               <td>

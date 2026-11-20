@@ -12,7 +12,7 @@ vi.mock("@/db/server", () => {
         // T-STATE01-05 (REQ-J05-08, AC-61): a run awaiting a proof opens the delivery page whose latest undecided version names it
         { kind: "proof", label: "Run awaiting a proof: clean-regeneration run 1234abcd for c1 — D — version 1", href: "/projects/p1/packages/k1/deliveries/d2", at: null,
           subject: "D — version 1", package: "P", detail: "clean-regeneration run 1234abcd for c1" }],
-      recent: [{ operation: "submit_delivery", at: "2026-10-18T00:00:00Z", href: "/projects/p1/packages/k1/deliveries/d1" }, { operation: "old_operation", at: "2026-10-17T00:00:00Z" }] }] },
+      recent: [{ operation: "submit_delivery", at: "2026-10-18T00:00:00Z", href: "/projects/p1/packages/k1/deliveries/d1" }, { operation: "old_operation", at: "2026-10-17T00:00:00Z" }, { operation: "gate1_approve", at: "2026-10-16T00:00:00Z" }] }] },
   };
   const client = {
     rpc: async (fn: string) => ({ data: rpc[fn] ?? null, error: null }),
@@ -27,8 +27,11 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/serve
 describe("home: complete queues (AC-47)", () => {
   it("links each last action that names a record, and lists a blocked revision as blocked", async () => {
     const html = renderToStaticMarkup(await Home({}));
-    expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d1">submit delivery \(/);
+    expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d1">submitted a delivery \(/);
     expect(html).toContain("old operation (");
+    // a last action reads as plain words, never the operation name the records keep (F-UX-04, AC-70)
+    expect(html).toContain("approved a plan (");
+    expect(html).not.toMatch(/gate1[ _]approve|submit_delivery/);
     // one sentence per item, composed from the view's values (T-UX01-04, REQ-J01-06)
     expect(html).toContain('<a href="/projects/p1/packages/k1/revisions/r1">Work is blocked: P — revision #1 (1 unresolved blocking finding; the raiser or you resolve each) in Project.</a>');
     expect(html).not.toContain("Ready for your Gate 1 decision");
