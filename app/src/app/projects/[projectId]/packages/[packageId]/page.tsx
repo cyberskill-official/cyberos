@@ -21,8 +21,8 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
   const sp = (await searchParams) ?? {}; const fromDraft = typeof sp.fromDraft === "string" ? sp.fromDraft : null;   // arrival from "Make a package from this draft"
   // arrival from a draft revision's "Write a new revision" (its content misses what readiness needs): the form opens, and creating
   // the revision is the one primary act there (F-UX-01 review M1)
-  const revise = sp.revise === "1";
   const tab = sp.tab === "work" || sp.tab === "deliveries" || sp.tab === "history" ? sp.tab : "plan";
+  const revise = sp.revise === "1" && tab === "plan";   // the form is on the Plan tab (review round 2 L-a)
   const l = await loadView<View>("package_view", { p_package: packageId });
   if (!l.actorId) return <Gate state="signed-out" />; if ("error" in l) return <Gate state={l.error} />;
   const frame = await frameData();   // the frame: account and the Organization link (REQ-UI-03 (1))
