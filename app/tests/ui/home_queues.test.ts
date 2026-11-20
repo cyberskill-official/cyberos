@@ -28,7 +28,8 @@ describe("home: complete queues (AC-47)", () => {
   it("links each last action that names a record, and lists a blocked revision as blocked", async () => {
     const html = renderToStaticMarkup(await Home({}));
     expect(html).toMatch(/<a href="\/projects\/p1\/packages\/k1\/deliveries\/d1">submitted a delivery \(/);
-    expect(html).toContain("old operation (");
+    expect(html).toContain("recorded an action (");   // an operation with no phrase never shows its name (review L2)
+    expect(html).not.toContain("old operation");
     // a last action reads as plain words, never the operation name the records keep (F-UX-04, AC-70)
     expect(html).toContain("approved a plan (");
     expect(html).not.toMatch(/gate1[ _]approve|submit_delivery/);

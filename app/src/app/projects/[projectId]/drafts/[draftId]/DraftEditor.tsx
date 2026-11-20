@@ -86,7 +86,7 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {s.region}
       {conflict && (
         <ConflictState conflict={conflict} busy={saving} primary={conflict === initialConflict || primary}
-          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setConflict(null); setContinued(true); s.say("Continuing from the current version. The conflict stays in your queue until you save."); }}
+          onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setContinued(true); setConflict(null); s.say("Continuing from the current version. The conflict stays in your queue until you save."); }}
           onKeepMine={(yours) => keepMine(yours.content, conflict.current.version)} />
       )}
     </div>
