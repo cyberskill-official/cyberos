@@ -181,7 +181,7 @@
    "id": "l-rls",
    "label": "Tables under RLS",
    "kind": "database",
-   "sub": "111 migrations"
+   "sub": "112 migrations"
   },
   {
    "id": "s-home",
@@ -4229,7 +4229,7 @@
     "dg-states",
     "dg-other"
    ],
-   "caption": "About 70 tables in 111 migrations. Open an area for its tables."
+   "caption": "About 70 tables in 112 migrations. Open an area for its tables."
   },
   {
    "id": "sm-revision",
