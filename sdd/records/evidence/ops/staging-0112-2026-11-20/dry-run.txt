@@ -1,0 +1,11 @@
+GUARD PASSED: HEAD ef38bfb1b2561462cf45a2f53ef9dd0ac7463ced; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+60f5b9e7f78111e131960801cde8e994b938054fd824d4e5fd060fface3c6dc6  0112_home_queue_values.sql
+npm notice run cyberos-app@0.0.1 npx
+npm notice run 'supabase' db push --dry-run --skip-vault --db-url postgresql://postgres.aizqfuyuyghzzwgyiffm@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2FUsers%2Fanhtrinh%2FProjects%2Fcyberos%2Fapp%2Fsupabase%2Fprod-ca-2021.crt
+DRY RUN: migrations will *not* be pushed to the database.
+Connecting to remote database...
+Would push these migrations:
+ • 0112_home_queue_values.sql
+Finished supabase db push.
+EXACT DRY RUN: 1/1 reviewed files
