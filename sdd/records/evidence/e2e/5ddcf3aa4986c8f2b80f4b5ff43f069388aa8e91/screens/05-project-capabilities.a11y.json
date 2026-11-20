@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "project-capabilities",
+  "screenshot": "05-project-capabilities.png",
+  "url": "http://127.0.0.1:3100/projects/fb980075-2338-472b-b9b2-a370c25b6241/capabilities",
+  "at": "2026-11-19T23:45:42.251Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

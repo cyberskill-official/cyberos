@@ -52,11 +52,11 @@ describe("the missing step where AI is unavailable (REQ-J01-07 (4))", () => {
   const viewer = { projectId: "p1", approver: false, owner: false };
   const enabledDefault = [{ is_default: true, enabled: true }];
   it("for each cause, the step and who takes it; the link is theirs only", () => {
-    expect(aiMissingStep({ ai_paused: true }, enabledDefault, viewer)).toEqual({ step: "Resume AI assistance for this project", actor: "project approver", href: "/projects/p1", yours: false });
+    expect(aiMissingStep({ ai_paused: true }, enabledDefault, viewer)).toEqual({ step: "Resume AI assistance for this project", actor: "project approver", href: "/projects/p1?tab=people", yours: false });
     expect(aiMissingStep({ ai_paused: true }, enabledDefault, { ...viewer, approver: true })?.yours).toBe(true);
     expect(aiMissingStep(null, [], viewer)).toEqual({ step: "Enable an AI profile for the organization", actor: "organization owner", href: "/admin?tab=ai#ai-profiles", yours: false });
     expect(aiMissingStep(null, [{ is_default: true, enabled: false }], { ...viewer, owner: true })).toMatchObject({ actor: "organization owner", yours: true });
-    expect(aiMissingStep(null, [{ is_default: false, enabled: true }], viewer)).toEqual({ step: "Choose an enabled AI profile as this project's default", actor: "project approver", href: "/projects/p1", yours: false });
+    expect(aiMissingStep(null, [{ is_default: false, enabled: true }], viewer)).toEqual({ step: "Choose an enabled AI profile as this project's default", actor: "project approver", href: "/projects/p1?tab=people", yours: false });
   });
   it("available, or the profiles unread: no step is named", () => {
     expect(aiMissingStep({ ai_paused: false }, enabledDefault, viewer)).toBeNull();
@@ -148,6 +148,6 @@ describe("arrival on the screens (PGlite)", () => {
       on conflict (project_id) do update set ai_paused = true, paused_reason = 'quiet week'`, [state.project, U.stephen]);
     expect(await page()).toContain("Missing step: Resume AI assistance for this project; the project approver takes it.");
     as(U.stephen);
-    expect(await page()).toContain(`Missing step: <a href="/projects/${state.project}">Resume AI assistance for this project</a>, yours as the project approver.`);
+    expect(await page()).toContain(`Missing step: <a href="/projects/${state.project}?tab=people">Resume AI assistance for this project</a>, yours as the project approver.`);
   });
 });

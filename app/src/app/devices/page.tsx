@@ -64,7 +64,8 @@ export default async function DevicesPage() {
           const a = current.get(d.id as string);
           return (
             <li key={d.id as string}>
-              <strong>{d.name as string}</strong> <small>device <code>{d.id as string}</code>, paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>
+              <strong>{d.name as string}</strong> <small>paired {when(d.paired_at as string)}{d.last_seen_at ? `, last seen ${when(d.last_seen_at as string)}` : ""}</small>{" "}
+              <details className="app-inline-block"><summary>device record</summary>device <code>{d.id as string}</code></details>
               {d.revoked_at ? <> — revoked</> : <>
                 {" — "}{unknown.has(d.id as string) ? "attestation status unavailable right now" : a ? <>attested ({a.runtime}), valid until {until(a)}{" "}
                   <details className="app-inline-block"><summary>attestation record</summary>attestation {a.id}, configuration fingerprint <code>{a.config_sha256.slice(0, 12)}…</code></details></> : `${none.get(d.id as string)}: protected content cannot use it`}

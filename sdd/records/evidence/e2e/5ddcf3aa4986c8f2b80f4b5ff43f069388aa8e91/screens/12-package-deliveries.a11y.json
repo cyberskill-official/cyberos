@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "package-deliveries",
+  "screenshot": "12-package-deliveries.png",
+  "url": "http://127.0.0.1:3100/projects/fb980075-2338-472b-b9b2-a370c25b6241/packages/01c46bfe-0416-4670-9153-da8f8edc6612?tab=deliveries",
+  "at": "2026-11-19T23:45:48.062Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 2,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}
