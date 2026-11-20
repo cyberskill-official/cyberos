@@ -4,8 +4,8 @@
 // the project approver — each starting on My work and moving only by the screens' own links and buttons. The step counter of
 // e2e/support/steps.ts counts the screen changes and the openings of the package screen; a second page, so the walk is not
 // counted twice, measures how the approver reaches a waiting Gate 1 and Gate 2 control: one click from the queue, and by
-// browsing. Every state reached is read by the structure and wording checks and their findings are recorded, not asserted:
-// on the screens before the round they are the starting point. Stored beside the screenshots as walk-main.steps.json, with
+// browsing. Every state reached is read by the structure and wording checks; their findings are recorded
+// and asserted empty (on the screens before the round they were the starting point). Stored beside the screenshots as walk-main.steps.json, with
 // the action inventory (scripts/action-inventory.mjs) as before.inventory.txt, both in SHA256SUMS. Each state's `act` is whether
 // its viewer has a declared act there (PRIMARY_ACTIONS, src/ui/steps.ts), so it shows exactly one primary action then (F-UX-02); at
 // each stage the walk passes, the stage statement ([data-stage]) is the same on the package, revision and delivery screens that

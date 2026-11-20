@@ -96,7 +96,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
       <Panel title="Before approval">
       <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
-        {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
+        {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
         {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>

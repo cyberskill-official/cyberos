@@ -7,9 +7,9 @@ type Conflict = Extract<SaveResult, { status: "conflict" }>;
 
 export function ConflictState({ conflict, busy = false, primary = false, onRetryOnCurrent, onKeepMine }: {
   conflict: Conflict;
-  busy?: boolean;
+  busy?: boolean;                                              // a save is in flight: re-applying waits for its answer
   /** continuing from the current version is the screen's one primary act (F-UX-01: the queue's conflict item opens here) */
-  primary?: boolean;                                              // a save is in flight: re-applying waits for its answer
+  primary?: boolean;
   onRetryOnCurrent: (current: Conflict["current"]) => void;   // rebase: edit from the current version
   onKeepMine: (yours: Conflict["yours"]) => void;              // re-submit my content on the current version
 }) {

@@ -77,4 +77,16 @@ describe("package and revision screens (PGlite)", () => {
     expect(stageOf(pkgHtml)).toEqual(stageOf(html));
     expect(primaries(pkgHtml)).toEqual(["Submit a delivery"]);
   });
+
+  it("a draft revision missing content: Write a new revision is the act, and it opens the form with Create revision primary (review M1)", async () => {
+    as(U.demo);
+    const thin = await q("create_revision", [pkg, rev.revision_id, { policy_version: "p1" }, U.demo, rid()]);
+    await q("declare_contribution", [thin.revision_id, U.demo, "authored", null, U.demo, rid()]);
+    const html = renderToStaticMarkup(await RevisionPage({ params: Promise.resolve({ projectId: state.project, packageId: pkg, revisionId: thin.revision_id }) }));
+    expect(primaries(html)).toEqual(["Write a new revision"]);
+    expect(html).toContain(`/packages/${pkg}?revise=1#new-revision`);
+    const form = renderToStaticMarkup(await PackagePage({ params: Promise.resolve({ projectId: state.project, packageId: pkg }), searchParams: Promise.resolve({ revise: "1" }) }));
+    expect(primaries(form)).toEqual(["Create revision"]);
+    expect(form).toMatch(/<details class="app-reveal" open="">\s*<summary>Write a new revision<\/summary>/);
+  });
 });

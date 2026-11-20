@@ -8,7 +8,7 @@ import { groupQueue, type GroupedItem } from "@/ui/steps";
 import { TERMS } from "@/ui/terms";
 
 type Resume = { projects: Array<{ project_id: string; name: string; is_approver: boolean; waiting: Item[]; in_progress?: Item[]; recent: Array<{ operation: string; at: string; href?: string }> }>; admission: Item[] };
-// a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as its words
+// a last action in plain words, never the operation name the records keep (REQ-UI-05, AC-70); an operation not listed reads as a recorded action
 const ACTIONS: Record<string, string> = {
   gate1_approve: "approved a plan", gate2_accept: "accepted a delivery", submit_delivery: "submitted a delivery", mark_ready: "marked a plan ready",
   create_draft: "created a draft", save_draft: "saved a draft", create_package: "created a package", create_revision: "made a revision",
@@ -16,7 +16,7 @@ const ACTIONS: Record<string, string> = {
   record_proof: "recorded a proof", record_override: "recorded a rule override", record_handoff: "exported a handoff",
   record_projection: "made a toolkit export", record_release: "recorded a release",
 };
-const actionPhrase = (op: string) => ACTIONS[op] ?? op.replace(/_/g, " ");
+const actionPhrase = (op: string) => ACTIONS[op] ?? "recorded an action";
 
 export default async function Home({ searchParams }: { searchParams?: Promise<{ signin?: string | string[] }> }) {
   const actorId = await currentUserId();
