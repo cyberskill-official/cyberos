@@ -6,7 +6,10 @@
 // counted twice, measures how the approver reaches a waiting Gate 1 and Gate 2 control: one click from the queue, and by
 // browsing. Every state reached is read by the structure and wording checks and their findings are recorded, not asserted:
 // on the screens before the round they are the starting point. Stored beside the screenshots as walk-main.steps.json, with
-// the action inventory (scripts/action-inventory.mjs) as before.inventory.txt, both in SHA256SUMS.
+// the action inventory (scripts/action-inventory.mjs) as before.inventory.txt, both in SHA256SUMS. Each state's `act` is whether
+// its viewer has a declared act there (PRIMARY_ACTIONS, src/ui/steps.ts), so it shows exactly one primary action then (F-UX-02); at
+// each stage the walk passes, the stage statement ([data-stage]) is the same on the package, revision and delivery screens that
+// exist by then, read on a third page as the person walking (F-UX-03).
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,8 +18,9 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { E2E } from "./support/env";
 import { StepCounter, journeyProblems } from "./support/steps";
-import { pageStructure, structureProblems } from "./support/structure";
+import { myWorkAct, pageStructure, structureProblems } from "./support/structure";
 import { pageWording, wordingProblems } from "./support/wording";
+import type { QueueView, Stage } from "../src/ui/steps";
 
 const PACKAGE = /^\/projects\/[^/]+\/packages\/[^/]+$/;
 
@@ -26,11 +30,32 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await harness.rpc("designate_evidence_reviewer", { p_project: project, p_user: harness.id("reviewer"), p_actor: harness.id("approver"), p_request_id: randomUUID() });
   const walk = new StepCounter().attach(page);
   const states: Array<{ who: string; state: string; screen: string; structure: string[]; wording: string[] }> = [];
-  const observe = async (p: Page, who: string, state: string) => {
+  const observe = async (p: Page, who: string, state: string, act: boolean) => {
     await p.waitForLoadState("networkidle");
-    states.push({ who, state, screen: new URL(p.url()).pathname, structure: structureProblems(await pageStructure(p), false, { trail: new URL(p.url()).pathname.startsWith("/projects/") }), wording: wordingProblems(await pageWording(p)) });
+    states.push({ who, state, screen: new URL(p.url()).pathname, structure: structureProblems(await pageStructure(p), act, { trail: new URL(p.url()).pathname.startsWith("/projects/") }), wording: wordingProblems(await pageWording(p)) });
   };
-  const startOnMyWork = async (who: "developer" | "reviewer" | "approver") => { await harness.signInAs(who); walk.start(who); await page.goto("/"); await observe(page, who, "my-work"); };
+  const startOnMyWork = async (who: "developer" | "reviewer" | "approver") => {
+    await harness.signInAs(who); walk.start(who); await page.goto("/");
+    await observe(page, who, "my-work", myWorkAct(await harness.rpc<QueueView>("resume_view", { p_actor: harness.id(who) })));
+  };
+  // the stage statement on each of the package's screens that exists, read on a page of its own (not counted as walking), closed
+  // once its requests settle: a late response would set the last-use marker of this person's session after the next person's
+  const at: { pkg?: string; rev?: string; del?: string } = {};
+  const idOf = (kind: string) => new URL(page.url()).pathname.match(new RegExp(`/${kind}/([0-9a-f-]{36})`))![1];
+  const stageAcross = async (expected: Stage) => {
+    const probe = await page.context().newPage();
+    const K = `/projects/${project}/packages/${at.pkg}`;
+    const seen: Array<{ screen: string; stage: string | null; text: string }> = [];
+    for (const [screen, path] of [["package", K], ["revision", at.rev && `${K}/revisions/${at.rev}`], ["delivery", at.del && `${K}/deliveries/${at.del}`]] as const) {
+      if (!path) continue;
+      await probe.goto(path);
+      const line = probe.locator("[data-stage]");
+      await expect(line, `${expected} on the ${screen} screen`).toHaveCount(1);
+      seen.push({ screen, stage: await line.getAttribute("data-stage"), text: ((await line.textContent()) ?? "").replace(/\s+/g, " ").trim() });
+    }
+    await probe.waitForLoadState("networkidle"); await probe.close();
+    expect(seen).toEqual(seen.map((x) => ({ ...x, stage: expected, text: seen[0].text })));
+  };
   const projectLink = (p: Page) => p.locator(`a[href="/projects/${project}"]`).first();   // by address: earlier runs left projects of the same name
 
   // the member: a first draft, a package made from it, its first revision ready for plan approval
@@ -42,12 +67,13 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.locator("textarea").fill(JSON.stringify({ intent: "Synthetic walk-through specification (SYNTHETIC).", acceptance_criteria: ["The screen renders.", "The record persists."], plan_tasks: ["Synthetic task"] }, null, 2));
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(/Saved as version \d+/)).toBeVisible();
-  await observe(page, "developer", "draft-saved");
+  await observe(page, "developer", "draft-saved", true);   // the draft has content: Make a package
   // T-UX01-05: the package is made from the draft's screen and its new-revision form opens filled from the draft
   await page.getByPlaceholder("New package title").fill("Walk package");
   await page.getByRole("button", { name: "Make a package from this draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Walk package" })).toBeVisible();
-  await observe(page, "developer", "package-without-revisions");
+  await observe(page, "developer", "package-without-revisions", true);   // stage no-revision, a member's: Write the first revision
+  at.pkg = idOf("packages"); await stageAcross("no-revision");
   await expect(page.getByLabel("Criterion 2 text")).toHaveValue("The record persists.");
   const ids = [await page.getByLabel("Criterion 1 id").inputValue(), await page.getByLabel("Criterion 2 id").inputValue()];
   await page.getByLabel("Criterion 1 deciding check").fill("Playwright smoke");
@@ -56,11 +82,13 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Policy version").fill("CONST-SDD-001 v0.4");
   await page.getByRole("button", { name: "Create revision", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — draft/i })).toBeVisible();
+  at.rev = idOf("revisions"); await stageAcross("drafting");
   await page.getByRole("button", { name: "Declare" }).click();
   await expect(page.getByText("All readiness checks pass.")).toBeVisible();
   await page.getByRole("button", { name: "Mark ready for plan approval (Gate 1)" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1 — ready/i })).toBeVisible();
-  await observe(page, "developer", "revision-ready");
+  await observe(page, "developer", "revision-ready", true);   // ready, no review on this content: Record review
+  await stageAcross("plan-approval");
   await harness.shot(page, "revision-ready");
 
   // the approver reaches the waiting Gate 1 control: by browsing, on a second page, then from the queue in the walk
@@ -78,23 +106,26 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await page.getByLabel("Gate 1 rationale (one line)").fill("criteria testable; synthetic walk-through");
   await page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }).click();
   await expect(page.getByText(/Plan approval \(Gate 1\): approved, on this exact content\./)).toBeVisible();
-  await observe(page, "approver", "gate1-approved");
+  await observe(page, "approver", "gate1-approved", true);   // approved: Export the handoff
+  await stageAcross("work");
 
   // the member submits a delivery against the approved revision
   await startOnMyWork("developer");
   await projectLink(page).click();
   await page.getByRole("link", { name: "Walk package", exact: true }).click();
-  await observe(page, "developer", "package-approved");
+  await page.waitForURL((u) => PACKAGE.test(u.pathname));
+  await observe(page, "developer", "package-approved", true);   // stage work, a member's: Submit a delivery
   await page.getByRole("link", { name: "Submit a delivery" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Submit a delivery" })).toBeVisible();
   await page.getByLabel("Title").fill("Walk delivery");
   await page.getByLabel("Delivered version (commit id or other exact reference)").fill("impl/ux-round@walk0001");
   await page.getByLabel("Tool used (recorded, never attribution)").fill("synthetic tool");
   for (const [i, c] of ids.entries()) await page.getByPlaceholder("what was observed").nth(i).fill(`${c} observed in the walk-through`);
-  await observe(page, "developer", "submit-form-filled");
+  await observe(page, "developer", "submit-form-filled", true);
   await page.getByRole("button", { name: "Submit the delivery" }).click();   // T-UX01-07
   await expect(page.getByRole("heading", { level: 1, name: "Walk delivery" })).toBeVisible();
-  await observe(page, "developer", "delivery-submitted");
+  await observe(page, "developer", "delivery-submitted", false);   // in review: the evidence reviewer's act, not the submitter's
+  at.del = idOf("deliveries"); await stageAcross("delivery-review");
   await harness.shot(page, "delivery-submitted");
 
   // the evidence reviewer assesses each criterion from the queue
@@ -107,7 +138,8 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
     await page.reload();
   }
   await expect(page.getByText("No acceptance blockers.")).toBeVisible();
-  await observe(page, "reviewer", "assessed");
+  await observe(page, "reviewer", "assessed", false);   // nothing left to assess or prove
+  await stageAcross("delivery-acceptance");
 
   // the approver reaches the waiting Gate 2 control by browsing, then accepts from the queue
   await startOnMyWork("approver");
@@ -128,7 +160,8 @@ test("walk-main first draft to accepted delivery", async ({ page, harness }, inf
   await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await page.reload();
   await expect(page.getByText(/ACCEPTED \(Gate 2\)/)).toBeVisible();
-  await observe(page, "approver", "accepted");
+  await observe(page, "approver", "accepted", false);   // accepted: nothing waits
+  await stageAcross("accepted");
   await harness.shot(page, "accepted");
 
   // the action inventory of this commit's source, which must be the stored one

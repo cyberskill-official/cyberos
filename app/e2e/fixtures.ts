@@ -21,6 +21,7 @@ export const PEOPLE = {
   developer: { email: "e2e-developer@cyberos.test", admitted: true, orgAdmin: false }, // member who submits deliveries
   pending: { email: `e2e-pending-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // signed in, not yet admitted
   newcomer: { email: `e2e-newcomer-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // first arrival (T-UX01-03), admitted in its walk
+  waiting: { email: `e2e-waiting-${RUN}@cyberos.test`, admitted: false, orgAdmin: false },   // the queue walk's admission item, admitted at its end
 } as const;
 export type Person = keyof typeof PEOPLE;
 type Session = { access_token: string; refresh_token: string; expires_at?: number; expires_in: number; token_type: string; user: { id: string } };
@@ -91,6 +92,9 @@ export class Harness {
 
   /** Replace the browser's session with a fresh one for `who` (the harness, not the app, creates it). */
   async signInAs(who: Person) {
+    // a response still in flight (a link prefetch after load) would set the previous session's last-use marker over the new one,
+    // and the middleware would then end the new session: every open page settles first
+    for (const p of this.context.pages()) await p.waitForLoadState("networkidle").catch(() => undefined);
     const s = await ensureUser(who);
     await this.signOut();
     await this.context.addCookies([...sessionCookies(s, this.baseURL), lastUseCookie(s, this.baseURL)]);

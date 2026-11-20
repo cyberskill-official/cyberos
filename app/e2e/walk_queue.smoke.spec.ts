@@ -1,21 +1,62 @@
 // My work (T-UX01-04; plan §6 row 66; REQ-J01-06, AC-66): the work queue in three groups, one sentence per item, the first item of
 // "your turn" as the one primary action, one click from an item to its record's screen; a current member sees approved work with
 // no delivery under "in progress", and no longer once a delivery on that revision exists. The structure check of
-// e2e/support/structure.ts reads each state of My work. (Each screen's own primary act for the item is checked by T-UX01-09 once
-// T-UX01-05 to -08 have marked them.)
+// e2e/support/structure.ts reads each state of My work. Every "your turn" kind of src/ui/steps.ts QUEUE_KINDS is seeded, opened
+// from My work by the person it waits on, in one click, and lands on a screen with exactly one primary action: the act
+// PRIMARY_ACTIONS declares for that screen, viewer and state (F-UX-01). Every kind is reachable here; tests/home_queue_values.test.ts
+// checks the values of all seventeen kinds.
 import { randomUUID } from "node:crypto";
-import { test, expect, content } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, content, PEOPLE, type Harness, type Person } from "./fixtures";
 import { pageStructure, structureProblems } from "./support/structure";
+import { PRIMARY_ACTIONS, QUEUE_KINDS, type QueueKind, type Screen, type Viewer } from "../src/ui/steps";
+
+type YourTurn = { [K in QueueKind]: (typeof QUEUE_KINDS)[K]["group"] extends "your turn" ? K : never }[QueueKind];
+/** Where each item lands: the PRIMARY_ACTIONS row of that screen, viewer and state, and the control the screen marks for it. */
+const LANDS: Record<YourTurn, { row: [Screen, Viewer, string]; control: RegExp }> = {
+  decide: { row: ["revision", "project approver", "ready"], control: /^Approve this plan .+ \(Gate 1\)$/ },
+  accept: { row: ["delivery", "project approver", "nothing blocks"], control: /^Accept this exact version$/ },
+  assess: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record the assessment of AC-1$/ },
+  proof: { row: ["delivery", "evidence reviewer", "an assessment or proof is open"], control: /^Record proof$/ },
+  review_needed: { row: ["revision", "member", "ready, no review recorded on this content"], control: /^Record review$/ },
+  delivery_review_needed: { row: ["delivery", "member", "the approver contributed and no other member reviewed it"], control: /^Record review$/ },
+  question: { row: ["discovery", "member", "a question is open"], control: /^Record answer$/ },
+  conflict: { row: ["draft", "member", "your save conflict is open"], control: /^Continue from current$/ },
+  // a manual proposal and an empty box: the row's last case, discard the first
+  proposal: { row: ["discovery", "member", "no question is open, a proposal waits"], control: /^Discard this proposal$/ },
+  blockers: { row: ["revision", "member", "draft, no contribution declared"], control: /^Declare the contribution$/ },
+  admission: { row: ["organization", "organization owner", "a person waits for admission"], control: /^Admit$/ },
+};
+const rid = () => randomUUID();
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** `who` opens the `kind` item linking to `href` from My work, in one click, and the screen it lands on marks its declared act. */
+async function lands(page: Page, harness: Harness, who: Person, kind: YourTurn, href: string) {
+  const { row: [screen, viewer, when], control } = LANDS[kind];
+  expect(PRIMARY_ACTIONS.find((r) => r.screen === screen && r.viewer === viewer && r.when === when)?.action, `${kind}: a declared act`).toEqual(expect.any(String));
+  await harness.signInAs(who);
+  await page.goto("/");
+  const item = page.locator(`ul.app-queue a[href="${href}"]:not([data-primary-action])`).filter({ hasText: new RegExp(`^${esc(QUEUE_KINDS[kind].act)}: `) }).first();
+  await item.click();
+  await expect(page).toHaveURL(new RegExp(`${esc(href)}$`));
+  const primary = page.locator("[data-primary-action]:visible");
+  await expect(primary).toHaveCount(1);
+  await expect(primary).toHaveText(control);
+  expect(structureProblems(await pageStructure(page), true, { trail: !href.startsWith("/admin") }), kind).toEqual([]);
+  await harness.shot(page, `lands-${kind.replace(/_/g, "-")}`);
+}
 
 test("walk-queue: My work groups, sentences, primary item, in progress", async ({ page, harness }) => {
-  test.setTimeout(180_000);
-  const project = await harness.project("Queue walk", ["developer"]);
+  test.setTimeout(300_000);
+  const project = await harness.project("Queue walk", ["developer", "reviewer"]);
   // a ready revision authored by the developer waits for the approver's plan approval
-  const s = harness.id("approver"); const dev = harness.id("developer");
+  const s = harness.id("approver"); const dev = harness.id("developer"); const r = harness.id("reviewer");
+  await harness.rpc("designate_evidence_reviewer", { p_project: project, p_user: r, p_actor: s, p_request_id: rid() });
   const pkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: project, p_title: "Queue package", p_actor: s, p_request_id: randomUUID() });
   const rev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: pkg.package_id, p_predecessor: null, p_content: content("Queue walk"), p_actor: dev, p_request_id: randomUUID() });
   await harness.rpc("declare_contribution", { p_revision: rev.revision_id, p_human: dev, p_kind: "authored", p_agent_label: null, p_actor: dev, p_request_id: randomUUID() });
   await harness.rpc("mark_ready", { p_revision: rev.revision_id, p_subject_sha256: rev.content_sha256, p_actor: dev, p_request_id: randomUUID() });
+  const P = `/projects/${project}`; const K = `${P}/packages/${pkg.package_id}`;
 
   await harness.signInAs("approver");
   await page.goto("/");
@@ -25,8 +66,7 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await expect(page.locator("[data-primary-action]")).toHaveCount(1);
   expect(structureProblems(await pageStructure(page), true, { trail: false })).toEqual([]);
   await harness.shot(page, "my-work-your-turn");
-  await item.click();
-  await expect(page).toHaveURL(new RegExp(`/revisions/${rev.revision_id}$`));
+  await lands(page, harness, "approver", "decide", `${K}/revisions/${rev.revision_id}`);
   await expect(page.getByRole("heading", { level: 1, name: /Revision #1/ })).toBeVisible();
   await page.getByLabel("Gate 1 rationale (one line)").fill("queue walk: criteria testable");
   await page.getByRole("button", { name: /Approve this plan .* \(Gate 1\)/ }).click();
@@ -43,11 +83,65 @@ test("walk-queue: My work groups, sentences, primary item, in progress", async (
   await progress.click();
   await expect(page.getByRole("heading", { level: 1, name: "Queue package" })).toBeVisible();
 
-  // a delivery on that revision ends the item
-  await harness.rpc("submit_delivery", { p_package: pkg.package_id, p_delivery: null, p_title: "Queue delivery", p_revision: rev.revision_id, p_revision_sha256: rev.content_sha256,
-    p_output_ref: "impl/ux-round@queue01", p_output_sha256: null, p_tool_label: "synthetic tool", p_declarations: [{ human_id: dev, role: "contributor" }],
-    p_evidence: [{ criterion_id: "AC-1", result: "pass", summary: "ok" }, { criterion_id: "AC-2", result: "pass", summary: "ok" }], p_note: null, p_actor: dev, p_request_id: randomUUID() });
+  // a delivery on that revision ends the item; it names a run (recorded by the developer) awaiting the evidence reviewer's proof
+  const contract = await harness.rpc<{ contract_id: string; contract_sha256: string }>("create_generation_contract", { p_project: project, p_revision: null, p_name: "queue-gen",
+    p_recipe_sha256: "e".repeat(64), p_allowed_inputs: [{ ref: "spec.md", sha256: "a".repeat(64) }], p_dependency_pins: {}, p_profile_bounds: {}, p_declared_network: [],
+    p_deciding_checks: [{ check: "c", criterion: "AC-1" }], p_actor: dev, p_request_id: rid() });
+  const run = await harness.rpc<{ run_manifest_id: string }>("record_run_manifest", { p_contract: contract.contract_id, p_contract_sha256: contract.contract_sha256, p_kind: "clean-regeneration",
+    p_source_hashes: {}, p_task_scope: {}, p_actual_inputs: [{ ref: "spec.md", sha256: "a".repeat(64) }], p_toolchain: {}, p_recipe_command: "agent", p_environment_ref: "env",
+    p_agent_observed: {}, p_output_commit: "queue01", p_output_hashes: { "x.ts": "d".repeat(64) }, p_results: [{ check: "c", criterion: "AC-1", outcome: "pass", evidence: "r" }],
+    p_unknown_metadata: [], p_isolation: [], p_actor: dev, p_request_id: rid() });
+  const delivery = await harness.rpc<{ delivery_id: string; submission_id: string; content_sha256: string }>("submit_delivery", { p_package: pkg.package_id, p_delivery: null, p_title: "Queue delivery",
+    p_revision: rev.revision_id, p_revision_sha256: rev.content_sha256, p_output_ref: "queue01", p_output_sha256: null, p_tool_label: "synthetic tool", p_declarations: [{ human_id: dev, role: "contributor" }],
+    p_evidence: [{ criterion_id: "AC-1", result: "pass", summary: "ok" }, { criterion_id: "AC-2", result: "pass", summary: "ok" }], p_note: null, p_actor: dev, p_request_id: randomUUID(), p_runs: [run.run_manifest_id] });
   await page.goto("/");
   await expect(progress).toHaveCount(0);
   await harness.shot(page, "my-work-after-delivery");
+
+  // the evidence reviewer: the delivery to assess, then, once assessed, the run to prove; the approver: the delivery to decide
+  const D = `${K}/deliveries/${delivery.delivery_id}`;
+  await lands(page, harness, "reviewer", "assess", D);
+  for (const c of ["AC-1", "AC-2"]) await harness.rpc("record_assessment", { p_submission: delivery.submission_id, p_submission_sha256: delivery.content_sha256, p_criterion: c,
+    p_verdict: "satisfied", p_rationale: `${c} checked`, p_actor: r, p_request_id: rid() });
+  await lands(page, harness, "reviewer", "proof", D);
+  await harness.rpc("record_proof", { p_run: run.run_manifest_id, p_verdict: "pass", p_notes: null, p_units: [], p_actor: r, p_request_id: rid() });
+  await lands(page, harness, "approver", "accept", D);
+
+  // the approver contributed: a ready revision and a delivery wait for another member's review (a project without an evidence
+  // reviewer, so the reviewer's one act there is the review)
+  const other = await harness.project("Queue review", ["developer", "reviewer"]);
+  const rpkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: other, p_title: "Review package", p_actor: s, p_request_id: rid() });
+  const rrev = await harness.rpc<{ revision_id: string; content_sha256: string }>("create_revision", { p_package: rpkg.package_id, p_predecessor: null, p_content: content("Queue review"), p_actor: s, p_request_id: rid() });
+  await harness.rpc("declare_contribution", { p_revision: rrev.revision_id, p_human: s, p_kind: "authored", p_agent_label: null, p_actor: s, p_request_id: rid() });
+  await harness.rpc("mark_ready", { p_revision: rrev.revision_id, p_subject_sha256: rrev.content_sha256, p_actor: s, p_request_id: rid() });
+  await lands(page, harness, "reviewer", "review_needed", `/projects/${other}/packages/${rpkg.package_id}/revisions/${rrev.revision_id}`);
+  const ok = await harness.approvedRevision(other, "developer", content("Queue delivery review"));
+  const dr = await harness.rpc<{ delivery_id: string }>("submit_delivery", { p_package: ok.packageId, p_delivery: null, p_title: "Reviewed delivery", p_revision: ok.revisionId,
+    p_revision_sha256: ok.sha, p_output_ref: "impl/ux-round@queue02", p_output_sha256: null, p_tool_label: "synthetic tool",
+    p_declarations: [{ human_id: dev, role: "contributor" }, { human_id: s, role: "contributor" }],
+    p_evidence: [{ criterion_id: "AC-1", result: "pass", summary: "ok" }, { criterion_id: "AC-2", result: "pass", summary: "ok" }], p_note: null, p_actor: dev, p_request_id: rid() });
+  await lands(page, harness, "reviewer", "delivery_review_needed", `/projects/${other}/packages/${ok.packageId}/deliveries/${dr.delivery_id}`);
+
+  // the developer's own work: an open question, an unapplied proposal, a save conflict, a draft revision with readiness blockers
+  const draft = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Queue draft", p_actor: dev, p_request_id: rid() });
+  const asked = await harness.rpc<{ conversation_id: string }>("start_conversation", { p_project: project, p_draft: draft.draft_id, p_intent: "queue question", p_actor: dev, p_request_id: rid() });
+  await harness.rpc("ask_question", { p_conversation: asked.conversation_id, p_text: "Who reads the queue?", p_source: "manual", p_actor: dev, p_request_id: rid() });
+  await lands(page, harness, "developer", "question", `${P}/discovery/${asked.conversation_id}`);
+  const proposed = await harness.rpc<{ conversation_id: string }>("start_conversation", { p_project: project, p_draft: draft.draft_id, p_intent: "queue proposal", p_actor: dev, p_request_id: rid() });
+  await harness.rpc("propose", { p_conversation: proposed.conversation_id, p_base_version: 0, p_content: { intent: "a manual proposal" }, p_source: "manual", p_actor: dev, p_request_id: rid() });
+  await lands(page, harness, "developer", "proposal", `${P}/discovery/${proposed.conversation_id}`);
+  const clash = await harness.rpc<{ draft_id: string }>("create_draft", { p_project: project, p_title: "Queue conflict", p_actor: dev, p_request_id: rid() });
+  await harness.rpc("save_draft", { p_project: project, p_draft: clash.draft_id, p_expected_version: 0, p_content: { intent: "theirs" }, p_actor: s, p_request_id: rid() });
+  await harness.rpc("save_draft", { p_project: project, p_draft: clash.draft_id, p_expected_version: 0, p_content: { intent: "mine" }, p_actor: dev, p_request_id: rid() });
+  await lands(page, harness, "developer", "conflict", `${P}/drafts/${clash.draft_id}`);
+  const bpkg = await harness.rpc<{ package_id: string }>("create_package", { p_project: project, p_title: "Blocked package", p_actor: s, p_request_id: rid() });
+  const brev = await harness.rpc<{ revision_id: string }>("create_revision", { p_package: bpkg.package_id, p_predecessor: null,
+    p_content: { spec_set: { title: "Blocked", text: "x" }, criteria: [{ id: "AC-1", text: "x" }] }, p_actor: dev, p_request_id: rid() });
+  await lands(page, harness, "developer", "blockers", `${P}/packages/${bpkg.package_id}/revisions/${brev.revision_id}`);
+
+  // the organization owner: a person waiting for admission, admitted again at the end (not left waiting for later runs)
+  await harness.people("waiting");
+  try { await lands(page, harness, "approver", "admission", "/admin#admission"); }
+  finally { await harness.rpc("admit_user", { p_user: harness.id("waiting"), p_email: PEOPLE.waiting.email, p_actor: s, p_request_id: rid() }).catch(() => undefined); }
+  expect(Object.keys(LANDS).sort()).toEqual(Object.entries(QUEUE_KINDS).filter(([, k]) => k.group === "your turn").map(([kind]) => kind).sort());
 });
