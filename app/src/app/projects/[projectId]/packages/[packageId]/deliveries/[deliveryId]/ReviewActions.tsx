@@ -133,7 +133,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
               cite ? `Accepted at delivery acceptance (Gate 2) — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at delivery acceptance (Gate 2).")}>
-            {cite ? `Accept this exact version citing the override of ${ruleName(cite.rule_id)}` : "Accept this exact version"}</button>{" "}
+            {cite ? `Accept this delivery citing the override of ${ruleName(cite.rule_id)}` : "Accept this delivery"}</button>{" "}
           <small>{hint}</small></div>
       )}
       {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={reload} />}

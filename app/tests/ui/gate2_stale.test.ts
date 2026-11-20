@@ -17,7 +17,7 @@ describe("Gate 2 refusals show the current subject or the existing decision (aud
   });
   it("409: the existing decision, never 'undefined'", () => {
     const r = gate2Refusal({ ok: false, status: 409, data: { status: "already_decided", verdict: "accept", actor_id: U.stephen, decided_at: "2026-10-12T09:00:00Z", decision_id: "d" } }, "a".repeat(64), null);
-    expect(r).toEqual({ kind: "decided", message: `Already decided: accept by ${U.stephen} at 2026-10-12T09:00:00Z. Retries manufacture nothing.` });
+    expect(r).toEqual({ kind: "decided", message: `Already decided: accept by the project approver at 2026-10-12T09:00:00Z. Retries manufacture nothing.` });
   });
   it("other refusals keep the domain message", () => {
     const other = { ok: false, status: 422, data: { error: "UNPROCESSABLE", message: "not acceptable: x" } };   // the domain message stays, in the detail (AC-55)
