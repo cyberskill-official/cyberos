@@ -49,7 +49,7 @@ describe("package and revision screens (PGlite)", () => {
     let html = await revisionPage();
     expect(stageOf(html)).toEqual(stageOf(await packagePage()));
     expect(h2(html)).toEqual(["Content", "Before approval", "Plan approval", "Exports", "More"]);   // the toolkit export is offered on a draft too
-    expect(primaries(html)).toEqual([]);   // readiness blockers remain: nothing the viewer can mark yet
+    expect(primaries(html)).toEqual(["Declare the contribution"]);   // the readiness blocker left is the missing contribution: declaring it is the act (F-UX-01)
     await q("declare_contribution", [rev.revision_id, U.demo, "authored", null, U.demo, rid()]);
     html = await revisionPage();
     expect(primaries(html)).toEqual(["Mark ready for plan approval (Gate 1)"]);

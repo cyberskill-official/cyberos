@@ -32,7 +32,7 @@ export default async function CoveragePage({ params }: { params: Promise<{ proje
             </tbody></table>}
         </Panel>))}
       {/* the five classification groups are this screen's sections; recording a unit is behind its summary (at most five, REQ-UI-03 (4)) */}
-      <details className="app-reveal"><summary>Record or update a unit</summary><CoverageActions projectId={projectId} units={l.data} isApprover={!("data" in pv) || pv.data.is_approver} /></details>
+      <details className="app-reveal" open><summary>Record or update a unit</summary><CoverageActions projectId={projectId} units={l.data} isApprover={!("data" in pv) || pv.data.is_approver} primary /></details>
     </Shell>
   );
 }

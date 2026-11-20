@@ -27,7 +27,7 @@ export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["deliv
 /** The stage of one package and the viewer's roles, or null when a read failed (the screen then says so, never a guessed stage). */
 export async function loadPackageStage(packageId: string): Promise<(PackageFacts & { stage: StageStatement }) | null> {
   const pv = await loadView<{ is_approver: boolean; authorization: string; package: { current_approved_revision: string | null };
-    revisions: Array<{ id: string; rev: number; status: string }> }>("package_view", { p_package: packageId });
+    revisions: Array<{ id: string; rev: number; status: string; out_of_date: boolean }> }>("package_view", { p_package: packageId });
   if (!("data" in pv)) return null;
   let delivery: StageFacts["delivery"] = null; let isEvidenceReviewer = false; let submitter = false;
   // with no approved revision no delivery decides the stage, so the delivery reads are skipped

@@ -22,19 +22,21 @@ body {
 a { color: var(--primary); }
 a:hover { color: var(--accent-text); }
 
-/* Native controls take the design system's button and field look. */
-button {
-  background: var(--primary);
-  border: 1px solid transparent;
+/* Native controls take the design system's button and field look: a bare button has the secondary look, so the one control
+   marked primary (cs-button, data-variant="primary") stands apart from it (REQ-UI-03 (3); F-UX-02). Scoped to buttons without the
+   design system's class, since this unlayered rule would otherwise win over its primary look. */
+button:not(.cs-button) {
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-line);
   border-radius: var(--radius-md);
-  color: var(--primary-foreground);
+  color: var(--primary);
   cursor: pointer;
   font: inherit;
   font-weight: 600; /* major 3 has no weight token */
   line-height: 1.2;
   padding: var(--space-2) var(--space-4);
 }
-button:hover:not(:disabled) { filter: brightness(1.08); }
+button:not(.cs-button):hover:not(:disabled) { background: var(--primary-soft-hover); }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea {
   background: var(--panel);

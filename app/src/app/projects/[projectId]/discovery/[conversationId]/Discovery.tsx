@@ -14,6 +14,7 @@ import { useActionStatus } from "@/ui/announce";
 import { applyDisabled, intentRequest, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
 import { when } from "@/ui/ItemList";
+const PRIMARY = { className: "cs-button", "data-variant": "primary", "data-primary-action": true } as const;
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
@@ -147,6 +148,14 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
     } finally { setDiscarding(null); }
   }
 
+  // the one primary act (REQ-UI-04; F-UX-01): an open question's answer first (the queue's question item); else the proposal waiting:
+  // the conflict's way on, apply what the box holds, load the newest AI proposal, or discard the first that can no longer apply.
+  // ponytail: a question and a proposal open at once share this screen, so the proposal item lands behind the answer
+  const openQuestion = state !== "loading" && state !== "failed" && !!state.question;
+  const waiting = proposals ?? [];
+  const firstAi = waiting.find((x) => x.source === "ai" && x.status === "proposed");
+  const proposalPrimary = openQuestion || conflict ? null : proposal.trim() !== "" ? "apply" : firstAi ? `load:${firstAi.id}`
+    : waiting[0] ? `discard:${waiting[0].id}` : null;
   return (
     <div className="app-stack-lg">
       <div role="status">{!aiState.available && (
@@ -164,7 +173,7 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
           <>
             <p className="app-lead">{state.question.text} <small>({state.question.source})</small></p>
             <textarea aria-label="Your answer" value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} className="app-w-full" placeholder="Your answer" />
-            <div><button className="cs-button" data-variant="primary" data-primary-action onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
+            <div><button {...PRIMARY} onClick={() => void submitAnswer()} disabled={!answer.trim()}>Record answer</button></div>
           </>
         ) : <p>No open question. Queue one below.</p>}
         <p><input aria-label="Queue a clarification question" value={newQ} onChange={(e) => setNewQ(e.target.value)} placeholder="Queue a clarification question" className="app-w-md" />{" "}
@@ -199,15 +208,15 @@ export function Discovery({ conversationId, draftId, draftVersion, aiState, miss
             <ul>{proposals.map((x) => { const at = when(x.created_at); const kind = x.source === "ai" ? "AI" : "manual"; return (
               <li key={x.id}>{x.source === "ai" ? "AI" : "Manual"} proposal of <time dateTime={x.created_at}>{at}</time>
                 {x.status === "conflicted" && <small> (conflicted: a newer draft version was saved first, so it cannot be applied; type it again on the current version, or discard it)</small>}{" "}
-                {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
-                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} onClick={() => void discard(x)}>Discard this proposal</button>
+                {x.source === "ai" && x.status === "proposed" && <button aria-label={`Load the AI proposal of ${at} into the box`} disabled={proposal.trim() !== ""} {...(proposalPrimary === `load:${x.id}` ? PRIMARY : {})} onClick={() => loadAi(x)}>Load it into the box</button>}{" "}
+                <button aria-label={`Discard this proposal: the ${kind} proposal of ${at}`} disabled={discarding !== null || s.refreshing} {...(proposalPrimary === `discard:${x.id}` ? PRIMARY : {})} onClick={() => void discard(x)}>Discard this proposal</button>
                 {aiLoaded === x.id && <small> In the box: applying saves this proposal with your edits.</small>}</li>); })}</ul>
           </>
         )}
         <textarea ref={box} aria-label="Proposal (JSON)" value={proposal} onChange={(e) => { setProposal(e.target.value); if (!e.target.value.trim()) setAiLoaded(null); }} rows={8} className="app-w-full app-mono" placeholder='{"intent": "..."}' />
-        <p><button onClick={() => void applyProposal()} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
+        <p><button onClick={() => void applyProposal()} {...(proposalPrimary === "apply" ? PRIMARY : {})} disabled={applyDisabled(applying, proposal)}>Apply to draft</button></p>
         {/* the conflict panel leaves with Continue, or with a re-apply the server accepted: the hook announces it and focus goes to the message (REQ-UI-01; REC-AUDIT-005 ui-client-1#1) */}
-        {conflict && <ConflictState conflict={conflict} busy={applying}
+        {conflict && <ConflictState conflict={conflict} busy={applying} primary={!openQuestion}
           onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); setProposal(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version."); }}
           onKeepMine={() => void keepMine(conflict.current.version)} />}
       </section>

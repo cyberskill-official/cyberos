@@ -13,7 +13,7 @@ export const startingVersion = (units: Current[], name: string) => {
  *  re-recording a unit whose current version is generated is offered only generated (REQ-SRC-08; the route refuses the rest). */
 export const classOptions = (units: Current[], name: string, isApprover: boolean): readonly string[] =>
   !isApprover && startingVersion(units, name)?.classification === "generated" ? ["generated"] : CLASSES;
-export function CoverageActions({ projectId, units, isApprover }: { projectId: string; units: Current[]; isApprover: boolean }) {
+export function CoverageActions({ projectId, units, isApprover, primary = false }: { projectId: string; units: Current[]; isApprover: boolean; /** the screen's one primary act (F-UX-02) */ primary?: boolean }) {
   const listId = useId(); const [unit, setUnit] = useState(""); const [cls, setCls] = useState("transitional"); const [why, setWhy] = useState(""); const [elig, setElig] = useState("eligible");
   const { run, busy, region } = useAction({ lead: "Not recorded: " });   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   const options = classOptions(units, unit, isApprover);
@@ -27,7 +27,7 @@ export function CoverageActions({ projectId, units, isApprover }: { projectId: s
         <select aria-label="Eligibility" value={elig} onChange={(e) => setElig(e.target.value)}>{["eligible", "ineligible", "retired", "unavailable"].map((c) => <option key={c}>{c}</option>)}</select></p>
       {options.length === 1 && <p><small>This unit is generated; only the approver takes a unit out of generated scope.</small></p>}
       <div><input aria-label="Rationale" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="rationale" className="app-w-md" />{" "}
-        <button disabled={busy || !unit.trim() || !why.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
+        <button disabled={busy || !unit.trim() || !why.trim()} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void run({ url: `/api/v1/projects/${projectId}/coverage`, body: { unit, classification: cls, rationale: why, eligibility: elig } }, "Recorded.",
           { onOk: () => { setUnit(""); setWhy(""); } })}>Record the unit</button></div>
       {region}
     </Panel>

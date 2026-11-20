@@ -80,10 +80,10 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
       {recovered !== null && <p><button onClick={() => { s.begin(); put(recovered); setRecovered(null); s.say("Unsaved text restored."); }}>Restore it</button>{" "}
         <button onClick={() => { s.begin(); store.del(key); setRecovered(null); s.say("Unsaved text discarded."); }}>Discard it</button></p>}
       <textarea aria-label="Draft content (JSON)" value={text} onChange={(e) => edit(e.target.value)} rows={12} className="app-w-full app-mono" />
-      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
+      <div><button disabled={saving} onClick={() => { s.begin(); try { void save(version, JSON.parse(text), text); } catch { s.fail("Content must be valid JSON"); } }} {...(primary && !conflict ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Save</button></div>
       {s.region}
       {conflict && (
-        <ConflictState conflict={conflict} busy={saving}
+        <ConflictState conflict={conflict} busy={saving} primary={conflict === initialConflict || primary}
           onRetryOnCurrent={(cur) => { s.begin(); setVersion(cur.version); put(JSON.stringify(cur.content, null, 2)); setConflict(null); s.say("Continuing from the current version. The conflict stays in your queue until you save."); }}
           onKeepMine={(yours) => keepMine(yours.content, conflict.current.version)} />
       )}

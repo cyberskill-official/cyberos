@@ -43,11 +43,11 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
         </Panel>
       </> : <>
         <p data-purpose>Write this draft by hand. Once it has content, make a package from it.</p>
-        <DraftEditor projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent}
+        <DraftEditor projectId={projectId} draftId={draftId} initialVersion={draft.current_version} primary={!hasContent && !draft.conflict}
           initialContent={content} initialConflict={draft.conflict} />
         <Panel title="Make a package">
           <p>A package is one piece of work, from its plan to its accepted delivery. Its first revision is filled from this draft for you to review.</p>
-          <MakePackage projectId={projectId} draftId={draftId} primary={hasContent} />
+          <MakePackage projectId={projectId} draftId={draftId} primary={hasContent && !draft.conflict} />
         </Panel>
       </>}
     </Shell>
