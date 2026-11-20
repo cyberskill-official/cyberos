@@ -26,7 +26,7 @@ export function HandoffPanel({ revisionId, tasks, handoffs, authorization }: { r
     s.begin();
     const r = await api(`/api/v1/handoffs/${id}`); if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
     downloadZip(`handoff-${id}`, r.data);   // the ordinary files and manifest.json (REQ-HND-04)
-    s.say(`Downloaded handoff-${id}.zip.`);
+    s.say(<>Downloaded handoff-….zip. <details className="app-inline-block"><summary>file name</summary><code>handoff-{id}.zip</code></details></>);
   });
   return (
     <Panel title="Handoff for a coding agent">

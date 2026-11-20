@@ -1,8 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, rid, type ApiResult } from "@/ui/api";
 import { useAction, type ActionCall } from "@/ui/announce";
-import type { Override } from "@/ui/Shell";
+import { sha, type Override } from "@/ui/Shell";
 import { gate2Refusal, overlap, proofBlockers, selectedDraft, splitBlockers, unacknowledged, type Gate2Refusal, type ScopeRun } from "@/ui/outcomes";
 import { StaleDecision } from "@/ui/StaleDecision";
 import { findingLabel, ruleName } from "@/ui/refusal";
@@ -15,8 +15,8 @@ export type GeneratedScopeContext = { coverage_version: string; generated_units:
 // the raiser; the page passes only the findings the caller may resolve) (T-GUI04-02, T-EVID01-05). Each action names the exact submission digest it was made against.
 // Gate 2 (T-GUI04-03) and, for a current GOD holder, recording an override on this exact version that Gate 2 may cite (T-GOD-02b, REQ-J05-04):
 // C-11 stands in for the own-contribution review, C-12 for evidence sufficiency; one override is named per verdict; never silent.
-export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, needsReview, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
-  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; blockers: string[]; scopeBlockers: string[];
+export function ReviewActions({ deliveryId, submissionId, submissionSha, outputRef, criteria, findings, isApprover, canAccept, needsReview, reviewPrimary, blockers, scopeBlockers, projectId, isGod, overrideRules, reviewRequired, overrides, generatedScope, attributed }: {
+  deliveryId: string; submissionId: string; submissionSha: string; outputRef: string; criteria: string[]; findings: Finding[]; isApprover: boolean; canAccept: boolean; needsReview: boolean; /** the requested review is this viewer's one primary act (F-UX-01) */ reviewPrimary?: boolean; blockers: string[]; scopeBlockers: string[];
   projectId: string; isGod: boolean; overrideRules: string[]; reviewRequired: boolean; overrides: Override[]; generatedScope: GeneratedScopeContext;
   /** a contributor is declared on this version: attribution, which no override stands in for (C-32; gate2_accept checks it first) */
   attributed: boolean }) {
@@ -25,7 +25,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
   const [picked, setFinding] = useState(findings[0]?.id ?? ""); const finding = selectedDraft(picked, findings); const [rText, setRText] = useState("");
   const act = useAction({ lead: "Not recorded: " }); const { busy, s } = act;   // busy while in flight (REC-AUDIT-005 db-delivery-2#5)
   // every action of the area closes the stale and already-decided notices first (ui-client-1#4)
-  const run = (c: ActionCall, ok: string, reset: () => void) => { setRefused(null); return act.run(c, ok, { onOk: reset }); };
+  const run = (c: ActionCall, ok: ReactNode, reset: () => void) => { setRefused(null); return act.run(c, ok, { onOk: reset }); };
   // Gate 2 refusals like Gate 1 (spec section 13 row 3; REC-AUDIT-004 F-057): 412 shows the cited and the current subject with a
   // reload, 409 shows the existing decision; nothing is substituted or retried.
   const [refused, setRefused] = useState<Gate2Refusal | null>(null);
@@ -94,14 +94,14 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
       {needsReview && (
         <p><strong>Review (you are not the approver)</strong>{" "}
           <input aria-label="What you examined" value={examined} onChange={(e) => setExamined(e.target.value)} placeholder="what you examined in this exact version" className="app-w-md" />{" "}
-          <button disabled={busy || !examined.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
+          <button disabled={busy || !examined.trim()} {...(reviewPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/reviews`, body: { submissionSha256: submissionSha, examined } }, "Review recorded.", () => setExamined(""))}>Record review</button></p>
       )}
       {isGod && (
         <div><strong>Rule override</strong> <small>(you may record overrides; process rules only; recorded and displayed, never silent)</small>{" "}
           <select aria-label="Rule to override" value={rule} onChange={(e) => setRule(e.target.value)}>{overrideRules.filter((r) => gateRules("delivery").includes(r)).map((r) => <option key={r} value={r}>{ruleName(r)}</option>)}</select>{" "}
           <input aria-label="Override rationale" value={oRationale} onChange={(e) => setORationale(e.target.value)} placeholder="rationale (required)" className="app-w-sm" />{" "}
           <button disabled={busy || !oRationale.trim()} onClick={() => void run({ url: `/api/v1/submissions/${submissionId}/overrides`, body: { projectId, rule, subjectSha256: submissionSha, rationale: oRationale } },
-            `Override of ${ruleName(rule)} recorded on version ${submissionSha.slice(0, 12)}….`, () => setORationale(""))}>Record on exact version {submissionSha.slice(0, 12)}…</button><br />
+            <>Override of {ruleName(rule)} recorded on version {sha(submissionSha)}.</>, () => setORationale(""))} data-shown-value="subject to override">Record on exact version {submissionSha.slice(0, 12)}…</button><br />
           <small>At delivery acceptance (Gate 2) an override stands in for the review by another member or for evidence sufficiency. Never for actor, fingerprint, a superseded revision, a newer version, attribution or out-of-scope work.</small>
           <details><summary>Rules</summary><small>Review by another member C-11, evidence sufficiency C-12; out-of-scope work AC-29; the override right is the GOD role (C-32).</small></details></div>
       )}
@@ -133,7 +133,7 @@ export function ReviewActions({ deliveryId, submissionId, submissionSha, outputR
                 contractId: inScope.length > 0 ? contractId || null : null, runManifestId: inScope.length > 0 ? runId || null : null,
                 acknowledgedRuns: toAcknowledge.map((r) => r.id).filter((id) => acked.includes(id)) } }),
               cite ? `Accepted at delivery acceptance (Gate 2) — ${ruleName(cite.rule_id)} overridden by ${cite.actor_email}.` : "Accepted at delivery acceptance (Gate 2).")}>
-            {cite ? `Accept this exact version citing the override of ${ruleName(cite.rule_id)}` : "Accept this exact version"}</button>{" "}
+            {cite ? `Accept this delivery citing the override of ${ruleName(cite.rule_id)}` : "Accept this delivery"}</button>{" "}
           <small>{hint}</small></div>
       )}
       {refused?.kind === "stale" && <StaleDecision message={refused.message} cited={refused.cited} current={refused.current} onReload={reload} />}

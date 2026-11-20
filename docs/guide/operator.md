@@ -261,10 +261,10 @@ application was never deployed onto that database), and in the Supabase project 
 **First owner and first project.** Open the application and sign in with the `FIRST_OWNER_EMAIL` account. Its first verified
 sign-in makes that person the organization's administrator (the role the application calls S) and records it; the step then
 closes for good, and later administrators are appointed in the application. Go to Organization (People tab), admit the
-people who have signed in, and create the first project with its approver. Keep the install report with your records.
+people who have signed in, then open the Projects tab and create the first project with its approver. Keep the install report with your records.
 
-**When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization
-administration → "Hand over the organization owner role"). Only when the one owner can no longer sign in (they left, or lost
+**When no owner can sign in (owner recovery).** The organization owner passes the role on in the application (Organization (People tab) →
+"Owner handover"). Only when the one owner can no longer sign in (they left, or lost
 their account) do you, the operator, start an owner recovery with the same configuration file:
 
 ```bash
@@ -289,8 +289,8 @@ with Google, with exactly that address: that sign-in admits them if they were no
 and ends the former owner's role in one step, recorded as a decision. Their account must be a Google sign-in verified for that
 address, with no password and no other sign-in method; any other sign-in changes nothing. The pending owner recovery lapses
 seven days after the command; run the command again to start a new one. A wrong address is replaced by running the command again
-with the right one (only the latest is honoured); an owner who can still sign in cancels it on the administration screen ("Owner
-recovery"), or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
+with the right one (only the latest is honoured); an owner who can still sign in cancels it on Organization (Maintenance tab), in the
+"Owner recovery" panel, or ends it by a handover. Diagnostics (section 8) show a pending owner recovery by its time and method, never its
 email. It grants nothing else: the people who may record rule overrides keep that right until the new owner changes it.
 
 ## 6. Upgrade

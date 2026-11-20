@@ -9,6 +9,7 @@
 //   at most five sections at the top level: the visible h2 headings of main (of the open [data-tab-panel] when the screen renders its tabs),
 //   leaving out those inside a <details>.
 import type { Page } from "@playwright/test";
+import { groupQueue, type QueueView } from "../../src/ui/steps";
 
 export type Structure = { frame: boolean; trail: string[]; trailLinks: boolean; titles: string[]; purpose: string;
   primary: Array<{ name: string; look: boolean }>; sections: string[] };
@@ -51,3 +52,6 @@ export function structureProblems(s: Structure, act: boolean, { trail = true }: 
   if (s.sections.length > 5) out.push(`${s.sections.length} top-level sections, more than five`);
   return out;
 }
+
+/** My work's declared act (PRIMARY_ACTIONS, my-work): the first item of "your turn", exactly when one waits in the viewer's home view. */
+export const myWorkAct = (view: QueueView) => groupQueue(view, () => "")["your turn"].length > 0;

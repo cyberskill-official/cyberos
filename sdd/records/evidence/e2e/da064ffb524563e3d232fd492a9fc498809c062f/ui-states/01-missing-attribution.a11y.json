@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "missing-attribution",
+  "screenshot": "01-missing-attribution.png",
+  "url": "http://127.0.0.1:3100/projects/cc6cd9ed-e42e-4791-87a5-62fd1b8d8e8c/packages/9c860739-62c0-41be-a7e9-74dbbfd2e9b8/revisions/04eb9a20-2997-4de4-a62a-b46d72f0eae4",
+  "at": "2026-11-20T13:11:29.390Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

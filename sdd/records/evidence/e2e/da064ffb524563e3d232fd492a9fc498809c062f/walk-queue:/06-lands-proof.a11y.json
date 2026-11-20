@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "lands-proof",
+  "screenshot": "06-lands-proof.png",
+  "url": "http://127.0.0.1:3100/projects/e5d69048-efc7-40fc-b31d-ccb56a9079fa/packages/07f8161d-355e-4dbd-8a3f-62d591ec9237/deliveries/73e017f0-06c5-4767-9075-881496e4472e",
+  "at": "2026-11-20T13:12:20.777Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

@@ -68,9 +68,10 @@ export function formToContent(f: RevisionFormState): Record<string, unknown> {
     ...(nonGoals.length ? { non_goals: nonGoals } : {}) };
 }
 
-export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial, fillFrom = null }: {
+export function RevisionForm({ projectId, packageId, currentApproved, revisions, drafts, initial, fillFrom = null, primary = false }: {
   projectId: string; packageId: string; currentApproved: string | null; revisions: Array<{ id: string; rev: number; status: string; content: unknown }>;
   drafts: Array<{ draft_id: string; title: string }>; initial?: RevisionFormState;
+  /** creating the revision is the screen's one primary act (arrival with ?revise=1) */ primary?: boolean;
   /** A draft to fill the form from once, on arrival from "Make a package from this draft" (T-UX01-05, REQ-J03-05): the existing fill. */
   fillFrom?: string | null;
 }) {
@@ -140,7 +141,7 @@ export function RevisionForm({ projectId, packageId, currentApproved, revisions,
       <details><summary>Other fields (advanced)</summary>
         <label>Other fields as JSON (ADR references, open inputs, attachments, capabilities)<br /><textarea value={form.other} onChange={(e) => set({ other: e.target.value })} rows={6} className="app-w-full app-mono" /></label>
       </details>
-      <p><button disabled={busy} onClick={() => void create()}>Create revision</button></p>
+      <p><button disabled={busy} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => void create()}>Create revision</button></p>
       {region}
     </Panel>
   );

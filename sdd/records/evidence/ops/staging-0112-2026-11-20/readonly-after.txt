@@ -1,0 +1,40 @@
+GUARD PASSED: HEAD ef38bfb1b2561462cf45a2f53ef9dd0ac7463ced; app clean; staging aizqfuyuyghzzwgyiffm
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7; config 5812a40a9e5bcc025a51eca101ad8a6ccd025d28aeb6cb6b55dc6357d14702ca
+60f5b9e7f78111e131960801cde8e994b938054fd824d4e5fd060fface3c6dc6  0112_home_queue_values.sql
+database: project ref aizqfuyuyghzzwgyiffm (from STAGING_DATABASE_URL)
+migrations applied: 112, latest 0112
+
+public functions executable by anon or authenticated: 1
+  ok   is_member_here(p_project uuid) anon=false authenticated=true
+
+public tables without row-level security: 0
+
+default privileges for future functions in public:
+  plat owner supabase_admin: {postgres=X/supabase_admin,anon=X/supabase_admin,authenticated=X/supabase_admin,service_role=X/supabase_admin}
+       Supabase platform default (privilege catalog): only objects supabase_admin creates; not alterable by the migration role
+  ok   owner postgres: {postgres=X/postgres,service_role=X/postgres}
+
+row counts (public, 74 tables, non-empty only):
+  allowance_reservations: 1
+  approver_assignments: 9
+  authorizations: 1
+  contributions: 1
+  conversations: 2
+  draft_versions: 2
+  drafts: 3
+  inference_jobs: 1
+  memberships: 16
+  org_admins: 1
+  org_policy: 1
+  package_revisions: 1
+  packages: 1
+  profiles: 1
+  project_profiles: 1
+  projects: 7
+  proposals: 1
+  request_log: 19
+  users: 4
+  total rows: 73
+project names: "First project", "race", "race", "race", "race", "race", "race"
+
+RESULT: privileges and RLS as expected

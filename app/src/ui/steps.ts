@@ -15,7 +15,8 @@ export type Target = { screen: "new-revision" } | { screen: "revision"; id: stri
 /** What the stage function reads: records every member of the project may already read (the package's view, and the view of
  *  its latest delivery for that delivery's revision, its blockers and its acceptance); the screens gather them. */
 export type StageFacts = {
-  revisions: Array<{ id: string; rev: number; status: string }>;
+  /** `out_of_date`: the package view's own label; such a revision can no longer be approved or completed, so it decides no stage. */
+  revisions: Array<{ id: string; rev: number; status: string; out_of_date?: boolean }>;
   currentApproved: string | null;
   authorization: string;
   /** The latest delivery of the package, if any: the revision its latest version was submitted against; whether a criterion
@@ -41,7 +42,7 @@ export const STAGES: Record<Stage, Omit<StageStatement, "stage" | "target">> = {
 /** The one function from a package's read view to its stage and next step (REQ-UI-03 (5)). A revision ready for plan approval
  *  comes first: a decision waits on it whatever else the package holds. */
 export function stageOf(f: StageFacts): StageStatement {
-  const latest = [...f.revisions].filter((r) => r.status !== "superseded").sort((a, b) => b.rev - a.rev);
+  const latest = [...f.revisions].filter((r) => r.status !== "superseded" && !r.out_of_date).sort((a, b) => b.rev - a.rev);
   const ready = latest.find((r) => r.status === "ready");
   const at = (stage: Stage, target: Target | null): StageStatement => ({ stage, ...STAGES[stage], target });
   if (ready) return at("plan-approval", { screen: "revision", id: ready.id });
@@ -124,28 +125,39 @@ export function groupQueue(v: QueueView, since: (at?: string | null) => string):
 }
 
 // ---- primary actions (REQ-UI-04) ----
-export type Screen = "sign-in" | "my-work" | "project" | "draft" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "organization";
+export type Screen = "sign-in" | "my-work" | "project" | "draft" | "discovery" | "package" | "revision" | "submit" | "delivery" | "capabilities" | "coverage" | "my-workstation" | "organization";
 export type Viewer = "anyone" | "member" | "project approver" | "evidence reviewer" | "submitter" | "organization owner";
 /** Per screen, viewer and state, the one act marked primary; `null` where the viewer has none in that state. */
 export const PRIMARY_ACTIONS: Array<{ screen: Screen; viewer: Viewer; when: string; action: string | null }> = [
   { screen: "sign-in", viewer: "anyone", when: "signed out", action: "Sign in" },
   { screen: "my-work", viewer: "member", when: "an item waits in your turn", action: "Open the first item of your turn" },
   { screen: "my-work", viewer: "member", when: "nothing waits", action: null },
-  { screen: "project", viewer: "member", when: "always", action: "Start a draft" },
+  { screen: "project", viewer: "member", when: "the Work tab", action: "Start a draft" },
+  { screen: "project", viewer: "member", when: "the People or Records tab", action: null },
   { screen: "draft", viewer: "member", when: "writing", action: "Save the draft" },
   { screen: "draft", viewer: "member", when: "a question is open", action: "Answer the question" },
   { screen: "draft", viewer: "member", when: "the draft has content", action: "Make a package from this draft" },
+  { screen: "draft", viewer: "member", when: "your save conflict is open", action: "Continue from current" },
+  { screen: "draft", viewer: "member", when: "the Discover tab", action: "Start a discovery" },
+  { screen: "discovery", viewer: "member", when: "a question is open", action: "Record answer" },
+  // ponytail: a question and a proposal open at once share the screen, so the queue's proposal item lands behind the answer
+  { screen: "discovery", viewer: "member", when: "no question is open, a proposal waits", action: "Apply to draft, else load the newest AI proposal, else discard the first" },
   { screen: "package", viewer: "member", when: "the stage's actor", action: "The stage's action (STAGES)" },
   { screen: "package", viewer: "member", when: "another person takes the next step", action: null },
   { screen: "revision", viewer: "member", when: "draft", action: "Mark ready for plan approval" },
+  { screen: "revision", viewer: "member", when: "draft, no contribution declared", action: "Declare the contribution" },
+  { screen: "revision", viewer: "member", when: "draft, content missing", action: "Write a new revision" },
   { screen: "revision", viewer: "member", when: "ready, no review recorded on this content", action: "Record the review" },
   { screen: "revision", viewer: "project approver", when: "ready", action: "Approve this plan" },
+  // Gate 1 refuses while the approver's own contribution has no review by another member: the screen says so and marks nothing
+  { screen: "revision", viewer: "project approver", when: "ready, you contributed and no other member reviewed it", action: null },
   { screen: "revision", viewer: "member", when: "approved (the project approver included)", action: "Export the handoff" },
   { screen: "submit", viewer: "member", when: "always", action: "Submit the delivery" },
   { screen: "delivery", viewer: "evidence reviewer", when: "an assessment or proof is open", action: "Record the next assessment or proof" },
   { screen: "delivery", viewer: "project approver", when: "nothing blocks", action: "Accept this delivery" },
   { screen: "delivery", viewer: "submitter", when: "blocked", action: "Submit a new version" },
-  { screen: "capabilities", viewer: "member", when: "an overlap is open", action: "Record the reconciliation" },
+  { screen: "delivery", viewer: "member", when: "the approver contributed and no other member reviewed it", action: "Record review" },
+  { screen: "capabilities", viewer: "project approver", when: "an overlap is open", action: "Record the reconciliation" },
   { screen: "capabilities", viewer: "organization owner", when: "no overlap is open", action: "Record a release" },
   { screen: "coverage", viewer: "member", when: "always", action: "Record or update a unit" },
   { screen: "my-workstation", viewer: "member", when: "a step is not done", action: "The next step not done" },

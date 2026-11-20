@@ -89,7 +89,7 @@ L = [("l-mw", "middleware.ts", "security", "Session refresh, 7-day idle bound, h
      ("l-security", "security", "security", "CSP and header policy"),
      ("l-config", "config", "file", "The installation's own values"),
      ("l-fn", "Transition functions", "database", "security definer: identity, membership, version, idempotency"),
-     ("l-rls", "Tables under RLS", "database", "111 migrations")]
+     ("l-rls", "Tables under RLS", "database", "112 migrations")]
 for t in L: N(*t)
 nodes[-len(L) + 2]["opensView"] = "screens"
 E("l-mw", "l-pages", "every request", kind="guard")
@@ -370,7 +370,7 @@ E("dg-discovery", "dg-gates", "draft fills a revision", kind="feeds")
 E("dg-discovery", "dg-ai", "conversation requests AI", kind="calls")
 E("dg-access", "dg-gates", "approver decides", kind="guard")
 V("data", "The data, by area", [d[0] for d in DG] + ["dg-other"],
-  caption="About 70 tables in 111 migrations. Open an area for its tables.")
+  caption="About 70 tables in 112 migrations. Open an area for its tables.")
 
 # ---------------------------------------------------------------- 7. state machines
 

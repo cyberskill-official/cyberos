@@ -34,8 +34,8 @@ describe("workstation pairing and attestation in the GUI", () => {
   });
   it("the form names its device, ties that note to the runtime choice, and starts on the current runtime", () => {
     const same = renderToStaticMarkup(createElement(AttestForm, { deviceId: "d1", name: "mac-lmstudio", current: "lmstudio" }));
-    expect(same).toContain("This records the attestation of device <strong>mac-lmstudio</strong> only, <code>d1</code>."); expect(same).not.toContain("replaces");
-    expect(same).toMatch(/<option value="lmstudio" selected="">/); expect(same).toMatch(/<select aria-describedby="attest-for-d1"/); expect(same).toContain('<p id="attest-for-d1">');
+    expect(same).toContain('This records the attestation of device <strong>mac-lmstudio</strong> only, <details class="app-inline-block"><summary>device record</summary><code>d1</code></details>.'); expect(same).not.toContain("replaces");
+    expect(same).toMatch(/<option value="lmstudio" selected="">/); expect(same).toMatch(/<select aria-describedby="attest-for-d1"/); expect(same).toContain('<div id="attest-for-d1">');
     const other = renderToStaticMarkup(createElement(AttestForm, { deviceId: "d1", name: "mac-lmstudio", current: "ollama" }));
     expect(other).toMatch(/<option value="ollama" selected="">/);   // starts on the current runtime, so no replacement by default
   });
@@ -55,7 +55,7 @@ describe("workstation pairing and attestation in the GUI", () => {
 });
 
 // REC-AUDIT-005 db-discovery-ai-3#7 (spec section 13: an unavailable state with its reason): a device without a current attestation
-// showed "not attested, or the attestation expired" whatever happened, so a revocation by an organization admin looked like an
+// showed "not attested, or the attestation expired" whatever happened, so a revocation by an organization owner looked like an
 // expiry. The owner's page now says never attested, revoked (when, by whom) or expired (when).
 describe("why a device has no current attestation", () => {
   const at = (iso: string) => `at ${iso}`;
@@ -64,7 +64,7 @@ describe("why a device has no current attestation", () => {
   it("the sentence for each state; the end is the expiry, at most 30 days after attesting", () => {
     expect(noAttestationText(null, "me", at)).toBe("never attested");
     expect(noAttestationText(row({ revoked_at: "2026-10-05T00:00:00.000Z", revoked_by: "me" }), "me", at)).toBe("attestation revoked at 2026-10-05T00:00:00.000Z by you");
-    expect(noAttestationText(row({ revoked_at: "2026-10-05T00:00:00.000Z", revoked_by: "s" }), "me", at)).toBe("attestation revoked at 2026-10-05T00:00:00.000Z by an organization admin");
+    expect(noAttestationText(row({ revoked_at: "2026-10-05T00:00:00.000Z", revoked_by: "s" }), "me", at)).toBe("attestation revoked at 2026-10-05T00:00:00.000Z by an organization owner");
     expect(noAttestationText(row({ expires_at: "2026-10-10T00:00:00.000Z" }), "me", at)).toBe("attestation expired at 2026-10-10T00:00:00.000Z");
     expect(noAttestationText(row({}), "me", at)).toBe("attestation expired at 2026-10-31T00:00:00.000Z");
     expect(attestationEnds(row({ expires_at: "2027-01-01T00:00:00.000Z" }))).toBe("2026-10-31T00:00:00.000Z");
@@ -90,7 +90,7 @@ describe("why a device has no current attestation", () => {
     const line = (name: string) => html.slice(html.indexOf(`<strong>${name}</strong>`)).split("<button")[0];
     expect(line("never-mac")).toContain("never attested: protected content cannot use it");   // T-UX01-09: no tier code on screen
     expect(line("own-revoked")).toMatch(/attestation revoked [^<]+ by you: protected content cannot use it/);
-    expect(line("admin-revoked")).toMatch(/attestation revoked [^<]+ by an organization admin: protected content/);
+    expect(line("admin-revoked")).toMatch(/attestation revoked [^<]+ by an organization owner: protected content/);
     expect(line("expired-mac")).toMatch(/attestation expired [^<]+: protected content cannot use it/);
     expect(html).not.toContain("not attested, or the attestation expired");
   });

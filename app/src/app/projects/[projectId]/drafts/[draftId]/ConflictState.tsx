@@ -5,9 +5,11 @@ import type { SaveResult } from "@/domain/drafts";
 
 type Conflict = Extract<SaveResult, { status: "conflict" }>;
 
-export function ConflictState({ conflict, busy = false, onRetryOnCurrent, onKeepMine }: {
+export function ConflictState({ conflict, busy = false, primary = false, onRetryOnCurrent, onKeepMine }: {
   conflict: Conflict;
   busy?: boolean;                                              // a save is in flight: re-applying waits for its answer
+  /** continuing from the current version is the screen's one primary act (F-UX-01: the queue's conflict item opens here) */
+  primary?: boolean;
   onRetryOnCurrent: (current: Conflict["current"]) => void;   // rebase: edit from the current version
   onKeepMine: (yours: Conflict["yours"]) => void;              // re-submit my content on the current version
 }) {
@@ -21,7 +23,7 @@ export function ConflictState({ conflict, busy = false, onRetryOnCurrent, onKeep
         <article><h3>Your text</h3><p>Written on version {conflict.yours.base_version}.</p><pre>{JSON.stringify(conflict.yours.content, null, 2)}</pre></article>
       </div>
       <p>
-        <button disabled={busy} onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
+        <button disabled={busy} {...(primary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})} onClick={() => onRetryOnCurrent(conflict.current)}>Continue from current</button>{" "}
         <button disabled={busy} onClick={() => onKeepMine(conflict.yours)}>Re-apply mine on top of current</button>
       </p>
     </section>

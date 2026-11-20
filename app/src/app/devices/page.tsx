@@ -51,7 +51,7 @@ export default async function DevicesPage() {
     <Shell frame={frame}>
       <h1>My workstation</h1>
       <p data-purpose>Connect your workstation in three steps, so AI work can run on it.</p>
-      {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization admin to admit it.</strong></p>}
+      {!meError && !me?.admitted_at && <p><strong>Your account is not admitted yet, so pairing and attestation are refused; ask your organization owner to admit it.</strong></p>}
       <Panel title="Connect your workstation">
         <ol className="app-steps">{steps.map((st) => <li key={st.n} data-step={st.n} data-state={st.state}>
           <strong>{st.title}</strong> <span className="app-tag">{st.state}</span> <small>{st.note}</small>

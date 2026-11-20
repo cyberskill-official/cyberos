@@ -28,7 +28,7 @@ export function ProjectionsPanel({ revisionId, status, view: v }: { revisionId: 
     const r = await api(`/api/v1/projections/${id}`);
     if (!r.ok) { s.fail(refusal(r, "Not downloaded: ")); return; }
     downloadZip(`projection-${id}`, r.data);   // the published files and manifest.json (REQ-HND-04)
-    s.say(`Downloaded projection-${id}.zip.`);
+    s.say(<>Downloaded projection-….zip. <details className="app-inline-block"><summary>file name</summary><code>projection-{id}.zip</code></details></>);
   });
   return (
     <Panel title="Toolkit export">

@@ -58,7 +58,7 @@ test("J-05 submit and accept", async ({ page, harness }) => {
   await page.getByLabel(/Units this version changes/).fill("app/src/smoke-delivery.ts");
   await expect(page.getByText(/no changed unit is generated scope in this inventory version/)).toBeVisible();
   await page.getByLabel("Gate 2 rationale (one line)").fill("evidence matches each criterion");   // REQ-J03-07
-  a = await harness.act(page, page.getByRole("button", { name: "Accept this exact version" }));
+  a = await harness.act(page, page.getByRole("button", { name: "Accept this delivery" }));
   await expect(page.getByText("Accepted at delivery acceptance (Gate 2).")).toBeVisible();
   await harness.focusReturned(page, a, "accept at Gate 2", "Accepted at delivery acceptance (Gate 2).");
   await page.reload();

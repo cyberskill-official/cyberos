@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import Link from "next/link";
 // Readiness, attribution, exact-subject review, Gate 1 (spec §6; §13 "stale client on a decision": the decision is refused
 // and the current subject shown — never substituted), exports of the approved revision. T-GOD-02: GOD override panel
 // (a current holder records an override of a process rule on this exact digest, REQ-J05-04) and Gate 1 citing an override in
@@ -85,11 +86,17 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
   const reviewedOnSubject = v.reviews.some((r) => r.subject_sha256 === subject);
   // Approve is primary only where the verdict can be recorded: decidable, not two overrides, and no own-contribution review missing
   const approveIsPrimary = v.is_approver && decidable && !twoOverrides && (!needsReview || reviewOverride !== null);
+  // a draft with readiness blockers (the queue's blockers item opens here; F-UX-01): the act that clears them is primary, declaring
+  // the contribution when that is missing, else writing a new revision with the missing content (a revision's content never changes)
+  const blocked = rev.status === "draft" && v.readiness_blockers.length > 0 && !approveIsPrimary;
+  const declareIsPrimary = blocked && v.contributions.length === 0;
+  const newRevisionIsPrimary = blocked && !declareIsPrimary;
   return (
     <>
       <Panel title="Before approval">
       <section><h3>Readiness</h3><p>The checks add no gate.</p>
         {v.readiness_blockers.length ? <ul>{v.readiness_blockers.map((b) => <li key={b}><Plain text={b} /></li>)}</ul> : <p>All readiness checks pass.</p>}
+        {newRevisionIsPrimary && <p>The missing content goes into a new revision: <Link href={`/projects/${projectId}/packages/${packageId}?revise=1#new-revision`} {...PRIMARY}>Write a new revision</Link></p>}
         {rev.status === "draft" && <button {...(v.readiness_blockers.length === 0 && !approveIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/ready`, body: { subjectSha256: subject } }, "Marked ready.")} disabled={busy || v.readiness_blockers.length > 0}>Mark ready for plan approval (Gate 1)</button>}
         {rev.ready_at && <p>Ready since {when(rev.ready_at)}</p>}
       </section>
@@ -100,7 +107,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
           <select aria-label="Accountable human" value={human} onChange={(e) => setHuman(e.target.value)}>{v.members.map((m) => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select>{" "}
           <select aria-label="Contribution kind" value={kind} onChange={(e) => setKind(e.target.value)}><option>authored</option><option>applied</option><option>directed</option></select>{" "}
           <input aria-label="Agent used (optional)" value={agent} onChange={(e) => setAgent(e.target.value)} placeholder="Agent used (optional)" />{" "}
-          <button disabled={busy} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
+          <button disabled={busy} {...(declareIsPrimary ? PRIMARY : {})} onClick={() => void run({ url: `/api/v1/revisions/${rev.id}/contributions`, body: { humanId: human, kind, agentLabel: agent || null } }, "Contribution declared.")}>Declare the contribution</button></p>}
       </section>
       <section><h3>Review</h3><p>By a member other than the project approver, on this exact content.</p>
         {v.reviews.length === 0 && <p>No review recorded yet. A member other than the approver records one on this exact content.</p>}
@@ -142,7 +149,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
         {rev.out_of_date && <p>This revision cannot be approved: it builds on a revision that is no longer the current approved one.
           To go on, make a new revision from the current approved revision on the <a href={`/projects/${projectId}/packages/${packageId}`}>package page</a>.</p>}
         {stale && <StaleDecision message={stale.message} cited={subject} current={stale.current} onReload={reload} />}
-        {decided && <div><strong>Already decided:</strong> {decided.verdict} by {decided.actor_id} at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
+        {decided && <div><strong>Already decided:</strong> {decided.verdict} by <details className="app-inline-block"><summary>the recorded person</summary><code>{decided.actor_id}</code></details> at {when(decided.decided_at)}. Retries manufacture nothing.</div>}
       </Panel>
       {(rev.status === "approved" || projections) && <Panel title="Exports">
         {rev.status === "approved" && <>

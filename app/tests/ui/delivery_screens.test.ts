@@ -65,7 +65,7 @@ describe("delivery and submit screens (PGlite)", () => {
     as(U.stephen);
     const html = await page();
     expect(html).toMatch(/data-stage="delivery-acceptance"/);
-    expect(primaries(html)).toEqual(["Accept this exact version"]);
+    expect(primaries(html)).toEqual(["Accept this delivery"]);
     as(U.demo);
     expect(primaries(await page())).toEqual([]);
   });

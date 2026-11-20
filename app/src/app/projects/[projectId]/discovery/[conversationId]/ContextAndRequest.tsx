@@ -11,6 +11,7 @@ import { api } from "@/ui/api";
 import { focusLost, useActionStatus } from "@/ui/announce";
 import { aiRefusalText, applyRemoval, composeOutcome, refusalPausedReason, type Resp } from "@/ui/outcomes";
 import { refusal } from "@/ui/refusal";
+import { sha } from "@/ui/Shell";
 
 const rid = () => crypto.randomUUID();
 // Every call goes through the guarded api() helper; a network failure is null, never an unhandled rejection (REC-AUDIT-004 F-061).
@@ -169,14 +170,14 @@ export function ContextAndRequest({ conversationId, draftId, pausedReason = null
         <input aria-label="Reference (draft id or attachment SHA-256)" value={refId} onChange={(e) => setRefId(e.target.value)} className="app-w-md" />{" "}
         <button disabled={unread} onClick={() => void add()}>Add to the context</button>
       </div>
-      <ul>{selections.map((s) => <li key={s.id}><code>{s.refType}:{s.refId}</code> <small>{s.sha.slice(0, 12)}…</small> <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
+      <ul>{selections.map((s) => <li key={s.id}>{s.refType === "object" ? "attachment" : s.refType} <details className="app-inline-block"><summary>reference</summary><code>{s.refType}:{s.refId}</code></details> {sha(s.sha)} <button aria-label={`Remove ${s.refType}:${s.refId}`} onClick={() => void remove(s.id)}>Remove</button></li>)}</ul>
       <p><button disabled={unread} onClick={() => void request()}>Send AI request to your workstation (the exact request is shown below)</button></p>
       {s.region}
       {result && (
         <div className="cs-card app-flat app-box">
           {/* "Queued" gives way to the job's own state once it is read, so the two never disagree */}
           <p>{!(result.status === "queued" && job) && <><strong>{result.status === "queued" ? "Queued" : "Not sent"}</strong>{reason ? ` — ${reason}` : ""}. </>}Cap USD {result.allowance.cap_usd}, resets {result.allowance.reset_period}; reserved USD {result.allowance.reserved_usd}, settled USD {result.allowance.settled_usd} this period. Manual editing stays fully available.</p>
-          <details><summary>Captured request (sha256 {result.request_sha256.slice(0, 12)}…)</summary><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
+          <details><summary>Captured request</summary>fingerprint <code title={result.request_sha256}>{result.request_sha256.slice(0, 12)}…</code><pre>{JSON.stringify(result.request, null, 2)}</pre></details>
         </div>
       )}
       {/* the followed job's state, in a region on the page before the first state arrives (T-QUAL01-06, L-2) */}
@@ -201,12 +202,13 @@ export function FollowedJob({ job, mine = true, note = null }: { job: JobView | 
             : job.state === "waiting" ? <>Waiting for {whose}.</>
             : job.state === "running" ? <>{mine ? "Your workstation" : "The workstation of the member who sent it"} is working on it{job.attempts > 1 ? ` (attempt ${job.attempts})` : ""}.</>
             : job.state === "refused" ? <><strong>AI request ended</strong> — {refusedText(job.reason)}.</>
-            : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""} (assurance {job.assurance_tier ?? "—"}).</>
+            : job.state === "completed" ? <>Proposal ready{job.stale_draft ? " — the draft changed meanwhile; it will be reconciled, not applied" : ""}.</>
             : <><strong>No AI result</strong> — {job.state}{job.reason ? `: ${job.reason}` : ""}.</>}
           {job.availability.length > 0 && <small> Interruptions: {job.availability.map((e) => e.event).join(", ")}.</small>}
           {" "}Manual editing stays fully available.
         </p>
       )}
+      {job?.state === "completed" && <details className="app-inline-block"><summary>assurance level</summary>{job.assurance_tier ?? "—"}</details>}
       {note && <div>{note}</div>}
     </div>
   );

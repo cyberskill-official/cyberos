@@ -19,7 +19,7 @@ export function PairingCode({ primary = false }: { primary?: boolean }) {
   async function issue() {
     s.begin(); setBusy(true);
     const r = await api("/api/v1/devices/pairing-codes", { requestId: rid() }).catch(() => null);
-    if (r?.ok) { setCode(r.data.code as string); s.say(`Pairing code ${r.data.code as string}, valid for 10 minutes.`, { refresh: true }); } else s.fail(refusal(r, "No code: "));
+    if (r?.ok) { setCode(r.data.code as string); s.say("Pairing code issued, valid for 10 minutes.", { refresh: true }); } else s.fail(refusal(r, "No code: "));
     setBusy(false);
   }
   return <div><button {...(primary ? PRIMARY : {})} disabled={busy} onClick={() => void issue()}>Get a pairing code</button>{code && <p data-shown-value="pairing code">Code: <strong><code>{code}</code></strong> — run <code>npm run connector -- pair {code}</code></p>}{s.region}</div>;
@@ -43,7 +43,7 @@ export function DeviceControls({ deviceId, name, attestationId }: { deviceId: st
 /** `current` is the runtime of the device's current attestation, if any: the form starts on it, and choosing another runtime says
  *  plainly that it replaces it (an Ollama attestation recorded on the LM Studio device by mistake, 2026-11-08). */
 export function AttestForm({ deviceId, name, current, primary = false }: { deviceId: string; name: string; current?: Runtime | null; primary?: boolean }) {
-  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(primary);   // the next step starts open
+  const router = useRouter(); const s = useActionStatus(router); const [open, setOpen] = useState(primary);   // the next step starts open; the device record inside it stays folded (F-UX-04)
   const [runtime, setRuntime] = useState<Runtime>(current ?? "lmstudio"); const [digest, setDigest] = useState(""); const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const statements = attestationStatements(runtime);
@@ -57,9 +57,9 @@ export function AttestForm({ deviceId, name, current, primary = false }: { devic
   return (
     <form aria-label={`Attest ${name}`} onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <details open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}><summary>Confirm {name} (attestation)</summary>
-        <p id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <code>{deviceId}</code>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</p>
+        <div id={`attest-for-${deviceId}`}>This records the attestation of device <strong>{name}</strong> only, <details className="app-inline-block"><summary>device record</summary><code>{deviceId}</code></details>.{current && current !== runtime ? <strong> It is now attested for {current === "lmstudio" ? "LM Studio" : "Ollama"}; recording this replaces that attestation.</strong> : null}</div>
         <p><label>Runtime <select aria-describedby={`attest-for-${deviceId}`} value={runtime} onChange={(e) => { setRuntime(e.target.value as Runtime); setTicked({}); }}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
-          <label>Configuration digest (<code>config_sha256</code> from <code>npm run connector -- inspect</code>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
+          <label>Configuration fingerprint (<span data-shown-value="command"><code>config_sha256</code> from <code>npm run connector -- inspect</code></span>) <input value={digest} onChange={(e) => setDigest(e.target.value.trim().toLowerCase())} size={64} pattern="[0-9a-f]{64}" /></label></p>
         <fieldset><legend>I confirm on this workstation, now:</legend>
           {statements.map(([k, text]) => <p key={k}><label><input type="checkbox" checked={!!ticked[k]} onChange={(e) => setTicked({ ...ticked, [k]: e.target.checked })} /> {text}</label></p>)}
         </fieldset>

@@ -1,11 +1,13 @@
 // T-UX01-04 (plan §6 row 66; REQ-J01-06, AC-66; migration 0112): every item of the home view carries its subject, package and
-// detail as separate values beside its unchanged kind, label, href and time, so the screen composes the sentence; a current member
+// detail as separate values beside its unchanged kind, label, href and time, so the screen composes the sentence (each of the 17
+// kinds of src/ui/steps.ts QUEUE_KINDS seeded and read here; F-UX-01); a current member
 // sees under in_progress each package whose external work is allowed and whose current approved revision has no delivery yet, and
 // no longer once a delivery on that revision exists or while the package is paused; a non-member sees nothing of the project;
 // loading the view changes no row of any table.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
+import { QUEUE_KINDS } from "../src/ui/steps";
 
 let db: Db; let project: string; let pkg: string; let rev: { revision_id: string; content_sha256: string };
 const rid = () => randomUUID();
@@ -45,6 +47,71 @@ describe("separate values on every item (AC-66)", () => {
     }
     const admission = (await view(U.stephen)).admission[0];
     expect(admission).toMatchObject({ kind: "admission", subject: "pending@example.test" });
+  });
+
+  // every other kind the view returns (F-UX-01): each seeded on a package of its own, each approved package given a delivery so the
+  // "in progress" checks below see only the first package
+  it("every kind of item carries its subject, its package and its detail", async () => {
+    const R = "00000000-0000-4000-8000-000000000005";   // the evidence reviewer: neither contributor, submitter nor approver
+    await db.exec(`insert into users (id, email, admitted_at) values ('${R}', 'evidence.synthetic@example.test', now())`);
+    await rpc("add_member", [project, R, U.stephen, rid()]);
+    await rpc("designate_evidence_reviewer", [project, R, U.stephen, rid()]);
+    const pkgOf = async (title: string) => (await rpc("create_package", [project, title, U.stephen, rid()])).package_id as string;
+    const ready = async (p: string, title: string, author: string) => {
+      const r = await rpc("create_revision", [p, null, content(title), author, rid()]);
+      await rpc("declare_contribution", [r.revision_id, author, "authored", null, author, rid()]);
+      await rpc("mark_ready", [r.revision_id, r.content_sha256, author, rid()]);
+      return r as { revision_id: string; content_sha256: string };
+    };
+    const approved = async (title: string) => { const p = await pkgOf(title); const r = await ready(p, title, U.demo);
+      await rpc("gate1_approve", [r.revision_id, r.content_sha256, U.stephen, rid(), null]); return { p, r }; };
+    const deliver = (a: { p: string; r: { revision_id: string; content_sha256: string } }, title: string, declared: string[], runs: string[] = []) =>
+      rpc("submit_delivery", [a.p, null, title, a.r.revision_id, a.r.content_sha256, runs.length ? "deadbeef" : "commit v1", null, "Claude Code", JSON.stringify(declared.map((h) => ({ human_id: h, role: "contributor" }))),
+        JSON.stringify([{ criterion_id: "AC-66", result: "pass", summary: "ok" }]), null, U.demo, rid(), JSON.stringify(runs)]);
+
+    // the evidence reviewer: a delivery to assess, naming a run (by Demo) awaiting a proof
+    const contract = await rpc("create_generation_contract", [project, null, "gen-values", "e".repeat(64), JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+      "{}", "{}", "[]", JSON.stringify([{ check: "c", criterion: "AC-66" }]), U.demo, rid()]);
+    const run = (await rpc("record_run_manifest", [contract.contract_id, contract.contract_sha256, "clean-regeneration", "{}", "{}", JSON.stringify([{ ref: "spec.md", sha256: "a".repeat(64) }]),
+      "{}", "agent", "env", "{}", "deadbeef", JSON.stringify({ "x.ts": "d".repeat(64) }), JSON.stringify([{ check: "c", criterion: "AC-66", outcome: "pass", evidence: "r" }]), "[]", "[]", U.demo, rid()])).run_manifest_id as string;
+    await deliver(await approved("Assess values"), "Assess delivery", [U.demo], [run]);
+    // the submitter: an assessment and a finding; the approver: the same version, assessed and unblocked, to decide
+    const assessed = await deliver(await approved("Accept values"), "Accept delivery", [U.demo]);
+    await rpc("record_assessment", [assessed.submission_id, assessed.content_sha256, "AC-66", "satisfied", "checked", R, rid()]);
+    await rpc("raise_finding", [assessed.submission_id, assessed.content_sha256, "non_blocking", "AC-66", "values finding", R, rid()]);
+    // a delivery the approver contributed to, with no review yet
+    await deliver(await approved("Delivery review values"), "Reviewed delivery", [U.demo, U.stephen]);
+    // a ready revision the approver contributed to; a review recorded on the first package's revision; a blocking finding on another
+    await ready(await pkgOf("Review values"), "Review values", U.stephen);
+    await rpc("record_review", [rev.revision_id, rev.content_sha256, "read it", "[]", 0, R, rid()]);
+    const blocked = await ready(await pkgOf("Blocked review values"), "Blocked review values", U.demo);
+    await rpc("record_review", [blocked.revision_id, blocked.content_sha256, "read it", JSON.stringify([{ severity: "blocking", text: "no tests" }]), 1, R, rid()]);
+    // a paused package; Demo's save conflict and an unapplied proposal in their conversation
+    await rpc("set_authorization", [await pkgOf("Paused values"), "paused", "quiet", U.stephen, rid()]);
+    const draft = (await rpc("create_draft", [project, "Conflict values", U.demo, rid()])).draft_id;
+    await rpc("save_draft", [project, draft, 0, JSON.stringify({ text: "theirs" }), U.stephen, rid()]);
+    await rpc("save_draft", [project, draft, 0, JSON.stringify({ text: "stale" }), U.demo, rid()]);
+    const conv = (await db.query<{ id: string }>(`select id from conversations where project_id = $1`, [project])).rows[0].id;
+    await rpc("propose", [conv, 0, JSON.stringify({ text: "proposal" }), "manual", U.demo, rid()]);
+
+    const of = async (actor: string, kind: string, pkgTitle: string | null) => (await here(actor))!.waiting.filter((w) => w.kind === kind && w.package === pkgTitle);
+    const one = async (actor: string, kind: string, pkgTitle: string | null) => { const xs = await of(actor, kind, pkgTitle); expect(xs, `${kind} on ${pkgTitle}`).toHaveLength(1); return xs[0]; };
+    expect(await one(R, "assess", "Assess values")).toMatchObject({ subject: "Assess delivery — version 1", detail: "1 of 1 criteria not assessed" });
+    expect(await one(R, "proof", "Assess values")).toMatchObject({ subject: "Assess delivery — version 1", detail: `clean-regeneration run ${run.slice(0, 8)} for deadbeef` });
+    expect(await one(U.demo, "assessment", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: "AC-66: satisfied — checked" });
+    expect(await one(U.demo, "finding", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: expect.stringMatching(/^F-1, non-blocking, \w+: values finding$/) });
+    expect(await one(U.stephen, "accept", "Accept values")).toMatchObject({ subject: "Accept delivery — version 1", detail: null });
+    expect(await one(R, "delivery_review_needed", "Delivery review values")).toMatchObject({ subject: "Reviewed delivery — version 1", detail: "the project approver contributed to it" });
+    expect(await one(U.demo, "review_needed", "Review values")).toMatchObject({ subject: "Review values — revision #1", detail: "the project approver contributed to it" });
+    expect(await one(U.stephen, "review_recorded", "Queue values")).toMatchObject({ subject: "Queue values — revision #1", detail: "by evidence.synthetic@example.test, blocking findings: 0" });
+    expect(await one(U.stephen, "blocked", "Blocked review values")).toMatchObject({ subject: "Blocked review values — revision #1",
+      detail: "1 unresolved blocking finding; the raiser or you resolve each" });
+    expect(await one(U.stephen, "paused", "Paused values")).toMatchObject({ subject: "Paused values", detail: null });
+    expect(await one(U.demo, "conflict", null)).toMatchObject({ subject: "Conflict values", detail: null });
+    expect(await one(U.demo, "proposal", null)).toMatchObject({ subject: "Values draft", detail: "proposed" });
+    // every kind of src/ui/steps.ts QUEUE_KINDS is now seeded here, deliver below
+    const seen = new Set([...(await here(U.stephen))!.waiting, ...(await here(U.demo))!.waiting, ...(await here(R))!.waiting].map((w) => w.kind));
+    expect([...seen, "admission", "deliver"].sort()).toEqual(Object.keys(QUEUE_KINDS).sort());
   });
 });
 

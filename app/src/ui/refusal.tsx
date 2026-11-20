@@ -8,13 +8,13 @@ import type { Resp } from "@/ui/outcomes";
  *  only when the server gave no message, and what to do. */
 const SENTENCE: Record<string, [string, string]> = {
   UNAUTHENTICATED: ["Your session has ended", "sign in again and repeat the action"],
-  FORBIDDEN: ["Your role does not allow this here", "ask the project's approver or your organization admin if you need it"],
+  FORBIDDEN: ["Your role does not allow this here", "ask the project's approver or your organization owner if you need it"],
   NOT_FOUND: ["The record was not found or you cannot see it", "reload the page and check the link"],
   CONFLICT: ["This clashes with the record's current state or a process rule", "reload the page, check what changed and try again"],
   STALE: ["The record changed since you opened it", "reload the page and act on the current version"],
   UNPROCESSABLE: ["Something entered was not accepted", "check the fields (the details say which) and try again"],
   UNAVAILABLE: ["The service is not available right now, for example during maintenance", "try again later"],
-  INTERNAL: ["Something went wrong on the server", "try again, and tell your organization admin if it keeps happening"],
+  INTERNAL: ["Something went wrong on the server", "try again, and tell your organization owner if it keeps happening"],
 };
 /** What to do after a server message, where it differs: a 422 at a gate is rarely about entered fields; a 403 reason names the
  *  role that may act, often not the approver or the admin. */
@@ -23,7 +23,7 @@ const AFTER_MESSAGE: Record<string, string> = { UNPROCESSABLE: "deal with what i
  *  ";"-separated clauses starts with an imperative of this list, or when it says who acts on each ("… resolves each"). Every
  *  database refusal whose clause starts with one of these verbs is a remedy (checked against the schema snapshot). */
 const REMEDY = /(?:^|;\s*)(?:ask|bind|cancel|check|dry-run|hand off|name|record|reload|re-probe|sign in|try|wait)\b|\b(?:resolves|acknowledges) each\b/i;
-const FALLBACK: [string, string] = ["The request was refused", "try again, or ask your organization admin"];
+const FALLBACK: [string, string] = ["The request was refused", "try again, or ask your organization owner"];
 const BY_STATUS: Record<number, string> = { 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 412: "STALE", 422: "UNPROCESSABLE", 503: "UNAVAILABLE", 500: "INTERNAL" };
 const str = (d: unknown, k: string): string | undefined =>
   d && typeof d === "object" && typeof (d as Record<string, unknown>)[k] === "string" ? (d as Record<string, string>)[k] : undefined;

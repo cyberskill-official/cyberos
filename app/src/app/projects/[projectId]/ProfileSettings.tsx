@@ -13,7 +13,7 @@ export function ProfileSettings({ projectId, profiles, isApprover }: { projectId
     <Panel title="AI profiles">
       {profiles.length === 0 ? <p>No AI profile is enabled in this installation; AI assistance is off and manual work is unaffected.</p> : (
         <ul>{profiles.map((p) => <li key={p.id}>
-          <strong>{p.name}</strong> <small>({p.runtime}, {p.model_id})</small>: {p.is_default ? "default" : p.selected ? "selected" : "not selected"}{!p.enabled && " — disabled by the organization admin, so requests are refused until you choose another default"}
+          <strong>{p.name}</strong> <small>({p.runtime}, {p.model_id})</small>: {p.is_default ? "default" : p.selected ? "selected" : "not selected"}{!p.enabled && " — disabled by the organization owner, so requests are refused until you choose another default"}
           {isApprover && <>{" "}
             {p.enabled && !p.selected && <button disabled={busy} onClick={() => void save(p, true, false)}>Select {p.name}</button>}{" "}
             {p.enabled && !p.is_default && <button disabled={busy} onClick={() => void save(p, true, true)}>Make default</button>}{" "}

@@ -22,6 +22,10 @@ describe("export shows scope, completeness and missing objects (audit4-F060)", (
     expect(html).toContain(MISSING);
     expect(html).toContain("https://github.com/x/y");
     expect(html).toContain(EXPORT_WARNING);
+    // identifiers and fingerprints render, folded (F-UX-04, AC-70)
+    expect(html).toContain('<details class="app-inline-block"><summary>export record</summary><code>e1</code></details>');
+    expect(html).toContain('<summary>as listed in the manifest</summary><code>revisionId: r1; taskIds: T-1</code>');
+    expect(html).toMatch(new RegExp(`<details><summary>Missing objects: 1 [^<]*</summary><ul><li><code>${MISSING}</code>`));
   });
   it("a complete export says so and lists no missing object", () => {
     const html = renderToStaticMarkup(ExportSummary({ manifest: { ...manifest, attachments: [], completeness: { complete: true, missing: [], externalOnly: [] } }, exportId: "e2" }));

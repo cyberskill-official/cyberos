@@ -57,7 +57,7 @@ export function gate2Refusal(r: Resp, cited: string, current: string | null): Ga
   if (r?.status === 412) return { kind: "stale", message: field(r.data, "message") ?? "the subject changed", cited, current };
   if (r?.status === 409) {
     const d = r.data;
-    return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by ${field(d, "actor_id") ?? "the approver"} at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
+    return { kind: "decided", message: `Already decided: ${field(d, "verdict") ?? "decided"} by the project approver at ${field(d, "decided_at") ?? "an earlier time"}. Retries manufacture nothing.` };
   }
   return { kind: "message", message: refusal(r, "Not accepted: ") };
 }

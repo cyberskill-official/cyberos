@@ -63,6 +63,13 @@ describe("stages (AC-69)", () => {
     expect(stageOf({ ...next, authorization: "active", delivery: dl("r1", { blockedOnSubmitter: true }) }).stage).toBe("work");
     expect(stageOf({ ...next, authorization: "paused", delivery: dl("r1", { accepted: true }) }).stage).toBe("paused");
   });
+  it("a sibling revision left ready but out of date decides no stage once another is approved (F-UX-03)", () => {
+    const stale = { ...rev(2, "ready"), out_of_date: true };
+    const base = { revisions: [rev(1, "superseded"), stale, rev(3, "approved")], currentApproved: "r3", authorization: "active" };
+    expect(stageOf({ ...base, delivery: null }).stage).toBe("work");
+    expect(stageOf({ ...base, delivery: { ...dl("r3"), accepted: true } }).stage).toBe("accepted");
+    expect(stageOf({ revisions: [{ ...rev(1, "draft"), out_of_date: true }], currentApproved: null, authorization: "active", delivery: null }).stage).toBe("no-revision");
+  });
   it("the link goes to the viewer who takes the next step, and to nobody once accepted", () => {
     const member = { member: true, approver: false, evidenceReviewer: false, submitter: false };
     const approver = { member: true, approver: true, evidenceReviewer: false, submitter: false };

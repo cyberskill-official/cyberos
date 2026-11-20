@@ -38,7 +38,7 @@ function GeneratedScopeInfo({ gs, decided, outputRef }: { gs: GeneratedScopeCont
       <div><strong>Generated scope</strong> — coverage inventory version {sha(gs.coverage_version)}; generated units: {gs.generated_units.length === 0 ? <em>none</em> : gs.generated_units.map((u) => <code key={u}>{u} </code>)}</div>
       {decided ? <div>Decision recorded generated scope as <strong>{decided.condition === "not_applicable" ? "not applicable" : decided.condition === "proof" ? "applicable — proved" : "applicable — evidence sufficiency overridden"}</strong>{" "}
           against inventory {sha(decided.coverage_version)}; changed units: {decided.changed_units.join(", ")}
-          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</>}
+          {decided.applies && <> · generated: {decided.generated_changes.join(", ")} · <details className="app-inline-block"><summary>manifest and run</summary><code>manifest {decided.contract_id ?? "—"} · run {decided.run_manifest_id ?? "—"}</code></details></>}
           {decided.overridden_conditions.length > 0 && <> · overridden: <Plain text={decided.overridden_conditions.join("; ")} /></>}</div>
         : <p><em>Delivery acceptance (Gate 2) is refused unless the decision states the units this delivery changes against this inventory version. When any of them is generated scope,
           it needs the revision&apos;s generation contract and a regeneration run for the exact output <code>{outputRef}</code> that produced every changed generated unit,
@@ -79,11 +79,15 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
   // nothing blocks (ReviewActions); the submitter's new version when the stage waits on it
   const nextAssessment = (s: Sub) => (v.is_evidence_reviewer && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
-  const primaryCriterion = (s: Sub) => (s === latest ? nextAssessment(s) : null);
-  const primaryProof = (s: Sub) => (s === latest && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
+  // the submitter's new version, when the stage waits on it, is the one primary: a submitter who is also the evidence reviewer
+  // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
+  const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
+  const primaryProof = (s: Sub) => (s === latest && !newVersionPrimary && decidableOf(s) && !nextAssessment(s) ? s.named_runs.find((r) => r.can_prove && !r.proof)?.id ?? null : null);
   const st = await loadPackageStage(packageId);
   // only the delivery the stage is about (the package's latest) asks for a new version (review M1)
   const newVersionPrimary = !!st && st.stage.stage === "new-version" && st.facts.delivery?.id === deliveryId && v.can_add_version;
+  const needsReviewOf = (s: Sub) => s.approver_contributed && !v.is_approver && !s.review_present && !s.decision;
+  const reviewPrimary = (s: Sub) => s === latest && needsReviewOf(s) && !newVersionPrimary && !primaryCriterion(s) && !primaryProof(s);
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
@@ -121,7 +125,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           <h3>Decision</h3>
           <ReviewActions deliveryId={deliveryId} submissionId={s.id} submissionSha={s.content_sha256} outputRef={s.output_ref} criteria={s.criteria} findings={s.findings.filter((f) => f.can_resolve).map((f) => ({ id: f.id, code: f.code, status: f.status }))}
             isApprover={v.is_approver} canAccept={v.is_approver && decidable}
-            needsReview={s.approver_contributed && !v.is_approver && !s.review_present && !s.decision} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
+            needsReview={needsReviewOf(s)} reviewPrimary={reviewPrimary(s)} blockers={s.acceptance_blockers} scopeBlockers={s.scope_blockers}
             projectId={v.delivery.project_id} isGod={v.is_god && decidable} overrideRules={v.override_rules}
             reviewRequired={s.approver_contributed && !s.review_present} overrides={s.overrides.filter((o) => o.subject_sha256 === s.content_sha256)}
             generatedScope={s.generated_scope} attributed={s.declarations.some((d) => d.role === "contributor")} />
