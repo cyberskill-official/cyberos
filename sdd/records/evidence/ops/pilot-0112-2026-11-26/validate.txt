@@ -1,0 +1,3 @@
+GUARD PASSED: HEAD 560d987c64cb6f2e1382f1f944129bc045dbbb7b; app clean; pilot fyqovubdjxlukxogjwoj via aws-0-ap-southeast-1.pooler.supabase.com
+TLS verify-full; pinned CA 700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7
+60f5b9e7f78111e131960801cde8e994b938054fd824d4e5fd060fface3c6dc6  0112_home_queue_values.sql

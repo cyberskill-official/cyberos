@@ -1,9 +1,9 @@
 ---
 id: TASKS-SDD-001
 title: SDD first usable GUI — bounded tasks
-version: 0.17
+version: 0.18
 approval: derived, never written here — the Gate 1 verdict (or adoption entry) in sdd/records/decisions.md says whether this exact revision governs and for which scope; run sdd/tools/status.py. This header is written before hashing and does not change afterwards (C-13; REC-AUDIT-001 F-2)
-derives_from: SPEC-SDD-001 v0.12; PLAN-SDD-001 v0.17; BASELINE-SDD-001 v0.3 accepted subject sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165), extending v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
+derives_from: SPEC-SDD-001 v0.13; PLAN-SDD-001 v0.18; BASELINE-SDD-001 v0.3 accepted subject sha256 aef1219ae3754f4b5645af981777220399b8783140db2fc0473ebd64c3ad53da (DEC-165), extending v0.2 sha256 2618e24b4ab7f2b22520f403989afb3c1e3523442968669826af587f264747ba (DEC-046)
 owner: Stephen Cheng
 ---
 
@@ -40,6 +40,7 @@ owner: Stephen Cheng
 | v0.16 package: the seven REC-AUDIT-005 findings on which spec v0.9 was silent and nothing else; REQ-AI-13, REQ-J02-07 and REQ-J05-08 state Stephen's answers (DEC-251 to DEC-253), REQ-SRC-08, REQ-SRC-09, REQ-J05-09 and REQ-AI-14 the audit's decisions; AC-57 to AC-63 each testable and mapped to a task of §24 with its deciding check and planned files and to a row 57 to 63 of plan §6; no requirement, criterion or task of an earlier revision reworded: REQ-J05-08 refines the queue item of REQ-J01-05 and AC-47 (its condition and its link), REQ-J02-07 narrows "proposals not yet applied" of REQ-J01-04, REQ-J05-09 adds to REQ-J05-04 | DEC-250 to DEC-253; REC-AUDIT-005 sections 1, 2; C-33 gap path | revision-v0.16.md; RV16 |
 | v0.17 package: the owner role after the first owner and nothing else; REQ-DIST-14 states DEC-261 and DEC-262, REQ-DIST-15 states DEC-263 and names itself the one exception to the baseline's proposed-mechanism sentence on later owners, with spec §16 saying why a revision may carry it and the open item for the next baseline revision; one sentence of REQ-DIST-07 restated to name both, no other requirement, criterion or task of an earlier revision reworded; the analyst's own choices listed in spec §16; AC-64 and AC-65 each testable and mapped to a task of §25 with its deciding check and planned files and to rows 64 and 65 of plan §6 | DEC-259 to DEC-263; REC-AUDIT-005 db-gates-1#11; C-33 change path | revision-v0.17.md; RV17 |
 | v0.20 package: the UX round and nothing else; REQ-UI-06 states DEC-281 (2) (arrangement and wording, no change of behaviour, permission or record), REQ-J01-06, REQ-J01-07, REQ-UI-03 to REQ-UI-05 and REQ-UI-07 are the proposed means; AC-66 to AC-72 each mapped to a row of plan §6 and a task of §26 with its deciding check and planned files; no existing requirement, criterion or task restated; the design-system version named by a decision row, not by the package | DEC-281, DEC-239 | spec v0.12 §3, §13, §15; plan v0.17 §6, §16; §26 |
+| v0.21 package: restatements only, nothing added or removed beyond the recorded decisions; spec debt DEC-293 stated in plan §16 (the default look at major 3, the identity by name only) and DEC-295 in spec AC-71 and plan §6 row 71 (the export constant follows the newest migration), so `spec-debt-DEC-293` and `spec-debt-DEC-295` are resolved before the verdict | DEC-293, DEC-295 | spec v0.13 §15 AC-71; plan v0.18 §6 row 71, §16 |
 
 ## 2. SDD-BOOT-01 — bootstrap records and custody (before first Gate 1)
 
