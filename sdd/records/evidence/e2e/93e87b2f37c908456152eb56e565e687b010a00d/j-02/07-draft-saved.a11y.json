@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "draft-saved",
+  "screenshot": "07-draft-saved.png",
+  "url": "http://127.0.0.1:3100/projects/f57d29d5-54b6-48c7-b112-4b46974285ba/drafts/64efa0f4-c7b4-4db2-9c18-8be9d7d0d557",
+  "at": "2026-11-26T12:50:06.044Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "save draft",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Save",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/Saved as version \\d+/",
+      "inLiveRegion": true
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "adapter-incompatible",
+  "screenshot": "01-adapter-incompatible.png",
+  "url": "http://127.0.0.1:3100/projects/9c3117d0-f9f2-4b48-853a-9d080b295b81?tab=people",
+  "at": "2026-11-26T12:50:55.117Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "enable an incompatible adapter",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Save declaration (new settings version)",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "/incompatible: projections stay disabled/",
+      "inLiveRegion": true
+    }
+  ]
+}

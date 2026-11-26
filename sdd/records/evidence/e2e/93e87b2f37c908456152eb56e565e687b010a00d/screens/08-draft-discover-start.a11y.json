@@ -1,0 +1,29 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "draft-discover-start",
+  "screenshot": "08-draft-discover-start.png",
+  "url": "http://127.0.0.1:3100/projects/1bdfa661-0f31-4dcf-bce2-5730bb5fd2b7/drafts/b2a09d8e-d6be-4e40-b8d6-792df2634756?tab=discover",
+  "at": "2026-11-26T12:50:30.971Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 3,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [],
+  "announcements": []
+}

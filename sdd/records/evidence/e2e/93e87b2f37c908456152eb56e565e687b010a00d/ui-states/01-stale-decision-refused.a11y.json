@@ -1,0 +1,43 @@
+{
+  "task": "T-QUAL01-06",
+  "state": "stale-decision-refused",
+  "screenshot": "01-stale-decision-refused.png",
+  "url": "http://127.0.0.1:3100/projects/3094a332-8140-4f1c-bdcb-7ca8b043fb2a/packages/e7c3e9be-6a5c-42e0-b1d9-f6b4adfd5171/revisions/d08874b6-eb10-45ce-bb7d-4254b6086e4e",
+  "at": "2026-11-26T12:50:47.311Z",
+  "axe": {
+    "version": "4.14.0",
+    "rules": [
+      "label",
+      "select-name",
+      "button-name",
+      "input-button-name",
+      "aria-input-field-name",
+      "aria-toggle-field-name",
+      "aria-command-name",
+      "color-contrast",
+      "programmatic-label"
+    ],
+    "passes": 4,
+    "violations": [],
+    "contrastUndetermined": 0
+  },
+  "liveRegions": {
+    "unannounced": []
+  },
+  "focus": [
+    {
+      "action": "approve a stale subject",
+      "settled": true,
+      "expected": "trigger",
+      "got": "trigger",
+      "active": "<button> Approve this plan 9e97ab9ec48b… (Gate 1)",
+      "ok": true
+    }
+  ],
+  "announcements": [
+    {
+      "text": "Not approved: your view is out of date (see below).",
+      "inLiveRegion": true
+    }
+  ]
+}
