@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DraftContent, SaveResult } from "@/domain/drafts";
 import { api, rid } from "@/ui/api";
 import { useActionStatus } from "@/ui/announce";
@@ -38,7 +38,8 @@ export function DraftEditor({ projectId, draftId, initialVersion, initialContent
   const [continued, setContinued] = useState(false);
   // while a conflict is open or its reconciling save is still to make, the editor holds the one primary act (F-UX-08)
   const { setHolds } = useEditorHolds();
-  useEffect(() => { setHolds(!!conflict || continued); }, [conflict, continued, setHolds]);
+  // before paint, so a conflict met while editing never shows beside a second primary (review L1)
+  useLayoutEffect(() => { setHolds(!!conflict || continued); }, [conflict, continued, setHolds]);
   const s = useActionStatus();
   const key = unsavedKey(draftId);
   // busy while a save is in flight (a double click saved twice on one version and reported the user's own save as a conflict);

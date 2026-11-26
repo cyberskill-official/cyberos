@@ -28,9 +28,9 @@ describe("the Write tab's one primary act through a save conflict (F-UX-08)", ()
   it("the editor and the package control both read it, sharing whether the editor holds the act", () => {
     const editor = read("DraftEditor.tsx"); const actions = read("DraftActions.tsx"); const page = read("page.tsx");
     expect(editor).toMatch(/draftPrimary\(\{ hasContent: !primary, conflict: !!conflict, continued \}\) === "save"/);
-    expect(editor).toMatch(/setHolds\(!!conflict \|\| continued\)/);
+    expect(editor).toMatch(/useLayoutEffect\(\(\) => \{ setHolds\(!!conflict \|\| continued\); \}/);   // before paint
     expect(editor).toMatch(/setConflict\(null\); setContinued\(false\); s\.say\(`Saved as version/);   // the save ends the hold
-    expect(actions).toMatch(/primary && draftPrimary\(\{ hasContent: true, conflict: holds, continued: false \}\) === "package"/);
+    expect(actions).toMatch(/primary && !holds \? PRIMARY/);   // Make a package yields while the editor holds the act
     expect(page).toMatch(/<DraftPrimary initial=\{!!draft\.conflict\}>[\s\S]*<DraftEditor[\s\S]*<MakePackage[\s\S]*<\/DraftPrimary>/);
   });
 });

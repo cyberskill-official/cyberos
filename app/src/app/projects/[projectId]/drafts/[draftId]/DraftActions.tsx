@@ -41,7 +41,7 @@ export function MakePackage({ projectId, draftId, primary = false }: { projectId
   return (
     <div>
       <p><label>Package title <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New package title" /></label>{" "}
-        <button {...(primary && draftPrimary({ hasContent: true, conflict: holds, continued: false }) === "package" ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title } },
+        <button {...(primary && !holds ? PRIMARY : {})} disabled={busy || !title.trim()} onClick={() => void run({ url: `/api/v1/projects/${projectId}/packages`, body: { title } },
           `Package "${title}" created; its first revision is filled from this draft.`,
           { refresh: false, onOk: (r) => router.push(`/projects/${projectId}/packages/${r.data.package_id as string}?fromDraft=${draftId}#new-revision`) })}>Make a package from this draft</button></p>
       {region}
