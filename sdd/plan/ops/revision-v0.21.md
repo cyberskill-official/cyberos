@@ -48,3 +48,21 @@ takes the next ones (spec v0.14, plan v0.19, tasks v0.19), its criteria from AC-
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited;
 that is expected for a package candidate.
+
+## 4. Package candidate 1 (2026-11-27)
+
+Commit `e9e154cd5c556e6d883637bb8ac6ddf5a7bad73e` on `rev/v0.21-2026-11-27`, from `records/ux01-gate2` 2ff2d5636
+(which carries `impl/first-wave` 560d987c and its read-backs). Subject SHA-256 at that commit
+(`git show <commit>:<path> | shasum -a 256`):
+
+| File | SHA-256 |
+|---|---|
+| `sdd/specs/sdd-first-gui/spec.md` (v0.13) | `a3de28de356e164b65be3ac0caa31e4345149240e6aafb20b1ca96f6154728b5` |
+| `sdd/plan/plan.md` (v0.18) | `f822cc68e4bb7cee787913f9b5bc58711375cdd2c2f4a1fecbf94642bce58db6` |
+| `sdd/tasks/tasks.md` (v0.18) | `214e2ac0f6bfd68be37ebb725a365fe7dafc6ed55e2a5315653996cd80213c2f` |
+| `sdd/constitution.md` (unchanged) | `495add14399ef478eea8f271496dc5f2d19717903ea11087605935df036d1453` |
+| `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
+
+The diff against 2ff2d5636 on the three files is nine lines: the three version lines, the two `derives_from` lines,
+spec AC-71, plan §6 row 71, plan §16's design-system sentence, and the new tasks §1 row. No agent pre-review round was
+run on this candidate.
