@@ -42,7 +42,7 @@ export const slotAad = (s: SlotIdentity) =>
 export type Sealed = { ciphertext: string; nonce: string };
 export function seal(plain: string, s: SlotIdentity, kek: Buffer): Sealed {
   const nonce = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", kek, nonce);
+  const c = createCipheriv("aes-256-gcm", kek, nonce, { authTagLength: 16 });
   c.setAAD(slotAad(s));
   const body = Buffer.concat([c.update(plain, "utf8"), c.final(), c.getAuthTag()]);
   return { ciphertext: body.toString("base64"), nonce: nonce.toString("base64") };
@@ -52,7 +52,7 @@ export function unseal(sealed: Sealed, s: SlotIdentity, kek: Buffer): string | n
   try {
     const body = Buffer.from(sealed.ciphertext, "base64"), nonce = Buffer.from(sealed.nonce, "base64");
     if (nonce.length !== 12 || body.length < 17) return null;
-    const d = createDecipheriv("aes-256-gcm", kek, nonce);
+    const d = createDecipheriv("aes-256-gcm", kek, nonce, { authTagLength: 16 });
     d.setAAD(slotAad(s));
     d.setAuthTag(body.subarray(body.length - 16));
     return Buffer.concat([d.update(body.subarray(0, body.length - 16)), d.final()]).toString("utf8");
