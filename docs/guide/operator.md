@@ -436,8 +436,11 @@ confirmation is recorded with the profile.
 **Cloud profiles and AI keys.** A profile is local (a member's paired workstation runs the model) or cloud: the application's
 server sends the request to the provider's own endpoint, with a provider key. The administrator adds a cloud profile under
 Organization → AI → AI profiles with its evaluation record, its adapter (Anthropic's Messages API is the one this release ships),
-the HTTPS endpoint on that provider's host and the model; it starts disabled, and enabling it shows the conditions above first.
-An endpoint that is not HTTPS or not on the adapter's host is refused. Each cloud profile draws its key from the organization's
+the HTTPS endpoint on that provider's host, the model and its estimated cost per request in USD, above zero; it starts disabled,
+and enabling it shows the conditions above first. An endpoint that is not HTTPS or not on the adapter's host is refused, and so
+is a cloud profile without an estimate (DEC-318). Each request on the organization's key reserves that estimate against the shared
+allowance and is refused when the allowance cannot cover it, so set the estimate at or above what one request costs with that model.
+Each cloud profile draws its key from the organization's
 key, which only the administrator saves, replaces or removes under Organization → AI → AI keys, or, where the administrator
 allows it for that profile, from a member's own key, which each member saves on their own screen, My AI keys. Before allowing
 member keys the administrator reads and confirms the statement shown there: the organization does not check the training and

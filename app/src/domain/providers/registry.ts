@@ -19,8 +19,9 @@ export const ADAPTER_NAMES = Object.keys(ADAPTERS) as AdapterName[];
 export const adapterOf = (name: unknown): CloudAdapter | null =>
   typeof name === "string" && Object.hasOwn(ADAPTERS, name) ? ADAPTERS[name as AdapterName] : null;
 
-/** Why a cloud profile's adapter and endpoint are refused, declared once; add_catalog_profile (0114) raises the same codes. */
-export const CLOUD_PROFILE_REFUSALS = ["adapter_unknown", "endpoint_not_https", "endpoint_wrong_host"] as const;
+/** Why a cloud profile's adapter, endpoint or estimate is refused, declared once; add_catalog_profile (0114, 0121) raises the same
+ *  codes. estimate_required: no estimated cost per request above zero (DEC-318). */
+export const CLOUD_PROFILE_REFUSALS = ["adapter_unknown", "endpoint_not_https", "endpoint_wrong_host", "estimate_required"] as const;
 export type CloudProfileRefusal = (typeof CLOUD_PROFILE_REFUSALS)[number];
 
 /** null when the endpoint is https:// on the adapter's host exactly (no user information, no port), the rule the database's
