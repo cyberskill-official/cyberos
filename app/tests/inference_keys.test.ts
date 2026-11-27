@@ -30,7 +30,7 @@ async function person() {
   return id;
 }
 async function cloud() {
-  const id = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint) values ($1, 'cloud:anthropic', 'cloud', 'm', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages') returning id`, [`c-${randomUUID()}`])).rows[0].id;
+  const id = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd) values ($1, 'cloud:anthropic', 'cloud', 'm', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`, [`c-${randomUUID()}`])).rows[0].id;
   await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [state.project, id, U.stephen]);
   await rpc("set_member_keys", [id, true, (await q<{ s: string }>(`select encode(sha256(convert_to(member_keys_statement(), 'UTF8')), 'hex') as s`)).rows[0].s, U.stephen, randomUUID()]);
   return id;
@@ -47,6 +47,7 @@ const reservation = async (id: string) => (await q<{ status: string }>(`select s
 
 beforeAll(async () => {
   await boot();
+  await q(`update org_policy set cap_usd = 1000 where id = 1`);   // room under the shared cap for the organization-key jobs below (DEC-318: a cloud profile is paid)
   draft = (await rpc("create_draft", [state.project, "D", U.demo, randomUUID()])).draft_id;
   await rpc("save_draft", [state.project, draft, 0, JSON.stringify({ title: "Draft", intent: "v1", answered_questions: [] }), U.demo, randomUUID()]);
 });
