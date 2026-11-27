@@ -22,7 +22,7 @@ baselines do not change.
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.14; derives from baseline v0.4 (extending v0.3, v0.2); constitution line v0.9 (DEC-285); custody tag baseline-v0.4-accepted. §1 REQ-SCOPE-06. §2 two matrix rows (keys). §5 one state row (provider key). §6 one operations row (key actions). §10 one qualifying sentence appended to REQ-AI-01 and one to REQ-AI-07. §15 AC-73 to AC-76; a block with AC-KEY-01 to 04 and AC-APP-01 to 03 in the baseline's text. §16 two "Decided for SPEC v0.14" paragraphs (the baseline; Stephen's answers, DEC-300). §17 one traceability row. New §19 REQ-KEY-01…12. New §20 REQ-APP-01…08 | D-036, D-037; DEC-284, DEC-287, DEC-288, DEC-289, DEC-300 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.14; derives from baseline v0.4 (extending v0.3, v0.2); constitution line v0.9 (DEC-285); custody tag baseline-v0.4-accepted. §1 REQ-SCOPE-06. §2 three matrix rows (keys, admission end). §13 REQ-UI-03 (1) names the My AI keys link; REQ-UI-04's table gains the `/keys` row. §5 one state row (provider key). §6 one operations row (key actions). §10 one qualifying sentence appended to REQ-AI-01 and one to REQ-AI-07. §15 AC-73 to AC-76; a block with AC-KEY-01 to 04 and AC-APP-01 to 03 in the baseline's text. §16 two "Decided for SPEC v0.14" paragraphs (the baseline; Stephen's answers, DEC-300). §17 one traceability row. New §19 REQ-KEY-01…12. New §20 REQ-APP-01…08 | D-036, D-037; DEC-284, DEC-287, DEC-288, DEC-289, DEC-300 |
 | `sdd/plan/plan.md` | version 0.19 (derives from spec v0.14 and baseline v0.4; constitution v0.9). §2 two rows (ADR-010, ADR-011). §6 rows KEY-01 to KEY-04, 73 to 75, APP-01 to APP-03, 76 and their note. New §17 (keys) and §18 (shells): what each adds, order, state rule, environments and what needs Stephen's own authorization, residual risks R-18 to R-21 | D-036, D-037; DEC-248 |
 | `sdd/plan/adr/ADR-010-provider-keys.md` | new, proposed: key slots and history, AES-256-GCM under a key-encryption key outside the database, saving and showing, use and rechecks, the server's cloud requests, the never-copied rules and their scan, admission end and S's removal | D-036; R-19, R-21 |
 | `sdd/plan/adr/ADR-011-application-shells.md` | new, proposed: one SwiftUI project, address rules, navigation limited to the entered origin, the sign-in hand-over through the system browser, data clearing, entitlements, tests and builds | D-037; R-18, R-20 |
@@ -63,6 +63,9 @@ Additive except these, each because D-036 or D-037 makes the old text incomplete
   v0.4 appended one to D-019; nothing is removed.
 - **REQ-AI-07** says an unbounded paid request is not started if its charge cannot be covered. Under D-036 a
   member-key request reserves nothing against the cap. One sentence is appended, as baseline v0.4 did to D-023.
+- **REQ-UI-03 (1) and REQ-UI-04.** REQ-KEY-03 adds a personal screen and a frame link, which the frame and the screen
+  list of the UX round did not have. REQ-UI-03 (1) gains "and, while member keys are allowed, My AI keys"; REQ-UI-04's
+  table gains the row My AI keys (`/keys`). No other word of either changes.
 - **Headers.** The spec and plan cite baseline v0.4 (it governs where it differs from v0.3) and constitution v0.9,
   adopted by DEC-285, which revisions v0.20 and v0.21 left at v0.8 (revision v0.20 §7 item 11). The tasks header
   cites baseline v0.4.
@@ -136,7 +139,10 @@ declares; a shell showing the same GUI connects there too.
 - **B** Route uploads and attachment downloads through the application's own origin so the shell talks only to it.
   Literal fit, but every attachment passes through the hosting functions and their request-size limit, a change for
   the browser as well.
-- **Recommendation: A**, stated in REQ-APP-04 and plan row APP-02, with the capture naming each host. Depends on it:
+- **Recommendation: A**, stated in REQ-APP-04 and plan row APP-02: the capture is judged against the entered origin,
+  the origins in the `connect-src` of the installation's content security policy header read during the capture, and
+  Google's sign-in hosts, each listed; operating-system service traffic not started by the shell or its pages is listed
+  separately and excluded; any other host fails. Depends on it:
   REQ-APP-04, AC-APP-02's deciding test, T-APPS01-05.
 - **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
@@ -162,9 +168,11 @@ declares; a shell showing the same GUI connects there too.
 Each is in the package as written. Approving Gate 1 accepts them; any can be changed before it.
 
 1. **Encryption** (ADR-010 point 2): AES-256-GCM in the application under a key-encryption key in the hosting secret
-   store, not Supabase Vault, so neither the database nor the hosting store alone yields a key. Costs a new required
-   configuration value, and a restore brings back no key.
-2. **Recovery exports carry no key** (REQ-KEY-08): the strict reading of "never part of an export… archive"; after a
+   store, not Supabase Vault, so neither the database nor the hosting store alone yields a key. Costs a new optional
+   configuration value (key actions answer unavailable until it is set), and a restore brings back no key.
+2. **Recovery exports carry no key** (REQ-KEY-08): the strict reading of "never part of an export… archive". One
+   declared list leaves the key table out of `export_snapshot()`, the installer's backup and the restore's comparison;
+   after a restore from a platform backup the procedure deletes every key row before the application serves; after any
    restore every key is saved again.
 3. **The member's screen** is a screen of its own, My AI keys (`/keys`), not a tab of a project or of My workstation:
    a key belongs to a person and a profile, not a project. Revision v0.20 §8 had placed key screens on the AI tab and
@@ -178,15 +186,39 @@ Each is in the package as written. Approving Gate 1 accepts them; any can be cha
    workstation and cloud requests.
 8. **Sign-in hand-over** (ADR-011 point 4): a single-use, 60-second code bound to a verifier, exchanged in the web view
    for a new session; the sign-in left in the system browser is ended.
-9. **Data clearing** at start and background, everything at sign-out (REQ-APP-05), plus `no-store` on signed-in pages,
+9. **Data clearing**: caches at start and background; local and session storage, which keep unsaved draft text
+   (REQ-J02-04), at sign-out, address change and a start with no session; everything at sign-out (REQ-APP-05), plus `no-store` on signed-in pages,
    which also changes what browsers cache.
 10. **Platforms and tools**: iOS 17 and macOS 14 or later; Swift and Apple frameworks only; tests on Stephen's Mac,
     no CI macOS runner without his authorization; tags `apps-v<semver>`; callback scheme `cyberos-sdd`.
 11. **Criteria added** (AC-73 to AC-76) beside the baseline's seven, so that states, authority, the cloud route and the
     shell's limits each have a deciding test.
-12. **T-KEYS01-09 and T-APPS01-06/-07** are manual tasks; the first is outside SDD-KEYS-01's Gate 2.
+12. **T-KEYS01-09 and T-APPS01-06/-07** are manual tasks; the first is outside SDD-KEYS-01's Gate 2 and runs on the
+    preview only.
+13. **What the key screens show**: the baseline's "shows only that a key exists, its provider and when it was saved" is
+    read as excluding key material, so the screens also show the key's profile and state (REQ-KEY-03, REQ-KEY-04,
+    spec §16). Stephen accepts or strikes this at Gate 1.
+14. **Ending an admission** (REQ-KEY-09) also takes the person out of the admitted state, revokes a GOD holding and
+    paired devices, and ends queued requests, in the same change; the refusal for the only GOD holder stands as Q3 A
+    put it, its reason being that the last GOD holding is revoked by its own recorded act first.
+15. **Shell sign-in confirmation** (ADR-011 point 4): the code is issued only after a click on the installation's page
+    naming the account and the installation, so an application that registers the same scheme gets nothing unasked.
 
 ## 6. Conflicts and surprises found
+
+- **Constitution C-21 and C-23.** Constitution v0.9 C-21 ("no provider training on CyberSkill content; ordinary
+  external retention at most 30 days") and C-23 ("inference initially runs on individual workstations") are unchanged by
+  this revision. A member's own provider account cannot be checked against C-21, and a cloud profile is not a
+  workstation. On the stricter reading (the analyst's ruling), CyberSkill's own installation allows no member keys and
+  enables no cloud profile until a constitution revision amends both; the product capability serves every installation
+  and is tested on the preview (spec §16, plan §17, T-KEYS01-09). Follow-up in §10.
+- **The recovery export reads every table.** `export_snapshot()` (migration 0091) loops over every table of `public`,
+  the installer's backup fingerprints every table, and the restore requires the manifest's tables; the exclusion is
+  therefore made in the database function and shared by all three (ADR-010 point 6), not in `export.ts` alone.
+- **Unsaved draft text lives in session storage** (`DraftEditor.tsx`, REQ-J02-04), so the shell clears local and session
+  storage only at sign-out, address change and a start with no session (REQ-APP-05).
+- **Attachments open by a main-frame navigation** to the Supabase origin (`EvidenceLink.tsx`,
+  `window.location.assign`); the shell allows such a navigation only as a download (ADR-011 point 3).
 
 - **No cloud route exists.** All inference goes to a workstation (ADR-003). `profiles.route_class` admits `cloud`
   (migration 0005) but no code sends a cloud request, and `AddProfileForm` sends `routeClass: "local"` only. D-036 needed
@@ -255,3 +287,10 @@ carries the v0.21 package e9e154cd as approved by DEC-297). Subject SHA-256 at t
 | `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
 
 No agent pre-review round was run on this candidate.
+
+## 10. Follow-ups after this revision
+
+- **`constitution-c21-c23-cloud`** (owner analyst, opened by the analyst in the records): a constitution revision that
+  amends C-21 and C-23 for cloud profiles and member-supplied keys, adopted by Stephen (C-31), before CyberSkill's own
+  installation enables a cloud profile or allows member keys.
+- **The DEC-257 premise** (§6): a records line that the add-profile form exists for local profiles since T-PLAN03-09.
