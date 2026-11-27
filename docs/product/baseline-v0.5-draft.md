@@ -1,19 +1,19 @@
 ---
 id: BASELINE-SDD-001
 version: 0.5
-status: draft with open inputs U-23 to U-27; not for acceptance until Stephen answers them and the merged text is made
+status: draft with open inputs U-23 to U-28; not for acceptance until Stephen answers them and the merged text is made
 derives_from: v0.4 accepted subject sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (docs/product/baseline-v0.4.md, DEC-289)
-revision_scope: DEC-301 — the "first day" usability round before 1.0.0
+revision_scope: DEC-301 — the "first day" usability round before 1.0.0; DEC-305 — release names by year, month and build
 open_item: baseline-v05-first-day (DEC-301; owner Claude for the draft, Stephen for the answers and acceptance)
 owner: Stephen Cheng
 prepared: 2026-11-27 (Claude, analyst)
 merged_text: docs/product/baseline-v0.5.md (not made yet; made after the answers)
 ---
 
-# CyberOS Product Baseline v0.5 — first-day deltas (draft)
+# CyberOS Product Baseline v0.5 — first-day and release-name deltas (draft)
 
 **What this is.** v0.5 = accepted v0.4 plus the additive deltas below, the same pattern as v0.3 and v0.4. No sentence of
-v0.4 is removed. After Stephen answers U-23 to U-27, the merged full text is made in `docs/product/baseline-v0.5.md`,
+v0.4 is removed. After Stephen answers U-23 to U-28, the merged full text is made in `docs/product/baseline-v0.5.md`,
 with the byte count and SHA-256 of its subject in its header; Stephen accepts it by a statement naming that SHA-256.
 Accepting v0.5 is not Gate 1 and authorizes no implementation, provisioning, spending, release, push or deployment.
 
@@ -57,6 +57,10 @@ override stands in for every evidence blocker, missing assessments included (REQ
 This is a product rule, not CyberOS's constitution: CyberOS's own one-person mode (DEC-283) uses exactly these
 overrides. No screen says any of this before a person is blocked.
 
+- **H — DEC-305 (2026-11-27):** releases are no longer numbered major.minor.patch. A release is named by the year and
+  month it is published and a build number that only counts up, for example "2027 Jan build 1", written `2027.1.1`.
+  v0.4's D-035 says "semantic versions" and its support window counts "minor versions" (U-13 B), so both need a clause.
+
 ## 2. New decision rows (§2)
 
 | ID | Recorded choice | Boundary or trade-off |
@@ -67,8 +71,13 @@ overrides. No screen says any of this before a person is blocked.
 | D-041 | **In-app help**: a help page reached from every signed-in screen holds the glossary, the journey picture (the nine stages and who acts at each) and what each role does. It is built from the same declarations the screens use, and ships in the release | No link to repository documents and no CyberSkill value (D-028). The role guides and the umlimator picture stay repository documents |
 | D-042 | **Practice**: a way to see the whole journey without doing real work (U-24) | With U-24 A, an example shown read-only that is never a record. Any seeded data never holds an approval, acceptance or other decision (D-018) |
 | D-043 | **Small teams**: where S names an approver or evidence reviewer and on a project's People tab, the screen states which roles must be different people and, for a team too small for them, that each gate then needs a recorded GOD override; a blocked gate names who can clear it (U-26) | States the rules of D-006 and the spec's evidence-reviewer separation; changes neither. The v0.3 non-goal "any change to the gates" stands |
+| D-044 | **Release names**: a release is named by the year and month it is published and a build number, written as three whole numbers `YEAR.MONTH.BUILD` with no leading zero (`2027.1.1`, read "2027 Jan build 1"). The build number counts up by one with every release of that module and never restarts (DEC-305) | The name says when and in which order, not whether a release needs action; every release's notes say that in their first line. The three-number form is what packaging tools accept and sort. Each module (the SDD application, the kit, the shells) has its own counter (DEC-302) |
 
 **Qualifying clauses appended (the v0.4 text stays):**
+
+- **D-035:** "semantic versions" reads as the release names of D-044, and the distribution text of §6 gains one
+  paragraph saying so. The support window of U-13 B, counted in minor versions, is restated by U-28. Tags stay with
+  the holder Stephen names (DEC-112).
 
 - **D-018:** the practice of D-042 loads no record into an installation as fact; an example is not a record, and no
   approval, acceptance or other decision is seeded.
@@ -186,6 +195,7 @@ One question per reply; each has a recommendation.
 | U-25 | What happens to tabs and sections a role does not use on day one? | **A** Collapse them behind one "More" control on the same screen; every address and act stays one click away. **B** Hide them by role, reachable only by address. Cleanest screen; a person who gains a role must know where to look, and it comes close to removing a capability. **C** Hide nothing; rely on the first-run panel and help. Least work; the screens stay as complex as they are | **A**. **Open** |
 | U-26 | What does SDD do for a team too small for the separate roles? | **A** Say it: state the rules where roles are named and on the People tab, and name who clears a blocked gate. No rule changes; a one- or two-person team still records a GOD override at each gate. **B** Relax the evidence-reviewer rule on projects S marks as small, letting the approver assess. Fewer overrides; changes DEC-068 and a Gate 2 condition, which v0.3's non-goals keep out of 1.0, so it needs its own decision and clause | **A**. **Open** |
 | U-27 | Who does the first-session walk that decides "usable by looking"? | **A** People new to SDD, one per role (member, project approver, evidence reviewer, and an organization owner on a fresh installation), each given a sign-in and one sentence of task, no guides, observed. Real evidence; needs three or four people for about an hour each. **B** Stephen and Demo walk as if new. Easy to arrange; they know the product, so it proves little. **C** The automated walks only. Repeatable; a script already knows where to click | **A**, with the automated walks kept as the regression check (AC-DAY-08). **Open** |
+| U-28 | What is supported, now that there are no minor versions? | **A** Fixes ship only in the newest build; a customer on any build of the last two months gets support and is asked to upgrade for a fix. One line of releases and no back-porting; a customer must upgrade to get a security fix. **B** The newest build of each of the last two months gets security fixes. Closest to U-13 B; needs a second line of releases, which a build number that only counts up cannot name cleanly. **C** The latest build only. Simplest; a customer one build behind is unsupported | **A**. **Open** |
 
 ## 5. Proposals of this draft (P), Stephen's to change before acceptance
 
@@ -205,6 +215,14 @@ One question per reply; each has a recommendation.
    "queue tie" (which tied item is first in the turn), "stage before the delivery review" (the stage line), and "S
    designates" (a role named by its letter, held on screen by DEC-296 until the December review; this round takes it
    only if Stephen lets the pinned tests change). Not taken: "policy prefill v0.7" and the spacing nits.
+10. D-044 covers the releases of the SDD application, the kit and the application shells (their shown version;
+    Apple's build field takes the build number). The design system `@cyberskill/design` keeps its own semantic
+    versions: other code depends on it by version range, where the major number does real work.
+11. "1.0.0" stays in the records and the approved subject as the name of the milestone (DEC-220); the release that
+    reaches it is published under its D-044 name. Existing tags are not renamed; the new names sort above all of them.
+12. A release candidate is `YEAR.MONTH.BUILD-candidate.N`, as today (DEC-247). The name is set when the first
+    candidate is built and does not change if the release is published in a later month.
+13. Each module's counter starts at 1.
 
 ## 6. Criteria (§9): first-day criteria — v0.5 (proposed, P)
 
@@ -222,6 +240,8 @@ Prefixed `AC-DAY-` so they do not collide with earlier numbers.
 | AC-DAY-08 | Automated first-session walks, each synthetic person starting on My work, no guide: a member reaches a new draft's editor in at most two screen changes; an evidence reviewer reaches the first open assessment in one; an approver reaches a waiting decision in one (as AC-72); the organization owner of a fresh installation admits the first waiting person in one and has a project with an approver and an evidence reviewer within four more. The structure and wording checks (AC-68, AC-70) pass on every new screen and state, help included |
 | AC-DAY-09 | With U-27 A: each person new to SDD completes their role's first act, given only a sign-in and one sentence, without the guides and without asking. Each walk is recorded (person's role, steps, where they stopped). Any failure is fixed and walked again before Gate 2; a second failure goes to Stephen with the tour question (D-038) |
 | AC-DAY-10 | On a project with fewer people than the separate roles need, the People tab states the rules, and a gate blocked by one of them names the rule and who can clear it in plain words |
+| AC-VER-01 | Every release of the SDD application, the kit and the shells carries a name of the form `YEAR.MONTH.BUILD`; the release tools refuse a leading zero, a month outside 1 to 12, and a build number that is not exactly one above that module's previous release |
+| AC-VER-02 | The notes of every release begin with one line saying whether the operator must act before or after upgrading, and why |
 
 ## 7. Risks (§11)
 
@@ -234,20 +254,23 @@ Prefixed `AC-DAY-` so they do not collide with earlier numbers.
 | R-26 | The round delays 1.0.0 | Bounded to D-038 to D-043; no tour; email can move to the next minor release (U-23) | Calendar risk, Stephen's |
 | R-27 | Small teams keep needing an override at every gate, and overrides become routine | Stated before a person is blocked (D-043) | The rule itself is unchanged under U-26 A; relaxing it is a later decision |
 | R-28 | Help says something the screens do not | Generated from the screens' own declarations; wording check (AC-DAY-02, AC-DAY-08) | Sentences in the declarations can still be unclear; the human walk is the check |
+| R-29 | A customer cannot tell from a release's name whether upgrading needs action | The first line of every release's notes says so (AC-VER-02); upgrades stay forward-only and guarded (D-030) | A reader who skips the notes learns it from the installer's checks |
 
 ## 8. Not changed
 
 The two gates, D-006 and U-06 A, the evidence-reviewer rules, the GOD role and its integrity limits (D-026), the
-permission matrix, every record and stored value, Spec-as-Source staging, distribution (D-027 to D-035), sign-in
+permission matrix, every record and stored value, Spec-as-Source staging, distribution (D-027 to D-034, and D-035 except its clause above), sign-in
 (D-015), member keys (D-036), the applications as shells with no push notifications (D-037), D-033's "nothing to
 CyberSkill", and the non-goal "any change to the gates, GOD integrity limits, Spec-as-Source staging or the kit-only
 path". The last UX round's results stand (DEC-291, DEC-297, DEC-298).
 
 ## 9. Remains open, and after acceptance
 
-1. Stephen answers U-23 to U-27, one per reply. Then the merged text `baseline-v0.5.md` is made and accepted by a
+1. Stephen answers U-23 to U-28, one per reply. Then the merged text `baseline-v0.5.md` is made and accepted by a
    statement naming its SHA-256.
 2. Plan choices: SMTP or one provider's interface (if U-23 B); the exact collapse per screen; the notice cadence.
-3. A specification, plan and task revision stating D-038 to D-043 and AC-DAY-01 to AC-DAY-10, after revision v0.22
+3. A specification, plan and task revision stating D-038 to D-044, AC-DAY-01 to AC-DAY-10 and AC-VER-01 and -02, after revision v0.22
    (DEC-301), then its Gate 1. Nothing here authorizes implementation.
 4. With U-27 A, Stephen names the people for the first-session walk before that revision's Gate 2.
+5. For D-044 that revision also restates the specification's version sentences (REQ-DIST-06, REQ-DIST-10), and its
+   tasks change the release tools and their tests and the version wording in the licence drafts under `docs/legal`.
