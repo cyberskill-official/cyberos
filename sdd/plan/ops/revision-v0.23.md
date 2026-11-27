@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-023
-title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; draft)
+title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; package candidate 1)
 date: 2026-11-28
-status: draft 6; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2, verification of draft 3 (48b4a6c3) answered in draft 4, verification of draft 4 (40069cd9) answered in draft 5, verification of draft 5 (1b4d5d53) answered in draft 6 (§13); not a package candidate; not approved
+status: package candidate 1 for Gate 1 in one-person mode (fdb14a18); not approved; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); the independent review and its verifications answered (§13); constitution v0.10 proposed, adopted only by Stephen (C-31)
 derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313, DEC-314 (answers to Q1 to Q7) (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
 owner: Stephen Cheng (answers given, DEC-314; constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.23-2026-11-27 (local only)
@@ -313,23 +313,29 @@ shells (D-037) except their version form. The architecture file and ADR-001 to A
    in hosting, the walkers and every database push keep their own authorizations; none is given by Gate 1.
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited; that is
-expected for a draft.
+expected for a package candidate. Stephen reads this annex and the diff: `git diff 440b5f2b1 fdb14a181 -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks sdd/constitution.md`.
 
-## 11. Package candidate
+## 11. Package candidate 1 (2026-11-28)
 
-Not named. Package commit: `<to be filled>`. Subject SHA-256 at that commit (`git show <commit>:<path> | shasum -a 256`):
+Commit `fdb14a1819f8d39ac64aacd0e3ec39e0e72b6630` on `rev/v0.23-2026-11-27`, from 440b5f2b1 (which carries the v0.22 package bc929d91 as approved by DEC-306,
+and baseline v0.5 accepted by DEC-313). Subject SHA-256 at that commit (`git show <commit>:<path> | shasum -a 256`):
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` (v0.15) | `<to be filled>` |
-| `sdd/plan/plan.md` (v0.20) | `<to be filled>` |
-| `sdd/tasks/tasks.md` (v0.20) | `<to be filled>` |
-| `sdd/constitution.md` (v0.10) | `<to be filled>` |
-| `sdd/plan/adr/ADR-012-turn-notices.md` (new) | `<to be filled>` |
-| `sdd/plan/adr/ADR-013-team-size-review-rules.md` (new) | `<to be filled>` |
-| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` (qualified) | `<to be filled>` |
-| `sdd/plan/adr/ADR-011-application-shells.md` (qualified) | `<to be filled>` |
-| `sdd/plan/architecture.md` (unchanged) | `<to be filled>` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.15) | `e4a9e187ccc5cf3399b7650307a8c9518f213efaf1d1d71139beb07667774e30` |
+| `sdd/plan/plan.md` (v0.20) | `4b6d9ff5b7ac13d5e551d382b7978b7a063e16ba5fe0b1be6301f9202c043bba` |
+| `sdd/tasks/tasks.md` (v0.20) | `a1a5eb0d4cc7b4331b44cf3057eb3804b2f97eb10a18f5a452034d299f7835fd` |
+| `sdd/constitution.md` (v0.10) | `5fb8f641f0eb8456fd4f242c2a31c18e68a200811a5882610726abbc14db024c` |
+| `sdd/plan/adr/ADR-012-turn-notices.md` (new) | `c294a79958f37f1c3595a470b5a28c71c9f00e58940a31cd9a180a2c3388057b` |
+| `sdd/plan/adr/ADR-013-team-size-review-rules.md` (new) | `76992386bb627bdc36cd137bd6ca9c54af2cc31f6d02c19b023d8b568a6e1b5f` |
+| `sdd/plan/adr/ADR-009-self-hosted-distribution.md` (qualified) | `d34970d721fb073443c49048fe59f23babfa3167c37be9d78ccdd5fd1fb9bf24` |
+| `sdd/plan/adr/ADR-011-application-shells.md` (qualified) | `584260ecbc2629b055287b88afd9fd389a821819fe19f373abb73c3e0b03b086` |
+| `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
+
+`git diff --name-only 440b5f2b1 fdb14a181` names these eight approved files and this manifest, nothing else. Unchanged among
+the approved paths: `sdd/plan/architecture.md`, ADR-001 to ADR-008 and ADR-010. AC-DAY-01 to 10, AC-TEAM-01 to 06, AC-VER-01
+and 02, AC-DIST-04 and AC-DIST-07 in spec §15 at that commit are byte-identical to the frozen subject of
+`docs/product/baseline-v0.5.md` (checked by script). Once named, the commit is never amended or rebased.
 
 ## 12. Follow-ups after this revision
 
