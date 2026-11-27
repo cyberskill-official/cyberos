@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
+import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -198,20 +199,28 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
 }
 
 /** S adds a catalog entry with its evaluation record (T-PLAN03-09; REQ-AI-03, REQ-AI-04, AC-06; 0100). The entry starts disabled;
- *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. */
+ *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. A cloud entry
+ *  (REQ-KEY-11, T-KEYS01-04) names an adapter of the registry and its HTTPS endpoint on that adapter's host, checked by the server. */
 export function AddProfileForm() {
   const { run, region, busy } = useAdminAction();
-  const empty = { name: "", runtime: "lmstudio", modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
+  const empty = { name: "", routeClass: "local", runtime: "lmstudio", adapter: ADAPTER_NAMES[0] as string, endpoint: ADAPTERS[ADAPTER_NAMES[0]].defaultEndpoint,
+    modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
   const [f, setF] = useState(empty);
   const field = (k: keyof typeof empty, label: string, extra: Record<string, unknown> = {}) =>
     <label>{label} <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></label>;
-  const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt;
+  const cloud = f.routeClass === "cloud";
+  const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt && (!cloud || f.endpoint.trim());
   return (
-    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { ...f, routeClass: "local",
+    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { name: f.name, routeClass: f.routeClass,
+      ...(cloud ? { adapter: f.adapter, endpoint: f.endpoint.trim() } : { runtime: f.runtime }), modelId: f.modelId, evaluationRef: f.evaluationRef, evaluationSha256: f.evaluationSha256,
       modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z`, requestId: rid() }), `Profile ${f.name} added to the catalog, not enabled.`)
       .then((r) => { if (r?.ok) setF(empty); }); }}>
       <p>{field("name", "Name")}{" "}
-        <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
+        <label>Route <select value={f.routeClass} onChange={(e) => setF({ ...f, routeClass: e.target.value })}><option value="local">Workstation (local)</option><option value="cloud">Cloud provider</option></select></label>{" "}
+        {cloud ? <><label>Adapter <select value={f.adapter} onChange={(e) => setF({ ...f, adapter: e.target.value, endpoint: ADAPTERS[e.target.value as AdapterName]?.defaultEndpoint ?? "" })}>
+            {ADAPTER_NAMES.map((a) => <option key={a} value={a}>{ADAPTERS[a].label}</option>)}</select></label>{" "}
+            {field("endpoint", `Endpoint (https://${ADAPTERS[f.adapter as AdapterName]?.host ?? ""}/…)`, { size: 40, type: "url" })}</>
+          : <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>}{" "}
         {field("modelId", "Model id")}{" "}{field("modelDigest", "Model fingerprint")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
       <p>{field("evaluationRef", "Evaluation report path", { size: 50 })}{" "}{field("evaluationSha256", "Report SHA-256", { size: 64, pattern: "[0-9a-f]{64}" })}{" "}
         {field("evaluatedAt", "Evaluation date", { type: "date" })}</p>
@@ -236,5 +245,72 @@ export function ProfileControl({ profileId, name, enabled, conditions, condition
         <button disabled={busy || !confirmed} onClick={() => send(true)}>Enable {name}</button></>}
       {region}
     </div>
+  );
+}
+
+/** S saves, replaces or removes the organization's key for one cloud profile (T-KEYS01-02; REQ-KEY-04, REQ-KEY-08). The key is typed
+ *  into a password field with autocomplete off, sent once in the body of one request and cleared from the field after sending; the
+ *  screen shows only the slot's state and time, loaded from the server (provider_keys_admin_view). */
+export function OrganizationKeyControl({ profileId, name, state }: { profileId: string; name: string; state: "none" | "saved" | "invalid" | "removed" }) {
+  const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
+  const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`); };
+  const has = state === "saved" || state === "invalid";
+  return (
+    <form aria-label={`Organization key for ${name}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label>{has ? "Replace the organization key" : "Organization key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
+        onChange={(e) => setKey(e.target.value)} /></label>{" "}
+      <button type="submit" disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}
+      {has && <button type="button" disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { requestId: rid() }, "DELETE"), `Organization key for ${name} removed.`)}>Remove key</button>}
+      {region}
+    </form>
+  );
+}
+
+/** S allows or withdraws members' own keys for one cloud profile (T-KEYS01-02; REQ-KEY-02, DEC-300). Before allowing, S reads the
+ *  statement (the server's text) and confirms it; its SHA-256 is recorded with the decision. Withdrawing removes every member key of
+ *  the profile; the control says so before S confirms. */
+export function MemberKeysControl({ profileId, name, allowed, statement, statementSha256 }: { profileId: string; name: string; allowed: boolean; statement: string; statementSha256: string }) {
+  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys`, { allowed: on, statementSha256: on && confirmed ? statementSha256 : null, requestId: rid() }),
+    on ? `Members' own keys allowed for ${name}.` : `Members' own keys withdrawn for ${name}; every member key of this profile was removed.`).then((r) => { if (r?.ok) setConfirmed(false); });
+  return (
+    <div>
+      {allowed ? <>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
+          I understand that withdrawing removes every member key saved for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(false)}>Withdraw member keys for {name}</button></> : <>
+        <p id={`member-keys-${profileId}`}>{statement}</p>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={`member-keys-${profileId}`} />{" "}
+          I have read this statement and allow members&apos; own keys for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(true)}>Allow member keys for {name}</button></>}
+      {region}
+    </div>
+  );
+}
+
+/** S ends one person's admission (T-KEYS01-06; REQ-KEY-09, DEC-300): a reason, then a confirmation that says what ends with it. The
+ *  server refuses, naming why, while the person is the owner, a current approver or evidence reviewer, or the only override holder. */
+export function AdmissionEnd({ userId, email }: { userId: string; email: string }) {
+  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [confirmed, setConfirmed] = useState(false);
+  return (
+    <details><summary>End admission of {email}</summary>
+      <p>Ending the admission takes {email} out of the organization at once: their memberships end, an override right of theirs and their
+        paired workstations are revoked, their waiting AI requests end, and their own AI keys are removed. Their past actions stay as they are.
+        They see the waiting statement at their next sign-in and are admitted again only by you.</p>
+      <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
+      <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
+      <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run(api(`/api/v1/admin/users/${userId}/admission`, { reason, requestId: rid() }, "DELETE"),
+        `Admission of ${email} ended.`).then((r) => { if (r?.ok) { setReason(""); setConfirmed(false); } })}>End admission of {email}</button>
+      {region}
+    </details>
+  );
+}
+
+/** S removes one member's key for a profile (T-KEYS01-06; REQ-KEY-10), to answer a suspected compromise. */
+export function MemberKeyRemove({ profileId, userId, email, name }: { profileId: string; userId: string; email: string; name: string }) {
+  const { run, region, busy } = useAdminAction();
+  return (
+    <span><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys/${userId}`, { requestId: rid() }, "DELETE"),
+      `The key of ${email} for ${name} removed.`)}>Remove the key of {email}</button>{region}</span>
   );
 }

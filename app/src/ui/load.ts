@@ -24,14 +24,15 @@ export async function trailNames(projectId: string, packageId?: string): Promise
   return { project, pkg: "data" in pv ? pv.data.package.title : "This package" };
 }
 
-/** What the frame shows (REQ-UI-03 (1); T-UX01-03): the signed-in account and whether to link Organization. A failed read names
- *  the account plainly ("Your account"), never by its id, and links no Organization; each page still checks its own reads. */
-export async function frameData(): Promise<{ account: string; owner: boolean }> {
+/** What the frame shows (REQ-UI-03 (1); T-UX01-03): the signed-in account, whether to link Organization and whether to link My
+ *  AI keys (member_keys_offered: an enabled profile allows member keys; REQ-KEY-03, T-KEYS01-03). A failed read names the account
+ *  plainly ("Your account"), never by its id, and links neither; each page still checks its own reads. */
+export async function frameData(): Promise<{ account: string; owner: boolean; keys: boolean }> {
   const actorId = await currentUserId();
-  if (!actorId) return { account: "", owner: false };
+  if (!actorId) return { account: "", owner: false, keys: false };
   const db = transitionClient();
-  const [{ data: me, error: meError }, { data: owner, error: ownerError }] = await Promise.all([
-    db.from("users").select("email").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId })]);
-  if (meError || ownerError) console.error("frame: read failed:", meError?.message ?? ownerError?.message);
-  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true };
+  const [{ data: me, error: meError }, { data: owner, error: ownerError }, { data: keys, error: keysError }] = await Promise.all([
+    db.from("users").select("email").eq("id", actorId).maybeSingle(), db.rpc("is_org_admin", { p_user: actorId }), db.rpc("member_keys_offered", {})]);
+  if (meError || ownerError || keysError) console.error("frame: read failed:", meError?.message ?? ownerError?.message ?? keysError?.message);
+  return { account: (me?.email as string | undefined) ?? "Your account", owner: owner === true, keys: keys === true };
 }

@@ -119,3 +119,25 @@ describe("cli.mjs diagnostics", () => {
     expect(await main(["diagnostics", "--archive", "a", "--signature", "s", "--operator", "Op"], w.io)).toBe(2);
   });
 });
+
+// Agent review M2 (ADR-010 point 2, REQ-KEY-07; 0119): a provider key whose key-encryption key version is not configured is named
+// in the diagnostics by slot and saved time, never by a key or a ciphertext; with every version configured the check passes.
+describe("diagnostics name provider keys that cannot be read", () => {
+  it("a row under an unconfigured version fails the check by slot and time; configured, it passes; never a ciphertext", async () => {
+    const db = await installed(); await seed(db);
+    const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ('c', 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`)).rows[0].id;
+    await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by)
+      values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('Z', 40), repeat('Y', 16), 3, (select id from users limit 1))`, [p]);
+    const check = (d: { checks: Array<{ name: string; ok: boolean; detail: string }> }) => d.checks.find((c) => c.name === "provider keys")!;
+    // no key-encryption key in this configuration (they may live only in the hosting store): not checked, never a reset advised (review N1)
+    expect(check(await run(db))).toEqual({ name: "provider keys", ok: true, detail: "1 saved; no key-encryption key in this configuration, so their versions are not checked here" });
+    const bad = check(await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
+      values: { ...values(), FIRST_OWNER_EMAIL: OWNER, PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 1).toString("base64") } })));
+    expect(bad.ok).toBe(false);
+    expect(bad.detail).toMatch(new RegExp(`1 of 1 cannot be read with this configuration: version 3 not configured \\(${p}/organization saved .*\\); configure it here and in the hosting store, and run keys reset --cause kek_unavailable only if that value is lost`));
+    expect(bad.detail).not.toMatch(/ZZZZ|YYYY/);
+    const good = check(await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
+      values: { ...values(), FIRST_OWNER_EMAIL: OWNER, PROVIDER_KEY_ENCRYPTION_KEY_V3: Buffer.alloc(32, 3).toString("base64") } })));
+    expect(good).toEqual({ name: "provider keys", ok: true, detail: "1 saved, every key-encryption key version configured" });
+  });
+});

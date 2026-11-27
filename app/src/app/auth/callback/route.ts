@@ -8,8 +8,11 @@
 // owner recovery names, at their verified sign-in; any other sign-in gets the same answer and redirect as before.
 // The sign-in domain (T-DIST01-01): Google's `hd` is only a hint, so an account outside GOOGLE_WORKSPACE_DOMAIN is signed out here,
 // before any users row is written (PR #361 review low 4).
+// Application shells (T-APPS01-01; REQ-APP-03, ADR-011 point 4): a sign-in started by /auth/shell/start (its challenge cookie is
+// there) lands on the confirmation page /auth/shell/finish, after the first-owner and owner-recovery steps, instead of / or /admin.
 import { NextResponse } from "next/server";
-import { authClient, bindingOf, transitionClient } from "@/db/server";
+import { authClient, bindingOf, parseCookieHeader, transitionClient } from "@/db/server";
+import { SHELL_CHALLENGE_COOKIE, wellFormed } from "@/domain/shellHandover";
 import { firstOwner, recoverOwner } from "@/domain/membership";
 import { InstallationConfigError, firstOwnerEmail, signInDomain } from "@/config/installation";
 
@@ -67,6 +70,7 @@ export async function GET(req: Request) {
     // path and is not logged. The reason is a fixed word from first_owner, never the email (REC-AUDIT-005 db-gates-2#0).
     else if (r.reason !== "closed") console.error(`auth/callback: first-owner step refused: ${r.reason}`);
   } catch (e) { console.error("auth/callback: first-owner step failed:", (e as Error).message); }
+  if (wellFormed(parseCookieHeader(req.headers.get("cookie")).find((c) => c.name === SHELL_CHALLENGE_COOKIE)?.value)) landing = "/auth/shell/finish";
   await markUsed(binding);
   return withCookies(NextResponse.redirect(`${url.origin}${landing}`));
 }

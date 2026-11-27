@@ -3,6 +3,7 @@
   "crons": [
     { "path": "/api/v1/cron/export", "schedule": "*/30 * * * *" },
     { "path": "/api/v1/cron/mirror", "schedule": "17 * * * *" },
+    { "path": "/api/v1/cron/inference", "schedule": "* * * * *" },
     { "path": "/api/v1/ops/health-check", "schedule": "*/15 * * * *" },
     { "path": "/api/v1/ops/journal-check", "schedule": "0 19 * * *" }
   ]

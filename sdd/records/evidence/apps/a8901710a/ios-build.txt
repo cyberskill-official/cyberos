@@ -1,0 +1,2 @@
+xcodebuild build-for-testing, destination generic/platform=iOS, CODE_SIGNING_ALLOWED=NO, Xcode Xcode 27.2 Build version 27B52 
+** TEST BUILD SUCCEEDED **

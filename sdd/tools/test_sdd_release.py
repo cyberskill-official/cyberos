@@ -112,6 +112,20 @@ class Builder(unittest.TestCase):
                      "app/static/SDD/Records/x", "app/static/.vercel/project.json", "/abs/y", "./app/config.json", "app//x"):
             self.assertIsNotNone(sdd_release.path_refusal(name), name)
 
+    def test_the_application_shells_source_never_enters_the_release(self):
+        # T-APPS01-03 (REQ-APP-07, AC-DIST-06 allow-list unchanged; ADR-011 point 7): a file of app/apple/ seeded into the build
+        # output fails the build, and no archive path under app/apple/ passes, whatever its name
+        seeded = self.app / "apple" / "Shell" / "ShellApp.swift"
+        seeded.parent.mkdir(parents=True); seeded.write_text("import SwiftUI\n")
+        try:
+            with self.assertRaisesRegex(ReleaseError, "allow-list"): self.build()
+        finally:
+            seeded.unlink(); seeded.parent.rmdir(); seeded.parent.parent.rmdir()
+        self.build()   # the clean tree still builds
+        for name in ("app/apple/Shell/ShellApp.swift", "app/apple/CyberOSSDD.xcodeproj/project.pbxproj", "app/apple/CyberOSSDD.entitlements",
+                     "app/apple/scripts/check_build.sh", "apple/Shell/ShellApp.swift", "app/APPLE/x"):
+            self.assertIsNotNone(sdd_release.path_refusal(name), name)
+
     def test_a_deny_listed_cyberskill_value_fails_the_build_in_any_case(self):
         for value in ("https://sdd.CyberSkill.World/app", "prkbpllelbuiuqntyelk.supabase.co", "AIZQFUYUYGHZZWGYIFFM",
                       "https://fyqovubdjxlukxogjwoj.supabase.co", "ykjpbrmkqikzgddcccir", "https://cyberos-preview.vercel.app"):
@@ -133,6 +147,18 @@ class Builder(unittest.TestCase):
         self.assertIsNone(sdd_release.value_refusal(b"a fictitious organization on example.org; CyberSkill names the publisher", "licence-notice.md"))
         # an escape that is not one value (\u002e followed by hex) or beyond U+10FFFF is read as written, never a crash
         self.assertIsNone(sdd_release.value_refusal(b"x \\u002eab \\u{110000} \\ud800 y"))
+
+    def test_a_provider_key_or_a_set_key_encryption_key_fails_the_build(self):
+        # T-KEYS01-07 (REQ-KEY-08, ADR-010 point 6): a seeded key in plain, escaped, UTF-16, gzip or base64 form, an Anthropic key's
+        # shape, a key-encryption key's name with a value; the empty configuration line of .env.example and the name in prose pass
+        seeded = b"sk-ant-scan-" + b"Q" * 40
+        kek = b"PROVIDER_KEY_ENCRYPTION_KEY_V1=" + base64.b64encode(b"\x07" * 32)
+        for data in (seeded, b"x " + seeded + b" y", seeded.decode().encode("utf-16-le"), gzip.compress(seeded), base64.b64encode(b"..." + seeded),
+                     b"sk-ant-api03-" + b"a" * 40, kek, b'PROVIDER_KEY_ENCRYPTION_KEY_CURRENT="12345"'):
+            self.assertIsNotNone(sdd_release.value_refusal(data), data[:40])
+        for data in (b"PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=\nPROVIDER_KEY_ENCRYPTION_KEY_V1=\n", b"set `PROVIDER_KEY_ENCRYPTION_KEY_V1` in the hosting store",
+                     b"keys start with sk-ant- and are typed once"):
+            self.assertIsNone(sdd_release.value_refusal(data), data[:40])
 
     def test_the_release_deny_list_holds_every_value_of_the_source_check(self):
         src = (HERE.parents[1] / "app/tests/no_cyberskill_values.test.ts").read_text()

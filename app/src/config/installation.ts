@@ -99,3 +99,36 @@ export function installationConfig(env: Env = process.env): InstallationConfig {
     firstOwnerEmail: firstOwnerEmail(env), supabaseOrigin: supabaseOrigin(env),
   };
 }
+
+// Provider key-encryption keys (T-KEYS01-01; ADR-010 point 2; REQ-KEY-08). Optional, server-only: PROVIDER_KEY_ENCRYPTION_KEY_V<n>
+// holds 32 random bytes in base64 for each version still in use, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=<n> names the one new saves
+// use. Never NEXT_PUBLIC_, never in the database. Without CURRENT the application serves as before and every key action answers
+// key_unavailable (app/src/domain/keys.ts). A malformed value is refused by its name only, never echoed.
+export const PROVIDER_KEK_CURRENT = "PROVIDER_KEY_ENCRYPTION_KEY_CURRENT";
+export const PROVIDER_KEK_VERSION = /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]{0,3})$/;
+export const providerKekName = (version: number) => `PROVIDER_KEY_ENCRYPTION_KEY_V${version}`;
+const KEK_EXPECT = "32 random bytes in base64 (openssl rand -base64 32)";
+/** The configured key-encryption keys, or null when PROVIDER_KEY_ENCRYPTION_KEY_CURRENT is not set. */
+export type ProviderKeks = { current: number; keys: ReadonlyMap<number, Buffer> };
+/** A strict base64 value decoding to exactly 32 bytes, else null. */
+export function kekBytes(raw: string): Buffer | null {
+  const v = raw.trim();
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(v)) return null;
+  const b = Buffer.from(v, "base64");
+  return b.length === 32 && b.toString("base64") === v ? b : null;
+}
+export function providerKeyEncryptionKeys(env: Env = process.env): ProviderKeks | null {
+  const keys = new Map<number, Buffer>();
+  for (const name of Object.keys(env)) {
+    const m = PROVIDER_KEK_VERSION.exec(name);
+    if (!m || !env[name]?.trim()) continue;
+    const b = kekBytes(env[name]!);
+    if (!b) throw new InstallationConfigError(name, "malformed", KEK_EXPECT);
+    keys.set(Number(m[1]), b);
+  }
+  const cur = env[PROVIDER_KEK_CURRENT]?.trim();
+  if (!cur) return null;
+  if (!/^[1-9][0-9]{0,3}$/.test(cur)) throw new InstallationConfigError(PROVIDER_KEK_CURRENT, "malformed", "the version number of a configured PROVIDER_KEY_ENCRYPTION_KEY_V<n>");
+  if (!keys.has(Number(cur))) throw new InstallationConfigError(providerKekName(Number(cur)), "missing", KEK_EXPECT);
+  return { current: Number(cur), keys };
+}

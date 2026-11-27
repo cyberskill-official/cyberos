@@ -6,17 +6,19 @@ import { gateRules } from "@/domain/god";
 import { PageStatus } from "@/ui/announce";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
+import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
 );
 /** The frame of every signed-in screen (REQ-UI-03 (1); T-UX01-03): the product name, My work, My workstation, for the
- *  organization owner Organization, the signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
-export type FrameData = { account: string; owner: boolean };
-export const Frame = ({ account = "", owner = false }: Partial<FrameData>) => (
+ *  organization owner Organization, while an enabled profile allows member keys My AI keys (REQ-KEY-03; T-KEYS01-03), the
+ *  signed-in account and sign-out. Each page passes the account (frameData in @/ui/load). */
+export type FrameData = { account: string; owner: boolean; keys?: boolean };
+export const Frame = ({ account = "", owner = false, keys = false }: Partial<FrameData>) => (
   <header data-app-frame className="app-frame">
     <span className="app-product">CyberOS — SDD</span>
-    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{owner ? <Link href="/admin">Organization</Link> : null}</nav>
+    <nav aria-label="Main" className="app-frame-links"><Link href="/">My work</Link><Link href="/devices">My workstation</Link>{keys ? <Link href="/keys">My AI keys</Link> : null}{owner ? <Link href="/admin">Organization</Link> : null}</nav>
     {account ? <span className="app-account">{account}</span> : null}
     <SignOut />
   </header>
@@ -60,10 +62,13 @@ const SIGNIN_REASONS: Record<string, string> = {
   "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",
   "not-configured": "Sign-in is not set up on this installation yet. Tell the person who runs it.",
   "users-row-failed": "Your account could not be recorded. Tell the person who runs this installation.",
+  // the application shells' exchange (T-APPS01-01): one fixed sentence per refusal code
+  ...Object.fromEntries(Object.entries(SHELL_EXCHANGE_REFUSALS).map(([k, v]) => [`shell-${k}`, v])),
 };
 const SignInReason = ({ reason }: { reason?: string }) => {
   const text = reason ? SIGNIN_REASONS[reason] : undefined;
-  return text ? <p role="alert">{text}</p> : null;
+  // the shells' exchange refusals name their state as a code too (DEC-248 (4)); a known key only, so the address puts no words here
+  return text ? <p role="alert" data-refusal={reason}>{text}{reason!.startsWith("shell-") ? ` (code: ${reason})` : null}</p> : null;
 };
 /** The signed-out prompt names the configured organization; without a valid ORGANIZATION_NAME it names no organization
  *  (never another one) and says which variable is missing, keeping the link: sign-in itself needs only the sign-in domain (T-DIST01-01). */
