@@ -3,7 +3,7 @@
 
 One check for every module's release tools: the SDD application (tags sdd-v*), the kit (kit-v*) and the shells (apps-v*).
 
-  python3 sdd/tools/release_names.py check --module sdd|kit|apps --name NAME --published FILE [--message FILE] [--at ISO]
+  python3 sdd/tools/release_names.py check --module sdd|kit|apps --name NAME --published FILE --message FILE [--at ISO]
       run the checks the release workflow runs, before the holder pushes a release tag (a tag cannot be moved, DEC-247):
       NAME is YEAR.MONTH.BUILD or YEAR.MONTH.BUILD-candidate.N (without the tag's prefix); FILE lists the module's
       published releases, one tag name per line (a release whose release workflow run succeeded); --message is the
@@ -96,17 +96,15 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
     c.add_argument("--module", required=True, choices=sorted(PREFIX))
-    for k in ("--name", "--published"): c.add_argument(k, required=True)
-    c.add_argument("--message", help="the annotated tag's message (the holder passes it before pushing the tag)")
+    for k in ("--name", "--published", "--message"): c.add_argument(k, required=True)
     c.add_argument("--at", help="the build's clock, ISO 8601 with an offset (default: now)")
     a = ap.parse_args(argv)
     try:
         at = datetime.fromisoformat(a.at) if a.at else datetime.now(timezone.utc)
         if at.tzinfo is None: raise ValueError("--at needs an offset (Z or +07:00)")
         problems = name_problems(a.module, a.name, read_lines(a.published), at)
-        if a.message:
-            try: operator_line(Path(a.message).read_text(encoding="utf-8"))
-            except ValueError as e: problems.append(str(e))
+        try: operator_line(Path(a.message).read_text(encoding="utf-8"))
+        except ValueError as e: problems.append(str(e))
     except (OSError, ValueError) as e:
         problems = [str(e)]
     for p in problems: print(f"release_names: {p}", file=sys.stderr)
