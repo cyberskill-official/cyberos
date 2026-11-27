@@ -3,6 +3,7 @@
 // (REMEDY); the code, the status and the server's message as written are shown only inside an expandable detail. One module for every screen.
 import type { ReactNode } from "react";
 import type { Resp } from "@/ui/outcomes";
+import { isTeamCode, TEAM_CODES } from "@/domain/team";
 
 /** Per error code the API returns (architecture §3: DomainError codes, plus INTERNAL from the route layer): what happened, used
  *  only when the server gave no message, and what to do. */
@@ -31,6 +32,8 @@ const str = (d: unknown, k: string): string | undefined =>
 /** What happened and what to do, in one sentence; never the code. */
 export function refusalSentence(r: Resp): string {
   if (!r || r.status === 0) return "The server could not be reached; check your connection and try again.";   // status 0: api() got no answer
+  const team = str(r.data, "reason");   // a team-size refusal: its declared sentence and who clears it; the code stays in the detail (REQ-TEAM-09)
+  if (isTeamCode(team)) return `${TEAM_CODES[team].sentence} ${TEAM_CODES[team].clears}`;
   const code = str(r.data, "error"), key = code && SENTENCE[code] ? code : BY_STATUS[r.status] ?? "", [what, todo] = SENTENCE[key] ?? FALLBACK;
   const msg = str(r.data, "message"), said = msg && msg !== code ? plain(msg).text.trim().replace(/[\s.;:,]+$/, "") : "";
   if (!said) return `${what}; ${todo}.`;

@@ -1,0 +1,68 @@
+// Review rules by team size, declared once (spec §23 REQ-TEAM-10, DEC-248; ADR-013): the cases, the label fields and texts, and
+// the refusal codes with their plain sentence and who clears each. The database derives the case (team_case, project_team_case,
+// migration 0121) and raises `[team:<code>]`; tests/team_declaration.test.ts holds the two sides equal.
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { DomainError, fromPostgres } from "./errors";
+
+/** The case of a package (REQ-TEAM-01): one counted person, two, or full separation (three or more, or the setting on). */
+export const TEAM_CASES = ["one", "two", "full"] as const;
+export type TeamCase = (typeof TEAM_CASES)[number];
+export const CASE_TEXT: Record<TeamCase, string> = { one: "One person", two: "Two people", full: "Full separation" };
+
+/** What team_case and project_team_case answer (ADR-013 point 1). */
+export type TeamCaseView = { case: TeamCase; counted: string[]; full_separation_required: boolean };
+
+/** The label a gate verdict records (REQ-TEAM-06; ADR-013 point 6): the fields of `decisions.team_label`. */
+export const TEAM_LABEL_FIELDS = ["case", "counted", "full_separation_required", "independent_review_id", "assessed_by", "reviewed_by"] as const;
+export type TeamLabel = { case: TeamCase; counted: string[]; full_separation_required: boolean; independent_review_id: string | null; assessed_by: string[]; reviewed_by: string[] };
+
+/** The label texts (REQ-TEAM-06): what happened, never an override. A full-separation verdict shows nothing new. */
+export const LABEL_TEXT = {
+  one: "One person: no second person reviewed",
+  oneByReview: (identity: string) => `independent review by ${identity}`,
+  oneByOverride: "a rule override of the review by another member stood in",
+  twoAssessed: (name: string) => `Two people: assessed by ${name}`,
+  twoReviewed: (name: string) => `Two people: reviewed by ${name}`,
+  alsoReviewed: (name: string) => `reviewed by ${name}`,
+} as const;
+
+/** The refusal codes (REQ-TEAM-10), each with its plain sentence and who clears it (REQ-TEAM-09). */
+export const TEAM_CODES = {
+  independent_review_missing: { sentence: "No independent review of this exact subject is recorded.",
+    clears: "The approver records an independent review of it, or a rule-override holder records an override of the review by another member on it." },
+  independent_review_subject: { sentence: "The independent review does not name this subject's current digest.",
+    clears: "The approver records an independent review of the subject as it is now." },
+  independent_review_incomplete: { sentence: "Every field of an independent review must be filled, with its report uploaded and verified for this project.",
+    clears: "The approver fills every field and attaches the verified report." },
+  independent_review_names_actor: { sentence: "The independent reviewer's identity names you; an independent review is by someone else.",
+    clears: "The approver records the review of another reviewer, agent or person." },
+  not_one_person_case: { sentence: "This is only for a package whose case is one person.",
+    clears: "Nobody: the package's case follows the people counted for it, and its usual review rules apply." },
+  other_person_not_member: { sentence: "The other counted person must review this subject, and they are not a current member.",
+    clears: "The approver adds them as a member again (S admits them again first if their admission was ended), or a rule-override holder records an override of the review by another member." },
+  no_evidence_reviewer: { sentence: "No evidence reviewer is designated for this project.",
+    clears: "S designates a current member other than the approver as the evidence reviewer." },
+  assessor_not_allowed: { sentence: "The case of this package does not allow this person to record its assessments.",
+    clears: "The person the case names records the assessment: the approver for one person, the evidence reviewer otherwise." },
+  proof_not_allowed: { sentence: "The case of this package does not allow this person to record the regeneration proof.",
+    clears: "The person the case names records the proof: the approver for one person, the evidence reviewer otherwise." },
+  removal_lowers_case: { sentence: "This removal would lower the case the project's current members make.",
+    clears: "S removes the member from the Organization screen." },
+  not_owner: { sentence: "Only the organization owner (S) turns \"Require full separation\" on or off.",
+    clears: "S, on the Organization screen." },
+} as const satisfies Record<string, { sentence: string; clears: string }>;
+export type TeamCode = keyof typeof TEAM_CODES;
+export const isTeamCode = (c: unknown): c is TeamCode => typeof c === "string" && Object.hasOwn(TEAM_CODES, c);
+
+/** "Require full separation" (REQ-TEAM-07): what turning it on does, said beside the control. */
+export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass Gate 2. It governs verdicts recorded after the change; a recorded verdict keeps its label.";
+
+export type SeparationView = { required: boolean; history: Array<{ required: boolean; effective_from: string; set_by: string }> };
+
+/** S turns the setting on or off (set_full_separation, migration 0121; the authority is there, this module carries none). */
+export async function setFullSeparation(db: SupabaseClient, a: { required: unknown; actorId: string; requestId: string }) {
+  if (typeof a.required !== "boolean") throw new DomainError("UNPROCESSABLE", "required must be a boolean");
+  const { data, error } = await db.rpc("set_full_separation", { p_required: a.required, p_actor: a.actorId, p_request_id: a.requestId });
+  if (error) throw fromPostgres(error);
+  return data as { status: "set" | "unchanged"; required: boolean; effective_from?: string };
+}

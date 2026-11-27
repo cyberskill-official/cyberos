@@ -8,8 +8,9 @@ import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
+import type { SeparationView } from "@/domain/team";
 export const dynamic = "force-dynamic";
 
 type View = {
@@ -64,6 +65,8 @@ export default async function AdminPage(props?: AdminProps) {
   const attestations = "data" in al ? al.data.attestations : null;
   const or = await loadView<OwnerRecoveryView>("owner_recovery_view", {});
   const recovery = "data" in or ? or.data : null;
+  const sv = await loadView<SeparationView>("separation_view", {});   // the setting as the server holds it (REQ-TEAM-07, REQ-TEAM-10)
+  const separation = "data" in sv ? sv.data : null;
   const STATE: Record<AttestationState, (a: AttestationRow) => string> = {
     current: () => "current", superseded: () => "replaced by a newer attestation", expired: () => "expired",
     revoked: (a) => `revoked ${when(a.revoked_at as string)} by ${a.revoked_by_email}`,
@@ -104,6 +107,15 @@ export default async function AdminPage(props?: AdminProps) {
       <Panel title="Create a project">
         <CreateProjectForm users={v.users} />
       </Panel>
+      <section id="separation">
+        <Panel title="Full separation">
+          {!separation ? <p>The full-separation setting is unavailable right now.</p> : <>
+            <SeparationControl required={separation.required} />
+            {separation.history.length > 0 && <details><summary>History ({separation.history.length})</summary><ul>{separation.history.map((h) => (
+              <li key={h.effective_from}>{when(h.effective_from)} by {h.set_by}: {h.required ? "required" : "not required"}</li>))}</ul></details>}
+          </>}
+        </Panel>
+      </section>
       <Panel title="Project roles">
         <p>Each project&apos;s approver and evidence reviewer.</p>
         {v.projects.length === 0 ? <p>No projects yet.</p> : v.projects.map((p) => (

@@ -5,6 +5,7 @@ import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
 import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
+import { SEPARATION_STATEMENT } from "@/domain/team";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -98,6 +99,22 @@ export function CreateProjectForm({ users }: { users: AdminUser[] }) {
       <label>Approver <select value={approver} onChange={(e) => setApprover(e.target.value)}>{users.map((u) => <option key={u.user_id} value={u.user_id}>{u.email}</option>)}</select></label>{" "}
       <button type="submit" disabled={busy || !name.trim() || !approver}>Create project</button>{region}
     </form>
+  );
+}
+
+/** S turns "Require full separation" on or off (REQ-TEAM-07, AC-TEAM-06; ADR-013 point 8), the value loaded from the server, beside
+ *  the statement of what it does; one request id per intent through the shared action hook (REQ-TEAM-10). */
+export function SeparationControl({ required }: { required: boolean }) {
+  const { run, region, busy } = useAdminAction();
+  return (
+    <div>
+      <p>Require full separation: <strong>{required ? "on" : "off"}</strong>.</p>
+      <p>{SEPARATION_STATEMENT}</p>
+      <button disabled={busy} onClick={() => void run({ url: "/api/v1/admin/separation", body: { required: !required }, method: "PUT" },
+        required ? "Full separation is no longer required; each package's case follows its people." : "Full separation is now required on every project.")}>
+        {required ? "Stop requiring full separation" : "Require full separation"}</button>
+      {region}
+    </div>
   );
 }
 
