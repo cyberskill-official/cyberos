@@ -9,7 +9,7 @@
 // words are the ones the module declares; nobody but the service role reaches the table or its functions.
 // "No identity added" is shown here only as far as a fake can show it: the exchange makes exactly the admin user read, the one-time
 // link (magiclink) and its verification, and no sign-up or identity call. Whether the real Auth server adds an identity when it
-// verifies that link is unproven until the exchange runs against a real Auth server (PRG-2254, pending apps01-realauth).
+// verifies that link is unproven until the exchange runs against a real Auth server (PRG-2263, pending apps01-realauth).
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { createRequire } from "node:module";
 import type { ReactElement } from "react";
