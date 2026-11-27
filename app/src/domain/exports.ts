@@ -7,10 +7,13 @@ async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unkn
   if (error) throw fromPostgres(error);
   return data as T;
 }
-export type Manifest = { schemaVersion: "1.0.0"; kind: "task-bundle" | "project-archive" | "handoff"; project: { id: string; name: string }; export: Record<string, unknown>; records: unknown[]; attachments: Array<{ sha256: string; path: string; size: number | null; present: boolean }>; history: string; trace: string; completeness: { complete: boolean; missing: string[]; externalOnly: string[] }; extensions: Record<string, unknown> };
+export type Manifest = { schemaVersion: "1.0.0"; kind: "task-bundle" | "project-archive" | "handoff" | "review-bundle"; project: { id: string; name: string }; export: Record<string, unknown>; records: unknown[]; attachments: Array<{ sha256: string; path: string; size: number | null; present: boolean }>; history: string; trace: string; completeness: { complete: boolean; missing: string[]; externalOnly: string[] }; extensions: Record<string, unknown> };
 
 export const exportTaskBundle = (db: SupabaseClient, a: { revisionId: string; taskIds: string[] | null; actorId: string; requestId: string }) =>
   call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown> }>(db, "export_task_bundle", { p_revision: a.revisionId, p_task_ids: a.taskIds, p_actor: a.actorId, p_request_id: a.requestId });
+/** The review bundle (DEC-314, Q7; REQ-TEAM-05; ADR-013 point 7): the exact revision or delivery version, for the independent reviewer. */
+export const exportReviewBundle = (db: SupabaseClient, a: { subjectKind: "revision" | "delivery"; subjectId: string; actorId: string; requestId: string }) =>
+  call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; files: Record<string, unknown> }>(db, "export_review_bundle", { p_kind: a.subjectKind, p_subject: a.subjectId, p_actor: a.actorId, p_request_id: a.requestId });
 export const exportProjectArchive = (db: SupabaseClient, a: { projectId: string; actorId: string; requestId: string }) =>
   call<{ status: "exported"; export_id: string; manifest: Manifest; manifest_sha256: string; history: unknown[] }>(db, "export_project_archive", { p_project: a.projectId, p_actor: a.actorId, p_request_id: a.requestId });
 export const traceRevision = (db: SupabaseClient, revisionId: string, actorId: string) =>
@@ -18,7 +21,7 @@ export const traceRevision = (db: SupabaseClient, revisionId: string, actorId: s
 export const recordLesson = (db: SupabaseClient, a: { projectId: string; packageId: string | null; revisionId: string | null; text: string; actorId: string; requestId: string }) =>
   call<{ status: "proposed"; lesson_id: string }>(db, "record_lesson", { p_project: a.projectId, p_package: a.packageId, p_revision: a.revisionId, p_text: a.text, p_actor: a.actorId, p_request_id: a.requestId });
 
-export function requireKind(v: unknown): "task-bundle" | "project-archive" {
-  if (v !== "task-bundle" && v !== "project-archive") throw new DomainError("UNPROCESSABLE", "kind must be task-bundle or project-archive; a handoff bundle is not an export kind");
+export function requireKind(v: unknown): "task-bundle" | "project-archive" | "review-bundle" {
+  if (v !== "task-bundle" && v !== "project-archive" && v !== "review-bundle") throw new DomainError("UNPROCESSABLE", "kind must be task-bundle, project-archive or review-bundle; a handoff bundle is not an export kind");
   return v;
 }

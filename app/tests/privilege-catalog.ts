@@ -200,4 +200,10 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the proof of a run Gate 2 counts by the case (ADR-013 point 3), read inside the gate path and the views as the service role" },
   { kind: "function", object: "public.team_label_view(uuid)", since: "0126",
     reason: "a verdict's label with the names it shows (REQ-TEAM-06), read inside the views as the service role" },
+  { kind: "function", object: "public.review_bundle_file(text, uuid)", since: "0127",
+    reason: "the review bundle's one file (ADR-013 point 7), read inside export_review_bundle and its response as the service role" },
+  { kind: "function", object: "public.export_review_bundle(text, uuid, uuid, uuid)", since: "0127",
+    reason: "the approver of a one-person package exports a review bundle (REQ-TEAM-05), called by the route as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "function", object: "public.export_review_bundle_response(uuid, uuid)", since: "0127",
+    reason: "the review bundle's answer from the stored export (ADR-013 point 7), read inside export_review_bundle as the service role" },
 ];

@@ -9,6 +9,7 @@ import { useAction } from "@/ui/announce";
 import { sha } from "@/ui/Shell";
 import { when } from "@/ui/ItemList";
 import { refusal } from "@/ui/refusal";
+import { downloadZip } from "@/ui/zip";
 import { EXAMINED_MAX, IDENTITY_MAX, REVIEWER_KINDS, type IndependentReview, type SubjectKind } from "@/domain/independentReviews";
 
 /** The report as the form holds it: none, uploading, or bound (its upload id and SHA-256). */
@@ -50,11 +51,21 @@ export function IndependentReviewForm({ projectId, kind, subjectId, subjectSha, 
   const record = () => act.run({ url: `/api/v1/${kind === "revision" ? "revisions" : "submissions"}/${subjectId}/independent-reviews`, body: { subjectSha256: subjectSha, reviewerKind, identity, examined, uploadId: report.state === "bound" ? report.uploadId : null } },
     "Independent review recorded.", { onOk: () => { setIdentity(""); setExamined(""); setReport({ state: "none" }); } });
 
+  // The review bundle (DEC-314, Q7; ADR-013 point 7): only this exact subject, its digest and the package's count, to hand the reviewer.
+  const download = () => act.guard(async () => {
+    status.begin();
+    const r = await api(`/api/v1/exports`, { kind: "review-bundle", scope: kind === "revision" ? { revisionId: subjectId } : { submissionId: subjectId }, requestId: rid() });
+    if (!r.ok) { status.fail(refusal(r, "Not exported: ")); return; }
+    downloadZip(`review-bundle-${r.data.export_id}`, r.data); status.say(`Review bundle of ${subjectSha.slice(0, 12)}… exported.`);
+  });
+
   return (
     <section><h3>Independent review</h3>
       <p>One person is counted for this package, so an agent or a person other than the approver reviews exactly this content, and the approver records it with the report.</p>
       <IndependentReviewList reviews={reviews} subjectSha={subjectSha} />
       {canRecord && <div>
+        <p><button className="cs-button" disabled={busy} onClick={() => void download()}>Download for the independent reviewer</button>{" "}
+          <small>only this exact {kind === "revision" ? "revision" : "delivery version"} and its fingerprint</small></p>
         <p><label>Reviewer{" "}<select value={reviewerKind} onChange={(e) => setReviewerKind(e.target.value as typeof reviewerKind)}>
           <option value="agent">an agent</option><option value="person">a person</option></select></label>{" "}
           <input aria-label="Reviewer identity" value={identity} onChange={(e) => setIdentity(e.target.value)} maxLength={IDENTITY_MAX} placeholder="Who reviewed (an agent's name and version, or a person's name)" className="app-w-md" /></p>

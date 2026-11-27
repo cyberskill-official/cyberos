@@ -71,7 +71,7 @@ export function countFirst<T>(v: T): T {
   const { team_size_verdicts, ...rest } = v as Record<string, unknown>;
   return { team_size_verdicts, ...rest } as T;
 }
-/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle and project-archive `files` {path: value} as JSON;
+/** The JSON form → zip entries: handoff and projection `files` [{path, content}] verbatim; task-bundle, review-bundle and project-archive `files` {path: value} as JSON;
  *  a project archive's `history` as history.ndjson (the name its manifest gives); always manifest.json. */
 export function zipEntries(form: { manifest: unknown; files?: unknown; history?: unknown[] }): ZipEntry[] {
   const out: ZipEntry[] = [];
