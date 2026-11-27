@@ -1,0 +1,9 @@
+commit d51df34a1, Xcode 27.2 (27B52)
+check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail)
+self-test rc=0
+check_build: OK macos CyberOSSDD.app: no App Transport Security key, entitlements [com.apple.security.app-sandbox com.apple.security.files.user-selected.read-write com.apple.security.get-task-allow com.apple.security.network.client], no package
+macOS Release (ad hoc signed) rc=0
+check_build: OK ios CyberOSSDD.app: no App Transport Security key, entitlements [], no package
+iOS Release (unsigned) rc=0
+check_build: FAIL: a release build carries get-task-allow (a debug build's entitlement)
+macOS --release rc=1 (expected 1: ad hoc get-task-allow, no tag)

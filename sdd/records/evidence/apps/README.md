@@ -25,8 +25,9 @@ local application with a certificate this Mac trusts was available (pending `app
    Disk, memory and fetch caches are removed as stated.
 2. **CryptoKit** computes the challenge (SHA-256). It is one of Apple's frameworks, but ADR-011 point 1 names only SwiftUI, WebKit and
    AuthenticationServices.
-3. **Downloads on iOS**: iOS has no save panel for a download stream, so the file lands in a temporary folder and the system's export
-   picker (`UIDocumentPickerViewController(forExporting:)`) saves it where the person chooses; the temporary copy is removed after.
+3. **Downloads on iOS**: iOS has no save panel for a download stream, so the file lands in one temporary folder (`tmp/downloads`)
+   and the system's export picker (`UIDocumentPickerViewController(forExporting:)`) saves it where the person chooses; the copy is
+   removed after, when no picker can be shown, and the whole folder at every start and at "Sign out and forget" (from d51df34a1).
    macOS uses the save panel (`NSSavePanel`).
 4. **"Sign out and forget this address"** is a menu item on macOS ("Installation" menu) and a toolbar menu on iOS, also on the
    "cannot reach" screen. It posts the installation's `/auth/signout` when it can, then removes every website data type and the address.
@@ -48,3 +49,30 @@ to an application built to host tests. That build is never distributed; the chec
 and the Release builds of both platforms pass it. Signed entitlements are read with `codesign`; an unsigned iOS build has none, an
 unsigned macOS build is read from the project's entitlements file. The iOS Release build here is unsigned (no Apple account yet,
 T-APPS01-06), so its signed entitlements are checked only once T-APPS01-07 signs it.
+
+## d51df34a1 — after the package's agent review (T-APPS01-01 to -03; Xcode 27.2, 27B52)
+
+| File | SHA-256 | What |
+|---|---|---|
+| `d51df34a1/macos-test-summary.json` | `9e7c61eb61f2502b03ccff4d38268fcdc17e09446728f4403444c32298026c8a` | macOS 27.2: 20 tests, 19 passed, 1 skipped, 0 failed |
+| `d51df34a1/macos-test-list.json` | `81637ef1da5b62ae5d3b673f5fcde04e610af9ab8b1c696ffaba2fcd8dcd1313` | macOS: each test and its result |
+| `d51df34a1/ios-test-summary.json` | `98bd53963f8b410d785df53d5ba31f80237617c858b9ac18db984a072425330b` | iOS 27.2 simulator (iPhone 18 Pro): 20 tests, 19 passed, 1 skipped, 0 failed |
+| `d51df34a1/ios-test-list.json` | `058f2bce6a7e534ba5aedfab04eb85ca329f9d3e02591d69bb4460aba562586a` | iOS: each test and its result |
+| `d51df34a1/check_build.txt` | `a7fd69e383731d19d86782a47248a6181a21fa3352eed748ce8e161f2adf84d6` | self-test (15 seeded refusals), Release builds of both platforms, `--release` refusing an ad hoc build |
+
+Where each test ran: all 17 XCTest unit and controller tests and the 3 XCUITest tests on macOS 27.2 and on the iOS 27.2 simulator.
+The skipped test on both is the run against a local https application (pending `apps01-local-https`). Nothing ran on a device.
+
+More deviations and choices, from the review round:
+
+9. **Origin of the exchange**: the shell sets `Origin` to the stored origin on its exchange request; the server also lets through
+   `Origin: null` with `Sec-Fetch-Site: none`, which is what WebKit sends for an application's own load and no page can send.
+10. **about:, blob: and data:**: in the main frame only `about:blank` is shown; a `blob:` or `data:` navigation (the GUI's zip and
+    export downloads) is kept only as a download, otherwise cancelled; ADR-011 point 3 does not name these schemes.
+11. **One window on macOS** (`Window`, not `WindowGroup`): the one web view cannot be in two windows.
+12. **The build check also reads the shell's sources**: no keychain call, no preference but the address, no user script, message
+    handler, page script or user agent change; the macOS entitlements must be `true`; `--release` refuses `get-task-allow`.
+
+What row 76 asks that no automated test here covers (pending `apps01-row76-manual`, by hand in T-APPS01-04 and -05): that leaving
+the foreground runs the cache clearing (the scene-phase wiring; the clearing itself is tested on a WebKit store), that opening an
+attachment shows the save dialog and opens no system browser, and that a real sign-out leaves every website data type empty.
