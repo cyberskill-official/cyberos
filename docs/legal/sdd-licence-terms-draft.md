@@ -123,7 +123,7 @@ Each term is defined once, here.
 
 > *Record:* REQ-DIST-08, D-033; operator guide §8.
 
-4.7 **Releases included.** [All Releases published during the term are included in the fees.] [Major versions are licensed separately.]
+4.7 **Releases included.** [All Releases published during the term are included in the fees.] [Releases published after the term are licensed separately.]
 
 > *Note:* U-11 lists "support and update entitlement" as open.
 

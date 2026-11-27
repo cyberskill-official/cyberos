@@ -81,7 +81,7 @@ K.5.2 Each Licensed Repository pins one Kit Release by version and SHA-256. Upgr
 
 K.5.3 Kit Releases are named `YEAR.MONTH.BUILD` (the month the release was built, then a build number that counts up with every Kit Release), and their release notes begin with a line saying whether the Licensee must act before upgrading, after upgrading or not at all. [CyberSkill supports the newest Kit Release and every Kit Release published in the current or the previous calendar month; fixes ship in the newest Kit Release only.]
 
-> *Open point:* the records set a support window for SDD (U-13 B), not for the kit. The kit's maintainer guide requires at least a minor-version bump and a release note when templates change (DEC-131).
+> *Open point:* the records set a support window for SDD (U-13 B, U-28 A), not for the kit; the bracket above proposes the same rule for it. When templates change, the kit's maintainer guide requires a release note whose first line is the operator-action line (spec §22, which replaced DEC-131's version bump).
 
 K.5.4 **First contact and support.** By email to the address in the Order Form, [during business hours].
 
