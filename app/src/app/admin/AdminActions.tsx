@@ -278,3 +278,30 @@ export function MemberKeysControl({ profileId, name, allowed, statement, stateme
     </div>
   );
 }
+
+/** S ends one person's admission (T-KEYS01-06; REQ-KEY-09, DEC-300): a reason, then a confirmation that says what ends with it. The
+ *  server refuses, naming why, while the person is the owner, a current approver or evidence reviewer, or the only override holder. */
+export function AdmissionEnd({ userId, email }: { userId: string; email: string }) {
+  const { run, region, busy } = useAdminAction(); const [reason, setReason] = useState(""); const [confirmed, setConfirmed] = useState(false);
+  return (
+    <details><summary>End admission of {email}</summary>
+      <p>Ending the admission takes {email} out of the organization at once: their memberships end, an override right of theirs and their
+        paired workstations are revoked, their waiting AI requests end, and their own AI keys are removed. Their past actions stay as they are.
+        They see the waiting statement at their next sign-in and are admitted again only by you.</p>
+      <label>Reason <input value={reason} maxLength={1000} onChange={(e) => setReason(e.target.value)} /></label>{" "}
+      <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I understand what ends with it</label>{" "}
+      <button disabled={busy || !confirmed || !reason.trim()} onClick={() => void run(api(`/api/v1/admin/users/${userId}/admission`, { reason, requestId: rid() }, "DELETE"),
+        `Admission of ${email} ended.`).then((r) => { if (r?.ok) { setReason(""); setConfirmed(false); } })}>End admission of {email}</button>
+      {region}
+    </details>
+  );
+}
+
+/** S removes one member's key for a profile (T-KEYS01-06; REQ-KEY-10), to answer a suspected compromise. */
+export function MemberKeyRemove({ profileId, userId, email, name }: { profileId: string; userId: string; email: string; name: string }) {
+  const { run, region, busy } = useAdminAction();
+  return (
+    <span><button disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys/${userId}`, { requestId: rid() }, "DELETE"),
+      `The key of ${email} for ${name} removed.`)}>Remove the key of {email}</button>{region}</span>
+  );
+}

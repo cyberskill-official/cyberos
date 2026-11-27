@@ -8,7 +8,7 @@ import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
-import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -86,6 +86,12 @@ export default async function AdminPage(props?: AdminProps) {
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
       </Panel>
+      <section id="admission-end">
+        <Panel title="End an admission">
+          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the only override holder.</p>
+          <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
+        </Panel>
+      </section>
       <section id="owner-handover">
         <Panel title="Owner handover">
           <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
@@ -132,6 +138,9 @@ export default async function AdminPage(props?: AdminProps) {
                 <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
                 <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
                 <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
+                {p.member_slots.length === 0 ? <p>No member has a key saved for {p.name}.</p> : <ul aria-label={`Member keys for ${p.name}`}>{p.member_slots.map((m) => (
+                  <li key={m.user_id}>{m.email}: {m.state === "saved" ? "saved" : "not accepted by the provider (invalid)"} {when(m.saved_at)}{" "}
+                    <MemberKeyRemove profileId={p.profile_id} userId={m.user_id} email={m.email} name={p.name} /></li>))}</ul>}
               </li>))}</ul>}
         </Panel>
       </section>

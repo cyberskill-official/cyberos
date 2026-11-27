@@ -37,7 +37,8 @@ export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: s
  *  tests/value_sets.test.ts. owner-recovery-started is the operator's command (no actor user: the operator as named, a reason);
  *  owner-recovery-cancelled is the current S's cancel; owner-recovery-sign-in the named person's recovered sign-in (0111). */
 export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in",
-  "member-keys-allowed", "member-keys-withdrawn"] as const;   // S's permission for member keys per cloud profile (0115, REQ-KEY-02)
+  "member-keys-allowed", "member-keys-withdrawn",   // S's permission for member keys per cloud profile (0115, REQ-KEY-02)
+  "admission-ended"] as const;   // S ends a person's admission (0116, REQ-KEY-09)
 
 // Owner recovery (REQ-DIST-15, AC-65; migration 0111). The operator's installer command records a pending owner recovery; it is
 // pending for OWNER_RECOVERY_DAYS from the command (the database computes it from the stored time: owner_recovery_pending) and ends
@@ -109,3 +110,22 @@ export const designateEvidenceReviewer = (db: SupabaseClient, a: { projectId: st
 export const evidenceReviewerHistory = (db: SupabaseClient, projectId: string, actorId: string) =>
   call<{ current: EvidenceReviewer; history: Array<{ user_id: string; email: string; effective_from: string; effective_to: string | null; designated_by: string; ended_by: string | null }> }>(
     db, "evidence_reviewer_history", { p_project: projectId, p_actor: actorId });
+
+// Ending a person's admission (REQ-KEY-09, DEC-300; migration 0116): S's recorded act on the People tab. One transaction records the
+// decision, takes the person out of the admitted state (the waiting statement at their next sign-in; admitted again only by S's admit
+// act), ends their memberships, revokes a GOD holding of theirs and their paired devices, ends their queued and handed-out requests
+// refused, and removes their AI keys. A refusal names its state in `reason` and changes nothing; the sentence for each is here.
+export const ADMISSION_END_REFUSALS = {
+  "not-owner": "Only the organization owner can end a person's admission",
+  "not-admitted": "That person is not admitted; nothing to end",
+  owner: "That person is the organization owner; hand over the role first",
+  approver: "That person is the current approver of a project; appoint a replacement first, so no project is left without one",
+  "evidence-reviewer": "That person is the current evidence reviewer of a project; designate a replacement first",
+  "only-god-holder": "That person is the only holder of the rule override right; revoke it by its own recorded act first",
+} as const;
+export type AdmissionEndRefusal = keyof typeof ADMISSION_END_REFUSALS;
+export type AdmissionEndResult =
+  | { status: "ended"; user_id: string; decision_id: string; memberships_ended: number; god_revoked: boolean; devices_revoked: number; requests_ended: number; keys_removed: number }
+  | { status: "refused"; reason: AdmissionEndRefusal };
+export const endAdmission = (db: SupabaseClient, a: { userId: string; reason: unknown; actorId: string; requestId: string }) =>
+  call<AdmissionEndResult>(db, "end_admission", { p_user: a.userId, p_reason: requireText(a.reason, "reason", 1000), p_actor: a.actorId, p_request_id: a.requestId });

@@ -51,6 +51,19 @@ describe("the AI tab shows each cloud profile's key state from the server (REQ-K
   });
 });
 
+describe("S's list of member keys per profile (T-KEYS01-06; REQ-KEY-10)", () => {
+  it("names each member with a saved or invalid key and since when, never a key, each with its Remove control", async () => {
+    as(U.stephen); const p = await cloud("k-members");
+    await q(`insert into provider_keys (id, profile_id, owner_kind, owner_user, provider, state, ciphertext, nonce, kek_version, saved_by) values ($1, $2, 'member', $3, 'anthropic', 'invalid', repeat('S', 40), repeat('T', 16), 1, $3)`,
+      [randomUUID(), p, U.demo]);
+    const html = await aiTab();
+    const list = html.slice(html.indexOf('aria-label="Member keys for k-members"'));
+    expect(list).toMatch(/reviewer\.synthetic@example\.test: not accepted by the provider \(invalid\) /);
+    expect(list).toMatch(/<button>Remove the key of reviewer\.synthetic@example\.test<\/button>/);
+    expect(html).not.toMatch(/SSSS|TTTT/);
+  });
+});
+
 describe("the controls (REQ-KEY-02, REQ-KEY-04, REQ-KEY-08; AC-KEY-01)", () => {
   it("the organization key is typed into a password field with autocomplete off; Remove is offered only for a saved or invalid key", () => {
     const none = renderToStaticMarkup(createElement(OrganizationKeyControl, { profileId: "p1", name: "cloud-x", state: "none" }));

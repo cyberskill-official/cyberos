@@ -152,7 +152,9 @@ export async function setMemberKeys(db: SupabaseClient, a: { profileId: string; 
 export type SlotView = { state: "none" } | { state: "saved" | "invalid"; provider: string; saved_at: string } | { state: "removed"; removed_at: string; cause: RemovalCause };
 /** S's AI tab (provider_keys_admin_view): per cloud profile, the organization key's slot and the member-key permission. */
 export type KeysAdminView = { statement: string; statement_sha256: string; profiles: Array<{ profile_id: string; name: string; provider: string; enabled: boolean;
-  organization_key: SlotView; member_keys: { allowed: boolean; last: { method: "member-keys-allowed" | "member-keys-withdrawn"; at: string; by: string } | null } }> };
+  organization_key: SlotView; member_keys: { allowed: boolean; last: { method: "member-keys-allowed" | "member-keys-withdrawn"; at: string; by: string } | null };
+  /** The member slots holding a key, with the member and the time saved (0116): S's list to remove one (REQ-KEY-10). */
+  member_slots: Array<{ user_id: string; email: string; state: "saved" | "invalid"; saved_at: string }> }> };
 /** A person's own keys (my_provider_keys_view): each cloud profile that allows member keys, or on which they have a key or history. */
 export type MyKeysView = { profiles: Array<{ profile_id: string; name: string; provider: string; enabled: boolean; member_keys_allowed: boolean; slot: SlotView }>;
   history: Array<{ profile_id: string; profile: string; event: (typeof KEY_EVENTS)[number]; cause: RemovalCause | null; at: string; by_self: boolean }> };

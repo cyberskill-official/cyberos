@@ -168,4 +168,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "a person's own key slots and history (My AI keys), through the page loader as the service role (per-call check)" },
   { kind: "function", object: "public.member_keys_offered()", since: "0115",
     reason: "whether the frame links My AI keys: read by the server for the signed-in person" },
+  { kind: "function", object: "public.end_admission(uuid, text, uuid, uuid)", since: "0116",
+    reason: "S ends a person's admission, called by the route as the service role (per-call check); a client call would choose its own actor" },
 ];
