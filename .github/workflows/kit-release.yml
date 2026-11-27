@@ -93,6 +93,9 @@ jobs:
           # tag uses up no BUILD number (T-VER01-02); a failed listing fails the run
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/kit-release.yml/runs?event=push&status=success" \
             --jq '.workflow_runs[].head_branch' > "$RUNNER_TEMP/published.txt"
+      - name: Check the name and the tag message (no token in this step, which runs the tagged commit's code)
+        run: |
+          set -euo pipefail
           python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt" --message "$RUNNER_TEMP/tag-message.txt"
       - name: Kit tests and records check on the tagged commit
         run: |
