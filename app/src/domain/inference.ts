@@ -2,6 +2,7 @@
 // No inference is executed in this wave: no profile is enabled and the shared cap is USD 0 (DEC-021).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
+import { REQUEST_KEY_REFUSALS } from "./keys";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -27,7 +28,7 @@ export const JOB_STATUSES = ["refused", "queued", "claimed", "completed", "expir
 export type JobStatus = (typeof JOB_STATUSES)[number];
 /** A job in flight: what the database's one-request-in-flight rule counts per conversation (inference_jobs_one_in_flight). */
 export const IN_FLIGHT_STATUSES = ["queued", "claimed"] as const satisfies readonly JobStatus[];
-export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable"] as const;
+export const REFUSAL_REASONS = ["cap", "paused", "profile_unavailable", ...REQUEST_KEY_REFUSALS] as const;   // the key reasons: REQ-KEY-06, 0113
 export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 
 export type InferenceRequestResult = {

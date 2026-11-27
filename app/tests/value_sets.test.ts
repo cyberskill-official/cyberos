@@ -15,6 +15,7 @@ import { FAILURE_REASONS } from "@/domain/connector";
 import { JOB_STATUSES, REFUSAL_REASONS } from "@/domain/inference";
 import { PROPOSAL_STATUSES } from "@/domain/discovery";
 import { HANDOVER_REFUSALS, INSTALLATION_DECISION_METHODS } from "@/domain/membership";
+import { KEY_EVENTS, OWNER_KINDS, REMOVAL_CAUSES, STORED_STATES } from "@/domain/keys";
 import { open, type Db } from "./db";
 
 const snapshot = readFileSync(join(__dirname, "..", "supabase", "schema.snapshot.sql"), "utf8");
@@ -48,6 +49,11 @@ const PINNED: Array<[string, readonly string[]]> = [
   ["inference_jobs_refusal_reason_check", REFUSAL_REASONS],   // REQ-AI-13: the reasons a request is refused at creation, hand-out or result (0105)
   ["proposals_status_check", PROPOSAL_STATUSES],   // REQ-J02-07: discarded has its writer since 0106 (plan §14)
   ["installation_decisions_method_check", INSTALLATION_DECISION_METHODS],   // REQ-DIST-07, REQ-DIST-14: first-owner, handover (0110)
+  ["provider_keys_state_check", STORED_STATES],   // REQ-KEY-07: a stored slot is saved or invalid; none and removed are no row (0113)
+  ["provider_keys_owner_kind_check", OWNER_KINDS],   // REQ-KEY-05: the key source
+  ["provider_key_events_owner_kind_check", OWNER_KINDS],
+  ["provider_key_events_event_check", KEY_EVENTS],   // REQ-KEY-10
+  ["provider_key_events_cause_check", REMOVAL_CAUSES],   // REQ-KEY-07: the causes of a removal
 ];
 
 describe("a value set is declared once: the app's lists equal the database's (DEC-248 clause 1)", () => {
