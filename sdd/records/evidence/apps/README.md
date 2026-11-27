@@ -36,3 +36,15 @@ local application with a certificate this Mac trusts was available (pending `app
    (DEC-312); no team is set.
 7. **`-ShellUITestReset`**, a launch argument read only in DEBUG builds, starts the UI tests from the address entry.
 8. **The health probe's answer** is accepted with status 200 or 503 (an installation whose database is down is still an installation).
+
+## e7d6e7181 — T-APPS01-03
+
+| File | SHA-256 | What |
+|---|---|---|
+| `e7d6e7181/check_build.txt` | `3af895bc6c55282b5d6a21b5f29d002ed5af4baf50472ae871fc1b6a347cf7a2` | the check's self-test; the check on the Debug builds made for testing, the Release builds of both platforms and a `--release` run without a tag; the release builder's exclusion test |
+
+The Debug build made for testing fails the check: Xcode adds `com.apple.security.temporary-exception.files.absolute-path.read-only`
+to an application built to host tests. That build is never distributed; the check is meant for the archived build (T-APPS01-07),
+and the Release builds of both platforms pass it. Signed entitlements are read with `codesign`; an unsigned iOS build has none, an
+unsigned macOS build is read from the project's entitlements file. The iOS Release build here is unsigned (no Apple account yet,
+T-APPS01-06), so its signed entitlements are checked only once T-APPS01-07 signs it.
