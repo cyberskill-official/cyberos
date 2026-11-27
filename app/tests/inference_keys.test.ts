@@ -123,3 +123,37 @@ describe("no key-encryption key at the send (REQ-KEY-07)", () => {
     expect((await q(`select 1 from provider_key_events where profile_id = $1 and event = 'removed'`, [p])).rows).toEqual([]);
   });
 });
+
+// Agent review M1, L10 (0119): a provider answer that arrives after the state changed ends the job as the result would: refused with
+// the reason, nothing marked invalid; with nothing changed, a 401 still marks the chosen row (through the one writer).
+describe("REQ-KEY-06 at a failure: cloud_fail reads the same recheck as cloud_result", () => {
+  const fail = (id: string, claim: string, reason: string, status: number | null) => rpc("cloud_fail", [id, claim, reason, status, null, randomUUID()]);
+  it("the key removed during the call: a 401 ends the job refused key_unavailable and marks nothing", async () => {
+    const p = await cloud(); const u = await person(); const k = await key(p, u);
+    const r = await request(u, p); const c = await claim(r.job_id);
+    await rpc("remove_provider_key", [p, "member", u, "removed_by_owner", u, randomUUID()]);
+    expect(await fail(r.job_id, c.claim_id, "key_invalid", 401)).toMatchObject({ status: "refused", reason: "key_unavailable" });
+    expect(await job(r.job_id)).toMatchObject({ status: "refused", refusal_reason: "key_unavailable", failure: null });
+    expect((await q(`select 1 from provider_key_events where event = 'marked_invalid' and profile_id = $1`, [p])).rows).toEqual([]);
+    void k;
+  });
+  it("the requester's membership ended during the call: a 500 ends the job refused requester_not_member, not lost", async () => {
+    const p = await cloud(); const u = await person(); await key(p, u);
+    const r = await request(u, p); const c = await claim(r.job_id);
+    await q(`update memberships set effective_to = now() where user_id = $1 and effective_to is null`, [u]);
+    expect(await fail(r.job_id, c.claim_id, "provider_unavailable", 500)).toMatchObject({ status: "refused", reason: "requester_not_member" });
+  });
+  it("a row marked invalid between the claim and the decryption ends the job refused key_invalid, not failed", async () => {
+    const p = await cloud(); const u = await person(); const k = await key(p, u);
+    const r = await request(u, p); const c = await claim(r.job_id);
+    await q(`update provider_keys set state = 'invalid' where id = $1`, [k]);
+    expect(await fail(r.job_id, c.claim_id, "key_invalid", null)).toMatchObject({ status: "refused", reason: "key_invalid" });
+  });
+  it("nothing changed: a 401 fails the job key_invalid and marks the chosen row, once, with no actor", async () => {
+    const p = await cloud(); const u = await person(); const k = await key(p, u);
+    const r = await request(u, p); const c = await claim(r.job_id);
+    expect(await fail(r.job_id, c.claim_id, "key_invalid", 401)).toMatchObject({ status: "failed", reason: "key_invalid" });
+    expect((await q(`select state from provider_keys where id = $1`, [k])).rows).toEqual([{ state: "invalid" }]);
+    expect((await q(`select actor_id from provider_key_events where event = 'marked_invalid' and profile_id = $1`, [p])).rows).toEqual([{ actor_id: null }]);
+  });
+});

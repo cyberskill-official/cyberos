@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SCHEMA_MIGRATION, buildExport, type Snapshot } from "@/domain/export";
+import { buildExport, type Snapshot } from "@/domain/export";
 import { main } from "../../installer/cli.mjs";
 import { dirSource, restoreExport } from "../../installer/restore-export.mjs";
 import { openLocal, seed, U } from "../db";
@@ -42,7 +42,6 @@ describe("an export taken with seeded keys restores with an empty key table", ()
     const target = await openLocal();
     await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: await sha(join(dir, "manifest.json")) });
     expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
-    expect(SCHEMA_MIGRATION).toBe("0118");
   });
   it("an export that holds provider_keys was not made by this application and is refused, the target left empty", async () => {
     const db = await openLocal(); await seed(db); await withKeys(db);

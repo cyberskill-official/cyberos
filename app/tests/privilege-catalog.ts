@@ -170,4 +170,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "whether the frame links My AI keys: read by the server for the signed-in person" },
   { kind: "function", object: "public.end_admission(uuid, text, uuid, uuid)", since: "0116",
     reason: "S ends a person's admission, called by the route as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "function", object: "public.provider_keys_status()", since: "0119",
+    reason: "the installer diagnostics' read: per key-encryption-key version, the rows' slots and saved times, never a key" },
 ];
