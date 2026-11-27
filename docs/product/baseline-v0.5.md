@@ -1,21 +1,24 @@
 ---
 id: BASELINE-SDD-001
 version: 0.5
-status: draft — merged full text prepared for acceptance; not accepted
+status: accepted
+acceptance_scope: detailed-engineering-planning
 owner: Stephen Cheng
 prepared: 2026-11-27
+reviewed: 2026-11-27 (Stephen Cheng, the draft and its answers; independent agent review, PRG-2253)
+accepted_by: Stephen Cheng
+acceptance_recorded_at: 2026-11-27T16:33:57Z
 derives_from: v0.4 (docs/product/baseline-v0.4.md, sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52, tag baseline-v0.4-accepted not yet created, DEC-289)
 revision_scope: DEC-301, DEC-305, DEC-308 — first-day use, release names and review rules that follow the team's size, D-038 to D-045 (docs/product/baseline-v0.5-draft.md; inputs U-23 to U-30 answered by Stephen 2026-11-27, DEC-308 and DEC-309)
-subject_sha256: 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347
-subject_bytes: 197236
+accepted_subject_sha256: 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347
+accepted_subject_bytes: 197236
 ---
 
-# Product Baseline v0.5 — merged text for acceptance
+# Product Baseline v0.5 — acceptance record
 
-**Not accepted.** This file holds v0.4's frozen subject with the additive v0.5 deltas inserted and nothing removed; the
-readable list of the deltas is `docs/product/baseline-v0.5-draft.md`. Stephen accepts it by a statement naming the
-subject's SHA-256 above. Four proposals in it are marked "Stephen to confirm at acceptance" (proposals 12, 14, 18 and 23).
-Acceptance is not Gate 1 and authorizes no implementation, provisioning, spending, release, push or deployment.
+**Accepted by Stephen Cheng for detailed engineering planning** — verdict as written: "Accept", answering the question that named subject SHA-256 1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347 (DEC-313). Recorded at 2026-11-27T16:33:57Z. This revision changes v0.4 only by the additive deltas of DEC-301, DEC-305 and DEC-308, with the inputs U-23 to U-30 as answered (DEC-308, DEC-309); no v0.4 sentence is removed. The readable list of the deltas is `docs/product/baseline-v0.5-draft.md`. The acceptance confirms proposals 12, 14, 18 and 23, which went beyond his recorded words.
+
+Acceptance of v0.5 is not Gate 1, not adoption of a constitution revision, and not authorization to implement, provision, spend, release, push or deploy.
 
 ## Frozen subject
 
