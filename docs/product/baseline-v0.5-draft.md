@@ -1,13 +1,13 @@
 ---
 id: BASELINE-SDD-001
 version: 0.5
-status: draft; inputs U-23 to U-30 answered (DEC-308, DEC-309); not for acceptance until the merged text is made
+status: draft — inputs U-23 to U-30 answered by Stephen Cheng 2026-11-27 (DEC-308, DEC-309); merged full text in baseline-v0.5.md, not accepted
 derives_from: v0.4 accepted subject sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (docs/product/baseline-v0.4.md, DEC-289)
 revision_scope: DEC-301 — the "first day" usability round before 1.0.0; DEC-305 — release names by year, month and build; DEC-308 — review rules that follow the number of people on a project
 open_item: baseline-v05-first-day (DEC-301; owner Claude for the draft, Stephen for the answers and acceptance)
 owner: Stephen Cheng
 prepared: 2026-11-27 (Claude, analyst)
-merged_text: docs/product/baseline-v0.5.md (not made yet; made after the answers)
+merged_text: docs/product/baseline-v0.5.md
 ---
 
 # CyberOS Product Baseline v0.5 — first-day, release-name and team-size deltas (draft)
@@ -84,16 +84,17 @@ repository's records, where one row can name several. No screen says any of this
 | D-041 | **In-app help**: a help page reached from every signed-in screen holds the glossary, the journey picture (the nine stages and who acts at each) and what each role does. It is built from the same declarations the screens use, and ships in the release | No link to repository documents and no CyberSkill value (D-028). The role guides and the umlimator picture stay repository documents |
 | D-042 | **Practice**: a way to see the whole journey without doing real work: an example shown read-only that is never a record (U-24 A) | Nothing is seeded into an installation; the example holds no approval, acceptance or other decision as a record (D-018) |
 | D-043 | **Small teams, said on screen**: where S names an approver or evidence reviewer and on a project's People tab, the screen states which case of D-045 the project's current members make (one person, two people, three or more, or full separation required by the organization), what each gate then needs and who does it, and lists each package whose case is higher, with the reason; a blocked gate names the rule and who can clear it (U-26, answered by D-045) | Generated from the same declaration of the cases that the gates use; adds no rule of its own. A GOD override is no longer the only path for a small team; it stays for exceptions |
-| D-044 | **Release names**: a release is named by the year and month it is published, or the month its first candidate was built (proposal 12), and a build number, written as three whole numbers `YEAR.MONTH.BUILD` with no leading zero (`2027.1.1`, read "2027 Jan build 1"). The build number counts up by one with every release of that module and never restarts (DEC-305) | The name says when and in which order, not whether a release needs action; every release's notes say that in their first line (P). The three-number form is what packaging tools accept and sort. Each module (the SDD application, the kit, the shells) has its own counter (P, reading DEC-302's separate modules) |
+| D-044 | **Release names**: a release is named by the year and the month its first candidate was built (proposal 12; DEC-305 says the month it is published, Stephen to confirm) and a build number, written as three whole numbers `YEAR.MONTH.BUILD` with no leading zero (`2027.1.1`, read "2027 Jan build 1"). The build number counts up by one with every release of that module and never restarts (DEC-305) | The name says when and in which order, not whether a release needs action; every release's notes say that in their first line (P). The three-number form is what packaging tools accept and sort. Each module (the SDD application, the kit, the shells) has its own counter (P, reading DEC-302's separate modules) |
 | D-045 | **Review rules follow the team's size**: at each gate, the number of people on the project decides which roles must be different people. One person: that person approves at Gate 1 once an independent review (an agent's, or a person's from outside the project) of the exact revision is attached, records the assessments, and accepts at Gate 2 once an independent review of the exact delivery version is attached (U-29 A). Two people: the person who is not the approver reviews the approver's contribution and assesses the evidence, also when they contributed or submitted. Three or more: the separation of today. The case follows the people with no act; S can require full separation for the whole organization (DEC-308) | Both gates, exact subjects, attribution, every criterion satisfied, no open blocking finding, scope, generated scope and ordering stay in every case. The case is a label recorded on the verdict, not a GOD override; the override stays for exceptions. A one- or two-person verdict carries less review than full separation, and every verdict, screen and export says so |
 
 **Qualifying clauses appended (the v0.4 text stays):**
 
 - **D-035:** "semantic versions" reads as the release names of D-044, and the distribution text of §6 gains the
-  paragraph "Release names and support" of §3 below. The support window of U-13 B, counted in minor versions, reads by
-  U-28 A: every fix, security fixes included, ships in the newest build; a build is supported while its YEAR.MONTH is
-  the current or the previous calendar month, and its customer upgrades to the newest build to receive a fix. Tags stay
-  with the holder Stephen names (DEC-112).
+  subsection "Release names and support — v0.5" (§3 of this draft, §6 of the merged text). The support window of
+  U-13 B, counted in minor versions, reads by U-28 A: every fix, security fixes included, ships in the newest build; a
+  build is supported while the month it was published is the current or the previous calendar month, and the newest
+  build is always supported; its customer upgrades to the newest build to receive a fix. Tags stay with the holder
+  Stephen names (DEC-112).
 - **"The latest two minor versions" wherever v0.4 says it** (the D-030 row, the §6 Upgrade "Answered" text, the §6
   licence paragraph, U-13 and R-14's "two-version window"): read by U-28 A and the window of the D-035 clause; "with
   security fixes on both" no longer applies. Support is a contractual promise and has no test criterion. **AC-DIST-04:**
@@ -128,6 +129,9 @@ For D-045 (the v0.4 text stays):
   override (D-026)") **and §6 D-027 "Does not change"** ("The two human gates, own-contribution review (D-006, U-06) …
   apply unchanged inside every installation"): both read with D-045. Who gives the own-contribution review follows the
   number of people on the project, in every installation; otherwise only a recorded GOD override changes them.
+- **D-014, J-01 and AC-03** (approvers manage already-admitted project members): except a removal that would lower the
+  case the project's current members make, which is S's act (D-045, proposal 23); S acts on the project identifier
+  without membership or content access, as for appointments (§3).
 - **§4 Gate 1 paragraph:** on a one-person project the approver approves their own content without another member's
   review, once an independent review of the exact revision is attached (U-29 A), and the verdict records the
   one-person label (D-045). The rest of the paragraph stands.
@@ -147,7 +151,7 @@ For D-045 (the v0.4 text stays):
   blocking findings, attribution, scope, generated scope), the GOD integrity limits, Spec-as-Source staging and the
   kit-only path.
 
-## 3. Subsections for the merged text: "First-day use — v0.5 (D-038 to D-043)", in §3; "Review rules by team size — v0.5 (D-045)", in §4 after the Gate 2 paragraphs; "Release names and support — v0.5 (D-044)", in §6 after the distribution subsection
+## 3. Subsections for the merged text: "First-day use — v0.5 (D-038 to D-043)", at the end of §3; "Review rules by team size — v0.5 (D-045)", at the end of §4, after the Gate 2 paragraphs; "Release names and support — v0.5 (D-044)", at the end of §6, after the distribution and v0.4 subsections
 
 **H — DEC-301 (2026-11-27).** A new person of any role uses SDD from the first day by looking at the screen; a guided
 tour is the last resort.
@@ -253,7 +257,8 @@ rule. The GOD integrity limits (D-026).
 **Who counts.** The case is decided per package. For a package at a gate, the people on the project are the distinct
 humans who:
 
-- were members of the project at any time since the package was created, whether or not they still are (U-30 A).
+- were members of the project at any time since the package was created, whether or not they still are (U-30 A,
+  widened by proposal 14).
   The approver and the evidence reviewer are members, so they count. S and a GOD holder count only when they are or were
   members, once each, like anyone else;
 - or are declared on any revision or delivery of the package (contributor or operator), member or not. A revision's
@@ -265,8 +270,8 @@ member again, another member takes their part as the case then requires, or a GO
 the case of a package that already exists.
 
 **Removing people (P, Stephen to confirm).** A removal that would lower the case the project's current members make
-(three or more to two, two to one) is S's act. The approver's attempt is refused with a plain message naming S. Other
-removals stay as today.
+(three or more to two, two to one) is S's act, whether or not the organization's setting is on. The approver's attempt
+is refused with a plain message naming S. Other removals stay as today.
 
 **What each gate needs.** Every condition of today stays: the current approver decides, on the exact subject, with
 attribution declared, every criterion satisfied by an assessment, no open blocking finding, scope, the generated-scope
@@ -279,7 +284,7 @@ statement, and ordering. What changes is only who must be a different person:
 | Three or more | As today | As today: the evidence reviewer is not the approver, a contributor, the submitter or the run's creator |
 
 In the two-person case the "other person" is the counted person who is not the approver. If that person is not a
-member any more, or no evidence reviewer is designated, the gate is blocked and names who clears it (S designates;
+current member, or no evidence reviewer is designated, the gate is blocked and names who clears it (S designates;
 missing assessments block as today, REQ-ACC-07).
 
 **The independent review.** A record of its own, bound to the digest of the exact revision before Gate 1 or the
@@ -305,10 +310,12 @@ allow is a blocker, recorded again by the right person, as the approver's own as
 no act.
 
 **The label.** Each gate verdict records its case (one person, two people, full separation), the people counted, and
-whether the organization's setting required full separation; a one-person verdict also names its independent review.
+whether the organization's setting required full separation; a one-person verdict also names its independent review,
+or the C-11 override that stood in for it.
 It is part of the immutable verdict and of its journal entry. The label states, per gate, only what happened:
 
-- one-person verdict, either gate: "One person: no second person reviewed", with the independent reviewer's identity;
+- one-person verdict, either gate: "One person: no second person reviewed", with the independent reviewer's identity
+  or the C-11 override that stood in for the review;
 - two-person Gate 2 verdict: "Two people: assessed by <name>", plus "reviewed by <name>" only when a review was
   recorded;
 - two-person Gate 1 verdict: "Two people: reviewed by <name>" when a review was recorded; no label when Gate 1 ran
@@ -343,8 +350,8 @@ starting at 1 (P). A candidate is `YEAR.MONTH.BUILD-candidate.N` (DEC-247). The 
 says whether the operator must act before or after upgrading, and why (P).
 
 **Support (U-28 A).** Every fix, security fixes included, ships in the newest build; nothing is back-ported. A build is
-supported while its YEAR.MONTH is the current or the previous calendar month; its customer upgrades to the newest build
-to receive a fix, and every supported build upgrades directly to the newest. Support is contractual and has no test
+supported while the month it was published is the current or the previous calendar month, and the newest build is
+always supported; its customer upgrades to the newest build to receive a fix, and every supported build upgrades directly to the newest. Support is contractual and has no test
 criterion. The security deadlines of §6 (DEC-072) stay measured to a published release.
 
 **Does not change.** Upgrades stay customer-authorized, forward-only and guarded (D-030); tags stay with the holder
@@ -356,7 +363,7 @@ One question per reply; each has a recommendation.
 
 | ID | Question | Options (main trade-off) | Recommendation |
 |---|---|---|---|
-| U-23 | How does a person learn that something waits on them when the app is closed? | **A** In-app only: the count in the frame and the tab title. Nothing leaves the installation, no new account; a person still has to open the app. **B** A plus a content-free email through the installation's own mail provider, off until the operator configures it, at most hourly, each person can turn it off. Reaches people who are not looking; adds a third account, a secret, a scheduled job, a sent-notice record and the recipient's address at the provider. **C** A plus a post to a team chat webhook, like the operators' alerts. Cheapest outside channel; one channel for everyone, so it names people in front of members of other projects | **B**. If the round must shrink, A now and B in the next minor release. **Answered: B as recommended, Stephen 2026-11-27** |
+| U-23 | How does a person learn that something waits on them when the app is closed? | **A** In-app only: the count in the frame and the tab title. Nothing leaves the installation, no new account; a person still has to open the app. **B** A plus a content-free email through the installation's own mail provider, off until the operator configures it, at most hourly, each person can turn it off. Reaches people who are not looking; adds a third account, a secret, a scheduled job, a sent-notice record and the recipient's address at the provider. **C** A plus a post to a team chat webhook, like the operators' alerts. Cheapest outside channel; one channel for everyone, so it names people in front of members of other projects | **B**; if the round had to shrink, email could move to a later release. **Answered: B as recommended, Stephen 2026-11-27** |
 | U-24 | How does a newcomer practise? | **A** A read-only example package in the help, shown at every stage as each role sees it. No record, no export, no other person needed; teaches by looking, not by doing. **B** A practice project S creates in the installation, marked on every screen. Teaches by doing; its decisions are real, immutable records in the journal, exports and archives forever, and it needs the same separate people as real work. **C** Practice in a separate preview installation (D-017). Real flows, isolated; each customer runs a second installation | **A**. **Answered: A as recommended, Stephen 2026-11-27** |
 | U-25 | What happens to tabs and sections a role does not use on day one? | **A** Collapse them behind one "More" control on the same screen; every address and act stays one click away. **B** Hide them by role, reachable only by address. Cleanest screen; a person who gains a role must know where to look, and it comes close to removing a capability. **C** Hide nothing; rely on the first-run panel and help. Least work; the screens stay as complex as they are | **A**. **Answered: A as recommended, Stephen 2026-11-27** |
 | U-26 | What does SDD do for a team too small for the separate roles? | **A** Say it: state the rules where roles are named and on the People tab, and name who clears a blocked gate. No rule changes; a one- or two-person team still records a GOD override at each gate. **B** Relax the evidence-reviewer rule on projects S marks as small, letting the approver assess. Fewer overrides; changes DEC-068 and a Gate 2 condition, which v0.3's non-goals keep out of 1.0, so it needs its own decision and clause | **A** was recommended. **Answered: the rules follow the team's size (D-045), Stephen 2026-11-27, DEC-308.** Options A and B are kept as what was offered; D-045 replaces both |
@@ -418,8 +425,8 @@ One question per reply; each has a recommendation.
     a change.
 22. When the case rises before a gate, earlier assessments, reviews or proofs the new case does not allow block until
     the right person records them again (as REC-AUDIT-005 H8 already does for the approver's own assessment).
-23. A removal that would lower the case the project's current members make is S's act; the approver's attempt is
-    refused naming S (D-045). Stephen to confirm at acceptance.
+23. A removal that would lower the case the project's current members make is S's act, whether or not the
+    organization's setting is on; the approver's attempt is refused naming S (D-045). Stephen to confirm at acceptance.
 
 ## 6. Criteria (§9): first-day, release-name and team-size criteria — v0.5 (proposed, P)
 
@@ -440,8 +447,8 @@ Prefixed `AC-DAY-`, `AC-VER-` and `AC-TEAM-` so they do not collide with earlier
 | AC-TEAM-01 | One person (synthetic, the approver the only member): at each gate, the gate is refused with no independent review of its exact subject, with one naming the acting person's account, name or address, with one for another subject's digest or with a field empty, and passes once a valid one is attached (U-29 A), with no other member's review; a GOD override of C-11 on the exact subject stands in for a missing one. The approver records every assessment and proof, including a proof of a run they created. Every other refusal of AC-09, AC-10 (attribution), AC-16 and AC-42 still refuses. The setup step "no evidence reviewer" is not shown for the project |
 | AC-TEAM-02 | Two people (approver and one member, the member designated evidence reviewer by S): the member who contributed, submitted and created the run records the assessments and the proof, and the approver accepts with no override; when the approver contributed, each gate is refused until the member reviews the exact subject; the approver's attempt to assess or prove is refused via GUI and direct requests; with no evidence reviewer designated, Gate 2 stays blocked and names S |
 | AC-TEAM-03 | Three or more people, setting off: every request, refusal and gate outcome of the existing suites for AC-09, AC-10, AC-16, AC-41, AC-61 and AC-62 is the same as before the change, and no new label is shown; the override list and count are unchanged |
-| AC-TEAM-04 | Each gate verdict records its case, the people counted and the setting in force, and a one-person verdict names its independent review. The labels are per gate and per fact: "assessed by" only on a two-person Gate 2 verdict, "reviewed by" only when a review was recorded, no label on a two-person Gate 1 verdict that ran as in full separation. The stage line, package history, My work's decision items, the complete project archive, the task bundle and the trace show them, and each export counts the one- and two-person verdicts in its first lines; the archive and the trace carry each independent-review record with its report's SHA-256. The label is never shown or counted as a GOD override |
-| AC-TEAM-05 | For a package, every person who was a member at any time since it was created, and every human declared on any of its revisions or deliveries (member or not), counts (U-30 A): ending a membership never lowers that package's case, and its gate is refused naming the rule until a person acts or a GOD override stands in. A person who joins raises the case at the next gate with no act; an assessment the higher case does not allow then blocks until the right person records it. A removal that would lower the case the current members make is refused to the approver, with a message naming S, and succeeds for S. The People tab and the gate give the same case for each package (a test changes the people and compares) |
+| AC-TEAM-04 | Each gate verdict records its case, the people counted and the setting in force, and a one-person verdict names its independent review, or the C-11 override that stood in for it. The labels are per gate and per fact: "assessed by" only on a two-person Gate 2 verdict, "reviewed by" only when a review was recorded, no label on a two-person Gate 1 verdict that ran as in full separation. The stage line, package history, My work's decision items, the complete project archive, the task bundle and the trace show them, and each export counts the one- and two-person verdicts in its first lines; the archive and the trace carry each independent-review record with its report's SHA-256. The label is never shown or counted as a GOD override |
+| AC-TEAM-05 | For a package, every person who was a member at any time since it was created, and every human declared on any of its revisions or deliveries (member or not), counts (U-30 A, widened by proposal 14): ending a membership never lowers that package's case, and its gate is refused naming the rule until a person acts or a GOD override stands in. A person who joins raises the case at the next gate with no act; an assessment the higher case does not allow then blocks until the right person records it. A removal that would lower the case the current members make is refused to the approver, with a message naming S, and succeeds for S. The People tab and the gate give the same case for each package (a test changes the people and compares) |
 | AC-TEAM-06 | Only S turns "Require full separation" on or off (anyone else refused via GUI and direct requests); it is off on a new installation; with it on, a one- or two-person project's gates behave as before D-045: a gate needing one override passes with it, and a one-person project's Gate 2 is refused even with one override; each change is recorded with actor and time, the verdicts after it record it, and a recorded verdict keeps its label |
 | AC-VER-01 | Every release of the SDD application, the kit and the shells carries a name of the form `YEAR.MONTH.BUILD`; the release tools refuse a leading zero, a month outside 1 to 12, a YEAR.MONTH other than the month the release's first candidate was built (proposal 12), and a build number that is not exactly one above that module's previous release |
 | AC-VER-02 | The notes of every release begin with one line saying whether the operator must act before or after upgrading, and why |
@@ -469,10 +476,10 @@ The two gates, their subjects, order and conditions; who must be a different per
 project of three or more people with the organization's setting off: D-006, U-06 A, the evidence-reviewer rules and
 every permission, exactly as before. Attribution (U-06 A) in every case. The GOD role and its integrity limits (D-026):
 a one- or two-person label is not an override, and the override list is the same. The permission matrix except the
-review, assessment and member-removal rows D-045 qualifies. Every existing record and stored value; v0.5 adds D-040's
+review, assessment and member-removal rows D-045 qualifies; D-014, J-01 and AC-03 as qualified above. Every existing record and stored value; v0.5 adds D-040's
 per-person email setting, sent-notice record and mail-provider configuration, and D-045's label on new verdicts,
-independent-review record and organization setting. Spec-as-Source staging, distribution (D-027, D-028, D-031, D-032
-and D-034; D-029, D-030, D-033, D-035, AC-DIST-04 and AC-DIST-07 except their clauses above), sign-in (D-015), member
+independent-review record and organization setting. Spec-as-Source staging, distribution (D-027 with its §6 "Does not
+change" paragraph as qualified above, D-028, D-031, D-032 and D-034; D-029, D-030, D-033, D-035, AC-DIST-04 and AC-DIST-07 except their clauses above), sign-in (D-015), member
 keys (D-036), the applications as shells with no push notifications (D-037), D-033's "nothing to CyberSkill", and the non-goal "any change to the gates, GOD integrity
 limits, Spec-as-Source staging or the kit-only path" except the part its clause above lifts. The last UX round's
 results stand (DEC-291, DEC-297, DEC-298).
