@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Tests for release_names.py (T-VER01-01; plan §6 rows VER-01 and 79; AC-VER-01, AC-79): seeded tags, a fake UTC clock.
+
+  python3 -m unittest sdd/tools/test_release_names.py
+"""
+import subprocess, sys, tempfile, unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from release_names import name_problems, operator_line
+
+JAN = datetime(2027, 1, 15, 12, tzinfo=timezone.utc)
+OLD = ["sdd-v1.0.0-candidate.1", "sdd-v1.0.0-candidate.3", "kit-v0.2.0", "kit-v0.1.0"]   # tags made before revision v0.23
+
+
+class Names(unittest.TestCase):
+    def ok(self, module, name, tags, at=JAN): self.assertEqual(name_problems(module, name, tags, at), [])
+
+    def bad(self, module, name, tags, why, at=JAN):
+        p = name_problems(module, name, tags, at)
+        self.assertTrue(any(why in x for x in p), p)
+
+    def test_the_first_build_of_each_module_is_1_and_old_tags_are_ignored(self):
+        self.ok("sdd", "2027.1.1-candidate.1", OLD)
+        self.ok("sdd", "2027.1.1", OLD)
+        self.ok("kit", "2027.1.1", OLD)
+        self.ok("apps", "2027.1.1-candidate.1", OLD)
+        self.bad("sdd", "2027.1.2-candidate.1", OLD, "BUILD must be 1")
+
+    def test_leading_zero_and_month_out_of_range_are_refused(self):
+        for name in ("2027.01.1", "2027.1.01", "02027.1.1", "2027.1.1-candidate.01", "2027.1.1-candidate.0", "2027.1.1-rc.1", "v2027.1.1"):
+            self.bad("sdd", name, [], "is not YEAR.MONTH.BUILD")
+        self.bad("sdd", "2027.0.1", [], "the month 0 is not 1 to 12")
+        self.bad("sdd", "2027.13.1", [], "the month 13 is not 1 to 12")
+        self.bad("kit", "0.3.0", [], "old X.Y.Z form")
+
+    def test_the_month_is_the_build_month_in_utc(self):
+        # 2027-02-01 03:00 in Saigon is still January in UTC (plan §20 residual risk)
+        saigon = datetime(2027, 2, 1, 3, tzinfo=timezone(timedelta(hours=7)))
+        self.ok("sdd", "2027.1.1-candidate.1", [], saigon)
+        self.bad("sdd", "2027.2.1-candidate.1", [], "the build's month in UTC, 2027.1", saigon)
+        self.bad("kit", "2026.12.1", [], "its first candidate", JAN)   # a kit-version committed in another month
+
+    def test_build_is_one_above_the_newest_published_release(self):
+        pub = ["sdd-v2027.1.1-candidate.2", "sdd-v2027.1.1", "sdd-v2027.1.2", *OLD]
+        self.ok("sdd", "2027.1.3-candidate.1", pub)
+        self.bad("sdd", "2027.1.2-candidate.1", pub, "BUILD must be 3")
+        self.bad("sdd", "2027.1.4-candidate.1", pub, "BUILD must be 3")
+        self.bad("sdd", "2027.1.0-candidate.1", [], "BUILD must be 1")
+
+    def test_candidates_and_the_release_keep_the_first_candidates_name(self):
+        pub = ["sdd-v2027.1.1-candidate.2", "sdd-v2027.1.1-candidate.3"]
+        march = datetime(2027, 3, 2, tzinfo=timezone.utc)
+        self.ok("sdd", "2027.1.1-candidate.4", pub, march)   # a later month keeps the first candidate's name
+        self.ok("sdd", "2027.1.1", pub, march)
+        self.bad("sdd", "2027.3.1", pub, "first published candidate is named 2027.1.1", march)
+        self.bad("sdd", "2027.3.1-candidate.4", pub, "first published candidate is named 2027.1.1", march)
+
+    def test_a_refused_tag_uses_up_no_build_number(self):
+        # candidate.1 was refused (its run failed, so it is not in the published list): candidate.2 is the first
+        # candidate, named by its own build month; a refused release leaves the counter where it was
+        self.ok("sdd", "2027.1.1-candidate.2", [])
+        self.ok("sdd", "2027.1.2", ["sdd-v2027.1.1"])
+
+    def test_the_list_is_per_module_and_ignores_the_name_itself(self):
+        self.ok("kit", "2027.1.1", ["sdd-v2027.1.1", "sdd-v2027.1.2", "apps-v2027.1.1"])
+        self.ok("sdd", "2027.1.2", ["sdd-v2027.1.1", "sdd-v2027.1.2"])   # a re-run of the same tag reads the same list
+        self.ok("sdd", "2027.1.2", ["2027.1.1"])   # bare names read as the module's
+
+    def test_the_kit_builds_no_candidates(self):
+        self.bad("kit", "2027.1.1-candidate.1", [], "builds no candidates")
+
+
+class OperatorLine(unittest.TestCase):
+    def test_the_first_line_must_begin_with_operator_action(self):
+        self.assertEqual(operator_line("Operator action: none; no migration.\n\nmore"), "Operator action: none; no migration.")
+        for msg in ("", "Release 2027.1.1\nOperator action: none", "Operator action:", "operator action: none", "Operator action:   \n"):
+            with self.assertRaises(ValueError): operator_line(msg)
+
+
+class Cli(unittest.TestCase):
+    def run_check(self, name, published, message, at="2027-01-15T12:00:00Z"):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "p").write_text("\n".join(published) + "\n"); (Path(d) / "m").write_text(message)
+            return subprocess.run([sys.executable, str(HERE / "release_names.py"), "check", "--module", "sdd", "--name", name,
+                                   "--published", str(Path(d) / "p"), "--message", str(Path(d) / "m"), "--at", at.replace("Z", "+00:00")],
+                                  capture_output=True, text=True)
+
+    def test_check_passes_a_good_name_and_message_and_names_every_problem(self):
+        r = self.run_check("2027.1.1-candidate.1", OLD, "Operator action: none.\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_check("2027.01.2", [], "no line")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("is not YEAR.MONTH.BUILD", r.stderr); self.assertIn("Operator action:", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
