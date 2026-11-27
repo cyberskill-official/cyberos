@@ -55,6 +55,7 @@ final class ShellControllerTests: XCTestCase {
     }
 
     func testTheDownloadsFolderIsRemovedAtStartAndAtForget() async throws {
+        suite.removeObject(forKey: Shell.originKey)   // the start without an address: nothing is loaded from the network
         let c = ShellController(defaults: suite, dataStore: .nonPersistent())
         for path in [c.started, c.forget] as [() async -> Void] {
             let file = ShellController.downloads.appendingPathComponent(UUID().uuidString).appendingPathComponent("attachment.pdf")

@@ -29,10 +29,10 @@ final class ShellController: NSObject, ObservableObject {
     private let defaults: UserDefaults
     let webView: WKWebView
 
-    init(defaults: UserDefaults = .standard, dataStore: WKWebsiteDataStore = .default()) {
+    init(defaults: UserDefaults = .standard, dataStore: WKWebsiteDataStore? = nil) {
         self.defaults = defaults
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = dataStore
+        configuration.websiteDataStore = dataStore ?? .default()
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         let stored = defaults.string(forKey: Shell.originKey).flatMap { try? Address.origin(from: $0) }
         self.origin = stored
@@ -174,7 +174,6 @@ extension ShellController: WKNavigationDelegate {
         // a declared origin that is not a download goes to the system browser; a blob: or data: page is not shown at all
         if ["https", "http"].contains(url.scheme?.lowercased() ?? "") { openInSystemBrowser(url) }
         return .cancel
-        return .allow
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
