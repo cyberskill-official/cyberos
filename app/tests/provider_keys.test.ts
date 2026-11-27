@@ -196,3 +196,20 @@ describe("custody: no client reads a key, one function returns a ciphertext (ADR
     });
   });
 });
+
+// Agent review H1 (0119): a save locks the actor's users row and, for a member key, the profile's row before it reads admission and
+// permission, so it serializes with end_admission (users for update) and set_member_keys (profiles for update). PGlite runs one
+// connection, so the race itself runs only on a hosted database; the locks are pinned on the definition here.
+describe("a save serializes with an admission end and a withdrawal (review H1)", () => {
+  it("save_provider_key takes both share locks before its first read of admission or permission", async () => {
+    const src = (await db.query<{ s: string }>(`select prosrc as s from pg_proc where proname = 'save_provider_key'`)).rows[0].s;
+    const at = (x: string) => src.indexOf(x);
+    expect(at("from users where id = p_actor for share")).toBeGreaterThan(-1);
+    expect(at("from profiles where id = p_profile for share")).toBeGreaterThan(-1);
+    expect(at("from users where id = p_actor for share")).toBeLessThan(at("is_admitted(p_actor)"));
+    expect(at("from profiles where id = p_profile for share")).toBeLessThan(at("member_keys_allowed(p_profile)"));
+    for (const [fn, lock] of [["end_admission", "from users where id = p_user for update"], ["set_member_keys", "from profiles where id = p_profile for update"]])
+      expect((await db.query<{ s: string }>(`select prosrc as s from pg_proc where proname = $1`, [fn])).rows[0].s, fn).toContain(lock);
+  });
+});
+

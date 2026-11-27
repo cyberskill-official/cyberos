@@ -129,9 +129,12 @@ describe("diagnostics name provider keys that cannot be read", () => {
     await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by)
       values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('Z', 40), repeat('Y', 16), 3, (select id from users limit 1))`, [p]);
     const check = (d: { checks: Array<{ name: string; ok: boolean; detail: string }> }) => d.checks.find((c) => c.name === "provider keys")!;
-    const bad = check(await run(db));
+    // no key-encryption key in this configuration (they may live only in the hosting store): not checked, never a reset advised (review N1)
+    expect(check(await run(db))).toEqual({ name: "provider keys", ok: true, detail: "1 saved; no key-encryption key in this configuration, so their versions are not checked here" });
+    const bad = check(await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
+      values: { ...values(), FIRST_OWNER_EMAIL: OWNER, PROVIDER_KEY_ENCRYPTION_KEY_V1: Buffer.alloc(32, 1).toString("base64") } })));
     expect(bad.ok).toBe(false);
-    expect(bad.detail).toMatch(new RegExp(`1 of 1 cannot be read: version 3 not configured \\(${p}/organization saved .*\\); configure it, or run keys reset --cause kek_unavailable`));
+    expect(bad.detail).toMatch(new RegExp(`1 of 1 cannot be read with this configuration: version 3 not configured \\(${p}/organization saved .*\\); configure it here and in the hosting store, and run keys reset --cause kek_unavailable only if that value is lost`));
     expect(bad.detail).not.toMatch(/ZZZZ|YYYY/);
     const good = check(await readOnly(db, (q) => diagnose(q, { manifest: MANIFEST, migrations: RELEASE_MIGRATIONS, catalog: PRIVILEGE_CATALOG,
       values: { ...values(), FIRST_OWNER_EMAIL: OWNER, PROVIDER_KEY_ENCRYPTION_KEY_V3: Buffer.alloc(32, 3).toString("base64") } })));

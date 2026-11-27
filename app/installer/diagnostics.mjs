@@ -32,9 +32,13 @@ export async function diagnose(db, { manifest, migrations, catalog, values, sign
     const configured = new Set(Object.keys(values).map((n) => /^PROVIDER_KEY_ENCRYPTION_KEY_V([1-9][0-9]*)$/.exec(n)?.[1]).filter(Boolean).map(Number));
     const unreadable = versions.filter((v) => !configured.has(v.kek_version));
     const total = versions.reduce((n, v) => n + v.rows, 0);
-    checks.push({ name: "provider keys", ok: unreadable.length === 0, detail: !total ? "none saved"
+    // the application decrypts with the hosting store's values; the configuration file need not hold them (operator guide §9): only
+    // versions this configuration names are checked, and a reset is advised only for a value that is lost (review N1)
+    const checked = configured.size > 0;
+    checks.push({ name: "provider keys", ok: !checked || unreadable.length === 0, detail: !total ? "none saved"
+      : !checked ? `${total} saved; no key-encryption key in this configuration, so their versions are not checked here`
       : unreadable.length === 0 ? `${total} saved, every key-encryption key version configured`
-      : `${unreadable.reduce((n, v) => n + v.rows, 0)} of ${total} cannot be read: version ${unreadable.map((v) => v.kek_version).join(", ")} not configured (${unreadable.flatMap((v) => v.slots).map((x) => `${x.profile_id}/${x.owner_kind} saved ${x.saved_at}`).join("; ")}); configure it, or run keys reset --cause kek_unavailable` });
+      : `${unreadable.reduce((n, v) => n + v.rows, 0)} of ${total} cannot be read with this configuration: version ${unreadable.map((v) => v.kek_version).join(", ")} not configured (${unreadable.flatMap((v) => v.slots).map((x) => `${x.profile_id}/${x.owner_kind} saved ${x.saved_at}`).join("; ")}); configure it here and in the hosting store, and run keys reset --cause kek_unavailable only if that value is lost` });
   }
   const hasRecovery = (await db.query(`select to_regprocedure('public.owner_recovery_status()') is not null as present`)).rows[0]?.present;
   const ownerRecovery = hasRecovery ? (await db.query(`select public.owner_recovery_status() as s`)).rows[0]?.s ?? null : null;
