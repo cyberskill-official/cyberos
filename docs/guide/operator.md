@@ -34,8 +34,8 @@ The installer refuses to start when a version differs, and names the tool. To in
 npm install -g supabase@2.119.0 vercel@58.5.1
 ```
 
-**The release**: two files you receive through the private channel your licence grant names: the archive `sdd-X.Y.Z.tar.gz`
-and its signature `sdd-X.Y.Z.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
+**The release**: two files you receive through the private channel your licence grant names: the archive `sdd-YEAR.MONTH.BUILD.tar.gz`
+and its signature `sdd-YEAR.MONTH.BUILD.tar.gz.sig`. The installer checks the signature against the signer key it carries before it
 opens any connection; a changed byte anywhere refuses the release. Because that key travels inside the archive, check it
 yourself first, against the signer's fingerprint given to you with your grant (section 4).
 
@@ -169,17 +169,17 @@ there, `install.env`. First check the signer key the archive carries against the
 fingerprint you were given with your grant, and the signature against that key, before running anything from the archive:
 
 ```bash
-tar -xzf sdd-X.Y.Z.tar.gz installer/signer.pub
+tar -xzf sdd-YEAR.MONTH.BUILD.tar.gz installer/signer.pub
 ssh-keygen -lf installer/signer.pub
 grep -v '^#' installer/signer.pub | sed 's/^/sdd-release /' > allowed_signers
-ssh-keygen -Y verify -f allowed_signers -I sdd-release -n sdd-release -s sdd-X.Y.Z.tar.gz.sig < sdd-X.Y.Z.tar.gz
+ssh-keygen -Y verify -f allowed_signers -I sdd-release -n sdd-release -s sdd-YEAR.MONTH.BUILD.tar.gz.sig < sdd-YEAR.MONTH.BUILD.tar.gz
 ```
 
 The second command prints the key's fingerprint: it must equal the one you were given. The last one must print
 `Good "sdd-release" signature`. If either differs, stop and report it. Then unpack the installer and install its one dependency:
 
 ```bash
-tar -xzf sdd-X.Y.Z.tar.gz installer
+tar -xzf sdd-YEAR.MONTH.BUILD.tar.gz installer
 cd installer && npm ci --omit=dev --ignore-scripts && cd ..
 ```
 
@@ -194,7 +194,7 @@ variable, because a tool would otherwise connect somewhere else or with weaker c
 ## 5. Install
 
 ```bash
-node installer/cli.mjs install --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --config install.env
+node installer/cli.mjs install --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator "Your Name" --config install.env
 ```
 
 `--report FILE` names the report (default `install-report.json` in the current directory; an existing file is never
@@ -214,7 +214,7 @@ overwritten). What happens, in order, each step printed:
 7. **Report**: `install-report.json` with the release version, every file's digest, the schema version, the configuration
    digest (a digest of your non-secret values and the names of the secret ones), every step and check, and your name.
 
-The last line says `installed: database verified and application deployed (sdd X.Y.Z)` and the exit code is 0. Otherwise the
+The last line says `installed: database verified and application deployed (sdd YEAR.MONTH.BUILD)` and the exit code is 0. Otherwise the
 exit code is 1 and the last line says why: `refused: …` (nothing was changed), `not installed: …` with what ran (the report
 says which steps), or `failed: …`. A `failed:` line means either the report could not be written (the steps above it ran, and the report path
 or its directory is the cause) or an unexpected error stopped the installer before it printed any step: then nothing tells
@@ -297,13 +297,14 @@ email. It grants nothing else: the people who may record rule overrides keep tha
 
 ## 6. Upgrade
 
-Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first
-(migrations, configuration changes, security fixes). The person who runs it is the organization's administrator, named by
+Upgrades are forward-only and happen only when you run them: nothing updates itself. Read the new release's notes first:
+their first line says whether you must act before upgrading, after upgrading or not at all, and why; the rest lists the
+migrations, configuration changes and security fixes. The person who runs it is the organization's administrator, named by
 email, and names the target version, which must be the release given (a release candidate, for CyberSkill's own and
-test installations only, is named with its number, `X.Y.Z-candidate.N`, as its tag and the preflight line name it):
+test installations only, is named with its number, `YEAR.MONTH.BUILD-candidate.N`, as its tag and the preflight line name it):
 
 ```bash
-node installer/cli.mjs upgrade --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator admin@example.org --target X.Y.Z --backup backups/before-X.Y.Z --config install.env
+node installer/cli.mjs upgrade --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator admin@example.org --target YEAR.MONTH.BUILD --backup backups/before-YEAR.MONTH.BUILD --config install.env
 ```
 
 `--backup` names a new directory for the backup taken before anything changes; `--report FILE` names the report (default
@@ -392,7 +393,7 @@ back.
 3. Run, with the release the backup was taken from:
 
    ```bash
-   node installer/cli.mjs restore --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --operator "Your Name" --backup backups/before-X.Y.Z --manifest-sha256 HEX --config restore.env
+   node installer/cli.mjs restore --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --operator "Your Name" --backup backups/before-YEAR.MONTH.BUILD --manifest-sha256 HEX --config restore.env
    ```
 
    For an export, and for a backup whose `objects-unreadable.txt` lists files, add `--objects DIR` (above). HEX stands for the backup's manifest SHA-256: from the upgrade report for an upgrade's backup. For an export no digest is
@@ -415,7 +416,7 @@ Record the date and the restore report.
 When you ask for support, run:
 
 ```bash
-node installer/cli.mjs diagnostics --archive sdd-X.Y.Z.tar.gz --signature sdd-X.Y.Z.tar.gz.sig --config install.env
+node installer/cli.mjs diagnostics --archive sdd-YEAR.MONTH.BUILD.tar.gz --signature sdd-YEAR.MONTH.BUILD.tar.gz.sig --config install.env
 ```
 
 It changes nothing and writes no file. It prints, as JSON: the release you named, the database's schema version, the verify
@@ -508,8 +509,13 @@ Nothing remains anywhere else: CyberSkill holds no copy of your data.
 
 ## 12. Versions and security fixes
 
-Releases use semantic versions (`MAJOR.MINOR.PATCH`). Each release has notes listing its database migrations, configuration
-changes and security fixes. The latest two minor versions are supported. Critical security fixes are published within 7 days
+Releases are named `YEAR.MONTH.BUILD`: the year and month in which the release's first candidate was built (in UTC), then a
+build number that counts up by one with every release and never restarts, so `2027.1.1` reads "2027 Jan build 1". Each
+release's notes begin with one line saying whether you must act before upgrading, after upgrading or not at all, and why;
+the rest lists its database migrations, configuration changes and security fixes. Every fix, security fixes included, ships
+in the newest build; nothing is back-ported. A build is supported while the month it was published is the current or the
+previous calendar month, and the newest build always is; to receive a fix, upgrade to the newest build, which every
+supported build upgrades to directly. Critical security fixes are published within 7 days
 and high ones within 30 days of being found; applying a fix in your installation is your upgrade (section 6), never automatic.
 An upgrade goes forward only: there are no down-migrations or downgrades; to go back, restore a backup (section 7). Support
 works from the diagnostics of section 8, through the contact named in your licence grant.
