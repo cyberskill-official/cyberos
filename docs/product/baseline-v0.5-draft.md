@@ -107,13 +107,13 @@ For D-045 (the v0.4 text stays):
 
 - **D-006, and U-06 A (its §2 row and its §10 paragraph):** "another project member" applies on a project of two or
   more people (D-045); on a project of two, it is the person who is not the approver. On a project of one person there
-  is no other member: no own-contribution review is asked at Gate 1 (unless U-29 A), and before Gate 2 the independent
-  review of D-045 is attached in its place. Attribution is required in every case, and missing attribution still blocks.
+  is no other member: before each gate the independent review of D-045 is attached in the other member's place
+  (U-29 A). Attribution is required in every case, and missing attribution still blocks.
 - **§3 roles paragraph** ("reviewers also require membership"): the independent reviewer of D-045 is not a project
   reviewer. They get no account or membership and read nothing in SDD; the one person gives them the work outside SDD
   and attaches their report.
 - **§4 Gate 1 paragraph:** on a one-person project the approver approves their own content without another member's
-  review (with U-29 A, once an independent review of the exact revision is attached), and the verdict records the
+  review, once an independent review of the exact revision is attached (U-29 A), and the verdict records the
   one-person label (D-045). The rest of the paragraph stands.
 - **§4 Gate 2 paragraph and J-05:** the own-contribution review reads as in the D-006 clause. The "satisfied
   assessment" is recorded, on a one-person project, by the approver; on a two-person project, by the person who is not
@@ -247,7 +247,7 @@ statement, and ordering. What changes is only who must be a different person:
 
 | Case | Gate 1 (approve the plan) | Gate 2 (accept the delivery) |
 |---|---|---|
-| One person | The approver approves their own revision with no own-contribution review. With U-29 A, an independent review of the exact revision is attached first | The approver records the assessments and any regeneration proof, with no designation as evidence reviewer. An independent review of the exact delivery version is attached before acceptance |
+| One person | The approver approves their own revision with no other member's review, once an independent review of the exact revision is attached (U-29 A) | The approver records the assessments and any regeneration proof, with no designation as evidence reviewer. An independent review of the exact delivery version is attached before acceptance |
 | Two people | As today: when the approver contributed, the other person reviews the exact revision | The other person, designated evidence reviewer by S as today, records the assessments and proofs, also when they contributed, submitted or created the run. When the approver contributed, the other person also reviews the exact delivery version. The approver never assesses |
 | Three or more | As today | As today: the evidence reviewer is not the approver, a contributor, the submitter or the run's creator |
 
@@ -255,8 +255,8 @@ In the two-person case the "other person" is the counted person who is not the a
 member any more, or no evidence reviewer is designated, the gate is blocked and names who clears it (S designates;
 missing assessments block as today, REQ-ACC-07).
 
-**The independent review.** A record of its own, bound to the digest of the exact delivery version (or revision, with
-U-29 A), recorded by the one person. It holds: the reviewer's kind (agent or person); their identity (for an agent, the
+**The independent review.** A record of its own, bound to the digest of the exact revision before Gate 1 or the exact delivery
+version before Gate 2 (U-29 A), recorded by the one person. It holds: the reviewer's kind (agent or person); their identity (for an agent, the
 tool and model as the tool reports them; for a person, their name and organization); what was examined; and the
 review's report as an attached file with its SHA-256. SDD checks that it exists, names the exact subject, has every
 field filled, and does not name the acting person (their account, name or address). SDD never judges its content, as it
@@ -289,7 +289,7 @@ it governs the verdicts recorded after it, and a recorded verdict keeps its labe
 override list, S's designation of the evidence reviewer (DEC-073), and every rule on a project of three or more people
 with the setting off.
 
-**Remains open.** U-29 (independent review at Gate 1 too) and U-30 (who counts after leaving). The exact place of the
+**Remains open.** U-30 (who counts after leaving). The exact place of the
 setting and of the independent-review form are plan work.
 
 ## 4. Inputs for Stephen (§10)
@@ -304,7 +304,7 @@ One question per reply; each has a recommendation.
 | U-26 | What does SDD do for a team too small for the separate roles? | **A** Say it: state the rules where roles are named and on the People tab, and name who clears a blocked gate. No rule changes; a one- or two-person team still records a GOD override at each gate. **B** Relax the evidence-reviewer rule on projects S marks as small, letting the approver assess. Fewer overrides; changes DEC-068 and a Gate 2 condition, which v0.3's non-goals keep out of 1.0, so it needs its own decision and clause | **A** was recommended. **Answered: the rules follow the team's size (D-045), Stephen 2026-11-27, DEC-308.** Options A and B are kept as what was offered; D-045 replaces both |
 | U-27 | Who does the first-session walk that decides "usable by looking"? | **A** People new to SDD, one per role (member, project approver, evidence reviewer, and an organization owner on a fresh installation), each given a sign-in and one sentence of task, no guides, observed. Real evidence; needs three or four people for about an hour each. **B** Stephen and Demo walk as if new. Easy to arrange; they know the product, so it proves little. **C** The automated walks only. Repeatable; a script already knows where to click | **A**, with the automated walks kept as the regression check (AC-DAY-08). **Open** |
 | U-28 | What is supported, now that there are no minor versions? | **A** Fixes ship only in the newest build; a customer on any build of the last two months gets support and is asked to upgrade for a fix. One line of releases and no back-porting; a customer must upgrade to get a security fix. **B** The newest build of each of the last two months gets security fixes. Closest to U-13 B; needs a second line of releases, which a build number that only counts up cannot name cleanly. **C** The latest build only. Simplest; a customer one build behind is unsupported | **A**. **Open** |
-| U-29 | On a one-person project, is an independent review also attached before Gate 1? | **A** Yes, before both gates. Matches D-006, which asks a second look at the plan as at the delivery, and CyberOS's own agent review of each revision package; one more step before each plan approval. **B** Before Gate 2 only, as DEC-308 words it. Less friction; a plan is approved by its only author with no second look, and its errors surface at delivery, later and dearer | **A**. **Open** |
+| U-29 | On a one-person project, is an independent review also attached before Gate 1? | **A** Yes, before both gates. Matches D-006, which asks a second look at the plan as at the delivery, and CyberOS's own agent review of each revision package; one more step before each plan approval. **B** Before Gate 2 only, as DEC-308 words it. Less friction; a plan is approved by its only author with no second look, and its errors surface at delivery, later and dearer | **A**. **Answered: A as recommended, Stephen 2026-11-27** |
 | U-30 | Does a person who leaves still count for the work they were part of? | **A** Yes: a person who was a member when the subject was made ready or submitted, or who contributed, submitted, reviewed or assessed in the package, counts for that package after leaving. Removing people cannot loosen a gate in flight; a real departure leaves that gate waiting for a returning or new person, or a GOD override. **B** Only current members count. Simplest, no gate waits; S can loosen a pending gate by removing a member, which only the label and the membership history show | **A**. **Open** |
 
 ## 5. Proposals of this draft (P), Stephen's to change before acceptance
@@ -369,7 +369,7 @@ Prefixed `AC-DAY-`, `AC-VER-` and `AC-TEAM-` so they do not collide with earlier
 | AC-DAY-08 | Automated first-session walks, each synthetic person starting on My work, no guide: a member reaches a new draft's editor in at most two screen changes; an evidence reviewer reaches the first open assessment in one; an approver reaches a waiting decision in one (as AC-72); the organization owner of a fresh installation admits the first waiting person in one and has a project with an approver and an evidence reviewer within four more. The structure and wording checks (AC-68, AC-70) pass on every new screen and state, help included |
 | AC-DAY-09 | With U-27 A: each person new to SDD completes their role's first act, given only a sign-in and one sentence, without the guides and without asking. Each walk is recorded (person's role, steps, where they stopped). Any failure is fixed and walked again before Gate 2; a second failure goes to Stephen with the tour question (D-038) |
 | AC-DAY-10 | On every project the People tab states the case of D-045 that applies (people counted, case, what each gate needs and from whom, or that S requires full separation), and it is the case the next gate applies; a gate blocked by one of these rules names the rule and who can clear it in plain words |
-| AC-TEAM-01 | One person (synthetic, the approver the only member): Gate 1 approves the approver's own revision with no other review (with U-29 A, only once an independent review of that revision is attached); the approver records every assessment and proof; Gate 2 is refused with no independent review, with one naming the acting person's account, name or address, with one for another version's digest or with a field empty, and succeeds once a valid one is attached to the exact version. Every other refusal of AC-09, AC-10 (attribution), AC-16 and AC-42 still refuses |
+| AC-TEAM-01 | One person (synthetic, the approver the only member): Gate 1 is refused with no independent review of the exact revision and approves the approver's own revision once a valid one is attached (U-29 A), with no other member's review; the approver records every assessment and proof; Gate 2 is refused with no independent review, with one naming the acting person's account, name or address, with one for another version's digest or with a field empty, and succeeds once a valid one is attached to the exact version. Every other refusal of AC-09, AC-10 (attribution), AC-16 and AC-42 still refuses |
 | AC-TEAM-02 | Two people (approver and one member, the member designated evidence reviewer by S): the member who contributed, submitted and created the run records the assessments and the proof, and the approver accepts with no override; when the approver contributed, each gate is refused until the member reviews the exact subject; the approver's attempt to assess or prove is refused via GUI and direct requests; with no evidence reviewer designated, Gate 2 stays blocked and names S |
 | AC-TEAM-03 | Three or more people, setting off: every request, refusal and gate outcome of the existing suites for AC-09, AC-10, AC-16, AC-41, AC-61 and AC-62 is the same as before the change, and no new label is shown; the override list and count are unchanged |
 | AC-TEAM-04 | Each gate verdict records its case, the people counted and the setting in force, and a one-person verdict names its independent review; the stage line, package history, My work's decision items, the complete project archive, the task bundle and the trace show the one- or two-person label of each such verdict, and each export counts them in its first lines; the label is never shown or counted as a GOD override |
