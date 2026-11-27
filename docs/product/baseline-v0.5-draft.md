@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.5
-status: draft; inputs U-23 to U-26 answered, U-27 to U-30 open; not for acceptance until Stephen answers them and the merged text is made
+status: draft; inputs U-23 to U-26, U-29 and U-30 answered, U-27 and U-28 open; not for acceptance until Stephen answers them and the merged text is made
 derives_from: v0.4 accepted subject sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (docs/product/baseline-v0.4.md, DEC-289)
 revision_scope: DEC-301 — the "first day" usability round before 1.0.0; DEC-305 — release names by year, month and build; DEC-308 — review rules that follow the number of people on a project
 open_item: baseline-v05-first-day (DEC-301; owner Claude for the draft, Stephen for the answers and acceptance)
@@ -289,7 +289,7 @@ it governs the verdicts recorded after it, and a recorded verdict keeps its labe
 override list, S's designation of the evidence reviewer (DEC-073), and every rule on a project of three or more people
 with the setting off.
 
-**Remains open.** U-30 (who counts after leaving). The exact place of the
+**Remains open.** The exact place of the
 setting and of the independent-review form are plan work.
 
 ## 4. Inputs for Stephen (§10)
@@ -305,7 +305,7 @@ One question per reply; each has a recommendation.
 | U-27 | Who does the first-session walk that decides "usable by looking"? | **A** People new to SDD, one per role (member, project approver, evidence reviewer, and an organization owner on a fresh installation), each given a sign-in and one sentence of task, no guides, observed. Real evidence; needs three or four people for about an hour each. **B** Stephen and Demo walk as if new. Easy to arrange; they know the product, so it proves little. **C** The automated walks only. Repeatable; a script already knows where to click | **A**, with the automated walks kept as the regression check (AC-DAY-08). **Open** |
 | U-28 | What is supported, now that there are no minor versions? | **A** Fixes ship only in the newest build; a customer on any build of the last two months gets support and is asked to upgrade for a fix. One line of releases and no back-porting; a customer must upgrade to get a security fix. **B** The newest build of each of the last two months gets security fixes. Closest to U-13 B; needs a second line of releases, which a build number that only counts up cannot name cleanly. **C** The latest build only. Simplest; a customer one build behind is unsupported | **A**. **Open** |
 | U-29 | On a one-person project, is an independent review also attached before Gate 1? | **A** Yes, before both gates. Matches D-006, which asks a second look at the plan as at the delivery, and CyberOS's own agent review of each revision package; one more step before each plan approval. **B** Before Gate 2 only, as DEC-308 words it. Less friction; a plan is approved by its only author with no second look, and its errors surface at delivery, later and dearer | **A**. **Answered: A as recommended, Stephen 2026-11-27** |
-| U-30 | Does a person who leaves still count for the work they were part of? | **A** Yes: a person who was a member when the subject was made ready or submitted, or who contributed, submitted, reviewed or assessed in the package, counts for that package after leaving. Removing people cannot loosen a gate in flight; a real departure leaves that gate waiting for a returning or new person, or a GOD override. **B** Only current members count. Simplest, no gate waits; S can loosen a pending gate by removing a member, which only the label and the membership history show | **A**. **Open** |
+| U-30 | Does a person who leaves still count for the work they were part of? | **A** Yes: a person who was a member when the subject was made ready or submitted, or who contributed, submitted, reviewed or assessed in the package, counts for that package after leaving. Removing people cannot loosen a gate in flight; a real departure leaves that gate waiting for a returning or new person, or a GOD override. **B** Only current members count. Simplest, no gate waits; S can loosen a pending gate by removing a member, which only the label and the membership history show | **A**. **Answered: A as recommended, Stephen 2026-11-27** |
 
 ## 5. Proposals of this draft (P), Stephen's to change before acceptance
 
@@ -410,7 +410,7 @@ results stand (DEC-291, DEC-297, DEC-298).
 
 ## 9. Remains open, and after acceptance
 
-1. Stephen answers U-27 to U-30, one per reply (U-23 to U-26 are answered). Then the merged text `baseline-v0.5.md` is
+1. Stephen answers U-27 and U-28, one per reply (U-23 to U-26, U-29 and U-30 are answered). Then the merged text `baseline-v0.5.md` is
    made and accepted by a statement naming its SHA-256.
 2. Plan choices: SMTP or one provider's interface (if U-23 B); the exact collapse per screen; the notice cadence; where
    the independent-review form and the organization's setting sit.
