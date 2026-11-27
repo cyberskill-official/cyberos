@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# T-VER01-04 (spec section 22 REQ-VER-02; plan section 20; AC-VER-02 shells part): the shells' notes from the annotated apps-v* tag
-# on the commit checked out. Its message must begin with the operator-action line ("Operator action: ..."); the notes repeat the
+# T-VER01-04 (spec section 22 REQ-VER-02; plan section 20; AC-VER-02 shells part): the shells' notes from the annotated apps-v*
+# candidate tag on the commit checked out (the one set_version.sh takes). Its message must begin with the operator-action line ("Operator action: ..."); the notes repeat the
 # message, that line first, signature block left out:
 #   OUT/release-notes.md     the build's notes file
 #   OUT/what-to-test.txt     TestFlight's "What to Test" text: the same, cut to the 4000 characters TestFlight takes
@@ -15,8 +15,8 @@ shift
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" == --message ]]; then cp "$2" "$tmp/message"
 else
-  tag="$(git -C "$here" tag --points-at HEAD | grep -E '^apps-v' || true)"
-  [[ -n "$tag" && "$(printf '%s\n' "$tag" | wc -l | tr -d ' ')" == 1 ]] || { echo "release_notes: the commit checked out needs exactly one apps-v* tag (it has: ${tag:-none})" >&2; exit 1; }
+  # the candidate tag a build of this commit takes (set_version.sh takes the same one)
+  tag="$(git -C "$here" tag --points-at HEAD | python3 "$tools/release_names.py" shell-tag)"
   [[ "$(git -C "$here" cat-file -t "refs/tags/$tag")" == tag ]] || { echo "release_notes: $tag is not an annotated tag: its message carries the operator-action line" >&2; exit 1; }
   # the tag object: header lines, a blank line, the message, then any signature block
   git -C "$here" cat-file tag "refs/tags/$tag" | sed '1,/^$/d' | sed '/^-----BEGIN [A-Z ]*SIGNATURE-----$/,$d' > "$tmp/message"

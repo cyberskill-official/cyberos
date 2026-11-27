@@ -21,6 +21,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 apple="$(cd "$here/.." && pwd)"
 project="$apple/CyberOSSDD.xcodeproj/project.pbxproj"
 entitlements_file="$apple/CyberOSSDD.entitlements"
+names="$(cd "$apple/../../sdd/tools" && pwd)/release_names.py"   # the one parse of a shell tag (T-VER01-04)
 
 MACOS_ALLOWED="com.apple.security.app-sandbox com.apple.security.network.client com.apple.security.files.user-selected.read-write"
 SIGNING_ADDED="application-identifier com.apple.application-identifier com.apple.developer.team-identifier get-task-allow com.apple.security.get-task-allow beta-reports-active"
@@ -78,8 +79,7 @@ check() {
   # 4. a release build comes from a tag apps-vYEAR.MONTH.BUILD-candidate.N naming its version and build field
   if [[ "$release" == --release ]]; then
     local tag
-    tag="$(git -C "$apple" tag --points-at HEAD | grep -E '^apps-v' || true)"
-    [[ -n "$tag" && "$(printf '%s\n' "$tag" | wc -l | tr -d ' ')" == 1 ]] || fail "a release build needs the commit checked out to carry one tag apps-vYEAR.MONTH.BUILD-candidate.N (it has: ${tag:-none})"
+    tag="$(git -C "$apple" tag --points-at HEAD | python3 "$names" shell-tag)" || fail "a release build needs the commit checked out to carry a tag apps-vYEAR.MONTH.BUILD-candidate.N"
     check_version "$plist" "$tag"
     [[ -z "$(git -C "$apple" status --porcelain -- .)" ]] || fail "app/apple has changes not in the tagged commit"
   fi
@@ -88,10 +88,9 @@ check() {
 
 # check_version <Info.plist> <tag>: the shown version is the tag's YEAR.MONTH.BUILD and the build field its BUILD.N
 check_version() {
-  local plist="$1" tag="$2" version build
-  [[ "$tag" =~ ^apps-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))-candidate\.([1-9][0-9]{0,5})$ ]] \
-    || fail "tag $tag is not apps-vYEAR.MONTH.BUILD-candidate.N (spec section 22)"
-  local want_version="${BASH_REMATCH[1]}" want_build="${BASH_REMATCH[4]}.${BASH_REMATCH[5]}"
+  local plist="$1" tag="$2" version build settings want_version want_build
+  settings="$(python3 "$names" shell-version --tag "$tag" 2>&1)" || fail "$settings"
+  want_version="${settings#MARKETING_VERSION=}"; want_version="${want_version%% *}"; want_build="${settings##*CURRENT_PROJECT_VERSION=}"
   version="$(plutil -extract CFBundleShortVersionString raw -o - "$plist" 2>/dev/null || true)"
   build="$(plutil -extract CFBundleVersion raw -o - "$plist" 2>/dev/null || true)"
   [[ "$version" == "$want_version" ]] || fail "the build's version $version is not $want_version, the YEAR.MONTH.BUILD of tag $tag"
@@ -158,6 +157,9 @@ apps-v2027.1.2
 What changed.
 ' > "$tmp/msg"
   "$here/release_notes.sh" "$tmp/notes" --message "$tmp/msg" >/dev/null
+  # a candidate retried on the same commit: the newest build's highest candidate is the one taken
+  [[ "$(printf 'apps-v2027.1.3-candidate.1\napps-v2027.1.3-candidate.2\napps-v2027.1.2\nkit-v2027.1.9\n' | python3 "$names" shell-tag)" == apps-v2027.1.3-candidate.2 ]] \
+    || { echo "self-test: shell-tag did not take the retried candidate" >&2; exit 1; }
   [[ "$(head -n 1 "$tmp/notes/release-notes.md")" == "Operator action: none; the shell only changes its icon." && \
      "$(head -n 1 "$tmp/notes/what-to-test.txt")" == "Operator action: none; the shell only changes its icon." ]] || { echo "self-test: the notes do not begin with the line" >&2; exit 1; }
   printf 'Shell 2027.1.3

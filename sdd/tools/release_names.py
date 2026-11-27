@@ -13,6 +13,20 @@ One check for every module's release tools: the SDD application (tags sdd-v*), t
         gh api --paginate "repos/OWNER/REPO/actions/workflows/sdd-release.yml/runs?event=push&status=success" \\
           --jq '.workflow_runs[].head_branch' > published.txt
       Exit 0 with no problem, 1 with one line per problem.
+  python3 sdd/tools/release_names.py shell-tag < TAGS
+      of the apps-v* tags on the commit checked out (stdin, one per line), the one a shell build takes: the highest
+      candidate number of the newest build, so a candidate retried on the same commit takes the retry (T-VER01-04)
+  python3 sdd/tools/release_names.py shell-version --tag TAG [--published FILE] [--at ISO]
+      print the shells' build settings for an apps-v*-candidate.N tag: MARKETING_VERSION=YEAR.MONTH.BUILD (no candidate
+      suffix) CURRENT_PROJECT_VERSION=BUILD.N; with --published, the name check first (REQ-VER-04)
+
+What "published" means, per module (the one definition; the approved text names a release list that does not exist yet
+for two of them, open item ver01-published-source): sdd and kit, a tag whose run of its release workflow ended in success,
+read from the run list (`status=success`); the kit's run ends with its publish job, the SDD's with its verify job until the
+release channel of T-DIST01-12 adds publishing (so until then a published SDD release is a successful sdd-release run). A
+deleted run drops out of the list. apps, every apps-v* tag in git: the shells have no release workflow; a shell release is
+marked by the tag apps-vYEAR.MONTH.BUILD on its promoted candidate's commit, which builds nothing (open item
+ver01-shell-release-build).
 
 The checks (name_problems): the form (three whole numbers, no leading zero; a candidate suffix -candidate.N, N 1 to
 999999); the month 1 to 12; BUILD exactly one above the module's newest published release in this form (1 with none);
@@ -87,6 +101,30 @@ def operator_line(message):
     return first
 
 
+def parse_at(text):
+    """The build's clock from ISO 8601 with an offset ("Z" too, which Python 3.10's fromisoformat does not read), else now."""
+    if not text: return datetime.now(timezone.utc)
+    at = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    if at.tzinfo is None: raise ValueError(f"--at {text} needs an offset (Z or +07:00)")
+    return at
+
+
+def shell_tag(tags):
+    """Of the apps-v* tags on one commit, the candidate a shell build takes: the newest build's highest candidate number."""
+    got = [(p[2], p[3], t) for t in (x.strip() for x in tags) if t.startswith(PREFIX["apps"])
+           for p in [parse(t[len(PREFIX["apps"]):])] if p and p[3] is not None]
+    if not got: raise ValueError("the commit checked out carries no tag apps-vYEAR.MONTH.BUILD-candidate.N")
+    return max(got)[2]
+
+
+def shell_version(tag):
+    """(shown version YEAR.MONTH.BUILD, build field BUILD.N) of an apps-v*-candidate.N tag (REQ-VER-04)."""
+    p = parse(tag[len(PREFIX["apps"]):]) if tag.startswith(PREFIX["apps"]) else None
+    if not p: raise ValueError(f"{tag} is not apps-vYEAR.MONTH.BUILD-candidate.N")
+    if p[3] is None: raise ValueError(f"{tag} names no candidate number; the build field BUILD.N needs one (REQ-VER-04)")
+    return f"{p[0]}.{p[1]}.{p[2]}", f"{p[2]}.{p[3]}"
+
+
 def read_lines(path):
     return [l.strip() for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
 
@@ -98,10 +136,20 @@ def main(argv=None):
     c.add_argument("--module", required=True, choices=sorted(PREFIX))
     for k in ("--name", "--published", "--message"): c.add_argument(k, required=True)
     c.add_argument("--at", help="the build's clock, ISO 8601 with an offset (default: now)")
+    sub.add_parser("shell-tag")
+    v = sub.add_parser("shell-version"); v.add_argument("--tag", required=True); v.add_argument("--published"); v.add_argument("--at")
     a = ap.parse_args(argv)
+    if a.cmd != "check":
+        try:
+            if a.cmd == "shell-tag": print(shell_tag(sys.stdin.read().splitlines())); return 0
+            version, build = shell_version(a.tag)
+            problems = name_problems("apps", a.tag[len(PREFIX["apps"]):], read_lines(a.published), parse_at(a.at)) if a.published else []
+        except (OSError, ValueError) as e: problems = [str(e)]
+        for p in problems: print(f"release_names: {p}", file=sys.stderr)
+        if problems: return 1
+        print(f"MARKETING_VERSION={version} CURRENT_PROJECT_VERSION={build}"); return 0
     try:
-        at = datetime.fromisoformat(a.at) if a.at else datetime.now(timezone.utc)
-        if at.tzinfo is None: raise ValueError("--at needs an offset (Z or +07:00)")
+        at = parse_at(a.at)
         problems = name_problems(a.module, a.name, read_lines(a.published), at)
         try: operator_line(Path(a.message).read_text(encoding="utf-8"))
         except ValueError as e: problems.append(str(e))

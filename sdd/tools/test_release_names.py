@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from release_names import name_problems, operator_line
+from release_names import name_problems, operator_line, shell_tag, shell_version
 
 JAN = datetime(2027, 1, 15, 12, tzinfo=timezone.utc)
 OLD = ["sdd-v1.0.0-candidate.1", "sdd-v1.0.0-candidate.3", "kit-v0.2.0", "kit-v0.1.0"]   # tags made before revision v0.23
@@ -80,12 +80,24 @@ class OperatorLine(unittest.TestCase):
             with self.assertRaises(ValueError): operator_line(msg)
 
 
+class Shells(unittest.TestCase):   # T-VER01-04: the one parse of a shell tag
+    def test_the_version_drops_the_candidate_suffix_and_the_build_field_is_build_dot_n(self):
+        self.assertEqual(shell_version("apps-v2027.1.3-candidate.2"), ("2027.1.3", "3.2"))
+        for bad in ("apps-v2027.1.3", "apps-v2027.01.3-candidate.2", "sdd-v2027.1.3-candidate.2", "apps-v0.1.0-candidate.1"):
+            with self.assertRaises(ValueError): shell_version(bad)
+
+    def test_a_retried_candidate_on_the_same_commit_is_the_one_taken(self):
+        self.assertEqual(shell_tag(["apps-v2027.1.3-candidate.1", "apps-v2027.1.3-candidate.10", "apps-v2027.1.2", "kit-v2027.1.9-candidate.99"]),
+                         "apps-v2027.1.3-candidate.10")
+        with self.assertRaises(ValueError): shell_tag(["apps-v2027.1.3", "sdd-v2027.1.3-candidate.1"])
+
+
 class Cli(unittest.TestCase):
     def run_check(self, name, published, message, at="2027-01-15T12:00:00Z"):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "p").write_text("\n".join(published) + "\n"); (Path(d) / "m").write_text(message)
             return subprocess.run([sys.executable, str(HERE / "release_names.py"), "check", "--module", "sdd", "--name", name,
-                                   "--published", str(Path(d) / "p"), "--message", str(Path(d) / "m"), "--at", at.replace("Z", "+00:00")],
+                                   "--published", str(Path(d) / "p"), "--message", str(Path(d) / "m"), "--at", at],
                                   capture_output=True, text=True)
 
     def test_check_passes_a_good_name_and_message_and_names_every_problem(self):
@@ -94,6 +106,16 @@ class Cli(unittest.TestCase):
         r = self.run_check("2027.01.2", [], "no line")
         self.assertEqual(r.returncode, 1)
         self.assertIn("is not YEAR.MONTH.BUILD", r.stderr); self.assertIn("Operator action:", r.stderr)
+
+    def test_shell_version_prints_the_settings_after_the_name_check(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "p").write_text("apps-v2027.1.2\n")
+            run = lambda tag, at: subprocess.run([sys.executable, str(HERE / "release_names.py"), "shell-version", "--tag", tag,
+                                                  "--published", str(Path(d) / "p"), "--at", at], capture_output=True, text=True)
+            r = run("apps-v2027.1.3-candidate.2", "2027-01-20T00:00:00Z")
+            self.assertEqual((r.returncode, r.stdout.strip()), (0, "MARKETING_VERSION=2027.1.3 CURRENT_PROJECT_VERSION=3.2"), r.stderr)
+            r = run("apps-v2027.1.3-candidate.1", "2027-02-01T00:00:00Z")
+            self.assertEqual(r.returncode, 1); self.assertIn("the build's month in UTC, 2027.2", r.stderr)
 
 
 if __name__ == "__main__":
