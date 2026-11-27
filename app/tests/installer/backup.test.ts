@@ -43,3 +43,25 @@ describe("the installer's backup", () => {
     expect(changedTables(before, await fingerprint(db))).toEqual(["projects"]);
   });
 });
+
+// T-KEYS01-07 (REQ-KEY-08, AC-KEY-03; ADR-010 point 6; 0118): the backup and its fingerprint leave provider_keys out through
+// export_excluded_tables(), as export_snapshot() does; a backup taken with seeded keys restores with an empty key table.
+describe("the installer's backup holds no provider key", () => {
+  it("seeded keys: no provider_keys file or fingerprint entry; the restore's key table is empty, every other table equal", async () => {
+    const db = await openLocal();
+    await seed(db);
+    const p = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, evaluation_sha256) values ('c', 'cloud:anthropic', 'cloud', 'm', repeat('a', 64)) returning id`)).rows[0].id;
+    await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values ($1, $2, 'organization', 'anthropic', 'saved', repeat('C', 40), repeat('N', 16), 1, $3)`,
+      [randomUUID(), p, U.stephen]);
+    expect(Object.keys(await fingerprint(db))).not.toContain("provider_keys");
+    const dir = join(tmp(), "backup-keys");
+    const b = await takeBackup(db, { dir, migration: SCHEMA_MIGRATION });
+    const { readdirSync, readFileSync } = await import("node:fs");
+    expect(readdirSync(join(dir, "tables"))).not.toContain("provider_keys.ndjson");
+    expect(readdirSync(join(dir, "tables")).map((f) => readFileSync(join(dir, "tables", f), "utf8")).join("")).not.toContain("CCCCCCCC");
+    const target = await openLocal();
+    await restoreExport({ source: dirSource(dir), db: target, log: () => {}, manifestSha256: b.manifestSha256 });
+    expect((await target.query(`select count(*)::int as n from provider_keys`)).rows).toEqual([{ n: 0 }]);
+    expect(await tableRows(target, ["provider_keys"])).toEqual(await tableRows(db, ["provider_keys"]));
+  });
+});

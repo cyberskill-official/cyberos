@@ -93,6 +93,14 @@ DENY = (b"cyberskill", b"cyberskill.world", b"ykjpbrmkqikzgddcccir", b"prkbpllel
 
 
 NAMED = ("licence-notice.md", "release-notes.md", "guide/operator.md")
+# Provider keys no release may carry (T-KEYS01-07; REQ-KEY-08, ADR-010 point 6), apart from DENY, which stays in step with the source
+# check: a key-encryption key's configuration name with a value set (an empty one, as in app/.env.example, is allowed), an Anthropic
+# API key's shape, and the seeded key pattern of the scan test (app/tests/keys_scan.test.ts). Matched in every form DENY is.
+KEY_PATTERNS = (
+    (re.compile(rb"PROVIDER_KEY_ENCRYPTION_KEY_(?:V[0-9]+|CURRENT)[\t ]*[=:][\t ]*[\"']?[A-Za-z0-9+/]{4,}"), "a provider key-encryption key value"),
+    (re.compile(rb"sk-ant-(?:api|admin)[0-9]{2}-[A-Za-z0-9_-]{20,}"), "an Anthropic API key"),
+    (re.compile(rb"sk-ant-scan-[A-Za-z0-9]{8,}"), "the scan test's seeded provider key"),
+)
 # The one allowed name (plan §13, DEC-239): the design system's package, in lower case exactly as written, where the
 # character after it is "/", a quote (an escaped quote included) or the end of the text. Each scan removes that name alone
 # and applies the deny-list to the rest, its subpath included; DENY stays unchanged.
@@ -167,6 +175,8 @@ def value_refusal(data, name=""):
         low = t.lower()
         v = next((v.decode() for v in deny if v in low), None)
         if v: return v
+        k = next((why for rx, why in KEY_PATTERNS if rx.search(t)), None)
+        if k: return k
         for v, needles in _NEEDLES.items():
             if v not in deny: continue
             if any(n in t for n in needles): return f"{v.decode()} (base64)"
@@ -177,6 +187,8 @@ def value_refusal(data, name=""):
             if b'"role":"service_role"' in rl.replace(b" ", b""): return "a Supabase service-role key"
             v = next((v.decode() for v in deny if v in rl), None)
             if v: return f"{v} (base64)"
+            k = next((why for rx, why in KEY_PATTERNS if rx.search(raw)), None)
+            if k: return f"{k} (base64)"
     return None
 
 

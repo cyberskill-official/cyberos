@@ -356,7 +356,15 @@ In the folder of the project you are restoring, open the export (named by its st
 the incident: it has a `manifest.json`). Download it keeping its layout: `manifest.json` at the top of a local directory and
 every table file in that directory's `tables/` subfolder. The restore refuses a file that is missing or in another place.
 
-**What a restore brings back.** The database's tables; each person's sign-in account, re-created with the same identity and
+**What a restore brings back.** No AI provider key: an export and a backup leave the key table out, so after a restore every
+saved key reads none and its owner saves it again (section 9). A Supabase platform backup does hold the keys, those of people
+whose admission has ended included, so after any restore from a platform backup, run `keys reset --cause restored` before the application serves:
+
+```sh
+node installer/cli.mjs keys reset --cause restored --config restore.env
+```
+
+The database's tables; each person's sign-in account, re-created with the same identity and
 email, which their next Google sign-in with that email is expected to reach (not yet proven on a live project: rehearse it in
 a drill before you rely on it); and the attachment files. An upgrade's backup holds the files in its `objects/` folder and the
 restore uses them by itself; a file storage could not give back intact is named in the stored files step's line and in the backup's
