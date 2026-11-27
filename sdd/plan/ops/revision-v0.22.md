@@ -1,9 +1,9 @@
 ---
 id: REV-SDD-022
-title: Revision v0.22 — change manifest (key sources and application shells, baseline v0.4; package candidate 1)
+title: Revision v0.22 — change manifest (key sources and application shells, baseline v0.4; draft, questions answered by DEC-300)
 date: 2026-11-27
-status: draft package for Gate 1 in one-person mode; not approved; eight questions open with Stephen
-derives_from: DEC-284, DEC-287, DEC-288, DEC-289 (baseline v0.4, docs/product/baseline-v0.4.md; readable deltas docs/product/baseline-v0.4-draft.md); open item rev-v019-keys-apps (PRG-2135)
+status: draft for Gate 1 in one-person mode; not approved; questions Q1 to Q8 answered (DEC-300); no package candidate named yet
+derives_from: DEC-284, DEC-287, DEC-288, DEC-289, DEC-300 (baseline v0.4, docs/product/baseline-v0.4.md; readable deltas docs/product/baseline-v0.4-draft.md); open item rev-v019-keys-apps (PRG-2135)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: rev/v0.22-2026-11-27
 ---
@@ -22,7 +22,7 @@ baselines do not change.
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.14; derives from baseline v0.4 (extending v0.3, v0.2); constitution line v0.9 (DEC-285); custody tag baseline-v0.4-accepted. §1 REQ-SCOPE-06. §2 two matrix rows (keys). §5 one state row (provider key). §6 one operations row (key actions). §10 one qualifying sentence appended to REQ-AI-01 and one to REQ-AI-07. §15 AC-73 to AC-76; a block with AC-KEY-01 to 04 and AC-APP-01 to 03 in the baseline's text. §16 "Decided for SPEC v0.14" and "Open for SPEC v0.14". §17 one traceability row. New §19 REQ-KEY-01…12. New §20 REQ-APP-01…08 | D-036, D-037; DEC-284, DEC-287, DEC-288, DEC-289 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.14; derives from baseline v0.4 (extending v0.3, v0.2); constitution line v0.9 (DEC-285); custody tag baseline-v0.4-accepted. §1 REQ-SCOPE-06. §2 two matrix rows (keys). §5 one state row (provider key). §6 one operations row (key actions). §10 one qualifying sentence appended to REQ-AI-01 and one to REQ-AI-07. §15 AC-73 to AC-76; a block with AC-KEY-01 to 04 and AC-APP-01 to 03 in the baseline's text. §16 two "Decided for SPEC v0.14" paragraphs (the baseline; Stephen's answers, DEC-300). §17 one traceability row. New §19 REQ-KEY-01…12. New §20 REQ-APP-01…08 | D-036, D-037; DEC-284, DEC-287, DEC-288, DEC-289, DEC-300 |
 | `sdd/plan/plan.md` | version 0.19 (derives from spec v0.14 and baseline v0.4; constitution v0.9). §2 two rows (ADR-010, ADR-011). §6 rows KEY-01 to KEY-04, 73 to 75, APP-01 to APP-03, 76 and their note. New §17 (keys) and §18 (shells): what each adds, order, state rule, environments and what needs Stephen's own authorization, residual risks R-18 to R-21 | D-036, D-037; DEC-248 |
 | `sdd/plan/adr/ADR-010-provider-keys.md` | new, proposed: key slots and history, AES-256-GCM under a key-encryption key outside the database, saving and showing, use and rechecks, the server's cloud requests, the never-copied rules and their scan, admission end and S's removal | D-036; R-19, R-21 |
 | `sdd/plan/adr/ADR-011-application-shells.md` | new, proposed: one SwiftUI project, address rules, navigation limited to the entered origin, the sign-in hand-over through the system browser, data clearing, entitlements, tests and builds | D-037; R-18, R-20 |
@@ -43,13 +43,13 @@ Not changed: `sdd/constitution.md` (v0.9), `sdd/plan/architecture.md`, ADR-001 t
 | §6 removed when admission ends; never in an export, bundle, archive, diagnostic output or log | REQ-KEY-08, REQ-KEY-09 | ADR-010 points 2, 6, 7 | T-KEYS01-01, -06, -07 |
 | D-019 qualifying clause | REQ-AI-01 sentence | — | — |
 | D-022 qualifying clause | REQ-KEY-02 | — | T-KEYS01-02 |
-| §6 "Remains open": first adapters, cap inputs | REQ-KEY-11, REQ-KEY-05; Q1, Q2 | §17 environments | T-KEYS01-04, -09 |
+| §6 "Remains open": first adapters, cap inputs | REQ-KEY-11, REQ-KEY-05; Q1 A, Q2 A (DEC-300) | §17 environments | T-KEYS01-04, -09 |
 | D-037 shells; U-21 A, U-22 A (DEC-287); D-001 qualifying clause | REQ-SCOPE-06, REQ-APP-01, REQ-APP-06 | §18; ADR-011 point 1 | T-APPS01-02 |
 | §6 HTTPS address, remembered | REQ-APP-02 | ADR-011 point 2 | T-APPS01-02 |
 | §6 sign-in in the system's browser session | REQ-APP-03 | ADR-011 point 4 | T-APPS01-01 |
-| §6 only the entered address and the identity provider; nothing beyond the web session | REQ-APP-04, REQ-APP-05; Q6 | ADR-011 points 3, 5, 6 | T-APPS01-02, -03, -05 |
+| §6 only the entered address and the identity provider; nothing beyond the web session | REQ-APP-04, REQ-APP-05; Q6 A (DEC-300) | ADR-011 points 3, 5, 6 | T-APPS01-02, -03, -05 |
 | §6 one build for every installation and release (D-035) | REQ-APP-01 | ADR-011 point 1 | T-APPS01-03 |
-| §6 "Remains open": signing identity, distribution account | REQ-APP-07; Q7, Q8 | §18 environments | T-APPS01-06, -07 |
+| §6 "Remains open": signing identity, distribution account | REQ-APP-07; Q7, Q8 A (DEC-300) | §18 environments | T-APPS01-06, -07 |
 | §8 exclusion sentence; the two non-goals | REQ-KEY-12, REQ-APP-08 | — | — |
 | §9 AC-KEY-01 to 04, AC-APP-01 to 03 | §15 (verbatim) | §6 KEY-01 to KEY-04, APP-01 to APP-03 | §27, §28 |
 | §11 R-18 to R-21 | — | §17, §18 residual risks | T-APPS01-01 (R-18 first) |
@@ -67,14 +67,14 @@ Additive except these, each because D-036 or D-037 makes the old text incomplete
   adopted by DEC-285, which revisions v0.20 and v0.21 left at v0.8 (revision v0.20 §7 item 11). The tasks header
   cites baseline v0.4.
 - **DEC-257.** Its line ("adding an AI profile is not offered in 1.0.0") is in the standing register, not in the
-  approved subject, so no subject text changes. REQ-KEY-11 offers adding a cloud profile in 1.0.0, drafted on Q1; if
-  Stephen answers Q1 A, a decision row records that it ends DEC-257's deferral for cloud profiles, and the open item
-  `add-profile-screen` (PRG-2133) closes with this revision's Gate 1.
+  approved subject, so no subject text changes. REQ-KEY-11 offers adding a cloud profile in 1.0.0: Stephen answered Q1 A,
+  and DEC-300 records that this ends DEC-257's deferral for cloud profiles and that the open item `add-profile-screen`
+  (PRG-2133) closes with this revision's Gate 1.
 
 ## 4. Questions for Stephen
 
-Each is asked one per reply (guided mode, DEC-168). The text is drafted on the recommendation and says "drafted on
-Qn". An answer that differs changes the package before the Gate 1 verdict (a new candidate), never after.
+Stephen answered all eight on 2026-11-27 with the recommendation ("Yes, all eight"; DEC-300). The text that depended
+on each answer now cites DEC-300. The questions stay here with their options as the record of what was weighed.
 
 **Q1. Can S add a cloud profile in 1.0.0?** A key only serves a cloud profile, and no cloud profile can exist today:
 the add-profile form fixes the route to local and nothing sends a request to a cloud provider (§6 below). DEC-257
@@ -87,6 +87,7 @@ deferred adding profiles to "the AI re-evaluation in a later revision".
   of S acting in the GUI.
 - **Recommendation: A.** DEC-284 put BYOK in 1.0.0 to be used. Depends on it: REQ-KEY-11, AC-75, plan row 75,
   T-KEYS01-04, ADR-010 point 5.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q2. Which provider gets the first cloud adapter?** Baseline v0.4 leaves it open (§6 "Remains open").
 - **A** One adapter, Anthropic's Messages API. One request and response mapping to test; CyberSkill's own agent work
@@ -97,6 +98,7 @@ deferred adding profiles to "the AI re-evaluation in a later revision".
 - **Recommendation: A**, with the adapter module shaped so a second one is a task, not a revision. The D-022 settings
   of whichever is chosen are checked at its evaluation (REQ-AI-03), not assumed here. Depends on it: REQ-KEY-11,
   T-KEYS01-04.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q3. What ends a member's admission?** D-036 removes a member's keys "when that member's admission ends"; the
 application has no act that ends an admission (`users.admitted_at` is only ever set), and the spec states none.
@@ -108,11 +110,13 @@ application has no act that ends an admission (`users.admitted_at` is only ever 
 - **C** No trigger in 1.0.0; only the member or S removes keys. Leaves AC-KEY-03's last clause untestable.
 - **Recommendation: A.** It is what the baseline's words assume (§3 "removal", AC-03). Depends on it: REQ-KEY-09,
   AC-KEY-03's admission part, T-KEYS01-06, ADR-010 point 7.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q4. When S withdraws member keys for a profile, what happens to keys already saved?** The baseline does not say.
 - **A** They are removed in the same change. Fewest keys held (R-19); members save again if S allows again.
 - **B** They stay, unused, until S allows again. Convenient; keys sit on the server serving nothing.
 - **Recommendation: A.** Depends on it: REQ-KEY-02, AC-74, T-KEYS01-02.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q5. When the provider rejects a member's key, does the request fall back to the organization's key?**
 D-036 uses the organization's key "where a member has no key"; the baseline also says a request never moves to
@@ -122,6 +126,7 @@ another key source silently ("no silent reroute").
 - **B** Fallback to the organization's key under the cap. The member is not blocked, but the organization pays for a
   request the member meant to pay for.
 - **Recommendation: A.** Depends on it: REQ-KEY-06, AC-74, T-KEYS01-05.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q6. How does AC-APP-02's "only to the entered address" read for the installation's Supabase origin?** The web GUI
 uploads attachments to, and opens them from, the installation's Supabase origin, which the content security policy
@@ -133,6 +138,7 @@ declares; a shell showing the same GUI connects there too.
   the browser as well.
 - **Recommendation: A**, stated in REQ-APP-04 and plan row APP-02, with the capture naming each host. Depends on it:
   REQ-APP-04, AC-APP-02's deciding test, T-APPS01-05.
+- **Answered: A as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q7. Under whose name is the Apple developer account?** A setup input of Stephen's (baseline v0.4 §6).
 - **A** An organization account for CyberSkill: the listing names CyberSkill, several people can hold roles; needs a
@@ -141,6 +147,7 @@ declares; a shell showing the same GUI connects there too.
   means transferring the applications.
 - **Recommendation: A**, if CyberSkill's D-U-N-S number is at hand; otherwise B now and a transfer later. Depends on
   it: REQ-APP-07, T-APPS01-06.
+- **Answered: A if CyberSkill's D-U-N-S number is at hand, otherwise B now and a transfer later, as recommended, Stephen 2026-11-27, DEC-300.**
 
 **Q8. Which channel for the macOS application?** U-22 A allows TestFlight or direct distribution.
 - **A** TestFlight for both platforms. One channel and one account; testers outside the account's team need a beta
@@ -148,6 +155,7 @@ declares; a shell showing the same GUI connects there too.
 - **B** TestFlight for iOS, a notarized download (Developer ID) for macOS. No review on macOS, but a second signing
   certificate and a place to host the download for named testers.
 - **Recommendation: A**, with B as the fallback if beta review refuses. Depends on it: REQ-APP-07, T-APPS01-07.
+- **Answered: A, with B as the fallback if beta review refuses, as recommended, Stephen 2026-11-27, DEC-300.**
 
 ## 5. Choices that are the analyst's, not Stephen's
 
@@ -181,15 +189,16 @@ Each is in the package as written. Approving Gate 1 accepts them; any can be cha
 ## 6. Conflicts and surprises found
 
 - **No cloud route exists.** All inference goes to a workstation (ADR-003). `profiles.route_class` admits `cloud`
-  (migration 0005) but no code sends a cloud request, and `AddProfileForm` sends `routeClass: "local"` only. D-036 is
-  unusable without Q1 A.
+  (migration 0005) but no code sends a cloud request, and `AddProfileForm` sends `routeClass: "local"` only. D-036 needed
+  Q1 A to be usable (answered, DEC-300).
 - **DEC-257 and the code differ.** DEC-257 (2026-11-11) says adding a profile "needs SQL (PRG-1344)" and is not
   offered in 1.0.0; the standing register repeats it. The Organization screen's AI tab has had an "Add a catalog
   profile" form since T-PLAN03-09 (commit 2aa6dd1a, 2026-11-03, migration 0100), kept by T-UX01-09; PRG-1344
   (2026-10-30) predates it. The form adds local profiles only. Not changed here; the records may want a line.
-- **No admission end** (Q3), although D-036 and AC-KEY-03 assume one.
-- **AC-APP-02 and the Supabase origin** (Q6).
-- **Invalid member key and "no silent reroute"** (Q5); **withdrawal** not covered by the baseline (Q4).
+- **No admission end** existed, although D-036 and AC-KEY-03 assume one (Q3 A, DEC-300: S's act added).
+- **AC-APP-02 and the Supabase origin** (Q6 A, DEC-300: read as the installation's declared origins).
+- **Invalid member key and "no silent reroute"** (Q5 A: no fallback); **withdrawal** not covered by the baseline (Q4 A:
+  keys removed); both DEC-300.
 - **The cap is USD 0** in CyberSkill's installation (DEC-021): organization-key requests there are refused for the cap
   until `paid-ai-cap` is answered; member-key requests are not.
 - **Recovery exports** dump the database every 30 minutes (DEC-027); without the deny-list of ADR-010 point 6 they
@@ -216,11 +225,11 @@ Each is in the package as written. Approving Gate 1 accepts them; any can be cha
 ## 8. Path to governing (one-person mode, constitution v0.9, DEC-283, DEC-285; REV-SDD-018 §3)
 
 1. Stephen reads this annex and the diff: `git diff d31d31fe5 <package commit> -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks`.
-2. Stephen answers Q1 to Q8, one per reply; the analyst records each answer as a decision row. Where an answer differs
-   from the draft, the analyst amends the package and names a new candidate below.
+2. Stephen's answers to Q1 to Q8 are recorded (DEC-300) and stated in the text. An independent agent reads the draft
+   branch; its findings are fixed before the package candidate is named in §9.
 3. Gate 1 verdict by Stephen naming the package commit, scope SDD-KEYS-01 and SDD-APPS-01, recorded in an analyst
    session with the gate tokens and `override:C-11 override:C-12 override:C-35 override:C-36 override:C-40`; no review
-   by Demo is waited for or claimed. The row resolves `rev-v019-keys-apps` and, on Q1 A, `add-profile-screen`.
+   by Demo is waited for or claimed. The row resolves `rev-v019-keys-apps` and `add-profile-screen` (DEC-300).
 4. The agent pushes the branch, opens the pull request and merges on the checks; Stephen tags `gate1-v022-<commit>`.
 5. Implementer sessions take §27 and §28 on one branch per package. The developer account, signing, TestFlight,
    provider accounts, evaluation spend, the cap, the key-encryption key in each hosting store and every database push
