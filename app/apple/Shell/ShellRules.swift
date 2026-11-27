@@ -111,7 +111,15 @@ enum Navigation {
     /// The decision for a navigation action. Subresources and fetches are not navigations: the page's own policy holds them.
     static func decide(url: URL, mainFrame: Bool, newWindow: Bool, origin: URL, declared: Set<String>) -> NavigationDecision {
         guard let target = Address.originString(url) else {
-            return ["about", "blob", "data"].contains(url.scheme?.lowercased() ?? "") && !newWindow ? .allow : .cancel
+            // about:blank is the empty page; a blob: or data: main-frame load is only ever kept as a download (the GUI's zip and export
+            // downloads); everything else without an origin is not loaded (ADR-011 point 3)
+            if newWindow { return .cancel }
+            if !mainFrame { return .allow }
+            switch url.scheme?.lowercased() {
+            case "about": return url.absoluteString == "about:blank" ? .allow : .cancel
+            case "blob", "data": return .allowIfDownload
+            default: return .cancel
+            }
         }
         guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return .cancel }
         let own = target == Address.originString(origin)
@@ -166,6 +174,9 @@ struct HandOver: Equatable {
         var request = URLRequest(url: origin.appendingPathComponent("auth/shell/exchange"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        // the installation's own origin: without it WebKit sends `Origin: null`, which the server lets through only with
+        // `Sec-Fetch-Site: none` (crossSite in app/src/domain/shellHandover.ts)
+        request.setValue(Address.originString(origin), forHTTPHeaderField: "Origin")
         request.httpBody = Data("code=\(code)&verifier=\(verifier)".utf8)   // both base64url: nothing to escape
         return request
     }

@@ -75,6 +75,11 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(decide("https://sdd.example.org/", newWindow: true), .systemBrowser)   // a new window is never a web view
         XCTAssertEqual(decide("https://www.example.com/x.js", mainFrame: false), .allow)   // a frame load: the page's own policy holds it
         XCTAssertEqual(decide("mailto:a@example.org"), .cancel)
+        XCTAssertEqual(decide("about:blank"), .allow)
+        XCTAssertEqual(decide("about:srcdoc"), .cancel)
+        XCTAssertEqual(decide("blob:https://sdd.example.org/0000"), .allowIfDownload)
+        XCTAssertEqual(decide("data:text/html,x"), .allowIfDownload)
+        XCTAssertEqual(decide("blob:https://sdd.example.org/0000", newWindow: true), .cancel)
         XCTAssertEqual(decide("cyberos-sdd://signed-in?code=x"), .cancel)
     }
 
@@ -119,6 +124,7 @@ final class HandOverTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "https://sdd.example.org/auth/shell/exchange")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/x-www-form-urlencoded")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://sdd.example.org")
         XCTAssertEqual(String(data: request.httpBody!, encoding: .utf8), "code=\(code)&verifier=\(h.verifier)")
     }
 }

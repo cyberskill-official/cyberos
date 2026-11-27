@@ -29,10 +29,10 @@ final class ShellController: NSObject, ObservableObject {
     private let defaults: UserDefaults
     let webView: WKWebView
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, dataStore: WKWebsiteDataStore = .default()) {
         self.defaults = defaults
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = dataStore
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         let stored = defaults.string(forKey: Shell.originKey).flatMap { try? Address.origin(from: $0) }
         self.origin = stored
@@ -49,6 +49,7 @@ final class ShellController: NSObject, ObservableObject {
 
     /// At every start: caches go; with no session for the stored origin, local and session storage go too (ADR-011 point 5).
     func started() async {
+        removeDownloads()
         guard let origin else { await clear(.startWithoutSession); return }
         let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
         let session = Clearing.hasSession(cookieNames: cookies.map { ($0.name, $0.domain) }, origin: origin)
@@ -59,7 +60,7 @@ final class ShellController: NSObject, ObservableObject {
     /// Leaving the foreground: caches and stored pages only, so unsaved draft text in session storage survives (REQ-J02-04).
     func leftForeground() async { await clear(.startOrBackground) }
 
-    private func clear(_ moment: ClearMoment) async {
+    func clear(_ moment: ClearMoment) async {
         let store = webView.configuration.websiteDataStore
         let types = Clearing.types(at: moment, all: WKWebsiteDataStore.allWebsiteDataTypes())
         await store.removeData(ofTypes: types, modifiedSince: .distantPast)
@@ -92,9 +93,10 @@ final class ShellController: NSObject, ObservableObject {
         webView.load(request)
     }
 
-    private func forget() async {
+    func forget() async {
         forgetAfterSignOut = false; signingOut = false
         webView.stopLoading()
+        removeDownloads()
         await clear(.signOut)
         defaults.removeObject(forKey: Shell.originKey)
         origin = nil; declared = []
@@ -168,7 +170,10 @@ extension ShellController: WKNavigationDelegate {
             declared = DeclaredOrigins.from(contentSecurityPolicy: csp)
         }
         if Navigation.isDownload(response: response.response, canShowMIMEType: response.canShowMIMEType) { return .download }
-        if !own && response.isForMainFrame { openInSystemBrowser(url); return .cancel }   // a declared origin that is not a download
+        guard response.isForMainFrame, !own else { return .allow }
+        // a declared origin that is not a download goes to the system browser; a blob: or data: page is not shown at all
+        if ["https", "http"].contains(url.scheme?.lowercased() ?? "") { openInSystemBrowser(url) }
+        return .cancel
         return .allow
     }
 
@@ -187,6 +192,9 @@ extension ShellController: WKNavigationDelegate {
 
     private func failed(_ error: Error) {
         let e = error as NSError
+        // a load replaced by another (the sign-out post replacing a page in flight) is not a failure: forgetting here would stop the
+        // sign-out post before the installation ends the session
+        if e.domain == NSURLErrorDomain, e.code == NSURLErrorCancelled { return }
         if forgetAfterSignOut { Task { await forget() }; return }   // the address is forgotten even when the installation cannot be reached
         if e.domain == NSURLErrorDomain, Self.unreachableCodes.contains(e.code) { screen = .unreachable }   // REQ-APP-06
     }
@@ -223,7 +231,7 @@ extension ShellController: WKDownloadDelegate {
         #else
         // iOS has no save panel for a stream: the file lands in a temporary folder, then the system's export picker saves it
         // where the person chooses, and the temporary copy is removed (downloadDidFinish).
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let folder = ShellController.downloads.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(suggestedFilename)
         pendingExports[ObjectIdentifier(download)] = file
@@ -236,8 +244,9 @@ extension ShellController: WKDownloadDelegate {
         guard let file = pendingExports.removeValue(forKey: ObjectIdentifier(download)) else { return }
         let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
         picker.delegate = self
+        guard let presenter = topViewController() else { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()); return }
         exporting[ObjectIdentifier(picker)] = file
-        topViewController()?.present(picker, animated: true)
+        presenter.present(picker, animated: true)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -265,6 +274,15 @@ extension ShellController: UIDocumentPickerDelegate {
     }
 }
 #endif
+
+// MARK: - Downloads' temporary folder (REQ-APP-05)
+
+extension ShellController {
+    /// The one folder a download passes through on iOS before the export picker saves it; removed at every start and at
+    /// "Sign out and forget", so a file whose picker never finished (no presenter, the application ended) does not remain.
+    nonisolated static var downloads: URL { FileManager.default.temporaryDirectory.appendingPathComponent("downloads", isDirectory: true) }
+    func removeDownloads() { try? FileManager.default.removeItem(at: Self.downloads) }
+}
 
 // MARK: - Where the system's web authentication session is shown
 

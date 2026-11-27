@@ -9,19 +9,24 @@ struct ShellApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        WindowGroup {
-            RootView()
-                .environmentObject(shell)
-                .task { await shell.started() }
-                .onChange(of: phase) { _, now in if now != .active { Task { await shell.leftForeground() } } }
-        }
         #if os(macOS)
+        // one window: the one web view cannot be shown in two (a WindowGroup would offer File > New Window)
+        Window("SDD", id: "main") { root }
         .commands {
             CommandMenu("Installation") {
                 Button("Sign out and forget this address") { shell.signOutAndForget() }.disabled(shell.origin == nil)
             }
         }
+        #else
+        WindowGroup { root }
         #endif
+    }
+
+    private var root: some View {
+        RootView()
+            .environmentObject(shell)
+            .task { await shell.started() }
+            .onChange(of: phase) { _, now in if now != .active { Task { await shell.leftForeground() } } }
     }
 }
 

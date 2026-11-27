@@ -22,7 +22,7 @@ final class ShellUITests: XCTestCase {
         app.buttons["continue"].press()
         let refusal = app.staticTexts["refusal"]
         XCTAssertTrue(refusal.waitForExistence(timeout: 30), address)
-        return refusal.value as? String ?? refusal.label
+        return "\(refusal.label) \(refusal.value as? String ?? "")"   // the text is the label on iOS, the value on macOS
     }
 
     func testHTTPAndUserInformationAreRefusedWithTheirSentence() {
