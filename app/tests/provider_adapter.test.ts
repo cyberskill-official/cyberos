@@ -39,8 +39,9 @@ beforeAll(async () => {
   await boot(); ({ project } = state); stub = await startStubProvider();
   draft = (await rpc("create_draft", [project, "D", U.demo, randomUUID()])).draft_id;
   await rpc("save_draft", [project, draft, 0, JSON.stringify({ title: "Draft", intent: "v1", answered_questions: [] }), U.demo, randomUUID()]);
-  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint)
-    values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages') returning id`)).rows[0].id;
+  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
+    values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`)).rows[0].id;
+  await q(`update org_policy set cap_usd = 1000 where id = 1`);   // room under the shared cap for the organization-key jobs below (DEC-318: a cloud profile is paid)
   await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
   // the organization's key for the cloud profile, so its requests queue (REQ-KEY-01; 0117); the sends below inject their own key
   await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [profile, U.stephen]);

@@ -96,8 +96,9 @@ beforeAll(async () => {
   }
   draft = (await rpc("create_draft", [project, "D", U.demo, rid()])).draft_id;
   await rpc("save_draft", [project, draft, 0, JSON.stringify({ title: "Draft", intent: "v1", answered_questions: [] }), U.demo, rid()]);
-  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, evaluation_sha256)
-    values ('cloud-scan', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', repeat('a', 64)) returning id`))[0].id;
+  profile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd, evaluation_sha256)
+    values ('cloud-scan', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05, repeat('a', 64)) returning id`))[0].id;
+  await q(`update org_policy set cap_usd = 1000 where id = 1`);   // room under the shared cap for the organization-key jobs below (DEC-318: a cloud profile is paid)
   await q(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3)`, [project, profile, U.stephen]);
 
   // the keys saved through the real routes: S's organization key, member keys allowed, three members' own keys
