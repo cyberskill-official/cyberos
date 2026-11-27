@@ -106,7 +106,7 @@ export const queueSentence = (kind: QueueKind, x: { subject: string; project: st
 
 /** An item of the home view (resume_view, 0112): the values the sentence is made of, and the record it opens. */
 export type QueueItem = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
-  team_case?: TeamCase | null };   // 0126: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
+  team_case?: TeamCase | null };   // 0127: a decide or accept item's case, shown in the label's words (REQ-TEAM-06)
 export type QueueView = { projects: Array<{ project_id: string; name: string; waiting: QueueItem[]; in_progress?: QueueItem[] }>; admission: QueueItem[] };
 export type GroupedItem = { kind: string; href?: string; at?: string | null; act: string; sentence: string; team_case?: TeamCase | null };
 /** The three groups of My work (REQ-J01-06): your turn, the longest waiting first; in progress; for your information, newest first.

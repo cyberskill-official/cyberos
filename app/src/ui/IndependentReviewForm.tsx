@@ -1,5 +1,5 @@
 "use client";
-// The independent review (spec §23 REQ-TEAM-05, AC-81; ADR-013 point 5; migration 0122): every member sees the records on this exact
+// The independent review (spec §23 REQ-TEAM-05, AC-81; ADR-013 point 5; migration 0123): every member sees the records on this exact
 // subject (kind, identity, what was examined, the report's SHA-256); the approver of a one-person package records one, the report
 // going through the existing stage → upload → bind of an attachment (spec section 7 steps 1-2), as on the delivery form. The checks
 // and their refusals are record_independent_review's; the screen shows the declared sentence of a team refusal (refusal.tsx).

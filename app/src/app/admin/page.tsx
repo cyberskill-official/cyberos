@@ -18,7 +18,7 @@ type View = {
   pending: Array<{ user_id: string; email: string; created_at: string }>;
   users: AdminUser[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
-    members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0128, higher-case packages by identifier only
+    members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0129, higher-case packages by identifier only
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   imported_by: string; created_at: string } & Pick<Imported, "records" | "events" | "attachments" | "actors">;

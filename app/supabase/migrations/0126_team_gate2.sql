@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 125: assessments, proofs and Gate 2 by team size (T-TEAM01-04; spec v0.15 §23 REQ-TEAM-02,
+-- CyberOS SDD — schema v0, part 126: assessments, proofs and Gate 2 by team size (T-TEAM01-04; spec v0.15 §23 REQ-TEAM-02,
 -- REQ-TEAM-03, REQ-TEAM-04, REQ-TEAM-06, REQ-ACC-07, REQ-J01-05, REQ-J05-08, AC-TEAM-01, AC-TEAM-02, AC-TEAM-05 and AC-TEAM-06 (Gate 2
 -- parts), AC-TEAM-04 (storage at Gate 2), AC-47, AC-61; ADR-013 points 3 and 4; plan §21 and §6 rows TEAM-01, TEAM-02, TEAM-04 to
 -- TEAM-06; DEC-314 Q6).
@@ -72,7 +72,7 @@ CREATE OR REPLACE FUNCTION public.run_reviewer_proof(p_run uuid)
 AS $function$
   select pf.id from proofs pf
    where pf.run_manifest_id = p_run and pf.assessed_by = evidence_reviewer_at(pf.project_id, pf.created_at)
-     -- 0125 (REQ-TEAM-04, ADR-013 point 3): a proof by the run's creator never counts; one can exist only when it was written under
+     -- 0126 (REQ-TEAM-04, ADR-013 point 3): a proof by the run's creator never counts; one can exist only when it was written under
      -- the one- or two-person case, so no record written under the full-separation rule is skipped
      and pf.assessed_by <> (select rm.created_by from run_manifests rm where rm.id = pf.run_manifest_id)
    order by pf.seq desc limit 1;
@@ -87,7 +87,7 @@ CREATE OR REPLACE FUNCTION public.generation_proof_assessor_ok(p_proof uuid, p_s
 AS $function$
 declare v_case text; v_run uuid;
 begin
-  -- 0125 (REQ-TEAM-04, ADR-013 point 3): by the gate's case. One and two people: the proof counted_proof names. Full separation:
+  -- 0126 (REQ-TEAM-04, ADR-013 point 3): by the gate's case. One and two people: the proof counted_proof names. Full separation:
   -- the one proof run_reviewer_proof chooses (the newest by the evidence reviewer of its time that is not the run creator's), judged
   -- by today's checks, verbatim; an older proof never counts in its place.
   select team_case(s.package_id)->>'case' into v_case from submissions s where s.id = p_submission;
@@ -139,7 +139,7 @@ CREATE OR REPLACE FUNCTION public.assessment_refusal(p_submission uuid, p_actor 
  SET search_path TO 'public'
 AS $function$
   select case
-    -- 0125 (REQ-TEAM-04): one and two people, the code's sentence; full separation, as written
+    -- 0126 (REQ-TEAM-04): one and two people, the code's sentence; full separation, as written
     when tc.c <> 'full' then case team_actor_allowed(s.id, p_actor, 'assess', null)
       when 'no_evidence_reviewer' then 'No evidence reviewer is designated for this project.'
       when 'assessor_not_allowed' then 'The case of this package does not allow this person to record its assessments.' end
@@ -164,7 +164,7 @@ begin
   perform maintenance_guard();
   v_resp := replay(p_request_id, 'record_assessment', p_actor); if v_resp is not null then return v_resp; end if;
   s := submission_for_review(p_submission, p_submission_sha256, p_actor);
-  -- 0125 (REQ-TEAM-04, ADR-013 point 3): one and two people, who may assess follows the package's case, asked first; nothing is stored
+  -- 0126 (REQ-TEAM-04, ADR-013 point 3): one and two people, who may assess follows the package's case, asked first; nothing is stored
   if team_case(s.package_id)->>'case' <> 'full' then
     v_code := team_actor_allowed(p_submission, p_actor, 'assess', null);
     if v_code = 'no_evidence_reviewer' then
@@ -216,12 +216,12 @@ begin
   v_out := submission_blockers(p_submission);
   -- 0102: asked only while the version is undecided, so an accepted version reads the same after a later change of roles
   v_undecided := not exists (select 1 from decisions d where d.submission_id = p_submission and d.gate = 2);
-  v_case := team_case(s.package_id)->>'case';   -- 0125 (REQ-TEAM-02): the case now, the gate's
+  v_case := team_case(s.package_id)->>'case';   -- 0126 (REQ-TEAM-02): the case now, the gate's
   foreach c in array revision_criteria(s.revision_id) loop
     select verdict, assessor_id, created_at into v_verdict, v_assessor, v_at from assessments where submission_id = p_submission and criterion_id = c order by version desc limit 1;
     if v_verdict is null then v_out := v_out || to_jsonb(format('criterion %s not yet assessed', c)); v_open := true;
     elsif v_verdict <> 'satisfied' then v_out := v_out || to_jsonb(format('criterion %s assessed as not satisfied', c));
-    -- 0125 (REQ-TEAM-02, REQ-TEAM-04, ADR-013 point 3): the re-check by the case at the gate, while undecided, the designation read at
+    -- 0126 (REQ-TEAM-02, REQ-TEAM-04, ADR-013 point 3): the re-check by the case at the gate, while undecided, the designation read at
     -- the record's time. One person: the approver of that time. Two people: the evidence reviewer of that time, not the current approver.
     elsif v_case = 'one' then
       if v_undecided and v_assessor is distinct from approver_at(s.project_id, v_at) then
@@ -235,12 +235,12 @@ begin
     -- have been appointed since, so the same independence is asked again here, where the assessment is used
     elsif v_undecided and is_current_approver(s.project_id, v_assessor) then
       v_out := v_out || to_jsonb(format('criterion %s was assessed by the current approver; the evidence reviewer reassesses it (REQ-ACC-07)', c));
-    -- 0125 (ADR-013 point 3): full separation's one fixed check, which no assessment record_assessment stores under it can fail
+    -- 0126 (ADR-013 point 3): full separation's one fixed check, which no assessment record_assessment stores under it can fail
     elsif v_undecided and (v_assessor = s.submitter_id or exists (select 1 from submission_declarations d where d.submission_id = s.id and d.human_id = v_assessor)) then
       v_out := v_out || to_jsonb(format('[team:assessor_not_allowed] The case of this package does not allow this person to record its assessments. Criterion %s: the person the case names assesses it again.', c));
     end if;
   end loop;
-  -- 0125 (REQ-ACC-07, REQ-TEAM-04): two people with no designation, while an assessment is still to be recorded, the gate names S
+  -- 0126 (REQ-ACC-07, REQ-TEAM-04): two people with no designation, while an assessment is still to be recorded, the gate names S
   if v_case = 'two' and v_undecided and v_open and evidence_reviewer_at(s.project_id, now()) is null then
     v_out := v_out || to_jsonb('[team:no_evidence_reviewer] No evidence reviewer is designated for this project. S designates a current member other than the approver as the evidence reviewer.'::text);
   end if;
@@ -271,7 +271,7 @@ begin
   select project_id, created_by, kind into v_project, v_creator, v_kind from run_manifests where id = p_run;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(v_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  -- 0125 (REQ-TEAM-04, ADR-013 point 3): the case at write time, no parameter added: that of the packages whose latest undecided delivery
+  -- 0126 (REQ-TEAM-04, ADR-013 point 3): the case at write time, no parameter added: that of the packages whose latest undecided delivery
   -- version names the run; with none, or with such packages in different cases, that of the project's current members
   select array_agg(distinct team_case(s.package_id)->>'case'), (array_agg(s.id order by s.created_at desc, s.id))[1] into v_cases, v_sub
     from submission_runs sr join submissions s on s.id = sr.submission_id
@@ -314,7 +314,7 @@ begin
   select * into v from deliveries where id = p_delivery;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(v.project_id, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_case := team_case(v.package_id)->>'case';   -- 0125: the proof shown and the proof control follow the package's case
+  v_case := team_case(v.package_id)->>'case';   -- 0126: the proof shown and the proof control follow the package's case
   return jsonb_build_object(
     'delivery', jsonb_build_object('id', v.id, 'project_id', v.project_id, 'package_id', v.package_id, 'title', v.title, 'created_at', v.created_at),
     'package', (select jsonb_build_object('id', id, 'title', title, 'current_approved_revision', current_approved_revision) from packages where id = v.package_id),
@@ -323,7 +323,7 @@ begin
     'evidence_reviewer', current_evidence_reviewer(v.project_id),
     'is_evidence_reviewer', is_current_evidence_reviewer(v.project_id, p_actor),
     'is_god', is_current_god(p_actor),
-    'team_case', team_case(v.package_id)->>'case',   -- 0122 (REQ-TEAM-05): the package's case
+    'team_case', team_case(v.package_id)->>'case',   -- 0123 (REQ-TEAM-05): the package's case
     'override_rules', to_jsonb(override_rules()),
     'submissions', coalesce((select jsonb_agg(jsonb_build_object(
         'id', s.id, 'version', s.version, 'revision_id', s.revision_id, 'revision_rev', r.rev, 'revision_sha256', s.revision_sha256,
@@ -355,7 +355,7 @@ begin
         'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
-                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0122 (AC-81)
+                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0123 (AC-81)
         'decision', (select jsonb_build_object('id', d.id, 'verdict', d.verdict, 'actor', (select email from users where id = d.actor_id), 'decided_at', d.decided_at,
                           'subject_sha256', d.subject_sha256, 'override', decision_override(d.id), 'generated_scope', d.generated_scope, 'rationale', d.rationale) from decisions d where d.submission_id = s.id and d.gate = 2),
         'overrides', overrides_for_subject('delivery', s.id),
@@ -375,7 +375,7 @@ begin
                                     from proofs pf where pf.id = rp.proof_id),
                           'can_prove', rp.proof_id is null and case when v_case = 'full' then rm.created_by <> p_actor and is_current_evidence_reviewer(v.project_id, p_actor)
                                                                      else team_actor_allowed(s.id, p_actor, 'prove', rm.id) is null end) order by rm.created_at, rm.id)
-                          -- 0125 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
+                          -- 0126 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
                           from submission_runs sr join run_manifests rm on rm.id = sr.run_manifest_id
                           cross join lateral (select case when v_case = 'full' then run_reviewer_proof(rm.id) else counted_proof(rm.id, s.id) end as proof_id) rp
                           where sr.submission_id = s.id), '[]'::jsonb)) order by s.version desc)
@@ -469,7 +469,7 @@ begin
           from submissions s join deliveries dl on dl.id = s.delivery_id join packages pk on pk.id = s.package_id
           cross join lateral (select count(*)::integer as n from unnest(revision_criteria(s.revision_id)) c
                                where not exists (select 1 from assessments a where a.submission_id = s.id and a.criterion_id = c)) ua
-         -- 0125 (REQ-J01-05, REQ-TEAM-04): on a one-person package the approver records them; assessment_refusal applies the case
+         -- 0126 (REQ-J01-05, REQ-TEAM-04): on a one-person package the approver records them; assessment_refusal applies the case
          where s.project_id = p.id and (is_current_evidence_reviewer(p.id, p_actor) or team_case(s.package_id)->>'case' = 'one')
            and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
            and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
@@ -490,7 +490,7 @@ begin
                                  and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
                                order by s.created_at desc limit 1) nd
           cross join lateral (select team_case(nd.package_id)->>'case' as c) tc
-         -- 0125 (REQ-J01-05, REQ-TEAM-04): full separation as written; one and two people, whoever the case lets prove, until the proof
+         -- 0126 (REQ-J01-05, REQ-TEAM-04): full separation as written; one and two people, whoever the case lets prove, until the proof
          -- counted_proof counts exists
          where rm.project_id = p.id
            and ((tc.c = 'full' and is_current_evidence_reviewer(p.id, p_actor) and rm.created_by <> p_actor
@@ -605,8 +605,8 @@ begin
   if not is_current_member(s.project_id, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- before anything is disclosed (F-046)
   perform 1 from projects where id = s.project_id for no key update;           -- orders the authority checks with appointment and removal (F-089)
   perform 1 from packages where id = s.package_id for update;                    -- serializes with Gate 1 supersession and other Gate 2 calls
-  perform pg_advisory_xact_lock_shared(hashtextextended('team:separation', 0));   -- one setting for the verdict (set_full_separation, 0121)
-  v_case := team_case(s.package_id);                                             -- the case, read under the locks (REQ-TEAM-02, 0125)
+  perform pg_advisory_xact_lock_shared(hashtextextended('team:separation', 0));   -- one setting for the verdict (set_full_separation, 0122)
+  v_case := team_case(s.package_id);                                             -- the case, read under the locks (REQ-TEAM-02, 0126)
   select current_approved_revision into v_current from packages where id = s.package_id;
 
   select * into v_existing from decisions where submission_id = p_submission and gate = 2;
@@ -666,7 +666,7 @@ begin
   end if;
   -- The cited override, if any, must sit on this exact delivered version and name a rule Gate 2 checks (C-11 review, C-12 evidence).
   if p_override is not null then v_rule := gate_override_rule(p_override, 'delivery', p_submission, s.content_sha256, array['C-11', 'C-12']); end if;
-  -- The own-contribution review (C-11), by the package's case (REQ-TEAM-03, ADR-013 point 4; 0125). One person: the independent
+  -- The own-contribution review (C-11), by the package's case (REQ-TEAM-03, ADR-013 point 4; 0126). One person: the independent
   -- review of the exact version, or a cited C-11 override, in place of approver_contributed_to/own_review_present.
   if v_case->>'case' = 'one' then
     v_ir := independent_review_ok('delivery', p_submission, s.content_sha256);
@@ -743,7 +743,7 @@ begin
     'override_id', case when jsonb_array_length(v_gs_block) > 0 then p_override end, 'overridden_conditions', v_gs_block,
     'acknowledged_runs', to_jsonb(v_ack_need));   -- DEC-136
 
-  -- The label (REQ-TEAM-06, 0125): two people, who assessed (the latest assessment of each criterion) and, when the approver
+  -- The label (REQ-TEAM-06, 0126): two people, who assessed (the latest assessment of each criterion) and, when the approver
   -- contributed, who reviewed the exact version (the reviews the gate counted); one person, the independent review counted.
   if v_case->>'case' = 'two' then
     v_assessed := to_jsonb(array(select distinct a.assessor_id from assessments a

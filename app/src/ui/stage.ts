@@ -13,7 +13,7 @@ export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceR
  *  evidence or without passing evidence, an attachment no longer bound, submitted against an earlier revision) and a criterion
  *  assessed as not satisfied. */
 const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence|contributor|no longer bound|out of date/;
-/** A team-size blocker (`[team:<code>]`, migration 0125) is sorted by its code, never by its sentence: none is the submitter's (the
+/** A team-size blocker (`[team:<code>]`, migration 0126) is sorted by its code, never by its sentence: none is the submitter's (the
  *  case's assessor records it again, or S designates the evidence reviewer), so each keeps the delivery in review. */
 const TEAM = /^\[team:[a-z_]+\]/;
 const bySubmitter = (b: string, own: Set<string>) => !TEAM.test(b) && (own.has(b) || SUBMITTER.test(b));

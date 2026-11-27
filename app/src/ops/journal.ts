@@ -33,7 +33,7 @@ export const FORMATS: Readonly<Record<string, readonly string[]>> = {
   "cyberos/decision/v2": ["actor_id", "decided_at", "gate", "generated_scope", "id", "override_id", "package_id", "project_id",
     "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "verdict"],   // 0039 to 0077: all 14 columns
   "cyberos/decision/v3": ["actor_id", "decided_at", "gate", "generated_scope", "id", "override_id", "package_id", "project_id",
-    "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0124: v2 plus team_label
+    "rationale", "request_id", "revision_id", "subject_sha256", "submission_id", "team_label", "verdict"],   // 0125: v2 plus team_label
 };
 export const CURRENT_FORMAT = "cyberos/decision/v3";
 export const DECISION_COLUMNS = FORMATS[CURRENT_FORMAT];

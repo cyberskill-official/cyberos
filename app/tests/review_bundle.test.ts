@@ -1,4 +1,4 @@
-// T-TEAM01-10 deciding evidence, plan §6 row 84 (DEC-314, Q7; spec REQ-TEAM-05 last part, AC-84; ADR-013 point 7; migration 0127):
+// T-TEAM01-10 deciding evidence, plan §6 row 84 (DEC-314, Q7; spec REQ-TEAM-05 last part, AC-84; ADR-013 point 7; migration 0128):
 // export_review_bundle gives the approver of a one-person package a bundle of exactly one subject — a draft, a ready or an approved
 // revision, or a delivery version with its declarations, declared evidence (attachments by SHA-256, present false) and digest — with
 // its package's team_size_verdicts in the stored manifest. Every identifier in it is one ADR-013 point 7 allows; a seeded second

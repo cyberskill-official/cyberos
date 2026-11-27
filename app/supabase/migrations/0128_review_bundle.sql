@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 127: the review bundle for the independent reviewer (T-TEAM01-10; DEC-314, Q7; spec v0.15 §23
+-- CyberOS SDD — schema v0, part 128: the review bundle for the independent reviewer (T-TEAM01-10; DEC-314, Q7; spec v0.15 §23
 -- REQ-TEAM-05 (last part), REQ-EXP-03, AC-84; ADR-013 point 7; plan §21 and §6 row 84). No existing function is patched.
 --
 -- exports_kind_check      the kinds of 0001 plus `review-bundle`.
@@ -11,7 +11,7 @@
 --                         member who is not the approver, `[team:not_one_person_case]` otherwise, in record_independent_review's
 --                         order. The manifest names only the identifiers ADR-013 point 7 allows (the project, the export and its
 --                         actor, the package, the subject, for a version its delivery, its revision and its runs, and the users the
---                         subject names) and carries `team_size_verdicts` of the subject's package (0126's rule); every attachment is
+--                         subject names) and carries `team_size_verdicts` of the subject's package (0127's rule); every attachment is
 --                         listed with present false. An `exports` row of kind `review-bundle`; the log keeps the id and digest only.
 -- export_review_bundle_response
 --                         new: the answer at the first call and on a replay, from the export row (kind `review-bundle`), the stored
@@ -98,7 +98,7 @@ begin
   end if;
   v_id := gen_random_uuid();
   v_manifest := jsonb_build_object(
-    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'two')),   -- 0126's rule
+    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'two')),   -- 0127's rule
     'schemaVersion', '1.0.0', 'kind', 'review-bundle',
     'project', jsonb_build_object('id', v_project, 'name', v_pname),
     'export', jsonb_build_object('id', v_id, 'instance', 'cyberos-sdd', 'actor', p_actor, 'at', now(), 'scope', jsonb_build_object('subject_kind', p_kind, 'subject_id', p_subject)),

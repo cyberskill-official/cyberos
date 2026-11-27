@@ -1,5 +1,5 @@
 // T-TEAM01-02 deciding evidence, plan §6 rows 81 and TEAM-01 (the record's checks) (spec REQ-TEAM-05, AC-81, AC-TEAM-01; ADR-013
-// point 5; migration 0122): record_independent_review is the current approver's only, on a one-person package, on the subject's
+// point 5; migration 0123): record_independent_review is the current approver's only, on a one-person package, on the subject's
 // current digest, with every field filled and a report bound to the project with its verified SHA-256, and an identity that does not
 // name the approver; a refused call stores nothing; the record is immutable; independent_review_ok names the newest record on the
 // exact digest that still passes; revision_view and delivery_view list the records. One-person fixtures are built here (a project

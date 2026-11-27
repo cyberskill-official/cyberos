@@ -1,4 +1,4 @@
-// T-TEAM01-06 deciding evidence, the label shown (REQ-TEAM-06; AC-TEAM-04; plan §6 row TEAM-04; ADR-013 point 6; migration 0126): the
+// T-TEAM01-06 deciding evidence, the label shown (REQ-TEAM-06; AC-TEAM-04; plan §6 row TEAM-04; ADR-013 point 6; migration 0127): the
 // label in team.ts's words beside each verdict on the stage line, the package's Plan and History tabs, the revision and delivery
 // screens and the trace; My work's decide and accept items show the case their gate will apply, and the one-person approver's accept
 // item follows the independent review. No label for a two-person Gate 1 verdict without a review, a full-separation verdict or a

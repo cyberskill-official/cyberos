@@ -1,5 +1,5 @@
 // T-TEAM01-05 deciding evidence, plan §6 row TEAM-05's removal part and AC-03 (spec REQ-TEAM-08, AC-TEAM-05; ADR-013 point 9;
-// migration 0123): the approver's removal that would take the project's current members from three to two, or from two to one, is
+// migration 0124): the approver's removal that would take the project's current members from three to two, or from two to one, is
 // refused removal_lowers_case naming S, through the route and the function, whatever the setting, and nothing changes; from four to
 // three it is allowed as before; S's removal of the same member succeeds. On the People tab the refusal shows its declared sentence
 // and who clears it (ProjectAdminPanel sends through the shared action hook, whose refusal() reads the reason). Real routes on PGlite.

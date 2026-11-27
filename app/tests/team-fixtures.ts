@@ -93,7 +93,7 @@ export function teamFixtures(getDb: () => Db) {
         "commit G", JSON.stringify({ "app/src/gen/a.ts": "a".repeat(64) }), JSON.stringify([{ check: "c", criterion: "AC-1", outcome: "pass", evidence: "r.json" }]), "[]", "[]", creator, rid()])).run_manifest_id as string,
     prove: (run: string, actor: string, verdict = "pass") => rpc("record_proof", [run, verdict, "re-ran the checks", "[]", actor, rid()]),
     counted: async (run: string, sub: { id: string }) => (await one<{ c: string | null }>(`select counted_proof($1, $2) as c`, [run, sub.id])).c,
-    /** The generated-scope proof's blockers for the version and run (generated_scope_proof, unchanged by 0125). */
+    /** The generated-scope proof's blockers for the version and run (generated_scope_proof, unchanged by 0126). */
     proofBlockers: async (sub: { id: string }, k: { contract_id: string }, run: string) =>
       (await one<{ b: { blockers: string[] } }>(`select generated_scope_proof($1, array['app/src/gen/a.ts'], $2, $3) as b`, [sub.id, k.contract_id, run])).b.blockers,
     count: async (sql: string, p: unknown[] = []) => (await one<{ n: number }>(`select count(*)::int as n from ${sql}`, p)).n,

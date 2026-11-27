@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 124: Gate 1 by team size and the label (T-TEAM01-03; spec v0.15 §23 REQ-TEAM-02, REQ-TEAM-03,
+-- CyberOS SDD — schema v0, part 125: Gate 1 by team size and the label (T-TEAM01-03; spec v0.15 §23 REQ-TEAM-02, REQ-TEAM-03,
 -- REQ-TEAM-06, AC-TEAM-01, AC-TEAM-02, AC-TEAM-04 and AC-TEAM-06 (Gate 1 parts), AC-80 (journal); ADR-013 points 1, 2 and 6; plan
 -- §21 and §6 rows TEAM-01, TEAM-02, TEAM-04, TEAM-06 and 80; DEC-314 Q6).
 --
@@ -11,7 +11,7 @@
 --                       inserts name their columns) keep null. decisions_immutable is a row trigger with no column list, unchanged.
 -- gate1_approve         the snapshot's definition (signature, grants, every check, its order and wording), plus: after its existing
 --                       locks, the advisory transaction lock `team:separation` in shared mode (set_full_separation takes it
---                       exclusive, 0121) and team_case(package). Case one: in place of the own-contribution review check,
+--                       exclusive, 0122) and team_case(package). Case one: in place of the own-contribution review check,
 --                       independent_review_ok('revision', revision, digest) or a cited C-11 override, else
 --                       [team:independent_review_missing]. Case two: the present check, and when the review is required, none is
 --                       recorded and the counted person who is not the approver is not a current member,
@@ -56,8 +56,8 @@ begin
   if not is_current_member(v_project, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;   -- before anything is disclosed (F-046)
   perform 1 from projects where id = v_project for no key update;              -- orders the authority checks with appointment and removal (F-089)
   perform 1 from packages where id = v_package for update;                       -- serializes concurrent decisions on this package
-  perform pg_advisory_xact_lock_shared(hashtextextended('team:separation', 0));   -- one setting for the verdict (set_full_separation, 0121)
-  v_case := team_case(v_package);                                                -- the case, read under the locks (REQ-TEAM-02, 0124)
+  perform pg_advisory_xact_lock_shared(hashtextextended('team:separation', 0));   -- one setting for the verdict (set_full_separation, 0122)
+  v_case := team_case(v_package);                                                -- the case, read under the locks (REQ-TEAM-02, 0125)
   select current_approved_revision into v_current from packages where id = v_package;
   select status into v_status from package_revisions where id = p_revision;      -- re-read under lock
 
@@ -83,7 +83,7 @@ begin
   if revision_out_of_date(p_revision) then   -- the label's own function, read under the package lock (0109)
     raise exception 'ERR_STALE: a newer approved revision exists; this revision does not build on it' using errcode = 'P0001';
   end if;
-  -- Overridable process condition 2: the own-contribution review (C-11, AC-10), by the package's case (REQ-TEAM-03, 0124).
+  -- Overridable process condition 2: the own-contribution review (C-11, AC-10), by the package's case (REQ-TEAM-03, 0125).
   -- One person: the only counted person is the approver, so the only contributor; the independent review of the exact digest
   -- takes the other member's review's place, or a cited C-11 override stands in.
   if v_case->>'case' = 'one' then

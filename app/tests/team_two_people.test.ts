@@ -1,9 +1,9 @@
 // T-TEAM01-03 deciding evidence, plan §6 row TEAM-02, Gate 1 part (spec REQ-TEAM-03, REQ-TEAM-06, AC-TEAM-02; ADR-013 points 2
-// and 6; DEC-314 Q6; migration 0124): with the approver and one other counted person, when the approver contributed Gate 1 is refused
+// and 6; DEC-314 Q6; migration 0125): with the approver and one other counted person, when the approver contributed Gate 1 is refused
 // until the member reviews the exact subject; with that person removed before reviewing the refusal is other_person_not_member
 // naming the approver, and naming S first when their admission was also ended; removed after reviewing, their review still counts.
 // T-TEAM01-04 deciding evidence, plan §6 row TEAM-02, Gate 2 part (REQ-TEAM-03, REQ-TEAM-04, AC-TEAM-02; ADR-013 points 3 and 4;
-// DEC-314 Q6; migration 0125): the evidence reviewer who contributed, submitted and created the run records the assessments and the
+// DEC-314 Q6; migration 0126): the evidence reviewer who contributed, submitted and created the run records the assessments and the
 // proof and the approver accepts with no override, the label naming who assessed; the approver's assessment and proof are refused
 // assessor_not_allowed and proof_not_allowed through the route and the function, nothing stored; a proof of a run no undecided version
 // names, and of one named by packages in different cases, takes the project's current members' case; with no designation Gate 2 stays

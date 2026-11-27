@@ -1,8 +1,8 @@
 // T-TEAM01-03 deciding evidence, plan §6 rows TEAM-04 (storage at Gate 1) and 80 (the column) (spec REQ-TEAM-06, AC-TEAM-04, AC-80;
-// ADR-013 point 6; migration 0124): every Gate 1 verdict stores its label in the verdict's insert (never null): the case, the people
+// ADR-013 point 6; migration 0125): every Gate 1 verdict stores its label in the verdict's insert (never null): the case, the people
 // counted, the setting, the independent review (one person), assessed_by empty at Gate 1, reviewed_by the reviewers counted (two
 // people, when a review was recorded); the column's check refuses any other shape; bootstrap_load leaves it null.
-// T-TEAM01-04 (row TEAM-04, storage at Gate 2; migration 0125): every Gate 2 verdict stores its label in the verdict's insert: one
+// T-TEAM01-04 (row TEAM-04, storage at Gate 2; migration 0126): every Gate 2 verdict stores its label in the verdict's insert: one
 // person, the independent review counted; two people, who assessed (only there) and who reviewed (only with a review recorded); full
 // separation, the counted people and nothing else.
 import { describe, it, expect, beforeAll } from "vitest";

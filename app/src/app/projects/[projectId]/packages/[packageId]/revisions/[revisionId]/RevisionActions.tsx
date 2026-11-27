@@ -29,7 +29,7 @@ export type RevisionView = {
   decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
-  team_case: TeamCase; independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
+  team_case: TeamCase; independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
 };
 
 /** The revision screen's sections (T-UX01-06; REQ-UI-04): before approval (readiness, contributors, review), the plan approval, exports

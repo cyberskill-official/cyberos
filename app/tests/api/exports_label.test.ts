@@ -1,4 +1,4 @@
-// T-TEAM01-06 deciding evidence, the label exported (REQ-TEAM-06, REQ-EXP-03; AC-TEAM-04; plan §6 row TEAM-04; migration 0126): the
+// T-TEAM01-06 deciding evidence, the label exported (REQ-TEAM-06, REQ-EXP-03; AC-TEAM-04; plan §6 row TEAM-04; migration 0127): the
 // archive and the task bundle store `team_size_verdicts: {one, two}` in their manifest, so manifest_sha256 covers it (AC-53's digest
 // match holds); the archive carries each independent review at records/independent_reviews/<id>.json with its report listed by SHA-256
 // and marked missing, and each decision record its label; the trace route and the bundle's trace.json carry the count first, each

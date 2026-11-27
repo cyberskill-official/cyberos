@@ -1,8 +1,8 @@
 // T-TEAM01-03 deciding evidence, plan §6 row TEAM-06, Gate 1 part (spec REQ-TEAM-07, REQ-TEAM-06, AC-TEAM-06; ADR-013 points 1, 2,
-// 6 and 8; migration 0124): with "Require full separation" on, a one- and a two-person project's Gate 1 behaves as before D-045 (the
+// 6 and 8; migration 0125): with "Require full separation" on, a one- and a two-person project's Gate 1 behaves as before D-045 (the
 // own-contribution review with today's wording; a gate needing one C-11 override passes with it; an independent review no longer
 // stands in); the verdicts after the change record it, and a verdict recorded before keeps its label.
-// T-TEAM01-04 (row TEAM-06, Gate 2 part; migration 0125): with the setting on, a one-person Gate 2 is refused even with one override
+// T-TEAM01-04 (row TEAM-06, Gate 2 part; migration 0126): with the setting on, a one-person Gate 2 is refused even with one override
 // (a C-11 override leaves the assessments, a C-12 override the review); a two-person project's assessments follow today's rule and
 // wording, and a gate needing one override passes with it.
 import { describe, it, expect, beforeAll, afterAll } from "vitest";

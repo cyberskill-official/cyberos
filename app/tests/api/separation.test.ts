@@ -1,5 +1,5 @@
 // T-TEAM01-01 deciding evidence, plan §6 row TEAM-06's route part (spec REQ-TEAM-07, AC-TEAM-06 authority and history; ADR-013
-// point 8; migration 0121): only S turns "Require full separation" on or off through PUT /api/v1/admin/separation; a member, an
+// point 8; migration 0122): only S turns "Require full separation" on or off through PUT /api/v1/admin/separation; a member, an
 // approver, a GOD holder and an unadmitted user are refused 403 with reason not_owner and nothing is written; it is off on a new
 // installation with no history row; each change is one history row with actor and time; an unchanged value writes nothing.
 // Real route on PGlite.

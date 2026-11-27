@@ -1,7 +1,7 @@
-// T-TEAM01-01 deciding evidence, plan §6 row 80's declaration part (spec REQ-TEAM-10, AC-80; DEC-248; migration 0121): the cases,
+// T-TEAM01-01 deciding evidence, plan §6 row 80's declaration part (spec REQ-TEAM-10, AC-80; DEC-248; migration 0122): the cases,
 // label fields and refusal codes are declared once in app/src/domain/team.ts and equal what the database derives and raises. Later
 // tasks extend this file (the label's check constraint, T-TEAM01-03; every code raised, T-TEAM01-02 to -05). T-TEAM01-08 (state
-// audit M-2, M-3; migration 0129): every `[team:<code>] <text>` the functions write starts with the declared sentence, and
+// audit M-2, M-3; migration 0130): every `[team:<code>] <text>` the functions write starts with the declared sentence, and
 // other_person_not_member's two clearing variants are each written whole and shown as written.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";

@@ -102,7 +102,7 @@ export const addMember = (db: SupabaseClient, a: { projectId: string; userId: st
 export const removeMember = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
   call<{ status: "removed" | "unchanged" }>(db, "remove_member", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
 /** S removes a member on the project identifier, without membership, a removal that lowers the case included (REQ-TEAM-08, AC-82;
- *  remove_member_by_owner, migration 0123); never the current approver. */
+ *  remove_member_by_owner, migration 0124); never the current approver. */
 export const removeMemberByOwner = (db: SupabaseClient, a: { projectId: string; userId: string; actorId: string; requestId: string }) =>
   call<{ status: "removed" | "unchanged"; project_id: string; user_id: string }>(db, "remove_member_by_owner", { p_project: a.projectId, p_user: a.userId, p_actor: a.actorId, p_request_id: a.requestId });
 

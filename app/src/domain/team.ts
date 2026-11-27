@@ -1,6 +1,6 @@
 // Review rules by team size, declared once (spec §23 REQ-TEAM-10, DEC-248; ADR-013): the cases, the label fields and texts, and
 // the refusal codes with their plain sentence and who clears each. The database derives the case (team_case, project_team_case,
-// migration 0121) and raises `[team:<code>]`; tests/team_declaration.test.ts holds the two sides equal.
+// migration 0122) and raises `[team:<code>]`; tests/team_declaration.test.ts holds the two sides equal.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 
@@ -68,7 +68,7 @@ export const SEPARATION_STATEMENT = "When on, every project uses the full-separa
 
 export type SeparationView = { required: boolean; history: Array<{ required: boolean; effective_from: string; set_by: string }> };
 
-/** S turns the setting on or off (set_full_separation, migration 0121; the authority is there, this module carries none). */
+/** S turns the setting on or off (set_full_separation, migration 0122; the authority is there, this module carries none). */
 export async function setFullSeparation(db: SupabaseClient, a: { required: unknown; actorId: string; requestId: string }) {
   if (typeof a.required !== "boolean") throw new DomainError("UNPROCESSABLE", "required must be a boolean");
   const { data, error } = await db.rpc("set_full_separation", { p_required: a.required, p_actor: a.actorId, p_request_id: a.requestId });
@@ -76,7 +76,7 @@ export async function setFullSeparation(db: SupabaseClient, a: { required: unkno
   return data as { status: "set" | "unchanged"; required: boolean; effective_from?: string };
 }
 
-/** The statement of the case the current members make (REQ-TEAM-09; project_team_statement and org_admin_view, migration 0128). */
+/** The statement of the case the current members make (REQ-TEAM-09; project_team_statement and org_admin_view, migration 0129). */
 export type HigherPackage = { package_id: string; title?: string; case: TeamCase; former_members: number; declared_non_members: number };
 export type TeamStatementView = { counted: number; case: TeamCase; full_separation_required: boolean; approver?: string | null;
   evidence_reviewer?: string | null; packages: HigherPackage[] };

@@ -38,8 +38,9 @@ beforeAll(async () => {
   await boot(); ({ project } = state);
   draft = (await rpc("create_draft", [project, "D", U.demo, randomUUID()])).draft_id;
   await rpc("save_draft", [project, draft, 0, JSON.stringify({ intent: "v1" }), U.demo, randomUUID()]);
-  cloudProfile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint)
-    values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages') returning id`)).rows[0].id;
+  cloudProfile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier, adapter, endpoint, paid, est_cost_usd)
+    values ('cloud-anthropic', 'cloud:anthropic', 'cloud', 'claude-model-for-tests', true, 'T2', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0.05) returning id`)).rows[0].id;
+  await q(`update org_policy set cap_usd = 1000 where id = 1`);   // room under the shared cap for the organization-key jobs below (DEC-318: a cloud profile is paid)
   localProfile = (await q<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, enabled, tier) values ('ollama-gemma4', 'ollama', 'local', 'gemma4:e4b', true, 'T1') returning id`)).rows[0].id;
   // the organization's key for the cloud profile, so its requests queue (REQ-KEY-01; 0117); the sends below inject their own key
   await q(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'anthropic', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [cloudProfile, U.stephen]);
@@ -114,7 +115,7 @@ describe("its result is validated and reconciled as a workstation result (DEC-09
     expect((await q(`select source, status, base_version, created_by from proposals where id = $1`, [a.proposal_id])).rows[0])
       .toEqual({ source: "ai", status: "proposed", base_version: 1, created_by: U.demo });
     expect(await job(r.job_id)).toMatchObject({ status: "completed", result_proposal_id: a.proposal_id, lease_until: null });
-    expect(await reservation(r.job_id)).toBe("released");   // an unpaid profile's reservation is released at settlement (0058)
+    expect(await reservation(r.job_id)).toBe("settled");   // a cloud profile is paid (DEC-318, 0121): its reservation is settled (0058)
     expect(await rpc("cloud_result", [r.job_id, c.claim_id, JSON.stringify(good), rid])).toEqual(a);
     expect((await q(`select operation, actor_id from request_log where request_id = $1`, [rid])).rows).toEqual([{ operation: "cloud_result", actor_id: U.demo }]);
   });

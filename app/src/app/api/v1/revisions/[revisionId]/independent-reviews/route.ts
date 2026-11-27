@@ -1,6 +1,6 @@
 // POST /api/v1/revisions/:id/independent-reviews {subjectSha256, reviewerKind, identity, examined, uploadId, requestId} — the approver
 // of a one-person package records an independent review of this exact revision (spec REQ-TEAM-05, AC-81; ADR-013 point 5; migration
-// 0122). 201 · 401 · 403 not the approver · 404 unknown or not a member · 422 with reason not_one_person_case,
+// 0123). 201 · 401 · 403 not the approver · 404 unknown or not a member · 422 with reason not_one_person_case,
 // independent_review_subject, independent_review_incomplete or independent_review_names_actor.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

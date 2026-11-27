@@ -23,7 +23,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   evidence: Array<{ id: string; criterion_id: string; result: string; summary: string; check_ref: string | null; object_sha256: string | null }>; blockers: string[];
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
-  independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
+  independent_reviews: IndependentReview[];   // 0123 (REQ-TEAM-05, AC-81)
   decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;

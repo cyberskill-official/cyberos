@@ -32,7 +32,7 @@ export default async function ProjectPage({ params, searchParams }: { params: Pr
   // The approver's administration of this project (members, AI pause; REC-AUDIT-004 F-053): read only when the actor is the approver.
   type Admin = { members: Array<{ user_id: string; email: string; is_approver: boolean }>; candidates: Array<{ user_id: string; email: string }>; ai: { paused: boolean; reason: string | null; updated_by: string | null } };
   const adm = v.is_approver ? await loadView<Admin>("project_admin_view", { p_project: projectId }) : null;
-  const ts = await loadView<TeamStatementView>("project_team_statement", { p_project: projectId });   // the case the current members make (REQ-TEAM-09, 0128)
+  const ts = await loadView<TeamStatementView>("project_team_statement", { p_project: projectId });   // the case the current members make (REQ-TEAM-09, 0129)
   const pf = await loadView<{ is_approver: boolean; profiles: ProfileRow[] }>("project_profiles_view", { p_project: projectId });   // AI profiles (0100)
   // each package's stage, read for the Work tab only (three views per package; ponytail: one project-level read if projects grow many packages)
   const stages = tab === "work" ? await Promise.all(v.packages.map((p) => loadPackageStage(p.id))) : v.packages.map(() => undefined);

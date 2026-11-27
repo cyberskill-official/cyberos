@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 123: removal by team size (T-TEAM01-05; spec v0.15 §23 REQ-TEAM-08, AC-82, AC-TEAM-05's removal
+-- CyberOS SDD — schema v0, part 124: removal by team size (T-TEAM01-05; spec v0.15 §23 REQ-TEAM-08, AC-82, AC-TEAM-05's removal
 -- part and AC-03; ADR-013 point 9; plan §21 and §6 rows TEAM-05 and 82; DEC-248).
 --
 -- remove_member           the approver's removal, as in the snapshot (signature, grants, every check and its wording), plus one
@@ -7,14 +7,14 @@
 --                         two, or from two to one, whatever the setting. A user who is not a current member changes nothing, so is
 --                         not refused by it (the answer stays unchanged, as before).
 -- remove_member_by_owner  S's removal on the project identifier, without membership: the maintenance guard and replay;
---                         [team:not_owner] (ERR_FORBIDDEN) for anyone but S (the test of set_full_separation, 0121); not found for an
+--                         [team:not_owner] (ERR_FORBIDDEN) for anyone but S (the test of set_full_separation, 0122); not found for an
 --                         unknown project; the project lock remove_member takes (`for update`, ordered with the gates, ADR-013
 --                         point 1); the current approver refused with remove_member's wording; the membership and any
 --                         evidence-reviewer designation of that person ended exactly as remove_member ends them; a request_log
 --                         row. A user who is not a current member answers unchanged, as remove_member does. service_role only.
 --
 -- Neither function changes a package's counted people: team_case counts every membership whose end is later than the package's
--- creation (0121), so ending one never shrinks an existing package's set.
+-- creation (0122), so ending one never shrinks an existing package's set.
 
 create or replace function remove_member(p_project uuid, p_user uuid, p_actor uuid, p_request_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$

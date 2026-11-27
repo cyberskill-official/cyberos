@@ -1,10 +1,10 @@
 // T-TEAM01-03 deciding evidence, plan §6 row TEAM-01, Gate 1 part (spec REQ-TEAM-03, REQ-TEAM-06, AC-TEAM-01; ADR-013 points 2 and
-// 6; migration 0124): with the approver the only counted person, Gate 1 is refused independent_review_missing with no independent
+// 6; migration 0125): with the approver the only counted person, Gate 1 is refused independent_review_missing with no independent
 // review; it passes once a valid one is recorded, with no other member's review, and of two valid ones the label names the newer; a
 // C-11 override on the exact subject stands in, the label naming no review and the verdict its override; the readiness,
 // attribution and stale refusals of rows 09 and 10 still refuse on the one-person fixture.
 // T-TEAM01-04 deciding evidence, plan §6 row TEAM-01, Gate 2 part (REQ-TEAM-03, REQ-TEAM-04, AC-TEAM-01; ADR-013 points 3 and 4;
-// migration 0125): the approver records every assessment and the proof of a run they created, the proof's case at write time read
+// migration 0126): the approver records every assessment and the proof of a run they created, the proof's case at write time read
 // from the packages whose latest undecided version names the run, or with none from the project's current members; Gate 2 is refused
 // independent_review_missing with none, passes with a valid one (the label naming it) and counts by counted_proof; a C-11 override
 // stands in; the refusals of rows 16 and 42 still refuse; the setup step "no evidence reviewer" is not shown on the delivery page.

@@ -1,5 +1,5 @@
 // T-TEAM01-02 deciding evidence, plan §6 rows 81 and TEAM-01 through the routes (spec REQ-TEAM-05, AC-81, AC-TEAM-01's record checks;
-// ADR-013 point 5; migration 0122): POST /api/v1/revisions/:id/independent-reviews and POST /api/v1/submissions/:id/independent-reviews.
+// ADR-013 point 5; migration 0123): POST /api/v1/revisions/:id/independent-reviews and POST /api/v1/submissions/:id/independent-reviews.
 // The report goes through the real stage and bind routes; a non-member and S who is not a member get 404, a member and a GOD holder
 // 403, the approver of a two-person or full-separation package 422 not_one_person_case, each with nothing stored; every team refusal
 // carries its code as `reason`; the revision and delivery screens list each record with its kind, identity, what was examined and its

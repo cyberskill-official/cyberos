@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 121: review rules by team size, the case and the setting (T-TEAM01-01; spec v0.15 §23 REQ-TEAM-01,
+-- CyberOS SDD — schema v0, part 122: review rules by team size, the case and the setting (T-TEAM01-01; spec v0.15 §23 REQ-TEAM-01,
 -- REQ-TEAM-02, REQ-TEAM-07, REQ-TEAM-10; ADR-013 points 1 and 8; plan §21 and §6 rows TEAM-05, TEAM-06 and 80; DEC-248).
 --
 -- separation_settings   "Require full separation", append-only and immutable (forbid_change, forbid_truncate): one row per change

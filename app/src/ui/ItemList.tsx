@@ -4,7 +4,7 @@ import { TeamLabel } from "@/ui/TeamLabel";
 
 /** One resume-view item (REQ-J01-04, AC-36). */
 export type Item = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
-  team_case?: TeamCase | null };   // 0126: a decide or accept item's case (REQ-TEAM-06)
+  team_case?: TeamCase | null };   // 0127: a decide or accept item's case (REQ-TEAM-06)
 
 // Items whose record is an administration screen (AC-36: every item links to its record; REC-AUDIT-004 F-053).
 export const ADMIN_HREF: Record<string, string> = { admission: "/admin#admission" };

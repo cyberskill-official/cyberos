@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 122: the independent review (T-TEAM01-02; spec v0.15 §23 REQ-TEAM-05, AC-81 and AC-TEAM-01's record
+-- CyberOS SDD — schema v0, part 123: the independent review (T-TEAM01-02; spec v0.15 §23 REQ-TEAM-05, AC-81 and AC-TEAM-01's record
 -- checks; ADR-013 point 5; plan §21 and §6 rows 81 and TEAM-01; DEC-248).
 --
 -- independent_reviews        one record per independent review of a one-person package's exact subject (a revision, or a delivery
@@ -118,7 +118,7 @@ $$;
 revoke execute on function independent_review_ok(text, uuid, text) from public, anon, authenticated;
 grant execute on function independent_review_ok(text, uuid, text) to service_role;
 
--- revision_view and delivery_view: the snapshot's definitions with keys added only (0122).
+-- revision_view and delivery_view: the snapshot's definitions with keys added only (0123).
 CREATE OR REPLACE FUNCTION public.revision_view(p_revision uuid, p_actor uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -149,7 +149,7 @@ begin
     'overrides', overrides_for_subject('revision', p_revision),
     'override_rules', to_jsonb(override_rules()),
     'current_approved_revision', (select current_approved_revision from packages where id = v_package),
-    -- 0122 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
+    -- 0123 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
     'team_case', team_case(v_package)->>'case',
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
@@ -178,7 +178,7 @@ begin
     'evidence_reviewer', current_evidence_reviewer(v.project_id),
     'is_evidence_reviewer', is_current_evidence_reviewer(v.project_id, p_actor),
     'is_god', is_current_god(p_actor),
-    'team_case', team_case(v.package_id)->>'case',   -- 0122 (REQ-TEAM-05): the package's case
+    'team_case', team_case(v.package_id)->>'case',   -- 0123 (REQ-TEAM-05): the package's case
     'override_rules', to_jsonb(override_rules()),
     'submissions', coalesce((select jsonb_agg(jsonb_build_object(
         'id', s.id, 'version', s.version, 'revision_id', s.revision_id, 'revision_rev', r.rev, 'revision_sha256', s.revision_sha256,
@@ -210,7 +210,7 @@ begin
         'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
-                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0122 (AC-81)
+                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0123 (AC-81)
         'decision', (select jsonb_build_object('id', d.id, 'verdict', d.verdict, 'actor', (select email from users where id = d.actor_id), 'decided_at', d.decided_at,
                           'subject_sha256', d.subject_sha256, 'override', decision_override(d.id), 'generated_scope', d.generated_scope, 'rationale', d.rationale) from decisions d where d.submission_id = s.id and d.gate = 2),
         'overrides', overrides_for_subject('delivery', s.id),

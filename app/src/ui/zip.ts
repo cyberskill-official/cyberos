@@ -65,7 +65,7 @@ export function unzip(z: Uint8Array): Map<string, Uint8Array> {
 
 const json = (v: unknown) => JSON.stringify(v, null, 2) + "\n";
 /** The count of one- and two-person verdicts first (REQ-TEAM-06, REQ-EXP-03), when present: a jsonb object keeps no key order. Key
- *  order changes no digest (manifest_sha256 is canonical); exports made before migration 0126 carry no count and pass unchanged. */
+ *  order changes no digest (manifest_sha256 is canonical); exports made before migration 0127 carry no count and pass unchanged. */
 export function countFirst<T>(v: T): T {
   if (!v || typeof v !== "object" || Array.isArray(v) || !("team_size_verdicts" in v)) return v;
   const { team_size_verdicts, ...rest } = v as Record<string, unknown>;

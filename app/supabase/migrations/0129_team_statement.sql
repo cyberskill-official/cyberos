@@ -1,4 +1,4 @@
--- CyberOS SDD — schema v0, part 128: small teams said on screen (T-TEAM01-07; spec v0.15 §23 REQ-TEAM-09, AC-DAY-10; ADR-013
+-- CyberOS SDD — schema v0, part 129: small teams said on screen (T-TEAM01-07; spec v0.15 §23 REQ-TEAM-09, AC-DAY-10; ADR-013
 -- point 10; plan §21 and §6 row DAY-10). The signature and grants of the patched function are unchanged; it only gains a key.
 --
 -- team_higher_packages    internal: the project's packages whose case (team_case) is higher than the case its current members make
@@ -70,7 +70,7 @@ begin
                          'evidence_reviewer', current_evidence_reviewer(p.id),
                          'members', coalesce((select jsonb_agg(jsonb_build_object('user_id', m.user_id, 'email', u.email) order by u.email)
                                      from memberships m join users u on u.id = m.user_id where m.project_id = p.id and m.effective_to is null), '[]'::jsonb),
-                         -- 0128 (REQ-TEAM-09): the current members' case and each higher-case package by identifier and reason, never its title
+                         -- 0129 (REQ-TEAM-09): the current members' case and each higher-case package by identifier and reason, never its title
                          'team', (select jsonb_build_object('counted', jsonb_array_length(c->'counted'), 'case', c->>'case',
                                     'full_separation_required', c->'full_separation_required',
                                     'packages', coalesce((select jsonb_agg(e.h - 'title' order by e.n) from jsonb_array_elements(team_higher_packages(p.id)) with ordinality e(h, n)), '[]'::jsonb))

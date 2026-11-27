@@ -1,4 +1,4 @@
-// T-TEAM01-07 deciding evidence, plan §6 row DAY-10, the screen part (REQ-TEAM-09, AC-DAY-10; migration 0128): the People tab states
+// T-TEAM01-07 deciding evidence, plan §6 row DAY-10, the screen part (REQ-TEAM-09, AC-DAY-10; migration 0129): the People tab states
 // the case the current members make in team.ts's words — one person, two people, three or more, the setting on — with each higher-case
 // package by title, case and reason; the Organization screen's project roles show the same statement with each such package by its
 // identifier and never its title; every team refusal shows its declared sentence and who clears it, the code only in the detail, and a

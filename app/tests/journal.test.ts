@@ -474,7 +474,7 @@ describe("T-PLAN02-08: the nightly decision-journal hash check", () => {
   });
 });
 
-// T-TEAM01-03 (plan §6 row 80, journal part; ADR-013 point 6; migration 0124): decisions gains team_label, so the format
+// T-TEAM01-03 (plan §6 row 80, journal part; ADR-013 point 6; migration 0125): decisions gains team_label, so the format
 // cyberos/decision/v3 (v2's columns plus team_label) is current; entries already written under v2 keep verifying under v2.
 describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
   it("v3 is current and is v2's columns plus team_label; v2 is kept unedited", () => {
@@ -487,8 +487,8 @@ describe("T-TEAM01-03: the format cyberos/decision/v3", () => {
       await emptyJournal();
       const ds = await store.decisions();
       expect(ds.length).toBeGreaterThanOrEqual(3);
-      expect(ds.every((d) => d.team_label !== null && typeof d.team_label === "object")).toBe(true);   // Gate 1 verdicts carry a label (0124)
-      // the first entry as it was written before 0124 (v2), the rest by the job (v3)
+      expect(ds.every((d) => d.team_label !== null && typeof d.team_label === "object")).toBe(true);   // Gate 1 verdicts carry a label (0125)
+      // the first entry as it was written before 0125 (v2), the rest by the job (v3)
       const h1 = decisionHash(ds[0], "cyberos/decision/v2");
       const first: JournalEntry = { seq: 1, decision_id: ds[0].id, format: "cyberos/decision/v2", row_sha256: h1, prev_sha256: GENESIS, chain_sha256: chainHash(GENESIS, h1) };
       const rest = extendJournal(first, ds.slice(1));

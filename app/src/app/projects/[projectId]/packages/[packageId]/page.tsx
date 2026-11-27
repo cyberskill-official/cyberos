@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
   revisions: Array<{ id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; created_at: string; out_of_date: boolean; override_count: number; decision_override: Override | null; team_label: TeamLabelView | null }>;
-  verdicts: Array<{ id: string; gate: number; verdict: string; decided_at: string; subject: string; team_label: TeamLabelView | null }>;   // 0126
+  verdicts: Array<{ id: string; gate: number; verdict: string; decided_at: string; subject: string; team_label: TeamLabelView | null }>;   // 0127
   overrides: Override[]; override_count: number;
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };

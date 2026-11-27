@@ -1,6 +1,6 @@
 // DELETE /api/v1/admin/projects/:projectId/members/:userId {requestId} — S removes a member on the project identifier, without
 // membership, a removal that lowers the case the current members make included (spec REQ-TEAM-08, AC-82; ADR-013 point 9;
-// remove_member_by_owner, migration 0123): the membership and any evidence-reviewer designation of that person end; attribution
+// remove_member_by_owner, migration 0124): the membership and any evidence-reviewer designation of that person end; attribution
 // and every package's counted people stay. 200 removed or unchanged · 403 not_owner · 422 for the current approver · 404.
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";

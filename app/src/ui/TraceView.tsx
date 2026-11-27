@@ -6,7 +6,7 @@ import { TeamLabel } from "@/ui/TeamLabel";
 type Crit = { criterion_id: string; check: string | null; tasks: string[];
   evidence: Array<{ result: string; summary: string | null; check_ref: string | null; object_sha256: string | null }>;
   assessment: { verdict: string; version: number; at: string } | null };
-/** An independent review the trace carries (0126, REQ-TEAM-06): its report listed by SHA-256, marked missing. */
+/** An independent review the trace carries (0127, REQ-TEAM-06): its report listed by SHA-256, marked missing. */
 type IR = { id: string; reviewer_kind: string; identity: string; subject_sha256: string; report: { sha256: string; present: boolean } };
 type Sub = { id: string; version: number; is_latest: boolean; stale: boolean; accepted: boolean; criteria: Crit[];
   decision: { id?: string; verdict: string; decided_at: string; team_label?: Label | null } | null; independent_reviews?: IR[] };

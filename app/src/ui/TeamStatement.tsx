@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CASE_TEXT, STATEMENT_TEXT, type TeamStatementView } from "@/domain/team";
-// Small teams said on screen (REQ-TEAM-09, AC-DAY-10; migration 0128), in team.ts's words: the case the project's current members
+// Small teams said on screen (REQ-TEAM-09, AC-DAY-10; migration 0129), in team.ts's words: the case the project's current members
 // make, what each gate needs and from whom, and each package whose case is higher with its reason. Members see each package by its
 // title (project_team_statement); S on the Organization screen by its identifier only (org_admin_view), never its title.
 

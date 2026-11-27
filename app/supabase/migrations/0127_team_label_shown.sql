@@ -1,10 +1,10 @@
--- CyberOS SDD — schema v0, part 126: the label shown and exported (T-TEAM01-06; spec v0.15 §23 REQ-TEAM-06, REQ-EXP-03 (appended
+-- CyberOS SDD — schema v0, part 127: the label shown and exported (T-TEAM01-06; spec v0.15 §23 REQ-TEAM-06, REQ-EXP-03 (appended
 -- sentence), AC-TEAM-04, AC-80; ADR-013 points 6 and 7; plan §21 and §6 row TEAM-04). Signatures and grants of the patched functions
 -- are unchanged.
 --
 -- team_label_view        new: a verdict's label as the screens show it — the stored label, the gate, the independent reviewer's
 --                        identity it names and the names (emails) of the people it lists; null for a verdict with no label (recorded
---                        before 0124, or loaded by the bootstrap load). service_role only.
+--                        before 0125, or loaded by the bootstrap load). service_role only.
 -- resume_view            My work's decide and accept items carry `team_case`, the case their gate will apply (shown in the label's
 --                        words); the accept item follows the gate's case: one person, the independent review of the exact version
 --                        (independent_review_ok) in place of approver_contributed_to/own_review_present; two people and full
@@ -65,7 +65,7 @@ begin
                  else jsonb_build_object('kind', 'decide', 'label', 'Ready for your Gate 1 decision: ' || pk.title || ' — revision #' || r.rev,
                         'href', '/projects/' || p.id || '/packages/' || pk.id || '/revisions/' || r.id, 'at', r.ready_at,
                         'subject', pk.title || ' — revision #' || r.rev, 'package', pk.title, 'detail', null,
-                        'team_case', team_case(pk.id)->>'case') end as w   -- 0126 (REQ-TEAM-06): the case Gate 1 will apply
+                        'team_case', team_case(pk.id)->>'case') end as w   -- 0127 (REQ-TEAM-06): the case Gate 1 will apply
           from package_revisions r join packages pk on pk.id = r.package_id
           cross join lateral (select unresolved_blocking_findings(r.id, r.content_sha256) as n) ub
          where r.project_id = p.id and r.status = 'ready' and is_current_approver(p.id, p_actor) and not revision_out_of_date(r.id)
@@ -100,14 +100,14 @@ begin
         select jsonb_build_object('kind', 'accept', 'label', 'Ready for your Gate 2 decision: ' || dl.title || ' — version ' || s.version,
                'href', '/projects/' || p.id || '/packages/' || s.package_id || '/deliveries/' || dl.id, 'at', s.created_at,
                'subject', dl.title || ' — version ' || s.version, 'package', pk.title, 'detail', null,
-               'team_case', tc.c)   -- 0126 (REQ-TEAM-06): the case Gate 2 will apply
+               'team_case', tc.c)   -- 0127 (REQ-TEAM-06): the case Gate 2 will apply
           from submissions s join deliveries dl on dl.id = s.delivery_id join packages pk on pk.id = s.package_id
           cross join lateral (select team_case(s.package_id)->>'case' as c) tc
          where s.project_id = p.id and is_current_approver(p.id, p_actor)
            and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
            and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
            and jsonb_array_length(acceptance_blockers(s.id)) = 0
-           -- 0126 (REQ-TEAM-03): one person, the independent review of the exact version in place of the own-work review (0109)
+           -- 0127 (REQ-TEAM-03): one person, the independent review of the exact version in place of the own-work review (0109)
            and case when tc.c = 'one' then independent_review_ok('delivery', s.id, s.content_sha256) is not null
                     else (not approver_contributed_to(s.id) or own_review_present(s.id)) end
         union all
@@ -131,7 +131,7 @@ begin
           from submissions s join deliveries dl on dl.id = s.delivery_id join packages pk on pk.id = s.package_id
           cross join lateral (select count(*)::integer as n from unnest(revision_criteria(s.revision_id)) c
                                where not exists (select 1 from assessments a where a.submission_id = s.id and a.criterion_id = c)) ua
-         -- 0125 (REQ-J01-05, REQ-TEAM-04): on a one-person package the approver records them; assessment_refusal applies the case
+         -- 0126 (REQ-J01-05, REQ-TEAM-04): on a one-person package the approver records them; assessment_refusal applies the case
          where s.project_id = p.id and (is_current_evidence_reviewer(p.id, p_actor) or team_case(s.package_id)->>'case' = 'one')
            and s.version = (select max(x.version) from submissions x where x.delivery_id = s.delivery_id)
            and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
@@ -152,7 +152,7 @@ begin
                                  and not exists (select 1 from decisions d where d.submission_id = s.id and d.gate = 2)
                                order by s.created_at desc limit 1) nd
           cross join lateral (select team_case(nd.package_id)->>'case' as c) tc
-         -- 0125 (REQ-J01-05, REQ-TEAM-04): full separation as written; one and two people, whoever the case lets prove, until the proof
+         -- 0126 (REQ-J01-05, REQ-TEAM-04): full separation as written; one and two people, whoever the case lets prove, until the proof
          -- counted_proof counts exists
          where rm.project_id = p.id
            and ((tc.c = 'full' and is_current_evidence_reviewer(p.id, p_actor) and rm.created_by <> p_actor
@@ -281,7 +281,7 @@ begin
     'overrides', overrides_for_subject('revision', p_revision),
     'override_rules', to_jsonb(override_rules()),
     'current_approved_revision', (select current_approved_revision from packages where id = v_package),
-    -- 0122 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
+    -- 0123 (REQ-TEAM-05, AC-81): the package's case and this revision's independent reviews
     'team_case', team_case(v_package)->>'case',
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
@@ -303,7 +303,7 @@ begin
   select * into v from deliveries where id = p_delivery;
   if not found then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
   if not is_current_member(v.project_id, p_actor) then raise exception 'ERR_NOT_FOUND' using errcode = 'P0002'; end if;
-  v_case := team_case(v.package_id)->>'case';   -- 0125: the proof shown and the proof control follow the package's case
+  v_case := team_case(v.package_id)->>'case';   -- 0126: the proof shown and the proof control follow the package's case
   return jsonb_build_object(
     'delivery', jsonb_build_object('id', v.id, 'project_id', v.project_id, 'package_id', v.package_id, 'title', v.title, 'created_at', v.created_at),
     'package', (select jsonb_build_object('id', id, 'title', title, 'current_approved_revision', current_approved_revision) from packages where id = v.package_id),
@@ -312,7 +312,7 @@ begin
     'evidence_reviewer', current_evidence_reviewer(v.project_id),
     'is_evidence_reviewer', is_current_evidence_reviewer(v.project_id, p_actor),
     'is_god', is_current_god(p_actor),
-    'team_case', team_case(v.package_id)->>'case',   -- 0122 (REQ-TEAM-05): the package's case
+    'team_case', team_case(v.package_id)->>'case',   -- 0123 (REQ-TEAM-05): the package's case
     'override_rules', to_jsonb(override_rules()),
     'submissions', coalesce((select jsonb_agg(jsonb_build_object(
         'id', s.id, 'version', s.version, 'revision_id', s.revision_id, 'revision_rev', r.rev, 'revision_sha256', s.revision_sha256,
@@ -344,7 +344,7 @@ begin
         'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined,
                           'report_sha256', ir.report_sha256, 'subject_sha256', ir.subject_sha256, 'recorded_by', (select email from users where id = ir.recorded_by),
                           'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
-                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0122 (AC-81)
+                          from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0123 (AC-81)
         'decision', (select jsonb_build_object('id', d.id, 'verdict', d.verdict, 'actor', (select email from users where id = d.actor_id), 'decided_at', d.decided_at,
                           'subject_sha256', d.subject_sha256, 'override', decision_override(d.id), 'generated_scope', d.generated_scope, 'rationale', d.rationale,
                           'team_label', team_label_view(d.id)) from decisions d where d.submission_id = s.id and d.gate = 2),
@@ -365,7 +365,7 @@ begin
                                     from proofs pf where pf.id = rp.proof_id),
                           'can_prove', rp.proof_id is null and case when v_case = 'full' then rm.created_by <> p_actor and is_current_evidence_reviewer(v.project_id, p_actor)
                                                                      else team_actor_allowed(s.id, p_actor, 'prove', rm.id) is null end) order by rm.created_at, rm.id)
-                          -- 0125 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
+                          -- 0126 (REQ-TEAM-04): full separation, run_reviewer_proof (the creator's proof skipped); one and two people, counted_proof
                           from submission_runs sr join run_manifests rm on rm.id = sr.run_manifest_id
                           cross join lateral (select case when v_case = 'full' then run_reviewer_proof(rm.id) else counted_proof(rm.id, s.id) end as proof_id) rp
                           where sr.submission_id = s.id), '[]'::jsonb)) order by s.version desc)
@@ -403,7 +403,7 @@ begin
     'override_count', ((select count(*) from overrides o join package_revisions r on r.id = o.subject_id and o.subject_kind = 'revision' where r.package_id = p_package) + (select count(*) from overrides o join submissions s2 on s2.id = o.subject_id and o.subject_kind = 'delivery' where s2.package_id = p_package)),
     'progress', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'task_ref', task_ref, 'status', status, 'note', note, 'by', created_by, 'at', created_at, 'revision_id', revision_id) order by created_at desc) from progress_reports where package_id = p_package), '[]'::jsonb),
     'exports', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'manifest_sha256', manifest_sha256, 'at', created_at, 'by', created_by) order by created_at desc) from exports where project_id = v_project), '[]'::jsonb),
-    -- 0126 (REQ-TEAM-06): the package's verdicts, each with its label, for the History tab
+    -- 0127 (REQ-TEAM-06): the package's verdicts, each with its label, for the History tab
     'verdicts', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'gate', d.gate, 'verdict', d.verdict, 'decided_at', d.decided_at,
                   'subject', case when d.gate = 1 then 'revision #' || r.rev else dl.title || ' — version ' || s.version end,
                   'team_label', team_label_view(d.id)) order by d.decided_at desc, d.id)
@@ -434,19 +434,19 @@ begin
     select jsonb_build_object('type', 'package_revision', 'id', id, 'version', content_sha256, 'path', 'records/package_revisions/' || id || '.json', 'sha256', content_sha256) x from package_revisions where project_id = p_project
     union all select jsonb_build_object('type', 'decision', 'id', id, 'version', subject_sha256, 'path', 'records/decisions/' || id || '.json', 'sha256', canonical_sha256(to_jsonb(d))) from decisions d where project_id = p_project
     union all select jsonb_build_object('type', 'review', 'id', id, 'version', subject_sha256, 'path', 'records/reviews/' || id || '.json', 'sha256', canonical_sha256(to_jsonb(rv))) from reviews rv where project_id = p_project
-    union all select jsonb_build_object('type', 'independent_review', 'id', id, 'version', subject_sha256, 'path', 'records/independent_reviews/' || id || '.json', 'sha256', canonical_sha256(to_jsonb(ir))) from independent_reviews ir where project_id = p_project   -- 0126
+    union all select jsonb_build_object('type', 'independent_review', 'id', id, 'version', subject_sha256, 'path', 'records/independent_reviews/' || id || '.json', 'sha256', canonical_sha256(to_jsonb(ir))) from independent_reviews ir where project_id = p_project   -- 0127
     union all select jsonb_build_object('type', 'draft_version', 'id', id, 'version', coalesce(version::text, 'conflict'), 'path', 'records/draft_versions/' || id || '.json', 'sha256', content_sha256) from draft_versions where project_id = p_project
   ) s;
   select coalesce(jsonb_agg(jsonb_build_object('sha256', b.sha256, 'path', 'objects/' || b.sha256, 'size', o.size_bytes, 'present', false /* the archive carries no object bytes, so each live binding is listed as missing (0102) */)), '[]'::jsonb)
     into v_att from (select b.sha256 from object_bindings b where b.project_id = p_project and b.tombstoned_at is null
-                     union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project) b   -- 0126: each independent review's report
+                     union select ir.report_sha256 from independent_reviews ir where ir.project_id = p_project) b   -- 0127: each independent review's report
     left join objects o on o.sha256 = b.sha256;
   select coalesce(jsonb_agg(a->>'sha256'), '[]'::jsonb) into v_missing from jsonb_array_elements(v_att) a where not (a->>'present')::boolean;
   select coalesce(jsonb_agg(jsonb_build_object('at', created_at, 'operation', operation, 'actor_id', actor_id, 'request_id', request_id) order by created_at), '[]'::jsonb)
     into v_history from request_log where request_id in (select request_id from draft_versions where project_id = p_project) or request_id in (select request_id from decisions where project_id = p_project);
   v_id := gen_random_uuid();
   v_manifest := jsonb_build_object(
-    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where project_id = p_project and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where project_id = p_project and team_label->>'case' = 'two')),   -- 0126 (REQ-TEAM-06, REQ-EXP-03)
+    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where project_id = p_project and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where project_id = p_project and team_label->>'case' = 'two')),   -- 0127 (REQ-TEAM-06, REQ-EXP-03)
     'schemaVersion', '1.0.0', 'kind', 'project-archive',
     'project', jsonb_build_object('id', p_project, 'name', v_pname),
     'export', jsonb_build_object('id', v_id, 'instance', 'cyberos-sdd', 'actor', p_actor, 'at', now(), 'scope', jsonb_build_object('project_id', p_project, 'complete', true)),
@@ -482,7 +482,7 @@ begin
   select coalesce(jsonb_agg(a->>'sha256'), '[]'::jsonb) into v_missing from jsonb_array_elements(v_att) a where not (a->>'present')::boolean;
   v_id := gen_random_uuid();
   v_manifest := jsonb_build_object(
-    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'two')),   -- 0126 (REQ-TEAM-06, REQ-EXP-03)
+    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where package_id = v_package and team_label->>'case' = 'two')),   -- 0127 (REQ-TEAM-06, REQ-EXP-03)
     'schemaVersion', '1.0.0', 'kind', 'task-bundle',
     'project', jsonb_build_object('id', v_project, 'name', v_pname),
     'export', jsonb_build_object('id', v_id, 'instance', 'cyberos-sdd', 'actor', p_actor, 'at', now(), 'scope', jsonb_build_object('revision_id', p_revision, 'task_ids', coalesce(p_task_ids, '[]'::jsonb))),
@@ -516,7 +516,7 @@ begin
       when 'package_revision' then (select content from package_revisions where id = v_id and project_id = new.project_id)
       when 'decision' then (select to_jsonb(d) from decisions d where d.id = v_id and d.project_id = new.project_id)
       when 'review' then (select to_jsonb(rv) from reviews rv where rv.id = v_id and rv.project_id = new.project_id)
-      when 'independent_review' then (select to_jsonb(ir) from independent_reviews ir where ir.id = v_id and ir.project_id = new.project_id)   -- 0126
+      when 'independent_review' then (select to_jsonb(ir) from independent_reviews ir where ir.id = v_id and ir.project_id = new.project_id)   -- 0127
       when 'draft_version' then (select content from draft_versions where id = v_id and project_id = new.project_id) end;
     if v_body is not null then v_files := v_files || jsonb_build_object(r ->> 'path', v_body); end if;
   end loop;
@@ -658,7 +658,7 @@ begin
         when 'review' then (select canonical_sha256((select jsonb_object_agg(key, value) from jsonb_each(to_jsonb(rv)) where v_body ? key))
                               from reviews rv where rv.id = (r ->> 'id')::uuid and rv.project_id = p_project
                                and not exists (select 1 from jsonb_object_keys(v_body) f where not to_jsonb(rv) ? f))
-        -- 0126 (REQ-TEAM-06): an independent review is compared as a review is
+        -- 0127 (REQ-TEAM-06): an independent review is compared as a review is
         when 'independent_review' then (select canonical_sha256((select jsonb_object_agg(key, value) from jsonb_each(to_jsonb(ir)) where v_body ? key))
                               from independent_reviews ir where ir.id = (r ->> 'id')::uuid and ir.project_id = p_project
                                and not exists (select 1 from jsonb_object_keys(v_body) f where not to_jsonb(ir) ? f))
@@ -816,7 +816,7 @@ begin
   v_tasks := case when jsonb_typeof(v_content->'tasks') = 'array' then v_content->'tasks' else '[]'::jsonb end;
   v_task_ids := coalesce((select jsonb_agg(t->>'id') from jsonb_array_elements(v_tasks) t where t->>'id' is not null), '[]'::jsonb);
   return jsonb_build_object(
-    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where revision_id = p_revision and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where revision_id = p_revision and team_label->>'case' = 'two')),   -- 0126 (REQ-TEAM-06): the verdicts this trace carries
+    'team_size_verdicts', jsonb_build_object('one', (select count(*) from decisions where revision_id = p_revision and team_label->>'case' = 'one'), 'two', (select count(*) from decisions where revision_id = p_revision and team_label->>'case' = 'two')),   -- 0127 (REQ-TEAM-06): the verdicts this trace carries
     'revision', jsonb_build_object('id', p_revision, 'status', v_status, 'content_sha256', v_sha),
     'policy_version', v_content->>'policy_version',
     'adr_refs', coalesce(v_content->'adr_refs', '[]'::jsonb),
@@ -826,7 +826,7 @@ begin
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'reviewer_id', reviewer_id, 'blocking_count', blocking_count, 'subject_sha256', subject_sha256)) from reviews where revision_id = p_revision), '[]'::jsonb),
     'decisions', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'gate', gate, 'verdict', verdict, 'actor_id', actor_id, 'decided_at', decided_at, 'subject_sha256', subject_sha256, 'team_label', team_label)) from decisions where revision_id = p_revision), '[]'::jsonb),
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'subject_kind', ir.subject_kind, 'subject_id', ir.subject_id, 'subject_sha256', ir.subject_sha256, 'reviewer_kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined, 'report', jsonb_build_object('sha256', ir.report_sha256, 'path', 'objects/' || ir.report_sha256, 'present', false), 'recorded_by', ir.recorded_by, 'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
-      from independent_reviews ir where ir.subject_kind = 'revision' and ir.subject_id = p_revision), '[]'::jsonb),   -- 0126
+      from independent_reviews ir where ir.subject_kind = 'revision' and ir.subject_id = p_revision), '[]'::jsonb),   -- 0127
     'progress', coalesce((select jsonb_agg(jsonb_build_object('task_ref', task_ref, 'status', status, 'by', created_by, 'at', created_at) order by created_at) from progress_reports where revision_id = p_revision), '[]'::jsonb),
     'authorization', current_authorization(v_package),
     'deliveries', coalesce((select jsonb_agg(jsonb_build_object('id', dl.id, 'title', dl.title, 'created_at', dl.created_at,
@@ -887,7 +887,7 @@ begin
                   'actor_id', v_dec.actor_id, 'decided_at', v_dec.decided_at, 'subject_sha256', v_dec.subject_sha256, 'override_id', v_dec.override_id,
                   'generated_scope', v_dec.generated_scope, 'team_label', v_dec.team_label) end,
     'independent_reviews', coalesce((select jsonb_agg(jsonb_build_object('id', ir.id, 'subject_kind', ir.subject_kind, 'subject_id', ir.subject_id, 'subject_sha256', ir.subject_sha256, 'reviewer_kind', ir.reviewer_kind, 'identity', ir.identity, 'examined', ir.examined, 'report', jsonb_build_object('sha256', ir.report_sha256, 'path', 'objects/' || ir.report_sha256, 'present', false), 'recorded_by', ir.recorded_by, 'recorded_at', ir.recorded_at) order by ir.recorded_at, ir.id)
-      from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0126
+      from independent_reviews ir where ir.subject_kind = 'delivery' and ir.subject_id = s.id), '[]'::jsonb),   -- 0127
     'accepted', v_dec.id is not null and v_dec.verdict = 'accept',   -- 0109: the predicate accepted_submissions uses
     'acceptance_blockers', acceptance_blockers(s.id));
 end $function$;

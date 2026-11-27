@@ -1,4 +1,4 @@
-// T-TEAM01-05 deciding evidence, plan §6 row 82 (spec REQ-TEAM-08, AC-82; ADR-013 point 9; migration 0123): S removes a member on
+// T-TEAM01-05 deciding evidence, plan §6 row 82 (spec REQ-TEAM-08, AC-82; ADR-013 point 9; migration 0124): S removes a member on
 // the project identifier without membership, a case-lowering removal included, and the person's evidence-reviewer designation ends;
 // S's removal of the current approver is refused; a member, an approver of another project, a GOD holder who is not S and a
 // non-member are refused not_owner through the route, nothing changed; every package's counted people and case are equal before and

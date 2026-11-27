@@ -1,8 +1,8 @@
 import { CASE_TEXT, LABEL_TEXT, type TeamCase, type TeamLabel as Label } from "@/domain/team";
 // The team-size label beside a verdict (REQ-TEAM-06; ADR-013 point 6), in team.ts's words: what happened, never an override, so never
-// the override badge's style or count. A verdict with no label (before 0124, or a bootstrap load) and a full-separation verdict show
+// the override badge's style or count. A verdict with no label (before 0125, or a bootstrap load) and a full-separation verdict show
 // nothing; a two-person Gate 1 verdict shows a label only when a review was recorded.
-/** A verdict's label as the views give it (team_label_view, migration 0126): the stored label, its gate, the independent reviewer's
+/** A verdict's label as the views give it (team_label_view, migration 0127): the stored label, its gate, the independent reviewer's
  *  identity and the names of the people it lists, by id. */
 export type TeamLabelView = { label: Label; gate: number; reviewer: string | null; names: Record<string, string> };
 
