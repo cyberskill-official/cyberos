@@ -11,6 +11,8 @@
 // link (magiclink) and its verification, and no sign-up or identity call. Whether the real Auth server adds an identity when it
 // verifies that link is unproven until the exchange runs against a real Auth server (PRG-2254, pending apps01-realauth).
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
+import { createRequire } from "node:module";
+import type { ReactElement } from "react";
 import { stringFromBase64URL } from "@supabase/ssr";
 import { AUTH_COOKIE, FakeAuth, authEnv, boot, cookieHeader, serverMock, state } from "./_harness";
 import { asRole, U } from "../db";
@@ -287,7 +289,7 @@ describe("AC-76 /auth/shell/exchange", () => {
 
 describe("AC-76 the declared states and refusals, and the privileges (ADR-008)", () => {
   it("the sign-in screen shows each exchange refusal's sentence with its code; an unknown value shows nothing", async () => {
-    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { renderToStaticMarkup } = createRequire(import.meta.url)("react-dom/server") as { renderToStaticMarkup: (el: ReactElement) => string };   // as tests/result_file.test.ts
     const { SignInScreen } = await import("@/ui/Shell");
     for (const [k, v] of Object.entries(SHELL_EXCHANGE_REFUSALS)) {
       const html = renderToStaticMarkup(SignInScreen({ signin: `shell-${k}` }));
