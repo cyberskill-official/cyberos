@@ -1,7 +1,7 @@
 ---
 id: BASELINE-SDD-001
 version: 0.5
-status: draft — inputs U-23 to U-30 answered by Stephen Cheng 2026-11-27 (DEC-308, DEC-309); merged full text in baseline-v0.5.md, not accepted
+status: accepted as merged in baseline-v0.5.md (DEC-313); this file stays as the readable list of the deltas
 derives_from: v0.4 accepted subject sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (docs/product/baseline-v0.4.md, DEC-289)
 revision_scope: DEC-301 — the "first day" usability round before 1.0.0; DEC-305 — release names by year, month and build; DEC-308 — review rules that follow the number of people on a project
 open_item: baseline-v05-first-day (DEC-301; owner Claude for the draft, Stephen for the answers and acceptance)

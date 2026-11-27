@@ -63,6 +63,15 @@ required = false
 sha256 = "1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52"
 bytes = 146840
 
+[[custody.baselines]]
+version = "v0.5"
+path = "docs/product/baseline-v0.5.md"
+tag = "baseline-v0.5-accepted"
+marker_id = "BASELINE-SDD-001"
+required = false
+sha256 = "1f6a9bbf0413868958dc40deb6ca95032428f7d507880bfe6e3421defca9a347"
+bytes = 197236
+
 [implementation]
 dir = "app"                              # "" when the repository has no implementation yet
 migrations = "app/supabase/migrations"   # *.sql files counted in the status and the generated block; "" for none
