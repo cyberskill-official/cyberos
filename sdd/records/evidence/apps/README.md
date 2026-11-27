@@ -74,5 +74,17 @@ More deviations and choices, from the review round:
     handler, page script or user agent change; the macOS entitlements must be `true`; `--release` refuses `get-task-allow`.
 
 What row 76 asks that no automated test here covers (pending `apps01-row76-manual`, by hand in T-APPS01-04 and -05): that leaving
-the foreground runs the cache clearing (the scene-phase wiring; the clearing itself is tested on a WebKit store), that opening an
-attachment shows the save dialog and opens no system browser, and that a real sign-out leaves every website data type empty.
+the foreground removes the caches (the scene-phase wiring and the removal of cache records: the controller test proves only that the
+foreground path keeps local and session storage, and the unit test only which types are named), that opening an attachment shows
+the save dialog and opens no system browser, and that a real sign-out leaves every website data type empty.
+
+## e541c5a2a — after the re-review (T-APPS01-02 and -03 fixes; Xcode 27.2, 27B52)
+
+| File | SHA-256 | What |
+|---|---|---|
+| `e541c5a2a/macos-test-summary.json` | `31c32bf94b7afe7242d823e988d5023d66633df4dda69ecf2b95010659d3cde1` | macOS 27.2: 20 tests, 19 passed, 1 skipped, 0 failed |
+| `e541c5a2a/ios-test-summary.json` | `fcfc6e287889d6a98742fc4c6d2030b4d81fd1a6d79bd76ee2e384321d98cc30` | iOS 27.2 simulator (iPhone 18 Pro): 20 tests, 19 passed, 1 skipped, 0 failed |
+| `e541c5a2a/check_build.txt` | `a58210dbc99117f34df70991e3b6ff2a8c070e23255401c604c15068a0818274` | the check's self-test |
+
+Point to check in T-APPS01-07 (the first signed builds): distribution signing may add `keychain-access-groups` (the application's own
+group), which the check refuses today; if it does, the check is widened to that one group by a reviewed change, never by hand.

@@ -1,0 +1,3 @@
+commit e541c5a2a
+check_build: self-test OK (clean macOS and iOS pass; ATS exception, extra entitlement, missing or false sandbox, package reference, keychain call, user script, message handler, user agent, page script and a second preference fail)
+self-test rc=0
