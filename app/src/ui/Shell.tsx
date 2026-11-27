@@ -6,6 +6,7 @@ import { gateRules } from "@/domain/god";
 import { PageStatus } from "@/ui/announce";
 import { InstallationConfigError, organizationName } from "@/config/installation";
 import { when } from "@/ui/ItemList";
+import { SHELL_EXCHANGE_REFUSALS } from "@/domain/shellHandover";
 /** Sign-out is a same-origin POST form: a link, a prefetch or a cross-site navigation cannot end the session (REC-AUDIT-004 F-039). */
 export const SignOut = () => (
   <form method="post" action="/auth/signout" className="app-inline"><button type="submit">Sign out</button></form>
@@ -60,6 +61,8 @@ const SIGNIN_REASONS: Record<string, string> = {
   "wrong-domain": "That Google account is not in this organization's domain, so it was signed out. Sign in with your work account.",
   "not-configured": "Sign-in is not set up on this installation yet. Tell the person who runs it.",
   "users-row-failed": "Your account could not be recorded. Tell the person who runs this installation.",
+  // the application shells' exchange (T-APPS01-01): one fixed sentence per refusal code
+  ...Object.fromEntries(Object.entries(SHELL_EXCHANGE_REFUSALS).map(([k, v]) => [`shell-${k}`, v])),
 };
 const SignInReason = ({ reason }: { reason?: string }) => {
   const text = reason ? SIGNIN_REASONS[reason] : undefined;
