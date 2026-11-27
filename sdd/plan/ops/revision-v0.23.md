@@ -366,5 +366,7 @@ Not named. Package commit: `<to be filled>`. Subject SHA-256 at that commit (`gi
   `generation_proof_assessor_ok` judges that one proof exactly as today (with a test that an older proof never counts where
   the newer fails); the password hashed untrimmed; REQ-EXP-03 listed in spec §16 and §17. The reviewer confirmed that no
   proof existing today can be by its run's creator: `record_proof` has refused the creator since migration 0009 and is the
-  only function that inserts proofs (checked: the snapshot's only `insert into proofs` is `record_proof`'s). Draft 6 is not
-  yet verified.
+  only function that inserts proofs (checked: the snapshot's only `insert into proofs` is `record_proof`'s).
+- **Draft 6, `067fec0a`** (2026-11-28): the confirming look found W1 to W3 closed and two wording slips (ADR-012 point 5, a
+  clause moved by an insertion; ADR-013 point 3, "in `full`" twice in one sentence), fixed in package candidate 1. The
+  reviewer's sentence: "ready to be named a Gate 1 candidate: yes".
