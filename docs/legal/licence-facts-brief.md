@@ -4,7 +4,7 @@ Prepared for CyberSkill's lawyer (DEC-224, 2026-11-03). **Facts only.** Nothing 
 
 ## 1. What SDD is
 
-SDD (spec-driven delivery) is CyberSkill's software for running a software project from an approved specification to an accepted delivery: people sign in with their organization's Google accounts; a project's members draft and review a specification, an approver approves it (Gate 1), work is handed to people or coding agents, deliveries are submitted with their evidence, an evidence reviewer assesses them, and the approver accepts an exact delivery (Gate 2). Everything is recorded with who did it and when. Optional: AI assistance through locally run models (off by default), and exports to two open-source specification toolkits (Spec Kit, OpenSpec).
+SDD (spec-driven delivery) is CyberSkill's software for running a software project from an approved specification to an accepted delivery: people sign in with their organization's Google accounts; a project's members draft and review a specification, an approver approves it (Gate 1), work is handed to people or coding agents, deliveries are submitted with their evidence, an evidence reviewer assesses them, and the approver accepts an exact delivery (Gate 2). Everything is recorded with who did it and when. Optional: AI assistance (off by default) through locally run models or AI profiles using the organization's own provider key or, where the organization allows it, a member's own key (baseline v0.4 D-036; DEC-284, DEC-288, DEC-289), and exports to two open-source specification toolkits (Spec Kit, OpenSpec).
 
 ## 2. How it reaches an outside organization
 
@@ -47,7 +47,7 @@ From `app/package-lock.json`, runtime (non-development) packages, 2026-11-03:
 
 ## 5. The CyberSkill Design System (`@cyberskill/design`)
 
-The 1.0.0 user interface is being restyled on CyberSkill's own design system (DEC-222, DEC-223), version 2.6.0 (DEC-239), installed from the npm registry as `@cyberskill/design` (source `github.com/cyberskill-official/design`):
+The 1.0.0 user interface is being restyled on CyberSkill's own design system (DEC-222, DEC-223), version 3.3.2 (DEC-292, taken with T-UX01-01 and accepted at the SDD-UX-01 Gate 2, DEC-298; it replaced 2.6.0 of DEC-239 and 2.8.0 of DEC-249; major 3 has no element or variant, so SDD keeps the identity CyberOS Agent Spine by name only, DEC-293), installed from the npm registry as `@cyberskill/design` (source `github.com/cyberskill-official/design`):
 
 - The package is marked **UNLICENSED**. Its written **consumer grant** (`docs/consumer-grant.md` in that repository) lets CyberSkill use it in named CyberSkill products; SDD is treated as part of the listed product "CyberOS Agent Spine". The grant states that redistribution outside those products, including shipping it to others, is **not** covered.
 - Its fonts are under the **SIL Open Font License (OFL)**, and some vendored runtimes under **MIT**; they keep their own licences (`THIRD-PARTY-NOTICES.md` there).
@@ -57,7 +57,7 @@ The 1.0.0 user interface is being restyled on CyberSkill's own design system (DE
 
 - The organization's records live only in its own Supabase project; CyberSkill has no access unless the organization gives it (REQ-DIST-02, D-033).
 - Backups, recovery and uptime of an installation are the organization's (U-15 A: recovery targets are the operator's).
-- AI assistance, when an organization enables it, runs on models the organization chooses on its own workstations; SDD sends nothing to a cloud AI by default (DEC-019, DEC-021).
+- AI assistance is off in a new installation (U-16 B). When an organization enables it, it runs on models the organization chooses, either on its own workstations (DEC-019, DEC-021) or at an AI provider with the organization's own key or, where its owner allows it, a member's own key (baseline v0.4 D-036; DEC-288); before a profile is enabled the owner is shown the provider conditions (no training, retention of 30 days or less), which CyberSkill cannot verify (REQ-DIST-08). Nothing goes to CyberSkill (D-033).
 
 ## 7. What else the terms are expected to cover (from the records)
 
@@ -67,4 +67,6 @@ The 1.0.0 user interface is being restyled on CyberSkill's own design system (DE
 
 ## Sources in the repository
 
-`sdd/plan/adr/ADR-009-self-hosted-distribution.md` · `sdd/specs/sdd-first-gui/spec.md` §15–§18 · `sdd/tasks/tasks.md` §22 (T-DIST01-*) · `sdd/records/decisions.md` (DEC-019, DEC-021, DEC-103, DEC-157, DEC-192, DEC-220 to DEC-225) · `app/package-lock.json` · `github.com/cyberskill-official/design` (`docs/consumer-grant.md`, `THIRD-PARTY-NOTICES.md`).
+`sdd/plan/adr/ADR-009-self-hosted-distribution.md` · `sdd/specs/sdd-first-gui/spec.md` §15–§18 · `sdd/tasks/tasks.md` §22 (T-DIST01-*) · `sdd/records/decisions.md` (DEC-019, DEC-021, DEC-103, DEC-157, DEC-192, DEC-220 to DEC-225, DEC-284, DEC-288, DEC-292, DEC-293) · `app/package-lock.json` · `github.com/cyberskill-official/design` (`docs/consumer-grant.md`, `THIRD-PARTY-NOTICES.md`).
+
+*Corrected 2026-11-27 from decision rows only:* design-system version 2.6.0 → 3.3.2 and the end of element and variant (DEC-292, DEC-293, DEC-298; review low `pr506-review-lows` L1); AI no longer local-only (D-036, DEC-284, DEC-288, DEC-289). The counts in §4 are as of 2026-11-03; the current list is `third-party-notices-draft.md`.
