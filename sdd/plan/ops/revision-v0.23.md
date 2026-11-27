@@ -2,7 +2,7 @@
 id: REV-SDD-023
 title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; draft)
 date: 2026-11-28
-status: draft 5; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2, verification of draft 3 (48b4a6c3) answered in draft 4, verification of draft 4 (40069cd9) answered in draft 5 (§13); not a package candidate; not approved
+status: draft 6; Stephen's answers to Q1 to Q7 stated (DEC-314, to be recorded by the analyst); independent review of draft 1 (56c2a2e6) answered in draft 2, verification of draft 3 (48b4a6c3) answered in draft 4, verification of draft 4 (40069cd9) answered in draft 5, verification of draft 5 (1b4d5d53) answered in draft 6 (§13); not a package candidate; not approved
 derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313, DEC-314 (answers to Q1 to Q7) (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
 owner: Stephen Cheng (answers given, DEC-314; constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.23-2026-11-27 (local only)
@@ -360,4 +360,11 @@ Not named. Package commit: `<to be filled>`. Subject SHA-256 at that commit (`gi
   export; the recovery import reads only the manifest fields it names; `ArchiveExport.tsx`'s scope sentence). All confirmed
   and answered in draft 5: the one fixed proof check in the full case, a salted `scrypt` digest over a canonical form,
   AC-84's allowed revision identifier, plan §21's "existing functions" and the capital in REQ-TEAM-04, and
-  `team_size_verdicts` named in REQ-EXP-03 (not under `extensions`), first when present. Draft 5 is not yet verified.
+  `team_size_verdicts` named in REQ-EXP-03 (not under `extensions`), first when present.
+- **Draft 5, `1b4d5d53`** (2026-11-28): the verification confirmed V1 to V5 closed and found **1 medium and 2 low** (W1 to
+  W3), answered in draft 6: in the full case `run_reviewer_proof`'s choice skips the creator's proofs and
+  `generation_proof_assessor_ok` judges that one proof exactly as today (with a test that an older proof never counts where
+  the newer fails); the password hashed untrimmed; REQ-EXP-03 listed in spec §16 and §17. The reviewer confirmed that no
+  proof existing today can be by its run's creator: `record_proof` has refused the creator since migration 0009 and is the
+  only function that inserts proofs (checked: the snapshot's only `insert into proofs` is `record_proof`'s). Draft 6 is not
+  yet verified.
