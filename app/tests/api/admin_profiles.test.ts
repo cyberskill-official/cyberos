@@ -12,10 +12,10 @@ const { POST } = await import("@/app/api/v1/admin/profiles/route");
 
 const EVAL = { evaluationRef: "sdd/records/evidence/eval/cloud-report.json", evaluationSha256: "c".repeat(64), evaluatedAt: "2026-11-20T00:00:00Z" };
 const cloud = (over: Record<string, unknown> = {}) => ({ name: `cloud-${randomUUID().slice(0, 8)}`, routeClass: "cloud", adapter: "anthropic",
-  endpoint: "https://api.anthropic.com/v1/messages", modelId: "claude-model-for-tests", tier: "T2", ...EVAL, requestId: randomUUID(), ...over });
+  endpoint: "https://api.anthropic.com/v1/messages", modelId: "claude-model-for-tests", tier: "T2", estCostUsd: 0.05, ...EVAL, requestId: randomUUID(), ...over });
 const post = async (body: unknown) => res(POST(req("POST", body)));
 const row = async (id: string) => (await state.db!.query<Record<string, unknown>>(
-  `select route_class, runtime, adapter, endpoint, model_id, enabled, paid, evaluation_sha256 from profiles where id = $1`, [id])).rows[0];
+  `select route_class, runtime, adapter, endpoint, model_id, enabled, paid, est_cost_usd, evaluation_sha256 from profiles where id = $1`, [id])).rows[0];
 
 beforeAll(boot);
 
@@ -25,7 +25,7 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
     const r = await post(body);
     expect(r.status).toBe(201); expect(r.body).toMatchObject({ status: "added", enabled: false });
     expect(await row(r.body.profile_id)).toEqual({ route_class: "cloud", runtime: "cloud:anthropic", adapter: "anthropic",
-      endpoint: "https://api.anthropic.com/v1/messages", model_id: "claude-model-for-tests", enabled: false, paid: false, evaluation_sha256: "c".repeat(64) });
+      endpoint: "https://api.anthropic.com/v1/messages", model_id: "claude-model-for-tests", enabled: false, paid: true, est_cost_usd: "0.0500", evaluation_sha256: "c".repeat(64) });
     expect((await post(body)).body).toEqual(r.body);
   });
 
@@ -56,14 +56,34 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
   it("the database refuses the same on a direct call that skips the route's check, and its constraint holds for any writer", async () => {
     const rpc = (args: unknown[]) => state.db!.query(`select add_catalog_profile(${args.map((_, i) => `$${i + 1}`).join(",")}) as r`, args);
     const base = (endpoint: string, adapter = "anthropic") => [`direct-${randomUUID().slice(0, 8)}`, `cloud:${adapter}`, "cloud", "m", null, "T2",
-      EVAL.evaluationRef, EVAL.evaluationSha256, EVAL.evaluatedAt, adapter, endpoint, U.stephen, randomUUID()];
+      EVAL.evaluationRef, EVAL.evaluationSha256, EVAL.evaluatedAt, adapter, endpoint, 0.05, U.stephen, randomUUID()];
     await expect(rpc(base("http://api.anthropic.com/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: endpoint_not_https/);
     await expect(rpc(base("https://evil.example/v1/messages"))).rejects.toThrow(/ERR_UNPROCESSABLE: endpoint_wrong_host/);
     await expect(rpc(base("https://api.anthropic.com/v1/messages", "nope"))).rejects.toThrow(/ERR_UNPROCESSABLE: adapter_unknown/);
-    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint) values ('sql-cloud', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://evil.example/')`))
+    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint, paid, est_cost_usd) values ('sql-cloud', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://evil.example/', true, 0.05)`))
       .rejects.toThrow(/profiles_endpoint_check/);
-    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint) values ('sql-local', 'ollama', 'local', 'm', 'anthropic', 'https://api.anthropic.com/')`))
+    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint, paid, est_cost_usd) values ('sql-local', 'ollama', 'local', 'm', 'anthropic', 'https://api.anthropic.com/', true, 0.05)`))
       .rejects.toThrow(/profiles_cloud_fields_check/);
+    const noEstimate = base("https://api.anthropic.com/v1/messages"); noEstimate[11] = null;
+    await expect(rpc(noEstimate)).rejects.toThrow(/ERR_UNPROCESSABLE: estimate_required/);
+    for (const est of [0, -1, 0.00004, "NaN"]) {
+      const b = base("https://api.anthropic.com/v1/messages"); b[11] = est;
+      await expect(rpc(b), String(est)).rejects.toThrow(/ERR_UNPROCESSABLE: estimate_required/);
+    }
+    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint) values ('sql-unpaid', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://api.anthropic.com/v1/messages')`))
+      .rejects.toThrow(/profiles_cloud_estimate_check/);   // DEC-318: unpaid, for any writer
+    await expect(state.db!.query(`insert into profiles (name, runtime, route_class, model_id, adapter, endpoint, paid, est_cost_usd) values ('sql-zero', 'cloud:anthropic', 'cloud', 'm', 'anthropic', 'https://api.anthropic.com/v1/messages', true, 0)`))
+      .rejects.toThrow(/profiles_cloud_estimate_check/);
+    expect((await state.db!.query(`select 1 from pg_proc where proname = 'add_catalog_profile' and pronargs = 13`)).rows).toEqual([]);   // the unpaid overload is gone
+  });
+
+  it("a cloud entry without an estimated cost per request above zero is refused estimate_required (DEC-318); nothing is stored", async () => {
+    as(U.stephen);
+    for (const estCostUsd of [undefined, null, 0, -0.05, 0.00004, "0.05", Number.NaN, 1e9]) {
+      const body = cloud({ estCostUsd }); const r = await post(body);
+      expect(r.status, String(estCostUsd)).toBe(422); expect(r.body.message).toMatch(/^estimate_required:/);
+      expect((await state.db!.query(`select 1 from profiles where name = $1`, [body.name])).rows).toEqual([]);
+    }
   });
 
   it("anyone but S is refused, and nothing is stored", async () => {
@@ -79,8 +99,12 @@ describe("S adds a cloud profile (AC-75, REQ-KEY-11)", () => {
     const r = await post({ name: "local-x", routeClass: "local", runtime: "ollama", modelId: "gemma4:e4b", tier: "T2", ...EVAL, requestId: randomUUID() });
     expect(r.status).toBe(201);
     expect(await row(r.body.profile_id)).toMatchObject({ route_class: "local", runtime: "ollama", adapter: null, endpoint: null, enabled: false });
-    const rpc = await state.db!.query(`select add_catalog_profile('local-y', 'ollama', 'local', 'm', null, 'T2', 'r', $1, now(), 'anthropic', 'https://api.anthropic.com/', $2, $3) as r`,
+    const rpc = await state.db!.query(`select add_catalog_profile('local-y', 'ollama', 'local', 'm', null, 'T2', 'r', $1, now(), 'anthropic', 'https://api.anthropic.com/', null, $2, $3) as r`,
       ["c".repeat(64), U.stephen, randomUUID()]).catch((e: Error) => e);
     expect(String(rpc)).toMatch(/only a cloud profile names an adapter and an endpoint/);
+    const est = await state.db!.query(`select add_catalog_profile('local-z', 'ollama', 'local', 'm', null, 'T2', 'r', $1, now(), null, null, 0.05, $2, $3) as r`,
+      ["c".repeat(64), U.stephen, randomUUID()]).catch((e: Error) => e);
+    expect(String(est)).toMatch(/ERR_UNPROCESSABLE: estimate_not_cloud/);
+    expect(await row(r.body.profile_id)).toMatchObject({ paid: false, est_cost_usd: "0.0000" });   // a workstation entry stays unpaid (0100)
   });
 });
