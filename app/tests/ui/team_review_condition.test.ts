@@ -9,6 +9,7 @@ import type { ReactElement } from "react";
 import { boot, as, state, serverMock } from "../api/_harness";
 import { teamFixtures, rid } from "../team-fixtures";
 import { U } from "../db";
+import { UNCOUNTED_PROOF_TEXT } from "@/domain/team";
 vi.mock("@/db/server", () => serverMock());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), notFound: () => { throw new Error("not found"); } }));
 import RevisionPage from "@/app/projects/[projectId]/packages/[packageId]/revisions/[revisionId]/page";
@@ -91,6 +92,40 @@ describe("full separation: the proof shown is the proof Gate 2 counts (M-2)", ()
     const shown = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
     expect(shown.proof).toMatchObject({ verdict: "fail" });
     expect(shown.can_prove).toBe(false);                                // AC-61: the run has a proof by the evidence reviewer of its time
+  });
+});
+
+describe("full separation: a recorded proof that does not count is said, not \"no proof yet\" (R2-M-1)", () => {
+  it("the evidence reviewer's only proof, by a declared human: the screen names it and why it does not count; no control is offered", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D]);
+    await t.designate(project, C);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    const sub = await t.submit(pkg, rev, D, { declared: [D, C], runs: [run] });
+    await t.prove(run, C, "pass");                                       // the evidence reviewer of its time, a declared human
+    expect(await t.counted(run, sub)).toBeNull();
+    const shown = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
+    expect(shown).toMatchObject({ proof: null, can_prove: false, uncounted_proof: { verdict: "pass", reason: "declared" } });
+    as(C);
+    const html = await deliveryPage(project, pkg, sub.delivery);
+    expect(html).toContain(`${UNCOUNTED_PROOF_TEXT.lead}: ${UNCOUNTED_PROOF_TEXT.reasons.declared}.`);
+    expect(html).not.toContain("no proof by the evidence reviewer yet");
+    expect(await t.proofBlockers(sub, k, run)).toContain("generated scope (AC-42): the regeneration checks lack an independent assessment (by the project's evidence reviewer, who is neither a declared contributor nor the submitter)");
+  });
+  it("a counted proof carries no uncounted proof", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D]);
+    await t.designate(project, B);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    const sub = await t.submit(pkg, rev, D, { runs: [run] });
+    await t.prove(run, B);
+    expect((await t.rpc("delivery_view", [sub.delivery, B])).submissions[0].named_runs[0]).toMatchObject({ proof: { verdict: "pass" }, uncounted_proof: null });
   });
 });
 

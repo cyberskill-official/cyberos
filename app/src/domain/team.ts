@@ -63,6 +63,18 @@ export function teamClears(code: TeamCode, message?: string): string {
   return c.clearsNotAdmitted && message?.includes(c.clearsNotAdmitted) ? c.clearsNotAdmitted : c.clears;
 }
 
+/** A recorded proof Gate 2 does not count (delivery_view uncounted_proof, 0133): the sentence, and the reason by
+ *  generation_proof_assessor_ok's check that refuses it (no reason when another check does). */
+export const UNCOUNTED_PROOF_TEXT = {
+  lead: "recorded, but it does not count at delivery acceptance (Gate 2), so the regeneration has no independent assessment",
+  reasons: {
+    submitter: "its recorder submitted this version",
+    declared: "its recorder is a declared human of this version",
+    approver: "its recorder is now the project approver",
+  },
+} as const;
+export type UncountedProofReason = keyof typeof UNCOUNTED_PROOF_TEXT.reasons;
+
 /** "Require full separation" (REQ-TEAM-07): what turning it on does, said beside the control. */
 export const SEPARATION_STATEMENT = "When on, every project uses the full-separation rules whatever its size: a gate needing one rule override passes with it, a project of fewer than three people cannot pass a gate that needs two, and a one-person project cannot pass Gate 2. It governs verdicts recorded after the change; a recorded verdict keeps its label.";
 
