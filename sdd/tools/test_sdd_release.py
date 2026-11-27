@@ -638,6 +638,8 @@ class Workflow(unittest.TestCase):
         self.assertLess(b.index(check), b.index("actions/setup-node")); self.assertLess(b.index(check), b.index("npm ci"))
         self.assertIn('--published "$RUNNER_TEMP/published.txt"', b[b.index("sdd_release.py build"):])
         self.assertIn("GH_TOKEN: ${{ github.token }}", b); self.assertNotIn("github.token", self.sign)
+        step = b[b.rindex("      - name:", 0, b.index(check)):b.index(check)]   # L-9: the step running the tagged commit's code has no token
+        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
 
     def test_the_tag_message_is_read_from_the_annotated_tag_and_passed_to_the_notes(self):   # T-VER01-03
         b = self.build

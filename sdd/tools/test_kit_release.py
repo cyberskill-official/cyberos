@@ -326,6 +326,8 @@ class Release(unittest.TestCase):
         check = ('python3 sdd/tools/release_names.py check --module kit --name "${GITHUB_REF_NAME#kit-v}" --published "$RUNNER_TEMP/published.txt"'
                  ' --message "$RUNNER_TEMP/tag-message.txt"')
         self.assertIn(check, build); self.assertLess(build.index(check), build.index("python3 -m unittest"))
+        step = build[build.rindex("      - name:", 0, build.index(check)):build.index(check)]   # L-9: no token beside the tagged commit's code
+        self.assertNotIn("GH_TOKEN", step); self.assertNotIn("env:", step)
         self.assertIn('git/ref/tags/$GITHUB_REF_NAME', build); self.assertIn("is not an annotated tag", build)
         self.assertIn('if [ "$target" != "commit $GITHUB_SHA" ]', build)
         cmd = build[build.index("kit_release.py build"):]
