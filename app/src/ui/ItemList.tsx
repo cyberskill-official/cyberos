@@ -1,7 +1,10 @@
 import Link from "next/link";
+import type { TeamCase } from "@/domain/team";
+import { TeamLabel } from "@/ui/TeamLabel";
 
 /** One resume-view item (REQ-J01-04, AC-36). */
-export type Item = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null };
+export type Item = { kind: string; label: string; href?: string; at?: string | null; subject?: string | null; package?: string | null; detail?: string | null;
+  team_case?: TeamCase | null };   // 0126: a decide or accept item's case (REQ-TEAM-06)
 
 // Items whose record is an administration screen (AC-36: every item links to its record; REC-AUDIT-004 F-053).
 export const ADMIN_HREF: Record<string, string> = { admission: "/admin#admission" };
@@ -22,5 +25,5 @@ export const when = (at?: string | null) => {
 export const fromZoneInput = (local: string) => { const d = new Date(`${local}+07:00`); return Number.isNaN(d.getTime()) ? null : d.toISOString(); };
 
 export const ItemList = ({ items }: { items: Item[] }) => (
-  <ul>{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind]; return <li key={i}>{href ? <Link href={href}>{w.label}</Link> : w.label}{w.at ? <small> — {when(w.at)}</small> : null}</li>; })}</ul>
+  <ul>{items.map((w, i) => { const href = w.href ?? ADMIN_HREF[w.kind]; return <li key={i}>{href ? <Link href={href}>{w.label}</Link> : w.label}<TeamLabel pending={w.team_case} />{w.at ? <small> — {when(w.at)}</small> : null}</li>; })}</ul>
 );

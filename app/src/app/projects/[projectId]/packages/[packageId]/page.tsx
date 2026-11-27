@@ -9,10 +9,12 @@ import { RevisionForm } from "./RevisionForm";
 import { HandoffPanel, type HandoffRow } from "./HandoffPanel";
 import { when } from "@/ui/ItemList";
 import { Provenance, loadProvenance } from "@/ui/Provenance";
+import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export const dynamic = "force-dynamic";
 type View = { package: { id: string; project_id: string; title: string; current_approved_revision: string | null }; is_approver: boolean; authorization: string;
   authorization_history: Array<{ state: string; reason: string | null; by: string; at: string }>;
-  revisions: Array<{ id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; created_at: string; out_of_date: boolean; override_count: number; decision_override: Override | null }>;
+  revisions: Array<{ id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; created_at: string; out_of_date: boolean; override_count: number; decision_override: Override | null; team_label: TeamLabelView | null }>;
+  verdicts: Array<{ id: string; gate: number; verdict: string; decided_at: string; subject: string; team_label: TeamLabelView | null }>;   // 0126
   overrides: Override[]; override_count: number;
   progress: Array<{ id: string; task_ref: string | null; status: string; note: string | null; by: string; at: string }>;
   exports: Array<{ id: string; kind: string; manifest_sha256: string; at: string }>; lessons: Array<{ id: string; text: string; status: string }> };
@@ -49,7 +51,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: names.project }, { href: base, label: v.package.title }]}>
       <h1>{v.package.title}</h1>
       <p data-purpose>One package from its plan to its accepted delivery.</p>
-      {st && viewer ? <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
+      {st && viewer ? <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={viewer} primary={!revise && !(resumeIsNext && tab === "work")} /> : <p>The stage is unavailable right now.</p>}
       <div className="app-spaced">Current approved revision: {sha(v.package.current_approved_revision)} · External work: <strong>{v.authorization === "active" ? "allowed" : v.authorization}</strong>{v.authorization === "paused" ? " — handoffs are stopped; drafting continues" : ""}</div>
       <Tabs label="Package" tabs={TABS.map(([k, label]) => ({ label, href: tabHref(k) }))} current={tabHref(tab)} />
       {/* the four tabs (plan §16) are all rendered on the server, the others hidden: what the screen offered before stays in its markup */}
@@ -57,7 +59,7 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         <Panel title="Revisions">
           <p>Each revision is fixed: every edit is a new revision.</p>
           <table><thead><tr><th>rev</th><th>status</th><th>fingerprint</th><th>predecessor</th><th>rule overrides</th></tr></thead><tbody>
-            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
+            {v.revisions.map((r) => <tr key={r.id}><td><Link href={`${base}/revisions/${r.id}`}>#{r.rev}</Link></td><td>{r.status}{r.id === v.package.current_approved_revision ? " (current)" : ""}{r.out_of_date ? " (out of date: superseded scope)" : ""} <OverrideBadge decision={r.status} o={r.decision_override} /><TeamLabel view={r.team_label} /></td><td>{sha(r.content_sha256)}</td><td>{sha(r.predecessor_id)}</td><td>{r.override_count}</td></tr>)}
           </tbody></table>
         </Panel>
         {/* a failed optional read is said, never shown as an empty list (REC-AUDIT-005 ui-server-1#4) */}
@@ -86,6 +88,9 @@ export default async function PackagePage({ params, searchParams }: { params: Pr
         </Panel>
       </div>
       <div data-tab-panel role="region" aria-label="History tab" hidden={tab !== "history"}>
+        {/* each verdict with its team-size label (REQ-TEAM-06); a verdict with no label is shown as before */}
+        <Panel title="Verdicts"><ul>{v.verdicts.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} of {d.subject}: <strong>{d.verdict}</strong> <small>({when(d.decided_at)})</small><TeamLabel view={d.team_label} /></li>)}</ul>
+          {v.verdicts.length === 0 && <p>No verdict is recorded yet.</p>}</Panel>
         <Panel title="External work history"><ul>{v.authorization_history.map((a, i) => <li key={i}>{a.state === "active" ? "allowed" : a.state} — {a.reason ?? ""} <small>({when(a.at)})</small></li>)}</ul></Panel>
         <Panel title="Exports"><p>Each export is identified; external copies cannot be recalled.</p><ul>{v.exports.map((e) => <li key={e.id}>{e.kind} {sha(e.manifest_sha256)} <small>({when(e.at)})</small></li>)}</ul></Panel>
         <Panel title="Lessons"><p>A lesson is a proposal for a future revision, never an edit.</p>

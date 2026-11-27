@@ -198,4 +198,6 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "who may assess or prove in the one- and two-person cases (ADR-013 point 3), read inside the functions and views as the service role" },
   { kind: "function", object: "public.counted_proof(uuid, uuid)", since: "0125",
     reason: "the proof of a run Gate 2 counts by the case (ADR-013 point 3), read inside the gate path and the views as the service role" },
+  { kind: "function", object: "public.team_label_view(uuid)", since: "0126",
+    reason: "a verdict's label with the names it shows (REQ-TEAM-06), read inside the views as the service role" },
 ];

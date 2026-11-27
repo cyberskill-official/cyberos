@@ -15,6 +15,7 @@ import { Provenance, loadProvenance } from "@/ui/Provenance";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
+import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 export const dynamic = "force-dynamic";
 type Sub = { id: string; version: number; revision_id: string; revision_rev: number; revision_sha256: string; is_current_revision: boolean; output_ref: string; output_sha256: string | null;
   tool_label: string | null; note: string | null; submitter: string; content_sha256: string; at: string;
@@ -23,7 +24,7 @@ type Sub = { id: string; version: number; revision_id: string; revision_rev: num
   criteria: string[]; acceptance_blockers: string[]; scope_blockers: string[]; runs: string[]; named_runs: NamedRun[]; approver_contributed: boolean; review_present: boolean; is_latest: boolean;
   reviews: Array<{ reviewer: string; examined: string; at: string }>;
   independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
-  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null } | null;
+  decision: { id: string; verdict: string; actor: string; decided_at: string; subject_sha256: string; override: Override | null; generated_scope: GeneratedScope | null; rationale: string | null; team_label: TeamLabelView | null } | null;
   generated_scope: GeneratedScopeContext;
   overrides: Override[]; override_count: number;
   assessments: Array<{ id: string; criterion_id: string; version: number; verdict: string; rationale: string; assessor: string; at: string; versions: number }>;
@@ -98,7 +99,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const version = (s: Sub) => { const decidable = decidableOf(s); return (<>
 
           {s.decision && <div><strong>Accepted at delivery acceptance (Gate 2)</strong> by {s.decision.actor} on {when(s.decision.decided_at)} — exact content {sha(s.decision.subject_sha256)}.{" "}
-            <OverrideBadge decision="accepted" o={s.decision.override} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
+            <OverrideBadge decision="accepted" o={s.decision.override} /><TeamLabel view={s.decision.team_label} />{s.decision.rationale && <> Rationale: {s.decision.rationale}.</>} A later version inherits nothing from this decision.</div>}
           <div className="app-spaced">Implements revision <Link href={`${base}/revisions/${s.revision_id}`}>#{s.revision_rev}</Link> {sha(s.revision_sha256)}{s.is_current_revision ? " (current approved)" : " — superseded; reconcile and resubmit against the current approved revision"} · output {sha(s.output_sha256)} · record {sha(s.content_sha256)}</div>
           <p>Submitted by {s.submitter} on {when(s.at)} · tool: {s.tool_label ?? "—"} (tool and submitter are not attribution)</p>
           <Provenance p={provOf(s.id)} />
@@ -145,7 +146,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
     <Shell frame={frame} trail={[{ href: `/projects/${projectId}`, label: (await trailNames(projectId)).project }, { href: base, label: v.package.title }, { href: `${base}/deliveries/${deliveryId}`, label: v.delivery.title }]}>
       <h1>{v.delivery.title}</h1>
       <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
-      {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
+      {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Provenance p={prov} />
       {/* REQ-TEAM-04: on a one-person package the approver assesses and no evidence reviewer is needed, so that step is not shown */}
       <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>

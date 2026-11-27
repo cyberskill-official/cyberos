@@ -30,7 +30,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ proje
       <div className="app-spaced">Predecessor: {sha(v.revision.predecessor_id)} · Policy: {c.policy_version || <em>missing</em>} · ADRs: {(c.adr_refs ?? []).join(", ") || <em>none</em>}</div>
       <Provenance p={prov} />
       {decisionProv.map((x) => <div key={x.id}><small>{x.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"} decision: </small><Provenance p={x.p} /></div>)}
-      {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
+      {st && <StageLine stage={st.stage} label={st.label} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Panel title="Content">
         <p>This revision is fixed: an edit is a new revision.</p>
         <details open><summary>Specification</summary><pre>{JSON.stringify(c.spec_set, null, 2)}</pre></details>

@@ -1,18 +1,31 @@
 import { EvidenceLink } from "@/ui/EvidenceLink";
+import type { TeamLabel as Label } from "@/domain/team";
+import { TeamLabel } from "@/ui/TeamLabel";
 // Trace view (T-PILOT01-08, REQ-TRC-01, AC-54): renders trace_revision, the trace AC-29 checks, as one row per criterion and
 // submitted version, so the page cannot disagree with the trace. Nothing here is computed; every cell is a trace field.
 type Crit = { criterion_id: string; check: string | null; tasks: string[];
   evidence: Array<{ result: string; summary: string | null; check_ref: string | null; object_sha256: string | null }>;
   assessment: { verdict: string; version: number; at: string } | null };
+/** An independent review the trace carries (0126, REQ-TEAM-06): its report listed by SHA-256, marked missing. */
+type IR = { id: string; reviewer_kind: string; identity: string; subject_sha256: string; report: { sha256: string; present: boolean } };
 type Sub = { id: string; version: number; is_latest: boolean; stale: boolean; accepted: boolean; criteria: Crit[];
-  decision: { verdict: string; decided_at: string } | null };
+  decision: { id?: string; verdict: string; decided_at: string; team_label?: Label | null } | null; independent_reviews?: IR[] };
 export type Trace = { criteria: Array<{ id: string; check: string | null }>; tasks: Array<{ id: string; criteria?: string[] }>;
-  deliveries: Array<{ id: string; title: string; submissions: Sub[] | null }> };
+  deliveries: Array<{ id: string; title: string; submissions: Sub[] | null }>;
+  team_size_verdicts?: { one: number; two: number }; independent_reviews?: IR[];
+  decisions?: Array<{ id: string; gate: number; verdict: string; decided_at: string; team_label?: Label | null }> };
 
 export function TraceView({ trace, projectId }: { trace: Trace; projectId: string }) {
   const subs = trace.deliveries.flatMap((d) => (d.submissions ?? []).map((s) => ({ d, s })));
   const tasksOf = (id: string) => trace.tasks.filter((t) => Array.isArray(t.criteria) && t.criteria.includes(id)).map((t) => t.id);
-  return <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict at delivery acceptance (Gate 2)</th></tr></thead><tbody>
+  // the labels and independent reviews (REQ-TEAM-06): the trace carries ids, so the label names the people by id, as the trace does
+  const irs = [...(trace.independent_reviews ?? []), ...subs.flatMap(({ s }) => s.independent_reviews ?? [])];
+  const label = (l: Label | null | undefined, gate: number) => l ? <TeamLabel view={{ label: l, gate, reviewer: irs.find((x) => x.id === l.independent_review_id)?.identity ?? null, names: {} }} /> : null;
+  const tc = trace.team_size_verdicts;
+  return <>{tc && <p data-team-size-verdicts>One-person verdicts: {tc.one}; two-person verdicts: {tc.two}.</p>}
+    {(trace.decisions ?? []).filter((d) => d.gate === 1).map((d) => <p key={d.id}>Plan approval (Gate 1): {d.verdict}{label(d.team_label, 1)}</p>)}
+    {irs.length > 0 && <ul>{irs.map((x) => <li key={x.id} data-independent-review={x.id}>Independent review by {x.identity} ({x.reviewer_kind}) of {x.subject_sha256.slice(0, 12)}…: report {x.report.sha256.slice(0, 12)}…{x.report.present ? "" : " (listed, not included)"}</li>)}</ul>}
+    <table><thead><tr><th>Criterion</th><th>Check</th><th>Tasks</th><th>Delivery</th><th>Evidence</th><th>Assessment</th><th>Verdict at delivery acceptance (Gate 2)</th></tr></thead><tbody>
     {subs.length === 0 && trace.criteria.map((c) => <tr key={c.id} data-criterion={c.id}><td>{c.id}</td><td>{c.check || <strong>missing</strong>}</td>
       <td>{tasksOf(c.id).join(", ") || <em>none</em>}</td><td colSpan={4}><em>no delivery yet</em></td></tr>)}
     {subs.flatMap(({ d, s }) => s.criteria.map((c) => <tr key={`${s.id}-${c.criterion_id}`} data-criterion={c.criterion_id} data-submission={s.id}>
@@ -21,7 +34,7 @@ export function TraceView({ trace, projectId }: { trace: Trace; projectId: strin
       <td>{c.evidence.length === 0 ? <em>none</em> : <ul>{c.evidence.map((e, i) => <li key={i}>{e.result}: {e.summary}{e.check_ref ? ` (${e.check_ref})` : ""}
         {e.object_sha256 && <> <EvidenceLink projectId={projectId} sha={e.object_sha256} criterion={c.criterion_id} /></>}</li>)}</ul>}</td>
       <td>{c.assessment ? `${c.assessment.verdict} (v${c.assessment.version})` : <em>not assessed</em>}</td>
-      <td>{s.decision ? <>{s.decision.verdict}{s.accepted ? " — accepted" : ""}</> : <em>no decision</em>}</td>
+      <td>{s.decision ? <>{s.decision.verdict}{s.accepted ? " — accepted" : ""}{label(s.decision.team_label, 2)}</> : <em>no decision</em>}</td>
     </tr>))}
-  </tbody></table>;
+  </tbody></table></>;
 }

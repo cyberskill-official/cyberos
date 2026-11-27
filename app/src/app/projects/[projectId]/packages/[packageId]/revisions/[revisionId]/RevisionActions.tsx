@@ -18,6 +18,7 @@ import { when } from "@/ui/ItemList";
 import { IndependentReviewForm } from "@/ui/IndependentReviewForm";
 import type { IndependentReview } from "@/domain/independentReviews";
 import type { TeamCase } from "@/domain/team";
+import { TeamLabel, type TeamLabelView } from "@/ui/TeamLabel";
 
 export type RevisionView = {
   revision: { id: string; package_id: string; project_id: string; rev: number; status: string; predecessor_id: string | null; content_sha256: string; ready_at: string | null; out_of_date: boolean };
@@ -25,7 +26,7 @@ export type RevisionView = {
   contributions: Array<{ id: string; human_id: string; email: string; kind: string; agent_label: string | null }>;
   reviews: Array<{ id: string; reviewer_id: string; examined: string; findings: unknown[]; blocking_count: number; subject_sha256: string; at: string;
     items: Array<{ seq: number; severity: string; text: string; can_resolve: boolean; resolution: { text: string; by: string; at: string } | null }> }>;
-  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null }>;
+  decisions: Array<{ id: string; gate: number; verdict: string; actor_id: string; decided_at: string; subject_sha256: string; override_id: string | null; override: Override | null; rationale: string | null; team_label: TeamLabelView | null }>;
   overrides: Override[]; override_rules: string[];
   current_approved_revision: string | null; members: Array<{ user_id: string; email: string }>;
   team_case: TeamCase; independent_reviews: IndependentReview[];   // 0122 (REQ-TEAM-05, AC-81)
@@ -142,7 +143,7 @@ export function RevisionActions({ projectId, packageId, view: v, actorId, trace 
 
         {v.decisions.length === 0 && <p>No plan approval (Gate 1) decision is recorded yet. The project approver decides on this exact content once it is ready.</p>}
         <ul>{v.decisions.map((d) => <li key={d.id}>{d.gate === 1 ? "Plan approval (Gate 1)" : "Delivery acceptance (Gate 2)"}: <strong>{d.verdict}</strong> by {v.members.find((m) => m.user_id === d.actor_id)?.email ?? d.actor_id} at {when(d.decided_at)} on {sha(d.subject_sha256)}{" "}
-          <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
+          <OverrideBadge decision={d.verdict === "approve" ? "approved" : d.verdict} o={d.override} /><TeamLabel view={d.team_label} />{d.rationale && <> — rationale: {d.rationale}</>}</li>)}</ul>
         {v.is_approver && decidable && (
           <p>{needsReview && !reviewOverride && <span>You contributed to this content: a review by another member is required first. </span>}
             {needsReview && reviewOverride && !twoOverrides && <span>You contributed to this content; no review by another member — a recorded override of that review by {reviewOverride.actor_email} stands in for it. </span>}
