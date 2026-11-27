@@ -67,6 +67,8 @@ describe("§13 states and AC-07 allowance", () => {
     const paid = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, est_cost_usd, enabled) values ('cloud-x', 'cloud:x', 'cloud', 'x-1', true, 0.05, true) returning id`)).rows[0].id;
     const local = (await db.query<{ id: string }>(`insert into profiles (name, runtime, route_class, model_id, paid, enabled) values ('ollama-gemma4', 'ollama', 'local', 'gemma4:e4b', false, true) returning id`)).rows[0].id;
     await db.query(`insert into project_profiles (project_id, profile_id, selected_by) values ($1, $2, $3), ($1, $4, $3)`, [project, paid, U.stephen, local]);
+    // the organization's key, so the request reaches the cap (REQ-KEY-05: an organization-key request keeps REQ-AI-07; 0117)
+    await db.query(`insert into provider_keys (id, profile_id, owner_kind, provider, state, ciphertext, nonce, kek_version, saved_by) values (gen_random_uuid(), $1, 'organization', 'x', 'saved', repeat('A', 40), repeat('B', 16), 1, $2)`, [paid, U.stephen]);
     const rp = await request(paid); expect(rp).toMatchObject({ status: "refused", reason: "cap" });
     const rl = await request(local); expect(rl.status).toBe("queued"); expect(rl.request.cost_reservation_usd).toBe(0);
     const n = await db.query<{ n: number }>(`select count(*)::int as n from allowance_reservations where status = 'reserved' and amount_usd > 0`); expect(n.rows[0].n).toBe(0);

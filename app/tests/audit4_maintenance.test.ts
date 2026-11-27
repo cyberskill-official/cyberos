@@ -19,19 +19,22 @@ const rpc = async <T = Record<string, unknown>>(fn: string, args: unknown[]): Pr
 };
 const rid = () => randomUUID();
 const EXEMPT = ["authorize_object_access", "set_maintenance"];
-/** The 86 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
+/** The 88 write functions that carry the guard (migration 0060; resolve_review_finding since 0083; the two mirror records since 0089;
  *  export_snapshot since 0091, a read whose dynamic EXECUTE the definition counts; record_export_run since 0092; import_project_archive
- *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin since 0110, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too; start_owner_recovery, cancel_owner_recovery and recover_owner since 0111). */
-const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question bind_attachment
-  bootstrap_load bootstrap_prov cancel_inference_job cancel_owner_recovery connector_claim connector_fail connector_renew connector_result create_draft create_generation_contract
-  create_inference_request create_package create_pairing_code create_project create_revision declare_contribution deselect_context
-  designate_evidence_reviewer discard_proposal expire_jobs export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive log_and_return
-  mark_ready move_org_admin pair_device propose raise_finding reconcile_capability record_assessment record_assumption record_attestation
-  record_coverage_unit record_export_run record_handoff record_lesson record_migration_dry_run record_mirror_parity record_object_mirror record_override record_projection record_proof record_release
-  record_review record_run_manifest record_submission_review recover_owner remove_member report_progress reserve_allowance resolve_finding resolve_review_finding
-  revoke_attestation revoke_device revoke_god rollback_adapter_migration save_draft select_context select_project_profile set_adapter_config set_ai_pause
-  set_assumption_status set_authorization set_first_owner_email set_profile_enabled settle_job_reservation settle_reservation stage_attachment start_conversation start_owner_recovery
-  submit_delivery`.split(/\s+/);
+ *  since 0093; first_owner and set_first_owner_email since 0094; set_profile_enabled since 0095; add_catalog_profile and select_project_profile since 0100; discard_proposal since 0106; move_org_admin since 0110, whose caller hand_over_org_admin writes only through it and log_and_return, both guarded, and carries the guard first too; start_owner_recovery, cancel_owner_recovery and recover_owner since 0111; save, remove, mark-invalid and rotate of the provider keys since 0113 (reset_provider_keys writes only through drop_provider_keys); set_member_keys since 0115; end_admission since 0116; since 0114 the shared cores store_job_result, fail_held_job and job_renew and the server's cloud_claim, while connector_result and connector_fail write only through those cores; cloud_result and cloud_fail write themselves since 0117 (the key rechecks); since 0119 the cores of 0114 are no longer the service role's to call (review L1), so the sweep reads them through their callers). */
+const GUARDED = `add_catalog_profile add_member admit_user answer_question apply_adapter_migration apply_proposal appoint_approver ask_question
+  bind_attachment bootstrap_load bootstrap_prov cancel_inference_job cancel_owner_recovery cloud_claim cloud_fail cloud_result connector_claim
+  connector_renew create_draft create_generation_contract create_inference_request create_package create_pairing_code create_project
+  create_revision declare_contribution deselect_context designate_evidence_reviewer discard_proposal end_admission expire_jobs
+  export_project_archive export_snapshot export_task_bundle first_owner gate1_approve gate2_accept grant_god import_project_archive
+  log_and_return mark_provider_key_invalid mark_ready move_org_admin pair_device propose raise_finding reconcile_capability record_assessment
+  record_assumption record_attestation record_coverage_unit record_export_run record_handoff record_lesson record_migration_dry_run
+  record_mirror_parity record_object_mirror record_override record_projection record_proof record_release record_review record_run_manifest
+  record_submission_review recover_owner remove_member remove_provider_key report_progress reserve_allowance resolve_finding
+  resolve_review_finding revoke_attestation revoke_device revoke_god rollback_adapter_migration rotate_provider_key save_draft
+  save_provider_key select_context select_project_profile set_adapter_config set_ai_pause set_assumption_status set_authorization
+  set_first_owner_email set_member_keys set_profile_enabled settle_job_reservation settle_reservation stage_attachment start_conversation
+  start_owner_recovery submit_delivery`.split(/\s+/);
 /** A body that writes: insert, update (with only, an alias or a quoted name), delete, merge, or dynamic SQL through execute, which
  *  may write anything (agent review 6130228167 low 3: the first pattern, update <name> set, missed all but the plain forms). */
 const WRITES = String.raw`(insert\s+into|update\s+(only\s+)?[a-z_."]+(\s+(as\s+)?[a-z_]+)?\s+set\M|delete\s+from|merge\s+into|\mexecute\M)`;

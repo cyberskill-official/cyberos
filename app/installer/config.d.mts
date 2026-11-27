@@ -11,3 +11,7 @@ export declare function loadConfig(args?: { file?: Record<string, string>; env?:
 export declare function secretValues(values: Record<string, string>): string[];
 export declare function verifyConfig(values: Record<string, string>, io: { fetch: typeof fetch; connect: Connect; timeoutMs?: number }): Promise<void>;
 export declare const keyHeaders: (key: string) => Record<string, string>;
+export declare const KEK_CURRENT: string;
+export declare const KEK_VERSION: RegExp;
+export declare const kekBytes: (raw: string) => Buffer | null;
+export declare function configuredKeks(values: Record<string, string>): { current: number; keys: Map<number, Buffer> } | null;

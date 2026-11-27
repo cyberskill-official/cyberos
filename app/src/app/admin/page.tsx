@@ -7,7 +7,8 @@ import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
-import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
+import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,8 @@ export default async function AdminPage(props?: AdminProps) {
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
   const imports = "data" in ri ? ri.data.imports : null;
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
+  const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
+  const keys = "data" in kv ? kv.data : null;
   const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
   const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
@@ -83,6 +86,12 @@ export default async function AdminPage(props?: AdminProps) {
         <details><summary>About this right</summary><small>The GOD role (C-32): a recorded, permanent override of a process rule on one exact subject, with rationale; never of an integrity rule.</small></details>
         <ul>{v.users.map((u) => <li key={u.user_id}>{u.email}{u.is_org_admin ? " (organization owner)" : ""} — {u.is_god ? "may record overrides" : "no override right"} <GodToggle userId={u.user_id} email={u.email} isGod={u.is_god} /></li>)}</ul>
       </Panel>
+      <section id="admission-end">
+        <Panel title="End an admission">
+          <p>Ends one person&apos;s admission, recorded with you, them, the time and your reason. Refused while they are the owner, a current approver or evidence reviewer, or the only override holder.</p>
+          <ul>{v.users.filter((u) => !u.is_org_admin).map((u) => <li key={u.user_id}><AdmissionEnd userId={u.user_id} email={u.email} /></li>)}</ul>
+        </Panel>
+      </section>
       <section id="owner-handover">
         <Panel title="Owner handover">
           <p>There is one organization owner at a time. Handing over ends your role and starts the chosen person&apos;s in one step, recorded
@@ -117,6 +126,22 @@ export default async function AdminPage(props?: AdminProps) {
               {p.enabled && p.last_enabled ? <small> since {when(p.last_enabled.at)} by {p.last_enabled.by}, provider conditions confirmed</small> : null}
               <ProfileControl profileId={p.profile_id} name={p.name} enabled={p.enabled} conditions={catalog.conditions} conditionsSha256={catalog.conditions_sha256} /></li>))}</ul>)}
           {catalog && <><h3>Add a catalog profile</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
+        </Panel>
+      </section>
+      <section id="ai-keys">
+        <Panel title="AI keys">
+          <p>Each cloud profile draws its key from the organization&apos;s key, or from a member&apos;s own key where you allow it. A saved key is never shown again: only that it exists, its provider, its state and when it was saved.</p>
+          {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
+            <ul>{keys.profiles.map((p) => (
+              <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
+                <p>Organization key: {slotText(p.organization_key)}</p>
+                <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
+                <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
+                <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
+                {p.member_slots.length === 0 ? <p>No member has a key saved for {p.name}.</p> : <ul aria-label={`Member keys for ${p.name}`}>{p.member_slots.map((m) => (
+                  <li key={m.user_id}>{m.email}: {m.state === "saved" ? "saved" : "not accepted by the provider (invalid)"} {when(m.saved_at)}{" "}
+                    <MemberKeyRemove profileId={p.profile_id} userId={m.user_id} email={m.email} name={p.name} /></li>))}</ul>}
+              </li>))}</ul>}
         </Panel>
       </section>
       <section id="attestations">
@@ -172,4 +197,11 @@ export default async function AdminPage(props?: AdminProps) {
       </>)}
     </Shell>
   );
+}
+
+/** A key slot's state in plain words (REQ-KEY-07), loaded from the server; never a key. */
+function slotText(v: SlotView): string {
+  if (v.state === "none") return "none saved";
+  if (v.state === "removed") return `removed ${when(v.removed_at)}, ${CAUSE_TEXT[v.cause]}`;
+  return `${v.state === "saved" ? "saved" : "not accepted by the provider (invalid): replace or remove it"}, ${v.provider}, saved ${when(v.saved_at)}`;
 }

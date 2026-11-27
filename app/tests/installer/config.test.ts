@@ -238,3 +238,27 @@ describe("no secret in stdout or stderr", () => {
     expect(s.findings).toEqual([]);
   });
 });
+
+// T-KEYS01-01 (ADR-010 point 2; plan §6 row 73): the provider key-encryption keys are optional; when present each is checked and a
+// problem names the variable, never the value; the installer and the application accept the same values (tests/keys_crypto.test.ts).
+describe("the provider key-encryption keys: optional, checked when present, never printed", () => {
+  const V1 = Buffer.alloc(32, 1).toString("base64"), SHORT = Buffer.alloc(16, 7).toString("base64");
+  it("a configuration without them is complete; with them, they are read from the file or the environment", async () => {
+    expect(await problems(loadConfig({ file: values() }))).toEqual([]);
+    const got = await loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1 }, env: { PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } });
+    expect([got.PROVIDER_KEY_ENCRYPTION_KEY_V1 === V1, got.PROVIDER_KEY_ENCRYPTION_KEY_CURRENT]).toEqual([true, "1"]);
+    expect(parseConfigFile(`PROVIDER_KEY_ENCRYPTION_KEY_V12=${V1}\nPROVIDER_KEY_ENCRYPTION_KEY_CURRENT=12`)).toEqual({ PROVIDER_KEY_ENCRYPTION_KEY_V12: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "12" });
+  });
+  it("a short one, a CURRENT naming no configured version and a malformed CURRENT are refused by name, the value never echoed", async () => {
+    const p = await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: SHORT, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" } }));
+    expect(p.some((x) => x.includes("PROVIDER_KEY_ENCRYPTION_KEY_V1 is malformed"))).toBe(true);
+    expect(p.join(" ")).not.toContain(SHORT);
+    expect(await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "2" } })))
+      .toEqual([expect.stringContaining("PROVIDER_KEY_ENCRYPTION_KEY_V2 is not set")]);
+    expect((await problems(loadConfig({ file: { ...values(), PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "v1" } }))).join(" ")).toMatch(/PROVIDER_KEY_ENCRYPTION_KEY_CURRENT is malformed/);
+  });
+  it("a key-encryption key is a secret: the output filter and the report scan know it", async () => {
+    const { secretValues } = await import("../../installer/config.mjs");
+    expect(secretValues({ ...values(), PROVIDER_KEY_ENCRYPTION_KEY_V1: V1, PROVIDER_KEY_ENCRYPTION_KEY_CURRENT: "1" })).toContain(V1);
+  });
+});

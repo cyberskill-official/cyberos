@@ -97,6 +97,16 @@ describe("arrival on the screens (PGlite)", () => {
     expect(waiting).not.toContain("Your projects"); expect(waiting).not.toContain("First project");
     expect(waiting).toContain("data-app-frame"); expect(waiting).toContain("<h1>My work</h1>");
   });
+  it("an ended admission (T-KEYS01-06, REQ-KEY-09): at the next sign-in the person sees the same waiting statement, no project list", async () => {
+    const u = randomUUID();
+    await state.db!.query(`insert into users (id, email, admitted_at, admitted_by) values ($1, 'ended@example.test', now(), $2)`, [u, U.stephen]);
+    await state.db!.query(`insert into memberships (project_id, user_id, created_by) values ($1, $2, $3)`, [state.project, u, U.stephen]);
+    expect((await q("end_admission", [u, "Left on 2026-11-26", U.stephen, rid()])).status).toBe("ended");
+    as(u);
+    const html = renderToStaticMarkup(await Home({}));
+    expect(html).toContain("Your account waits for admission by the organization owner. Nothing else is needed from you");
+    expect(html).not.toContain("First project");
+  });
 
   it("the package screen's trail names the project and the package", async () => {
     as(U.stephen);
