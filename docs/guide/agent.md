@@ -17,3 +17,17 @@ Read `AGENTS.md` first and follow its arrival protocol. You are an implementer (
 - Regenerate entry-document status with `python3 sdd/tools/sdd_docs.py --write` when the records it reads change.
 
 **Never**: edit approved files (a change is a new revision for Gate 1), push, change settings, spend, deploy, or run tests against any database but the staging branch.
+
+**Model and effort** (DEC-303; a working rule, change it by a decision row)
+
+| Kind of work | Model | Effort | Agent definition |
+|---|---|---|---|
+| Searching, record lookups, mechanical edits | Sonnet or Haiku | low | `sdd-searcher` |
+| Building an approved task | Opus | medium | `sdd-implementer` |
+| Security-sensitive building (keys, sign-in, access rules), independent reviews, audit verifiers | Opus | high | `sdd-reviewer` for reviews |
+| Specification and revision text, gate packages, orchestration | Fable | high | the main session |
+
+- The session that starts a helper sets the helper's model and effort from this table; the definitions under `.claude/agents/` carry the same values.
+- An implementer or analyst session is started on its row's model (`/model`); a session cannot change its own.
+- Work that fails twice, or that a review marks high, is redone one step up. The table saves effort on routine work; it does not replace the independent review (C-37).
+- Model names change. When one does, change this table and the definitions in the same commit.

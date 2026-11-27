@@ -1,0 +1,276 @@
+---
+id: BASELINE-SDD-001
+version: 0.5
+status: draft with open inputs U-23 to U-28; not for acceptance until Stephen answers them and the merged text is made
+derives_from: v0.4 accepted subject sha256 1649ec0edfcd48a824e30d352bc5bf20560de776a72cb5265a9eedb93f977f52 (docs/product/baseline-v0.4.md, DEC-289)
+revision_scope: DEC-301 — the "first day" usability round before 1.0.0; DEC-305 — release names by year, month and build
+open_item: baseline-v05-first-day (DEC-301; owner Claude for the draft, Stephen for the answers and acceptance)
+owner: Stephen Cheng
+prepared: 2026-11-27 (Claude, analyst)
+merged_text: docs/product/baseline-v0.5.md (not made yet; made after the answers)
+---
+
+# CyberOS Product Baseline v0.5 — first-day and release-name deltas (draft)
+
+**What this is.** v0.5 = accepted v0.4 plus the additive deltas below, the same pattern as v0.3 and v0.4. No sentence of
+v0.4 is removed. After Stephen answers U-23 to U-28, the merged full text is made in `docs/product/baseline-v0.5.md`,
+with the byte count and SHA-256 of its subject in its header; Stephen accepts it by a statement naming that SHA-256.
+Accepting v0.5 is not Gate 1 and authorizes no implementation, provisioning, spending, release, push or deployment.
+
+**Source labels** as in v0.3 and v0.4: **H** recorded decision, **U** input answered by Stephen, **P** proposal of this
+draft.
+
+## 1. Why a revision is needed
+
+- **H — DEC-301 (2026-11-27):** a "first day" round is one of the updates before 1.0.0. A new person of any role can
+  see what they are, what waits on them and what to do next by looking at the screen. A guided tour is the last resort.
+  Stephen's words: the current UI is too complicated even for him, and a new user must be able to use it from day one
+  by looking.
+- **The last UX round arranged and worded the screens; it added nothing** (SDD-UX-01, DEC-291, DEC-297, DEC-298; spec
+  REQ-UI-06: "changes how screens are arranged and worded, not what the product does"). A notice, a help page, a
+  first-run panel and an example are new behavior, so they need a baseline change and their own revision.
+- **v0.4 says nothing about notices, help or onboarding.** Its only related line is the non-goal "push notifications"
+  for the macOS and iOS applications (D-037). Nothing in v0.4 or the spec excludes or provides email.
+
+What the code shows today (read 2026-11-27 on `analyst/first-day-2026-11-27`, `app/` at the SDD-UX-01 delivery):
+
+| Fact | Where |
+|---|---|
+| No message reaches a person about their work. The only outgoing message is the operators' alert: function log, plus an optional chat webhook (`ALERT_WEBHOOK_URL`) for failed scheduled jobs | `app/src/ops/alerts.ts`; operator guide §2 |
+| No mail path exists. No mail library or provider in `package.json`; no SMTP in the installer's configuration. Supabase Auth's mailer sends sign-up, magic-link and invite mails only, and sends none here because sign-in is Google only (D-015, U-10 A) | `app/package.json`, `app/installer/config.mjs`, `app/supabase/config.toml` |
+| One home screen, My work, for every role: 17 kinds of item in three groups. Its project list names only "where you are the project approver"; it never says that a person is the evidence reviewer, a reviewer or the organization owner | `app/src/app/page.tsx`, `app/src/ui/steps.ts` (`QUEUE_KINDS`) |
+| 12 screens and 15 tabs: project 5 (Work, Capabilities and releases, Coverage, People and settings, Records), package 4, draft 2, Organization 4. Every member sees every tab | `app/src/ui/Tabs.tsx`, package and admin pages |
+| The glossary exists only in code. `TERMS` declares 19 terms, each with one sentence, and the wording check reads it; only the "My work" sentence is shown on a screen. There is no help link, help page, tour or first-run checklist | `app/src/ui/terms.ts`, `tests/ui/wording.test.ts`, `e2e/support/wording.ts` |
+| The role guides (`docs/guide/*.md`) and the journey picture (`docs/visual/cyberos-sdd.html`, 2.6 MB, drawn with umlimator) describe CyberOS's own repository and people. Neither is shipped: the release carries only `guide/operator.md`, and its builder fails on any CyberSkill value (deny-list in `sdd/tools/sdd_release.py`; the picture and `reviewer.md` contain one) | `sdd/tools/sdd_release.py` lines 60, 91 |
+| One stage, "Approved, being built", covers everything from Gate 1 to the first delivery. The package's Work tab holds the handoff export and progress reports, but the stage line and My work do not say whether a handoff was exported or what progress was reported | `app/src/ui/steps.ts` (`STAGES.work`), package page Work tab |
+| The design system 3.3.2 offers empty state, alert, popover, tooltip, drawer, stepper and toast, as CSS classes and React components. It has no tour or coach mark. The app uses its CSS only (`styles.css`, `cs-button`, `cs-card`), with native `details` for expandable parts | `node_modules/@cyberskill/design/dist`, `app/src/app/layout.tsx` |
+| A step counter and a first-arrival walk already exist (REQ-UI-07, AC-72; `walk_first_arrival`) | `app/e2e/support/steps.ts`, `app/e2e/walk_first_arrival.smoke.spec.ts` |
+| No project or record can be deleted. Decisions are immutable and hash-chained in the decision journal; the 30-minute logical export writes every table | schema snapshot (`create_project` only), `app/src/ops/journal.ts` |
+
+**Why a small team gets blocked.** The baseline requires one separation: another member reviews the approver's own
+contribution (D-006, U-06 A). The product adds a second, at spec level: the evidence reviewer is a member who is not
+the approver, never a declared contributor and never the submitter of the delivery assessed, designated by S only
+(spec §2 actor E, REQ-ACC-07; DEC-067, DEC-068, DEC-073). So the whole loop without an override needs three people:
+an approver, a member who writes and submits, and an evidence reviewer. With fewer, the product allows the loop only
+through a recorded GOD override at each gate: Gate 1 honours C-10 and C-11, Gate 2 honours C-11 and C-12, and a C-12
+override stands in for every evidence blocker, missing assessments included (REQ-J05-09; `gate2_accept` in the schema).
+This is a product rule, not CyberOS's constitution: CyberOS's own one-person mode (DEC-283) uses exactly these
+overrides. No screen says any of this before a person is blocked.
+
+- **H — DEC-305 (2026-11-27):** releases are no longer numbered major.minor.patch. A release is named by the year and
+  month it is published and a build number that only counts up, for example "2027 Jan build 1", written `2027.1.1`.
+  v0.4's D-035 says "semantic versions" and its support window counts "minor versions" (U-13 B), so both need a clause.
+
+## 2. New decision rows (§2)
+
+| ID | Recorded choice | Boundary or trade-off |
+|---|---|---|
+| D-038 | **First-day use**: a newly admitted person of any role, signed in for the first time, can tell from the screen alone which role they hold in each project, what waits on them and what to click next. Fewer things on screen per role comes first, explanation second, a guided tour last (DEC-301) | No capability is removed and no permission, gate or record changes. No tour in 1.0.0 unless the first-session walk (AC-DAY-09) still fails after one round of fixes; then Stephen decides |
+| D-039 | **First-run panel and arrangement by role**: My work shows, per project, the person's roles in words with one sentence each and their next step; per role, the tabs and sections a role does not use on day one are collapsed behind one control on the same screen (U-25) | Derived from records the person may already read; nothing new is stored for it. Every address and every act stays reachable, one click away at most |
+| D-040 | **Turn notices**: every signed-in screen shows how many items wait on the person. With U-23 B, a content-free email also tells a person that something new waits on them, through the installation's own mail provider, off until the operator configures it | A notice never carries record content and never acts. A failed notice blocks nothing. Each person can turn email off. No push notification in the applications (D-037 unchanged) |
+| D-041 | **In-app help**: a help page reached from every signed-in screen holds the glossary, the journey picture (the nine stages and who acts at each) and what each role does. It is built from the same declarations the screens use, and ships in the release | No link to repository documents and no CyberSkill value (D-028). The role guides and the umlimator picture stay repository documents |
+| D-042 | **Practice**: a way to see the whole journey without doing real work (U-24) | With U-24 A, an example shown read-only that is never a record. Any seeded data never holds an approval, acceptance or other decision (D-018) |
+| D-043 | **Small teams**: where S names an approver or evidence reviewer and on a project's People tab, the screen states which roles must be different people and, for a team too small for them, that each gate then needs a recorded GOD override; a blocked gate names who can clear it (U-26) | States the rules of D-006 and the spec's evidence-reviewer separation; changes neither. The v0.3 non-goal "any change to the gates" stands |
+| D-044 | **Release names**: a release is named by the year and month it is published and a build number, written as three whole numbers `YEAR.MONTH.BUILD` with no leading zero (`2027.1.1`, read "2027 Jan build 1"). The build number counts up by one with every release of that module and never restarts (DEC-305) | The name says when and in which order, not whether a release needs action; every release's notes say that in their first line. The three-number form is what packaging tools accept and sort. Each module (the SDD application, the kit, the shells) has its own counter (DEC-302) |
+
+**Qualifying clauses appended (the v0.4 text stays):**
+
+- **D-035:** "semantic versions" reads as the release names of D-044, and the distribution text of §6 gains one
+  paragraph saying so. The support window of U-13 B, counted in minor versions, is restated by U-28. Tags stay with
+  the holder Stephen names (DEC-112).
+
+- **D-018:** the practice of D-042 loads no record into an installation as fact; an example is not a record, and no
+  approval, acceptance or other decision is seeded.
+- **D-029:** a mail provider for D-040's email is an optional third account of the customer, beside its Supabase and
+  Vercel projects. Its values (server or API address, credential, sender address) are asked for and verified like the
+  others, with no CyberSkill default and no default sender.
+- **D-033:** with email notices on, the recipient's address and a content-free message go to the installation's own
+  mail provider account. Nothing goes to CyberSkill, and no record content leaves the installation in a notice.
+- **D-037 and the non-goal "push notifications":** unchanged. The applications show D-040's in-app count as the browser
+  does; an email notice is not a push notification.
+- **§8 exclusions, one sentence:** under v0.5 a notice that something waits on a person is in scope; it carries no
+  record content and never decides or changes anything (D-040).
+- **AC-DIST-07:** with email notices on, the configured mail provider is the only host added to the capture; still no
+  CyberSkill host.
+
+## 3. Subsection for the merged text: "First-day use — v0.5 (D-038 to D-043)", in §3
+
+**H — DEC-301 (2026-11-27).** A new person of any role uses SDD from the first day by looking at the screen; a guided
+tour is the last resort.
+
+### Arrangement by role and first run (D-038, D-039)
+
+**Adds.**
+
+- My work opens with a first-run panel. For each of the person's projects it names their roles in words (member,
+  project approver, evidence reviewer, reviewer of the approver's work), one sentence per role taken from the glossary,
+  who holds the other roles, and the person's next step: the first item of their turn, or that nothing waits. For the
+  organization owner it lists the setup steps still open, each from records: people waiting for admission, no project
+  yet, a project without an approver or without an evidence reviewer. The panel is open while the person has no
+  recorded action in that project and collapsed after, never gone.
+- Per role, what a role does not use on day one is collapsed behind one "More" control on the same screen (U-25 A).
+  The starting table, P, for the plan to confirm against the walk:
+
+  | Role | Shown up front | Behind "More" |
+  |---|---|---|
+  | Member | My work; project Work; draft Write (and Discover when AI is on); package Plan, Work, Deliveries; revision; delivery | Capabilities and releases, Coverage, Records, package History; My workstation when no workstation profile is enabled in any of the person's projects |
+  | Project approver | Member's, plus People and settings, and the decision on revision and delivery | Capabilities and releases, Coverage |
+  | Evidence reviewer | Member's; on a delivery, the assessments first | as Member |
+  | Organization owner | Organization People and Projects | Organization AI and Maintenance, until a profile or a maintenance task exists |
+  | GOD holder | Unchanged: the override control stays in the detail where the gate is blocked | — |
+
+- During the stage "Approved, being built" the stage line and My work also say the latest handoff export (when, by
+  whom) and the latest progress report (status, by whom, when), or that no handoff was exported yet. Read from records
+  that exist today; the nine stages stay as they are.
+
+**Does not change.** Every address answers as before; every act can be taken by the same people; no permission,
+protected operation, record or stored value changes (spec REQ-UI-06 carried over). The stage function stays the one
+source of stage and next step (DEC-248).
+
+**Remains open.** The exact collapse per screen is plan work, checked by the first-session walk.
+
+### Turn notices (D-040)
+
+**Adds.**
+
+- The frame of every signed-in screen shows the number of items in the person's turn beside My work, and the browser
+  tab's title carries it, so a person who keeps the app open sees new work without reloading My work.
+- With U-23 B: a scheduled job sends one email to a person when the number of items in their turn has grown since the
+  last notice, at most once an hour. The message names the organization, says how many things wait, and links to My
+  work. It names no project, package, draft, delivery or person.
+- Email is off until the operator configures a mail provider with the installer; the installer verifies it with one
+  test message to an address the operator gives. Each person can turn email off for themselves on My work.
+- Each sent notice is recorded (recipient, time, count) for the operator's diagnosis; the record holds no content.
+
+**Does not change.** My work stays the place where work is found and opened; a notice never links past it. The
+operators' alert path stays as it is and carries no work items. D-033: no CyberSkill host.
+
+**Remains open.** SMTP (one new dependency) or one provider's HTTPS interface (no dependency, one provider) is a plan
+choice. The once-an-hour cadence is a proposal.
+
+### In-app help (D-041)
+
+**Adds.**
+
+- A "Help" link in the frame of every signed-in screen opens one help page with three parts: the glossary (every term
+  of the declared list with its sentence), the journey (the nine stages in order, who acts at each, as a plain stepper
+  drawn in HTML and CSS) and the roles (what each does and on which screens).
+- Each part is generated from the declarations the screens already use (`TERMS`, `STAGES`, `QUEUE_KINDS`,
+  `PRIMARY_ACTIONS`), so help cannot say something the screens do not.
+- The stage line on the package, revision and delivery screens links to the journey with the current stage marked.
+- A screen's first use of a glossary term links to its entry, which completes what spec REQ-UI-05 (1) already asks.
+
+**Does not change.** Screens stay in English (REQ-UI-05). The repository's role guides and journey picture stay where
+they are and are not shipped.
+
+**Remains open.** Whether help is also reachable signed out. Proposed: no, the sign-in screen keeps its one action
+(REQ-J01-07).
+
+### Practice (D-042)
+
+**Adds (U-24 A).** The help page's journey offers an example package: a fixed sample shown read-only at each of the
+nine stages, as each role would see it, every view marked "Example, not a record". It sends no request that writes,
+is in no table, export, archive or journal, and needs no other person.
+
+**Does not change.** D-018: nothing is loaded as fact. Real practice on a real installation stays possible as today,
+by S creating a project for it; its records are real and stay.
+
+### Small teams (D-043)
+
+**Adds.** Where S names a project's approver or evidence reviewer, and on the project's People tab, one statement:
+the evidence reviewer cannot be the approver, a contributor or the submitter; an approver's own content needs another
+member's review; with fewer people than that, each gate needs a recorded GOD override. A gate blocked by one of these
+rules says which rule and who can clear it, in plain words.
+
+**Does not change.** D-006, U-06 A, the spec's evidence-reviewer rules and the GOD integrity limits (D-026).
+
+## 4. Inputs for Stephen (§10)
+
+One question per reply; each has a recommendation.
+
+| ID | Question | Options (main trade-off) | Recommendation |
+|---|---|---|---|
+| U-23 | How does a person learn that something waits on them when the app is closed? | **A** In-app only: the count in the frame and the tab title. Nothing leaves the installation, no new account; a person still has to open the app. **B** A plus a content-free email through the installation's own mail provider, off until the operator configures it, at most hourly, each person can turn it off. Reaches people who are not looking; adds a third account, a secret, a scheduled job, a sent-notice record and the recipient's address at the provider. **C** A plus a post to a team chat webhook, like the operators' alerts. Cheapest outside channel; one channel for everyone, so it names people in front of members of other projects | **B**. If the round must shrink, A now and B in the next minor release. **Open** |
+| U-24 | How does a newcomer practise? | **A** A read-only example package in the help, shown at every stage as each role sees it. No record, no export, no other person needed; teaches by looking, not by doing. **B** A practice project S creates in the installation, marked on every screen. Teaches by doing; its decisions are real, immutable records in the journal, exports and archives forever, and it needs the same separate people as real work. **C** Practice in a separate preview installation (D-017). Real flows, isolated; each customer runs a second installation | **A**. **Open** |
+| U-25 | What happens to tabs and sections a role does not use on day one? | **A** Collapse them behind one "More" control on the same screen; every address and act stays one click away. **B** Hide them by role, reachable only by address. Cleanest screen; a person who gains a role must know where to look, and it comes close to removing a capability. **C** Hide nothing; rely on the first-run panel and help. Least work; the screens stay as complex as they are | **A**. **Open** |
+| U-26 | What does SDD do for a team too small for the separate roles? | **A** Say it: state the rules where roles are named and on the People tab, and name who clears a blocked gate. No rule changes; a one- or two-person team still records a GOD override at each gate. **B** Relax the evidence-reviewer rule on projects S marks as small, letting the approver assess. Fewer overrides; changes DEC-068 and a Gate 2 condition, which v0.3's non-goals keep out of 1.0, so it needs its own decision and clause | **A**. **Open** |
+| U-27 | Who does the first-session walk that decides "usable by looking"? | **A** People new to SDD, one per role (member, project approver, evidence reviewer, and an organization owner on a fresh installation), each given a sign-in and one sentence of task, no guides, observed. Real evidence; needs three or four people for about an hour each. **B** Stephen and Demo walk as if new. Easy to arrange; they know the product, so it proves little. **C** The automated walks only. Repeatable; a script already knows where to click | **A**, with the automated walks kept as the regression check (AC-DAY-08). **Open** |
+| U-28 | What is supported, now that there are no minor versions? | **A** Fixes ship only in the newest build; a customer on any build of the last two months gets support and is asked to upgrade for a fix. One line of releases and no back-porting; a customer must upgrade to get a security fix. **B** The newest build of each of the last two months gets security fixes. Closest to U-13 B; needs a second line of releases, which a build number that only counts up cannot name cleanly. **C** The latest build only. Simplest; a customer one build behind is unsupported | **A**. **Open** |
+
+## 5. Proposals of this draft (P), Stephen's to change before acceptance
+
+1. Content-free notices: no title or text of any record in a message (D-040).
+2. Help, the first-run panel and the example are generated from the existing declarations, not written as separate
+   text, so they cannot drift from the screens (D-041; DEC-248).
+3. No new stored state for "first run": the panel follows from whether the person has a recorded action in the project.
+   Nothing is kept on a device, which keeps AC-APP-03.
+4. The design system's CSS for alert, empty state and stepper, with native `details` for collapse; no new dependency
+   for the screens, no React components of the design system and their peer dependencies.
+5. No guided tour or coach marks in 1.0.0; the design system has none, and DEC-301 makes it the last resort (D-038).
+6. Help is for signed-in people only.
+7. Stage and nine stages unchanged; the "being built" stage only gains the latest handoff and progress (§3).
+8. The small-team statement is text and a clearer refusal, not a new mode (D-043, if U-26 A).
+9. Lows of the last UX walk that this round closes, because it touches the same screens (PRG-2227,
+   `ux01-walk-lows`): "Save stays primary after the first save" (the primary action names the next step),
+   "queue tie" (which tied item is first in the turn), "stage before the delivery review" (the stage line), and "S
+   designates" (a role named by its letter, held on screen by DEC-296 until the December review; this round takes it
+   only if Stephen lets the pinned tests change). Not taken: "policy prefill v0.7" and the spacing nits.
+10. D-044 covers the releases of the SDD application, the kit and the application shells (their shown version;
+    Apple's build field takes the build number). The design system `@cyberskill/design` keeps its own semantic
+    versions: other code depends on it by version range, where the major number does real work.
+11. "1.0.0" stays in the records and the approved subject as the name of the milestone (DEC-220); the release that
+    reaches it is published under its D-044 name. Existing tags are not renamed; the new names sort above all of them.
+12. A release candidate is `YEAR.MONTH.BUILD-candidate.N`, as today (DEC-247). The name is set when the first
+    candidate is built and does not change if the release is published in a later month.
+13. Each module's counter starts at 1.
+
+## 6. Criteria (§9): first-day criteria — v0.5 (proposed, P)
+
+Prefixed `AC-DAY-` so they do not collide with earlier numbers.
+
+| ID | Criterion |
+|---|---|
+| AC-DAY-01 | For each role combination (member only; approver; evidence reviewer; reviewer of the approver's work; organization owner who is in no project; GOD holder), a newly admitted synthetic person's My work names their roles in each project in words, one sentence per role, who holds the other roles, and their next step or that nothing waits, with no screen change. The organization owner of a fresh installation sees the open setup steps. A failed read is said, never shown as no role |
+| AC-DAY-02 | Every signed-in screen links to help in one click. Help lists every term of the declared glossary, every declared stage with its actor, and every role. A term or stage added to the declarations appears in help with no other edit (a test adds one) |
+| AC-DAY-03 | Every signed-in screen shows the number of items in the person's turn; it matches My work's "your turn" group |
+| AC-DAY-04 | With U-23 B: when an item enters a person's turn, one email reaches the configured test mailbox within the stated cadence, and none is sent when the count does not grow. A scan of every sent message finds no project, package, draft, delivery or person name. A person who turned email off gets none. With the provider unreachable, every act still succeeds and the operator sees the failure. With no provider configured, nothing is sent and nothing fails |
+| AC-DAY-05 | The set of requests the screens can send and every address answer the same for members, non-members and signed-out persons as before the round, except the requests the round adds (help, notice settings). Every act of every role is reached in the walks through "More" in at most one extra click. The per-role table of what is shown up front is declared once and checked |
+| AC-DAY-06 | With U-24 A: the example shows all nine stages, each view marked as an example; walking it sends no request that writes (request log), and no table, export, archive or journal entry holds it |
+| AC-DAY-07 | Between Gate 1 and the first delivery, the stage line and My work show the latest handoff export and progress report, or that there is none |
+| AC-DAY-08 | Automated first-session walks, each synthetic person starting on My work, no guide: a member reaches a new draft's editor in at most two screen changes; an evidence reviewer reaches the first open assessment in one; an approver reaches a waiting decision in one (as AC-72); the organization owner of a fresh installation admits the first waiting person in one and has a project with an approver and an evidence reviewer within four more. The structure and wording checks (AC-68, AC-70) pass on every new screen and state, help included |
+| AC-DAY-09 | With U-27 A: each person new to SDD completes their role's first act, given only a sign-in and one sentence, without the guides and without asking. Each walk is recorded (person's role, steps, where they stopped). Any failure is fixed and walked again before Gate 2; a second failure goes to Stephen with the tour question (D-038) |
+| AC-DAY-10 | On a project with fewer people than the separate roles need, the People tab states the rules, and a gate blocked by one of them names the rule and who can clear it in plain words |
+| AC-VER-01 | Every release of the SDD application, the kit and the shells carries a name of the form `YEAR.MONTH.BUILD`; the release tools refuse a leading zero, a month outside 1 to 12, and a build number that is not exactly one above that module's previous release |
+| AC-VER-02 | The notes of every release begin with one line saying whether the operator must act before or after upgrading, and why |
+
+## 7. Risks (§11)
+
+| ID | Risk | Mitigation | Residual |
+|---|---|---|---|
+| R-22 | Notices become noise and are ignored or filtered as spam | Only when the turn grows, at most hourly, content-free, per-person off switch (D-040) | Deliverability depends on the customer's provider and sender domain settings |
+| R-23 | A mail provider is one more account, secret and data recipient per installation | Optional, off by default, verified by the installer, recipient address and count only (D-029, D-033 clauses) | The provider sees who uses SDD and when |
+| R-24 | An example or practice data is mistaken for real work | Example is read-only, marked on every view, never a record (U-24 A) | With U-24 B instead, practice records stay in history and exports for good |
+| R-25 | Collapsing hides what a person needs | One "More" control, one click; the walks measure it (AC-DAY-05, AC-DAY-08, AC-DAY-09) | A rare act takes one click more |
+| R-26 | The round delays 1.0.0 | Bounded to D-038 to D-043; no tour; email can move to the next minor release (U-23) | Calendar risk, Stephen's |
+| R-27 | Small teams keep needing an override at every gate, and overrides become routine | Stated before a person is blocked (D-043) | The rule itself is unchanged under U-26 A; relaxing it is a later decision |
+| R-28 | Help says something the screens do not | Generated from the screens' own declarations; wording check (AC-DAY-02, AC-DAY-08) | Sentences in the declarations can still be unclear; the human walk is the check |
+| R-29 | A customer cannot tell from a release's name whether upgrading needs action | The first line of every release's notes says so (AC-VER-02); upgrades stay forward-only and guarded (D-030) | A reader who skips the notes learns it from the installer's checks |
+
+## 8. Not changed
+
+The two gates, D-006 and U-06 A, the evidence-reviewer rules, the GOD role and its integrity limits (D-026), the
+permission matrix, every record and stored value, Spec-as-Source staging, distribution (D-027 to D-034, and D-035 except its clause above), sign-in
+(D-015), member keys (D-036), the applications as shells with no push notifications (D-037), D-033's "nothing to
+CyberSkill", and the non-goal "any change to the gates, GOD integrity limits, Spec-as-Source staging or the kit-only
+path". The last UX round's results stand (DEC-291, DEC-297, DEC-298).
+
+## 9. Remains open, and after acceptance
+
+1. Stephen answers U-23 to U-28, one per reply. Then the merged text `baseline-v0.5.md` is made and accepted by a
+   statement naming its SHA-256.
+2. Plan choices: SMTP or one provider's interface (if U-23 B); the exact collapse per screen; the notice cadence.
+3. A specification, plan and task revision stating D-038 to D-044, AC-DAY-01 to AC-DAY-10 and AC-VER-01 and -02, after revision v0.22
+   (DEC-301), then its Gate 1. Nothing here authorizes implementation.
+4. With U-27 A, Stephen names the people for the first-session walk before that revision's Gate 2.
+5. For D-044 that revision also restates the specification's version sentences (REQ-DIST-06, REQ-DIST-10), and its
+   tasks change the release tools and their tests and the version wording in the licence drafts under `docs/legal`.
