@@ -14,3 +14,22 @@ You are an admitted user assigned to a project. You see and edit only projects y
 - **Exports** — the task bundle on the approved revision, the handoff for a coding agent on the package's Work tab, the complete project archive on the project's Records tab (the project approver's).
 
 **What you record in the repository** (when you work there): progress rows in `sdd/records/progress.md`, never decisions; see [agent.md](agent.md) for the row conventions.
+
+## My AI keys
+
+Where the organization owner allows it for a cloud AI profile, you may use your own provider key for your requests on that
+profile: open **My AI keys** in the frame (it appears only while at least one enabled profile allows member keys). For each such
+profile, type your key into the password field and press "Save key"; the field is cleared and the key is never shown again, to
+you or anyone: the screen shows only that a key exists, its profile, its provider, its state and when you saved it, and your own
+history of saves and removals. "Replace key" puts a new one in its place for the requests you send from then on; "Remove key"
+deletes it.
+
+- **Who pays.** Requests on your own key are paid by you, under your provider account's own settings for training and
+  retention, which the organization does not check; they do not count against the shared allowance. Without your own key, your
+  requests on that profile use the organization's key, if it has one.
+- **A key the provider refuses** is marked "not accepted by the provider"; your requests on it are refused until you replace or
+  remove it. The organization's key is never used in its place.
+- **Removal by others.** Your keys are removed if the organization owner withdraws member keys for the profile, removes your key
+  (for example after a suspected compromise), or ends your admission; your history says which. A key never moves to another
+  person or profile, and nobody can read it back.
+

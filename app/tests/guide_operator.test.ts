@@ -64,7 +64,8 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
   });
   it("every setting it names is a configuration value or a hosting variable, and every configuration value is in it", () => {
     const known = new Set([...FIELDS.map((f) => f.name), ...ENV, ...REFUSED, ...VERCEL_ADDED]);
-    expect([...new Set(backticked)].filter((n) => !known.has(n))).toEqual([]);
+    // the key-encryption keys are a family, V<n> for each version (installer/config.mjs KEK_VERSION, T-KEYS01-01)
+    expect([...new Set(backticked)].filter((n) => !known.has(n) && !/^PROVIDER_KEY_ENCRYPTION_KEY_V[1-9][0-9]*$/.test(n))).toEqual([]);
     expect(FIELDS.map((f) => f.name).filter((n) => !backticked.includes(n))).toEqual([]);
   });
   it("names every ambient variable the installer refuses by name, and the PG prefix", () => {
@@ -81,3 +82,26 @@ describe("the operator guide names what exists (REQ-DIST-13)", () => {
     for (const s of ["Key rotation", "Sign-in settings", "Hosting access", "Row-level security by default"]) expect(guide).toContain(`**${s}.**`);
   });
 });
+
+// T-KEYS01-08 (REQ-KEY-08, REQ-DIST-13 guide part): the guides name AI keys only by the screens, controls and commands that exist.
+describe("the guides' AI keys parts name what exists (T-KEYS01-08)", () => {
+  const docs = (f: string) => readFileSync(join(APP, "..", "docs", "guide", f), "utf8");
+  const code = (p: string) => readFileSync(join(APP, "src", "app", p), "utf8");
+  it("the operator guide covers the configuration value, rotation, a lost key or a restore, cloud profiles and member keys", () => {
+    for (const s of ["`PROVIDER_KEY_ENCRYPTION_KEY_V1`", "`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`", "node installer/cli.mjs keys rotate", "keys reset --cause kek_unavailable",
+      "keys reset --cause restored", "Organization → AI → AI keys", "Anthropic's Messages API", "the organization does not check the training and"]) expect(guide).toContain(s);
+  });
+  it("each control the organization owner's guide names for keys and admission is on the administration screen", () => {
+    const g = docs("org-admin.md"), admin = code("admin/AdminActions.tsx") + code("admin/page.tsx");
+    for (const c of ["Save key", "Replace key", "Remove key", "Allow member keys for", "Withdraw member keys for", "Remove the key of", "End admission of", "AI keys"]) {
+      expect(g, c).toContain(c); expect(admin, c).toContain(c);
+    }
+  });
+  it("the member guide's My AI keys screen and its controls exist, and the frame links it", () => {
+    const g = docs("member.md"), keys = code("keys/page.tsx") + code("keys/KeyActions.tsx");
+    for (const c of ["Save key", "Replace key", "Remove key"]) { expect(g, c).toContain(c); expect(keys, c).toContain(c); }
+    expect(g).toContain("My AI keys");
+    expect(readFileSync(join(APP, "src", "ui", "Shell.tsx"), "utf8")).toContain("My AI keys");
+  });
+});
+

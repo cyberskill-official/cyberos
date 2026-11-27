@@ -433,6 +433,48 @@ conditions to check with the provider: it must not train on your inputs or outpu
 ordinary operation. CyberSkill cannot verify your provider contract; the administrator confirms the conditions, and the
 confirmation is recorded with the profile.
 
+**Cloud profiles and AI keys.** A profile is local (a member's paired workstation runs the model) or cloud: the application's
+server sends the request to the provider's own endpoint, with a provider key. The administrator adds a cloud profile under
+Organization → AI → AI profiles with its evaluation record, its adapter (Anthropic's Messages API is the one this release ships),
+the HTTPS endpoint on that provider's host and the model; it starts disabled, and enabling it shows the conditions above first.
+An endpoint that is not HTTPS or not on the adapter's host is refused. Each cloud profile draws its key from the organization's
+key, which only the administrator saves, replaces or removes under Organization → AI → AI keys, or, where the administrator
+allows it for that profile, from a member's own key, which each member saves on their own screen, My AI keys. Before allowing
+member keys the administrator reads and confirms the statement shown there: the organization does not check the training and
+retention settings of members' own provider accounts. Requests on the organization's key count against the shared allowance;
+requests on a member's key are paid by that member and reserve nothing. A request never moves to another key, member or profile.
+A saved key is never shown again, to anyone: the screens show only that it exists, its provider, its state and when it was saved.
+
+**The key-encryption key.** Saved keys are stored encrypted on the server under a key-encryption key that lives only in Vercel
+(section 2 step 5): `PROVIDER_KEY_ENCRYPTION_KEY_V1`, 32 random bytes in base64 (`openssl rand -base64 32`, Type Secret), and
+`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=1`. Set them only when your organization will save AI keys; without them the application
+serves as before and every key action answers that keys are unavailable. The values are optional in the configuration file
+(section 3) too: the installer checks each one's length when present, never prints it and leaves it out of every report. Keep
+the value in your password manager; never paste it into a ticket, a chat or a pull request.
+
+**Rotating it.** Add `PROVIDER_KEY_ENCRYPTION_KEY_V2` in Vercel and in your configuration file, set
+`PROVIDER_KEY_ENCRYPTION_KEY_CURRENT=2` in both, redeploy, then re-encrypt every saved key under version 2 in one transaction:
+
+```sh
+node installer/cli.mjs keys rotate --config install.env
+```
+
+It prints how many keys it re-encrypted. A key whose version is not configured, or that does not decrypt, stops it with nothing
+changed and names the key by its profile and saved time. Afterwards remove `PROVIDER_KEY_ENCRYPTION_KEY_V1` from Vercel and the
+file.
+
+**A lost key-encryption key, or a restore.** If a version still in use is lost, the keys under it cannot be read: requests that
+would use them end with "key unavailable" and the application never deletes a key on its own. Remove them all, recorded with
+the cause, then ask the administrator and the members to save their keys again:
+
+```sh
+node installer/cli.mjs keys reset --cause kek_unavailable --config install.env
+```
+
+An export and a backup leave the key table out, so a restore from one brings back no key (section 7); after a restore from a
+Supabase platform backup, run `keys reset --cause restored` as section 7 says. Records are unaffected either way. In CyberSkill's
+own installation no cloud profile is enabled and no member keys are allowed until a constitution revision allows them.
+
 ## 10. Security settings on your side
 
 The installer checks the database part of the security baseline after every install and upgrade: verified TLS, row-level
