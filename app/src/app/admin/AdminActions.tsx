@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, rid } from "@/ui/api";
 import { useAction } from "@/ui/announce";
 import { selectedDraft } from "@/ui/outcomes";
+import { ADAPTER_NAMES, ADAPTERS, type AdapterName } from "@/domain/providers/registry";
 
 export type AdminUser = { user_id: string; email: string; admitted_at: string; is_god: boolean; is_org_admin: boolean };
 
@@ -198,20 +199,28 @@ export function RecoveryImportForm({ projects, users }: { projects: Array<{ proj
 }
 
 /** S adds a catalog entry with its evaluation record (T-PLAN03-09; REQ-AI-03, REQ-AI-04, AC-06; 0100). The entry starts disabled;
- *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. */
+ *  the server refuses one without the report path, its SHA-256 and the evaluation date, and the refusal is shown. A cloud entry
+ *  (REQ-KEY-11, T-KEYS01-04) names an adapter of the registry and its HTTPS endpoint on that adapter's host, checked by the server. */
 export function AddProfileForm() {
   const { run, region, busy } = useAdminAction();
-  const empty = { name: "", runtime: "lmstudio", modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
+  const empty = { name: "", routeClass: "local", runtime: "lmstudio", adapter: ADAPTER_NAMES[0] as string, endpoint: ADAPTERS[ADAPTER_NAMES[0]].defaultEndpoint,
+    modelId: "", modelDigest: "", tier: "T2", evaluationRef: "", evaluationSha256: "", evaluatedAt: "" };
   const [f, setF] = useState(empty);
   const field = (k: keyof typeof empty, label: string, extra: Record<string, unknown> = {}) =>
     <label>{label} <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} /></label>;
-  const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt;
+  const cloud = f.routeClass === "cloud";
+  const ready = f.name.trim() && f.modelId.trim() && f.evaluationRef.trim() && /^[0-9a-f]{64}$/.test(f.evaluationSha256) && f.evaluatedAt && (!cloud || f.endpoint.trim());
   return (
-    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { ...f, routeClass: "local",
+    <form aria-label="Add a catalog profile" onSubmit={(e) => { e.preventDefault(); void run(api("/api/v1/admin/profiles", { name: f.name, routeClass: f.routeClass,
+      ...(cloud ? { adapter: f.adapter, endpoint: f.endpoint.trim() } : { runtime: f.runtime }), modelId: f.modelId, evaluationRef: f.evaluationRef, evaluationSha256: f.evaluationSha256,
       modelDigest: f.modelDigest || null, tier: f.tier || null, evaluatedAt: `${f.evaluatedAt}T00:00:00Z`, requestId: rid() }), `Profile ${f.name} added to the catalog, not enabled.`)
       .then((r) => { if (r?.ok) setF(empty); }); }}>
       <p>{field("name", "Name")}{" "}
-        <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>{" "}
+        <label>Route <select value={f.routeClass} onChange={(e) => setF({ ...f, routeClass: e.target.value })}><option value="local">Workstation (local)</option><option value="cloud">Cloud provider</option></select></label>{" "}
+        {cloud ? <><label>Adapter <select value={f.adapter} onChange={(e) => setF({ ...f, adapter: e.target.value, endpoint: ADAPTERS[e.target.value as AdapterName]?.defaultEndpoint ?? "" })}>
+            {ADAPTER_NAMES.map((a) => <option key={a} value={a}>{ADAPTERS[a].label}</option>)}</select></label>{" "}
+            {field("endpoint", `Endpoint (https://${ADAPTERS[f.adapter as AdapterName]?.host ?? ""}/…)`, { size: 40, type: "url" })}</>
+          : <label>Runtime <select value={f.runtime} onChange={(e) => setF({ ...f, runtime: e.target.value })}><option value="lmstudio">LM Studio</option><option value="ollama">Ollama</option></select></label>}{" "}
         {field("modelId", "Model id")}{" "}{field("modelDigest", "Model fingerprint")}{" "}{field("tier", "Assurance tier", { size: 4 })}</p>
       <p>{field("evaluationRef", "Evaluation report path", { size: 50 })}{" "}{field("evaluationSha256", "Report SHA-256", { size: 64, pattern: "[0-9a-f]{64}" })}{" "}
         {field("evaluatedAt", "Evaluation date", { type: "date" })}</p>

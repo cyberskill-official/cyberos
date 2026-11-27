@@ -1,6 +1,8 @@
 // POST /api/v1/admin/profiles {name, runtime, routeClass, modelId, modelDigest?, tier?, evaluationRef, evaluationSha256, evaluatedAt, requestId}
-// — S adds a catalog entry with its evaluation record; it starts disabled (T-PLAN03-09; REQ-AI-03, AC-06; 0100). 201 · 403 unless S ·
-// 409 name taken · 422 bad body or no evaluation record.
+// — S adds a catalog entry with its evaluation record; it starts disabled (T-PLAN03-09; REQ-AI-03, AC-06; 0100). A cloud entry
+// (T-KEYS01-04; REQ-KEY-11, AC-75; 0114) sends routeClass "cloud", adapter (a name of the registry, src/domain/providers) and
+// endpoint (https:// on the adapter's host) in place of runtime. 201 · 403 unless S · 409 name taken · 422 bad body, no evaluation
+// record, or a cloud entry's adapter_unknown, endpoint_not_https or endpoint_wrong_host (the code leads the message).
 import { NextResponse } from "next/server";
 import { transitionClient } from "@/db/server";
 import { requireUuid } from "@/domain/membership";

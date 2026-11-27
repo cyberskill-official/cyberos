@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DomainError, fromPostgres } from "./errors";
 import { REQUEST_KEY_REFUSALS } from "./keys";
+import { ADAPTER_NAMES, adapterOf, cloudEndpointIssue } from "./providers/registry";
 
 async function call<T>(db: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await db.rpc(fn, args);
@@ -75,16 +76,22 @@ export async function setProfileEnabled(db: SupabaseClient, a: { profileId: stri
 
 const text = (v: unknown, name: string) => { if (typeof v !== "string" || !v.trim()) throw new DomainError("UNPROCESSABLE", `${name} must be a non-empty string`); return v; };
 const optText = (v: unknown, name: string) => (v === undefined || v === null ? null : text(v, name));
-/** S adds a catalog entry with its evaluation record (0100; REQ-AI-03, REQ-AI-04, AC-06); it starts disabled. */
+/** S adds a catalog entry with its evaluation record (0100; REQ-AI-03, REQ-AI-04, AC-06); it starts disabled. A cloud entry
+ *  (routeClass "cloud"; REQ-KEY-11, 0114) names an adapter of the registry and an HTTPS endpoint on that adapter's host, and its
+ *  runtime is cloud:<adapter>; a wrong one is refused here with its code (CLOUD_PROFILE_REFUSALS), and again by the database. */
 export async function addCatalogProfile(db: SupabaseClient, b: Record<string, unknown>, actorId: string, requestId: string) {
   if (typeof b.evaluationSha256 !== "string" || !/^[0-9a-f]{64}$/.test(b.evaluationSha256)) throw new DomainError("UNPROCESSABLE", "evaluationSha256 must be a SHA-256 in hex");
   // A real calendar date in UTC (2026-02-30 and bare numbers are refused here, not by the database as a 500)
   const at = typeof b.evaluatedAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(b.evaluatedAt) ? new Date(b.evaluatedAt) : null;
   if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== (b.evaluatedAt as string).slice(0, 10)) throw new DomainError("UNPROCESSABLE", "evaluatedAt must be a UTC date-time such as 2026-11-03T00:00:00Z");
+  const cloud = b.routeClass === "cloud";
+  const issue = cloud ? cloudEndpointIssue(b.adapter, b.endpoint) : null;
+  if (issue) throw new DomainError("UNPROCESSABLE", `${issue}: ${issue === "adapter_unknown" ? `adapter must be one of ${ADAPTER_NAMES.join(", ")}` : `the endpoint must be https://${adapterOf(b.adapter)!.host}/…`}`);
   return call<{ status: "added"; profile_id: string; enabled: false }>(db, "add_catalog_profile", {
-    p_name: text(b.name, "name"), p_runtime: text(b.runtime, "runtime"), p_route_class: text(b.routeClass, "routeClass"), p_model_id: text(b.modelId, "modelId"),
+    p_name: text(b.name, "name"), p_runtime: cloud ? `cloud:${b.adapter as string}` : text(b.runtime, "runtime"), p_route_class: text(b.routeClass, "routeClass"), p_model_id: text(b.modelId, "modelId"),
     p_model_digest: optText(b.modelDigest, "modelDigest"), p_tier: optText(b.tier, "tier"), p_evaluation_ref: text(b.evaluationRef, "evaluationRef"),
-    p_evaluation_sha256: b.evaluationSha256, p_evaluated_at: b.evaluatedAt, p_actor: actorId, p_request_id: requestId });
+    p_evaluation_sha256: b.evaluationSha256, p_evaluated_at: b.evaluatedAt, ...(cloud ? { p_adapter: b.adapter, p_endpoint: b.endpoint } : {}),
+    p_actor: actorId, p_request_id: requestId });
 }
 /** The approver selects or deselects an enabled profile for the project, optionally as its default (0100; U-04, AC-06). */
 export async function selectProjectProfile(db: SupabaseClient, a: { projectId: string; profileId: string; selected: unknown; isDefault: unknown; actorId: string; requestId: string }) {
