@@ -2,7 +2,7 @@
 id: REV-SDD-023
 title: Revision v0.23 — change manifest (first-day use, release names, review rules by team size; baseline v0.5; draft)
 date: 2026-11-28
-status: draft before Stephen's answers to Q1 to Q5; not a package candidate; not reviewed; not approved
+status: draft 2 before Stephen's answers to Q1 to Q7; independent review of draft 1 (56c2a2e6) answered (§13); not a package candidate; not approved
 derives_from: DEC-301, DEC-305, DEC-308, DEC-309, DEC-310, DEC-313 (baseline v0.5, docs/product/baseline-v0.5.md; readable deltas docs/product/baseline-v0.5-draft.md); open items baseline-v05-first-day (DEC-301), records-stale-2026-11 (PRG-2239)
 owner: Stephen Cheng (answers, constitution adoption, Gate 1); Claude (analyst, draft)
 branch: rev/v0.23-2026-11-27 (local only)
@@ -23,13 +23,13 @@ approved sentences that still call the release-key custody open now cite DEC-225
 
 | File | Change | Source |
 |---|---|---|
-| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; four rows added (S's removal, independent review, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; four rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-83; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; drafted on Q1 to Q5 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
+| `sdd/specs/sdd-first-gui/spec.md` | version 0.15; derives from baseline v0.5 (extending v0.4, v0.3, v0.2); constitution line names v0.10 as proposed, v0.9 governing until adopted; custody tag baseline-v0.5-accepted (to follow). §1 REQ-SCOPE-07. §2 appended sentences on actors RV and E; appended notes on the matrix rows for member removal, exact-subject review, Gate 1, assessment and Gate 2; five rows added (S's removal, independent review, review bundle, the setting, one's own email notices). Appended sentences on REQ-ACC-07, REQ-J01-02, REQ-J01-05, REQ-J05-03, REQ-J05-08, REQ-J05-09. §4 one row. §5 four rows. §6 appended text on the Gate 1, assess and Gate 2 rows; five rows added. §13 four rows; REQ-UI-03 (1) names the count and Help; REQ-UI-04 gains Help and Example; REQ-UI-05 (5) and REQ-UI-06 one sentence each. §15 appended sentences on AC-03, AC-10, AC-41, AC-61, AC-DIST-04 and AC-DIST-07 (the last two the baseline's own); AC-77 to AC-84; a block with AC-DAY-01 to 10, AC-TEAM-01 to 06 and AC-VER-01 and 02 in the baseline's text. §16 three paragraphs (decided; drafted on Q1 to Q5 and by the analyst) and one sentence on the U-11 paragraph. §17 one row. §18 appended sentences on REQ-DIST-04 (key custody), REQ-DIST-05, -06, -08, -10, -12; REQ-APP-06 one sentence. New §21 REQ-DAY-01…12, §22 REQ-VER-01…05, §23 REQ-TEAM-01…11 | D-038 to D-045 and the clauses; DEC-301, DEC-305, DEC-308, DEC-309, DEC-313; DEC-225, DEC-242 |
 | `sdd/plan/plan.md` | version 0.20 (derives from spec v0.15 and baseline v0.5; constitution v0.10 proposed). §2 three rows (ADR-012, ADR-013, ADR-009/011 qualified). §6 rows DAY-01 to DAY-10, TEAM-01 to TEAM-06, VER-01, VER-02, 77 to 83 and their note, and a reading of row DIST-04. §12 two sentences restated (key custody). New §19 (first-day), §20 (release names), §21 (team size): what each adds, what exists, mechanism, order, state rule, environments and what needs Stephen, residual risks R-22 to R-33 and the plan's own R-34, R-35 | D-038 to D-045; DEC-248; DEC-225, DEC-242 |
 | `sdd/plan/adr/ADR-012-turn-notices.md` | new, proposed: one count, the setting, when a notice is sent, the content-free template, SMTP (drafted on Q1) and the installer's verification, the sent-notice record, no effect on acts | D-040; R-22, R-23 |
 | `sdd/plan/adr/ADR-013-team-size-review-rules.md` | new, proposed: the case function and its locks, Gate 1, assessments and proofs, Gate 2, the independent-review record, the label and journal format v3, exports, the setting, removal, statements and codes | D-045, D-043; R-27, R-30 to R-33 |
 | `sdd/plan/adr/ADR-009-self-hosted-distribution.md` | Decision 6 one appended sentence (release names and support); Context and Open, one clause each (key custody decided) | D-044, D-035 clause; DEC-225, DEC-242 |
 | `sdd/plan/adr/ADR-011-application-shells.md` | point 7 one clause (`apps-v<YEAR.MONTH.BUILD>`, build number `BUILD.N`) | D-044 |
-| `sdd/tasks/tasks.md` | version 0.20 (derives from spec v0.15, plan v0.20, baseline v0.5). §1 row "v0.23 package". T-DIST01-12 two clauses (custody decided); T-APPS01-03 one clause (tag form). New §29 SDD-DAY-01 (T-DAY01-01 to -13), §30 SDD-VER-01 (T-VER01-01 to -05), §31 SDD-TEAM-01 (T-TEAM01-01 to -09) | D-038 to D-045 |
+| `sdd/tasks/tasks.md` | version 0.20 (derives from spec v0.15, plan v0.20, baseline v0.5). §1 row "v0.23 package". T-DIST01-12 two clauses (custody decided); T-APPS01-03 one clause (tag form). New §29 SDD-DAY-01 (T-DAY01-01 to -13), §30 SDD-VER-01 (T-VER01-01 to -05), §31 SDD-TEAM-01 (T-TEAM01-01 to -10) | D-038 to D-045 |
 | `sdd/constitution.md` | version 0.10, derives from baseline v0.5 for the restated clauses. C-06 and C-07 one sentence each (the D-014 and D-013 clauses); C-11 and C-12 restated by appended sentences to D-045; C-34, C-35, C-36, C-40 one clause or sentence each; C-32 a paragraph on how one-person mode and the product's rule relate (drafted on Q4); traceability rows. **Adopted only by Stephen's decision (C-31)** | D-045, D-006, D-013, D-014 clauses; DEC-283, DEC-285, DEC-308, DEC-313 |
 
 Not changed: `sdd/plan/architecture.md`, ADR-001 to ADR-008, ADR-010, the baselines, `docs/**`, `app/**`, `sdd/tools/**`,
@@ -62,7 +62,7 @@ and every requirement, criterion, plan row and task not named above.
 | D-045 when decided; proposals 15, 22 | REQ-TEAM-02 | ADR-013 points 1, 3 | T-TEAM01-03, -04 |
 | D-045 table, Gate 1 and Gate 2; D-006 and U-06 A clauses; §4 Gate 1, Gate 2 clauses; AC-10 clause | REQ-TEAM-03, REQ-J05-03, REQ-J05-09, §2 RV, §6 rows, AC-10 | ADR-013 points 2, 4 | T-TEAM01-03, -04 |
 | D-045 assessments and proofs; §4 generated-scope clause; proposals 16, 17 | REQ-TEAM-04, REQ-ACC-07, REQ-J01-05, REQ-J05-08, §2 E, AC-41, AC-61 | ADR-013 point 3 | T-TEAM01-04 |
-| D-045 independent review; proposals 18 (confirmed), 19; D-013 and §3 roles clauses | REQ-TEAM-05, §2 matrix row | ADR-013 point 5 | T-TEAM01-02 |
+| D-045 independent review; proposals 18 (confirmed), 19; D-013 and §3 roles clauses | REQ-TEAM-05, §2 matrix rows (review, review bundle), AC-81, AC-84 | ADR-013 points 5, 7 | T-TEAM01-02, -10 (review bundle, drafted on Q7) |
 | D-045 label; proposal 20 | REQ-TEAM-06 | ADR-013 points 6, 7 | T-TEAM01-03, -04, -06 |
 | D-045 setting; proposal 21 | REQ-TEAM-07, §2 matrix row | ADR-013 point 8 | T-TEAM01-01 |
 | D-014, J-01, AC-03 clauses; proposal 23 (confirmed) | REQ-TEAM-08, REQ-J01-02, §2 matrix rows, AC-03 | ADR-013 point 9 | T-TEAM01-05 |
@@ -101,7 +101,7 @@ Additive except these sentences, each appended to the text it qualifies, as base
 
 ## 4. Questions for Stephen
 
-Each changes the package before Gate 1; the text is drafted on the recommendation and marked "drafted on Qn".
+Each changes the package before Gate 1; the text is drafted on the recommendation and marked "drafted on Qn". Q6 and Q7 were added after the independent review of draft 1 (§13).
 
 **Q1. Which mail path do email notices use?** The baseline leaves it to the plan (D-040 "Remains open"); it is asked because
 it fixes what every customer must have.
@@ -148,6 +148,26 @@ only if you let those tests change. This round rewrites the designation screen (
 - **B** No: the words stay until the December review.
 - **Recommendation: A.** Depends on it: REQ-DAY-10, AC-83, T-DAY01-09.
 
+**Q6. In the two-person case, what does "the other person is not a current member" block?** Baseline §4 says that if
+the counted person who is not the approver "is not a current member … the gate is blocked"; it does not say what happens to
+a review or assessment that person already recorded. Raised by the independent review (M8).
+- **A** An act recorded while that person was a member counts after they leave; the gate is blocked only when an act of
+  theirs (the required review, or assessments with no current designation) is still missing. Nothing already done is
+  undone; a person can leave once their part is recorded.
+- **B** The text read literally: the gate is blocked whenever the other counted person is not a current member, until they
+  return or a GOD override stands in. Strictest; a departure after the work was reviewed still blocks the gate.
+- **Recommendation: A.** Depends on it: REQ-TEAM-03, ADR-013 points 2 and 4, plan row TEAM-02, T-TEAM01-03, -04.
+
+**Q7. What does the outside independent reviewer receive?** The baseline says the person's own export, "the task bundle";
+`export_task_bundle` serves only an approved revision, and the complete project archive (draft 1's text) holds far more
+than the subject. Raised by the coordinator's ruling on the review.
+- **A** A narrow *review bundle* of the exact subject only: before Gate 1 the revision in any status with its digest; before
+  Gate 2 the delivery version with its declarations, declared evidence list and digest; exported only by the approver of a
+  one-person package. Gives the reviewer the subject and nothing else; one more task (T-TEAM01-10) and a criterion (AC-84).
+- **B** The complete project archive and the delivered output, as drafted first. No new export; hands an outsider every
+  revision, decision and review of the project.
+- **Recommendation: A.** Depends on it: REQ-TEAM-05, the §2 and §6 rows, AC-84, ADR-013 point 7, plan row 84, T-TEAM01-10.
+
 ## 5. Choices that are the analyst's, not Stephen's
 
 Each is in the package as written; approving Gate 1 accepts them, and any can change before it.
@@ -159,24 +179,19 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
 3. **The label as one field of the verdict** (`decisions.team_label`, written for every new verdict, shown only for one and
    two people) and the journal's format v3 (ADR-013 point 6).
 4. **Codes in the message** (`[team:<code>]`) carried to the API answer as `reason`, rather than a new error mechanism.
-5. **`counted_proof`** beside `run_reviewer_proof`; other members' proofs still stored and still counting for nothing, so the
-   full case is unchanged.
-6. **`submit_delivery` takes the package lock in share mode** so a declaration cannot change the case between a gate's read
-   and its verdict.
-7. **The independent review's slip guard** compares the actor's email address, display name (three characters or more) and
-   account identifier, ignoring case.
-8. **The work handed to the independent reviewer** is the complete project archive and the delivered output, not the task
-   bundle (§6).
+5. **`counted_proof`** beside `run_reviewer_proof`, used only in the one- and two-person cases; in the full case every check, refusal and wording is today's, and Gate 2 adds only fixed re-checks (submitter, declared human, run's creator); designations are read at the record's time.
+6. **Lock order**: the writers of membership (`add_member`, `appoint_approver`, `remove_member`, S's removal, the admission end) and of non-member declarations (`declare_contribution`) are ordered against the gates' locks; `submit_delivery` needs none, since its declared humans are already members (draft 1's share lock dropped).
+7. **The independent review's slip guard** matches the actor's email address and account identifier as text and their display name as whole words, ignoring case; a gate counts, and its label names, the newest valid review.
+8. **The work handed to the independent reviewer**: now Q7 (drafted on A, the review bundle).
 9. **Exports' "first lines"** as the manifest's first field, `team_size_verdicts`, written first by the zip builder.
 10. **My work's decision items** show the case the coming gate will apply.
-11. **S's administration screen** shows the case and the number of higher-case packages, without titles unless S is a member.
+11. **S's administration screen** lists each higher-case package by identifier and reason, never its title (coordinator's ruling); members see titles on the People tab.
 12. **The setting and the form's places**: the setting on the Organization screen's Projects tab; the form in the revision's
     "Before approval" and on the delivery version (baseline "Remains open").
 13. **The count** refreshed every 60 seconds while the page is visible, through `GET /api/v1/me/turn`; no Realtime.
-14. **"Grown since the last notice"** read as greater than the count the job observed at its previous run; first run after
-    verification notifies each person with something waiting.
-15. **Notice interval** kept at hourly (a longer one is allowed; not chosen).
-16. **Help and the example for admitted people only**; non-admitted see the waiting statement.
+14. **"Grown since the last notice"** read as greater than the count last kept for the person; the count advances only on a send, no growth or email off; at most one notice an hour per address; people taken in order of when their count was last kept.
+15. **The job runs every 15 minutes** so that "at most once an hour" never loses or long delays a notice (ADR-012 point 3); a notice goes within 75 minutes of the growth.
+16. **Help and the example for every signed-in person** (baseline proposal 6; the waiting statement carries the Help link), replacing draft 1's admitted-only choice.
 17. **`roles.ts`** as the roles' declaration, with four new glossary terms; role words for a member, a reviewer of the
     approver's work and a holder of the rule-override right.
 18. **"No workstation profile is enabled"** in the collapse table read as none selected for any of the person's projects.
@@ -185,35 +200,43 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
 21. **AC-DAY-05's "requests the round adds (help, notice settings)"** read as this revision's additions, the parenthesis as
     examples (REQ-DAY-12).
 22. **The three UX lows' readings** (REQ-DAY-10), "stage before the delivery review" in particular.
-23. **Criteria AC-77 to AC-83** beside the baseline's, so states, authority and the added protected acts have deciding tests.
+23. **Criteria AC-77 to AC-84** beside the baseline's, so states, authority and the added protected acts (the review bundle included) have deciding tests.
 24. **Constitution C-06 and C-07 also restated** (the D-014 and D-013 clauses), beyond the seven clauses the brief named.
 25. **The plan's own risks R-34 and R-35** continue the baseline's numbering.
 26. **No new ADR for release names**: the mechanism is a check in existing tools; ADR-009 and ADR-011 are qualified.
 27. **Manual and account tasks**: T-DAY01-11 (manual, Stephen names the people), T-DAY01-12 (manual, account, Stephen,
     outside the Gate 2).
+28. **Order of the packages**: SDD-TEAM-01 merges first and alone; T-DAY01-01 depends on SDD-TEAM-01 merged; no SDD-TEAM-01 task depends on SDD-DAY-01; SDD-VER-01 is independent (coordinator's ruling, H3).
+29. **The diagnostics' mail state** comes from a content-free state the notice job records in `installation_settings`, since diagnostics cannot see the hosting values.
+30. **The label's check** is `team_label is null or (shape)`; the C-11 link is checked by the gates; the bootstrap load and the recovery import leave it null.
 
 ## 6. Where the accepted baseline could not be carried as written
 
 - **"Handing them the work is the person's own export (the task bundle)"** (D-013 and §3 roles clause). `export_task_bundle`
   refuses any revision that is not approved, so before Gate 1 no bundle exists, and a bundle never carries a delivery. Stated
-  instead: the complete project archive (every revision, any status) and the delivered output with the digest the delivery
-  screen shows (REQ-TEAM-05). No new export.
+  instead (drafted on Q7 A): a review bundle, a form of the least-necessary task bundle cut to the exact subject, exported by
+  the one person (REQ-TEAM-05, T-TEAM01-10).
 - **"Every export (complete project archive, task bundle, trace)"** and "the archive and the trace carry each
   independent-review record". The archive's manifest names a `trace.json` it does not contain, and it exports no override
   rows. Stated: the archive carries labels in its decision records and a new `independent_review` record type; the trace is
   the route, its screen and the bundle's `trace.json`. The missing `trace.json` is not changed here (a records item may want
   it).
 - **"Counts … in its first lines".** The exports are JSON and zips; stated as the manifest's first field.
+- **AC-DAY-03's tab title at zero** and **AC-DAY-02's "every signed-in screen" links to help** no longer deviate: draft 2 carries the number in the title at zero and gives help to every signed-in person (review M3, M4). Omitting the number at zero would need a baseline clause.
+- **D-045 two-person "not a current member … blocked"** is ambiguous for acts already recorded: Q6 (drafted on A).
 - **"My work's decision items show these labels".** Those items are decisions not yet taken; stated as the case the gate
   will apply.
-- **D-043 on S's screen "lists each package whose case is higher".** S has no content access (§3); stated as a count without
-  titles unless S is a member.
+- **D-043 on S's screen "lists each package whose case is higher".** S has no content access (§3); each such package is listed
+  by its identifier and reason, without its title.
 - **"Apple's build field takes the build number"** (proposal 10). Apple needs a distinct build number per upload, and a build
   has several candidates; stated as `BUILD.N`.
 - **AC-VER-02 "the notes of every release".** The kit generates no notes; it gains them (REQ-VER-02).
 - **D-045 two-person "if that person is not a current member … the gate is blocked".** Applied where that person's act is
-  needed: the review when the approver contributed, and the assessments (which need a designated, hence current, evidence
-  reviewer). A two-person Gate 1 with no contribution by the approver is not blocked, as in full separation.
+  needed and still missing (Q6 A): the review when the approver contributed, and the assessments (which need a designated,
+  hence current, evidence reviewer). A two-person Gate 1 with no contribution by the approver is not blocked, as in full
+  separation.
+- **"At most once an hour" with "grown since the last notice"**: an hourly job with a 60-minute window loses or delays
+  notices; the job runs every 15 minutes instead, keeping the hour per address (ADR-012 point 3).
 - **The collapse table's "no workstation profile is enabled in any of the person's projects".** Enabling is a catalog act and
   selection a project act; read as none selected.
 - **AC-DAY-05's parenthesis** (see §5 item 21): read so that SDD-TEAM-01's added requests do not fail it.
@@ -230,10 +253,13 @@ Each is in the package as written; approving Gate 1 accepts them, and any can ch
   The team refusals carry codes; the existing ones are not reworded (AC-TEAM-03 keeps them unchanged).
 - **The journal hashes every column of `decisions`** and its test fails on a column change, so the label is a new journal
   format and the migration and `journal.ts` must deploy together (R-35).
-- **`record_proof` lets any member record a proof**; only the evidence reviewer's counts. Kept, so the full case does not
-  change; the one- and two-person cases choose which proof counts.
-- **`resume_view` is changed by both SDD-DAY-01 and SDD-TEAM-01**: T-TEAM01-04 follows T-DAY01-01.
-- **`submit_delivery` does not lock the package**, unlike `declare_contribution`; it gains a share lock (§5 item 6).
+- **`record_proof` lets any member record a proof**; only the evidence reviewer's counts. Kept in the full case, so it does not
+  change; in the one- and two-person cases a proof by anyone the case does not allow is refused and nothing stored (review H2).
+- **`resume_view` is changed by both SDD-DAY-01 and SDD-TEAM-01**: SDD-TEAM-01 merges first and alone, and T-DAY01-01 replaces
+  the view on top of T-TEAM01-04's version (ruling on H3).
+- **`submit_delivery` does not lock the package**, but every human it declares must already be a current member, so it cannot
+  change the counted people; draft 1's share lock is dropped (review L1).
+- **Full-separation wording is pinned by tests and parsed by `app/src/ui/stage.ts`** (`tests/gate2.test.ts`, `tests/assessments.test.ts`), so the full case keeps today's checks and sentences verbatim (review H1).
 - **No version check reads month or counter**, but every regex already accepts `YEAR.MONTH.BUILD`; the installer records the
   release only in its report and compares migrations, so nothing in the application or database changes for D-044.
 - **DEC-311's standing staging authorization** covers only SDD-KEYS-01 and SDD-APPS-01; these packages' pushes need their own.
@@ -264,16 +290,16 @@ shells (D-037) except their version form. The architecture file and ADR-001 to A
 
 ## 10. Path to governing, and what follows Gate 1
 
-1. Stephen answers Q1 to Q5; the answers are recorded in an analyst session and stated in the text ("drafted on Qn" becomes
+1. Stephen answers Q1 to Q7; the answers are recorded in an analyst session and stated in the text ("drafted on Qn" becomes
    the decision row's id).
 2. An independent agent reads the draft branch with the lessons of REV-SDD-022 §9 in its brief; its findings are fixed and
    verified before a package candidate is named here.
-3. **Stephen adopts constitution v0.10 by a decision row (C-31)**, naming its SHA-256, before or with the verdict.
+3. **Stephen adopts constitution v0.10 by a decision row (C-31)** whose subject cell begins `CONSTITUTION v0.10 — ADOPTED` (the form `sdd_docs.py` reads), naming its SHA-256, before or with the verdict.
 4. Gate 1 verdict by Stephen naming the package commit, scope SDD-DAY-01, SDD-VER-01 and SDD-TEAM-01, in one-person mode with
    the gate tokens and the overrides C-32 names (constitution v0.9 or v0.10 as adopted, Q4); the row resolves
    `baseline-v05-first-day` and `records-stale-2026-11`, and `ux-pinned-wording-review` on Q5 A.
 5. The agent pushes the branch, opens the pull request and merges on the checks; Stephen tags `gate1-v023-<commit>`.
-6. Implementer sessions take §29 to §31, one branch per package; SDD-TEAM-01 first (R-33). The mail account, the notice values
+6. Implementer sessions take §29 to §31, one branch per package; SDD-TEAM-01 first and merged alone (R-33, H3), then SDD-DAY-01; SDD-VER-01 at any time. The mail account, the notice values
    in hosting, the walkers and every database push keep their own authorizations; none is given by Gate 1.
 
 Until the verdict names the package commit, `status.py --check` on this branch reports the approved files as edited; that is
@@ -300,3 +326,13 @@ Not named. Package commit: `<to be filled>`. Subject SHA-256 at that commit (`gi
 - **The archive's `trace.json`**: its manifest names a file the archive does not carry (§6); a bug-path item.
 - **Q4 B**, if Stephen chooses it later: the status tool's team-size tokens, at the records tidy after the release (DEC-307).
 - **`baseline-v05-tag`** (Stephen) and **release-env-setup** (DEC-242) stay open.
+
+## 13. Review history
+
+- **Draft 1, `56c2a2e6`** (2026-11-28): an independent agent review found **4 high, 12 medium and 11 low** findings; the
+  coordinator ruled on H3, M4, M5, the outside reviewer's material (now Q7), S's screen and the two-person rule (now Q6).
+  Each claim was checked against the code before the text changed (`app/tests/gate2.test.ts` 455-465,
+  `app/tests/assessments.test.ts` 130-138, `app/src/ui/stage.ts` 15-21, `submit_delivery`'s declaration check,
+  `export_task_bundle`'s status check, `appoint_approver`'s membership insert, the `exports` kind check); all were confirmed
+  except that H4's suggested window was replaced by a 15-minute job keeping the hour per address. All are answered in
+  draft 2. Draft 2 is not yet reviewed; no review by Demo took place and none is claimed.
