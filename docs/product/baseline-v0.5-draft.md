@@ -262,7 +262,7 @@ humans who:
   The approver and the evidence reviewer are members, so they count. S and a GOD holder count only when they are or were
   members, once each, like anyone else;
 - or are declared on any revision or delivery of the package (contributor or operator), member or not. A revision's
-  contributor needs only to be admitted today (`declare_contribution`), so this rule is what makes them count.
+  contributor need not be a member, so this rule is what makes them count.
 
 Never counted: an agent or tool, a person never a member and never declared (the independent reviewer of a one-person
 project included). A person counted after their membership ended cannot act; the gate then waits until they are a
