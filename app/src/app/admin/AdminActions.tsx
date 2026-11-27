@@ -238,3 +238,43 @@ export function ProfileControl({ profileId, name, enabled, conditions, condition
     </div>
   );
 }
+
+/** S saves, replaces or removes the organization's key for one cloud profile (T-KEYS01-02; REQ-KEY-04, REQ-KEY-08). The key is typed
+ *  into a password field with autocomplete off, sent once in the body of one request and cleared from the field after sending; the
+ *  screen shows only the slot's state and time, loaded from the server (provider_keys_admin_view). */
+export function OrganizationKeyControl({ profileId, name, state }: { profileId: string; name: string; state: "none" | "saved" | "invalid" | "removed" }) {
+  const { run, region, busy } = useAdminAction(); const [key, setKey] = useState("");
+  const save = () => { const k = key; setKey(""); void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { key: k, requestId: rid() }), `Organization key for ${name} saved; it is never shown again.`); };
+  const has = state === "saved" || state === "invalid";
+  return (
+    <form aria-label={`Organization key for ${name}`} onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label>{has ? "Replace the organization key" : "Organization key"} <input type="password" autoComplete="off" spellCheck={false} value={key}
+        onChange={(e) => setKey(e.target.value)} /></label>{" "}
+      <button type="submit" disabled={busy || key.length < 20}>{has ? "Replace key" : "Save key"}</button>{" "}
+      {has && <button type="button" disabled={busy} onClick={() => void run(api(`/api/v1/admin/profiles/${profileId}/organization-key`, { requestId: rid() }, "DELETE"), `Organization key for ${name} removed.`)}>Remove key</button>}
+      {region}
+    </form>
+  );
+}
+
+/** S allows or withdraws members' own keys for one cloud profile (T-KEYS01-02; REQ-KEY-02, DEC-300). Before allowing, S reads the
+ *  statement (the server's text) and confirms it; its SHA-256 is recorded with the decision. Withdrawing removes every member key of
+ *  the profile; the control says so before S confirms. */
+export function MemberKeysControl({ profileId, name, allowed, statement, statementSha256 }: { profileId: string; name: string; allowed: boolean; statement: string; statementSha256: string }) {
+  const { run, region, busy } = useAdminAction(); const [confirmed, setConfirmed] = useState(false);
+  const send = (on: boolean) => void run(api(`/api/v1/admin/profiles/${profileId}/member-keys`, { allowed: on, statementSha256: on && confirmed ? statementSha256 : null, requestId: rid() }),
+    on ? `Members' own keys allowed for ${name}.` : `Members' own keys withdrawn for ${name}; every member key of this profile was removed.`).then((r) => { if (r?.ok) setConfirmed(false); });
+  return (
+    <div>
+      {allowed ? <>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />{" "}
+          I understand that withdrawing removes every member key saved for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(false)}>Withdraw member keys for {name}</button></> : <>
+        <p id={`member-keys-${profileId}`}>{statement}</p>
+        <label><input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} aria-describedby={`member-keys-${profileId}`} />{" "}
+          I have read this statement and allow members&apos; own keys for {name}</label>{" "}
+        <button disabled={busy || !confirmed} onClick={() => send(true)}>Allow member keys for {name}</button></>}
+      {region}
+    </div>
+  );
+}

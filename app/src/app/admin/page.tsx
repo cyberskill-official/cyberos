@@ -7,7 +7,8 @@ import type { MaintenanceState } from "@/domain/maintenance";
 import type { AttestationRow, AttestationState } from "@/domain/connector";
 import type { RecoveryImport as Imported } from "@/domain/recovery";
 import type { OwnerRecoveryView } from "@/domain/membership";
-import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
+import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
+import { AddProfileForm, AdmissionList, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
 export const dynamic = "force-dynamic";
 
@@ -55,6 +56,8 @@ export default async function AdminPage(props?: AdminProps) {
   const ri = await loadView<{ imports: RecoveryImport[] }>("recovery_imports_view", {});
   const imports = "data" in ri ? ri.data.imports : null;
   const pc = await loadView<ProfileCatalog>("profile_catalog_view", {});
+  const kv = await loadView<KeysAdminView>("provider_keys_admin_view", {});
+  const keys = "data" in kv ? kv.data : null;
   const sl = await loadView<SeedLoad>("bootstrap_load_view", {});
   const catalog = "data" in pc ? pc.data : null;
   const al = await loadView<{ attestations: AttestationRow[] }>("attestation_listing", {});
@@ -119,6 +122,19 @@ export default async function AdminPage(props?: AdminProps) {
           {catalog && <><h3>Add a catalog profile</h3><p>Only an evaluated profile is added: give the stored evaluation report, its SHA-256 and the evaluation date. It is added disabled.</p><AddProfileForm /></>}
         </Panel>
       </section>
+      <section id="ai-keys">
+        <Panel title="AI keys">
+          <p>Each cloud profile draws its key from the organization&apos;s key, or from a member&apos;s own key where you allow it. A saved key is never shown again: only that it exists, its provider, its state and when it was saved.</p>
+          {!keys ? <p>The AI keys are unavailable right now.</p> : keys.profiles.length === 0 ? <p>No cloud profile is in the catalog, so no key can be saved.</p> :
+            <ul>{keys.profiles.map((p) => (
+              <li key={p.profile_id}><strong>{p.name}</strong> ({p.provider}{p.enabled ? "" : ", not enabled"})
+                <p>Organization key: {slotText(p.organization_key)}</p>
+                <OrganizationKeyControl profileId={p.profile_id} name={p.name} state={p.organization_key.state} />
+                <p>Members&apos; own keys: {p.member_keys.allowed ? "allowed" : "not allowed"}{p.member_keys.last ? ` (${p.member_keys.last.method === "member-keys-allowed" ? "allowed" : "withdrawn"} ${when(p.member_keys.last.at)} by ${p.member_keys.last.by})` : ""}</p>
+                <MemberKeysControl profileId={p.profile_id} name={p.name} allowed={p.member_keys.allowed} statement={keys.statement} statementSha256={keys.statement_sha256} />
+              </li>))}</ul>}
+        </Panel>
+      </section>
       <section id="attestations">
         <Panel title="Workstation attestations">
           <p>Every paired workstation&apos;s attestations, newest first. Revoking a current one stops protected content from using that workstation until its owner confirms it again.</p>
@@ -172,4 +188,11 @@ export default async function AdminPage(props?: AdminProps) {
       </>)}
     </Shell>
   );
+}
+
+/** A key slot's state in plain words (REQ-KEY-07), loaded from the server; never a key. */
+function slotText(v: SlotView): string {
+  if (v.state === "none") return "none saved";
+  if (v.state === "removed") return `removed ${when(v.removed_at)}, ${CAUSE_TEXT[v.cause]}`;
+  return `${v.state === "saved" ? "saved" : "not accepted by the provider (invalid): replace or remove it"}, ${v.provider}, saved ${when(v.saved_at)}`;
 }

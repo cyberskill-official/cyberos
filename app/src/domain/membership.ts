@@ -36,7 +36,8 @@ export const firstOwner = (db: SupabaseClient, a: { userId: string; requestId: s
 /** The methods of an installation decision, declared once (DEC-248 (1)): pinned to installation_decisions_method_check in
  *  tests/value_sets.test.ts. owner-recovery-started is the operator's command (no actor user: the operator as named, a reason);
  *  owner-recovery-cancelled is the current S's cancel; owner-recovery-sign-in the named person's recovered sign-in (0111). */
-export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in"] as const;
+export const INSTALLATION_DECISION_METHODS = ["first-owner", "handover", "owner-recovery-started", "owner-recovery-cancelled", "owner-recovery-sign-in",
+  "member-keys-allowed", "member-keys-withdrawn"] as const;   // S's permission for member keys per cloud profile (0115, REQ-KEY-02)
 
 // Owner recovery (REQ-DIST-15, AC-65; migration 0111). The operator's installer command records a pending owner recovery; it is
 // pending for OWNER_RECOVERY_DAYS from the command (the database computes it from the stored time: owner_recovery_pending) and ends

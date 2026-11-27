@@ -6,6 +6,7 @@
 // in tests/value_sets.test.ts.
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { NextResponse } from "next/server";
 import { InstallationConfigError, providerKeyEncryptionKeys, type ProviderKeks } from "@/config/installation";
 import { DomainError, fromPostgres } from "./errors";
 
@@ -123,3 +124,48 @@ export async function decryptForSend(db: SupabaseClient, keyId: string, keks: Pr
   }
   return { ok: true, key, provider: row.provider };
 }
+
+// ---------- the routes' side (T-KEYS01-02, -03) ----------
+
+/** The HTTP status of each refusal code; the body names the code (DEC-248 clause 4). */
+export const KEY_REFUSAL_STATUS: Record<KeyRefusal, number> = { not_owner: 403, member_keys_not_allowed: 403, key_invalid: 409, key_unavailable: 503 };
+/** A key action's answer: the refusal with its code and status, else the state and time with 200. Never a key. */
+export const keyAnswer = (r: { status: string; reason?: unknown }) => r.status === "refused"
+  ? NextResponse.json({ ...r, message: REFUSAL_TEXT[r.reason as KeyRefusal] }, { status: KEY_REFUSAL_STATUS[r.reason as KeyRefusal] ?? 403, headers: { "cache-control": "no-store" } })
+  : NextResponse.json(r, { headers: { "cache-control": "no-store" } });
+/** A key is accepted only in the body of one request, never in an address (REQ-KEY-08): a key route refuses any query string. */
+export function noAddressKey(req: Request) {
+  if (new URL(req.url).search) throw new DomainError("UNPROCESSABLE", "a key route takes no query string; send the key in the request body only");
+}
+
+export type SetMemberKeysResult = { status: "allowed" | "withdrawn"; profile_id: string; allowed: boolean; decision_id: string; removed: number; statement_sha256: string | null }
+  | { status: "unchanged"; profile_id: string; allowed: boolean } | KeyRefused;
+/** S allows member keys for one cloud profile (the SHA-256 of the statement S was shown) or withdraws them, which removes every member
+ *  key of the profile in the same change (0115; REQ-KEY-02, DEC-300). */
+export async function setMemberKeys(db: SupabaseClient, a: { profileId: string; allowed: unknown; statementSha256: unknown; actorId: string; requestId: string }) {
+  if (typeof a.allowed !== "boolean") throw new DomainError("UNPROCESSABLE", "allowed must be a boolean");
+  if (a.statementSha256 != null && (typeof a.statementSha256 !== "string" || !/^[0-9a-f]{64}$/.test(a.statementSha256))) throw new DomainError("UNPROCESSABLE", "statementSha256 must be a SHA-256 in hex");
+  return call<SetMemberKeysResult>(db, "set_member_keys", { p_profile: a.profileId, p_allowed: a.allowed, p_statement_sha256: a.statementSha256 ?? null, p_actor: a.actorId, p_request_id: a.requestId });
+}
+
+/** A slot as the screens show it (provider_key_slot, 0115): state and time, never a key. */
+export type SlotView = { state: "none" } | { state: "saved" | "invalid"; provider: string; saved_at: string } | { state: "removed"; removed_at: string; cause: RemovalCause };
+/** S's AI tab (provider_keys_admin_view): per cloud profile, the organization key's slot and the member-key permission. */
+export type KeysAdminView = { statement: string; statement_sha256: string; profiles: Array<{ profile_id: string; name: string; provider: string; enabled: boolean;
+  organization_key: SlotView; member_keys: { allowed: boolean; last: { method: "member-keys-allowed" | "member-keys-withdrawn"; at: string; by: string } | null } }> };
+/** A person's own keys (my_provider_keys_view): each cloud profile that allows member keys, or on which they have a key or history. */
+export type MyKeysView = { profiles: Array<{ profile_id: string; name: string; provider: string; enabled: boolean; member_keys_allowed: boolean; slot: SlotView }>;
+  history: Array<{ profile_id: string; profile: string; event: (typeof KEY_EVENTS)[number]; cause: RemovalCause | null; at: string; by_self: boolean }> };
+/** Plain words for a removal's cause (REQ-UI-02: no code on screen). */
+export const CAUSE_TEXT: Record<RemovalCause, string> = {
+  removed_by_owner: "removed by its owner", withdrawn: "removed when the organization owner withdrew member keys for this profile",
+  admission_ended: "removed when the owner's admission ended", removed_by_s: "removed by the organization owner",
+  restored: "removed after a restore of the installation", kek_unavailable: "removed by the operator after the installation's key-encryption key was lost",
+};
+/** Plain words for each refusal code. */
+export const REFUSAL_TEXT: Record<KeyRefusal, string> = {
+  not_owner: "only the key's owner can do this (the organization owner for the organization's key)",
+  member_keys_not_allowed: "the organization owner does not allow members' own keys for this profile",
+  key_unavailable: "AI keys are unavailable in this installation (the operator has not configured key encryption)",
+  key_invalid: "the provider did not accept this key; replace or remove it",
+};
