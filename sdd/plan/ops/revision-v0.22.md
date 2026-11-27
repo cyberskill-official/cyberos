@@ -1,8 +1,8 @@
 ---
 id: REV-SDD-022
-title: Revision v0.22 — change manifest (key sources and application shells, baseline v0.4; draft, questions answered by DEC-300)
+title: Revision v0.22 — change manifest (key sources and application shells, baseline v0.4; package candidate 1)
 date: 2026-11-27
-status: draft for Gate 1 in one-person mode; not approved; questions Q1 to Q8 answered (DEC-300); no package candidate named yet
+status: package candidate 1 for Gate 1 in one-person mode; not approved; questions Q1 to Q8 answered (DEC-300)
 derives_from: DEC-284, DEC-287, DEC-288, DEC-289, DEC-300 (baseline v0.4, docs/product/baseline-v0.4.md; readable deltas docs/product/baseline-v0.4-draft.md); open item rev-v019-keys-apps (PRG-2135)
 owner: Stephen Cheng (answers, Gate 1); Claude (analyst, draft)
 branch: rev/v0.22-2026-11-27
@@ -256,7 +256,7 @@ Each is in the package as written. Approving Gate 1 accepts them; any can be cha
 
 ## 8. Path to governing (one-person mode, constitution v0.9, DEC-283, DEC-285; REV-SDD-018 §3)
 
-1. Stephen reads this annex and the diff: `git diff d31d31fe5 <package commit> -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks`.
+1. Stephen reads this annex and the diff: `git diff d31d31fe5 bc929d910 -- sdd/specs sdd/plan/plan.md sdd/plan/adr sdd/tasks`.
 2. Stephen's answers to Q1 to Q8 are recorded (DEC-300) and stated in the text. An independent agent reads the draft
    branch; its findings are fixed before the package candidate is named in §9.
 3. Gate 1 verdict by Stephen naming the package commit, scope SDD-KEYS-01 and SDD-APPS-01, recorded in an analyst
@@ -272,22 +272,22 @@ that is expected for a package candidate.
 
 ## 9. Package candidate 1 (2026-11-27)
 
-Commit `<package commit — written by a later records commit>` on `rev/v0.22-2026-11-27`, from d31d31fe5 (which
+Commit `bc929d910287df15120968d3c6fee50ee6268754` on `rev/v0.22-2026-11-27`, from d31d31fe5 (which
 carries the v0.21 package e9e154cd as approved by DEC-297). Subject SHA-256 at that commit
-(`git show <commit>:<path> | shasum -a 256`), filled in with the commit:
+(`git show <commit>:<path> | shasum -a 256`):
 
 | File | SHA-256 |
 |---|---|
-| `sdd/specs/sdd-first-gui/spec.md` (v0.14) | `<to fill>` |
-| `sdd/plan/plan.md` (v0.19) | `<to fill>` |
-| `sdd/tasks/tasks.md` (v0.19) | `<to fill>` |
-| `sdd/plan/adr/ADR-010-provider-keys.md` (new) | `<to fill>` |
-| `sdd/plan/adr/ADR-011-application-shells.md` (new) | `<to fill>` |
+| `sdd/specs/sdd-first-gui/spec.md` (v0.14) | `55f70273268d5d9ca7a384b22765146c04b9f5c59745d6798b201d53e6884522` |
+| `sdd/plan/plan.md` (v0.19) | `432a1ad59fb1049965a9f0f18d55ee74fd064837d428790e094197c09c29bd8e` |
+| `sdd/tasks/tasks.md` (v0.19) | `96a9d6a71fbfd2580cc3d5ce800fc6c27c8027ed7e76907deb6c7e5e00f90ed6` |
+| `sdd/plan/adr/ADR-010-provider-keys.md` (new) | `7ad27c90670bdc8ea0157eb3dc778b0c3d105fcbec4471caaf307d785d1e8a1e` |
+| `sdd/plan/adr/ADR-011-application-shells.md` (new) | `8f37ee24c9e4f3d274917c42e0ef05e1994b52afb467321238157db2881c01b6` |
 | `sdd/constitution.md` (unchanged, v0.9) | `495add14399ef478eea8f271496dc5f2d19717903ea11087605935df036d1453` |
 | `sdd/plan/architecture.md` (unchanged) | `5e4ae61fe57adb3e8acc56963d93f9125f2deecbfcaddefea6dded36dfe08537` |
 
 An independent agent review of draft 2018e9f0 found 3 high, 12 medium and 7 low findings, all answered in ab1176ea and
-verified closed by the same reviewer; that verification's one medium and four low findings are answered in this
+verified closed by the same reviewer; that verification's one medium and four low findings are answered in that
 commit. No review by Demo took place and none is claimed.
 
 ## 10. Follow-ups after this revision
