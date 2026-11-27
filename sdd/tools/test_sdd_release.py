@@ -112,6 +112,20 @@ class Builder(unittest.TestCase):
                      "app/static/SDD/Records/x", "app/static/.vercel/project.json", "/abs/y", "./app/config.json", "app//x"):
             self.assertIsNotNone(sdd_release.path_refusal(name), name)
 
+    def test_the_application_shells_source_never_enters_the_release(self):
+        # T-APPS01-03 (REQ-APP-07, AC-DIST-06 allow-list unchanged; ADR-011 point 7): a file of app/apple/ seeded into the build
+        # output fails the build, and no archive path under app/apple/ passes, whatever its name
+        seeded = self.app / "apple" / "Shell" / "ShellApp.swift"
+        seeded.parent.mkdir(parents=True); seeded.write_text("import SwiftUI\n")
+        try:
+            with self.assertRaisesRegex(ReleaseError, "allow-list"): self.build()
+        finally:
+            seeded.unlink(); seeded.parent.rmdir(); seeded.parent.parent.rmdir()
+        self.build()   # the clean tree still builds
+        for name in ("app/apple/Shell/ShellApp.swift", "app/apple/CyberOSSDD.xcodeproj/project.pbxproj", "app/apple/CyberOSSDD.entitlements",
+                     "app/apple/scripts/check_build.sh", "apple/Shell/ShellApp.swift", "app/APPLE/x"):
+            self.assertIsNotNone(sdd_release.path_refusal(name), name)
+
     def test_a_deny_listed_cyberskill_value_fails_the_build_in_any_case(self):
         for value in ("https://sdd.CyberSkill.World/app", "prkbpllelbuiuqntyelk.supabase.co", "AIZQFUYUYGHZZWGYIFFM",
                       "https://fyqovubdjxlukxogjwoj.supabase.co", "ykjpbrmkqikzgddcccir", "https://cyberos-preview.vercel.app"):
