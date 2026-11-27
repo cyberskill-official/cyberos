@@ -2,6 +2,9 @@
 // ADR-013 point 6; migration 0124): every Gate 1 verdict stores its label in the verdict's insert (never null): the case, the people
 // counted, the setting, the independent review (one person), assessed_by empty at Gate 1, reviewed_by the reviewers counted (two
 // people, when a review was recorded); the column's check refuses any other shape; bootstrap_load leaves it null.
+// T-TEAM01-04 (row TEAM-04, storage at Gate 2; migration 0125): every Gate 2 verdict stores its label in the verdict's insert: one
+// person, the independent review counted; two people, who assessed (only there) and who reviewed (only with a review recorded); full
+// separation, the counted people and nothing else.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -78,5 +81,46 @@ describe("bootstrap_load leaves the label null (ADR-013 point 6)", () => {
       expect(m[1]).not.toMatch(/team_label/);
     }
     expect(await t.one(`select column_default as d from information_schema.columns where table_name = 'decisions' and column_name = 'team_label'`)).toEqual({ d: null });
+  });
+});
+
+describe("the label stored at Gate 2, per case (AC-TEAM-04)", () => {
+  it("one person: the independent review; two people: who assessed and who reviewed; full separation: the counted people only", async () => {
+    const [A, B, C] = [await t.person(), await t.person(), await t.person()];
+    // one person
+    const solo = await t.project(A);
+    const r1 = await t.revision(solo.pkg, A);
+    await t.independentReview(solo.project, r1, A);
+    await t.approve(r1, A);
+    const s1 = await t.submit(solo.pkg, r1, A);
+    await t.assess(s1, A);
+    const ir = await t.independentReview(solo.project, s1, A, "Reviewer Bot 2.1", "delivery");
+    // two people, the approver contributed, B reviewed and assessed
+    const pair = await t.project(A, [B]);
+    await t.designate(pair.project, B);
+    const r2 = await t.revision(pair.pkg, B);
+    await t.approve(r2, A);
+    const s2 = await t.submit(pair.pkg, r2, A, { declared: [A] });
+    await t.deliveryReview(s2, B); await t.assess(s2, B);
+    // two people, the approver did not contribute: assessed by B, no review
+    const s2b = await t.submit(pair.pkg, r2, B);
+    await t.assess(s2b, B);
+    // full separation
+    const three = await t.project(A, [B, C]);
+    await t.designate(three.project, C);
+    const r3 = await t.revision(three.pkg, B);
+    await t.approve(r3, A);
+    const s3 = await t.submit(three.pkg, r3, B);
+    await t.assess(s3, C);
+    const labels = [];
+    for (const s of [s1, s2, s2b, s3]) labels.push(await t.label((await t.accept(s, A)).decision_id));
+    expect(labels).toEqual([
+      { case: "one", counted: [A], full_separation_required: false, independent_review_id: ir, assessed_by: [], reviewed_by: [] },
+      { case: "two", counted: t.sorted([A, B]), full_separation_required: false, independent_review_id: null, assessed_by: [B], reviewed_by: [B] },
+      { case: "two", counted: t.sorted([A, B]), full_separation_required: false, independent_review_id: null, assessed_by: [B], reviewed_by: [] },
+      { case: "full", counted: t.sorted([A, B, C]), full_separation_required: false, independent_review_id: null, assessed_by: [], reviewed_by: [] }]);
+  });
+  it("a gate never writes null: every Gate 2 verdict recorded through gate2_accept carries a label", async () => {
+    expect(await t.count(`decisions where gate = 2 and team_label is null`)).toBe(0);
   });
 });

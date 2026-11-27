@@ -3,10 +3,16 @@
 // human declared on its revisions and every human declared on its delivery versions; agents never; S and a GOD holder only when they
 // are members. One, two or three and more people give one, two or full; the setting on gives full. project_team_case counts the
 // current members only. Fixtures are raw rows (synthetic), so each membership's times are exact.
+// T-TEAM01-04 deciding evidence, plan §6 row TEAM-05, Gate 2 part (REQ-TEAM-02, REQ-TEAM-04, AC-TEAM-05; ADR-013 point 3; migration
+// 0125): a person who joins raises the case at the next gate, and an assessment the higher case does not allow then blocks
+// assessor_not_allowed until the right person records it; an evidence reviewer's proof of a run they created, stored under the
+// two-person fallback, is not counted when the run's package is full separation; of two proofs by the evidence reviewer of their
+// time, neither the creator's, where the newer fails today's checks, the version stays blocked and the older is never counted.
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { open, seed, U, type Db } from "./db";
 import type { TeamCaseView } from "@/domain/team";
+import { rid, teamFixtures } from "./team-fixtures";
 
 let db: Db;
 const q = async <T = Record<string, unknown>>(sql: string, p: unknown[] = []) => (await db.query<T>(sql, p)).rows;
@@ -139,5 +145,78 @@ describe("the setting (REQ-TEAM-07): on, every case is full separation", () => {
     await q(`select set_full_separation(false, $1, $2)`, [U.stephen, randomUUID()]);
     expect(await teamCase(solo.pkg)).toEqual({ case: "one", counted: [a], full_separation_required: false });
     expect((await teamCase(pair.pkg)).case).toBe("two");
+  });
+});
+
+describe("Gate 2 counting (AC-TEAM-05, REQ-TEAM-02)", () => {
+  const t = teamFixtures(() => db);
+  const NOT_ALLOWED = /\[team:assessor_not_allowed\] The case of this package does not allow this person to record its assessments\. Criterion AC-1/;
+  it("a person who joins raises the case: the approver's assessment then blocks assessor_not_allowed until the evidence reviewer records it", async () => {
+    const A = await t.person(); const B = await t.person();
+    const { project, pkg } = await t.project(A);
+    const rev = await t.revision(pkg, A);
+    await t.independentReview(project, rev, A);
+    await t.approve(rev, A);
+    const sub = await t.submit(pkg, rev, A);
+    await t.assess(sub, A);                                              // allowed: one person
+    await t.independentReview(project, sub, A, "Reviewer Bot 2.1", "delivery");
+    await t.rpc("add_member", [project, B, A, rid()]);                  // the case rises to two with no act
+    expect(await t.one(`select team_case($1)->>'case' as c`, [pkg])).toEqual({ c: "two" });
+    const blockers = (await t.one<{ b: string[] }>(`select acceptance_blockers($1) as b`, [sub.id])).b;
+    expect(blockers.filter((b) => NOT_ALLOWED.test(b))).toHaveLength(1);
+    await t.designate(project, B);
+    await t.deliveryReview(sub, B);                                     // two people: the approver contributed, so B reviews
+    await expect(t.accept(sub, A)).rejects.toThrow(NOT_ALLOWED);
+    await t.assess(sub, B);
+    const a = await t.accept(sub, A);
+    expect(await t.label(a.decision_id)).toMatchObject({ case: "two", assessed_by: [B], reviewed_by: [B] });
+  });
+  it("full separation reached by a joining person: an evidence reviewer who submitted, allowed in two, then blocks with the fixed check", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person();
+    const { project, pkg } = await t.project(A, [B]);
+    await t.designate(project, B);
+    const rev = await t.revision(pkg, B);
+    await t.approve(rev, A);
+    const sub = await t.submit(pkg, rev, B);
+    await t.assess(sub, B);
+    await t.rpc("add_member", [project, C, A, rid()]);
+    const blockers = (await t.one<{ b: string[] }>(`select acceptance_blockers($1) as b`, [sub.id])).b;
+    expect(blockers).toEqual([expect.stringMatching(NOT_ALLOWED)]);
+  });
+  it("an evidence reviewer's proof of a run they created, stored under the two-person fallback, is not counted once its package is full separation", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person();
+    const { project, pkg } = await t.project(A, [B]);
+    await t.designate(project, B);
+    const rev = await t.revision(pkg, B);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, B);
+    const p = await t.prove(run, B);                                    // no version names it: the project's two current members
+    const sub = await t.submit(pkg, rev, B, { runs: [run] });
+    expect(await t.counted(run, sub)).toBe(p.proof_id);
+    await t.rpc("add_member", [project, C, A, rid()]);                  // the package becomes full separation
+    expect(await t.counted(run, sub)).toBeNull();
+    expect(await t.one(`select run_reviewer_proof($1) as r`, [run])).toEqual({ r: null });
+    expect(await t.proofBlockers(sub, k, run)).toContain("generated scope (AC-42): the regeneration checks lack an independent assessment (by the project's evidence reviewer, who is neither a declared contributor nor the submitter)");
+    const view = (await t.rpc("delivery_view", [sub.delivery, C])).submissions[0].named_runs[0];
+    expect(view).toMatchObject({ proof: null, can_prove: false });        // C is not the evidence reviewer
+  });
+  it("two proofs by the evidence reviewer of their time, neither the creator's, the newer failing today's checks: blocked, the older never counted", async () => {
+    const A = await t.person(); const B = await t.person(); const C = await t.person(); const D = await t.person();
+    const { project, pkg } = await t.project(A, [B, C, D]);
+    await t.designate(project, B);
+    const rev = await t.revision(pkg, D);
+    await t.approve(rev, A);
+    const k = await t.generated(project, rev, A);
+    const run = await t.run(k, rev, D);
+    const sub = await t.submit(pkg, rev, D, { declared: [D, C], runs: [run] });
+    const older = await t.prove(run, B);                                // passes today's checks on its own
+    await t.designate(project, C);
+    const newer = await t.prove(run, C);                                // by the evidence reviewer of its time, a declared human
+    const ok = async (proof: string) => (await t.one<{ r: boolean }>(`select generation_proof_assessor_ok($1, $2) as r`, [proof, sub.id])).r;
+    expect([await ok(older.proof_id), await ok(newer.proof_id)]).toEqual([false, false]);
+    expect(await t.one(`select run_reviewer_proof($1) as r`, [run])).toEqual({ r: newer.proof_id });
+    expect(await t.counted(run, sub)).toBeNull();
+    expect(await t.proofBlockers(sub, k, run)).toContain("generated scope (AC-42): the regeneration checks lack an independent assessment (by the project's evidence reviewer, who is neither a declared contributor nor the submitter)");
   });
 });

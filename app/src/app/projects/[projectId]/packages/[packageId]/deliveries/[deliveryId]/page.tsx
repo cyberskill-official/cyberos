@@ -82,7 +82,10 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
   const earlier = v.submissions.filter((s) => s !== latest).sort((a, b) => b.version - a.version);
   // the one primary action (REQ-UI-04): the evidence reviewer's next assessment, else the next proof; the approver's acceptance when
   // nothing blocks (ReviewActions); the submitter's new version when the stage waits on it
-  const nextAssessment = (s: Sub) => (v.is_evidence_reviewer && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
+  // who records assessments and proofs follows the package's case (REQ-TEAM-04): the approver on a one-person package
+  const assessor = v.team_case === "one" ? v.is_approver : v.is_evidence_reviewer;
+  const prover = v.team_case === "one" ? "the approver" : "the evidence reviewer";
+  const nextAssessment = (s: Sub) => (assessor && decidableOf(s) && !s.assessment_refusal ? s.criteria.find((c) => !s.assessments.some((a) => a.criterion_id === c)) ?? null : null);
   // the submitter's new version, when the stage waits on it, is the one primary: a submitter who is also the evidence reviewer
   // sees no second one (F-UX-01/02); else the next assessment, the next proof, then the requested review
   const primaryCriterion = (s: Sub) => (s === latest && !newVersionPrimary ? nextAssessment(s) : null);
@@ -118,7 +121,7 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
           {/* REQ-J05-08 (AC-61): the runs this version names; beside each without a proof by the evidence reviewer, the proof control for that reviewer */}
           {s.named_runs.length > 0 && <><h3>Runs and proofs</h3><ul>{s.named_runs.map((r) => (
             <li key={r.id}>run {r.id.slice(0, 8)} ({r.kind}){r.output_commit ? ` for ${r.output_commit}` : ""}, recorded by {r.recorded_by}:{" "}
-              {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by the evidence reviewer {r.proof.assessor} ({when(r.proof.at)})</> : <em>no proof by the evidence reviewer yet</em>}
+              {r.proof ? <>proof <strong>{r.proof.verdict}</strong> by {prover} {r.proof.assessor} ({when(r.proof.at)})</> : <em>no proof by {prover} yet</em>}
               {r.can_prove && <ProofActions run={r} generatedUnits={s.generated_scope.generated_units} primary={primaryProof(s) === r.id} />}</li>))}</ul></>}
           {/* review_present: the review Gate 2 counts, by someone other than the current approver (C-11; 0109 own_review_present). It
               decides only an undecided version; a decided one lists its reviews, since its reviewer may be appointed approver later */}
@@ -144,7 +147,9 @@ export default async function DeliveryPage({ params }: { params: Promise<{ proje
       <p data-purpose>One delivery, assessed, then accepted at delivery acceptance (Gate 2): the latest version open, earlier ones folded.</p>
       {st && <StageLine stage={st.stage} projectId={projectId} packageId={packageId} viewer={{ member: true, approver: st.isApprover, evidenceReviewer: st.isEvidenceReviewer, submitter: st.submitter }} />}
       <Provenance p={prov} />
-      <p><strong>Who may assess:</strong> {v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — never a declared contributor, the submitter or the approver.</>
+      {/* REQ-TEAM-04: on a one-person package the approver assesses and no evidence reviewer is needed, so that step is not shown */}
+      <p><strong>Who may assess:</strong> {v.team_case === "one" ? <>the project approver{v.is_approver ? " (you)" : ""}: on a one-person project the approver records the assessments and the regeneration proofs, with no evidence reviewer.</>
+        : v.evidence_reviewer ? <>the project&apos;s evidence reviewer {v.evidence_reviewer.email}{v.is_evidence_reviewer ? " (you)" : ""}, designated by {v.evidence_reviewer.designated_by} since {when(v.evidence_reviewer.since)} — {v.team_case === "two" ? "on a two-person project also for what they contributed to, submitted or ran; never the approver." : "never a declared contributor, the submitter or the approver."}</>
         : <em>no evidence reviewer is designated — nobody can record assessments until the organization owner designates one, so delivery acceptance (Gate 2) stays blocked.</em>} Any member may raise a finding; the approver or the member who raised it resolves it.</p>
       <p>Submitted results are records, not acceptance. Acceptance is the project approver's delivery acceptance (Gate 2) of one exact version. {v.can_add_version ? <Link href={`${base}/deliveries/new?delivery=${v.delivery.id}`} {...(newVersionPrimary ? { className: "cs-button", "data-variant": "primary", "data-primary-action": true } : {})}>Submit a new version</Link>
         : <small>Only this delivery&apos;s creator, its submitters and the humans they declared add a version to it; start a new delivery instead.</small>}</p>

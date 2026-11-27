@@ -12,6 +12,10 @@ export type PackageFacts = { facts: StageFacts; isApprover: boolean; isEvidenceR
  *  evidence or without passing evidence, an attachment no longer bound, submitted against an earlier revision) and a criterion
  *  assessed as not satisfied. */
 const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence|contributor|no longer bound|out of date/;
+/** A team-size blocker (`[team:<code>]`, migration 0125) is sorted by its code, never by its sentence: none is the submitter's (the
+ *  case's assessor records it again, or S designates the evidence reviewer), so each keeps the delivery in review. */
+const TEAM = /^\[team:[a-z_]+\]/;
+const bySubmitter = (b: string, own: Set<string>) => !TEAM.test(b) && (own.has(b) || SUBMITTER.test(b));
 /** The latest version's blockers, split by who clears them: the submitter (SUBMITTER, and every one of the submission's own blockers)
  *  or else the evidence reviewer (a criterion not yet assessed or to reassess, an open blocking finding, a generated-scope proof). A
  *  blocker no pattern names counts as the evidence reviewer's, never as nothing left: the stage never says "decide" while Gate 2
@@ -19,7 +23,7 @@ const SUBMITTER = /assessed as not satisfied|has no evidence|no passing evidence
 export function deliveryFacts(id: string, s: Sub): NonNullable<StageFacts["delivery"]> {
   const own = new Set(s.blockers ?? []);
   const all = [...new Set([...(s.acceptance_blockers ?? []), ...own])];
-  const submitter = all.filter((b) => own.has(b) || SUBMITTER.test(b));
+  const submitter = all.filter((b) => bySubmitter(b, own));
   return { id, revisionId: s.revision_id, accepted: s.decision?.verdict === "accept",
     blockedOnSubmitter: submitter.length > 0, assessmentOpen: all.length > submitter.length };
 }

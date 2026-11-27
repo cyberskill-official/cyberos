@@ -194,4 +194,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the newest independent review a gate counts (ADR-013 point 5), read inside the gates as the service role" },
   { kind: "function", object: "public.remove_member_by_owner(uuid, uuid, uuid, uuid)", since: "0123",
     reason: "S removes a member on the project identifier (REQ-TEAM-08), called by the route as the service role (per-call check); a client call would choose its own actor" },
+  { kind: "function", object: "public.team_actor_allowed(uuid, uuid, text, uuid)", since: "0125",
+    reason: "who may assess or prove in the one- and two-person cases (ADR-013 point 3), read inside the functions and views as the service role" },
+  { kind: "function", object: "public.counted_proof(uuid, uuid)", since: "0125",
+    reason: "the proof of a run Gate 2 counts by the case (ADR-013 point 3), read inside the gate path and the views as the service role" },
 ];
