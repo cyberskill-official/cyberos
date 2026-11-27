@@ -66,3 +66,23 @@ export async function setFullSeparation(db: SupabaseClient, a: { required: unkno
   if (error) throw fromPostgres(error);
   return data as { status: "set" | "unchanged"; required: boolean; effective_from?: string };
 }
+
+/** The statement of the case the current members make (REQ-TEAM-09; project_team_statement and org_admin_view, migration 0128). */
+export type HigherPackage = { package_id: string; title?: string; case: TeamCase; former_members: number; declared_non_members: number };
+export type TeamStatementView = { counted: number; case: TeamCase; full_separation_required: boolean; approver?: string | null;
+  evidence_reviewer?: string | null; packages: HigherPackage[] };
+
+/** Its words: how many count, the case, what each gate needs and from whom (REQ-TEAM-09), and why a package's case is higher. */
+export const STATEMENT_TEXT = {
+  counted: (n: number) => `${n} ${n === 1 ? "person counts" : "people count"} on this project now`,
+  one: "You approve and accept your own work. Before each gate, attach an independent review of the exact revision or delivery version. Every verdict says that no second person reviewed.",
+  two: (approver: string, reviewer: string | null) =>
+    `When the approver (${approver}) contributed to a revision or a delivery version, the other person reviews it before the gate. `
+    + (reviewer ? `The evidence reviewer (${reviewer}) records the assessments and regeneration proofs, also of what they contributed, submitted or ran; ` : "No evidence reviewer is designated: S designates one, and until then Gate 2 is blocked; ")
+    + "the approver never assesses.",
+  full: "Roles are separated: the approver decides each gate; another member reviews work the approver contributed to; the evidence reviewer, never the approver, a declared contributor, the submitter or the run's creator, records the assessments and regeneration proofs.",
+  required: "The organization owner (S) requires full separation: every project uses the full-separation rules whatever its size.",
+  higherIntro: "These packages keep a higher case, because people who left or people declared on them still count for them:",
+  reason: (former: number, declared: number) => [former ? `${former} former member${former === 1 ? "" : "s"}` : "", declared ? `${declared} declared non-member${declared === 1 ? "" : "s"}` : ""]
+    .filter(Boolean).join(" and ") + " still count",
+} as const;

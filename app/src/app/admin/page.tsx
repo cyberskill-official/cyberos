@@ -10,14 +10,15 @@ import type { OwnerRecoveryView } from "@/domain/membership";
 import { CAUSE_TEXT, type KeysAdminView, type SlotView } from "@/domain/keys";
 import { AddProfileForm, AdmissionEnd, AdmissionList, MemberKeyRemove, AttestationList, CreateProjectForm, GodToggle, MaintenanceControl, MemberKeysControl, OrganizationKeyControl, OwnerHandover, OwnerRecoveryCancel, ProfileControl, ProjectRoles, RecoveryImportForm, SeparationControl, type AdminUser } from "./AdminActions";
 import { when } from "@/ui/ItemList";
-import type { SeparationView } from "@/domain/team";
+import type { SeparationView, TeamStatementView } from "@/domain/team";
+import { TeamStatement } from "@/ui/TeamStatement";
 export const dynamic = "force-dynamic";
 
 type View = {
   pending: Array<{ user_id: string; email: string; created_at: string }>;
   users: AdminUser[];
   projects: Array<{ project_id: string; name: string; approver: { user_id: string; email: string } | null; evidence_reviewer: { user_id: string; email: string } | null;
-    members: Array<{ user_id: string; email: string }> }>;
+    members: Array<{ user_id: string; email: string }>; team: TeamStatementView }>;   // team: 0128, higher-case packages by identifier only
 };
 type RecoveryImport = { import_id: string; project: string; export_id: string; provenance: string; origin: string | null; complete: boolean;
   imported_by: string; created_at: string } & Pick<Imported, "records" | "events" | "attachments" | "actors">;
@@ -124,6 +125,7 @@ export default async function AdminPage(props?: AdminProps) {
             <p><small>Members: {p.members.map((m) => m.email).join(", ") || "none"}. Members are added and removed by the project&apos;s approver on the project page; you may also remove a member here, and a removal that would lower the case the project&apos;s current members make is yours alone.</small></p>
             <ProjectRoles projectId={p.project_id} name={p.name} approverId={p.approver?.user_id ?? ""} reviewerId={p.evidence_reviewer?.user_id ?? ""}
               users={v.users} members={p.members} />
+            <TeamStatement view={{ ...p.team, approver: p.approver?.email ?? null, evidence_reviewer: p.evidence_reviewer?.email ?? null }} name={p.name} />
           </section>))}
       </Panel>
       </>)}

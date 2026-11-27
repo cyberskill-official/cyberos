@@ -1,0 +1,28 @@
+import Link from "next/link";
+import { CASE_TEXT, STATEMENT_TEXT, type TeamStatementView } from "@/domain/team";
+// Small teams said on screen (REQ-TEAM-09, AC-DAY-10; migration 0128), in team.ts's words: the case the project's current members
+// make, what each gate needs and from whom, and each package whose case is higher with its reason. Members see each package by its
+// title (project_team_statement); S on the Organization screen by its identifier only (org_admin_view), never its title.
+
+/** What each gate needs and from whom, for the case shown. */
+export function statementText(v: TeamStatementView): string {
+  if (v.full_separation_required) return `${STATEMENT_TEXT.required} ${STATEMENT_TEXT.full}`;
+  if (v.case === "one") return STATEMENT_TEXT.one;
+  if (v.case === "two") return STATEMENT_TEXT.two(v.approver ?? "none appointed", v.evidence_reviewer ?? null);
+  return STATEMENT_TEXT.full;
+}
+
+export function TeamStatement({ view: v, name, projectId }: { view: TeamStatementView; name: string; projectId?: string }) {
+  const heading = `Who counts on ${name}`;
+  return (
+    <section aria-label={heading} data-team-statement={v.case}>
+      <p><strong>{STATEMENT_TEXT.counted(v.counted)}: {CASE_TEXT[v.case]}.</strong> {statementText(v)}</p>
+      {v.packages.length > 0 && <>
+        <p>{STATEMENT_TEXT.higherIntro}</p>
+        <ul aria-label={`Packages of ${name} with a higher case`}>{v.packages.map((p) => (
+          <li key={p.package_id}>{p.title !== undefined && projectId ? <Link href={`/projects/${projectId}/packages/${p.package_id}`}>{p.title}</Link> : <code>{p.package_id}</code>}
+            {" — "}{CASE_TEXT[p.case]}: {STATEMENT_TEXT.reason(p.former_members, p.declared_non_members)}.</li>))}</ul>
+      </>}
+    </section>
+  );
+}

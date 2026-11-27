@@ -206,4 +206,8 @@ export const NO_CLIENT_ACCESS: readonly NoClientEntry[] = [
     reason: "the approver of a one-person package exports a review bundle (REQ-TEAM-05), called by the route as the service role (per-call check); a client call would choose its own actor" },
   { kind: "function", object: "public.export_review_bundle_response(uuid, uuid)", since: "0127",
     reason: "the review bundle's answer from the stored export (ADR-013 point 7), read inside export_review_bundle as the service role" },
+  { kind: "function", object: "public.team_higher_packages(uuid)", since: "0128",
+    reason: "the packages whose case is higher than the current members' (REQ-TEAM-09), read only inside project_team_statement and org_admin_view" },
+  { kind: "function", object: "public.project_team_statement(uuid, uuid)", since: "0128",
+    reason: "a member's statement of the project's case (REQ-TEAM-09), through the page loader as the service role (per-call check)" },
 ];
